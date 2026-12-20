@@ -25,6 +25,7 @@ import {
 import { readShareConfig, type ShareConfig } from "./config.ts";
 import { RateLimiter, clientAddress } from "./rateLimit.ts";
 import { startShareService, type ShareService } from "./server.ts";
+import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { renderDesignFramePage } from "./frames.ts";
 import { ShareStore } from "./store.ts";
 import { runTakedown } from "./takedown.ts";
@@ -622,7 +623,7 @@ describe("share service", () => {
       expect(response.headers.get("cache-control")).toBe("no-store");
       expect(response.headers.get("strict-transport-security")).toBeNull();
       expect(response.headers.get("content-security-policy")).toBe(
-        `default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' data:; frame-src ${service?.usercontentUrl}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+        `default-src 'none'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-src ${service?.usercontentUrl}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
       );
     }
     const page = await (await fetch(created.url)).text();
@@ -1745,6 +1746,103 @@ describe("design frame pages", () => {
     expect(page).not.toContain(image.data);
     expect(page).toContain('<!-- <img src="octant-asset:hero" alt=""> -->');
     expect(page).toContain("/* url(octant-asset:hero) */");
+  });
+
+  test("draws a share's look from its own stylesheet, its faces from this service, and its themed frames in it", async () => {
+    start();
+    const look = canvasLookDesignSystem("editorial", "dark")?.brand ?? {};
+    const brandDesign = design({
+      blockId: "brand",
+      schemaVersion: 35,
+      theme: "brand",
+      brand: {
+        "color-scheme": "light",
+        "color-primary": "#0f766e",
+        "font-body": "Geist, sans-serif",
+      },
+    });
+    const themedDesign = design({ blockId: "themed", schemaVersion: 35, theme: "workspace" });
+    const body = createBody([heading, themedDesign, brandDesign]);
+    const created = await create({ ...body, document: { ...body.document, look } });
+
+    const viewer = await fetch(created.url);
+    expect(viewer.headers.get("content-security-policy")).toContain("font-src 'self';");
+    const html = await viewer.text();
+    expect(html).toContain(`<link rel="stylesheet" href="/s/${created.shareId}/look.css">`);
+
+    const sheet = await fetch(`${service?.publicUrl}/s/${created.shareId}/look.css`);
+    expect(sheet.status).toBe(200);
+    expect(sheet.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    const css = await sheet.text();
+    expect(css).toContain("color-scheme: dark;");
+    expect(css).toContain("--oct-bg: #17130f;");
+    expect(css).toContain("--bg: var(--oct-bg);");
+    expect(css).toContain('src: url("/static/fonts/fraunces-latin-wght-normal.woff2")');
+    expect(css).not.toContain("url(http");
+
+    const face = await fetch(`${service?.publicUrl}/static/fonts/fraunces-latin-wght-normal.woff2`);
+    expect(face.status).toBe(200);
+    expect(face.headers.get("content-type")).toBe("font/woff2");
+    expect(new Uint8Array(await face.arrayBuffer()).slice(0, 4)).toEqual(
+      new Uint8Array([0x77, 0x4f, 0x46, 0x32]),
+    );
+    expect((await fetch(`${service?.publicUrl}/static/fonts/..%2Fpackage.json`)).status).toBe(404);
+    expect((await fetch(`${service?.publicUrl}/static/fonts/other.woff2`)).status).toBe(404);
+
+    const frames = [...html.matchAll(/<iframe[^>]*src="([^"]+)"/g)].map((match) =>
+      (match[1] ?? "").replace(/&amp;/g, "&"),
+    );
+    expect(frames).toHaveLength(2);
+    const themed = await fetch(frames[0] ?? "");
+    const usercontent = new URL(frames[0] ?? "").origin;
+    expect(themed.headers.get("content-security-policy")).toContain(
+      `font-src data: ${usercontent}/f/fonts/;`,
+    );
+    const themedPage = await themed.text();
+    expect(themedPage).toContain("color-scheme: dark;");
+    expect(themedPage).toContain("--oct-bg: #17130f;");
+    expect(themedPage).toContain(
+      `src: url("${usercontent}/f/fonts/fraunces-latin-wght-normal.woff2")`,
+    );
+    const brandPage = await (await fetch(frames[1] ?? "")).text();
+    expect(brandPage).toContain("color-scheme: light;");
+    expect(brandPage).toContain("--oct-accent: #0f766e;");
+    expect(brandPage).toContain("geist-latin-wght-normal.woff2");
+    expect(brandPage).not.toContain(
+      "html { color-scheme: light; background: white; color: black; }",
+    );
+
+    // A running themed design draws the look's colours under its own policy.
+    const runningBody = createBody([
+      design({ blockId: "proto", schemaVersion: 35, theme: "workspace", runsScript: true }),
+    ]);
+    const running = await create({ ...runningBody, document: { ...runningBody.document, look } });
+    const runningHtml = await (await fetch(`${running.url}?run=proto`)).text();
+    const runningSrc = (/<iframe[^>]*src="([^"]+)"/.exec(runningHtml)?.[1] ?? "").replace(
+      /&amp;/g,
+      "&",
+    );
+    const runningFrame = await fetch(runningSrc);
+    expect(runningFrame.headers.get("content-security-policy")).toContain("font-src data:;");
+    expect(runningFrame.headers.get("content-security-policy")).toContain("allow-scripts");
+    const runningPage = await runningFrame.text();
+    expect(runningPage).toContain("--oct-bg: #17130f;");
+    expect(runningPage).not.toContain("@font-face");
+
+    const frameFace = await fetch(`${usercontent}/f/fonts/geist-latin-wght-normal.woff2`);
+    expect(frameFace.status).toBe(200);
+    expect(frameFace.headers.get("access-control-allow-origin")).toBe("*");
+
+    // A protected share's look answers only to a reader holding its grant.
+    const lockedBody = createBody([heading], { password: "fixture-password" });
+    const locked = await create({ ...lockedBody, document: { ...lockedBody.document, look } });
+    expect((await fetch(`${service?.publicUrl}/s/${locked.shareId}/look.css`)).status).toBe(404);
+
+    const plainShare = await create();
+    expect(await (await fetch(plainShare.url)).text()).not.toContain("look.css");
+    expect((await fetch(`${service?.publicUrl}/s/${plainShare.shareId}/look.css`)).status).toBe(
+      404,
+    );
   });
 
   test("honors each frame's custom viewport dimensions for static and running mixed-size shared designs", async () => {

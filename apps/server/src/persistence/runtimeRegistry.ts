@@ -655,6 +655,7 @@ import { registerCanvasCommentEvents } from "../canvas/canvasCommentService";
 import { registerCanvasTagEvents } from "../canvas/canvasTagService";
 import { registerCanvasShareEvents } from "../canvas/canvasShareEventStore";
 import { registerCanvasExportEvents } from "../canvas/canvasExportEventStore";
+import { registerCanvasLibraryEvents } from "../canvas/canvasLibraryService";
 import { registerCanvasPublicShareEvents } from "../canvas/canvasPublicShareService";
 import { registerPersonMemoryEvents } from "../personMemory/personMemoryStore";
 import { registerSandboxRestrictionsEvents } from "../sandboxRestrictionsService";
@@ -1289,6 +1290,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerCanvasCommentEvents(events);
   registerCanvasChoiceAnswerEvents(events);
   registerCanvasTagEvents(events);
+  registerCanvasLibraryEvents(events);
   registerArtifactMirrorEvents(events);
   registerGoalLoopEvents(events);
   registerCoordinatorWakeEvents(events);

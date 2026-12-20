@@ -179,7 +179,13 @@ uses:
   peers show a guest the images that appear in shared content, a placeholder
   made a shared document look broken, and limiting the share to generated
   images would have restricted a feature the card already makes visible;
-- a design's frames only with the card's acknowledgement.
+- a design's frames only with the card's acknowledgement;
+- the Canvas's look, when its design system's brand names its scheme, as
+  `look`: the brand's tokens, never a Project font file, at share version 22.
+  A face the look declares, a cached Google face or a Project file, is not
+  carried: its family leaves the look's stacks, and a brand design's declared
+  families leave its brand, so each stack falls back to the faces after it.
+  A design system without a scheme is not carried, as before.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
@@ -336,7 +342,10 @@ the operator's reverse proxy.
 | `POST /api/v1/shares/<id>/reports` | `canvas-public-share-report`               | 202                                       |
 | `GET /s/<id>`, `POST /s/<id>`      | password form for a protected link         | the viewer page, or 404 / 410 / 401 / 429 |
 | `POST /s/<id>/report`              | the viewer's report form (no script)       | a thank-you page                          |
+| `GET /s/<id>/look.css`             | the link's password grant when it has one  | the share's look as a stylesheet, or 404  |
+| `GET /static/fonts/<file>`         | none                                       | one bundled face a look may name, or 404  |
 | `GET /f/<id>/<blockId>?t=<token>`  | user-content origin only                   | one design's frames                       |
+| `GET /f/fonts/<file>`              | user-content origin only                   | one bundled face, for a frame, or 404     |
 | `GET /healthz`                     | none                                       | 200 `ok`, nothing about any share         |
 
 Every body is decoded strictly against the contract, an unknown field or
@@ -351,11 +360,21 @@ proofs answer 403. Other authenticated owner routes answer 410 for gone links.
 - Every viewer response carries `X-Robots-Tag: noindex, nofollow, noarchive`
   and a `robots` meta tag, `Referrer-Policy: no-referrer`,
   `X-Content-Type-Options: nosniff`, and a policy of `default-src 'none';
-script-src 'none'; style-src 'self'; img-src 'self' data:; frame-src
-<user-content origin>; form-action 'self'; base-uri 'none';
-frame-ancestors 'none'`. The page loads one first-party stylesheet and
+script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:;
+frame-src <user-content origin>; form-action 'self'; base-uri 'none';
+frame-ancestors 'none'`. The page loads its first-party stylesheets and
   nothing from any third party: no script, font service, analytics, or
   tracker.
+- **Looks.** A share that carries a look links a second stylesheet,
+  `/s/<id>/look.css`, which the service writes from the look's tokens with
+  the brand rule designs are drawn with, leaving out any token it refuses. It
+  sets the page's colours, scheme, and faces, whatever the reader's light or
+  dark setting, and answers only as the page does (a live link, its password
+  grant). The faces a look names are among Octant's bundled faces, which the
+  service serves itself from the packages the app bundles them from, at
+  `/static/fonts/<file>` for the page and `/f/fonts/<file>` for a frame, and
+  nothing else at either path. A frame's faces allow any origin, as its images
+  do, and a static frame that draws a brand adds only that path to `font-src`.
 - Typed blocks are drawn by the service as escaped HTML, using the domain's
   number format and reading order. Text is never interpreted as markup.
 - A design's frames are drawn only from the user-content origin, in an
@@ -371,9 +390,14 @@ frame-ancestors 'none'`. The page loads one first-party stylesheet and
   public origin only, and a frame address carries a short-lived token the
   service signs for one link and revision, so a protected link's frames are
   not open without its password. The token also names whether it opens the
-  static or the running policy. A design drawn in the workspace theme is drawn
-  with the frame kit and the default theme's token values, light or dark as
-  the viewer's system prefers, since no window hands its tokens over.
+  static or the running policy. A static brand design is drawn in its
+  brand, on its scheme's base, with the frame kit, as the app draws it. A
+  design drawn in the workspace theme is drawn in the share's look when it
+  carries one, as it is in the app; a running one keeps its policy, which
+  loads no font, so its text falls back to the look's generic families.
+  Without a look it is drawn with the frame kit and the default theme's token
+  values, light or dark as the viewer's system prefers, since no window hands
+  its tokens over.
 
 ### Privacy and limits
 
@@ -476,7 +500,10 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   namespace is out of reach of the provider and sync key routes.
 - The service's tests (in `apps/share`): ids are 128-bit, owner secret, expiry, revocation (410),
   and password are enforced, viewer headers carry `noindex` and the policy,
-  and frames are drawn from the user-content origin. An image request reads
+  and frames are drawn from the user-content origin. A look is drawn from the
+  share's own stylesheet and its faces from the service, a protected link's
+  look answers only with its grant, and themed and brand frames draw in their
+  look or brand. An image request reads
   only its image and the share's head, measured in bytes, and shares the
   earlier version stored keep opening.
 - The service's local end-to-end smoke (`bun apps/share/src/shareService.smoke.ts`)

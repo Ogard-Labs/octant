@@ -96,6 +96,8 @@ export * from "./canvasDirectionPolicy";
 export * from "./canvasDesignPolicy";
 export * from "./canvasDesignLayerPolicy";
 export * from "./canvasDesignFrameKit";
+export * from "./canvasLooks";
+export * from "./canvasLibraryPolicy";
 export * from "./canvasMathPolicy";
 export * from "./canvasDesignExamples";
 export * from "./canvasActionPolicy";

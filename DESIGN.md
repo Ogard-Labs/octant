@@ -837,7 +837,9 @@ interface size.
   is one pixel smaller than its surrounding text. The interface, sidebar and
   metadata keep their own scales. The column is
   `width: min(100% - 40px, measure)`. Welcome composers share a 768px maximum.
-  Canvas documents use `--oct-canvas-measure` (62ch).
+  Canvas documents use `--oct-canvas-measure` (62ch). A Canvas wearing a look
+  sets its typed text on the frame kit's article ladder at 72ch instead
+  ([Canvas visuals](docs/design/canvas-visuals.md#design-frame-kit)).
 - A title is never the size and weight of the text it heads. A fact in a list
   is its name in muted ink and its value in primary ink.
 

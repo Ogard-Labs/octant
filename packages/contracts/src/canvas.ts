@@ -18,7 +18,7 @@ import { CanvasActionBlock } from "./canvasActionBlock";
 
 export * from "./canvasBrand";
 export * from "./canvasIdentity";
-import { CanvasDesignBrand } from "./canvasBrand";
+import { CanvasDesignBrand, canvasBrandUsesLookFields } from "./canvasBrand";
 import { ChatThreadId } from "./chat";
 import { CodeThreadId } from "./code";
 import { WorkThreadId } from "./workThreads";
@@ -335,6 +335,10 @@ export const CANVAS_REVIEW_READINGS_SCHEMA_VERSION = 33;
 // zoom/pan, deterministic Web Mercator projection, and optional opt-in
 // host-proxied map tiles.
 export const CANVAS_MAP_SCHEMA_VERSION = 34;
+// Version 35 adds looks: a brand (a design's own, or the Canvas design
+// system's) may name its `color-scheme` (`light` or `dark`) and name the faces
+// Octant bundles in its `font-*` tokens.
+export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -4331,7 +4335,29 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: ofKind("map"),
     requirement: `Map blocks require Canvas schema version ${String(CANVAS_MAP_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_LOOKS_SCHEMA_VERSION,
+    carries: canvasUsesLookFields,
+    requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a document's design system or any design's brand uses the look fields of schema version 35. */
+export function canvasUsesLookFields(definition: CanvasVersionGateInput): boolean {
+  const system = definition.designSystem;
+  if (
+    typeof system === "object" &&
+    system !== null &&
+    (canvasBrandUsesLookFields((system as Record<string, unknown>).brand) ||
+      (Array.isArray((system as Record<string, unknown>).fonts) &&
+        ((system as Record<string, unknown>).fonts as ReadonlyArray<unknown>).length > 0))
+  ) {
+    return true;
+  }
+  return definition.blocks.some(
+    (block) => block.kind === "design" && canvasBrandUsesLookFields(block.brand),
+  );
+}
 
 /** Whether a design block uses custom frame sizes or declarative fonts introduced at schema version 32. */
 export function canvasDesignUsesStudioFields(block: Record<string, unknown>): boolean {
@@ -4446,6 +4472,14 @@ export const CanvasDesignSystem = Schema.Struct({
   name: boundedNonEmptyText(128),
   source: Schema.optional(boundedNonEmptyText(1024)),
   brand: CanvasDesignBrand,
+  /**
+   * The faces a look's `font-*` tokens may name beyond the bundled ones: a
+   * Google font the host has cached, or a Project `.woff2` file, declared as
+   * a design declares its own. From Canvas schema version 35.
+   */
+  fonts: Schema.optional(
+    Schema.Array(CanvasDesignFont).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_FONTS)),
+  ),
 });
 export type CanvasDesignSystem = typeof CanvasDesignSystem.Type;
 

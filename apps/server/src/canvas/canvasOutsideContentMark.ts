@@ -105,6 +105,16 @@ export function movedCanvasWriter(versionId: CanvasVersionId): string {
   return `moved-canvas:${String(versionId)}`;
 }
 
+/**
+ * The writer recorded for a Canvas made from one of the person's templates,
+ * when the Canvas the template was saved from carried outside content. Like a
+ * moved Canvas, its writers' marks stay with that Canvas, so one writer that
+ * is never a thread stands for them and every reader is marked.
+ */
+export function markedTemplateWriter(versionId: CanvasVersionId): string {
+  return `marked-template:${String(versionId)}`;
+}
+
 /** Whether the writer id names a synced version's own author rather than a thread. */
 export function isReplicaWriter(version: CanvasVersion, writerId: string): boolean {
   return writerId === String(version.versionId);

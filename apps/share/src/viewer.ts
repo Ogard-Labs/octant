@@ -6,6 +6,7 @@ import {
 import { readLimitedBody } from "./api.ts";
 import { isHttps, type ServiceContext } from "./context.ts";
 import { carriedImageResponse } from "./images.ts";
+import { VIEWER_FACE_PREFIX, faceResponse, shareLookStylesheet } from "./look.ts";
 import { escapeHtml as e, renderBlocks } from "./render.ts";
 import { isShareId, type StoredShare } from "./store.ts";
 import { mintFrameToken, mintViewGrant, viewGrantIsValid } from "./tokens.ts";
@@ -37,7 +38,7 @@ function viewerHeaders(ctx: ServiceContext, contentType: string): Record<string,
     ...(isHttps(ctx.publicOrigin)
       ? { "strict-transport-security": "max-age=31536000; includeSubDomains" }
       : {}),
-    "content-security-policy": `default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self' data:; frame-src ${frameSource}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
+    "content-security-policy": `default-src 'none'; script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:; frame-src ${frameSource}; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`,
   };
 }
 
@@ -47,6 +48,8 @@ interface PageInput {
   readonly path: string;
   readonly body: string;
   readonly footer?: string;
+  /** A stylesheet of the share's own, after the viewer's: its look. */
+  readonly stylesheet?: string;
 }
 
 function page(
@@ -68,6 +71,7 @@ function page(
     `<meta property="og:url" content="${e(url)}">`,
     '<meta name="twitter:card" content="summary">',
     '<link rel="stylesheet" href="/static/viewer.css">',
+    input.stylesheet === undefined ? "" : `<link rel="stylesheet" href="${e(input.stylesheet)}">`,
     `</head><body><main>${input.body}</main><footer>${input.footer ?? ""}<p>Shared with Octant</p>${
       ctx.config.abuseContact === undefined
         ? ""
@@ -193,6 +197,7 @@ function renderShare(
         document.publishedAt.slice(0, 10),
       )}</p>${body}</article>`,
       footer: reportForm(id),
+      ...(document.look === undefined ? {} : { stylesheet: `/s/${id}/look.css` }),
     },
     200,
   );
@@ -284,6 +289,28 @@ function viewImage(
   return answer ?? missing();
 }
 
+/**
+ * The stylesheet a share's look is drawn with. It answers only as the page
+ * does: a live share with a look, and its password grant when it has one.
+ */
+function viewLook(request: Request, ctx: ServiceContext, id: string, client: string): Response {
+  const headers = viewerHeaders(ctx, "text/plain; charset=utf-8");
+  if (!ctx.limiter.allow("image", client)) {
+    return new Response("Too many requests", { status: 429, headers });
+  }
+  const lookup = ctx.store.lookup(id);
+  if (
+    lookup.status !== "active" ||
+    lookup.share.document.look === undefined ||
+    (lookup.share.passwordHash !== null && !hasViewGrant(ctx, request, id, lookup.share))
+  ) {
+    return new Response("Not found", { status: 404, headers });
+  }
+  return new Response(shareLookStylesheet(lookup.share.document.look), {
+    headers: viewerHeaders(ctx, "text/css; charset=utf-8"),
+  });
+}
+
 function redirect(ctx: ServiceContext, path: string, extra?: Record<string, string>): Response {
   // Never place anything but the link's own path in Location.
   return new Response(null, {
@@ -334,6 +361,18 @@ export function handleViewer(
   if (url.pathname === "/static/viewer.css") {
     if (request.method !== "GET") return undefined;
     return new Response(VIEWER_CSS, { headers: viewerHeaders(ctx, "text/css; charset=utf-8") });
+  }
+  if (url.pathname.startsWith(VIEWER_FACE_PREFIX)) {
+    if (request.method !== "GET") return undefined;
+    const headers = viewerHeaders(ctx, "text/plain; charset=utf-8");
+    return faceResponse(url.pathname.slice(VIEWER_FACE_PREFIX.length), {
+      ...headers,
+      "cross-origin-resource-policy": "same-origin",
+    }).then((face) => face ?? new Response("Not found", { status: 404, headers }));
+  }
+  const look = /^\/s\/([^/]+)\/look\.css$/.exec(url.pathname);
+  if (look !== null) {
+    return request.method === "GET" ? viewLook(request, ctx, look[1] ?? "", client) : undefined;
   }
   const image = /^\/s\/([^/]+)\/images\/([0-9a-f]{64})$/.exec(url.pathname);
   if (image !== null) {

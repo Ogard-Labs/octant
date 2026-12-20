@@ -8,6 +8,7 @@ import {
   type CanvasBlockId,
   type CanvasDefinition,
   type CanvasDesignFrameId,
+  type CanvasDesignSystem,
   type CanvasId,
   type CanvasPresentation,
   type CanvasVersion,
@@ -35,6 +36,7 @@ import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/prov
 import { CanvasCardsPolicyRejected, clampCanvasAuthority } from "./canvasCardsPolicy";
 import { assertCanvasVersionAppend } from "./canvasLifecyclePolicy";
 import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
+import { applyCanvasDesignSystem } from "./canvasDesignSystemPolicy";
 
 export class CanvasRevisionPolicyRejected extends Error {
   override readonly name = "CanvasRevisionPolicyRejected";
@@ -159,6 +161,11 @@ export interface BuildRevisionVersionInput {
    * revision keeps whatever the current version asked for.
    */
   readonly presentation?: CanvasPresentation;
+  /**
+   * A look the author dressed the Canvas in with this revision, already
+   * checked by the host. Its brand-themed designs take the look's brand.
+   */
+  readonly designSystem?: CanvasDesignSystem;
   readonly actor: CanvasActor;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
@@ -278,12 +285,16 @@ export function buildRevisionVersion(input: BuildRevisionVersionInput): CanvasVe
           schemaVersion: CANVAS_SCHEMA_VERSION,
           presentation: input.presentation,
         });
+  const lookedDefinition =
+    input.designSystem === undefined
+      ? refinedDefinition
+      : validateCanvasDefinition(applyCanvasDesignSystem(refinedDefinition, input.designSystem));
   const nextEnvelope = {
     schemaVersion: CANVAS_SCHEMA_VERSION,
     canvasId: input.canvasId,
     versionId: input.nextVersionId,
     sequence: input.current.sequence + 1,
-    definition: refinedDefinition,
+    definition: lookedDefinition,
     createdBy: input.actor,
     createdAt: input.createdAt,
     ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
@@ -347,6 +358,8 @@ export interface AdmitCanvasReviseInput {
   readonly blocks?: ReadonlyArray<CanvasDefinition["blocks"][number]>;
   /** A new thread presentation, when the author chose one. */
   readonly presentation?: CanvasPresentation;
+  /** A look the author dressed the Canvas in, already checked by the host. */
+  readonly designSystem?: CanvasDesignSystem;
   /** Optional server-stamped checkpoint metadata for this revision. */
   readonly checkpoint?: CanvasVersionCheckpoint;
 }
@@ -416,6 +429,7 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
     createdAt: input.now,
     ...(input.blocks === undefined ? {} : { blocks: input.blocks }),
     ...(input.presentation === undefined ? {} : { presentation: input.presentation }),
+    ...(input.designSystem === undefined ? {} : { designSystem: input.designSystem }),
     ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
   });
   const receipt = {

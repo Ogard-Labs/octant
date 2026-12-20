@@ -1863,6 +1863,47 @@ describe("CanvasWorkspaceTab", () => {
   });
 });
 
+describe("CanvasWorkspaceTab templates", () => {
+  it("keeps the head as a template in the person's library and says what stayed behind", async () => {
+    const changeLibrary = vi.fn(async () => ({
+      kind: "canvas-library" as const,
+      library: { looks: [], templates: [] },
+      omitted: [
+        { blockId: "q3-photo" as never, what: "project-file" as const, label: "Team photo" },
+      ],
+    }));
+    render(
+      <CanvasWorkspaceTab
+        tab={canvasTab}
+        client={createCanvasClient(readyVersion, undefined, { changeLibrary })}
+      />,
+    );
+    await openCanvasTool("Save as template…");
+    const dialog = await screen.findByRole("dialog", { name: "Save as template" });
+    const name = within(dialog).getByRole("textbox", { name: "Template name" });
+    expect(name).toHaveValue("Signed Q3 report");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Quarterly report");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save template" }));
+    expect(changeLibrary).toHaveBeenCalledWith({
+      kind: "save-template",
+      canvasId: quarterlyCanvasId,
+      title: "Quarterly report",
+    });
+    expect(await within(dialog).findByRole("status")).toHaveTextContent("Your templates");
+    expect(
+      within(dialog).getByRole("list", { name: "Left out of the template" }),
+    ).toHaveTextContent("Team photo (Project file)");
+  });
+
+  it("offers no template to a host that keeps no library", async () => {
+    render(<CanvasWorkspaceTab tab={canvasTab} client={createCanvasClient(readyVersion)} />);
+    await userEvent.click(await screen.findByRole("button", { name: "More Canvas actions" }));
+    await screen.findByRole("menu");
+    expect(screen.queryByRole("menuitem", { name: "Save as template…" })).toBeNull();
+  });
+});
+
 describe("CanvasWorkspaceTab in the narrow dock sheet", () => {
   const canvasSurface = dockCanvasSurface();
 

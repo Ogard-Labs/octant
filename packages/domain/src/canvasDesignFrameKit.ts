@@ -1,3 +1,8 @@
+import {
+  CANVAS_BRAND_BUNDLED_FACES,
+  canvasBrandScheme,
+  type CanvasBrandScheme,
+} from "@octant/contracts/canvas";
 import { getDefaultToken } from "@octant/theme";
 
 /**
@@ -27,6 +32,13 @@ a {
 
 ::selection {
   background: var(--oct-selection);
+}
+
+/* A look may name a heading face. Where none is set the property is invalid
+   at computed-value time and the heading inherits, as it would without this
+   rule, so a page without a heading face draws exactly as before. */
+:where(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--oct-font-heading);
 }
 
 /* ── article ── */
@@ -492,6 +504,7 @@ export const DESIGN_FRAME_THEME_TOKENS: ReadonlyArray<string> = [
   "--oct-series-5",
   "--oct-series-6",
   "--oct-font-body",
+  "--oct-font-heading",
   "--oct-font-mono",
   "--oct-text-xs",
   "--oct-text-sm",
@@ -520,6 +533,16 @@ export const DESIGN_FRAME_THEME_TOKENS: ReadonlyArray<string> = [
   "--oct-radius-md",
   "--oct-radius-pill",
 ];
+
+/**
+ * Frame tokens with no default value: a frame receives one only when the
+ * page it is drawn from sets it, as a Canvas wearing a look sets its heading
+ * face. Where one is unset, the kit rule that reads it falls back to
+ * inheriting, so a frame draws as it did before the token existed.
+ */
+export const DESIGN_FRAME_OPTIONAL_THEME_TOKENS: ReadonlySet<string> = new Set([
+  "--oct-font-heading",
+]);
 
 /**
  * Frame tokens the app no longer defines under the frame's name, mapped to
@@ -703,11 +726,13 @@ export interface DesignFrameThemeValues {
 }
 
 /**
- * The generic families and common system faces a brand font may name. A brand
- * font is a stack of these, so a design cannot ask for a face the viewer must
- * download: no web font is ever loaded.
+ * The generic families, common system faces, and Octant's bundled faces a
+ * brand font may name. A brand font is a stack of these, so a design cannot
+ * ask for a face the viewer must download from elsewhere: a bundled face is
+ * drawn from the app's own files, and nothing else is loaded.
  */
 const BRAND_FONT_FAMILIES: ReadonlySet<string> = new Set([
+  ...CANVAS_BRAND_BUNDLED_FACES,
   "serif",
   "sans-serif",
   "monospace",
@@ -734,9 +759,41 @@ const BRAND_FONT_FAMILIES: ReadonlySet<string> = new Set([
   "inter",
 ]);
 
-/** Whether a brand font stack may name this family: a system face or a generic family. */
+/** Whether a brand font stack may name this family: a system face, a bundled face, or a generic family. */
 export function designBrandFontFamilyIsSafe(family: string): boolean {
   return BRAND_FONT_FAMILIES.has(family.trim().toLowerCase());
+}
+
+const NO_DECLARED_FAMILIES: ReadonlySet<string> = new Set();
+
+/**
+ * The families a list of declared faces names, as the brand rule compares
+ * them: a design's `fonts`, or a look's. A brand may name one of these as well
+ * as the safe list, because the faces travel with what declares them.
+ */
+export function designDeclaredFamilies(
+  fonts: ReadonlyArray<{ readonly family: string }> | undefined,
+): ReadonlySet<string> {
+  if (fonts === undefined || fonts.length === 0) return NO_DECLARED_FAMILIES;
+  return new Set(fonts.map((font) => font.family.trim().toLowerCase()));
+}
+
+/**
+ * The families of a font stack, lower case and unquoted, or undefined when a
+ * family's quotes do not match. A family whose name holds a digit or other
+ * punctuation must be quoted to be valid CSS, so quotes are admitted, but only
+ * around a whole family: a stray quote could swallow the rule after it.
+ */
+export function designFontStackFamilies(value: string): ReadonlyArray<string> | undefined {
+  const families: string[] = [];
+  for (const raw of value.split(",")) {
+    const family = raw.trim();
+    const quoted = /^(["'])([^"']+)\1$/.exec(family);
+    if (quoted !== null) families.push((quoted[2] ?? "").trim().toLowerCase());
+    else if (/["']/.test(family)) return undefined;
+    else families.push(family.toLowerCase());
+  }
+  return families;
 }
 
 const BRAND_COLOR_FUNCTION = /^(?:rgb|rgba|hsl|hsla|oklch|oklab)\(\s*[0-9a-z.,%/\s+-]{1,96}\)$/i;
@@ -747,26 +804,38 @@ const BRAND_LENGTH = /^(?:0|(?:\d{1,3}(?:\.\d{1,3})?)(?:px|rem|em|%))$/;
  * Why a brand token is refused, or undefined when it may be written into a
  * frame's stylesheet. The name's kind decides the value's shape: a colour is a
  * hex value or a colour function, a font is a comma list of the safe faces and
- * generic families, and a radius or spacing step is a bounded length. Every
+ * generic families, and a radius or spacing step is a bounded length. The
+ * one exception is `color-scheme`, which names `light` or `dark`; a colour it
+ * held before looks is still admitted and draws as it did, with no role. Every
  * value must also pass the frame token safety rule, so nothing a brand holds
  * can end a declaration, close a rule, or name something to load.
  */
-export function designBrandTokenRefusal(name: string, value: string): string | undefined {
+export function designBrandTokenRefusal(
+  name: string,
+  value: string,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): string | undefined {
   if (!designFrameTokenValueIsSafe(value)) {
     return `token ${name} holds a value that could end its declaration or load something`;
   }
   const kind = name.slice(0, name.indexOf("-"));
   const trimmed = value.trim();
+  if (name === "color-scheme" && canvasBrandScheme({ [name]: trimmed }) !== undefined) {
+    return undefined;
+  }
   switch (kind) {
     case "color":
       return BRAND_HEX_COLOR.test(trimmed) || BRAND_COLOR_FUNCTION.test(trimmed)
         ? undefined
-        : `token ${name} is not a hex colour or a colour function`;
+        : name === "color-scheme"
+          ? `token ${name} is not light or dark`
+          : `token ${name} is not a hex colour or a colour function`;
     case "font": {
-      const families = trimmed.split(",").map((family) => family.trim().toLowerCase());
-      return families.every((family) => BRAND_FONT_FAMILIES.has(family))
+      const families = designFontStackFamilies(trimmed);
+      if (families === undefined) return `token ${name} quotes a family unevenly`;
+      return families.every((family) => BRAND_FONT_FAMILIES.has(family) || declared.has(family))
         ? undefined
-        : `token ${name} names a font outside the safe list; use a system face or a generic family`;
+        : `token ${name} names a font outside the safe list; use a system face, a bundled face (Fraunces, Plus Jakarta Sans, Geist, Geist Mono), a face it declares, or a generic family`;
     }
     case "radius":
     case "space":
@@ -845,6 +914,50 @@ const BRAND_BASE_TOKENS: ReadonlyArray<readonly [string, string]> = [
   ["--oct-radius-pill", "999px"],
 ];
 
+// A look that names the dark scheme starts from these neutral dark values
+// instead. Like the light base, they never read the workspace theme.
+const BRAND_DARK_BASE_COLORS: ReadonlyArray<readonly [string, string]> = [
+  ["--oct-bg", "#131316"],
+  ["--oct-surface", "#1c1c21"],
+  ["--oct-surface-warm", "#1c1c21"],
+  ["--oct-fg-strong", "#fafafa"],
+  ["--oct-fg", "#f4f4f5"],
+  ["--oct-fg-2", "#d4d4d8"],
+  ["--oct-fg-soft", "#a1a1aa"],
+  ["--oct-fg-faint", "#63636d"],
+  ["--oct-muted", "#a1a1aa"],
+  ["--oct-meta", "#8e8e98"],
+  ["--oct-border", "#3a3a42"],
+  ["--oct-border-soft", "#2a2a30"],
+  ["--oct-selection", "rgb(96 165 250 / 0.3)"],
+  ["--oct-focus-edge", "color-mix(in srgb, #f4f4f5 62%, transparent)"],
+  ["--oct-accent", "#60a5fa"],
+  ["--oct-accent-fg", "#60a5fa"],
+  ["--oct-accent-on", "#0b1220"],
+  ["--oct-accent-soft", "color-mix(in srgb, var(--oct-accent) 18%, var(--oct-bg))"],
+  ["--oct-success", "#4ade80"],
+  ["--oct-success-fg", "#4ade80"],
+  ["--oct-success-soft", "color-mix(in srgb, var(--oct-success) 18%, var(--oct-bg))"],
+  ["--oct-warn", "#fbbf24"],
+  ["--oct-warn-fg", "#fbbf24"],
+  ["--oct-warn-soft", "color-mix(in srgb, var(--oct-warn) 18%, var(--oct-bg))"],
+  ["--oct-danger", "#f87171"],
+  ["--oct-danger-fg", "#f87171"],
+  ["--oct-danger-soft", "color-mix(in srgb, var(--oct-danger) 18%, var(--oct-bg))"],
+  ["--oct-series-1", "var(--oct-accent)"],
+  ["--oct-series-2", "#2dd4bf"],
+  ["--oct-series-3", "#fbbf24"],
+  ["--oct-series-4", "#a78bfa"],
+  ["--oct-series-5", "#f472b6"],
+  ["--oct-series-6", "#a1a1aa"],
+];
+
+function brandBaseTokens(scheme: CanvasBrandScheme): ReadonlyArray<readonly [string, string]> {
+  if (scheme === "light") return BRAND_BASE_TOKENS;
+  const dark = new Map(BRAND_DARK_BASE_COLORS);
+  return BRAND_BASE_TOKENS.map(([name, value]) => [name, dark.get(name) ?? value] as const);
+}
+
 /**
  * Which kit roles each brand token sets. A brand names what it means
  * (`color-primary`); the kit's classes read `--oct-*`, so a named token also
@@ -872,23 +985,108 @@ const BRAND_ROLES: Readonly<Record<string, ReadonlyArray<string>>> = {
 };
 
 /**
- * The declarations a brand design's frames start from, as the body of a
- * `:root` rule: the neutral base, then each brand token as `--brand-<name>`
- * and on the kit roles it names. A token the brand rule refuses is left out,
- * wherever the brand came from, so nothing unsafe is written into a page.
+ * The roles a look adds: its heading face and its chart colours. They apply
+ * only to a brand that names its scheme, after the roles above, so a chart
+ * colour wins over the primary colour on the first series, and a brand drawn
+ * before looks keeps drawing as it did.
  */
-export function designBrandDeclarations(brand: Readonly<Record<string, string>>): string {
-  const own: Array<readonly [string, string]> = [];
+const LOOK_ROLES: Readonly<Record<string, ReadonlyArray<string>>> = {
+  "color-text": ["--oct-fg-strong"],
+  "font-heading": ["--oct-font-heading"],
+  "color-chart-1": ["--oct-series-1"],
+  "color-chart-2": ["--oct-series-2"],
+  "color-chart-3": ["--oct-series-3"],
+  "color-chart-4": ["--oct-series-4"],
+  "color-chart-5": ["--oct-series-5"],
+  "color-chart-6": ["--oct-series-6"],
+};
+
+/**
+ * The kit roles a brand sets, without its base: each admitted token on the
+ * roles it names, then, for a look, the roles a look adds. A token the brand
+ * rule refuses is left out, wherever the brand came from.
+ */
+export function designBrandRoles(
+  brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): ReadonlyMap<string, string> {
+  const look = canvasBrandScheme(brand) !== undefined;
+  const admitted = Object.entries(brand).flatMap(([name, raw]) =>
+    /^(?:color|font|radius|space)-[a-z0-9][a-z0-9-]{0,31}$/.test(name) &&
+    designBrandTokenRefusal(name, raw, declared) === undefined
+      ? [[name, raw.trim()] as const]
+      : [],
+  );
   const roles = new Map<string, string>();
-  for (const [name, raw] of Object.entries(brand)) {
-    if (!/^(?:color|font|radius|space)-[a-z0-9][a-z0-9-]{0,31}$/.test(name)) continue;
-    if (designBrandTokenRefusal(name, raw) !== undefined) continue;
-    const value = raw.trim();
-    own.push([`--brand-${name}`, value]);
+  for (const [name, value] of admitted) {
+    if (name === "color-scheme") continue;
     for (const role of BRAND_ROLES[name] ?? []) roles.set(role, value);
   }
-  const base = BRAND_BASE_TOKENS.filter(([name]) => !roles.has(name));
+  if (look) {
+    for (const [name, value] of admitted) {
+      for (const role of LOOK_ROLES[name] ?? []) roles.set(role, value);
+    }
+  }
+  return roles;
+}
+
+/**
+ * The declarations a brand design's frames start from, as the body of a
+ * `:root` rule: the neutral base for the brand's scheme, then each brand token
+ * as `--brand-<name>` and on the kit roles it names. A token the brand rule
+ * refuses is left out, wherever the brand came from, so nothing unsafe is
+ * written into a page.
+ */
+export function designBrandDeclarations(
+  brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): string {
+  const own: Array<readonly [string, string]> = [];
+  for (const [name, raw] of Object.entries(brand)) {
+    if (!/^(?:color|font|radius|space)-[a-z0-9][a-z0-9-]{0,31}$/.test(name)) continue;
+    if (designBrandTokenRefusal(name, raw, declared) !== undefined) continue;
+    own.push([`--brand-${name}`, raw.trim()]);
+  }
+  const roles = designBrandRoles(brand, declared);
+  const base = brandBaseTokens(designBrandScheme(brand)).filter(([name]) => !roles.has(name));
   return [...base, ...roles, ...own].map(([name, value]) => `${name}: ${value};`).join(" ");
+}
+
+/**
+ * Every kit role a brand design is drawn with: its scheme's base, then the
+ * roles the brand sets. Typed blocks under a look read the same values, so a
+ * chart and a slide in one Canvas agree on every colour and face.
+ */
+export function designBrandRoleValues(
+  brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): ReadonlyMap<string, string> {
+  return new Map([
+    ...brandBaseTokens(designBrandScheme(brand)),
+    ...designBrandRoles(brand, declared),
+  ]);
+}
+
+/** The scheme a brand design is drawn in: the one its look names, else light, as before looks. */
+export function designBrandScheme(brand: Readonly<Record<string, string>>): CanvasBrandScheme {
+  return canvasBrandScheme(brand) ?? "light";
+}
+
+/**
+ * The `<style>` elements a brand design's frames start from: the brand on its
+ * scheme's base, the page's own ground, then the frame kit. Every surface that
+ * draws a brand design (the app, the host's export page, a share) writes these
+ * same elements, so a brand draws the same wherever it is shown.
+ */
+export function designBrandStyleTags(
+  brand: Readonly<Record<string, string>>,
+  declared: ReadonlySet<string> = NO_DECLARED_FAMILIES,
+): string {
+  return [
+    `<style>:root { color-scheme: ${designBrandScheme(brand)}; ${designBrandDeclarations(brand, declared)} }`,
+    "html { background: var(--oct-bg); }</style>",
+    `<style>${DESIGN_FRAME_KIT}</style>`,
+  ].join("");
 }
 
 /**

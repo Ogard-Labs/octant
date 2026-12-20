@@ -5,6 +5,8 @@ import {
   decodeCanvasBlockId,
 } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
+import { canvasLookDesignSystem } from "@octant/domain";
+import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -184,6 +186,32 @@ describe("canvasFontCatalogService", () => {
       expect(exported?.[0]?.page).toContain('@font-face{font-family:"Fraunces"');
       expect(exported?.[0]?.page).toContain('@font-face{font-family:"Plus Jakarta Sans"');
       expect(exported?.[0]?.page).toContain("data:font/woff2;base64,");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves the faces of the look a workspace-themed design is drawn in", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "octant-fonts-look-"));
+    try {
+      const service = createCanvasFontCatalogService({ cacheDir: dir });
+      const design = {
+        theme: "workspace" as const,
+        frames: [{ frameId: "home" as never, title: "Home", html: "<h1>Hello</h1>" }],
+      };
+      const frameTheme = canvasLookFrameTheme(canvasLookDesignSystem("editorial", "dark"));
+      const resolved = (
+        faces: ReadonlyArray<{ readonly family: string; readonly status: string }>,
+      ) => faces.filter((face) => face.status === "resolved").map((face) => face.family);
+
+      expect(resolved(await service.resolveDesignFonts(design, undefined))).not.toContain(
+        "Fraunces",
+      );
+      const inLook = resolved(
+        await service.resolveDesignFonts({ ...design, frameTheme }, undefined),
+      );
+      expect(inLook).toContain("Fraunces");
+      expect(inLook).toContain("Plus Jakarta Sans");
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

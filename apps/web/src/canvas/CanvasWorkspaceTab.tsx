@@ -11,6 +11,9 @@ import {
   type ReactNode,
 } from "react";
 import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
+import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
+import { useCanvasGenerator } from "./canvasGeneratorContext";
+import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
 import {
@@ -155,6 +158,7 @@ const CANVAS_TOOL_DIALOGS = [
   "share",
   "export",
   "design-system",
+  "save-template",
   "network",
 ] as const;
 const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
@@ -298,6 +302,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     | undefined
   >(undefined);
   const [dialog, setDialog] = useState<CanvasToolDialog | undefined>(undefined);
+  const canvasGenerator = useCanvasGenerator();
   // Update on a public link opens Export on that destination; the menu opens it
   // on whichever destination is first ready. The revision re-reads the links
   // each time the Share dialog opens, so an export made meanwhile shows up.
@@ -953,6 +958,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       },
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);
+
+  // Faces the look declares come from the host, for the version on screen.
+  useCanvasLookFaces(
+    props.client,
+    props.tab.canvasId,
+    selectedVersionId === undefined ? undefined : String(selectedVersionId),
+    definition?.designSystem,
+  );
 
   const designFontRuntime = useMemo<DesignFontRuntime | undefined>(() => {
     const listCatalog = props.client?.listDesignFonts;
@@ -2033,14 +2046,21 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         ]
       : []),
     // A switch is a version of the head, like a drag; an older version on
-    // screen offers none.
+    // screen offers none. A look needs no Project, so a Canvas without one
+    // offers the looks alone.
     ...(props.client?.applyDesignSystem === undefined ||
     definition === undefined ||
-    definition.provenance.projectId === null ||
     selectedVersionId === undefined ||
     String(selectedVersionId) !== tipVersionId
       ? []
-      : [{ label: "Design system…", value: "design-system" }]),
+      : [{ label: "Look…", value: "design-system" }]),
+    // The host keeps the head version, so an older one on screen offers none.
+    ...(props.client?.changeLibrary === undefined ||
+    definition === undefined ||
+    selectedVersionId === undefined ||
+    String(selectedVersionId) !== tipVersionId
+      ? []
+      : [{ label: "Save as template…", value: "save-template" }]),
     ...(exportOffers !== undefined &&
     selectedVersionId !== undefined &&
     String(selectedVersionId) === String(exportOffers.versionId)
@@ -3068,13 +3088,22 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "design-system" ? (
-          <OctantDialog label="Design system" onClose={() => setDialog(undefined)} open>
+          <OctantDialog label="Look" onClose={() => setDialog(undefined)} open>
             {props.client === undefined || definition === undefined ? null : (
               <CanvasDesignSystemPanel
                 canvasId={props.tab.canvasId}
                 client={props.client}
                 current={definition.designSystem}
                 expectedSequence={expectedSequence}
+                hasProject={definition.provenance.projectId !== null}
+                {...(canvasGenerator === undefined
+                  ? {}
+                  : {
+                      onGenerate: () => {
+                        setDialog(undefined);
+                        canvasGenerator.open("look");
+                      },
+                    })}
                 onApplied={async () => {
                   const loaded = await loadCanvas();
                   if (loaded.kind !== "unavailable") {
@@ -3082,6 +3111,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                     await loadExportOffers();
                   }
                 }}
+              />
+            )}
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "save-template" ? (
+          <OctantDialog label="Save as template" onClose={() => setDialog(undefined)} open>
+            {props.client === undefined || definition === undefined ? null : (
+              <CanvasSaveTemplatePanel
+                canvasId={props.tab.canvasId}
+                client={props.client}
+                definition={definition}
+                onClose={() => setDialog(undefined)}
               />
             )}
           </OctantDialog>

@@ -500,6 +500,21 @@ system border and the chosen tab a `Highlight` underline. The kit never sets a
 colour of its own, so a page written only with it matches the workspace in
 every theme.
 
+In a Canvas wearing a [look](canvas.md#looks), a themed design receives the
+look's roles and scheme in place of the workspace's, and the kit's headings
+take `--oct-font-heading`, the look's heading face, where the page sets it.
+Elsewhere headings inherit the body face, as before. A brand design's frame
+installs the bundled faces its tokens name under their plain names.
+
+Under a look, the Canvas's own typed text reads as the kit's article: one
+heading ladder (h1 at the `3xl` step with tight tracking, h2 at `xl` with
+snug tracking, h3 at `lg` and h4 at `base` in the face's own spacing, each in
+the strong ink and weight on the heading leading, with balanced lines),
+paragraphs and list items that avoid a lone last word, and the 72ch measure on the running text rather than on the block, so a
+typed document and a designed article read as the same kind of page. A deck's
+slides keep their own layout. Without a look, typed text keeps the
+transcript's prose recipe and the block's own measure.
+
 ## Flow boards
 
 A flow draws screens, so its board reads as devices connected by transitions
@@ -545,7 +560,8 @@ motion of its own.
   review screenshots on screen: `apps/web/src/canvas/blocks/ChartBlock.test.tsx`,
   `DataBlocks.test.tsx`, and `ImageBlock.test.tsx`.
 - Palette and context-tone contracts: `apps/web/src/theme/visualLanguageContract.test.ts`.
-- Frame kit: `packages/domain/src/canvasDesignFrameKit.ts`.
+- Frame kit: `packages/domain/src/canvasDesignFrameKit.ts` and its test, and a
+  look's typed text and figures in the visual check's `canvas-look-*` scenes.
 - Flow board: `apps/web/src/canvas/blocks/FlowBoard.test.tsx` and
   `packages/domain/src/canvasFlowLayout.test.ts`.
 - Render changed blocks in light, dark, forced colours, and at phone width. A

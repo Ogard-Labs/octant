@@ -330,7 +330,9 @@ at version 30 (see [Image block](#image-block)), and at version 33 a chart's
 callout on a grouped bar (see [Charts and dashboards](#charts-and-dashboards)),
 a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 `title`, and `badge`, and at version 34 (share version 21) the `map` block
-(see [Map block](#map-block)), so a document that declares an earlier version and
+(see [Map block](#map-block)), and at version 35 (share version 22) a brand
+that names its `color-scheme` or one of Octant's bundled faces (see
+[Looks](#looks)), so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
@@ -360,8 +362,10 @@ and the reader's renderer writes no tokens into it (`design-brand-refused`,
 (`designFrameTokenValueIsSafe`: no `;`, braces, angle brackets, backslash,
 `url(`, `@import`, or `expression(`) and its kind's shape: a colour is a hex
 value or an `rgb`, `hsl`, `oklch`, or `oklab` function, a font is a comma list
-drawn from a closed list of system faces and generic families (a brand never
-loads a font), and a radius or spacing step is a non-negative length in `px`,
+drawn from a closed list of system faces, generic families, and, from version
+35, Octant's bundled faces (Fraunces, Plus Jakarta Sans, Geist, and Geist
+Mono, drawn from the app's own files, so a brand never loads a font from
+elsewhere), and a radius or spacing step is a non-negative length in `px`,
 `rem`, `em`, or `%`. A `brand` design is drawn from its own tokens: every
 frame starts from a neutral light base for each `--oct-*` role the kit classes
 read, then the brand's tokens, each written as `--brand-<name>` and onto the
@@ -369,12 +373,12 @@ roles it names (`color-primary` sets the accent roles and the first series
 colour; `color-background`, `color-surface`, `color-text`, `color-muted`,
 `color-border`, `color-on-primary`, `color-secondary`, `color-success`,
 `color-warning`, `color-danger`, `font-body`, `font-mono`, and the `radius-*`
-tokens set theirs; `font-heading` and `space-*` are `--brand-*` only), ahead of
-the frame kit and the author's styles. It never reads the workspace theme, so
+tokens set theirs; `font-heading` and `space-*` are `--brand-*` only, except
+in a [look](#looks)), ahead of the frame kit and the author's styles. It never reads the workspace theme, so
 the Canvas, Present, Play, the share viewer, the public link, and an HTML
-export draw it identically, always on a light scheme, and an export needs no
-window's theme. `designBrandDeclarations` writes the tokens and repeats the
-brand rule on every one, so a value that reached a renderer by another route
+export draw it identically, on a light scheme unless it is a [look](#looks),
+and an export needs no window's theme. `designBrandDeclarations` writes the
+tokens and repeats the brand rule on every one, so a value that reached a renderer by another route
 is left out rather than written. Present shows a frame's notes, and a diagram's icons, details, and nested
 groups are drawn ([Canvas visuals](canvas-visuals.md)). A `browser-capture`
 asset resolves under the owning thread's authority (see the design-asset rules
@@ -462,6 +466,168 @@ catalogue already draws such a summary (metric tiles judged against their
 targets, bars on their side on a log scale with the budget drawn across them,
 a bar list, and the review's screenshots), and a static document design
 carries a bespoke look when the blocks cannot.
+
+### Looks
+
+A **look** is a brand that names its `color-scheme`, `light` or `dark`
+(Canvas schema version 35, share version 22), worn by a whole Canvas as its
+`designSystem` rather than by one design. A brand that names no scheme draws
+exactly as brands did before looks.
+
+- **How a look draws.** A look's frames start from a neutral base for its
+  scheme, and never read the workspace theme. Its `font-heading` sets the
+  kit's heading face, and `color-chart-1` to `color-chart-6` set its series
+  roles after `color-primary`, so a chart colour wins on the first series. A
+  brand that names no scheme keeps both as `--brand-*` only, so it draws as it
+  did. `designBrandRoleValues` gives every kit role a brand draws with, so the
+  typed blocks and the frames of one Canvas agree on every colour and face.
+- **Octant's looks.** `@octant/domain/canvas-looks` holds six looks, each in
+  a light and a dark scheme: Quiet, Editorial, Stage, Technical, Studio, and
+  High contrast, built only from the bundled faces (table below).
+  `checkCanvasLook` holds all twelve to the brand rule, the 32-token budget,
+  and a named scheme; 4.5:1 for text, muted text, and status tones on the background and the
+  surface (7:1 for High contrast); 4.5:1 for the primary colour on the
+  background and for its own text; 3:1 for every chart colour on both
+  grounds; and distinct status tones and chart colours.
+- **Wearing a look.** **Look…** in a Canvas's More menu lists the six looks,
+  each with a light and a dark swatch, above the Project's design systems and
+  **Use the workspace colours**. A Canvas without a Project offers the looks
+  alone. Choosing one sends `canvas-design-system-apply` naming
+  `{ look, scheme }`. The host journals a version whose `designSystem` holds a
+  copy of the look's tokens, and redraws brand designs as a design system
+  switch does ([Project design systems](design-systems.md#where-it-is-used)).
+  The copy belongs to the Canvas, so a later change to a look reaches only the
+  Canvases that wear it afterwards.
+- **An agent's look.** `describe` lists the looks (id, name, character, and
+  what each is made for) with guidance. `create` and `revise` take
+  `look: { look, scheme }` for one of Octant's looks, or
+  `look: { name, brand, fonts? }` for a look of the agent's own, which passes
+  the checks a kept look passes ([Your looks](#your-looks-and-templates)). A
+  look wins over the Project's design system, and a design the agent puts in
+  `theme: "brand"` takes the look as its brand. A `revise` that sends a look
+  and no blocks or edits changes the look alone, as one version.
+- **Typed blocks.** A Canvas wearing a look writes its scheme, its ground, and
+  every role on its document (`canvasLookProperties`): the `--oct-*` roles,
+  the app and control roles a few blocks read, the status tones, the series,
+  and the faces. Text, callouts, metrics, progress, status, charts, tables,
+  diagrams, maps, plans, and math therefore draw in the look whatever the
+  window's theme, and a formula keeps its math face. The window loads the
+  look's faces from the app's own files. A deck's Present view and pinned
+  blocks follow, and typed text takes the article's heading ladder
+  ([Canvas visuals](canvas-visuals.md#design-frame-kit)).
+- **Designs.** A design in the workspace theme draws in the look
+  (`canvasLookFrameTheme`), not in the theme of the window that asked: in the
+  window, Present, a running prototype on any device, and the PNG and PDF
+  exports.
+- **Exports.** The HTML export writes the look's ground, inks, faces, and
+  chart inks, and prints them. Word and Excel are paper: their styles take a
+  light look's colours, a dark Octant look lends its light scheme, and any
+  other dark look lends only its faces. Each takes the first face a stack
+  names. A document or workbook without a look is written as before.
+- **The phone** draws a Canvas's own blocks in the look's colours, on its
+  ground, and keeps its own faces.
+- **Faces a look declares.** A look may declare `fonts` as a design does: a
+  Google font the host has already cached, or a `.woff2` file in the Project
+  ([Design Studio](#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
+  Its stacks may name a declared family, quoted whole when the name needs
+  quotes (`'Source Serif 4', Georgia, serif`), and the brand rule admits that
+  family only while the look declares it. The window, a thread's inline Canvas,
+  the agent's `preview`, and the PNG and PDF exports load the faces from
+  `GET /api/canvas/look-fonts?canvasId&versionId`, which resolves them under the
+  version's provenance with a design's own budget and the read authority of
+  `get`; a Project file resolves only under its Project. The window adds each
+  face under a name of its own and points the look's stacks at it, so a look
+  never changes the faces the app draws its own text in. A brand design the
+  look dresses takes its faces into its own `fonts`, and a later look replaces
+  them. Where a face cannot travel, its stack falls back to the faces after
+  it: the HTML export of typed blocks loads no face, Word and Excel name the
+  face for the reader's machine to supply, and a public link carries no
+  declared face.
+- **Public links.** A share carries the look as `look`, and the service draws
+  it from a stylesheet of its own
+  ([Canvas public links](canvas-public-links.md)).
+- **Without a look**, nothing changes: typed blocks follow the workspace theme
+  or the Canvas's design system, and each design keeps its own theme.
+
+Octant's looks, each with Geist Mono for code:
+
+| Look          | Headings          | Body              | Character                                                | Made for                                          |
+| ------------- | ----------------- | ----------------- | -------------------------------------------------------- | ------------------------------------------------- |
+| Quiet         | Geist             | Geist             | Neutral greys and one blue accent, close to the app      | Specs, reviews, plans, and everyday documents     |
+| Editorial     | Fraunces          | Plus Jakarta Sans | Warm paper and ink, serif headings, a generous measure   | Articles, briefs, reports, and proposals          |
+| Stage         | Plus Jakarta Sans | Plus Jakarta Sans | A deep backdrop, one vivid accent, and large, heavy type | Presentations, launches, and all-hands            |
+| Technical     | Geist             | Geist             | Cool slate and a teal accent, dense and exact            | Architecture, engineering reviews, and dashboards |
+| Studio        | Fraunces          | Geist             | Soft sand and terracotta, serif display, rounded         | Product pitches, design briefs, and landing pages |
+| High contrast | Geist             | Geist             | Black and white, 7:1 text, and heavy marks               | Projectors, print, and accessibility              |
+
+_Why one mechanism:_ `brand` is the one theme that draws the same wherever an
+artifact is shown. A second theme mechanism for decks or documents would give
+the same Canvas two answers to the question of which colour a heading is.
+
+### Your looks and templates
+
+The person keeps their own looks and templates in a library on the host,
+journaled as the `canvas-library` aggregate. Only the host's person reads or
+changes it: a window here or a device they paired, through
+`GET` and `POST /api/canvas/library`. Nothing an agent runs reaches it. The
+library stays on this host, and a Canvas made from it holds its own copy.
+
+- **The same checks admit every look.** A saved or imported look passes
+  `checkCanvasLook` as Octant's looks do. It must also name every look token
+  (`color-scheme`, the ground, surface, text, muted text, border, primary and
+  its text, secondary, the three status tones, six chart colours, and the
+  heading and body faces), and its colours must be hex values, because the
+  contrast checks measure only those. A refusal names each token it failed
+  on.
+- **Your looks.** **Save this look** in a Canvas's **Look** panel keeps the
+  look the Canvas wears, in the scheme it wears, under a name the person
+  gives. The panel lists your looks under Octant's; **Wear** applies one as a
+  look is applied, and the Canvas's design system names it as
+  `octant-library:<lookId>`. A Project face is left with the Project, its
+  family leaves the look's stacks, and the panel says so. A cached Google face
+  stays, because any Canvas on this host can draw it.
+- **Look files.** **Save as a look file** writes the look as a small JSON file
+  (`kind: "octant-look"`, its name, `brand`, and `fonts`), and **Import a look
+  file…** reads one through the same checks. A file that is not JSON, is not a
+  look file, or names no scheme is refused with the reason.
+- **Templates.** **Save as template…** in a Canvas's More menu, on its head
+  version, keeps its blocks, its presentation, and its look. Before it saves,
+  the dialog lists what stays behind. Anything that resolves only in its
+  Project or thread is left out. A picture or video becomes a callout naming
+  it, a reference or citation becomes a callout that keeps its words, and an
+  excerpt, plan, treemap, or list keeps its text without the Project source it
+  cites. An action that opens a Project source, a thread, or a pull request
+  becomes a callout that keeps its label, and one that attaches a selection
+  keeps only the parts in the Canvas. A design's own pictures become a
+  placeholder, and Project faces leave its designs, their brands, and its
+  look. **Your templates** in the New Canvas chooser
+  lists them after Octant's recipes, with their block count and look, and
+  removes one. Creating from a template copies its blocks and look into a new
+  Canvas with no comments, history, or thread. A template made from a Canvas
+  that held outside content keeps the outside-content mark.
+
+### Making a look or a template with an agent
+
+**New look…** in the **Look** panel and **New template…** in the New Canvas
+chooser open the same dialog. It asks what to make (a look, or a deck,
+document, dashboard, or sheet template), a description, and the model, from
+the picker a new thread uses. It offers only models that can call tools and
+that are set up and available. **Start** opens an ordinary Chat thread in the
+active Chat Project with that provider, under that thread's ordinary authority,
+and sends the request as its first turn. It adds no tool and no authority.
+
+- **One craft for every provider.** `describe` with `guide: "look"` returns
+  the look authoring guide: each look token and its role, the checks, which
+  faces a look may name, and Octant's six looks in both schemes as worked
+  examples. `guide: "template"` returns how to make each kind of template.
+  The guides live in Octant rather than in a provider's prompt.
+- **The agent draws and checks.** It creates a Canvas in its look, calls
+  `preview` in light and dark, and revises until the checks and the pictures
+  pass. A template's specimen is the template itself.
+- **Only the person saves.** The agent asks the person to save from the
+  **Look** panel or the More menu. The Canvas tool refuses any operation that
+  would save, keep, or store a look or template, and says that the person
+  does.
 
 ## Preview and placement in the thread
 
@@ -1131,7 +1297,8 @@ choice block with share version 16 (whose blocks may name Canvas version 27),
 and a decision form's sections with share version 17 (Canvas version 29),
 and the images a document displays with share version 18 (Canvas version 30),
 and the `map` block with share version 21 (Canvas version 34),
-so a share
+and a [look](#looks) and a brand's look fields with share version 22
+(Canvas version 35), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -2931,6 +3098,19 @@ keeps an import from adding an unmarked channel to an agent's context.
   `apps/server/src/canvasRoutes.test.ts`, erased with its thread in
   `apps/server/src/threadRetentionService.test.ts`, and its tab restored in
   `apps/server/src/shellService.test.ts`.
+- Looks: each look's checks in `packages/domain/src/canvasLooks.test.ts`; the
+  version-35 gate in `packages/contracts/src/canvas.test.ts`; the scheme base,
+  heading face, and series roles in `canvasDesignFrameKit.test.ts`; the roles a
+  document writes in `canvasDesignSystemPolicy.test.ts`; Word and Excel styles
+  in `canvasDocxExport.test.ts` and `canvasSpreadsheetIo.test.ts`; the agent's
+  look in `apps/server/src/canvas/canvasAgentTools.test.ts`; the switch, a
+  running prototype's theme, and the exports in
+  `apps/server/src/canvasRoutes.test.ts`, `canvasExportService.test.ts`, and
+  `artifactDocumentRender.test.ts`; the menu in
+  `apps/web/src/canvas/CanvasDesignSystemPanel.test.tsx`; the phone's colours
+  in `apps/mobile/design-system/theme.test.ts`; and every look in both schemes,
+  with diagrams, maps, plans, and math, in the visual check's `canvas-look-*`
+  scenes.
 - Preview: `apps/server/src/canvas/canvasPreviewService.test.ts`,
   `canvasPreviewWarnings.test.ts`, and `canvasPreviewBrowser.smoke.ts`.
 - HTML import: the tier, what is taken out, and each refusal in

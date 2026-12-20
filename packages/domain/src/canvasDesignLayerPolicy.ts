@@ -259,20 +259,25 @@ const BUNDLED_DESIGN_FONT_MATCHERS: ReadonlyArray<{
   })),
   { family: "Fraunces Variable", lower: "fraunces variable" },
   { family: "Plus Jakarta Sans Variable", lower: "plus jakarta sans variable" },
+  // The plain names a look's brand uses for the Geist faces.
+  { family: "Geist", lower: "geist" },
+  { family: "Geist Mono", lower: "geist mono" },
 ];
 
 function haystackMentionsFontFamily(haystack: string, familyLower: string): boolean {
+  // A longer bundled name that starts with this one (`fraunces variable`,
+  // `geist mono`) is matched by its own entry, not as this one.
+  const longer = BUNDLED_DESIGN_FONT_MATCHERS.filter(
+    (candidate) => candidate.lower !== familyLower && candidate.lower.startsWith(`${familyLower} `),
+  ).map((candidate) => candidate.lower);
   let idx = haystack.indexOf(familyLower);
   while (idx !== -1) {
     const before = idx === 0 ? "" : haystack.charAt(idx - 1);
     const after = haystack.charAt(idx + familyLower.length);
     const beforeBoundary = before === "" || !/[a-z0-9-]/.test(before);
     const afterBoundary = after === "" || !/[a-z0-9-]/.test(after);
-    // Avoid matching `"fraunces"` inside `"fraunces variable"` (matched by its own entry).
-    const followedByVariable =
-      !familyLower.endsWith(" variable") &&
-      haystack.startsWith(" variable", idx + familyLower.length);
-    if (beforeBoundary && afterBoundary && !followedByVariable) {
+    const partOfLonger = longer.some((name) => haystack.startsWith(name, idx));
+    if (beforeBoundary && afterBoundary && !partOfLonger) {
       return true;
     }
     idx = haystack.indexOf(familyLower, idx + 1);
@@ -284,6 +289,8 @@ function haystackMentionsFontFamily(haystack: string, familyLower: string): bool
  * Return the canonical names of Octant's offline bundled font families
  * referenced in a design's styles, frame markup, brand tokens, or workspace
  * theme so standalone exports and unthemed playback can embed those same faces.
+ * A themed design is drawn in the theme it is given (a Canvas's look, say),
+ * so the faces that theme's font roles name are referenced too.
  */
 export function referencedBundledDesignFonts(block: {
   readonly styles?: string | undefined;
@@ -291,6 +298,9 @@ export function referencedBundledDesignFonts(block: {
   readonly brand?: Readonly<Record<string, string>> | undefined;
   readonly theme?: string | undefined;
   readonly size?: string | undefined;
+  readonly frameTheme?:
+    | { readonly tokens: ReadonlyArray<readonly [name: string, value: string]> }
+    | undefined;
 }): ReadonlyArray<string> {
   const haystacks: string[] = [];
   if (block.styles !== undefined && block.styles.length > 0) {
@@ -315,6 +325,9 @@ export function referencedBundledDesignFonts(block: {
   if (block.theme === "workspace" || (block.theme === undefined && block.size === "document")) {
     add("Geist Variable");
     add("Geist Mono Variable");
+    for (const [name, value] of block.frameTheme?.tokens ?? []) {
+      if (name.startsWith("--oct-font-") && value.length > 0) haystacks.push(value.toLowerCase());
+    }
   }
   for (const candidate of BUNDLED_DESIGN_FONT_MATCHERS) {
     if (haystacks.some((text) => haystackMentionsFontFamily(text, candidate.lower))) {

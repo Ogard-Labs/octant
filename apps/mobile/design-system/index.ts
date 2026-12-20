@@ -21,7 +21,9 @@ export {
   glassPressedOverlayFor,
   type GlassMaterialRecipe,
 } from "./materials";
+export { canvasLookThemeSettings } from "./lookTheme";
 export {
+  CanvasLookPalette,
   ThemeProvider,
   useTheme,
   useOptionalTheme,

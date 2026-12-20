@@ -14,8 +14,10 @@ import {
   CanvasShareImage,
   CanvasStaticExportBlock,
   canvasShareImagesAreConsistent,
+  canvasShareLookIsAdmitted,
   isCanvasShareSafeText,
 } from "./canvasShare";
+import { CanvasDesignBrand } from "./canvasBrand";
 import { AggregateVersion, UtcTimestamp } from "./events";
 
 // A public link is a Canvas published to the public Canvas share service. The
@@ -138,12 +140,24 @@ export const CanvasPublicShareDocument = Schema.Struct({
   images: Schema.optional(
     Schema.Array(CanvasShareImage).check(Schema.isMaxLength(CANVAS_SHARE_MAX_IMAGES)),
   ),
+  /**
+   * The Canvas's look, from share version 22: brand tokens the service checks
+   * with the same rule and writes into a stylesheet of its own for the share.
+   */
+  look: Schema.optional(CanvasDesignBrand),
 }).check(
   Schema.makeFilter(
     (document) =>
       document.shareSchemaVersion >= CANVAS_SHARE_IMAGES_SCHEMA_VERSION ||
       document.images === undefined,
     { message: "Shared images require Canvas share version 18." },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareLookIsAdmitted(document, document.shareSchemaVersion),
+    {
+      message:
+        "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
+    },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

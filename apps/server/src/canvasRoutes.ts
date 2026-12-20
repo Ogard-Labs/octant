@@ -1,6 +1,7 @@
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
 import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
+import type { EventActor } from "@octant/contracts";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
 import {
@@ -114,11 +115,20 @@ import {
 import {
   authorizeCanvasInventoryAccess,
   canvasExportPlannedName,
+  canvasLookChoiceOf,
+  canvasLookDesignSystem,
+  canvasPaperLook,
+  canvasSavedLookSource,
   filterCanvasInventoryEntries,
   projectInventoryEntryFromProjection,
   referencedBundledDesignFonts,
 } from "@octant/domain";
 import { activePaneContext, windowAdmitsProject } from "@octant/domain/shell-policy";
+import {
+  decodeCanvasLookFontsOutcome,
+  type CanvasLookFontsOutcome,
+} from "@octant/contracts/canvas-look-fonts";
+import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { readableMockup, renderCanvasHtmlFile } from "./canvas/artifactDocumentRender";
 import type { CanvasDesignAssetVersionContext } from "./canvas/canvasDesignAssets";
 import type {
@@ -128,6 +138,13 @@ import type {
 import type { CanvasMapTileService } from "./canvas/canvasMapTileService";
 import { parseCanvasMapTileCoords } from "@octant/domain/canvas-map-tile-policy";
 import type { CanvasService } from "./canvas/canvasService";
+import type { CanvasLibraryService } from "./canvas/canvasLibraryService";
+import {
+  decodeCanvasLibraryCommand,
+  decodeCanvasLibraryResult,
+  type CanvasLibraryCommand,
+  type CanvasLibraryResult,
+} from "@octant/contracts/canvas-library";
 import type { CanvasChoiceAnswerService } from "./canvas/canvasChoiceAnswerService";
 import type { CanvasCommentService } from "./canvas/canvasCommentService";
 import type { CanvasShareService } from "./canvas/canvasShareService";
@@ -213,6 +230,10 @@ export interface CanvasRouteDependencies {
   readonly canvasPublicShareService?: CanvasPublicShareService;
   /** Host-side Google Fonts catalog, download cache, and Project woff2 resolution. */
   readonly canvasFontCatalog?: CanvasFontCatalogService;
+  /** The person's own looks and templates on this host. */
+  readonly canvasLibrary?: CanvasLibraryService;
+  /** Whether a Canvas carries outside content, so a template saved from it says so. */
+  readonly canvasCarriesOutsideContent?: (canvasId: string) => boolean;
   /** Host-controlled opt-in OpenStreetMap tile proxy for Canvas `map` blocks. */
   readonly canvasMapTileService?: CanvasMapTileService;
   readonly resolveDesignFonts?: (
@@ -403,6 +424,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "inventory" &&
       route !== "get" &&
       route !== "design-assets" &&
+      route !== "look-fonts" &&
       route !== "fonts/catalog" &&
       route !== "fonts/download" &&
       route !== "design-run" &&
@@ -421,6 +443,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "deck-propose" &&
       route !== "design-system-apply" &&
       route !== "design-systems" &&
+      route !== "library" &&
       route !== "comments" &&
       route !== "comment" &&
       route !== "choice-answers" &&
@@ -591,6 +614,87 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           parsed,
         );
         return jsonResponse(decodeCanvasDesignAssetsOutcome(outcome), 200, origin);
+      }
+
+      if (route === "look-fonts" && request.method === "GET") {
+        const keys = [...url.searchParams.keys()];
+        if (
+          new Set(keys).size !== keys.length ||
+          !keys.every((key) => key === "canvasId" || key === "versionId") ||
+          keys.length !== 2
+        ) {
+          return failureResponse("Canvas look fonts request is invalid.", 400, origin);
+        }
+        let canvasId: CanvasId;
+        let versionId: ReturnType<typeof decodeCanvasVersionId>;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+          versionId = decodeCanvasVersionId(url.searchParams.get("versionId") ?? "");
+        } catch {
+          return failureResponse("Canvas look fonts request is invalid.", 400, origin);
+        }
+        const outcome = await resolveLookFontsForReader(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          canvasId,
+          versionId,
+        );
+        return jsonResponse(decodeCanvasLookFontsOutcome(outcome), 200, origin);
+      }
+
+      if (route === "library" && (request.method === "GET" || request.method === "POST")) {
+        // The library is the person's own: a window here or a device they
+        // paired reads and changes it, and nothing an agent runs reaches it.
+        if (!principalActsAsHostPerson(principal)) {
+          return jsonResponse(
+            libraryRefused("unauthorized", "Your library opens only in your own windows."),
+            200,
+            origin,
+          );
+        }
+        const library = dependencies.canvasLibrary;
+        if (request.method === "GET") {
+          return jsonResponse(
+            decodeCanvasLibraryResult({
+              kind: "canvas-library",
+              library: library?.listing() ?? { looks: [], templates: [] },
+            }),
+            200,
+            origin,
+          );
+        }
+        if (library === undefined) {
+          return jsonResponse(
+            libraryRefused("unavailable", "Your library is unavailable on this host."),
+            200,
+            origin,
+          );
+        }
+        const body = await readJson(request);
+        let command: CanvasLibraryCommand;
+        try {
+          if (body.kind !== "ok") throw new Error("invalid");
+          command = decodeCanvasLibraryCommand(body.value);
+        } catch {
+          return jsonResponse(
+            libraryRefused("malformed", "That change to your library is malformed."),
+            200,
+            origin,
+          );
+        }
+        const deviceActor =
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
+        return jsonResponse(
+          await changeCanvasLibrary(
+            dependencies,
+            library,
+            canvasReaderFor(principal, authenticatedWindowId),
+            command,
+            deviceActor,
+          ),
+          200,
+          origin,
+        );
       }
 
       if (route === "fonts/catalog" && request.method === "GET") {
@@ -1096,9 +1200,34 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (route === "design-system-apply") {
           // The host reads the chosen file itself, under the Canvas's own
           // Project, so a window names a location and never hands over tokens.
+          // A look needs no Project: the host holds its tokens.
           const location = (body.value as { designSystem?: unknown }).designSystem;
           let designSystem: CanvasDesignSystem | undefined;
-          if (location !== null) {
+          const look = canvasLookChoiceOf(location);
+          const savedLookId =
+            typeof location === "object" &&
+            location !== null &&
+            typeof (location as { savedLook?: unknown }).savedLook === "string"
+              ? (location as { savedLook: string }).savedLook
+              : undefined;
+          if (look !== undefined) {
+            designSystem = canvasLookDesignSystem(look.look, look.scheme);
+          } else if (savedLookId !== undefined) {
+            // One of the person's saved looks, read from the host's library.
+            const saved = dependencies.canvasLibrary?.look(savedLookId);
+            if (saved === undefined) {
+              return jsonResponse(
+                decodeCanvasDiagramLayoutReviseResult({
+                  kind: "denied",
+                  denialCode: "unavailable",
+                  message: "That look is no longer in your library.",
+                }),
+                200,
+                origin,
+              );
+            }
+            designSystem = { ...saved.designSystem, source: canvasSavedLookSource(saved.lookId) };
+          } else if (location !== null) {
             const projectId = context.activeContext.projectId;
             designSystem =
               projectId === null || dependencies.resolveDesignSystem === undefined
@@ -2978,6 +3107,55 @@ async function resolveAuthorizedContext(
  * to the Canvas's thread read authority. Hub-introduced and restricted devices
  * do not fall back and stay refused.
  */
+function libraryRefused(
+  reason: Extract<CanvasLibraryResult, { readonly kind: "canvas-library-refused" }>["reason"],
+  message: string,
+): CanvasLibraryResult {
+  return decodeCanvasLibraryResult({ kind: "canvas-library-refused", reason, message });
+}
+
+/**
+ * A person's change to their library. Saving reads the Canvas's newest
+ * version the way this reader may read it, so a window can keep only a Canvas
+ * it can open, and the host takes the look and blocks from its own record.
+ */
+async function changeCanvasLibrary(
+  dependencies: CanvasRouteDependencies,
+  library: CanvasLibraryService,
+  reader: CanvasReader,
+  command: CanvasLibraryCommand,
+  deviceActor: EventActor | undefined,
+): Promise<CanvasLibraryResult> {
+  switch (command.kind) {
+    case "save-look":
+    case "save-template": {
+      const read = await resolveCanvasGet(dependencies, reader, command.canvasId);
+      if (read.kind !== "ready") {
+        return libraryRefused("unavailable", "This Canvas is not available to this window.");
+      }
+      const definition = read.version.definition;
+      if (command.kind === "save-look") {
+        return library.saveLook({ definition }, command.name, deviceActor);
+      }
+      return library.saveTemplate(
+        {
+          definition,
+          outsideContent:
+            dependencies.canvasCarriesOutsideContent?.(String(command.canvasId)) ?? false,
+        },
+        command.title,
+        deviceActor,
+      );
+    }
+    case "import-look":
+      return library.importLook(command.text, deviceActor);
+    case "remove-look":
+      return library.removeLook(String(command.lookId), deviceActor);
+    case "remove-template":
+      return library.removeTemplate(String(command.templateId), deviceActor);
+  }
+}
+
 async function resolvePersonCanvasContext(
   dependencies: CanvasRouteDependencies,
   principal: ClientPrincipal,
@@ -3163,7 +3341,7 @@ async function resolveCanvasGet(
 const DESIGN_ASSETS_RESPONSE_MAX_BYTES = 8 * 1_024 * 1_024 - 64 * 1_024;
 
 function fitResolvedFontsToResponseBudget(
-  baseOutcome: Extract<CanvasDesignAssetsOutcome, { readonly kind: "ready" }>,
+  baseOutcome: object,
   resolvedFonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
 ): ReadonlyArray<CanvasDesignFontFaceResolution> | undefined {
   if (resolvedFonts === undefined || resolvedFonts.length === 0) return undefined;
@@ -3269,6 +3447,37 @@ async function resolveDesignAssetsForReader(
 }
 
 /**
+ * The faces the look of a Canvas version declares, resolved for this reader
+ * under the version's provenance, as a design's declared faces are: a Google
+ * face from the host's cache, a Project `.woff2` file only under its Project.
+ * The same read authority as `get` applies, and the same response budget.
+ */
+async function resolveLookFontsForReader(
+  dependencies: CanvasRouteDependencies,
+  reader: CanvasReader,
+  canvasId: CanvasId,
+  versionId: ReturnType<typeof decodeCanvasVersionId>,
+): Promise<CanvasLookFontsOutcome> {
+  const read = await resolveCanvasGet(dependencies, reader, canvasId, versionId);
+  if (read.kind === "unauthorized") return { kind: "unauthorized", canvasId };
+  if (read.kind !== "ready") {
+    return {
+      kind: "unavailable",
+      canvasId,
+      reason: "Canvas is unavailable. Reopen it from the Project.",
+    };
+  }
+  const definition = read.version.definition;
+  const fonts = definition.designSystem?.fonts ?? [];
+  const base = { kind: "ready" as const, canvasId, versionId: read.version.versionId };
+  const resolved =
+    fonts.length === 0 || dependencies.resolveDesignFonts === undefined
+      ? undefined
+      : await dependencies.resolveDesignFonts({ fonts }, definition.provenance);
+  return { ...base, resolvedFonts: fitResolvedFontsToResponseBudget(base, resolved) ?? [] };
+}
+
+/**
  * The Canvas as one HTML file for this reader. It is a read: the same window
  * authorization `get` runs, for the version the reader is drawing, and each
  * design's declared images resolve under that version's own provenance, as
@@ -3326,7 +3535,11 @@ async function renderCanvasHtmlFileForReader(
     };
   }
   if (input.form === "docx") {
-    const bytes = buildCanvasDocx(definition, new Date(read.version.createdAt));
+    const bytes = buildCanvasDocx(
+      definition,
+      new Date(read.version.createdAt),
+      canvasPaperLook(definition.designSystem),
+    );
     if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
       return {
         kind: "refused",
@@ -3371,7 +3584,11 @@ async function renderCanvasHtmlFileForReader(
         base64: Buffer.from(bytes).toString("base64"),
       };
     }
-    const bytes = buildCanvasSpreadsheetXlsx(spreadsheet, new Date(read.version.createdAt));
+    const bytes = buildCanvasSpreadsheetXlsx(
+      spreadsheet,
+      new Date(read.version.createdAt),
+      canvasPaperLook(definition.designSystem),
+    );
     if (bytes.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
       return {
         kind: "refused",
@@ -3410,23 +3627,25 @@ async function renderCanvasHtmlFileForReader(
       );
     }
   }
+  // A Canvas wearing a look draws its themed designs in the look, so the
+  // faces the look names are resolved with the ones each design names.
+  const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
   const designFonts = new Map<string, ReadonlyArray<CanvasDesignFontFaceResolution>>();
   const resolveFonts = dependencies.resolveDesignFonts;
   if (resolveFonts !== undefined) {
     for (const block of definition.blocks) {
-      if (
-        block.kind !== "design" ||
-        ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(block).length === 0)
-      ) {
+      if (block.kind !== "design") continue;
+      const target = frameTheme === undefined ? block : { ...block, frameTheme };
+      if ((block.fonts?.length ?? 0) === 0 && referencedBundledDesignFonts(target).length === 0) {
         continue;
       }
-      const faces = await resolveFonts(block, definition.provenance);
+      const faces = await resolveFonts(target, definition.provenance);
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
-    ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
+    ...(frameTheme === undefined ? {} : { frameTheme }),
     designAssets,
     ...(designFonts.size === 0 ? {} : { designFonts }),
   });
@@ -3486,6 +3705,7 @@ async function issueDesignRun(
   ) {
     return unavailable("That screen is not in this prototype.");
   }
+  const runTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
   const ticket = tickets.issue({
     canvasId: input.canvasId,
     versionId: read.version.versionId,
@@ -3498,7 +3718,9 @@ async function issueDesignRun(
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
       ? { network: true as const }
       : {}),
-    ...(input.frameTheme === undefined ? {} : { frameTheme: input.frameTheme }),
+    // A Canvas wearing a look runs its themed prototypes in the look, on
+    // every device, rather than in the theme of the one that asked.
+    ...(runTheme === undefined ? {} : { frameTheme: runTheme }),
     ...(issuedTo === undefined ? {} : { issuedTo }),
   });
   return {
@@ -3814,11 +4036,13 @@ async function serveDesignPage(
       : desktopSurface === undefined
         ? canvasDesignPageNetworkBase(url.origin, token)
         : `${CANVAS_PROTOTYPE_NETWORK_RELAY_PREFIX}${desktopSurface}/`;
+  // A themed prototype runs in the grant's theme, a look's faces and all.
+  const fontTarget =
+    grant.frameTheme === undefined ? grant.block : { ...grant.block, frameTheme: grant.frameTheme };
   const fonts =
-    ((grant.block.fonts?.length ?? 0) > 0 ||
-      referencedBundledDesignFonts(grant.block).length > 0) &&
+    ((grant.block.fonts?.length ?? 0) > 0 || referencedBundledDesignFonts(fontTarget).length > 0) &&
     dependencies.resolveDesignFonts !== undefined
-      ? await dependencies.resolveDesignFonts(grant.block, grant.provenance)
+      ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance)
       : undefined;
   return new Response(
     renderCanvasDesignPage(

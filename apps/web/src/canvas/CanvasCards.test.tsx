@@ -8,6 +8,7 @@ import type { CanvasCreationContext } from "./CreateCanvasDraft";
 import { CanvasThreadReferenceCard } from "./CanvasThreadReferenceCard";
 import { CreateCanvasDraft } from "./CreateCanvasDraft";
 import { CanvasCreatePanel } from "./CanvasCreatePanel";
+import { CanvasGeneratorContext } from "./canvasGeneratorContext";
 import { CanvasThreadReferenceCardList } from "./CanvasThreadReferenceCardList";
 import { InlineThreadCanvas, ThreadCanvases } from "./InlineThreadCanvas";
 import { useThreadCanvasCards } from "./useThreadCanvasCards";
@@ -511,6 +512,88 @@ describe("Start a Canvas from a recipe", () => {
     await user.click(screen.getByRole("button", { name: "Create Canvas" }));
     await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
     expect(onAskAgentToFill).not.toHaveBeenCalled();
+  });
+
+  const template = {
+    templateId: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+    title: "Board update",
+    savedAt: "2026-12-01T10:00:00.000Z",
+    blockCount: 7,
+    lookName: "Stage",
+    omitted: [{ blockId: "photo", what: "project-file", label: "Team photo" }],
+  };
+
+  function libraryClient() {
+    const library = (templates: ReadonlyArray<typeof template>) => ({
+      kind: "canvas-library",
+      library: { looks: [], templates },
+    });
+    return {
+      ...recipeClient(),
+      library: vi.fn().mockResolvedValue(library([template])),
+      changeLibrary: vi.fn().mockResolvedValue(library([])),
+    };
+  }
+
+  it("starts a Canvas from one of the person's own templates", async () => {
+    const user = userEvent.setup();
+    const client = libraryClient();
+    render(
+      <CanvasCreatePanel
+        client={client as unknown as CanvasClient}
+        context={chatContext}
+        onAskAgentToFill={vi.fn(async () => true)}
+      />,
+    );
+    await user.click(await screen.findByRole("tab", { name: "Your templates" }));
+    const board = screen.getByRole("radio", { name: "Board update" });
+    expect(board).toHaveAttribute("aria-checked", "true");
+    expect(board).toHaveAccessibleDescription("7 blocks, in Stage");
+    expect(screen.getByText(/A note marks each picture/)).toBeInTheDocument();
+    // A template brings its own content; nobody is asked to fill it.
+    expect(screen.queryByRole("checkbox", { name: /fill it in/i })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create Canvas" }));
+    await waitFor(() => expect(client.create).toHaveBeenCalledOnce());
+    const request = client.create.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(request).toMatchObject({
+      intent: "blank",
+      libraryTemplateId: template.templateId,
+      title: "Board update",
+    });
+    expect(request).not.toHaveProperty("templateId");
+    expect(request).not.toHaveProperty("prompt");
+  });
+
+  it("hands New template… to the generator, stepping its own dialog aside", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    const onCancel = vi.fn();
+    render(
+      <CanvasGeneratorContext value={{ open }}>
+        <CanvasCreatePanel
+          client={recipeClient() as unknown as CanvasClient}
+          context={chatContext}
+          onCancel={onCancel}
+        />
+      </CanvasGeneratorContext>,
+    );
+    await user.click(await screen.findByRole("button", { name: "New template…" }));
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledWith("deck");
+  });
+
+  it("takes a template out of the person's library", async () => {
+    const user = userEvent.setup();
+    const client = libraryClient();
+    render(<CanvasCreatePanel client={client as unknown as CanvasClient} context={chatContext} />);
+    await user.click(await screen.findByRole("tab", { name: "Your templates" }));
+    await user.click(screen.getByRole("button", { name: "Remove from your templates" }));
+    expect(client.changeLibrary).toHaveBeenCalledWith({
+      kind: "remove-template",
+      templateId: template.templateId,
+    });
+    await waitFor(() => expect(screen.queryByRole("tab", { name: "Your templates" })).toBeNull());
+    expect(screen.getByRole("radio", { name: "Blank" })).toHaveAttribute("aria-checked", "true");
   });
 });
 

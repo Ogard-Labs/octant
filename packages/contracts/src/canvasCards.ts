@@ -1,7 +1,13 @@
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
-import { CanvasId, CanvasPresentation, CanvasSourceManifest, CanvasVersionId } from "./canvas";
+import {
+  CanvasId,
+  CanvasLibraryTemplateId,
+  CanvasPresentation,
+  CanvasSourceManifest,
+  CanvasVersionId,
+} from "./canvas";
 import { ChatThreadId } from "./chat";
 import { CodeCheckoutId, CodeRepositoryId, CodeThreadId } from "./code";
 import { WorkThreadId } from "./workThreads";
@@ -146,6 +152,11 @@ export const CanvasCreateRequest = Schema.Struct({
   title: boundedNonEmptyText(CANVAS_CARD_TITLE_MAX_CHARS),
   prompt: Schema.optional(boundedText(CANVAS_CREATE_PROMPT_MAX_CHARS)),
   templateId: Schema.optional(boundedToken("CanvasTemplateId")),
+  /**
+   * One of the person's saved templates, whose blocks and look the host
+   * copies into the new Canvas. Only with a blank intent.
+   */
+  libraryTemplateId: Schema.optional(CanvasLibraryTemplateId),
   sourceManifest: CanvasSourceManifest,
   requestedAuthority: AgentRunAuthority,
 }).check(
@@ -154,6 +165,7 @@ export const CanvasCreateRequest = Schema.Struct({
     if (request.intent === "prompt" && request.prompt === undefined) return false;
     if (request.intent !== "prompt" && request.prompt !== undefined) return false;
     if (request.intent === "template" && request.templateId === undefined) return false;
+    if (request.libraryTemplateId !== undefined && request.intent !== "blank") return false;
     return true;
   }),
 );

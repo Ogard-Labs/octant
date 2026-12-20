@@ -42,7 +42,7 @@ import type {
   CanvasPublicShareRecord,
 } from "@octant/contracts/canvas-public-share";
 import { decodeCanvasTagCommand } from "@octant/contracts/canvas-tags";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { CanvasLookPalette, radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { ToolButton } from "../ui/ToolButton";
@@ -535,7 +535,12 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             )}
           </View>
 
-          <View style={styles.blocks}>
+          <CanvasLookPalette
+            brand={version.definition.designSystem?.brand}
+            lookStyle={styles.lookBlocks}
+            style={styles.blocks}
+            testID="mobile-canvas-blocks"
+          >
             {version.definition.blocks.map((block) => (
               <CanvasBlockSummary
                 block={block}
@@ -559,7 +564,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                 versionId={String(version.versionId)}
               />
             ))}
-          </View>
+          </CanvasLookPalette>
 
           {canMutate && hasRunningDesign ? (
             <ListSection
@@ -1328,6 +1333,8 @@ const styles = StyleSheet.create({
   headerActions: { flexDirection: "row", flexWrap: "wrap", gap: space.xs, paddingTop: space.xs },
   notice: { fontSize: typography.caption.fontSize },
   blocks: { gap: space.sm },
+  // A look paints its ground behind the blocks, a container's corners round.
+  lookBlocks: { padding: space.sm, borderRadius: radii.md },
   blockCard: { paddingHorizontal: space.md },
   blockHeading: {
     paddingHorizontal: space.md,

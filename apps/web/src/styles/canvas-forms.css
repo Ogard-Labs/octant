@@ -57,6 +57,7 @@
 
 .canvas-create__leading {
   display: flex;
+  gap: var(--oct-space-1);
   margin-inline-end: auto;
 }
 

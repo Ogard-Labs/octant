@@ -6,6 +6,7 @@ import {
   CANVAS_SHARE_DESIGN_FIELDS_SCHEMA_VERSION,
   CANVAS_SHARE_FLOW_SCHEMA_VERSION,
   CANVAS_SHARE_FRAMES_SCHEMA_VERSION,
+  CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
@@ -1156,6 +1157,39 @@ describe("Canvas share contracts", () => {
         ],
       }),
     ).toThrow();
+  });
+
+  it("carries a look from share version 22 and refuses it earlier or without a scheme", () => {
+    const look = {
+      "color-scheme": "dark",
+      "color-primary": "#7dd3fc",
+      "font-body": "Geist, sans-serif",
+    };
+    expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(22);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+      blocks: [],
+      look,
+    });
+    expect(shared.look).toEqual(look);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_MAP_SCHEMA_VERSION,
+        blocks: [],
+        look,
+      }),
+    ).toThrow(/22/);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
+        blocks: [],
+        look: { "color-primary": "#7dd3fc" },
+      }),
+    ).toThrow(/scheme/);
   });
 });
 

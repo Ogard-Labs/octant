@@ -57,6 +57,110 @@
    and pushed the toolbar's More button and the drawer's Close off the edge.
    A heading breaks inside a word before it widens anything. */
 
+/* A Canvas wearing a look paints the look's ground and sets its text in the
+   look's faces, so it reads the same in every window, theme, and export. The
+   app's own controls around it keep the app's face. */
+.canvas-view[data-look],
+.canvas-share__snapshot-document[data-look] {
+  background: var(--oct-bg);
+}
+
+.canvas-share__snapshot-document[data-look] {
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+}
+
+:is(
+  .canvas-view,
+  .canvas-deck-player__body,
+  .home-canvas-block,
+  .canvas-share__snapshot-document
+)[data-look] {
+  font-family: var(--oct-font-body);
+}
+
+:is(
+    .canvas-view,
+    .canvas-deck-player__body,
+    .home-canvas-block,
+    .canvas-share__snapshot-document
+  )[data-look]
+  :is(h1, h2, h3, h4, h5) {
+  font-family: var(--oct-font-heading, var(--oct-font-body));
+}
+
+/* Under a look, a document's typed text reads as the frame kit's article
+   (`oct-article`): one heading ladder with its spacing, and a 72-character
+   measure on the running text rather than the block, so a typed document and
+   a designed article read as the same kind of page. Headings balance their
+   lines and paragraphs avoid a lone last word. Only the display steps, h1
+   and h2, tighten their letters; h3 and h4 keep the face's own spacing. A deck's slides keep their own
+   layout. Without a look, typed text keeps the transcript's prose recipe. */
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  .canvas-block:is([data-block-kind="heading"], [data-block-kind="rich-text"]):not(
+    [data-block-kind="deck"] *
+  ) {
+  max-width: none;
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  .canvas-block:is(
+    [data-block-kind="heading"],
+    [data-block-kind="rich-text"],
+    [data-block-kind="callout"],
+    [data-block-kind="citation"]
+  )
+  :is(h1, h2, h3, h4, p, ul, ol, blockquote):not([data-block-kind="deck"] *) {
+  box-sizing: border-box;
+  max-width: 72ch;
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(.canvas-block__heading, .canvas-block__rich-text :is(h1, h2, h3, h4)):not(
+    [data-block-kind="deck"] *
+  ) {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-leading-heading);
+  text-wrap: balance;
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h1.canvas-block__heading, .canvas-block__rich-text h1):not([data-block-kind="deck"] *) {
+  margin: 0 0 var(--oct-space-3);
+  font-size: var(--oct-text-3xl);
+  letter-spacing: var(--oct-tracking-tight);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h2.canvas-block__heading, .canvas-block__rich-text h2):not([data-block-kind="deck"] *) {
+  margin: var(--oct-space-8) 0 var(--oct-space-3);
+  font-size: var(--oct-text-xl);
+  letter-spacing: var(--oct-tracking-snug);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h3.canvas-block__heading, .canvas-block__rich-text h3):not([data-block-kind="deck"] *) {
+  margin: var(--oct-space-6) 0 var(--oct-space-2);
+  font-size: var(--oct-text-lg);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  :is(h4.canvas-block__heading, .canvas-block__rich-text h4):not([data-block-kind="deck"] *) {
+  margin: var(--oct-space-4) 0 var(--oct-space-2);
+  font-size: var(--oct-text-base);
+}
+
+:is(.canvas-view, .canvas-share__snapshot-document)[data-look]
+  .canvas-block:is(
+    [data-block-kind="rich-text"],
+    [data-block-kind="callout"],
+    [data-block-kind="citation"]
+  )
+  :is(p, li):not([data-block-kind="deck"] *) {
+  text-wrap: pretty;
+}
+
 .canvas-view__header h1 {
   margin: 0 0 var(--oct-space-5);
   font-size: var(--oct-text-xl);
@@ -382,6 +486,32 @@
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
   overflow-wrap: anywhere;
+}
+
+/* Under a look the bar is the look's accent on a fill of its ink: the native
+   bar kept its own green whatever `accent-color` named. Only a Canvas, its
+   deck player, a pinned block, and a share's snapshot carry `data-look`.
+   Forced colours keep the system parts below. */
+@media (forced-colors: none) {
+  [data-look] .canvas-block__progress progress {
+    appearance: none;
+    border: 0;
+    border-radius: var(--oct-radius-pill);
+    background: var(--oct-fill-1);
+    overflow: hidden;
+  }
+
+  [data-look] .canvas-block__progress progress::-webkit-progress-bar {
+    background: var(--oct-fill-1);
+  }
+
+  [data-look] .canvas-block__progress progress::-webkit-progress-value {
+    background: var(--oct-accent);
+  }
+
+  [data-look] .canvas-block__progress progress::-moz-progress-bar {
+    background: var(--oct-accent);
+  }
 }
 
 /* Forced colours reset `accent-color`, and Chromium then paints the native
@@ -2245,8 +2375,11 @@
 /* A plan: a head with progress and the view switch, then phases of task rows,
    a board of status columns, or the timeline. */
 
+/* One column that may shrink below its content, so a wide Gantt scrolls in
+   its own region instead of widening the block past a narrow Canvas. */
 .canvas-plan {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-3);
 }
 
@@ -6380,4 +6513,74 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
     overflow: visible;
     padding: 0;
   }
+}
+
+/* The Look panel: each look on a row, with a swatch of its own colours in
+   each scheme. The swatch shows the look, not the app, so it keeps the look's
+   colours whatever theme the app is in. */
+
+.canvas-look-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-look-list__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--oct-space-3);
+}
+
+.canvas-look-list__name {
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+}
+
+.canvas-look-list__character {
+  grid-column: 1;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.canvas-look-list__schemes {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  gap: var(--oct-space-1);
+}
+
+.canvas-look-swatch {
+  display: inline-flex;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
+}
+
+.canvas-look-swatch__chip {
+  width: var(--oct-space-2);
+  height: var(--oct-space-2);
+  border-radius: var(--oct-radius-pill);
+}
+
+/* Keeping a look in the person's library, or passing it on as a file. */
+.canvas-design-system-panel__library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
+/* What a template leaves behind with the Canvas it was saved from. */
+.canvas-template-omitted {
+  margin: 0;
+  padding-inline-start: var(--oct-space-4);
+  max-height: 160px;
+  overflow-y: auto;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
 }

@@ -6,6 +6,7 @@ import {
   type CanvasDesignSystemApplyCommand,
 } from "@octant/contracts/canvas-board";
 import type { CanvasDesignSystem } from "@octant/contracts/canvas";
+import type { CanvasLibraryTemplate } from "@octant/contracts/canvas-library";
 import { canvasRecipeStarterBlocks } from "@octant/domain/canvas-recipe-starter";
 import { inTreeCanvasDocumentRecipes } from "./canvasDocumentRecipes";
 import {
@@ -217,6 +218,11 @@ export interface CanvasServiceDependencies {
    */
   readonly documentRecipes?: () => ReadonlyArray<CanvasDocumentRecipe>;
   /**
+   * One of the person's saved templates, by id, read from the host's library.
+   * Absent, no Canvas is made from a template.
+   */
+  readonly libraryTemplate?: (templateId: string) => CanvasLibraryTemplate | undefined;
+  /**
    * Resolve a trusted skill contribution (layouts/presentation rules) for a
    * refresh recipe skill. A denied resolution fails the refresh closed; the
    * contribution never grants authority beyond the reauthorized sources.
@@ -280,6 +286,7 @@ export class CanvasService {
   readonly #listRefreshSkills: CanvasServiceDependencies["listRefreshSkills"];
   readonly #skillAuthorized: CanvasServiceDependencies["skillAuthorized"];
   readonly #documentRecipes: () => ReadonlyArray<CanvasDocumentRecipe>;
+  readonly #libraryTemplate: CanvasServiceDependencies["libraryTemplate"];
   readonly #resolveSkillContribution: CanvasServiceDependencies["resolveSkillContribution"];
   readonly #parameterAuthorized: CanvasServiceDependencies["parameterAuthorized"];
   readonly #refreshResults = new Map<string, CanvasRefreshResult>();
@@ -322,6 +329,7 @@ export class CanvasService {
     this.#listRefreshSkills = dependencies.listRefreshSkills;
     this.#skillAuthorized = dependencies.skillAuthorized;
     this.#documentRecipes = dependencies.documentRecipes ?? inTreeCanvasDocumentRecipes;
+    this.#libraryTemplate = dependencies.libraryTemplate;
     this.#resolveSkillContribution = dependencies.resolveSkillContribution;
     this.#parameterAuthorized = dependencies.parameterAuthorized;
     this.#actor =
@@ -536,6 +544,12 @@ export class CanvasService {
     presentation?: CanvasPresentation,
     /** A device the host's own person paired, which the journal names; absent, the store's actor. */
     deviceActor?: EventActor,
+    /**
+     * A look the agent tool checked and dressed the Canvas in with these
+     * blocks, so both land as one version. A route never passes it: a person
+     * switches looks through `applyDesignSystem`.
+     */
+    designSystem?: CanvasDesignSystem,
   ): CanvasReviseResult {
     let request;
     try {
@@ -601,6 +615,7 @@ export class CanvasService {
         now: this.#clock(),
         ...(blocks === undefined ? {} : { blocks }),
         ...(presentation === undefined ? {} : { presentation }),
+        ...(designSystem === undefined ? {} : { designSystem }),
         ...(checkpoint === undefined ? {} : { checkpoint }),
       });
       this.#eventStore.appendVersion({
@@ -1305,7 +1320,8 @@ export class CanvasService {
       readonly deviceActor?: EventActor;
     },
   ): CanvasCreateResult {
-    const { blocks, authoredBy, presentation, designSystem } = document;
+    const { blocks, authoredBy } = document;
+    let { presentation, designSystem } = document;
     let request;
     try {
       request = authorizeCanvasCreateRequest({
@@ -1367,6 +1383,23 @@ export class CanvasService {
       }
       starter = canvasRecipeStarterBlocks(recipe);
     }
+    // A Canvas made from one of the person's templates opens with its blocks
+    // and its look. The template is read on the host, never sent by the window.
+    let fromMarkedTemplate = false;
+    if (request.libraryTemplateId !== undefined && starter === undefined) {
+      const template = this.#libraryTemplate?.(String(request.libraryTemplateId));
+      if (template === undefined) {
+        return {
+          kind: "denied",
+          denialCode: "invalid-template",
+          message: "That template is no longer in your library.",
+        };
+      }
+      starter = template.blocks;
+      presentation ??= template.presentation;
+      designSystem ??= template.designSystem;
+      fromMarkedTemplate = template.outsideContent === true;
+    }
     try {
       const canvasId = decodeCanvasId(this.#uuid());
       const versionId = decodeCanvasVersionId(this.#uuid());
@@ -1396,6 +1429,7 @@ export class CanvasService {
         version,
         occurredAt: admitted.receipt.createdAt,
         ...(document.importedPage === true ? { importedPage: true } : {}),
+        ...(fromMarkedTemplate ? { fromMarkedTemplate: true as const } : {}),
         ...(document.deviceActor === undefined ? {} : { actor: document.deviceActor }),
       });
       this.#projection.applyCreated({ canvasId, version });

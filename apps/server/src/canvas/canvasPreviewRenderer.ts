@@ -57,6 +57,12 @@ export interface CanvasPreviewRenderRequest {
    * bridge reports its errors, before the picture is taken.
    */
   readonly designPages?: ReadonlyArray<CanvasPreviewDesignPage>;
+  /**
+   * The faces the Canvas's look declares, resolved by the host, so typed
+   * blocks draw in them. The page adds them from these bytes and requests
+   * nothing.
+   */
+  readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
 }
 
 export interface CanvasPreviewDesignPage {
@@ -139,6 +145,8 @@ export interface CanvasExportPictureRequest {
         readonly designPages?: ReadonlyArray<CanvasPreviewDesignPage>;
         /** The images its blocks show, resolved for the version being drawn. */
         readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
+        /** The faces its look declares, resolved for the version being drawn. */
+        readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
       }
     | {
         /**
@@ -158,6 +166,8 @@ export interface CanvasExportPictureRequest {
          * presenting one Canvas drops no screens it holds beside it.
          */
         readonly frames?: ReadonlyArray<CanvasExportPictureFrame>;
+        /** The faces the deck's look declares, for every slide. */
+        readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
       };
 }
 
@@ -319,6 +329,7 @@ export function createPlaywrightCanvasPreviewRenderer(
     readonly placement: "document" | "thread";
     readonly designAssets: ReadonlyArray<CanvasPreviewDesignAssets>;
     readonly designPages: ReadonlyArray<CanvasPreviewDesignPage>;
+    readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined;
   }): Promise<string | undefined> {
     let pageMarkup: string;
     try {
@@ -335,6 +346,9 @@ export function createPlaywrightCanvasPreviewRenderer(
         blockId: entry.blockId,
         path: `${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}`,
       })),
+      ...(input.lookFonts === undefined || input.lookFonts.length === 0
+        ? {}
+        : { lookFonts: input.lookFonts }),
     });
   }
 
@@ -422,6 +436,7 @@ export function createPlaywrightCanvasPreviewRenderer(
         placement: request.placement,
         designAssets: request.designAssets ?? [],
         designPages,
+        lookFonts: request.lookFonts,
       });
       if (page === undefined) return { kind: "unavailable", reason: "no-renderer" };
 
@@ -606,6 +621,7 @@ export function createPlaywrightCanvasPreviewRenderer(
           placement: "document",
           designAssets: subject.designAssets ?? [],
           designPages: pages,
+          lookFonts: subject.lookFonts,
         });
         if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };
         opened = { kind: "preview", html };
@@ -643,6 +659,7 @@ export function createPlaywrightCanvasPreviewRenderer(
               placement: "document",
               designAssets: slide.designAssets ?? [],
               designPages: pages,
+              lookFonts: subject.lookFonts,
             });
             if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };
             const context = await openContext(browser, {
@@ -914,6 +931,7 @@ export function canvasPreviewPageWithInput(
     readonly placement: "document" | "thread";
     readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
     readonly designPages?: ReadonlyArray<{ readonly blockId: string; readonly path: string }>;
+    readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
   },
 ): string | undefined {
   const headEnd = pageMarkup.indexOf("</head>");

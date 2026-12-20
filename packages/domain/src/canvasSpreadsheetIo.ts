@@ -13,6 +13,7 @@ import {
   type CanvasSpreadsheetSheet,
 } from "@octant/contracts/canvas";
 import { isCanvasShareSafeText } from "@octant/contracts/canvas-share";
+import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import {
   columnLettersToIndex,
@@ -272,19 +273,57 @@ export function parseCanvasSpreadsheetCsv(
  * using stored ZIP entries (`buildSupportBundleZip`). Redacts secrets/host
  * paths and shifts formula row refs by +1 to account for row 1 headers.
  */
+/**
+ * A workbook's styles for a look: body cells in its face and text ink, and the
+ * header row (style 1) bold in its heading face on its band, ruled beneath.
+ */
+function xlsxStylesXml(look: CanvasPaperLook): string {
+  const font = (face: string | undefined, ink: string | undefined, bold: boolean) =>
+    `<font>${bold ? "<b/>" : ""}<sz val="11"/>${ink === undefined ? "" : `<color rgb="FF${ink}"/>`}<name val="${escapeXml(face ?? "Calibri")}"/></font>`;
+  const band =
+    look.band === undefined
+      ? ""
+      : `<fill><patternFill patternType="solid"><fgColor rgb="FF${look.band}"/><bgColor indexed="64"/></patternFill></fill>`;
+  const rule =
+    look.rule === undefined
+      ? ""
+      : `<border><left/><right/><top/><bottom style="thin"><color rgb="FF${look.rule}"/></bottom><diagonal/></border>`;
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">${font(look.bodyFont, look.text, false)}${font(look.headingFont ?? look.bodyFont, look.heading, true)}</fonts>
+  <fills count="${band === "" ? "2" : "3"}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${band}</fills>
+  <borders count="${rule === "" ? "1" : "2"}"><border><left/><right/><top/><bottom/><diagonal/></border>${rule}</borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="${band === "" ? "0" : "2"}" borderId="${rule === "" ? "0" : "1"}" xfId="0" applyFont="1" applyFill="${band === "" ? "0" : "1"}" applyBorder="${rule === "" ? "0" : "1"}"/></cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+}
+
+/**
+ * Write a spreadsheet block as an XLSX workbook. A look that lends faces or
+ * colours adds a styles part; with none, the workbook carries values only, as
+ * it always has.
+ */
 export function buildCanvasSpreadsheetXlsx(
   block: CanvasSpreadsheetBlock,
   timestamp: Date = new Date("2026-01-01T00:00:00.000Z"),
+  look: CanvasPaperLook = {},
 ): Uint8Array {
   const evaluated = evaluateCanvasSpreadsheet(block);
   const entries: Array<{ readonly path: string; readonly contents: string }> = [];
+  const styled = Object.keys(look).length > 0;
+  const headerStyle = styled ? ' s="1"' : "";
 
-  const sheetOverrides = evaluated.sheets
-    .map(
-      (_, idx) =>
-        `<Override PartName="/xl/worksheets/sheet${String(idx + 1)}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
-    )
-    .join("");
+  const sheetOverrides =
+    evaluated.sheets
+      .map(
+        (_, idx) =>
+          `<Override PartName="/xl/worksheets/sheet${String(idx + 1)}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
+      )
+      .join("") +
+    (styled
+      ? '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+      : "");
 
   const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
@@ -343,13 +382,18 @@ export function buildCanvasSpreadsheetXlsx(
       (_, idx) =>
         `<Relationship Id="rId${String(idx + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${String(idx + 1)}.xml"/>`,
     )
-    .join("")}
+    .join("")}${
+    styled
+      ? `<Relationship Id="rId${String(evaluated.sheets.length + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`
+      : ""
+  }
 </Relationships>`;
 
   entries.push({ path: "[Content_Types].xml", contents: contentTypesXml });
   entries.push({ path: "_rels/.rels", contents: rootRelsXml });
   entries.push({ path: "xl/workbook.xml", contents: workbookXml });
   entries.push({ path: "xl/_rels/workbook.xml.rels", contents: workbookRelsXml });
+  if (styled) entries.push({ path: "xl/styles.xml", contents: xlsxStylesXml(look) });
 
   evaluated.sheets.forEach((sheet, sheetIdx) => {
     const rowXmls: string[] = [];
@@ -357,7 +401,7 @@ export function buildCanvasSpreadsheetXlsx(
     const headerCells = sheet.columns
       .map((col, cIdx) => {
         const ref = `${indexToColumnLetters(cIdx)}1`;
-        return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(redactCellText(col.label))}</t></is></c>`;
+        return `<c r="${ref}"${headerStyle} t="inlineStr"><is><t>${escapeXml(redactCellText(col.label))}</t></is></c>`;
       })
       .join("");
     rowXmls.push(`<row r="1">${headerCells}</row>`);

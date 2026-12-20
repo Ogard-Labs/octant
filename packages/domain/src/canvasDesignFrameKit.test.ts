@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
+  DESIGN_FRAME_OPTIONAL_THEME_TOKENS,
   DESIGN_FRAME_THEME_TOKEN_SOURCES,
   DESIGN_FRAME_THEME_TOKENS,
   defaultWorkspaceFrameTheme,
   designBrandDeclarations,
+  designBrandRoles,
+  designBrandStyleTags,
+  designBrandTokenRefusal,
+  designDeclaredFamilies,
+  designFontStackFamilies,
   renderWorkspaceThemeStyleTags,
   withDrawnDesignAssetAddresses,
 } from "./canvasDesignFrameKit";
@@ -35,10 +41,105 @@ describe("brand declarations", () => {
   });
 
   it("gives every kit role a value even when the brand names none", () => {
-    const css = designBrandDeclarations({});
-    for (const token of DESIGN_FRAME_THEME_TOKENS) {
-      expect(css).toContain(`${token}:`);
+    for (const brand of [{}, { "color-scheme": "dark" }]) {
+      const css = designBrandDeclarations(brand);
+      for (const token of DESIGN_FRAME_THEME_TOKENS) {
+        if (DESIGN_FRAME_OPTIONAL_THEME_TOKENS.has(token)) continue;
+        expect(css).toContain(`${token}:`);
+      }
     }
+  });
+
+  it("draws a brand that names no scheme exactly as before looks", () => {
+    const brand = {
+      "color-primary": "#0a7d5a",
+      "color-chart-1": "#ff0000",
+      "font-heading": "georgia, serif",
+    };
+    const css = designBrandDeclarations(brand);
+    expect(css).toContain("--oct-bg: #ffffff;");
+    expect(css).toContain("--oct-series-1: #0a7d5a;");
+    expect(css).not.toContain("--oct-font-heading");
+    expect(designBrandStyleTags(brand)).toContain(":root { color-scheme: light;");
+  });
+
+  it("draws a look on its scheme's base with its heading face and chart colours", () => {
+    const brand = {
+      "color-scheme": "dark",
+      "color-primary": "#7dd3fc",
+      "color-chart-1": "#f97316",
+      "color-chart-2": "#22d3ee",
+      "color-text": "#fafafa",
+      "font-heading": "Fraunces, serif",
+    };
+    const roles = designBrandRoles(brand);
+    expect(roles.get("--oct-series-1")).toBe("#f97316");
+    expect(roles.get("--oct-series-2")).toBe("#22d3ee");
+    expect(roles.get("--oct-accent")).toBe("#7dd3fc");
+    expect(roles.get("--oct-font-heading")).toBe("Fraunces, serif");
+    expect(roles.get("--oct-fg-strong")).toBe("#fafafa");
+    expect(roles.has("--brand-color-scheme")).toBe(false);
+    const css = designBrandDeclarations(brand);
+    expect(css).toContain("--oct-bg: #131316;");
+    expect(css).toContain("--brand-color-scheme: dark;");
+    expect(css.match(/--oct-series-1:/g)).toHaveLength(1);
+    expect(designBrandStyleTags(brand)).toContain(":root { color-scheme: dark;");
+    // A light look keeps the light base and still takes the look's roles.
+    const light = designBrandDeclarations({ ...brand, "color-scheme": "light" });
+    expect(light).toContain("--oct-bg: #ffffff;");
+    expect(light).toContain("--oct-font-heading: Fraunces, serif;");
+  });
+
+  it("admits a scheme and the bundled faces, and refuses any other scheme", () => {
+    expect(designBrandTokenRefusal("color-scheme", "dark")).toBeUndefined();
+    expect(designBrandTokenRefusal("color-scheme", "Light")).toBeUndefined();
+    // A colour this token held before looks is still admitted; it has no role.
+    expect(designBrandTokenRefusal("color-scheme", "#ffffff")).toBeUndefined();
+    expect(designBrandTokenRefusal("color-scheme", "dim")).toMatch(/light or dark/);
+    for (const face of [
+      "Fraunces, serif",
+      "Plus Jakarta Sans, sans-serif",
+      "Geist, system-ui, sans-serif",
+      "Geist Mono, ui-monospace, monospace",
+    ]) {
+      expect(designBrandTokenRefusal("font-body", face)).toBeUndefined();
+    }
+    expect(designBrandTokenRefusal("font-body", "Comic Neue, sans-serif")).toMatch(/safe list/);
+  });
+
+  it("admits a face the brand's owner declares, quoted whole or bare, and nothing else", () => {
+    const declared = designDeclaredFamilies([{ family: "Source Serif 4" }]);
+    expect(
+      designBrandTokenRefusal("font-heading", "'Source Serif 4', Georgia, serif", declared),
+    ).toBeUndefined();
+    expect(
+      designBrandTokenRefusal("font-heading", '"source serif 4", serif', declared),
+    ).toBeUndefined();
+    // Without the declaration the same stack is outside the safe list.
+    expect(designBrandTokenRefusal("font-heading", "'Source Serif 4', serif")).toMatch(
+      /a face it declares/,
+    );
+    expect(designBrandTokenRefusal("font-heading", "'Source Serif 4, serif", declared)).toMatch(
+      /quotes a family unevenly/,
+    );
+    expect(designFontStackFamilies("'Source Serif 4', Georgia , serif")).toEqual([
+      "source serif 4",
+      "georgia",
+      "serif",
+    ]);
+    expect(designFontStackFamilies("Geist', serif")).toBeUndefined();
+  });
+
+  it("writes a declared face into the brand's roles only when it is declared", () => {
+    const brand = { "color-scheme": "light", "font-heading": "'Source Serif 4', serif" };
+    expect(designBrandStyleTags(brand)).not.toContain("Source Serif 4");
+    const declared = designDeclaredFamilies([{ family: "Source Serif 4" }]);
+    expect(designBrandStyleTags(brand, declared)).toContain(
+      "--oct-font-heading: 'Source Serif 4', serif;",
+    );
+    expect(designBrandRoles(brand, declared).get("--oct-font-heading")).toBe(
+      "'Source Serif 4', serif",
+    );
   });
 
   it("leaves out a token that could end a declaration, load something, or is not a token", () => {
@@ -176,6 +277,10 @@ describe("workspace frame theme style tags", () => {
       expect(theme.scheme).toBe(scheme);
       const names = new Set(theme.tokens.map(([name]) => name));
       for (const token of DESIGN_FRAME_THEME_TOKENS) {
+        if (DESIGN_FRAME_OPTIONAL_THEME_TOKENS.has(token)) {
+          expect(names.has(token), `${scheme} defines optional ${token}`).toBe(false);
+          continue;
+        }
         expect(names.has(token), `${scheme} missing ${token}`).toBe(true);
       }
     }
