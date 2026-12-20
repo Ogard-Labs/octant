@@ -2820,12 +2820,21 @@ describe("canvas routes", () => {
     const deck = body.version.definition.blocks.find(
       (block: { kind: string }) => block.kind === "deck",
     );
-    expect(deck.slides.map((slide: { blockId: string }) => slide.blockId)).toEqual([
-      "signups",
-      "churn",
+    // The seeded diagram leads, in the order the document reads, and each
+    // slide takes the layout its kind suits.
+    expect(
+      deck.slides.map((slide: { blockId: string; layout?: string }) => [
+        slide.blockId,
+        slide.layout,
+      ]),
+    ).toEqual([
+      ["board-1", "headline"],
+      ["signups", "big-number"],
+      ["churn", "big-number"],
     ]);
 
-    // The two readings now sit in the deck, so a second proposal has nothing to present.
+    // The diagram and the two readings now sit in the deck, so a second
+    // proposal has nothing to present.
     const again = await propose(
       command({ versionId: "55555555-5555-4555-8555-555555555555", expectedSequence: 2 }),
     );
