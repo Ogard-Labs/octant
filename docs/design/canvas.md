@@ -2404,8 +2404,9 @@ preferred `aspect` (`16:9`, `4:3`, `3:2`, `1:1`, `4:5`, or `9:16`). The block
 then draws at that aspect, cropped about the focus with `object-position`,
 and a full-bleed slide, a share, and a public link crop it the same way. A
 `video` block may name `posterAt`, the second (at most 3,600) its poster frame
-is taken from, which its first frame shows until it plays; a share leaves the
-moment behind with the video bytes it names.
+is taken from, which the player shows until it plays; the first Play starts
+the clip from its beginning, unless the person moved the playhead first. A
+share leaves the moment behind with the video bytes it names.
 
 **Kept copies** (maintainer decision, 2026-12-03). An agent writes a
 screenshot as `file`, a path inside its thread's folder or checkout. When it
