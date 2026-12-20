@@ -2,6 +2,7 @@ import { HostTower, SquarePen } from "../ui/icons";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { OctantButton } from "../ui/base/OctantButton";
+import { projectThreadRowKey } from "./projectThreadGrouping";
 import { ProjectThreadList, type ProjectThreadListProps } from "./ProjectThreadList";
 import type { ServerCodeProject } from "./serverProjectEntries";
 
@@ -37,10 +38,7 @@ export function ServerProjectsSidebarGroup(props: {
         const active =
           props.activeProjectId !== undefined &&
           String(props.activeProjectId) === String(project.projectId) &&
-          !threads.some(
-            (thread) =>
-              String(thread.navigationId ?? thread.threadId) === String(props.activeThreadId),
-          );
+          !threads.some((thread) => projectThreadRowKey(thread) === props.activeThreadId);
         return (
           <div className="project-block" key={String(project.projectId)}>
             <div

@@ -1327,7 +1327,7 @@ describe("ProjectSidebarSection activity view", () => {
       onDrop: (source, destination) => {
         const row = rows.current.get(source.dragKey);
         if (row !== undefined && destination.kind === "sidebar") {
-          runSidebarRowDrop(destination.action, row.rowId, props.handlers);
+          runSidebarRowDrop(destination.action, row, props.handlers);
         }
       },
     });
@@ -4897,6 +4897,81 @@ describe("ProjectSidebarSection selecting several threads", () => {
 
   const rows = () => [...document.querySelectorAll<HTMLElement>("button[data-thread-id]")];
 
+  it.each(["status", "off"])(
+    "selects rows with the same id in different kinds independently in arrangement %s",
+    async (arrangement) => {
+      window.localStorage.setItem("octant.sidebar.activity-view.v1.all", arrangement);
+      const settleCode = vi.fn();
+      const settleWork = vi.fn();
+      const rename = vi.fn();
+      render(
+        <ProjectSidebarSection
+          activeThreadId="work:shared"
+          openThreadIds={["work:shared"]}
+          onRenameThread={rename}
+          activityMode="all"
+          archivedProjects={[]}
+          availabilityByProject={new Map()}
+          onArchive={vi.fn()}
+          onMove={vi.fn()}
+          onProjectOpen={vi.fn()}
+          onReorder={vi.fn()}
+          onRestore={vi.fn()}
+          onSelectThread={vi.fn()}
+          projects={[]}
+          threadActions={{
+            byMode: {
+              chat: {},
+              code: { onCompleteThread: settleCode },
+              work: { onCompleteThread: settleWork },
+            },
+            folderMode: "code",
+            folderMove: {
+              folders: [{ id: "f", name: "Releases" }],
+              folderIdForThread: vi.fn(),
+              onAssignFolder: vi.fn(),
+              onRemoveFromFolder: vi.fn(),
+            },
+          }}
+          threads={[
+            { mode: "code", threadId: "shared", title: "Code notes" },
+            { mode: "work", threadId: "shared", title: "Work notes" },
+          ]}
+          unfiledLabel="No Project"
+        />,
+      );
+      const [first, second] = rows();
+      if (!first || !second) throw new Error("Expected both threads in the sidebar.");
+      const active = rows().filter((row) => row.getAttribute("aria-current") === "page");
+      expect(active.map((row) => row.dataset.threadMode)).toEqual(["work"]);
+      act(() => first.focus());
+      fireEvent.click(first, { metaKey: true });
+      expect(first).toHaveAttribute("data-selected", "true");
+      expect(second).not.toHaveAttribute("data-selected");
+      fireEvent.keyDown(first, { key: "ArrowDown", shiftKey: true });
+      expect(document.activeElement).toBe(second);
+      expect(second).toHaveAttribute("data-selected", "true");
+
+      fireEvent.contextMenu(second);
+      const menu = await screen.findByRole("menu", { name: "Actions for 2 selected threads" });
+      expect(within(menu).queryByRole("menuitem", { name: /Move to folder/ })).toBeNull();
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Settle" }));
+      expect(settleCode).toHaveBeenCalledExactlyOnceWith("shared");
+      expect(settleWork).toHaveBeenCalledExactlyOnceWith("shared");
+
+      const code = rows().find((row) => row.dataset.threadMode === "code");
+      if (code === undefined) throw new Error("Expected the Code row.");
+      fireEvent.contextMenu(code);
+      fireEvent.click(await screen.findByRole("menuitem", { name: "Rename" }));
+      const field = screen.getByRole("textbox", { name: "Rename thread" });
+      expect(field).toHaveValue("Code notes");
+      expect(screen.getByText("Work notes")).toBeVisible();
+      fireEvent.change(field, { target: { value: "Release notes" } });
+      fireEvent.keyDown(field, { key: "Enter" });
+      expect(rename).toHaveBeenCalledExactlyOnceWith("shared", "Release notes");
+    },
+  );
+
   it("selects the run of rows from the focused one to the one Shift-clicked and announces each as selected", () => {
     renderList({ onCompleteThread: vi.fn() });
     const drawn = rows();
@@ -5201,13 +5276,13 @@ describe("ProjectSidebarSection long Status list", () => {
   });
 
   it("Mod+1 to Mod+9 still find the list's first nine threads after it is scrolled", () => {
-    const threads = manyThreads(400);
+    const threads = manyThreads(400).map((thread) => ({ ...thread, mode: "chat" as const }));
     const list = renderInViewport(threads);
     try {
       list.scrollTo(200 * (ROW + 2));
       expect(list.drawnRows().length).toBeLessThan(40);
       expect(readSidebarThreadOrder().slice(0, 9)).toEqual(
-        threads.slice(0, 9).map((thread) => thread.threadId),
+        threads.slice(0, 9).map(({ mode, threadId }) => ({ mode, threadId })),
       );
     } finally {
       list.done();

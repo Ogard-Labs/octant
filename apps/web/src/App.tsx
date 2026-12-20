@@ -2341,7 +2341,9 @@ function LaunchedShell(
   // One drag pipeline for pane grips and sidebar rows. A sidebar row of
   // another Project of this mode lands as its own pane; the host resolves that
   // pane's Project and judges every call made from it.
-  const sidebarDragRows = useRef(new Map<string, SidebarThreadDragRow>());
+  const sidebarDragRows = useRef(
+    new Map<string, SidebarThreadDragRow & { readonly mode: OctantMode }>(),
+  );
   // What a row dropped within the sidebar does loads with the first row drag,
   // during the press before it becomes a drag, so the first load does not
   // carry it.
@@ -2368,35 +2370,12 @@ function LaunchedShell(
         if (row === undefined || rules === undefined) return;
         // The same handlers as the row menu, so the host decides, a refusal
         // shows its sentence, and an accepted change offers Undo.
-        const mode =
-          row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
-        const folders = threadFoldersRef.current;
-        rules.runSidebarRowDrop(destination.action, row.rowId, {
-          ...threadRestRowActions(actions)[mode],
-          ...(folders === undefined
-            ? {}
-            : {
-                folderMove: {
-                  folders: folders.state.folders.map((folder) => ({
-                    id: String(folder.id),
-                    name: folder.name,
-                  })),
-                  folderIdForThread: (threadId) => {
-                    const entry = folders.state.memberships.find((m) => m.threadId === threadId);
-                    return entry === undefined ? undefined : String(entry.folderId);
-                  },
-                  onAssignFolder: (threadId, folderId) => {
-                    const target = folders.state.folders.find(
-                      (candidate) => String(candidate.id) === folderId,
-                    );
-                    if (target !== undefined) void folders.assignThread(threadId, target.id);
-                  },
-                  onRemoveFromFolder: (threadId) => {
-                    void folders.unassignThread(threadId);
-                  },
-                },
-              }),
-        });
+        rules.runSidebarRowDrop(
+          destination.action,
+          row,
+          threadRestRowActions(actions)[row.mode],
+          threadFoldersRef.current,
+        );
         return;
       }
       if (destination.kind === "composer") {
@@ -2416,8 +2395,7 @@ function LaunchedShell(
       // Cross-kind drops open through the row's own route. A pane can
       // only accept surfaces belonging to its layout.
       if (row !== undefined) {
-        const mode =
-          row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
+        const { mode } = row;
         if (mode !== activeMode) {
           if (mode === "code") selectCodeThread(row.threadId);
           else if (mode === "work") selectWorkThread(row.threadId);
@@ -2481,13 +2459,13 @@ function LaunchedShell(
           );
         }
         const dragKey = `thread:${row.rowId}`;
-        sidebarDragRows.current.set(dragKey, row);
+        // Resolve the route once. The focused pane can change before the drop.
+        const mode =
+          row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
+        sidebarDragRows.current.set(dragKey, { ...row, mode });
         workspaceDrag.onPointerDown(event, {
           dragKey,
-          surface: threadDragSurface(
-            row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current),
-            row,
-          ),
+          surface: threadDragSurface(mode, row),
           title: row.title,
         });
       },
@@ -3978,23 +3956,19 @@ function LaunchedShell(
   const latestJumpToNextWaiting = useRef(jumpToNextWaiting);
   latestJumpToNextWaiting.current = jumpToNextWaiting;
   useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
-  // Next, previous and numbered threads open the rows the sidebar draws, each
-  // in its own mode: Chat and Work share one list of both kinds.
+  // Next, previous and numbered shortcuts follow the drawn row's own route.
   useThreadSequenceShortcuts({
-    currentThreadId: watchedThreadId,
-    open: (threadId) => {
+    currentThread:
+      watchedThreadId === undefined ? undefined : { mode: activeMode, threadId: watchedThreadId },
+    open: (target) => {
       if (controller.settingsOpen) return;
       const thread = drawnThreadToOpen(
         {
           chat: chatController.navigation,
           work: workNavigation.navigation,
-          code: codeController.navigation.map((candidate) => ({
-            threadId: String(candidate.threadId),
-            title: candidate.title,
-            projectId: String(candidate.projectId),
-          })),
+          code: codeController.navigation,
         },
-        threadId,
+        target,
       );
       if (thread !== undefined) openCommandThread(thread);
     },
@@ -4139,13 +4113,15 @@ function LaunchedShell(
   });
   const threadFoldersController = useThreadFolders({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
-    mode: activeMode === "code" ? "code" : "work",
+    mode: visibleModeOf(activeMode),
     baseUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
     fetchPort: globalThis.fetch,
     refreshToken: machineChanges.toolApprovals,
   });
-  threadFoldersRef.current = threadFoldersController;
+  useLayoutEffect(() => {
+    threadFoldersRef.current = threadFoldersController;
+  }, [threadFoldersController]);
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so

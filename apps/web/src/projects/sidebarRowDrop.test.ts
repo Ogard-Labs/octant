@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { decodeThreadFolderId } from "@octant/contracts/thread-folders";
+import { createThreadFolder, defaultThreadFolderState } from "@octant/domain/thread-folder-policy";
+import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   resolveSidebarRowDropZone,
+  runSidebarRowDrop,
   sidebarRowDropAction,
   sidebarRowDropDestination,
   visibleSidebarRowDropRect,
@@ -9,6 +13,35 @@ import {
 const rect = (top: number, height: number) => ({ left: 0, top, width: 240, height });
 
 describe("a thread row dropped within the sidebar", () => {
+  it.each(["code", "work"] as const)(
+    "rechecks both folder actions against the %s catalog at release",
+    (scope) => {
+      const id = decodeThreadFolderId("11111111-1111-4111-8111-111111111111");
+      const result = createThreadFolder(defaultThreadFolderState(scope), {
+        id,
+        name: "Plans",
+        now: decodeUtcTimestamp("2026-08-14T12:00:00.000Z"),
+      });
+      if (!result.ok) throw new Error(result.reason);
+      const assignThread = vi.fn();
+      const unassignThread = vi.fn();
+      const folders = { state: result.state, assignThread, unassignThread };
+      for (const mode of ["chat", "work", "code"] as const) {
+        const row = { mode, rowId: `${mode}:shared`, threadId: "shared" };
+        const allowed = scope === "code" ? mode === "code" : mode !== "code";
+        runSidebarRowDrop(`move-to-folder:${id}`, row, {}, folders);
+        runSidebarRowDrop("remove-from-folder", row, {}, folders);
+        expect(assignThread.mock.calls).toEqual(allowed ? [["shared", id]] : []);
+        expect(unassignThread.mock.calls).toEqual(allowed ? [["shared"]] : []);
+        assignThread.mockClear();
+        unassignThread.mockClear();
+      }
+      const row = { mode: scope, rowId: "shared", threadId: "shared" };
+      runSidebarRowDrop("move-to-folder:gone", row, {}, folders);
+      expect(assignThread).not.toHaveBeenCalled();
+    },
+  );
+
   it("pins a thread of any mode dropped on Pinned and unpins one dragged out", () => {
     expect(sidebarRowDropAction({ row: {}, zone: "pinned" })).toBe("pin");
     expect(

@@ -72,6 +72,8 @@ import {
   groupCoordinatorThreads,
   groupThreadsByCheckout,
   nestFollowUpThreads,
+  projectThreadRowKey,
+  sidebarThreadKey,
   type CheckoutThreadGroup,
   type CoordinatorThreadGroup,
 } from "./projectThreadGrouping";
@@ -706,13 +708,16 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const followUpParent = useContext(FollowUpLineageContext).get(props.thread.threadId);
   const nestedUnderParent =
     followUpParent !== undefined &&
-    props.lineageThreads.some((thread) => thread.threadId === followUpParent);
+    props.lineageThreads.some(
+      (thread) => thread.mode === props.thread.mode && thread.threadId === followUpParent,
+    );
   const shows = useSidebarRowProperties();
   const rowLayout = useSidebarRowLayout();
   const environment = useThreadRowEnvironment(props.thread.projectId);
   const now = useMinuteClock();
   const clockFormat = useTimestampFormat();
   const rowId = props.thread.navigationId ?? props.thread.threadId;
+  const rowKey = projectThreadRowKey(props.thread);
   const projectName = props.projectNameForThread?.(props.thread);
   const rowProject =
     rowLayout !== undefined && sidebarRowLayoutHasField(rowLayout, "project-name")
@@ -835,7 +840,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const rowTime = threadRowTime(rowState.state, rowAge, showsTimeAndStatus);
   const row = (
     <OctantButton
-      aria-current={props.activeThreadId === rowId ? "page" : undefined}
+      aria-current={props.activeThreadId === rowKey ? "page" : undefined}
       aria-label={sidebarThreadRowLabel({
         title: props.thread.title,
         ...(rowProject === undefined ? {} : { projectName: rowProject }),
@@ -855,9 +860,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
          threads, marking only the focused row misstates what the window
          holds, so every open thread carries a quiet mark and the focused one
          keeps the stronger current-page treatment on top of it. */
-      data-open={
-        props.openThreadIds?.some((candidate) => candidate === rowId) === true ? "true" : undefined
-      }
+      data-open={props.openThreadIds?.includes(rowKey) === true ? "true" : undefined}
       data-idle={activity === "idle" && rowState.state === undefined ? "true" : undefined}
       data-follow-up={
         props.thread.followUp === undefined ? undefined : props.thread.followUp ? "true" : "false"
@@ -918,7 +921,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       />
     </OctantButton>
   );
-  const threadInView = props.activeThreadId === rowId;
+  const threadInView = props.activeThreadId === rowKey;
   const wrappedRow = (
     <ThreadRowInfoPopup
       actions={props.actions}
@@ -988,20 +991,17 @@ export function useSimilarTitles(
  * reveals up to two actions, including Wake on the Snoozed shelf.
  */
 export function ProjectThreadRows(props: ProjectThreadRowsProps) {
-  const [renamingThreadId, setRenamingThreadId] = useState<string>();
+  const [renamingRowKey, setRenamingRowKey] = useState<string>();
   const renameable = props.onRenameThread !== undefined;
-  const onStartRenameThread = useCallback((threadId: string) => {
-    setRenamingThreadId(threadId);
-  }, []);
   const onCancelRename = useCallback(() => {
-    setRenamingThreadId(undefined);
+    setRenamingRowKey(undefined);
   }, []);
   const actions = useMemo<ThreadListActions>(
     () => ({
       ...props.actions,
-      ...(renameable ? { onStartRenameThread } : {}),
+      ...(renameable ? { onStartRenameThread: setRenamingRowKey } : {}),
     }),
-    [onStartRenameThread, props.actions, renameable],
+    [props.actions, renameable],
   );
   const [showingAll, setShowingAll] = useState(false);
   const collapsedThreads = useMemo(() => {
@@ -1010,7 +1010,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     const shown = props.threads.slice(0, props.collapsedLimit);
     if (props.activeThreadId === undefined) return shown;
     const active = props.threads.find(
-      (thread) => (thread.navigationId ?? thread.threadId) === props.activeThreadId,
+      (thread) => projectThreadRowKey(thread) === props.activeThreadId,
     );
     return active !== undefined && !shown.includes(active) ? [...shown, active] : shown;
   }, [props.activeThreadId, props.collapsedLimit, props.threads]);
@@ -1026,10 +1026,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
     // Set here, not in the sidebar's stylesheet: that loads before first paint
     // and has no room under its budget.
     return (
-      <div
-        key={thread.navigationId ?? thread.threadId}
-        style={{ marginInlineStart: "var(--oct-space-3)" }}
-      >
+      <div key={projectThreadRowKey(thread)} style={{ marginInlineStart: "var(--oct-space-3)" }}>
         {threadRow(thread)}
       </div>
     );
@@ -1040,9 +1037,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
       {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
       {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
       isRenaming={
-        renameable &&
-        thread.toolsOff !== true &&
-        (thread.navigationId ?? thread.threadId) === renamingThreadId
+        renameable && thread.toolsOff !== true && projectThreadRowKey(thread) === renamingRowKey
       }
       onCancelRename={onCancelRename}
       {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
@@ -1052,7 +1047,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
       {...(props.projectNameForThread === undefined
         ? {}
         : { projectNameForThread: props.projectNameForThread })}
-      key={thread.navigationId ?? thread.threadId}
+      key={projectThreadRowKey(thread)}
       {...(similar.has(thread.title) ? { similarTitle: true } : {})}
       thread={thread}
     />
@@ -1079,9 +1074,9 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
       {threads.length > THREAD_VIRTUALIZATION_THRESHOLD ? (
         <VirtualThreadRows
           activeId={props.activeThreadId}
-          id={(thread) => thread.navigationId ?? thread.threadId}
+          id={projectThreadRowKey}
           items={threads}
-          keptId={renamingThreadId}
+          keptId={renamingRowKey}
           row={row}
         />
       ) : (
@@ -1251,7 +1246,7 @@ export function ThreadRowContextMenu(props: {
   const [asked, setAsked] = useState(0);
   const selection = useContext(SidebarSelectionContext);
   const element = useRef<HTMLDivElement>(null);
-  const rowId = props.thread.threadId;
+  const rowId = sidebarThreadKey(props.thread.mode, props.thread.threadId);
   // The selection reads the row's latest thread and commands without
   // registering again on every list refresh, which would drop the row's place.
   const latest = useRef({ thread: props.thread, actions: props.actions });

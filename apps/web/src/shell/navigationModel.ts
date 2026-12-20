@@ -794,28 +794,35 @@ export function layoutSidebarDestinations({
   return { rows, menu, more };
 }
 
+export interface SidebarThreadTarget {
+  readonly mode: OctantMode;
+  readonly threadId: string;
+}
+
 /**
- * The thread a step from `currentThreadId` opens among the rows the sidebar
+ * The thread a step from `current` opens among the rows the sidebar
  * draws, in the order it draws them, wrapping at either end. When the open
  * thread is not among them (folded away, filtered out) a step starts at the
  * first row going forward and at the last going back.
  */
-export function adjacentThreadId(
-  drawn: ReadonlyArray<string>,
-  currentThreadId: string | undefined,
+export function adjacentThread(
+  drawn: ReadonlyArray<SidebarThreadTarget>,
+  current: SidebarThreadTarget | undefined,
   direction: "next" | "previous",
-): string | undefined {
+): SidebarThreadTarget | undefined {
   if (drawn.length === 0) return undefined;
-  const at = currentThreadId === undefined ? -1 : drawn.indexOf(currentThreadId);
+  const at = drawn.findIndex(
+    (row) => row.mode === current?.mode && row.threadId === current.threadId,
+  );
   if (at === -1) return direction === "next" ? drawn[0] : drawn.at(-1);
   return drawn[(at + (direction === "next" ? 1 : -1) + drawn.length) % drawn.length];
 }
 
 /** The thread in the `position`th drawn row, counting from 1; none past the last row. */
-export function threadIdAtPosition(
-  drawn: ReadonlyArray<string>,
+export function threadAtPosition(
+  drawn: ReadonlyArray<SidebarThreadTarget>,
   position: number,
-): string | undefined {
+): SidebarThreadTarget | undefined {
   return drawn[position - 1];
 }
 
@@ -833,7 +840,7 @@ export function drawnThreadToOpen(
     readonly work: ReadonlyArray<DrawnThread>;
     readonly code: ReadonlyArray<DrawnThread>;
   },
-  threadId: string,
+  { mode, threadId }: SidebarThreadTarget,
 ):
   | {
       readonly threadId: string;
@@ -842,20 +849,12 @@ export function drawnThreadToOpen(
       readonly projectId?: string;
     }
   | undefined {
-  const sources = [
-    ["chat", lists.chat],
-    ["work", lists.work],
-    ["code", lists.code],
-  ] as const;
-  for (const [mode, threads] of sources) {
-    const thread = threads.find((candidate) => String(candidate.threadId) === threadId);
-    if (thread === undefined) continue;
-    return {
-      threadId,
-      title: thread.title,
-      mode,
-      ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-    };
-  }
-  return undefined;
+  const thread = lists[mode].find((candidate) => candidate.threadId === threadId);
+  if (thread === undefined) return undefined;
+  return {
+    threadId,
+    title: thread.title,
+    mode,
+    ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
+  };
 }

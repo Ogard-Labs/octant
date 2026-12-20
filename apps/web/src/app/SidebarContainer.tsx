@@ -34,6 +34,7 @@ import { projectViewEnvironmentOptionsFromHosts } from "../code/codeProjectViewM
 import type { CodeControllerStatus, CodeReadCursorStore } from "../code/useCodeController";
 import { codeThreadCoordinatorActions } from "./codeThreadCoordinatorActions";
 import { threadRestRowActions } from "./threadRestRowActions";
+import { sidebarThreadKey } from "../projects/projectThreadGrouping";
 import { sidebarProjects, sidebarSearchRows, sidebarThreads } from "./sidebarThreads";
 import {
   resolveSidebarRowLayouts,
@@ -642,8 +643,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const status = { chat: chatStatus, work: workStatus, code: codeStatus };
     return modes.filter((mode) => showLocal && status[mode] === "ready");
   }, [chatStatus, codeStatus, modes, showLocal, workStatus]);
-  // A refresh can still hold the previous catalog for a render after a
-  // route change. Its commands are already bound to the new route.
+  // Only expose a folder list for the pane that owns its commands.
   const threadFolders =
     props.threadFolders?.controller.state.mode === (activeMode === "code" ? "code" : "work")
       ? props.threadFolders
@@ -744,8 +744,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     projects: searchProjects,
     ...(props.coordinatorFilter ? { listedKeys: states } : {}),
   });
+  // Only UI state uses row keys. The host commands still receive the original ID.
   const openThreadKey =
-    activeThreadId === undefined ? undefined : `${activeMode}:${String(activeThreadId)}`;
+    activeThreadId === undefined ? undefined : sidebarThreadKey(activeMode, activeThreadId);
+  const openThreadKeys = useMemo(
+    () => openSidebarThreadIds?.map((id) => sidebarThreadKey(activeMode, id)),
+    [activeMode, openSidebarThreadIds],
+  );
   const threadSearch: SidebarThreadSearchModel = {
     ...listing,
     ...(openThreadKey === undefined ? {} : { openThreadKey }),
@@ -1045,10 +1050,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     {...(activeMode === "chat" && chatProjectThreadListRequest !== undefined
                       ? { expandProjectThreadsRequest: chatProjectThreadListRequest }
                       : {})}
-                    {...(activeThreadId === undefined ? {} : { activeThreadId })}
-                    {...(openSidebarThreadIds === undefined || openSidebarThreadIds.length === 0
+                    {...(openThreadKey === undefined ? {} : { activeThreadId: openThreadKey })}
+                    {...(openThreadKeys === undefined || openThreadKeys.length === 0
                       ? {}
-                      : { openThreadIds: openSidebarThreadIds })}
+                      : { openThreadIds: openThreadKeys })}
                     hiddenProjectWorkers={navigation.hiddenProjectWorkers}
                     archivedProjects={projects.archived}
                     availabilityByProject={availabilityByProject}
@@ -1102,10 +1107,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     <ServerProjectsSidebarGroup
                       actions={rowActions}
                       {...(activeProjectId === undefined ? {} : { activeProjectId })}
-                      {...(activeThreadId === undefined ? {} : { activeThreadId })}
-                      {...(openSidebarThreadIds === undefined
-                        ? {}
-                        : { openThreadIds: openSidebarThreadIds })}
+                      {...(openThreadKey === undefined ? {} : { activeThreadId: openThreadKey })}
+                      {...(openThreadKeys === undefined ? {} : { openThreadIds: openThreadKeys })}
                       onOpenProject={(projectId) => void openDraftInProject(projectId)}
                       onSelectThread={selectThread}
                       onRenameThread={renameCodeThread}

@@ -173,12 +173,12 @@ function ThreadFolders(props: ThreadFolderListProps) {
   const draggingRow = useContext(SidebarThreadDragContext)?.draggingRow;
   const { folderMode } = props.threadActions;
   const allowsFolderDrop = !draggingRow || threadCanUseFolders(draggingRow, folderMode);
-  const fileable = useMemo(
+  const fileableTitles = useMemo(
     () =>
-      new Set(
+      new Map(
         props.threads
           .filter((thread) => threadCanUseFolders(thread, folderMode))
-          .map((thread) => thread.threadId),
+          .map((thread) => [thread.threadId, thread.title]),
       ),
     [folderMode, props.threads],
   );
@@ -202,11 +202,6 @@ function ThreadFolders(props: ThreadFolderListProps) {
     [props.memberships],
   );
 
-  const threadTitleById = useMemo(
-    () => new Map(props.threads.map((thread) => [thread.threadId, thread.title])),
-    [props.threads],
-  );
-
   const pinnedThreads = useMemo(
     () => props.threads.filter((thread) => thread.pinned === true),
     [props.threads],
@@ -219,7 +214,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
     const folderIds = new Set(props.folders.map((folder) => String(folder.id)));
 
     for (const thread of props.threads) {
-      const assignedFolderId = fileable.has(thread.threadId)
+      const assignedFolderId = threadCanUseFolders(thread, folderMode)
         ? folderIdByThreadId.get(thread.threadId)
         : undefined;
       const validFolderId =
@@ -250,7 +245,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
       allAssignedByFolderId: allByFolder,
       unfiledThreads: unfiled,
     };
-  }, [fileable, folderIdByThreadId, props.folders, props.threads]);
+  }, [folderIdByThreadId, folderMode, props.folders, props.threads]);
 
   const enrichedThreadActions = useMemo<ThreadListActions>(
     () => ({
@@ -424,6 +419,15 @@ function ThreadFolders(props: ThreadFolderListProps) {
     [props],
   );
 
+  // A native drag carries only the ID. Another kind in the same list can
+  // share it, even when only one of those rows can use this folder.
+  const canDropThread = useCallback(
+    (id: string) =>
+      fileableTitles.has(id) &&
+      props.threads.filter((thread) => thread.threadId === id).length === 1,
+    [fileableTitles, props.threads],
+  );
+
   const handleFolderDrop = useCallback(
     (event: DragEvent<HTMLElement>, targetFolder: ThreadFolder) => {
       event.preventDefault();
@@ -445,11 +449,11 @@ function ThreadFolders(props: ThreadFolderListProps) {
         return;
       }
       const draggedThreadId = event.dataTransfer.getData(THREAD_DRAG_MIME);
-      if (fileable.has(draggedThreadId)) {
+      if (canDropThread(draggedThreadId)) {
         props.onAssignThread(draggedThreadId, targetFolder.id);
       }
     },
-    [fileable, props],
+    [canDropThread, props],
   );
 
   const handleUnfiledDrop = useCallback(
@@ -457,11 +461,11 @@ function ThreadFolders(props: ThreadFolderListProps) {
       event.preventDefault();
       setDragOverUnfiled(false);
       const draggedThreadId = event.dataTransfer.getData(THREAD_DRAG_MIME);
-      if (fileable.has(draggedThreadId)) {
+      if (canDropThread(draggedThreadId)) {
         props.onUnassignThread(draggedThreadId);
       }
     },
-    [fileable, props],
+    [canDropThread, props],
   );
 
   const projectNameForThread = useCallback(
@@ -502,13 +506,13 @@ function ThreadFolders(props: ThreadFolderListProps) {
       )}
 
       {props.proposals.map((proposal) =>
-        proposal.groups.every((group) => group.threadIds.every((id) => fileable.has(id))) ? (
+        proposal.groups.every((group) => group.threadIds.every((id) => fileableTitles.has(id))) ? (
           <ThreadFolderProposalCard
             key={String(proposal.proposalId)}
             onApprove={(groups) => props.onApproveProposal(proposal, groups)}
             onDismiss={() => props.onDismissProposal(proposal)}
             proposal={proposal}
-            threadTitleById={threadTitleById}
+            threadTitleById={fileableTitles}
           />
         ) : null,
       )}
@@ -979,7 +983,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
           }}
           open
           projects={props.projects}
-          threadTitleById={threadTitleById}
+          threadTitleById={fileableTitles}
         />
       )}
 
@@ -988,17 +992,17 @@ function ThreadFolders(props: ThreadFolderListProps) {
           folder={relatedTarget}
           onClose={() => setRelatedTarget(undefined)}
           onConfirmAdd={(threadIds) => {
-            const allowed = threadIds.filter((id) => fileable.has(id));
+            const allowed = threadIds.filter((id) => fileableTitles.has(id));
             if (allowed.length > 0) props.onAssignThreads(allowed, relatedTarget.id);
             setRelatedTarget(undefined);
           }}
           onLoadSuggestions={async () =>
             (await props.onSuggestRelated(relatedTarget.id)).filter((row) =>
-              fileable.has(row.threadId),
+              fileableTitles.has(row.threadId),
             )
           }
           open
-          threadTitleById={threadTitleById}
+          threadTitleById={fileableTitles}
         />
       )}
     </div>

@@ -1,9 +1,9 @@
 import type { OctantMode } from "@octant/contracts/modes";
 import { describe, expect, it } from "vitest";
 import {
-  adjacentThreadId,
+  adjacentThread,
   drawnThreadToOpen,
-  threadIdAtPosition,
+  threadAtPosition,
   buildChatThreadNavigation,
   buildSidebarAppMenu,
   buildSidebarNavigation,
@@ -802,30 +802,31 @@ describe("a Chat thread stopped on a usage limit", () => {
 });
 
 describe("moving between the threads the sidebar draws", () => {
-  const drawn = ["review-1", "working-2", "idle-3", "idle-4"];
+  const row = (threadId: string) => ({ mode: "work" as const, threadId });
+  const drawn = ["review-1", "working-2", "idle-3", "idle-4"].map(row);
 
   it("opens the row below the open one and wraps from the last row to the first", () => {
-    expect(adjacentThreadId(drawn, "working-2", "next")).toBe("idle-3");
-    expect(adjacentThreadId(drawn, "idle-4", "next")).toBe("review-1");
+    expect(adjacentThread(drawn, row("working-2"), "next")).toEqual(row("idle-3"));
+    expect(adjacentThread(drawn, row("idle-4"), "next")).toEqual(row("review-1"));
   });
 
   it("opens the row above the open one and wraps from the first row to the last", () => {
-    expect(adjacentThreadId(drawn, "idle-3", "previous")).toBe("working-2");
-    expect(adjacentThreadId(drawn, "review-1", "previous")).toBe("idle-4");
+    expect(adjacentThread(drawn, row("idle-3"), "previous")).toEqual(row("working-2"));
+    expect(adjacentThread(drawn, row("review-1"), "previous")).toEqual(row("idle-4"));
   });
 
   it("starts at an end when the open thread is not among the rows", () => {
-    expect(adjacentThreadId(drawn, "folded-away", "next")).toBe("review-1");
-    expect(adjacentThreadId(drawn, undefined, "previous")).toBe("idle-4");
+    expect(adjacentThread(drawn, row("folded-away"), "next")).toEqual(row("review-1"));
+    expect(adjacentThread(drawn, undefined, "previous")).toEqual(row("idle-4"));
   });
 
   it("has nowhere to go when no row is drawn", () => {
-    expect(adjacentThreadId([], "a", "next")).toBeUndefined();
+    expect(adjacentThread([], row("a"), "next")).toBeUndefined();
   });
 
   it("opens the third drawn row for position three and nothing when fewer are drawn", () => {
-    expect(threadIdAtPosition(drawn, 3)).toBe("idle-3");
-    expect(threadIdAtPosition(["only"], 3)).toBeUndefined();
+    expect(threadAtPosition(drawn, 3)).toEqual(row("idle-3"));
+    expect(threadAtPosition([row("only")], 3)).toBeUndefined();
   });
 });
 
@@ -837,12 +838,12 @@ describe("opening a drawn row from the keyboard", () => {
   };
 
   it("opens a Chat row from Work and a Work row from Chat in the row's own mode", () => {
-    expect(drawnThreadToOpen(lists, "chat-1")).toEqual({
+    expect(drawnThreadToOpen(lists, { mode: "chat", threadId: "chat-1" })).toEqual({
       threadId: "chat-1",
       title: "Chat one",
       mode: "chat",
     });
-    expect(drawnThreadToOpen(lists, "work-1")).toEqual({
+    expect(drawnThreadToOpen(lists, { mode: "work", threadId: "work-1" })).toEqual({
       threadId: "work-1",
       title: "Work one",
       mode: "work",
@@ -850,13 +851,24 @@ describe("opening a drawn row from the keyboard", () => {
     });
   });
 
+  it("never falls back to a different kind with the same id", () => {
+    const target = { mode: "code" as const, threadId: "chat-1" };
+    expect(drawnThreadToOpen(lists, target)).toBeUndefined();
+    const code = [{ threadId: "chat-1", title: "Code", projectId: "checkout" }];
+    expect(drawnThreadToOpen({ ...lists, code }, target)).toEqual({
+      ...target,
+      title: "Code",
+      projectId: "checkout",
+    });
+  });
+
   it("opens a Code row from the same list as existing conversations", () => {
-    expect(drawnThreadToOpen(lists, "code-1")).toEqual({
+    expect(drawnThreadToOpen(lists, { mode: "code", threadId: "code-1" })).toEqual({
       threadId: "code-1",
       title: "Code one",
       mode: "code",
       projectId: "project-c",
     });
-    expect(drawnThreadToOpen(lists, "missing")).toBeUndefined();
+    expect(drawnThreadToOpen(lists, { mode: "code", threadId: "missing" })).toBeUndefined();
   });
 });

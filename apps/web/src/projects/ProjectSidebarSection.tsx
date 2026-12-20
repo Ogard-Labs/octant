@@ -157,7 +157,11 @@ import {
   rollUpSidebarProjectStatus,
   SIDEBAR_THREAD_STATUS_ORDER,
 } from "@octant/domain/sidebar-thread-status-policy";
-import { groupThreadsByProject, nestFollowUpThreads } from "./projectThreadGrouping";
+import {
+  groupThreadsByProject,
+  nestFollowUpThreads,
+  projectThreadRowKey,
+} from "./projectThreadGrouping";
 import { listedProjects } from "./scratchProject";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { lineageParentTitle } from "./threadLineage";
@@ -1128,9 +1132,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         open={
           (shelf.key === "completed" && completedShelfOpen) ||
           (props.activeThreadId !== undefined &&
-            shelf.threads.some(
-              (thread) => (thread.navigationId ?? thread.threadId) === props.activeThreadId,
-            ))
+            shelf.threads.some((thread) => projectThreadRowKey(thread) === props.activeThreadId))
             ? true
             : undefined
         }
@@ -1898,8 +1900,7 @@ function ProjectGroup(props: {
               data-active={
                 props.activeProjectId === project.id &&
                 !nestedThreads.some(
-                  (thread) =>
-                    String(thread.navigationId ?? thread.threadId) === String(props.activeThreadId),
+                  (thread) => projectThreadRowKey(thread) === props.activeThreadId,
                 )
                   ? "true"
                   : "false"
@@ -2231,19 +2232,6 @@ function ThreadListViewMenu(props: {
   );
 }
 
-function activityRowKey(thread: SidebarActivityThread): string {
-  return thread.mode === undefined ? thread.navigationId : thread.mode + ":" + thread.navigationId;
-}
-
-function activityRowKeyForId(
-  threads: ReadonlyArray<SidebarActivityThread>,
-  id: string | undefined,
-): string | undefined {
-  if (id === undefined) return undefined;
-  const row = threads.find((thread) => thread.navigationId === id);
-  return row === undefined ? undefined : activityRowKey(row);
-}
-
 function ActivityThreadList(props: {
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly actions: ThreadListActions;
@@ -2263,12 +2251,12 @@ function ActivityThreadList(props: {
    */
   readonly headings?: boolean;
 }) {
-  const [renamingId, setRenamingId] = useState<string>();
+  const [renamingRowKey, setRenamingRowKey] = useState<string>();
   const actions = useMemo<ThreadListActions>(
     () =>
       props.onRenameThread === undefined
         ? props.actions
-        : { ...props.actions, onStartRenameThread: setRenamingId },
+        : { ...props.actions, onStartRenameThread: setRenamingRowKey },
     [props.actions, props.onRenameThread],
   );
   // Every headed group folds. "Idle" alone held sixteen threads under a
@@ -2310,17 +2298,20 @@ function ActivityThreadList(props: {
         // group, as it does in a folded Project list.
         const threads = shown
           ? group.threads
-          : group.threads.filter((thread) => thread.navigationId === props.activeThreadId);
+          : group.threads.filter((thread) => projectThreadRowKey(thread) === props.activeThreadId);
         const row = (thread: SidebarActivityThread) => {
           const commands = mergeThreadRowActions(thread, actions);
-          if (renamingId === thread.navigationId && commands.onStartRenameThread !== undefined) {
+          if (
+            renamingRowKey === projectThreadRowKey(thread) &&
+            commands.onStartRenameThread !== undefined
+          ) {
             return (
               <ThreadRenameField
-                key={activityRowKey(thread)}
+                key={projectThreadRowKey(thread)}
                 title={thread.title}
-                onCancel={() => setRenamingId(undefined)}
+                onCancel={() => setRenamingRowKey(undefined)}
                 onRename={(title) => {
-                  setRenamingId(undefined);
+                  setRenamingRowKey(undefined);
                   props.onRenameThread?.(thread.navigationId, title);
                 }}
               />
@@ -2335,11 +2326,11 @@ function ActivityThreadList(props: {
               {...(group.id === PINNED_GROUP_ID ? { inPinnedGroup: true } : {})}
               {...(headed && group.id === FINISHED_GROUP_ID ? { underFinished: true } : {})}
               actions={commands}
-              isOpen={openThreadSet?.has(thread.navigationId) === true}
-              key={activityRowKey(thread)}
+              isOpen={openThreadSet?.has(projectThreadRowKey(thread)) === true}
+              key={projectThreadRowKey(thread)}
               lineageThreads={props.lineageThreads}
               onSelectThread={props.onSelectThread}
-              selected={props.activeThreadId === thread.navigationId}
+              selected={props.activeThreadId === projectThreadRowKey(thread)}
               {...(similar.has(thread.title) ? { similarTitle: true } : {})}
               thread={thread}
             />
@@ -2373,9 +2364,9 @@ function ActivityThreadList(props: {
             <div className="activity-nav__threads" id={headed ? threadsId : undefined}>
               {threads.length > THREAD_VIRTUALIZATION_THRESHOLD ? (
                 <VirtualThreadRows
-                  activeId={activityRowKeyForId(threads, props.activeThreadId)}
-                  keptId={activityRowKeyForId(threads, renamingId)}
-                  id={activityRowKey}
+                  activeId={props.activeThreadId}
+                  keptId={renamingRowKey}
+                  id={projectThreadRowKey}
                   items={threads}
                   row={row}
                 />
