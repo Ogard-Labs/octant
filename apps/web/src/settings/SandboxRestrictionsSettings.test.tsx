@@ -120,14 +120,18 @@ describe("sandbox restrictions settings", () => {
     await user.click(screen.getByRole("button", { name: "Remove local service 127.0.0.1:5173" }));
     expect(screen.queryByText("127.0.0.1:5173")).not.toBeInTheDocument();
   });
-  it("names every scope on one line, cutting a long session after a whole word", () => {
+  it("names every scope on two lines at most, cutting a long session after a whole word", () => {
     expect(sandboxScopeLabel("Settings · Code")).toBe("Settings · Code");
     expect(sandboxScopeLabel("Session · repository")).toBe("Session · repository");
     expect(
       sandboxScopeLabel("Session · Keep the sidebar scroll position when switching modes."),
-    ).toBe("Session · Keep the…");
-    expect(sandboxScopeLabel("Session · Supercalifragilisticexpialidocious")).toBe(
-      "Session · Supercali…",
+    ).toBe("Session · Keep the sidebar scroll…");
+    expect(sandboxScopeLabel("Session · Supercalifragilisticexpialidocious and more")).toBe(
+      "Session · Supercalifragilisticexpialido…",
+    );
+    // Two sessions that begin alike stay apart.
+    expect(sandboxScopeLabel("Session · Fix the sidebar scroll jump")).not.toBe(
+      sandboxScopeLabel("Session · Fix the dock tab order when a tool closes"),
     );
   });
 

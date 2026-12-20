@@ -41,13 +41,14 @@ const defaultScopes: ReadonlyArray<SandboxSettingsScope> = [
   { id: "work", label: "Settings · Work", scope: { kind: "settings", mode: "work" } },
 ];
 /**
- * The characters of a scope's name that one line of its 180px list holds.
+ * The characters of a scope's name that two lines of its 180px list hold.
  * Its list is as wide as the select, so a session named for a long thread
- * wrapped onto a second and third line.
+ * wrapped onto a third line. One line held nine characters of a thread's
+ * title, and two sessions that began alike read as one ("Session · Fix the…").
  */
-const SCOPE_LABEL_CHARACTERS = 20;
+const SCOPE_LABEL_CHARACTERS = 40;
 
-/** A scope's name on one line: a long one is cut after its last whole word. */
+/** A scope's name on two lines at most: a long one is cut after its last whole word. */
 export function sandboxScopeLabel(label: string): string {
   if (label.length <= SCOPE_LABEL_CHARACTERS) return label;
   const cut = label.slice(0, SCOPE_LABEL_CHARACTERS - 1);

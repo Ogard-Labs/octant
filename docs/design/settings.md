@@ -1329,9 +1329,10 @@ gets the same Strict control as it becomes accepted there
 ([Windows Strict, phase 1](windows-confinement.md#windows-strict-phase-1)).
 
 Its rows sit in the section's card (`.setgroup`), like every other Settings
-page: Applies to (each scope named on one line of its 180px list, a session's
-thread title cut after a whole word, since the list is as wide as its select
-and a long title wrapped onto three lines) in one card whose last row is one notice (the Strict line,
+page: Applies to (each scope named on two lines at most of its 180px list, a
+session's thread title cut after a whole word at about 40 characters, since the
+list is as wide as its select and a long title wrapped onto three lines; cut to
+one line, two sessions that began alike read as one) in one card whose last row is one notice (the Strict line,
 then enrollment and running-work notes when they apply), since a card of
 stacked info lines read as a second notice style; Effective protection through
 Personal files and credentials in the next, whose selects are 240px wide so
