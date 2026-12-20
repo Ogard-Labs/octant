@@ -646,17 +646,19 @@ The operator steps live in the
 - Remaining maintainer steps: create the protected environment with
   `EXPO_TOKEN`; set up the keystore once in EAS; dispatch the workflow on
   `main`; run the device pass on a physical Android phone and record the
-  build and device. The Kotlin modules are first compiled for Android by that
-  EAS build.
+  build and device. The `android-modules` job in **Mobile CI** compiles the
+  release Kotlin targets for Android changes without signing or Firebase.
 
 ### iOS capture and key storage rules
 
 The iOS side of `modules/octant-device-protection` gives the same two ports
-their iOS answers. The `Mobile (iOS native modules)` workflow compiles the
-Swift for the Simulator on a pull request that changes a module, the app
-configuration, or the lockfile (it is not a required check, since path filters
-do not reach the merge queue); the first run on a device is the next
-TestFlight build, and the iOS items in the
+their iOS answers. The `ios-modules` job in **Mobile CI** compiles the
+Swift modules and extensions in Debug for the Simulator with push enabled.
+Platform-specific module changes select that platform. Shared module inputs,
+app configuration, config plugins, the mobile manifest and `bun.lock` select
+both platforms. These path-filtered jobs run on pull requests outside the
+required merge queue checks. The first run on a device is the next TestFlight
+build, and the iOS items in the
 [device acceptance pass](../mobile-testflight.md#device-acceptance-pass) are
 its acceptance.
 
@@ -1613,8 +1615,11 @@ through a GL shader that uses the same ordered threshold and the same glyph
 table. The phone keeps its own effect choice on the device; it never follows
 the desktop's.
 
-The offline iOS Simulator workflow keeps scenario and cleanup results for
-seven days. Failed runs and manual dispatches also keep the full diagnostics,
+The `ios-acceptance` job in **Mobile CI** builds the offline app in Release
+with push off for changes to the app, lockfile or Simulator harness. It skips
+Android-only module sources, Markdown, unit tests and module test fixtures.
+It keeps scenario and cleanup results for seven days. Failed runs and manual
+dispatches also keep the full diagnostics,
 including the available Xcode test bundles. A manual run can include the
 built app and runner with `keep_app`.
 

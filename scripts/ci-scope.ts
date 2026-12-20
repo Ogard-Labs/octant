@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { selectNativeJobs } from "./ci-native-scope";
 
 const root = join(import.meta.dirname, "..");
 const separateSuites = ["desktop", "scripts", "server", "web"];
@@ -75,6 +76,17 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
       jobs.add("server");
     if (path === "docs/design/provider-confinement.md") jobs.add("server-process");
     if (/^(docs\/|[^/]+\.md$|\.coderabbit\.yaml$)/.test(path)) continue;
+    // The rendered check is the only consumer of committed screenshots.
+    if (/^apps\/web\/visual-baselines\/[^/]+\.png$/.test(path)) continue;
+    // The static job always measures these budgets and checks module wiring.
+    if (
+      [
+        "scripts/initial-renderer-budget.json",
+        "scripts/agent-prompt-size-budget.json",
+        "scripts/check-module-wiring.ts",
+      ].includes(path)
+    )
+      continue;
     const workspace = graph.find(({ directory }) => path.startsWith(directory + "/"));
     if (!workspace || workspace.name === "scripts" || path.endsWith("/package.json"))
       return allTests;
@@ -102,7 +114,10 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
 
   if (affected.has("web")) jobs.add("web");
   if (affected.has("server")) jobs.add("server");
-  if (jobs.has("web") || jobs.has("server")) jobs.add("node-compatibility");
+  // The queue covers both Node releases on the final tree. Exercise the
+  // second runtime early on changes to the toolchain or runtime boundaries.
+  if ((jobs.has("web") || jobs.has("server")) && files.some(nodeCompatibilityInput))
+    jobs.add("node-compatibility");
   if (affected.has("server") || affected.has("desktop")) {
     // Server process tests import desktop browser code and use native launchers.
     jobs.add("server-process");
@@ -111,7 +126,15 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
     jobs.add("desktop-linux");
   }
   if (affected.has("desktop")) jobs.add("electron-windows");
-  if (affected.has("server") || affected.has("web")) jobs.add("download-manifest-ui");
+  // The Chromium fixture renders the permission section with a fake client.
+  if (
+    files.some((path) =>
+      /^(apps\/web\/(vite\.|src\/(browser\/|settings\/|styles[./]|ui\/))|packages\/(contracts|domain|theme)\/)/.test(
+        path,
+      ),
+    )
+  )
+    jobs.add("download-manifest-ui");
   // The Nightly smoke and scripts suite span the renderer, desktop and server.
   // Native helpers under the desktop workspace also back server confinement.
   const macos = {
@@ -128,6 +151,16 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
   return { jobs: [...jobs], filters: filters.join(" "), macos };
 }
 
+function nodeCompatibilityInput(path: string): boolean {
+  return (
+    /\/(vite|vitest|tsdown|tsconfig)[.]/.test(path) ||
+    /^apps\/server\/(native\/|src\/(process\/|persistence\/sqlite|bunServe|main\.))/.test(path) ||
+    /^packages\/(host-runtime|cli)\//.test(path)
+  );
+}
+
+export const allShards: ReadonlyArray<number> = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 function isUnitTest(path: string): boolean {
   // The visual runner is itself a .test.ts file. Native probes and shared
   // fixtures can also feed the package or the scenes directly.
@@ -137,65 +170,164 @@ function isUnitTest(path: string): boolean {
   );
 }
 
+export function selectVisualScope(files: ReadonlyArray<string>) {
+  const both =
+    files.length === 0 ||
+    files.some((path) =>
+      [
+        ".github/workflows/visual-check.yml",
+        ".github/workflows/ci-scope.yml",
+        "scripts/ci-scope.ts",
+        "scripts/ci-visual-scope.ts",
+      ].includes(path),
+    );
+  const draw =
+    both ||
+    files.some(
+      (path) =>
+        !isUnitTest(path) &&
+        (path.startsWith("apps/web/") ||
+          path.startsWith("packages/theme/") ||
+          path === "packages/contracts/src/theme.ts" ||
+          path === "DESIGN.md"),
+    );
+  const paired =
+    both ||
+    files.some(
+      (path) =>
+        path.startsWith("apps/web/src/remote/") ||
+        path.startsWith("apps/web/src/canvas/") ||
+        path === "packages/client-runtime/src/canvasClient.ts",
+    );
+  const baselineOnly =
+    files.length > 0 &&
+    files.every((path) => /^apps\/web\/visual-baselines\/[^/]+\.png$/.test(path));
+  return { draw, paired, baselineOnly };
+}
+
+function windowsPackageInput(path: string): boolean {
+  if (isUnitTest(path)) return false;
+  return (
+    [
+      "bun.lock",
+      "bunfig.toml",
+      ".node-version",
+      "package.json",
+      "tsconfig.base.json",
+      "apps/web/index.html",
+      "apps/web/canvas-preview.html",
+      "apps/web/src/canvas/canvasPreviewPage.tsx",
+      "apps/web/src/main.tsx",
+      "apps/server/src/bootstrap.ts",
+      "scripts/run-verification.ts",
+      ".github/workflows/windows-desktop.yml",
+      ".github/workflows/ci-scope.yml",
+      "scripts/ci-scope.ts",
+    ].includes(path) ||
+    path.endsWith("/package.json") ||
+    path.startsWith("patches/") ||
+    path.startsWith("apps/desktop/") ||
+    path.startsWith("packages/host-runtime/") ||
+    /^apps\/server\/(native\/|src\/(main\.|host|windows|process\/)|tsdown\.)/.test(path) ||
+    /^apps\/web\/(public\/|vite\.)/.test(path) ||
+    /^scripts\/(package-desktop|desktop-|ensure-ci-electron)/.test(path) ||
+    /windows|win32/i.test(path)
+  );
+}
+
+function packagedMacChecks(files: ReadonlyArray<string>) {
+  if (
+    files.length === 0 ||
+    files.some((path) =>
+      [
+        ".github/workflows/packaged-macos.yml",
+        "scripts/package-desktop.ts",
+        "scripts/desktop-node-runtime.ts",
+        "scripts/packaged-browser-owner-driver-cache.ts",
+        "scripts/packaged-browser-owner-electron-cache.ts",
+      ].includes(path),
+    )
+  )
+    return ["browser", "canvas"];
+  const checks = [];
+  if (
+    files.some(
+      (path) =>
+        path.startsWith("scripts/packaged-browser-owner-") ||
+        path === "scripts/smoke-packaged-browser-owner-native.ts",
+    )
+  )
+    checks.push("browser");
+  if (
+    files.some(
+      (path) =>
+        path === "scripts/smoke-packaged-canvas-native.ts" ||
+        path === "scripts/native/canvas-smoke-control.swift",
+    )
+  )
+    checks.push("canvas");
+  return checks;
+}
+
 export function selectCiScope(files: ReadonlyArray<string>) {
   const tests = selectCiTests(files);
-  const inputs = files.filter((path) => !isUnitTest(path));
   return {
     ...tests,
-    nodeSuites: ["web", "server"].filter((suite) => tests.jobs.includes(suite)),
-    draw:
-      files.length === 0 ||
-      inputs.some(
-        (path) =>
-          path.startsWith("apps/web/") ||
-          path.startsWith("packages/theme/") ||
-          [
-            "packages/contracts/src/theme.ts",
-            "DESIGN.md",
-            ".github/workflows/visual-check.yml",
-            ".github/workflows/ci-scope.yml",
-            "scripts/ci-scope.ts",
-          ].includes(path),
-      ),
-    windows:
-      files.length === 0 ||
-      inputs.some((path) => !/^apps\/web\/visual-baselines\/[^/]+\.png$/.test(path)),
+    ...selectVisualScope(files),
+    nodeSuites: tests.jobs.includes("node-compatibility")
+      ? ["web", "server"].filter((suite) => tests.jobs.includes(suite))
+      : [],
+    windows: files.length === 0 || files.some(windowsPackageInput),
+    native: selectNativeJobs(files),
+    packaged: packagedMacChecks(files),
   };
 }
 
-function pullRequestScope() {
-  if (process.env.GITHUB_EVENT_NAME !== "pull_request") return selectCiScope([]);
+// An empty diff means "check everything", including for a shallow or stale checkout.
+export function ciChangedPaths(
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+): ReadonlyArray<string> {
+  if (env.GITHUB_EVENT_NAME !== "pull_request" && env.GITHUB_EVENT_NAME !== "push") return [];
   try {
-    // Compare the checked-out merge with its base. Both parents must match the
-    // event. Disabling rename detection includes the old and new workspace.
-    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
-    if (
-      git("rev-parse", "HEAD^1", "HEAD^2").trim() !==
-      `${process.env.BASE_SHA}\n${process.env.HEAD_SHA}`
-    )
-      return selectCiScope([]);
-    const paths = git("diff", "--name-only", "--no-renames", "-z", "HEAD^1", "HEAD");
-    return selectCiScope(paths.split("\0").filter(Boolean));
+    const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" });
+    const [checkout, ...parents] = git("rev-list", "--parents", "-1", "HEAD").trim().split(" ");
+    if (!checkout || checkout !== env.GITHUB_SHA) return [];
+    let base = env.BEFORE_SHA;
+    if (env.GITHUB_EVENT_NAME === "pull_request") {
+      // GitHub may merge against newer main than the base in the event.
+      // Pin the event's exact merge and topic commit, then compare its two
+      // trees (first parent to merge) so unrelated main changes stay out.
+      if (parents.length !== 2 || parents[1] !== env.HEAD_SHA) return [];
+      base = parents[0];
+    }
+    if (!base || !/^[a-f0-9]{40}$/.test(base)) return [];
+    // Disabling rename detection includes both sides of a workspace move.
+    const paths = git("diff", "--name-only", "--no-renames", "-z", base, checkout, "--");
+    return paths.split("\0").filter(Boolean);
   } catch {
     console.warn("Could not determine affected workspaces. Running all tests.");
-    return selectCiScope([]);
+    return [];
   }
 }
 
 if (import.meta.main) {
   const output = process.env.GITHUB_OUTPUT;
   if (!output) throw new Error("Missing GitHub step output path");
-  const { jobs, filters, macos, nodeSuites, draw, windows } = pullRequestScope();
-  // The queue already has the PR's pictures. Always honour an explicit redraw.
+  const plan = selectCiScope(ciChangedPaths(root, process.env));
+  const redraw = process.env.DESIGN_CHANGE === "true";
   const outputs = {
-    jobs,
-    filters,
-    macos,
-    node_suites: nodeSuites,
-    draw:
-      process.env.GITHUB_EVENT_NAME !== "merge_group" &&
-      (draw || process.env.DESIGN_CHANGE === "true"),
-    windows,
+    jobs: plan.jobs,
+    filters: plan.filters,
+    macos: plan.macos,
+    node_suites: plan.nodeSuites,
+    draw: process.env.GITHUB_EVENT_NAME !== "merge_group" && (plan.draw || redraw),
+    baseline_only: plan.baselineOnly && !redraw,
+    visual_shards: allShards,
+    paired: process.env.GITHUB_EVENT_NAME === "pull_request" && plan.paired,
+    windows: plan.windows,
+    native: plan.native,
+    packaged: plan.packaged,
   };
   console.log(outputs);
   for (const [key, value] of Object.entries(outputs)) {

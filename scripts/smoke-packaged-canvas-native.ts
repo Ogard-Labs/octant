@@ -6,9 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { request as httpsRequest } from "node:https";
-import { ActorId, decodeWindowId, decodeUtcTimestamp } from "@octant/contracts";
-import { CanvasPublicShareService } from "../apps/server/src/canvas/canvasPublicShareService";
-import { createHttpCanvasPublicShareServicePort } from "../apps/server/src/canvas/canvasPublicShareServicePort";
+import { decodeWindowId } from "@octant/contracts";
 import { createRemoteConnection } from "../packages/client-runtime/src/remoteConnection";
 import {
   Persistence,
@@ -22,7 +20,6 @@ import { realpath } from "node:fs/promises";
 import {
   CanvasPublicSharePublished,
   CanvasPublicShareRecordUpdated,
-  decodeCanvasPublicLinkSettingsCommand,
 } from "@octant/contracts/canvas-public-share";
 import { CanvasExportRecorded } from "@octant/contracts/canvas-export";
 import { deriveHostRuntimeHostId } from "../packages/host-runtime/src/paths";
@@ -48,18 +45,6 @@ import {
 } from "./packaged-smoke-process";
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
-const PackageProvenance = Schema.Struct({
-  version: Schema.Literal(1),
-  productionBase: Schema.String,
-  builderInputs: Schema.String,
-  image: Schema.String,
-  architecture: Schema.String,
-  bun: Schema.String,
-  electron: Schema.String,
-  productionMatchesBase: Schema.Boolean,
-  producerHead: Schema.String,
-  checksum: Schema.String,
-});
 
 async function freePort(hostname = "127.0.0.1"): Promise<number> {
   const listener = createServer();
@@ -256,7 +241,6 @@ async function main(): Promise<void> {
   let app: ReturnType<typeof spawnPackagedApplication> | undefined;
   let watchdog: ChildProcess | undefined;
   let shareService: ReturnType<typeof startShareService> | undefined;
-  let packageProvenance: typeof PackageProvenance.Type | undefined;
   let pairedFixture: Awaited<ReturnType<typeof seedPairedFixture>> | undefined;
   let fixtureDataDirectory: string | undefined;
   let scratchHostScope: string | undefined;
@@ -272,38 +256,15 @@ async function main(): Promise<void> {
   // minutes (about 40 s of cold launch, some 45 observed stages of 5-10 s each,
   // and the real 61 s listing-retry throttle). The earlier 420 s bound expired
   // mid-stage on ordinary runs and was reported as a stage that was not
-  // observed. The step's own 25-minute timeout still applies above this.
+  // observed. The workflow allows another two minutes for cleanup.
   const runBudgetMs = 720_000;
   const timer = setTimeout(interrupted, runBudgetMs);
-  let continuation = false;
   let verified = false;
   let cleanupVerified = false;
   let pid: number | undefined;
   let port: number | undefined;
   try {
     await mkdir(artifacts, { recursive: true });
-    if (process.env.OCTANT_QA_CACHED_PACKAGE !== undefined) {
-      packageProvenance = Schema.decodeUnknownSync(PackageProvenance)(
-        JSON.parse(await readFile(resolve("out/native-package-provenance.json"), "utf8")),
-      );
-      await writeFile(
-        join(artifacts, "package-provenance.json"),
-        JSON.stringify(
-          {
-            ...packageProvenance,
-            cachedPackage: process.env.OCTANT_QA_CACHED_PACKAGE === "true",
-            testHead: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-          },
-          null,
-          2,
-        ),
-      );
-    }
-    continuation =
-      process.env.OCTANT_QA_CONTINUATION === "1" &&
-      process.env.OCTANT_QA_CACHED_PACKAGE === "true" &&
-      packageProvenance?.producerHead === "c22753e2b0c58b88dbb5b6494f62a08757e45f93" &&
-      packageProvenance.productionBase === "faf9837437d4bec1ed96f279778b50b3e05b7cd7";
     await mkdir(join(root, "home"));
     await mkdir(join(root, "tmp"));
     port = await freePort();
@@ -370,52 +331,6 @@ async function main(): Promise<void> {
         content: ownService.usercontentUrl,
       }),
     );
-    if (continuation) {
-      await Effect.runPromise(
-        Effect.flatMap(Persistence, (persistence) =>
-          Effect.sync(() => {
-            const links = new CanvasPublicShareService({
-              journal: persistence.journal,
-              service: createHttpCanvasPublicShareServicePort(),
-              secrets: undefined,
-              uuid: randomUUID,
-              clock: () => decodeUtcTimestamp(new Date().toISOString()),
-              actor: { kind: "system", actorId: Schema.decodeUnknownSync(ActorId)(randomUUID()) },
-            });
-            const result = links.changeSettings(
-              decodeCanvasPublicLinkSettingsCommand({
-                schemaVersion: 1,
-                kind: "set-canvas-public-link-settings",
-                enabled: true,
-                serviceUrl: ownService.publicUrl,
-                expectedVersion: links.settings().version,
-              }),
-            );
-            if (result.kind !== "canvas-public-link-settings")
-              throw Error("Owned continuation setup refused.");
-          }),
-        ).pipe(
-          Effect.provide(
-            makePersistenceLive({ environment: { OCTANT_DATA_DIR: join(root, "data") } }),
-          ),
-        ),
-      );
-      await writeFile(
-        join(artifacts, "continuation-setup.json"),
-        JSON.stringify(
-          {
-            currentSetup:
-              "API-seeded fresh owned service setting; no native Settings claim for this run",
-            sameVerifiedPackageProducer: packageProvenance?.producerHead,
-            earlierNativeSettingsRun:
-              "https://github.com/Ogard-Labs/octant/actions/runs/42466086137",
-            serviceOrigin: ownService.publicUrl,
-          },
-          null,
-          2,
-        ),
-      );
-    }
     const keychainProbeResults: Array<{ environment: string; status: string; category?: string }> =
       [];
     for (const [name, probeEnvironment] of [
@@ -717,23 +632,21 @@ const timer = setInterval(() => {
       "after-skip",
       (snapshot) => snapshot.texts.length > 0 && !hasText(snapshot, "Welcome to Octant"),
     );
-    if (!continuation) {
-      await runBoundedCommand(
-        nativeControllerPath,
-        ["settings", String(ownPid), join(artifacts, "before-settings.png"), "Settings"],
-        process.env,
-        8000,
-      );
-      // Settings is known by its own search field, as the later stage knows
-      // it. The route waited for the General page's description, a sentence
-      // that was rewritten when Profile and Notifications were folded into
-      // General, so the stage could never be observed.
-      await observeUntil(
-        "settings",
-        (snapshot) => hasText(snapshot, "Settings") && hasText(snapshot, "Search settings"),
-      );
-      await leaveSettings("back-to-app-target");
-    }
+    await runBoundedCommand(
+      nativeControllerPath,
+      ["settings", String(ownPid), join(artifacts, "before-settings.png"), "Settings"],
+      process.env,
+      8000,
+    );
+    // Settings is known by its own search field, as the later stage knows
+    // it. The route waited for the General page's description, a sentence
+    // that was rewritten when Profile and Notifications were folded into
+    // General, so the stage could never be observed.
+    await observeUntil(
+      "settings",
+      (snapshot) => hasText(snapshot, "Settings") && hasText(snapshot, "Search settings"),
+    );
+    await leaveSettings("back-to-app-target");
     await observeUntil("fixture-project", (snapshot) => hasText(snapshot, "Canvas fixtures"));
     await runBoundedCommand(
       nativeControllerPath,
@@ -758,80 +671,78 @@ const timer = setInterval(() => {
         hasText(snapshot, "Worth watching") &&
         hasText(snapshot, "Signups grew for the third week running."),
     );
-    if (!continuation) {
-      await runBoundedCommand(
-        nativeControllerPath,
-        ["settings", String(ownPid), join(artifacts, "canvas-before-settings.png"), "Settings"],
-        process.env,
-        8000,
-      );
-      await observeUntil("canvas-settings", (snapshot) => hasText(snapshot, "Search settings"));
-      await runBoundedCommand(
-        nativeControllerPath,
-        [
-          "fill",
-          String(ownPid),
-          join(artifacts, "service-search-target.png"),
-          "Search settings",
-          "Service address",
-        ],
-        process.env,
-        8000,
-      );
-      await observeUntil("service-search", (snapshot) => hasText(snapshot, "in Permissions"));
-      await runBoundedCommand(
-        nativeControllerPath,
-        ["enter", String(ownPid), join(artifacts, "service-search-result.png"), "Service address"],
-        process.env,
-        8000,
-      );
-      await observeUntil(
-        "public-link-settings",
-        (snapshot) =>
-          hasText(snapshot, "Service address") &&
-          hasText(snapshot, "Where public links are published"),
-      );
-      await runBoundedCommand(
-        nativeControllerPath,
-        [
-          "fill",
-          String(ownPid),
-          join(artifacts, "service-address-target.png"),
-          "Service address",
-          ownService.publicUrl,
-        ],
-        process.env,
-        8000,
-      );
-      await observeUntil("service-address-entered", (snapshot) =>
-        hasText(snapshot, ownService.publicUrl),
-      );
-      await runBoundedCommand(
-        nativeControllerPath,
-        ["click", String(ownPid), join(artifacts, "save-address-target.png"), "Save address"],
-        process.env,
-        8000,
-      );
-      await waitForSettings(false);
-      // The label focuses its associated input. Shift+Tab reaches the immediately
-      // preceding Public links switch; the journal, not the key event, proves it.
-      await runBoundedCommand(
-        nativeControllerPath,
-        [
-          "toggle-before-field",
-          String(ownPid),
-          join(artifacts, "public-links-toggle-target.png"),
-          "Service address",
-        ],
-        process.env,
-        8000,
-      );
-      await waitForSettings(true);
-      await observeUntil("public-links-configured", (snapshot) =>
-        hasText(snapshot, ownService.publicUrl),
-      );
-      await leaveSettings("configured-back-to-app");
-    }
+    await runBoundedCommand(
+      nativeControllerPath,
+      ["settings", String(ownPid), join(artifacts, "canvas-before-settings.png"), "Settings"],
+      process.env,
+      8000,
+    );
+    await observeUntil("canvas-settings", (snapshot) => hasText(snapshot, "Search settings"));
+    await runBoundedCommand(
+      nativeControllerPath,
+      [
+        "fill",
+        String(ownPid),
+        join(artifacts, "service-search-target.png"),
+        "Search settings",
+        "Service address",
+      ],
+      process.env,
+      8000,
+    );
+    await observeUntil("service-search", (snapshot) => hasText(snapshot, "in Permissions"));
+    await runBoundedCommand(
+      nativeControllerPath,
+      ["enter", String(ownPid), join(artifacts, "service-search-result.png"), "Service address"],
+      process.env,
+      8000,
+    );
+    await observeUntil(
+      "public-link-settings",
+      (snapshot) =>
+        hasText(snapshot, "Service address") &&
+        hasText(snapshot, "Where public links are published"),
+    );
+    await runBoundedCommand(
+      nativeControllerPath,
+      [
+        "fill",
+        String(ownPid),
+        join(artifacts, "service-address-target.png"),
+        "Service address",
+        ownService.publicUrl,
+      ],
+      process.env,
+      8000,
+    );
+    await observeUntil("service-address-entered", (snapshot) =>
+      hasText(snapshot, ownService.publicUrl),
+    );
+    await runBoundedCommand(
+      nativeControllerPath,
+      ["click", String(ownPid), join(artifacts, "save-address-target.png"), "Save address"],
+      process.env,
+      8000,
+    );
+    await waitForSettings(false);
+    // The label focuses its associated input. Shift+Tab reaches the immediately
+    // preceding Public links switch; the journal, not the key event, proves it.
+    await runBoundedCommand(
+      nativeControllerPath,
+      [
+        "toggle-before-field",
+        String(ownPid),
+        join(artifacts, "public-links-toggle-target.png"),
+        "Service address",
+      ],
+      process.env,
+      8000,
+    );
+    await waitForSettings(true);
+    await observeUntil("public-links-configured", (snapshot) =>
+      hasText(snapshot, ownService.publicUrl),
+    );
+    await leaveSettings("configured-back-to-app");
     await waitForSettings(true);
     if ((await readdir(join(root, "share", "shares"))).length !== 0)
       throw Error("Configuring the service unexpectedly published content.");
@@ -1031,7 +942,6 @@ const timer = setInterval(() => {
         {
           stage: "actual native publish; later update/revoke not yet proven",
           testHead: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-          packageProducer: packageProvenance?.producerHead,
           publicService: ownService.publicUrl,
           publicShareId: String(published.record.publicShareId),
           url: publishedUrl,
@@ -1557,17 +1467,12 @@ const timer = setInterval(() => {
         port,
         nativeInput:
           "WindowServer/Vision, guarded CoreGraphics events and exact owned native menu AXPress",
-        packageProvenance,
-        cachedPackage: process.env.OCTANT_QA_CACHED_PACKAGE === "true",
+        testHead: process.env.GITHUB_SHA,
         nativeSetupSkip: true,
-        nativeSettings: !continuation,
+        nativeSettings: true,
         seededCanvasRendered: true,
-        publicLinkSettingsObserved: !continuation,
-        nativeServiceConfiguration: continuation
-          ? "earlier identical-package native evidence; current API-seeded journal confirmed"
-          : "native journal-confirmed",
-        continuation,
-        earlierSettingsProducer: continuation ? packageProvenance?.producerHead : undefined,
+        publicLinkSettingsObserved: true,
+        nativeServiceConfiguration: "native journal-confirmed",
         configurationPublishedNothing: true,
         nativeCanvasTab: true,
         nativeExportPanel: true,

@@ -1,0 +1,132 @@
+name: Packaged macOS
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - .github/workflows/packaged-macos.yml
+      - scripts/smoke-packaged-browser-owner-native.ts
+      - scripts/packaged-browser-owner-ax.swift
+      - scripts/packaged-browser-owner-provider.ts
+      - scripts/packaged-browser-owner-provider.test.ts
+      - scripts/packaged-browser-owner-electron-cache.ts
+      - scripts/packaged-browser-owner-electron-cache.test.ts
+      - scripts/package-desktop.ts
+      - scripts/desktop-node-runtime.ts
+      - scripts/packaged-browser-owner-driver-cache.ts
+      - scripts/packaged-browser-owner-driver-cache.test.ts
+      - scripts/smoke-packaged-canvas-native.ts
+      - scripts/native/canvas-smoke-control.swift
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Native checks to run
+        type: choice
+        default: all
+        options: [all, browser, canvas]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaged-macos-${{ github.event.pull_request.number || github.ref }}-${{ inputs.suite }}
+  cancel-in-progress: true
+
+jobs:
+  scope:
+    if: github.event.pull_request.draft != true
+    uses: ./.github/workflows/ci-scope.yml
+
+  native:
+    name: Packaged macOS native checks
+    needs: scope
+    if: needs.scope.outputs.packaged != '[]'
+    runs-on: macos-15
+    timeout-minutes: 65
+    env:
+      RUN_BROWSER: ${{ contains(fromJSON(needs.scope.outputs.packaged), 'browser') && inputs.suite != 'canvas' }}
+      RUN_CANVAS: ${{ contains(fromJSON(needs.scope.outputs.packaged), 'canvas') && inputs.suite != 'browser' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - name: Seed only the pinned Electron archive from its official asset API
+        timeout-minutes: 4
+        env:
+          OCTANT_QA_GITHUB_TOKEN: ${{ github.token }}
+          electron_config_cache: ${{ runner.temp }}/browser-owner-electron-cache
+        run: bun scripts/packaged-browser-owner-electron-cache.ts
+      - run: node node_modules/electron/install.js
+        env:
+          electron_config_cache: ${{ runner.temp }}/browser-owner-electron-cache
+      - name: Seed only the pinned driver through its canonical verifier
+        timeout-minutes: 5
+        env:
+          OCTANT_QA_GITHUB_TOKEN: ${{ github.token }}
+        run: bun scripts/packaged-browser-owner-driver-cache.ts
+      - name: Package source without signing or publication
+        id: package
+        timeout-minutes: 25
+        env:
+          electron_config_cache: ${{ runner.temp }}/browser-owner-electron-cache
+        run: bun run package:desktop
+
+      # Both smokes clone the fresh bundle into separate temporary directories.
+      # An earlier smoke failure must still let the other one collect evidence.
+      - name: Bind only the owned fixture folder through normal Work Project UI
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && env.RUN_BROWSER == 'true' }}
+        timeout-minutes: 5
+        env:
+          OCTANT_QA_OUTPUT: ${{ runner.temp }}/packaged-browser-owner-native
+        run: bun scripts/smoke-packaged-browser-owner-native.ts --project-picker-discovery
+      - name: Prepare the Canvas controller and check native interaction permission
+        id: controller
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && env.RUN_CANVAS == 'true' }}
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p "$RUNNER_TEMP/packaged-canvas-native"
+          swiftc scripts/native/canvas-smoke-control.swift -framework AppKit -framework ApplicationServices -framework Vision -o "$RUNNER_TEMP/octant-canvas-native-control"
+          "$RUNNER_TEMP/octant-canvas-native-control" preflight
+          /usr/sbin/screencapture -x "$RUNNER_TEMP/packaged-canvas-native/controller-preflight.png"
+      - name: Observe the real packaged primary window
+        # The smoke bounds its own run at 720 s and the app watchdog at 750 s
+        # (scripts/smoke-packaged-canvas-native.ts); this leaves room for cleanup.
+        if: ${{ !cancelled() && steps.controller.outcome == 'success' }}
+        timeout-minutes: 14
+        env:
+          OCTANT_QA_OUTPUT: ${{ runner.temp }}/packaged-canvas-native
+          OCTANT_QA_NATIVE_CONTROLLER: ${{ runner.temp }}/octant-canvas-native-control
+        run: bun scripts/smoke-packaged-canvas-native.ts
+      - uses: actions/upload-artifact@v4
+        if: always() && env.RUN_CANVAS == 'true'
+        with:
+          name: packaged-canvas-native
+          path: ${{ runner.temp }}/packaged-canvas-native
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always() && env.RUN_BROWSER == 'true'
+        with:
+          name: packaged-browser-owner-native
+          path: ${{ runner.temp }}/packaged-browser-owner-native
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove the owned driver fixture cache
+        if: always()
+        timeout-minutes: 1
+        run: bun scripts/packaged-browser-owner-driver-cache.ts --cleanup
+      - name: Remove the owned Electron fixture cache
+        if: always()
+        timeout-minutes: 1
+        env:
+          electron_config_cache: ${{ runner.temp }}/browser-owner-electron-cache
+        run: bun scripts/packaged-browser-owner-electron-cache.ts --cleanup

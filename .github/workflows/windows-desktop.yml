@@ -9,11 +9,24 @@ on:
       - .github/workflows/ci-scope.yml
       - apps/desktop/**
       - apps/server/**
-      - apps/web/**
+      - apps/web/public/**
+      - apps/web/vite.*
+      - apps/web/package.json
+      - apps/web/index.html
+      - apps/web/canvas-preview.html
+      - apps/web/src/canvas/canvasPreviewPage.tsx
+      - apps/web/src/main.tsx
       - packages/**
       - scripts/**
+      - patches/**
+      - .node-version
+      - bunfig.toml
+      - tsconfig.base.json
       - bun.lock
       - package.json
+  # Catch interactions with ordinary web and server changes on main.
+  schedule:
+    - cron: "21 4 * * 2"
   workflow_dispatch:
     inputs:
       installer_only:
@@ -25,7 +38,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: windows-desktop-${{ github.event.pull_request.number || github.ref }}
+  group: windows-desktop-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:

@@ -3449,8 +3449,9 @@ its newest-turns window, a Chat thread and its window, and the Chat and Work
 inbox bootstraps the phone's list loads, and the bounded thread list a phone
 that acts as the person reads instead)
 the budget names response bytes, SQLite statements and the query plan of every
-statement. Wall time is reported only, by the scheduled `scale-evidence`
-workflow, and never gates a change (maintainer decision, 2026-12-13). Only the
+statement. The scheduled `scale-evidence` job in
+[Maintenance](../../.github/workflows/maintenance.yml) reports wall time.
+It never gates a change (maintainer decision, 2026-12-13). Only the
 maintainer raises a budget; a change that exceeds one fails until the
 maintainer approves the new value (maintainer decision, 2026-12-13). The first
 values were recorded from a measured run, and the maintainer approved them

@@ -954,10 +954,11 @@ a bundled, first-party list of hosted MCP servers (`connectorCatalog` in
 `@octant/domain`), each with a name, one line, a category, search keywords,
 the vendor's own address and setup page, and how it is reached: sign-in
 through the MCP authorization flow, a key the vendor issues sent in one
-header, or nothing. An entry whose address stops behaving as its auth says is fixed or
-removed; `bun run connectors:probe` checks every address and setup page
-and runs weekly in CI and on demand, never in pull-request checks or the app;
-a failing entry is fixed or removed in the catalog, not patched in the UI.
+header, or nothing. The `connector-catalog` job in
+[Maintenance](../../.github/workflows/maintenance.yml) runs
+`bun run connectors:probe` weekly and on demand to check every address and
+setup page. The probe stays out of pull-request checks and the app. Fix or
+remove a failing entry in the catalog.
 Google's preview servers answer `initialize` without a credential and ask at
 the tool call, so the probe accepts that for a sign-in entry whose well-known
 resource metadata holds up, and says so. Nothing is fetched

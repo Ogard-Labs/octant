@@ -11,6 +11,7 @@ name: Packaged Work confinement
 on:
   workflow_dispatch:
   push:
+    branches-ignore: ["gh-readonly-queue/**"]
     paths:
       - .github/workflows/packaged-work-confinement.yml
       - apps/desktop/native/work-confinement-gate/**
