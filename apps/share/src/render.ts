@@ -353,11 +353,77 @@ function slideAnchor(deckBlock: DeckBlock, slide: DeckSlide): string {
   return `${String(deckBlock.blockId)}--${String(slide.slideId)}`;
 }
 
+type DesignBlock = Extract<Block, { readonly kind: "design" }>;
+
 /**
- * One slide: a design frame drawn as its 1920 by 1080 picture, or a typed
- * block in its layout with the deck's header, the slide's title, the block,
- * its takeaway, and the deck's footer with the slide's position. The slide is
- * laid out at 1920 by 1080 and scaled as one picture by the stylesheet.
+ * The size a design slide's frame is laid out at: its own, as Present draws
+ * it, with a document design at the desktop size.
+ */
+function slideViewport(
+  block: DesignBlock,
+  frame: DesignBlock["frames"][number],
+): { readonly width: number; readonly height: number } {
+  return designFrameViewport(block, frame) ?? CANVAS_DESIGN_VIEWPORT.desktop;
+}
+
+const SLIDE = CANVAS_DESIGN_VIEWPORT.slide;
+
+/** The class that fits a frame of another size into the slide; none at the slide's own. */
+function slideFitClass(viewport: { readonly width: number; readonly height: number }) {
+  return viewport.width === SLIDE.width && viewport.height === SLIDE.height
+    ? undefined
+    : `deck-fit-${String(viewport.width)}x${String(viewport.height)}`;
+}
+
+/**
+ * The rules that draw each design slide laid out at its own size, scaled
+ * whole into the slide and centred on it, as Present draws it. The viewer
+ * admits no style attribute, so the share serves these from its own address;
+ * undefined when every slide is at the slide's own size. A browser without
+ * the scaling the viewer's slides use draws each frame across the slide.
+ */
+export function shareSlideFitStylesheet(blocks: ReadonlyArray<Block>): string | undefined {
+  const byId = new Map(blocks.map((block) => [String(block.blockId), block]));
+  const rules = new Map<string, string>();
+  for (const block of blocks) {
+    if (block.kind !== "deck") continue;
+    for (const slide of block.slides) {
+      const placed = byId.get(String(slide.blockId));
+      if (placed?.kind !== "design" || placed.runsScript === true) continue;
+      const frame =
+        placed.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
+        placed.frames[0];
+      if (frame === undefined) continue;
+      const viewport = slideViewport(placed, frame);
+      const fit = slideFitClass(viewport);
+      if (fit === undefined || rules.has(fit)) continue;
+      const scale = Math.min(SLIDE.width / viewport.width, SLIDE.height / viewport.height);
+      const left = ((SLIDE.width - viewport.width * scale) / 2 / SLIDE.width) * 100;
+      const top = ((SLIDE.height - viewport.height * scale) / 2 / SLIDE.height) * 100;
+      rules.set(
+        fit,
+        `.deck-slide__picture.${fit} { width: ${String(viewport.width)}px; height: ${String(
+          viewport.height,
+        )}px; left: ${cssNumber(left)}%; top: ${cssNumber(top)}%; scale: calc(tan(atan2(100cqw, ${String(
+          SLIDE.width,
+        )}px)) * ${cssNumber(scale)}); }`,
+      );
+    }
+  }
+  if (rules.size === 0) return undefined;
+  return `@supports (scale: tan(atan2(1px, 1px))) {\n${[...rules.values()].join("\n")}\n}\n`;
+}
+
+function cssNumber(value: number): string {
+  return String(Number(value.toFixed(6)));
+}
+
+/**
+ * One slide: a design frame laid out at its own size and drawn as one
+ * picture fitted to the slide, or a typed block in its layout with the deck's
+ * header, the slide's title, the block, its takeaway, and the deck's footer
+ * with the slide's position. The slide is laid out at 1920 by 1080 and scaled
+ * as one picture by the stylesheet.
  */
 function deckSlide(
   deckBlock: DeckBlock,
@@ -374,15 +440,20 @@ function deckSlide(
       block.frames[0];
     const title = frame === undefined ? block.title : `${block.title} — ${frame.title}`;
     // A running design never draws in a share's deck: its slide reads as its title.
-    const picture =
-      block.runsScript === true || frame === undefined
-        ? `<div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
-            title,
-          )}</h3><p class="note">This slide is a prototype that runs script. It is shown in the Canvas in Octant.</p></div>`
-        : `<iframe class="deck-slide__picture" title="${e(title)}" src="${e(
-            ctx.frameAddress(String(block.blockId), "static", String(frame.frameId)),
-          )}" sandbox="" referrerpolicy="no-referrer" width="1920" height="1080"></iframe>`;
-    return `<div class="deck-slide__canvas">${picture}</div>`;
+    if (block.runsScript === true || frame === undefined) {
+      return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
+        title,
+      )}</h3><p class="note">This slide is a prototype that runs script. It is shown in the Canvas in Octant.</p></div></div>`;
+    }
+    const viewport = slideViewport(block, frame);
+    const fit = slideFitClass(viewport);
+    return `<div class="deck-slide__canvas"><iframe class="deck-slide__picture${
+      fit === undefined ? "" : ` ${fit}`
+    }" title="${e(title)}" src="${e(
+      ctx.frameAddress(String(block.blockId), "static", String(frame.frameId)),
+    )}" sandbox="" referrerpolicy="no-referrer" width="${String(viewport.width)}" height="${String(
+      viewport.height,
+    )}"></iframe></div>`;
   }
   const layout = slideLayout(slide, block.kind);
   const header =

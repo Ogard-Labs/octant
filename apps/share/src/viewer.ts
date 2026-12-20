@@ -7,7 +7,7 @@ import { readLimitedBody } from "./api.ts";
 import { isHttps, type ServiceContext } from "./context.ts";
 import { carriedImageResponse } from "./images.ts";
 import { VIEWER_FACE_PREFIX, faceResponse, shareLookStylesheet } from "./look.ts";
-import { escapeHtml as e, renderBlocks } from "./render.ts";
+import { escapeHtml as e, renderBlocks, shareSlideFitStylesheet } from "./render.ts";
 import { isShareId, type StoredShare } from "./store.ts";
 import { mintFrameToken, mintViewGrant, viewGrantIsValid } from "./tokens.ts";
 import { VIEWER_CSS } from "./viewerStyles.ts";
@@ -48,8 +48,8 @@ interface PageInput {
   readonly path: string;
   readonly body: string;
   readonly footer?: string;
-  /** A stylesheet of the share's own, after the viewer's: its look. */
-  readonly stylesheet?: string;
+  /** Stylesheets of the share's own, after the viewer's: its look and its slides' sizes. */
+  readonly stylesheets?: ReadonlyArray<string>;
 }
 
 function page(
@@ -71,7 +71,7 @@ function page(
     `<meta property="og:url" content="${e(url)}">`,
     '<meta name="twitter:card" content="summary">',
     '<link rel="stylesheet" href="/static/viewer.css">',
-    input.stylesheet === undefined ? "" : `<link rel="stylesheet" href="${e(input.stylesheet)}">`,
+    ...(input.stylesheets ?? []).map((href) => `<link rel="stylesheet" href="${e(href)}">`),
     `</head><body><main>${input.body}</main><footer>${input.footer ?? ""}<p>Shared with Octant</p>${
       ctx.config.abuseContact === undefined
         ? ""
@@ -197,7 +197,10 @@ function renderShare(
         document.publishedAt.slice(0, 10),
       )}</p>${body}</article>`,
       footer: reportForm(id),
-      ...(document.look === undefined ? {} : { stylesheet: `/s/${id}/look.css` }),
+      stylesheets: [
+        ...(document.look === undefined ? [] : [`/s/${id}/look.css`]),
+        ...(shareSlideFitStylesheet(document.blocks) === undefined ? [] : [`/s/${id}/slides.css`]),
+      ],
     },
     200,
   );
@@ -290,10 +293,17 @@ function viewImage(
 }
 
 /**
- * The stylesheet a share's look is drawn with. It answers only as the page
- * does: a live share with a look, and its password grant when it has one.
+ * A stylesheet of the share's own: its look, or its design slides' sizes. It
+ * answers only as the page does: a live share that has one, and its password
+ * grant when it has one.
  */
-function viewLook(request: Request, ctx: ServiceContext, id: string, client: string): Response {
+function viewStylesheet(
+  request: Request,
+  ctx: ServiceContext,
+  id: string,
+  sheet: "look" | "slides",
+  client: string,
+): Response {
   const headers = viewerHeaders(ctx, "text/plain; charset=utf-8");
   if (!ctx.limiter.allow("image", client)) {
     return new Response("Too many requests", { status: 429, headers });
@@ -301,14 +311,19 @@ function viewLook(request: Request, ctx: ServiceContext, id: string, client: str
   const lookup = ctx.store.lookup(id);
   if (
     lookup.status !== "active" ||
-    lookup.share.document.look === undefined ||
     (lookup.share.passwordHash !== null && !hasViewGrant(ctx, request, id, lookup.share))
   ) {
     return new Response("Not found", { status: 404, headers });
   }
-  return new Response(shareLookStylesheet(lookup.share.document.look), {
-    headers: viewerHeaders(ctx, "text/css; charset=utf-8"),
-  });
+  const { document } = lookup.share;
+  const css =
+    sheet === "look"
+      ? document.look === undefined
+        ? undefined
+        : shareLookStylesheet(document.look)
+      : shareSlideFitStylesheet(document.blocks);
+  if (css === undefined) return new Response("Not found", { status: 404, headers });
+  return new Response(css, { headers: viewerHeaders(ctx, "text/css; charset=utf-8") });
 }
 
 function redirect(ctx: ServiceContext, path: string, extra?: Record<string, string>): Response {
@@ -370,9 +385,17 @@ export function handleViewer(
       "cross-origin-resource-policy": "same-origin",
     }).then((face) => face ?? new Response("Not found", { status: 404, headers }));
   }
-  const look = /^\/s\/([^/]+)\/look\.css$/.exec(url.pathname);
-  if (look !== null) {
-    return request.method === "GET" ? viewLook(request, ctx, look[1] ?? "", client) : undefined;
+  const sheet = /^\/s\/([^/]+)\/(look|slides)\.css$/.exec(url.pathname);
+  if (sheet !== null) {
+    return request.method === "GET"
+      ? viewStylesheet(
+          request,
+          ctx,
+          sheet[1] ?? "",
+          sheet[2] === "look" ? "look" : "slides",
+          client,
+        )
+      : undefined;
   }
   const image = /^\/s\/([^/]+)\/images\/([0-9a-f]{64})$/.exec(url.pathname);
   if (image !== null) {

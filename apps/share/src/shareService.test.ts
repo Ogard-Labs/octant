@@ -2120,6 +2120,51 @@ describe("shared decks", () => {
     expect(css).not.toContain("animation");
   });
 
+  test("lays a design slide out at its own size, fitted whole and centred on the slide", async () => {
+    start();
+    const phone = {
+      blockId: "app",
+      schemaVersion: 36,
+      kind: "design",
+      title: "App",
+      size: "phone",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+    };
+    const created = await create(
+      createBody([
+        slides,
+        phone,
+        {
+          ...deck,
+          slides: [
+            { slideId: "s1", blockId: "slides", frameId: "intro" },
+            { slideId: "s2", blockId: "app", frameId: "home" },
+          ],
+        },
+      ]),
+    );
+    const html = await (await fetch(created.url)).text();
+    expect(html).toMatch(
+      /<iframe class="deck-slide__picture deck-fit-390x844" title="App — Home" src="[^"]+" sandbox="" referrerpolicy="no-referrer" width="390" height="844">/,
+    );
+    // A slide at the slide's own size is drawn as before.
+    expect(html).toMatch(
+      /<iframe class="deck-slide__picture" title="Slides — Intro"[^>]+width="1920" height="1080">/,
+    );
+    expect(html).toContain(`<link rel="stylesheet" href="/s/${created.shareId}/slides.css">`);
+    const sheet = await fetch(`${service?.publicUrl}/s/${created.shareId}/slides.css`);
+    expect(sheet.headers.get("content-type")).toBe("text/css; charset=utf-8");
+    // Held by its height: about 499 by 1080, centred across 1920.
+    expect(await sheet.text()).toContain(
+      ".deck-slide__picture.deck-fit-390x844 { width: 390px; height: 844px; left: 37.003851%; top: 0%; scale: calc(tan(atan2(100cqw, 1920px)) * 1.279621); }",
+    );
+
+    // A deck of slides at the slide's own size links no such sheet.
+    const plain = await create(createBody([slides, metric("arr", 12), deck]));
+    expect(await (await fetch(plain.url)).text()).not.toContain("slides.css");
+    expect((await fetch(`${service?.publicUrl}/s/${plain.shareId}/slides.css`)).status).toBe(404);
+  });
+
   test("frames an image at its focus and aspect from the viewer's own stylesheet", async () => {
     start();
     const pixel = Buffer.from(
