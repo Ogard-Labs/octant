@@ -14,6 +14,15 @@
   margin-bottom: var(--oct-space-6);
 }
 
+/* In dark the page's cards are the in-page card's fill, a step lighter than
+   the page, and an outline button rests on it, as on To-dos: the card token
+   is mixed from the darker window colour and stood below the page, a hole in
+   it. Light keeps its fill. */
+:root[data-octant-theme-mode="dark"] .artifact-library-layer {
+  --oct-surface: var(--octant-card-surface);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
 .artifact-library__header-actions {
   display: inline-flex;
   flex-wrap: wrap;

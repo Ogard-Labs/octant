@@ -33,6 +33,15 @@
   gap: 0;
 }
 
+/* In dark a card here is the in-page card's fill, a step lighter than the
+   page, and an outline button rests on it, as on To-dos: the card token is
+   mixed from the darker window colour and stood below the page, a hole in
+   it. Light keeps its fill. */
+:root[data-octant-theme-mode="dark"] .project-overview[data-project-type] {
+  --project-overview-card-fill: var(--octant-card-surface);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
 /* The wrappers the components still render add no box: their children are the
    grid's items. */
 .project-overview[data-project-type]
