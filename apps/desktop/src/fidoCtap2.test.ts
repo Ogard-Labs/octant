@@ -66,6 +66,8 @@ class VirtualFidoAuthenticator {
   readonly #supportsCbor: boolean;
   readonly #supportsU2f: boolean;
   readonly #pinUvAuthToken: boolean;
+  readonly #alwaysUv: boolean;
+  readonly #silentProbeStatus: number | undefined;
   readonly #maxCredentialCountInList: number | undefined;
   readonly #maxMsgSize: number;
   readonly #keyAgreementEcdh = createECDH("prime256v1");
@@ -99,6 +101,8 @@ class VirtualFidoAuthenticator {
       readonly supportsCbor?: boolean;
       readonly supportsU2f?: boolean;
       readonly pinUvAuthToken?: boolean;
+      readonly alwaysUv?: boolean;
+      readonly silentProbeStatus?: number;
       readonly maxCredentialCountInList?: number;
       readonly maxMsgSize?: number;
     } = {},
@@ -108,6 +112,8 @@ class VirtualFidoAuthenticator {
     this.#supportsCbor = options.supportsCbor ?? true;
     this.#supportsU2f = options.supportsU2f ?? true;
     this.#pinUvAuthToken = options.pinUvAuthToken ?? true;
+    this.#alwaysUv = options.alwaysUv ?? false;
+    this.#silentProbeStatus = options.silentProbeStatus;
     this.#maxCredentialCountInList = options.maxCredentialCountInList;
     this.#maxMsgSize = options.maxMsgSize ?? 2048;
     this.#keyAgreementPub = this.#keyAgreementEcdh.generateKeys();
@@ -323,6 +329,7 @@ class VirtualFidoAuthenticator {
               ["up", true],
               ["clientPin", this.#pin !== undefined],
               ["pinUvAuthToken", this.#pinUvAuthToken],
+              ...(this.#alwaysUv ? ([["alwaysUv", true]] as const) : []),
             ]),
           ],
           [5, this.#maxMsgSize],
@@ -548,6 +555,10 @@ class VirtualFidoAuthenticator {
           : this.#credentials.filter((c) => c.rpId === rpId && c.resident);
 
       if (!up) {
+        if (this.#silentProbeStatus !== undefined) {
+          this.#replyCbor(this.#silentProbeStatus);
+          return;
+        }
         this.#replyCbor(matches.length > 0 ? CTAP2_STATUS.ok : CTAP2_STATUS.noCredentials);
         return;
       }
@@ -977,5 +988,93 @@ describe("FIDO2 CTAP2 & U2F protocol engine", () => {
     );
     expect(result).toEqual({ status: "error", name: "NotSupportedError" });
     expect(cb.onTouchNeeded).not.toHaveBeenCalled();
+  });
+
+  it("tries all inconclusive allowCredentials batches after PIN verification when silent probes are rejected", async () => {
+    const key = new VirtualFidoAuthenticator({
+      pin: "135790",
+      alwaysUv: true,
+      silentProbeStatus: CTAP2_STATUS.puatRequired,
+      maxCredentialCountInList: 1,
+    });
+    const firstId = new Uint8Array(16).fill(0x11);
+    const secondId = new Uint8Array(16).fill(0x22);
+    const thirdId = new Uint8Array(16).fill(0x33);
+    key.addCtap2Credential("npmjs.com", thirdId);
+    const session = await CtapHidSession.open(key.channel());
+    const cb = callbacks({
+      requestPin: vi.fn<FidoCeremonyCallbacks["requestPin"]>(async () => ({
+        status: "submitted",
+        pin: "135790",
+      })),
+    });
+
+    const signed = await fidoSignIn(
+      session,
+      {
+        origin: "https://www.npmjs.com",
+        rpId: "npmjs.com",
+        challenge: new Uint8Array([4, 5, 6]),
+        allowCredentials: [
+          { type: "public-key", id: firstId },
+          { type: "public-key", id: secondId },
+          { type: "public-key", id: thirdId },
+        ],
+        userVerification: "required",
+      },
+      cb,
+    );
+    expect(signed.status).toBe("ok");
+    if (signed.status !== "ok") return;
+    expect(signed.credential.credentialId).toBe(Buffer.from(thirdId).toString("base64url"));
+    // PIN token is acquired once and reused across inconclusive batches.
+    expect(cb.requestPin).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries all inconclusive allowCredentials batches when silent up=false probing is unsupported", async () => {
+    const key = new VirtualFidoAuthenticator({
+      supportsU2f: false,
+      silentProbeStatus: CTAP2_STATUS.unsupportedOption,
+      maxCredentialCountInList: 1,
+    });
+    const firstId = new Uint8Array(16).fill(0x44);
+    const secondId = new Uint8Array(16).fill(0x55);
+    key.addCtap2Credential("example.com", secondId);
+    const session = await CtapHidSession.open(key.channel());
+
+    const signed = await fidoSignIn(
+      session,
+      {
+        origin: "https://example.com",
+        rpId: "example.com",
+        challenge: new Uint8Array([7, 8, 9]),
+        allowCredentials: [
+          { type: "public-key", id: firstId },
+          { type: "public-key", id: secondId },
+        ],
+        userVerification: "discouraged",
+      },
+      callbacks(),
+    );
+    expect(signed.status).toBe("ok");
+    if (signed.status !== "ok") return;
+    expect(signed.credential.credentialId).toBe(Buffer.from(secondId).toString("base64url"));
+
+    // When no batch matches, returns no-credentials after checking every inconclusive batch.
+    const missed = await fidoSignIn(
+      session,
+      {
+        origin: "https://example.com",
+        rpId: "example.com",
+        challenge: new Uint8Array([10, 11, 12]),
+        allowCredentials: [
+          { type: "public-key", id: new Uint8Array(16).fill(0x66) },
+          { type: "public-key", id: new Uint8Array(16).fill(0x77) },
+        ],
+        userVerification: "discouraged",
+      },
+      callbacks(),
+    );
+    expect(missed).toEqual({ status: "no-credentials" });
   });
 });

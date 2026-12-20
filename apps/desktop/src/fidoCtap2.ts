@@ -1233,7 +1233,9 @@ export async function fidoSignIn(
 
   // For non-discoverable logins, locate a matching chunk silently before asking
   // for a PIN so a key without the credential never wastes a PIN prompt.
-  let matchedAllowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined;
+  let candidateChunks: ReadonlyArray<ReadonlyArray<{ readonly id: Uint8Array }> | undefined> = [
+    undefined,
+  ];
   if (!discoverable) {
     const assertionBase = cborMap([
       [1, input.rpId],
@@ -1250,23 +1252,27 @@ export async function fidoSignIn(
       }
       return { status: "no-credentials" };
     }
-    let anyInconclusive = false;
+    let probedMatch: ReadonlyArray<{ readonly id: Uint8Array }> | undefined;
+    const inconclusiveChunks: Array<ReadonlyArray<{ readonly id: Uint8Array }>> = [];
     for (const chunk of chunks) {
       const probe = await silentProbeAssertion(session, input.rpId, clientDataHash, chunk, signal);
       if (probe === "found") {
-        matchedAllowChunk = chunk;
+        probedMatch = chunk;
         break;
       }
-      if (probe === "inconclusive") anyInconclusive = true;
+      if (probe === "inconclusive") inconclusiveChunks.push(chunk);
     }
-    if (matchedAllowChunk === undefined && !anyInconclusive) {
+    if (probedMatch !== undefined) {
+      candidateChunks = [probedMatch];
+    } else if (inconclusiveChunks.length > 0) {
+      candidateChunks = inconclusiveChunks;
+    } else {
       // No CTAP2 credential matched; try U2F/appid fallback when permitted.
       if (session.info.supportsU2f && input.userVerification !== "required") {
         return await u2fSignIn(session, input, jsonBytes, clientDataHash, callbacks, signal);
       }
       return { status: "no-credentials" };
     }
-    matchedAllowChunk ??= chunks[0];
   }
 
   const uvNeeded =
@@ -1276,11 +1282,14 @@ export async function fidoSignIn(
     (input.userVerification !== "discouraged" &&
       (info.options.uv === true || info.options.clientPin === true));
 
+  type AssertionAuth =
+    | { readonly kind: "none" }
+    | { readonly kind: "uv-option" }
+    | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol };
+
   const attemptGetAssertion = async (
-    auth:
-      | { readonly kind: "none" }
-      | { readonly kind: "uv-option" }
-      | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol },
+    allowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined,
+    auth: AssertionAuth,
   ) => {
     const pinUvAuthParam =
       auth.kind === "token"
@@ -1294,8 +1303,8 @@ export async function fidoSignIn(
       [2, clientDataHash],
       [
         3,
-        matchedAllowChunk !== undefined && matchedAllowChunk.length > 0
-          ? matchedAllowChunk.map((cred) =>
+        allowChunk !== undefined && allowChunk.length > 0
+          ? allowChunk.map((cred) =>
               cborMap([
                 ["id", cred.id],
                 ["type", "public-key"],
@@ -1322,65 +1331,70 @@ export async function fidoSignIn(
 
   let tokenToWipe: Uint8Array | undefined;
   try {
-    let auth:
-      | { readonly kind: "none" }
-      | { readonly kind: "uv-option" }
-      | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol } = {
-      kind: "none",
+    const acquireAuth = async (): Promise<
+      | { readonly status: "ready"; readonly auth: AssertionAuth }
+      | Exclude<FidoCeremonyOutcome<never>, { readonly status: "ok" }>
+    > => {
+      const uv = await acquirePinUvAuth(
+        session,
+        info,
+        PIN_PERMISSION.getAssertion,
+        input.rpId,
+        callbacks,
+        signal,
+      );
+      if (uv.status === "token") {
+        tokenToWipe?.fill(0);
+        tokenToWipe = uv.token;
+        return {
+          status: "ready",
+          auth: { kind: "token", token: uv.token, protocol: uv.protocol },
+        };
+      }
+      if (uv.status === "uv-option") {
+        return { status: "ready", auth: { kind: "uv-option" } };
+      }
+      return uv;
     };
 
+    let auth: AssertionAuth = { kind: "none" };
     if (uvNeeded) {
-      const uv = await acquirePinUvAuth(
-        session,
-        info,
-        PIN_PERMISSION.getAssertion,
-        input.rpId,
-        callbacks,
-        signal,
-      );
-      if (uv.status === "token") {
-        tokenToWipe = uv.token;
-        auth = { kind: "token", token: uv.token, protocol: uv.protocol };
-      } else if (uv.status === "uv-option") {
-        auth = { kind: "uv-option" };
-      } else {
-        return uv;
-      }
+      const acquired = await acquireAuth();
+      if (acquired.status !== "ready") return acquired;
+      auth = acquired.auth;
     }
 
-    let reply = await attemptGetAssertion(auth);
-    if (
-      auth.kind === "none" &&
-      (reply.status === CTAP2_STATUS.puatRequired ||
+    let reply: Awaited<ReturnType<typeof attemptGetAssertion>> | undefined;
+    let matchedAllowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined;
+    for (const [chunkIndex, chunk] of candidateChunks.entries()) {
+      reply = await attemptGetAssertion(chunk, auth);
+      const authRejected =
+        reply.status === CTAP2_STATUS.puatRequired ||
         reply.status === CTAP2_STATUS.pinAuthInvalid ||
-        reply.status === CTAP2_STATUS.pinNotSet)
-    ) {
-      const uv = await acquirePinUvAuth(
-        session,
-        info,
-        PIN_PERMISSION.getAssertion,
-        input.rpId,
-        callbacks,
-        signal,
-      );
-      if (uv.status === "token") {
-        tokenToWipe = uv.token;
-        auth = { kind: "token", token: uv.token, protocol: uv.protocol };
-      } else if (uv.status === "uv-option") {
-        auth = { kind: "uv-option" };
-      } else {
-        return uv;
+        reply.status === CTAP2_STATUS.pinNotSet;
+      if (authRejected && (auth.kind === "none" || (auth.kind === "token" && chunkIndex > 0))) {
+        const acquired = await acquireAuth();
+        if (acquired.status !== "ready") return acquired;
+        auth = acquired.auth;
+        reply = await attemptGetAssertion(chunk, auth);
       }
-      reply = await attemptGetAssertion(auth);
+
+      if (reply.status === CTAP2_STATUS.ok) {
+        matchedAllowChunk = chunk;
+        break;
+      }
+      if (reply.status !== CTAP2_STATUS.noCredentials) {
+        break;
+      }
     }
 
-    if (reply.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
-    if (reply.status === CTAP2_STATUS.noCredentials) {
+    if (reply === undefined || reply.status === CTAP2_STATUS.noCredentials) {
       if (!discoverable && session.info.supportsU2f && input.userVerification !== "required") {
         return await u2fSignIn(session, input, jsonBytes, clientDataHash, callbacks, signal);
       }
       return { status: "no-credentials" };
     }
+    if (reply.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
     if (reply.status !== CTAP2_STATUS.ok) {
       return { status: "error", name: "NotAllowedError" };
     }
