@@ -467,9 +467,10 @@ describe("a choice whose options stand for looks and templates", () => {
         "Calm brief is in your templates now. 2 pictures, files, or sources stayed with its Canvas, each marked by a note.",
     });
     expect(change).toHaveBeenCalledWith({ kind: "save-template", canvasId: calmId });
-    const refused = canvasChoiceKeeper(
-      (async () => ({ kind: "canvas-library-refused", message: "No." })) as never,
-    );
+    const refused = canvasChoiceKeeper((async () => ({
+      kind: "canvas-library-refused",
+      message: "No.",
+    })) as never);
     expect(await refused(look, "Calm")).toEqual({ status: "refused", message: "No." });
   });
 });
