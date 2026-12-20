@@ -1,3 +1,6 @@
+import { installCanvasLookFontsFrom } from "../canvasLookFonts";
+import { installCanvasLookDeclaredFacesFrom } from "../useCanvasLookFaces";
+
 /**
  * The audience's window for Present's presenter view: a blank page of this
  * app's own, which the player draws the current slide into while the
@@ -66,9 +69,12 @@ export function openPresentAudience(title: string): PresentAudience | undefined 
 }
 
 /**
- * Gives `page` the stylesheets and root attributes (theme, scheme, Reduce
- * motion) of `source`, and again whenever they change, until stopped, so a
- * slide draws there as it does here. The title is the page's own.
+ * Gives `page` the stylesheets, root attributes (theme, scheme, Reduce
+ * motion), and look faces of `source`, and again whenever they change, until
+ * stopped, so a slide draws there as it does here. A look's faces are added
+ * to a window by script rather than by a stylesheet, so they are given
+ * apart, and again each time the app's window finishes loading a face. The
+ * title is the page's own.
  */
 export function mirrorPresentStyles(
   source: Document,
@@ -95,9 +101,17 @@ export function mirrorPresentStyles(
       }
     }
   };
+  const copyFonts = () => {
+    installCanvasLookFontsFrom(source, page);
+    installCanvasLookDeclaredFacesFrom(source, page);
+  };
   copyStyles();
   copyRoot();
-  if (typeof MutationObserver === "undefined") return { stop: () => undefined };
+  copyFonts();
+  const fonts: Partial<FontFaceSet> | undefined = source.fonts;
+  fonts?.addEventListener?.("loadingdone", copyFonts);
+  const stopFonts = () => fonts?.removeEventListener?.("loadingdone", copyFonts);
+  if (typeof MutationObserver === "undefined") return { stop: stopFonts };
   const observer = new MutationObserver((records) => {
     if (records.some((record) => record.target === source.documentElement)) copyRoot();
     if (records.some((record) => record.target !== source.documentElement)) copyStyles();
@@ -109,5 +123,10 @@ export function mirrorPresentStyles(
     characterData: true,
     attributes: true,
   });
-  return { stop: () => observer.disconnect() };
+  return {
+    stop: () => {
+      observer.disconnect();
+      stopFonts();
+    },
+  };
 }

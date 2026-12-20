@@ -1,5 +1,31 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { installCanvasLookFonts } from "../canvasLookFonts";
+import { installCanvasLookDeclaredFaces } from "../useCanvasLookFaces";
 import { mirrorPresentStyles } from "./presentAudience";
+
+/** A frame's own document, whose window records the faces added to it. */
+function fontFrame() {
+  const frame = document.createElement("iframe");
+  document.body.append(frame);
+  const page = frame.contentDocument;
+  const view = frame.contentWindow;
+  if (page === null || view === null) throw new Error("expected the frame's window");
+  const families: string[] = [];
+  class RecordedFontFace {
+    readonly family: string;
+    constructor(family: string) {
+      this.family = family;
+    }
+  }
+  const fonts = Object.assign(new EventTarget(), {
+    add: (face: RecordedFontFace) => {
+      families.push(face.family);
+    },
+  });
+  Object.defineProperty(view, "FontFace", { configurable: true, value: RecordedFontFace });
+  Object.defineProperty(page, "fonts", { configurable: true, value: fonts });
+  return { frame, page, families, fonts };
+}
 
 /** A turn of the event loop, after which a mutation observer has run. */
 const settled = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -52,5 +78,38 @@ describe("the audience's window", () => {
     await settled();
     expect(page.documentElement.hasAttribute("data-octant-reduced-motion")).toBe(false);
     expect(page.head.textContent).not.toContain(".after");
+  });
+
+  it("gives the audience the look's faces the app's window holds, and those it adds later", () => {
+    const app = fontFrame();
+    const audience = fontFrame();
+    installCanvasLookFonts(app.page);
+    const mirror = mirrorPresentStyles(app.page, audience.page, "Launch — Present");
+    // The bundled faces a look names, so a Fraunces heading is not set in Georgia.
+    expect(audience.families).toEqual(app.families);
+    expect(audience.families).toContain("Fraunces");
+
+    // A face the look declares, resolved once the window has opened.
+    const face = {
+      family: "Source Serif 4",
+      status: "resolved" as const,
+      weight: "400",
+      style: "normal" as const,
+      mediaType: "font/woff2" as const,
+      data: "d09GMgABAAAAAA==",
+    };
+    installCanvasLookDeclaredFaces([face], app.page);
+    app.fonts.dispatchEvent(new Event("loadingdone"));
+    expect(audience.families).toContain('"Octant look face source serif 4"');
+
+    // Once Present closes, a face the app adds stays in the app's window.
+    mirror.stop();
+    const given = audience.families.length;
+    installCanvasLookDeclaredFaces([{ ...face, weight: "700" }], app.page);
+    app.fonts.dispatchEvent(new Event("loadingdone"));
+    expect(app.families).toHaveLength(given + 1);
+    expect(audience.families).toHaveLength(given);
+    app.frame.remove();
+    audience.frame.remove();
   });
 });

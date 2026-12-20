@@ -50,6 +50,14 @@ export function installCanvasLookFonts(target: Document = document): void {
 }
 
 /**
+ * Adds the bundled look faces to `target` when `source` holds them: Present's
+ * audience window is given the faces the app's window draws the deck in.
+ */
+export function installCanvasLookFontsFrom(source: Document, target: Document): void {
+  if (installed.has(source)) installCanvasLookFonts(target);
+}
+
+/**
  * The name the window gives a face a look declares. The face is added to the
  * app's own window, so it never takes a family the app or the person's
  * system draws its own text in: the look's stacks name it through this name,

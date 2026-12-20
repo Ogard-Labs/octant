@@ -7,7 +7,8 @@ import type {
 import { useEffect } from "react";
 import { canvasLookDeclaredFamily } from "./canvasLookFonts";
 
-const installedFaces = new WeakMap<Document, Set<string>>();
+/** Each window's added faces, by face, kept so another window can be given them. */
+const installedFaces = new WeakMap<Document, Map<string, CanvasDesignFontFaceResolution>>();
 
 /**
  * Adds the faces a look declares to a window from the bytes the host
@@ -23,7 +24,7 @@ export function installCanvasLookDeclaredFaces(
   if (view === null || typeof view.FontFace !== "function") return;
   let installed = installedFaces.get(target);
   if (installed === undefined) {
-    installed = new Set();
+    installed = new Map();
     installedFaces.set(target, installed);
   }
   for (const face of faces) {
@@ -37,7 +38,7 @@ export function installCanvasLookDeclaredFaces(
     } catch {
       continue;
     }
-    installed.add(key);
+    installed.set(key, face);
     target.fonts.add(
       new view.FontFace(JSON.stringify(family), bytes, {
         weight: face.weight,
@@ -46,6 +47,15 @@ export function installCanvasLookDeclaredFaces(
       }),
     );
   }
+}
+
+/**
+ * Adds to `target` every face a look declared that `source` holds: Present's
+ * audience window is given the faces the app's window draws the deck in.
+ */
+export function installCanvasLookDeclaredFacesFrom(source: Document, target: Document): void {
+  const faces = installedFaces.get(source);
+  if (faces !== undefined) installCanvasLookDeclaredFaces([...faces.values()], target);
 }
 
 /** A short digest of a face's bytes, so two files under one family are two faces. */
