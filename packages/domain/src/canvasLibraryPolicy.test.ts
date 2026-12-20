@@ -158,6 +158,66 @@ describe("what a template keeps", () => {
     ).not.toThrow();
   });
 
+  it("takes a slide whose picture stays behind out of the deck, names it, and still validates", () => {
+    const metric = (blockId: string, label: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric",
+      label,
+      value: 12,
+    });
+    const photo = {
+      blockId: "photo",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "99999999-9999-4999-8999-999999999999",
+      alt: "The team at the launch",
+    };
+    const deck = (slides: ReadonlyArray<string>) => ({
+      blockId: "talk",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "deck",
+      title: "Launch talk",
+      slides: slides.map((blockId) =>
+        blockId === "photo" ? { blockId, title: "The team" } : { blockId },
+      ),
+    });
+    const saved = (blocks: ReadonlyArray<unknown>) => {
+      const { sourceManifest: _manifest, ...rest } = definition(blocks);
+      const kept = canvasTemplateContents(definition(blocks));
+      // What is kept is still a Canvas the host admits.
+      expect(() =>
+        validateCanvasDefinition({ ...rest, sourceManifest: [], blocks: kept.blocks }),
+      ).not.toThrow();
+      return kept;
+    };
+
+    const kept = saved([
+      metric("signups", "Signups"),
+      photo,
+      metric("churn", "Churn"),
+      deck(["signups", "photo", "churn"]),
+    ]);
+    expect(kept.blocks.find((block) => block.kind === "deck")).toMatchObject({
+      blockId: "talk",
+      slides: [{ blockId: "signups" }, { blockId: "churn" }],
+    });
+    expect(
+      kept.omitted.map((omission) => [omission.blockId, omission.what, omission.label]),
+    ).toEqual([
+      ["photo", "generated-image", "The team at the launch"],
+      ["talk", "generated-image", "Slide 2 of Launch talk: The team"],
+    ]);
+
+    // With fewer than two slides left it is no deck, so it becomes a note that keeps its id.
+    const lone = saved([metric("signups", "Signups"), photo, deck(["signups", "photo"])]);
+    expect(lone.blocks.find((block) => String(block.blockId) === "talk")).toMatchObject({
+      kind: "callout",
+      title: "Launch talk",
+    });
+    expect(lone.omitted.map((omission) => String(omission.blockId))).toEqual(["photo", "talk"]);
+  });
+
   it("takes a design's Project face out of its brand too, so the template still validates", () => {
     const source = definition([
       {

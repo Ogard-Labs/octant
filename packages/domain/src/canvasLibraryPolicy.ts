@@ -10,6 +10,7 @@ import {
   type CanvasLookFile,
   type CanvasTemplateOmission,
 } from "@octant/contracts/canvas-library";
+import { isCanvasDeckSlideKind } from "./canvasDashboardLayout";
 import { checkCanvasLook, type CanvasLookFinding } from "./canvasLooks";
 import { designDeclaredFamilies } from "./canvasDesignFrameKit";
 
@@ -42,13 +43,20 @@ export const CANVAS_TEMPLATE_PICTURE_PLACEHOLDER = `data:image/svg+xml,${encodeU
  * named: a picture block or a reference becomes a note saying what went
  * there, a design's image becomes a plain placeholder, and an excerpt keeps
  * its text without its source. Each block keeps its id, so the blocks still
- * place one another.
+ * place one another. A deck slide whose block became a note cannot be a slide,
+ * so it leaves the deck and is named too; a deck left with fewer than two
+ * slides becomes a note itself, under its own id.
  */
 export function canvasTemplateContents(
   definition: Pick<CanvasDefinition, "blocks" | "presentation" | "designSystem">,
 ): CanvasTemplateContents {
   const omitted: CanvasTemplateOmission[] = [];
-  const blocks = definition.blocks.map((block) => templateBlock(block, omitted));
+  const converted = definition.blocks.map((block) => templateBlock(block, omitted));
+  const kinds = new Map(converted.map((block) => [String(block.blockId), block.kind]));
+  const originals = new Map(definition.blocks.map((block) => [String(block.blockId), block]));
+  const blocks = converted.map((block) =>
+    block.kind === "deck" ? templateDeck(block, kinds, originals, omitted) : block,
+  );
   const designSystem =
     definition.designSystem === undefined
       ? undefined
@@ -61,21 +69,65 @@ export function canvasTemplateContents(
   };
 }
 
+/** Why a block became a note: where its picture or source resolves. */
+function leftOutAs(block: CanvasBlock): CanvasTemplateOmission["what"] {
+  if (block.kind === "video") return "generated-video";
+  if (block.kind !== "image") return "project-source";
+  return block.sourceId !== undefined
+    ? "project-file"
+    : block.browserCaptureId !== undefined
+      ? "browser-capture"
+      : block.generatedImageId !== undefined
+        ? "generated-image"
+        : "kept-image";
+}
+
+/**
+ * A deck keeps the slides whose blocks are still slides in the template. Each
+ * slide it gives up is named under the deck, with why its block went; with
+ * fewer than two left it is no deck, so it becomes a note that keeps its id
+ * and title, and anything that placed it still does.
+ */
+function templateDeck(
+  deck: Extract<CanvasBlock, { readonly kind: "deck" }>,
+  kinds: ReadonlyMap<string, CanvasBlock["kind"]>,
+  originals: ReadonlyMap<string, CanvasBlock>,
+  omitted: CanvasTemplateOmission[],
+): CanvasBlock {
+  const keeps = (slide: (typeof deck.slides)[number]) => {
+    const kind = kinds.get(String(slide.blockId));
+    return kind !== undefined && isCanvasDeckSlideKind(kind);
+  };
+  if (deck.slides.every(keeps)) return deck;
+  deck.slides.forEach((slide, index) => {
+    if (keeps(slide)) return;
+    const original = originals.get(String(slide.blockId));
+    omitted.push({
+      blockId: deck.blockId,
+      what: original === undefined ? "project-source" : leftOutAs(original),
+      label: clip(
+        `Slide ${String(index + 1)} of ${deck.title}: ${slide.title ?? (original === undefined ? "a slide" : blockLabel(original))}`,
+      ),
+    });
+  });
+  const kept = deck.slides.filter(keeps);
+  if (kept.length >= 2) return { ...deck, slides: kept };
+  return {
+    blockId: deck.blockId,
+    schemaVersion: deck.schemaVersion,
+    kind: "callout",
+    tone: "info",
+    title: clip(deck.title),
+    text: "A deck goes here. Too few of its slides could stay without the pictures they showed.",
+  } as CanvasBlock;
+}
+
 function templateBlock(block: CanvasBlock, omitted: CanvasTemplateOmission[]): CanvasBlock {
   const leftOut = (what: CanvasTemplateOmission["what"], label: string) =>
     omitted.push({ blockId: block.blockId, what, label: clip(label) });
   switch (block.kind) {
     case "image": {
-      leftOut(
-        block.sourceId !== undefined
-          ? "project-file"
-          : block.browserCaptureId !== undefined
-            ? "browser-capture"
-            : block.generatedImageId !== undefined
-              ? "generated-image"
-              : "kept-image",
-        block.title ?? block.alt,
-      );
+      leftOut(leftOutAs(block), block.title ?? block.alt);
       return pictureNote(block, block.title ?? "Picture", block.alt);
     }
     case "video": {
