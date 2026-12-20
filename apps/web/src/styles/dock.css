@@ -173,21 +173,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-
-  /* A column stands against the thread on a line, as the side panel does, and
-     its header's line is the same one: a border, so forced colours keeps it. */
-  .shell-frame
-    .workspace-pane__environment
-    > .floating-environment[data-pinned="true"][data-placement="column"] {
-    border-inline-start: 1px solid var(--octant-pane-line, var(--oct-hairline));
-  }
-
-  .shell-frame
-    .workspace-pane__environment
-    > .floating-environment[data-pinned="true"][data-placement="column"]
-    > .floating-environment__controls {
-    border-bottom-color: var(--octant-pane-line, var(--oct-hairline));
-  }
 }
 
 /* Keep the inspector title and its controls still while the sections scroll. */
@@ -207,6 +192,24 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding-inline: var(--oct-space-5) var(--oct-space-4);
   background: var(--workspace-tool-chrome);
   border-bottom: 1px solid var(--oct-hairline);
+}
+
+/* A pinned column stands against the thread on a line, as the side panel
+   does, and its header's line is the same one: a border, so forced colours
+   keeps it. After the header's own rule, which stays the first of its name. */
+@media (min-width: 681px) {
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"] {
+    border-inline-start: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  }
+
+  .shell-frame
+    .workspace-pane__environment
+    > .floating-environment[data-pinned="true"][data-placement="column"]
+    > .floating-environment__controls {
+    border-bottom-color: var(--octant-pane-line, var(--oct-hairline));
+  }
 }
 
 .floating-environment__title {
