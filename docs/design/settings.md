@@ -460,8 +460,11 @@ list at a time (Activity & Status, Projects), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page names its scope once, under its title, and a row names
 its own only when it differs. Settings folds long choices it does not need
-open: the built-in background pictures sit behind the current one and a
-Change action, and the pattern dials appear only while the pattern is drawn.
+open: the built-in background pictures are the fold at the foot of the
+Background page's first group, whose closed row names the picture in use, and
+the pattern dials appear only while the pattern is drawn. A picture's tile
+takes the room its still and its name need; hover, focus and the picture in
+use are drawn on the still and the name, never as a ground behind the tile.
 The ASCII field's pattern, characters, density and speed sit in one folded Customize row. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row's description is one sentence; the rest goes

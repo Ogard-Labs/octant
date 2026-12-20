@@ -3616,79 +3616,38 @@ html[data-octant-increased-contrast="true"]
 
 /* Background: one open section of shared setting rows. The source row, the
    scope and pattern dials, and the photo frame are ordinary rows on the
-   page's control column; the built-in catalog is the section's one compound
-   block, so it spans the column under its own quiet group headings. */
+   page's control column; the built-in catalog is the first group's fold, so
+   its stills stand inside the card under their own quiet group headings. */
 
-/* The catalog sits between two row groups, so it owns the hairline that
-   separates it from the rows above; the group below brings its own. */
-.settings-app-background__catalog {
-  display: grid;
-  min-inline-size: 0;
-  gap: 0;
-  margin: 0;
-  padding: 12px 0 16px;
-  border: 0;
-  border-top: 1px solid var(--oct-hairline);
-}
-
-/* Folded, the catalog is one row: the current picture, its name, and the
-   action that opens the rest. */
-.settings-app-background__catalog-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-3);
-  cursor: default;
-  list-style: none;
-}
-
-.settings-app-background__catalog-summary::-webkit-details-marker {
-  display: none;
-}
-
-.settings-app-background__catalog[open] > .settings-app-background__catalog-summary {
-  margin-bottom: var(--oct-space-3);
-}
-
+/* The fold's closed row names the picture in use at its end: a frame of it
+   the size of the photo row's, then its name in the fold's state ink. Drawn
+   as a row of its own outside the card, the catalog started 16px left of the
+   labels above it and ended 16px right of their controls. */
 .settings-app-background__catalog-current {
-  width: 64px;
-  aspect-ratio: 16 / 10;
-  border-radius: var(--oct-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.settings-app-background__catalog-current > img {
+  width: 44px;
+  height: 28px;
   object-fit: cover;
+  border-radius: var(--oct-radius-sm);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 
-.settings-app-background__catalog-summary > .settings-app-background__catalog-title {
-  flex: 1;
-  padding: 0;
-}
-
-.settings-app-background__catalog-action {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-.settings-app-background__catalog-summary:hover .settings-app-background__catalog-action {
-  color: var(--oct-fg);
-}
-
-.settings-app-background__catalog-title {
-  margin: 0;
-  padding: 0 0 var(--oct-space-3);
-  color: var(--octant-text-secondary);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-detail);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1.35;
-  text-transform: none;
+/* The groups stand a step apart; a group's name sits close on its own row. */
+.settings-app-background__catalog > .setfold__body {
+  gap: var(--oct-space-4);
+  padding-block-end: var(--oct-space-4);
 }
 
 .settings-app-background__group {
   display: grid;
   min-width: 0;
   gap: var(--oct-space-2);
-}
-
-.settings-app-background__group + .settings-app-background__group {
-  padding-top: var(--oct-space-3);
 }
 
 .settings-app-background__group-title {
@@ -3699,56 +3658,83 @@ html[data-octant-increased-contrast="true"]
   line-height: 1.35;
 }
 
-/* A background picker shows backgrounds: an even grid of 16:10 stills.
-   The tile is a picture first, so it drops the button recipe's single-line
-   height; the name wraps to the two lines it may need, and the motion
-   caption keeps its line on every tile, so no label is ever clipped by the
-   tile below it and every row is one height. */
+/* A background picker shows backgrounds: an even grid of 16:10 stills, six
+   to a row in the card. A tile is its still, its name on the one or two lines
+   it needs, and the word Animated where the picture moves, and it takes no
+   more room than those: a second name line and a caption line kept empty
+   under every tile put 50px of nothing between a row and the next group. */
 .settings-app-background__preset-grid {
   display: grid;
   min-width: 0;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: var(--oct-space-3);
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: var(--oct-space-4) var(--oct-space-3);
+  align-items: start;
   max-width: 100%;
 }
 
+/* The tile is the bare button: it draws no ground of its own in any state.
+   The ghost recipe's hover and focus fill covered the tile's whole box, which
+   was taller than what it held, so the fill ran far below the name. The
+   recipe's control height and side padding are a text button's: the tile
+   takes its height from its still and name. Its one step of padding is room
+   for the focus edge, which is drawn inside a control's box: with none it ran
+   through the first letter of the name. The margin gives the step back, so a
+   still keeps its place on the grid. */
 .settings-app-background__preset {
   position: relative;
   display: grid;
   height: auto;
   min-width: 0;
-  min-height: 0;
-  gap: var(--oct-space-1);
+  margin: calc(-1 * var(--oct-space-1));
   padding: var(--oct-space-1);
-  align-items: stretch;
+  gap: 2px;
+  align-content: start;
   justify-items: stretch;
+  border-radius: var(--oct-radius-md);
+  color: var(--octant-text-secondary);
+  font-weight: var(--oct-weight-regular);
   white-space: normal;
   text-align: left;
 }
 
+/* Every state is drawn on the still and the name. A hairline keeps a pale
+   still's edge on a pale page; it darkens under the pointer. */
 .settings-app-background__preset-thumb {
   display: block;
   width: 100%;
+  margin-bottom: var(--oct-space-1);
   aspect-ratio: 16 / 10;
   object-fit: cover;
   border-radius: var(--oct-radius-sm);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
 }
 
-/* A picture that can be chosen carries its own selected state; the accent
-   ring is drawn on the still, never on the button recipe. */
+.settings-app-background__preset:hover {
+  color: var(--octant-text-primary);
+}
+
+.settings-app-background__preset:hover .settings-app-background__preset-thumb {
+  outline-color: var(--oct-hairline-strong);
+}
+
+/* The picture in use wears the accent ring on its still and its name in the
+   primary ink. The ring hugs the still, so the focus edge stands clear of it. */
+.settings-app-background__preset[aria-checked="true"] {
+  color: var(--octant-text-primary);
+}
+
 .settings-app-background__preset[aria-checked="true"] .settings-app-background__preset-thumb {
   outline: 2px solid var(--octant-accent);
-  outline-offset: 1px;
+  outline-offset: 0;
 }
 
 .settings-app-background__preset[aria-checked="true"] .settings-app-background__preset-name {
-  color: var(--octant-text-primary);
   font-weight: var(--oct-weight-medium);
 }
 
 .settings-app-background__preset-name {
   display: -webkit-box;
-  min-height: 2.6em;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -3758,16 +3744,16 @@ html[data-octant-increased-contrast="true"]
 }
 
 .settings-app-background__preset-motion {
-  min-height: 1.3em;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
   line-height: 1.3;
 }
 
 .settings-app-background__preset-mark {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: calc(var(--oct-space-1) + 6px);
+  right: calc(var(--oct-space-1) + 6px);
   display: grid;
   place-items: center;
   width: 20px;
@@ -5897,14 +5883,6 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 .settings-view .setrow[data-dependent="inactive"] > .setrow-label {
   color: var(--octant-text-secondary);
 }
-/* In a fold that holds no rows the line stands on the fold's content edge
-   under the fold's sentence: the fold already pads to that edge, and the
-   line's own 16px set it a step right of the sentence above it. */
-.settings-view .setfold__body:not(:has(> :is(.setrow, .setgroup))) > .setempty {
-  min-height: 0;
-  padding: 0;
-}
-
 
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
    grey line as the group's first row, at the row's inset, in the row label's
@@ -5921,6 +5899,14 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   font-weight: var(--oct-weight-regular);
   line-height: var(--oct-line-label);
   text-align: start;
+}
+
+/* In a fold that holds no rows the line stands on the fold's content edge
+   under the fold's sentence: the fold already pads to that edge, and the
+   line's own 16px set it a step right of the sentence above it. */
+.settings-view .setfold__body:not(:has(> :is(.setrow, .setgroup))) > .setempty {
+  min-height: 0;
+  padding: 0;
 }
 
 .settings-view .settings-card-section--open > .setempty {
