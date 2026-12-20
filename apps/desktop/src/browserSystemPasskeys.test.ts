@@ -7,6 +7,7 @@ import { BROWSER_PASSKEY_CHANNELS, type BrowserPasskeyAnswer } from "./browserPa
 import {
   browserPageView,
   passkeyPublicSuffix,
+  serveFidoPasskeys,
   serveSystemPasskeys,
   systemPasskeyCeremonies,
   type SystemPasskeyCeremonies,
@@ -94,10 +95,11 @@ describe("system passkeys on a Browser page's top frame", () => {
     );
     await call(BROWSER_PASSKEY_CHANNELS.register);
     expect(sheet.register).toHaveBeenCalledTimes(1);
-    // Exactly the two calls are served.
+    // Only the passkey channels are served.
     expect(contents.ipc.handle.mock.calls.map(([channel]) => channel)).toEqual([
       BROWSER_PASSKEY_CHANNELS.register,
       BROWSER_PASSKEY_CHANNELS.signIn,
+      BROWSER_PASSKEY_CHANNELS.cancel,
     ]);
     // Electron may hand back a new object for the same frame: the ids decide.
     const { contents: same, call: callAs } = page();
@@ -310,7 +312,7 @@ describe("system passkeys on a Browser page's top frame", () => {
     });
   });
 
-  it("installs no bridge without the entitlement, on another platform, or on a Nightly-shown or unattended page", () => {
+  it("selects system sheet on entitled macOS, direct FIDO on unentitled macOS/Linux/Nightly, browser on Windows, and none on execution pages", () => {
     const entitled = { octantSystemPasskeys: true };
     const view = (input: Partial<Parameters<typeof browserPageView>[0]>) =>
       browserPageView({
@@ -320,18 +322,75 @@ describe("system passkeys on a Browser page's top frame", () => {
         shownInNightly: false,
         ...input,
       });
-    expect(view({})).toEqual({ kind: "window", systemPasskeys: true });
+    expect(view({})).toEqual({ kind: "window", systemPasskeys: true, passkeys: "system" });
     for (const input of [
       { manifest: {} },
       { manifest: { octantSystemPasskeys: "true" } },
       { manifest: undefined },
-      { platform: "win32" },
       { platform: "linux" },
-    ] as const)
-      expect(view(input)).toEqual({ kind: "window", systemPasskeys: false });
-    // These pages are built offscreen, where no preload and so no bridge runs.
-    expect(view({ shownInNightly: true })).toEqual({ kind: "offscreen" });
-    expect(view({ owner: "execution" })).toEqual({ kind: "offscreen" });
+    ] as const) {
+      expect(view(input)).toEqual({ kind: "window", systemPasskeys: false, passkeys: "fido" });
+    }
+    expect(view({ platform: "win32" })).toEqual({
+      kind: "window",
+      systemPasskeys: false,
+      passkeys: "browser",
+    });
+    // Human Nightly-shown pages get direct FIDO on macOS and Linux, not on Windows.
+    expect(view({ shownInNightly: true })).toEqual({ kind: "offscreen", fidoPasskeys: true });
+    expect(view({ shownInNightly: true, platform: "linux" })).toEqual({
+      kind: "offscreen",
+      fidoPasskeys: true,
+    });
+    expect(view({ shownInNightly: true, platform: "win32" })).toEqual({
+      kind: "offscreen",
+      fidoPasskeys: false,
+    });
+    // Unattended execution pages never carry an interactive passkey bridge.
+    expect(view({ owner: "execution" })).toEqual({ kind: "offscreen", fidoPasskeys: false });
+  });
+
+  it("serves direct FIDO ceremonies on visible or focused top frames and aborts on cancel or navigation", async () => {
+    const { contents, state, call, navigate } = page("http://[::1]:8080");
+    state.focused = false;
+    let aborted = false;
+    let finish: (answer: BrowserPasskeyAnswer) => void = () => {};
+    serveFidoPasskeys(contents, {
+      parentWindowOf: () => undefined,
+      isVisible: () => true,
+      ceremonies: {
+        register: vi.fn(async () => signedIn),
+        signIn: vi.fn(
+          async (_pk, ctx) =>
+            await new Promise<BrowserPasskeyAnswer>((resolve) => {
+              ctx.signal.addEventListener("abort", () => {
+                aborted = true;
+                resolve({ status: "refused", name: "AbortError" });
+              });
+              finish = resolve;
+            }),
+        ),
+      },
+    });
+
+    // Visible unfocused page (e.g. agent clicked passkey button) is admitted.
+    const pending = call(BROWSER_PASSKEY_CHANNELS.signIn, {
+      publicKey: { challenge: new Uint8Array([1]) },
+    });
+    // Cancel IPC aborts the in-flight ceremony immediately.
+    await call(BROWSER_PASSKEY_CHANNELS.cancel);
+    expect(aborted).toBe(true);
+    expect(await pending).toEqual({ status: "refused", name: "AbortError" });
+
+    // Navigation aborts an in-flight ceremony too.
+    aborted = false;
+    const moving = call(BROWSER_PASSKEY_CHANNELS.signIn, {
+      publicKey: { challenge: new Uint8Array([2]) },
+    });
+    navigate();
+    expect(aborted).toBe(true);
+    finish(signedIn);
+    expect(await moving).toEqual({ status: "refused", name: "NotAllowedError" });
   });
 
   it("refuses a relying party that is a public suffix, an unlisted top-level name included", async () => {
@@ -370,6 +429,8 @@ describe("system passkeys on a Browser page's top frame", () => {
       const source = readFileSync(join(dirname(macos), "index.js"), "utf8");
       expect(source).toContain("function createCredentialInternal(");
       expect(source).not.toContain('console.log("Authorization succeeded:"');
+      expect(source).toContain("ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor");
+      expect(source).toContain("securityKeyRequest.setAllowedCredentials$(");
     },
   );
 });

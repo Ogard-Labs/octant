@@ -1,8 +1,26 @@
 diff --git a/dist/index.js b/dist/index.js
-index 8fe5e421de02fae93b72d822f1a20190d961d3b7..b8b157cbee2870d3b3a8971a2a36a82a1929b4a2 100644
+index 8fe5e421de..e6836573b3 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -2865,7 +2865,6 @@ function createCredentialInternal(rpid, challenge, username, userID, nativeWindo
+@@ -319,6 +319,7 @@ var ASAuthorizationPublicKeyCredentialPRFAssertionInputValues = /* @__PURE__ */
+ var ASAuthorizationPublicKeyCredentialPRFRegistrationInput = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationPublicKeyCredentialPRFRegistrationInput");
+ var ASAuthorizationPublicKeyCredentialParameters = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationPublicKeyCredentialParameters");
+ var ASAuthorizationSecurityKeyPublicKeyCredentialAssertion = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationSecurityKeyPublicKeyCredentialAssertion");
++var ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor");
+ var ASAuthorizationSecurityKeyPublicKeyCredentialProvider = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationSecurityKeyPublicKeyCredentialProvider");
+ var ASAuthorizationSecurityKeyPublicKeyCredentialRegistration = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationSecurityKeyPublicKeyCredentialRegistration");
+ var ASAuthorizationWebBrowserPublicKeyCredentialManager = /* @__PURE__ */ _bindClass(AuthenticationServices, "ASAuthorizationWebBrowserPublicKeyCredentialManager");
+@@ -579,6 +580,9 @@ function getCredentialInternal(rpid, challenge, nativeWindowHandle, origin, time
+   if (allowedCredentialIds.length > 0) {
+     const allowedCredentials = NSArrayFromObjects(allowedCredentialIds.map((id) => ASAuthorizationPlatformPublicKeyCredentialDescriptor.alloc().initWithCredentialID$(NSDataFromBuffer(id))));
+     platformKeyRequest.setAllowedCredentials$(allowedCredentials);
++    const securityKeyTransports = NSArrayFromObjects([NSStringFromString("usb"), NSStringFromString("nfc"), NSStringFromString("ble")]);
++    const securityKeyAllowedCredentials = NSArrayFromObjects(allowedCredentialIds.map((id) => ASAuthorizationSecurityKeyPublicKeyCredentialDescriptor.alloc().initWithCredentialID$transports$(NSDataFromBuffer(id), securityKeyTransports)));
++    securityKeyRequest.setAllowedCredentials$(securityKeyAllowedCredentials);
+   }
+   const delegate = createDelegate("ASAuthorizationControllerDelegate", {
+     authorizationController$didCompleteWithAuthorization$: (_, authorization) => {
+@@ -2865,7 +2869,6 @@ function createCredentialInternal(rpid, challenge, username, userID, nativeWindo
          return;
        try {
          const credential = authorization.credential();

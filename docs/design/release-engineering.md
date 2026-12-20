@@ -194,12 +194,15 @@ also grants Apple's browser passkey entitlement
 alone carries that too. The runtime manifest then names the group
 (`octantPasskeyKeychainGroup`) and, with the entitlement, says
 `octantSystemPasskeys: true`; a profile that authorizes neither leaves both
-out and prints that passkeys are off. The system passkey sheet's module
-(`electron-webauthn`, MIT) ships with its Apple Silicon native addon
-(`objc-js`, MIT) unpacked from the archive and signed as a nested payload
-with the shared entitlements. Its macOS package is patched
-(`patches/electron-webauthn-macos-1.4.0.patch`) to drop a line that printed
-each new credential to standard output.
+out and prints that passkeys are off. The system passkey sheet's module (`electron-webauthn`, MIT) ships with its
+Apple Silicon native addon (`objc-js`, MIT) unpacked from the archive and
+signed as a nested payload with the shared entitlements. Its macOS package is
+patched (`patches/electron-webauthn-macos-1.4.0.patch`) to drop a line that
+printed each new credential to standard output and to forward
+`allowedCredentials` on hardware security-key assertion requests. Direct FIDO2
+USB HID passkeys on macOS use `Contents/Resources/native/octant-fido-helper`
+(built from `apps/desktop/native/fido-helper/OctantFidoHelper.swift` against
+`IOKit`, signed with the hardened runtime and none of Octant's entitlements).
 
 GitHub's latest release carries the public download link,
 `https://github.com/Ogard-Labs/octant/releases/latest/download/Octant-darwin-arm64.dmg`.

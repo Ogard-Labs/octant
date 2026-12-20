@@ -13,7 +13,8 @@ import type { HumanBrowserSource } from "./browserPresentation";
 /** The owning Stable process alone creates and opens the profile partition. */
 export function createOffscreenBrowserSurface(
   options: Parameters<BrowserSurfaceHostOptions["createView"]>[0],
-): BrowserSurfaceViewPort {
+  extras: { readonly fidoPasskeys?: boolean } = {},
+): BrowserSurfaceViewPort & { readonly nativeWebContents: Electron.WebContents } {
   const window = new BrowserWindow({
     show: false,
     width: 800,
@@ -23,6 +24,9 @@ export function createOffscreenBrowserSurface(
     webPreferences: {
       partition: options.partition,
       ...options.webPreferences,
+      ...(extras.fidoPasskeys === true
+        ? { additionalArguments: ["--octant-fido-passkeys=1"] }
+        : {}),
       preload: resolve(dirname(fileURLToPath(import.meta.url)), BROWSER_EDITABLE_PRELOAD_FILENAME),
       // The sandboxed observer preload runs in every frame, so a field in a
       // nested frame is observed from document start like one in the page.
@@ -150,6 +154,7 @@ export function createOffscreenBrowserSurface(
     },
     setVisible: human.visible,
     webContents: window.webContents,
+    nativeWebContents: window.webContents,
   };
 }
 
