@@ -11,6 +11,7 @@ import {
   decodeBindingReceiptId,
   decodeMemoryEntryId,
   decodeProjectId,
+  type BoundProject,
   type MemoryCommand,
   type MemoryEntryId,
   type MemoryKind,
@@ -31,14 +32,18 @@ import {
   type ProjectColor,
   type ProjectCommandResult,
   type ProjectProviderPolicy,
-  type WorkProject,
   type WorkProjectStatusFile,
 } from "@octant/contracts/projects";
 import type { CanvasDesignBrand } from "@octant/contracts/canvas";
 import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/desktop-lease";
 import type { AggregateVersion } from "@octant/contracts/events";
 import { LOCAL_HOST_ID, type HostId } from "@octant/contracts/host";
-import { createProjectClient, type ProjectClient } from "@octant/client-runtime/project-client";
+import {
+  createProjectClient,
+  matchesScratchProjectResult,
+  type CreatedScratchProject,
+  type ProjectClient,
+} from "@octant/client-runtime/project-client";
 import type { OctantMode } from "@octant/contracts/modes";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { failureMessage } from "../lib/failureMessage";
@@ -52,21 +57,21 @@ export type ProjectChange =
   | { readonly status: "changed" }
   | { readonly status: "refused"; readonly message: string };
 
-/** Result of creating a Work scratch Project for a thread started with No project. */
-export type CreateScratchProjectOutcome =
+/** Result of creating a scratch Project for a thread started with No project. */
+export type CreateScratchProjectOutcome<T extends BoundProject["type"] = "work"> =
   | {
       readonly status: "created";
-      readonly project: WorkProject;
+      readonly project: Extract<BoundProject, { readonly type: T }>;
       /** Non-blocking notice when scratch folders sit inside a Git repository outside Strict. */
       readonly warning?: string;
     }
   | { readonly status: "refused"; readonly message: string };
 
-/** Result of turning a scratch Project into an ordinary Work Project in place. */
+/** Result of turning a scratch Project into an ordinary Project in place. */
 export type PromoteScratchProjectOutcome =
   | {
       readonly status: "promoted";
-      readonly project: WorkProject;
+      readonly project: BoundProject;
       /** Present only if Developer tools could not be turned on after Git initialization. */
       readonly developerToolsWarning?: string;
     }
@@ -970,41 +975,52 @@ export function useProjectController(options: ProjectControllerOptions) {
     }
   }
 
-  /**
-   * Makes a new scratch folder on this host and binds a Work Project to it for
-   * one thread started with No project.
-   */
-  async function createScratch(
+  function createScratch(
     title: string,
     hostId: HostId = LOCAL_HOST_ID,
   ): Promise<CreateScratchProjectOutcome> {
+    return createScratchFor("work", title, hostId);
+  }
+
+  function createCodeScratch(
+    title: string,
+    hostId: HostId = LOCAL_HOST_ID,
+  ): Promise<CreateScratchProjectOutcome<"code">> {
+    return createScratchFor("code", title, hostId);
+  }
+
+  /** Every thread started with No project gets its own host-created folder. */
+  async function createScratchFor<T extends BoundProject["type"]>(
+    projectType: T,
+    title: string,
+    hostId: HostId,
+  ): Promise<CreateScratchProjectOutcome<T>> {
     const projectId = decodeProjectId(crypto.randomUUID());
-    const normalizedTitle = title.trim().slice(0, 200) || "Untitled thread";
+    const input = {
+      projectId,
+      hostId,
+      title: title.trim().slice(0, 200).trimEnd() || "Untitled thread",
+      ...(projectType === "code" ? { projectType } : {}),
+    };
     setErrorMessage(undefined);
     try {
-      let project: WorkProject;
-      let warning: string | undefined;
+      let created: CreatedScratchProject;
       if (fallbackClient.createScratchProject !== undefined) {
-        const created = await fallbackClient.createScratchProject({
-          projectId,
-          hostId,
-          title: normalizedTitle,
-        });
-        project = created.project;
-        warning = created.warning;
+        created = await fallbackClient.createScratchProject(input);
       } else {
         const result = await fallbackClient.executeProject({
           kind: "create-scratch-project",
-          projectId,
           expectedVersion: 0 as AggregateVersion,
-          hostId,
-          title: normalizedTitle,
+          ...input,
         });
-        if (result.kind !== "scratch-project-created" || result.project.type !== "work") {
+        if (result.kind !== "scratch-project-created") {
           return { status: "refused", message: PROJECT_UNAVAILABLE };
         }
-        project = result.project;
-        warning = result.warning;
+        created = result;
+      }
+      const { project, warning } = created;
+      if (!matchesScratchProjectResult(project, projectId, projectType, "created")) {
+        return { status: "refused", message: PROJECT_UNAVAILABLE };
       }
       await load("revision");
       if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
@@ -1023,10 +1039,8 @@ export function useProjectController(options: ProjectControllerOptions) {
   }
 
   /**
-   * Turns a scratch Project into an ordinary Work Project in place. With
-   * `initializeGit`, the host runs `git init` before journaling promotion, and
-   * this window then turns the Project's Developer tools on at the promoted
-   * Project's version so Git panels show.
+   * The host runs an optional `git init` before journaling promotion. Only Work
+   * needs a second command at the promoted version to show its Git panels.
    */
   async function promoteScratch(
     projectId: ProjectId,
@@ -1034,7 +1048,12 @@ export function useProjectController(options: ProjectControllerOptions) {
     initializeGit = false,
   ): Promise<PromoteScratchProjectOutcome> {
     const project = projectById.get(projectId);
-    if (project === undefined || project.type !== "work" || project.origin !== "scratch") {
+    if (
+      project === undefined ||
+      project.type === "chat" ||
+      project.origin !== "scratch" ||
+      project.lifecycle !== "active"
+    ) {
       return { status: "refused", message: "Project was not found." };
     }
     const normalizedName = name.trim();
@@ -1042,27 +1061,35 @@ export function useProjectController(options: ProjectControllerOptions) {
       return { status: "refused", message: "Enter a Project name." };
     }
     setErrorMessage(undefined);
-    let promoted: WorkProject;
+    const input = {
+      projectId,
+      expectedVersion: project.version,
+      name: normalizedName,
+      ...(initializeGit ? { initializeGit: true as const } : {}),
+    };
+    let promoted: BoundProject;
     try {
       if (fallbackClient.promoteScratchProject !== undefined) {
         promoted = await fallbackClient.promoteScratchProject({
-          projectId,
-          expectedVersion: project.version,
-          name: normalizedName,
-          ...(initializeGit ? { initializeGit: true } : {}),
+          ...input,
+          ...(project.type === "code" ? { projectType: project.type } : {}),
         });
       } else {
         const result = await fallbackClient.executeProject({
           kind: "promote-scratch-project",
-          projectId,
-          expectedVersion: project.version,
-          name: normalizedName,
-          ...(initializeGit ? { initializeGit: true as const } : {}),
+          ...input,
         });
-        if (result.kind !== "scratch-project-promoted" || result.project.type !== "work") {
+        if (result.kind !== "scratch-project-promoted") {
           return { status: "refused", message: PROJECT_UNAVAILABLE };
         }
         promoted = result.project;
+      }
+      if (
+        !matchesScratchProjectResult(promoted, projectId, project.type, "promoted") ||
+        promoted.binding.canonicalRoot !== project.binding.canonicalRoot ||
+        promoted.bindingHistory.at(-1)?.revisionId !== project.bindingRevisionId
+      ) {
+        return { status: "refused", message: PROJECT_UNAVAILABLE };
       }
     } catch (error) {
       if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
@@ -1077,7 +1104,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     }
 
     let developerToolsWarning: string | undefined;
-    if (initializeGit && promoted.developerTools?.enabled !== true) {
+    if (initializeGit && promoted.type === "work" && promoted.developerTools?.enabled !== true) {
       try {
         await fallbackClient.executeProject({
           kind: "change-work-project-developer-tools",
@@ -1095,7 +1122,7 @@ export function useProjectController(options: ProjectControllerOptions) {
 
     await load("revision");
     if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
-    announce(`${promoted.name} is now a Work Project.`);
+    announce(`${promoted.name} is now a ${modeLabel(promoted.type)} Project.`);
     return {
       status: "promoted",
       project: promoted,
@@ -1431,6 +1458,7 @@ export function useProjectController(options: ProjectControllerOptions) {
     create,
     addCodeFolders,
     createScratch,
+    createCodeScratch,
     ensureDefault,
     promoteScratch,
     importProviderFolders,

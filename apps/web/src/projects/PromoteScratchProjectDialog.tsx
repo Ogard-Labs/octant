@@ -12,6 +12,7 @@ export type PromoteScratchDialogOutcome =
   | { readonly status: "refused"; readonly message: string };
 
 export interface PromoteScratchProjectDialogProps {
+  readonly projectType?: "work" | "code";
   /** Pre-filled name derived from the thread or scratch Project title. */
   readonly initialName: string;
   /** Canonical path of the scratch folder on this host, shown quietly for orientation. */
@@ -24,8 +25,7 @@ export interface PromoteScratchProjectDialogProps {
 }
 
 /**
- * Turns a scratch-folder Work Project into an ordinary Work Project where it
- * stands. Name is pre-filled from the thread; Initialise Git starts off by
+ * Keeps the scratch folder and its Project type. Initialise Git starts off by
  * default and runs `git init` on the host before promotion is journaled.
  */
 export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogProps) {
@@ -39,6 +39,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
   const [initializeGit, setInitializeGit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const projectLabel = props.projectType === "code" ? "Code" : "Work";
 
   useEffect(() => {
     alive.current = true;
@@ -101,7 +102,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
         </OctantButton>
       </div>
       <p id={descriptionId}>
-        Keep this folder and its history as a Work Project
+        Keep this folder and its history as a {projectLabel} Project
         {props.folderPath === undefined ? "." : ` (${homeRelativePath(props.folderPath)}).`}
       </p>
       <form noValidate onSubmit={(event) => void submit(event)}>
