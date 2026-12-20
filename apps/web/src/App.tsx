@@ -10437,8 +10437,13 @@ function LaunchedShell(
     };
   }
 
-  /** The person's generated pictures, read when the generator lists them. */
-  const canvasGeneratorPictures = useMemo(() => {
+  /**
+   * The person's generated pictures, read when the generator lists them. A
+   * plain function, not a hook: the shell can return before reaching here.
+   */
+  function canvasGeneratorPictureSource():
+    | import("./canvas/CanvasGeneratorDialog").CanvasGeneratorPictures
+    | undefined {
     const capability = props.projectWindowCapability;
     const images = imageGenerationClient;
     if (capability === undefined || images === undefined) return undefined;
@@ -10459,7 +10464,9 @@ function LaunchedShell(
       read: (entry: import("@octant/contracts/artifact-library").ArtifactLibraryImageEntry) =>
         images.artifact(entry.jobId, entry.attachmentId),
     };
-  }, [imageGenerationClient, props.launch.serverUrl, props.projectWindowCapability]);
+  }
+  const canvasGeneratorPictures =
+    canvasGeneratorKind === undefined ? undefined : canvasGeneratorPictureSource();
   const canvasGeneratorPlace =
     canvasGeneratorKind === undefined ? undefined : canvasGeneratorProject();
 
