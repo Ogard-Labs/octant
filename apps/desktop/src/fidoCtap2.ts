@@ -461,6 +461,19 @@ type PinTokenOutcome =
   | { readonly status: "cancelled" }
   | { readonly status: "error"; readonly name: BrowserPasskeyErrorName };
 
+type Ctap2Auth =
+  | { readonly kind: "none" }
+  | { readonly kind: "uv-option" }
+  | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol };
+
+function isCtap2AuthRejection(status: number): boolean {
+  return (
+    status === CTAP2_STATUS.puatRequired ||
+    status === CTAP2_STATUS.pinAuthInvalid ||
+    status === CTAP2_STATUS.pinNotSet
+  );
+}
+
 /** Acquire a `pinUvAuthToken` via built-in UV (biometric) or interactive PIN entry. */
 async function acquirePinUvAuth(
   session: CtapHidSession,
@@ -949,14 +962,17 @@ export async function fidoRegister(
     [2, clientDataHash],
     [5, cborMap([["up", false]])],
   ]);
+  const makeCredExcludeBudget = credentialListByteBudget(info.maxMsgSize, makeCredBase);
   const inlineExcludeChunks = chunkCredentials(filteredExclude, {
     maxCount: info.maxCredentialCountInList,
-    maxPayloadBytes: credentialListByteBudget(info.maxMsgSize, makeCredBase),
+    maxPayloadBytes: makeCredExcludeBudget,
   });
   const canInlineAllExcluded =
     inlineExcludeChunks.length === 1 &&
     (inlineExcludeChunks[0]?.length ?? 0) === filteredExclude.length;
-  const inlineExclude = canInlineAllExcluded ? (inlineExcludeChunks[0] ?? []) : [];
+  let inlineExclude: ReadonlyArray<{ readonly id: Uint8Array }> = canInlineAllExcluded
+    ? (inlineExcludeChunks[0] ?? [])
+    : [];
   // If excludeList had to be split or shrunk to fit `makeCredential` within
   // `maxMsgSize`, probe chunks silently via `getAssertion(up=false)` first.
   const excludeProbeChunks = canInlineAllExcluded
@@ -967,10 +983,8 @@ export async function fidoRegister(
       });
 
   const attemptMakeCredential = async (
-    auth:
-      | { readonly kind: "none" }
-      | { readonly kind: "uv-option" }
-      | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol },
+    auth: Ctap2Auth,
+    excludeList: ReadonlyArray<{ readonly id: Uint8Array }>,
   ) => {
     const pinUvAuthParam =
       auth.kind === "token"
@@ -1009,8 +1023,8 @@ export async function fidoRegister(
       ],
       [
         5,
-        inlineExclude.length > 0
-          ? inlineExclude.map((cred) =>
+        excludeList.length > 0
+          ? excludeList.map((cred) =>
               cborMap([
                 ["id", cred.id],
                 ["type", "public-key"],
@@ -1037,71 +1051,167 @@ export async function fidoRegister(
 
   let tokenToWipe: Uint8Array | undefined;
   try {
-    let auth:
-      | { readonly kind: "none" }
-      | { readonly kind: "uv-option" }
-      | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol } = {
-      kind: "none",
+    const acquireAuth = async (
+      permission: number,
+    ): Promise<
+      | { readonly status: "ready"; readonly auth: Ctap2Auth }
+      | Exclude<FidoCeremonyOutcome<never>, { readonly status: "ok" }>
+    > => {
+      const uv = await acquirePinUvAuth(session, info, permission, input.rpId, callbacks, signal);
+      if (uv.status === "token") {
+        tokenToWipe?.fill(0);
+        tokenToWipe = uv.token;
+        return {
+          status: "ready",
+          auth: { kind: "token", token: uv.token, protocol: uv.protocol },
+        };
+      }
+      if (uv.status === "uv-option") {
+        return { status: "ready", auth: { kind: "uv-option" } };
+      }
+      return uv;
     };
 
-    if (uvNeeded) {
-      const uv = await acquirePinUvAuth(
+    // Pass 1: if excludeCredentials had to be chunked, probe silently without UV first
+    // so an already-registered key fails fast without prompting for a PIN.
+    const inconclusiveExcludeChunks: Array<ReadonlyArray<{ readonly id: Uint8Array }>> = [];
+    let anyProbeNeededAuth = false;
+    for (const chunk of excludeProbeChunks) {
+      const probe = await silentProbeAssertion(
         session,
-        info,
-        PIN_PERMISSION.makeCredential,
         input.rpId,
-        callbacks,
-        signal,
+        clientDataHash,
+        chunk,
+        signal === undefined ? {} : { signal },
       );
-      if (uv.status === "token") {
-        tokenToWipe = uv.token;
-        auth = { kind: "token", token: uv.token, protocol: uv.protocol };
-      } else if (uv.status === "uv-option") {
-        auth = { kind: "uv-option" };
-      } else {
-        return uv;
+      if (probe.outcome === "found") return { status: "error", name: "InvalidStateError" };
+      if (probe.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
+      if (probe.outcome === "inconclusive") {
+        inconclusiveExcludeChunks.push(chunk);
+        if (isCtap2AuthRejection(probe.status)) anyProbeNeededAuth = true;
       }
     }
 
-    // If excludeCredentials had to be chunked to fit count or maxMsgSize, probe silently first.
-    if (excludeProbeChunks.length > 0) {
-      for (const chunk of excludeProbeChunks) {
-        const probe = await silentProbeAssertion(
-          session,
-          input.rpId,
-          clientDataHash,
-          chunk,
-          signal,
-        );
-        if (probe === "found") return { status: "error", name: "InvalidStateError" };
+    let auth: Ctap2Auth = { kind: "none" };
+    if (uvNeeded || anyProbeNeededAuth) {
+      const permission =
+        inconclusiveExcludeChunks.length > 0
+          ? PIN_PERMISSION.makeCredential | PIN_PERMISSION.getAssertion
+          : PIN_PERMISSION.makeCredential;
+      const acquired = await acquireAuth(permission);
+      if (acquired.status !== "ready") return acquired;
+      auth = acquired.auth;
+    }
+
+    // Pass 2: resolve any inconclusive exclusion chunks before creating a credential so
+    // an excluded credential can never be silently skipped.
+    let usedAuthForExcludeProbe = false;
+    if (inconclusiveExcludeChunks.length > 0) {
+      let stillInconclusive: ReadonlyArray<ReadonlyArray<{ readonly id: Uint8Array }>> =
+        inconclusiveExcludeChunks;
+
+      if (auth.kind === "token") {
+        usedAuthForExcludeProbe = true;
+        const remaining: Array<ReadonlyArray<{ readonly id: Uint8Array }>> = [];
+        for (const chunk of inconclusiveExcludeChunks) {
+          const probe = await silentProbeAssertion(session, input.rpId, clientDataHash, chunk, {
+            auth,
+            ...(signal === undefined ? {} : { signal }),
+          });
+          if (probe.outcome === "found") return { status: "error", name: "InvalidStateError" };
+          if (probe.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
+          if (probe.outcome === "inconclusive") remaining.push(chunk);
+        }
+        stillInconclusive = remaining;
+      }
+
+      if (stillInconclusive.length > 0) {
+        // Offload as many unresolved exclusions as possible directly into makeCredential's
+        // inline excludeList, then resolve any remaining chunks interactively before proceeding.
+        const remainingFlat = stillInconclusive.flat();
+        const inlineFit = chunkCredentials(remainingFlat, {
+          maxCount: info.maxCredentialCountInList,
+          maxPayloadBytes: makeCredExcludeBudget,
+        });
+        let interactiveExcludeChunks: ReadonlyArray<ReadonlyArray<{ readonly id: Uint8Array }>>;
+        if (inlineFit.length === 1 && (inlineFit[0]?.length ?? 0) === remainingFlat.length) {
+          inlineExclude = inlineFit[0] ?? [];
+          interactiveExcludeChunks = [];
+        } else {
+          const lastChunk = stillInconclusive[stillInconclusive.length - 1];
+          const lastFit =
+            lastChunk !== undefined
+              ? chunkCredentials(lastChunk, {
+                  maxCount: info.maxCredentialCountInList,
+                  maxPayloadBytes: makeCredExcludeBudget,
+                })
+              : [];
+          if (
+            lastChunk !== undefined &&
+            lastFit.length === 1 &&
+            (lastFit[0]?.length ?? 0) === lastChunk.length
+          ) {
+            inlineExclude = lastChunk;
+            interactiveExcludeChunks = stillInconclusive.slice(0, -1);
+          } else {
+            interactiveExcludeChunks = stillInconclusive;
+          }
+        }
+
+        for (const [chunkIndex, chunk] of interactiveExcludeChunks.entries()) {
+          let probeReply = await sendInteractiveGetAssertion(
+            session,
+            input.rpId,
+            clientDataHash,
+            chunk,
+            auth,
+            callbacks,
+            signal,
+          );
+          if (
+            isCtap2AuthRejection(probeReply.status) &&
+            (auth.kind === "none" ||
+              (auth.kind === "token" && (usedAuthForExcludeProbe || chunkIndex > 0)))
+          ) {
+            const acquired = await acquireAuth(
+              PIN_PERMISSION.makeCredential | PIN_PERMISSION.getAssertion,
+            );
+            if (acquired.status !== "ready") return acquired;
+            auth = acquired.auth;
+            probeReply = await sendInteractiveGetAssertion(
+              session,
+              input.rpId,
+              clientDataHash,
+              chunk,
+              auth,
+              callbacks,
+              signal,
+            );
+          }
+          if (auth.kind === "token") usedAuthForExcludeProbe = true;
+          if (probeReply.status === CTAP2_STATUS.ok) {
+            return { status: "error", name: "InvalidStateError" };
+          }
+          if (probeReply.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
+          if (probeReply.status !== CTAP2_STATUS.noCredentials) {
+            // Fail closed rather than creating a credential with unverified exclusions.
+            return { status: "error", name: "NotAllowedError" };
+          }
+        }
       }
     }
 
-    let reply = await attemptMakeCredential(auth);
-    // If key requires a PIN even though we started without one, prompt now and retry once.
+    let reply = await attemptMakeCredential(auth, inlineExclude);
+    // If key requires a PIN even though we started without one, or invalidated a token
+    // used during earlier exclusion probes, acquire a makeCredential token and retry once.
     if (
-      auth.kind === "none" &&
-      (reply.status === CTAP2_STATUS.puatRequired ||
-        reply.status === CTAP2_STATUS.pinAuthInvalid ||
-        reply.status === CTAP2_STATUS.pinNotSet)
+      isCtap2AuthRejection(reply.status) &&
+      (auth.kind === "none" || (auth.kind === "token" && usedAuthForExcludeProbe))
     ) {
-      const uv = await acquirePinUvAuth(
-        session,
-        info,
-        PIN_PERMISSION.makeCredential,
-        input.rpId,
-        callbacks,
-        signal,
-      );
-      if (uv.status === "token") {
-        tokenToWipe = uv.token;
-        auth = { kind: "token", token: uv.token, protocol: uv.protocol };
-      } else if (uv.status === "uv-option") {
-        auth = { kind: "uv-option" };
-      } else {
-        return uv;
-      }
-      reply = await attemptMakeCredential(auth);
+      const acquired = await acquireAuth(PIN_PERMISSION.makeCredential);
+      if (acquired.status !== "ready") return acquired;
+      auth = acquired.auth;
+      reply = await attemptMakeCredential(auth, inlineExclude);
     }
 
     if (reply.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
@@ -1162,13 +1272,70 @@ export async function fidoRegister(
   }
 }
 
+async function sendInteractiveGetAssertion(
+  session: CtapHidSession,
+  rpId: string,
+  clientDataHash: Uint8Array,
+  allowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined,
+  auth: Ctap2Auth,
+  callbacks: FidoCeremonyCallbacks,
+  signal?: AbortSignal,
+) {
+  const pinUvAuthParam =
+    auth.kind === "token"
+      ? authenticatePinToken(auth.protocol, auth.token, clientDataHash)
+      : undefined;
+  const optionsEntries: Array<readonly [string, boolean]> = [["up", true]];
+  if (auth.kind === "uv-option") optionsEntries.push(["uv", true]);
+
+  const request = cborMap([
+    [1, rpId],
+    [2, clientDataHash],
+    [
+      3,
+      allowChunk !== undefined && allowChunk.length > 0
+        ? allowChunk.map((cred) =>
+            cborMap([
+              ["id", cred.id],
+              ["type", "public-key"],
+            ]),
+          )
+        : undefined,
+    ],
+    [5, cborMap(optionsEntries)],
+    [6, pinUvAuthParam],
+    [7, auth.kind === "token" ? auth.protocol : undefined],
+  ]);
+
+  return await session.cbor(CTAP2_CMD.getAssertion, encodeCbor(request), {
+    ...(signal === undefined ? {} : { signal }),
+    onKeepalive: (status) => {
+      if (status === "up-needed") {
+        callbacks.onTouchNeeded(auth.kind === "uv-option" ? "fingerprint" : "touch");
+      } else {
+        callbacks.onProcessing();
+      }
+    },
+  });
+}
+
 async function silentProbeAssertion(
   session: CtapHidSession,
   rpId: string,
   clientDataHash: Uint8Array,
   allowChunk: ReadonlyArray<{ readonly id: Uint8Array }>,
-  signal?: AbortSignal,
-): Promise<"found" | "not-found" | "inconclusive"> {
+  options: {
+    readonly auth?: Extract<Ctap2Auth, { readonly kind: "token" }>;
+    readonly signal?: AbortSignal;
+  } = {},
+): Promise<{
+  readonly outcome: "found" | "not-found" | "inconclusive";
+  readonly status: number;
+}> {
+  const pinUvAuthParam =
+    options.auth !== undefined
+      ? authenticatePinToken(options.auth.protocol, options.auth.token, clientDataHash)
+      : undefined;
   const request = cborMap([
     [1, rpId],
     [2, clientDataHash],
@@ -1182,15 +1349,19 @@ async function silentProbeAssertion(
       ),
     ],
     [5, cborMap([["up", false]])],
+    [6, pinUvAuthParam],
+    [7, options.auth?.protocol],
   ]);
   const reply = await session.cbor(
     CTAP2_CMD.getAssertion,
     encodeCbor(request),
-    signal === undefined ? {} : { signal },
+    options.signal === undefined ? {} : { signal: options.signal },
   );
-  if (reply.status === CTAP2_STATUS.ok) return "found";
-  if (reply.status === CTAP2_STATUS.noCredentials) return "not-found";
-  return "inconclusive";
+  if (reply.status === CTAP2_STATUS.ok) return { outcome: "found", status: reply.status };
+  if (reply.status === CTAP2_STATUS.noCredentials) {
+    return { outcome: "not-found", status: reply.status };
+  }
+  return { outcome: "inconclusive", status: reply.status };
 }
 
 /** Run a full WebAuthn sign-in (assertion) ceremony on one opened FIDO security key. */
@@ -1255,12 +1426,19 @@ export async function fidoSignIn(
     let probedMatch: ReadonlyArray<{ readonly id: Uint8Array }> | undefined;
     const inconclusiveChunks: Array<ReadonlyArray<{ readonly id: Uint8Array }>> = [];
     for (const chunk of chunks) {
-      const probe = await silentProbeAssertion(session, input.rpId, clientDataHash, chunk, signal);
-      if (probe === "found") {
+      const probe = await silentProbeAssertion(
+        session,
+        input.rpId,
+        clientDataHash,
+        chunk,
+        signal === undefined ? {} : { signal },
+      );
+      if (probe.outcome === "found") {
         probedMatch = chunk;
         break;
       }
-      if (probe === "inconclusive") inconclusiveChunks.push(chunk);
+      if (probe.status === CTAP2_STATUS.keepaliveCancel) return { status: "cancelled" };
+      if (probe.outcome === "inconclusive") inconclusiveChunks.push(chunk);
     }
     if (probedMatch !== undefined) {
       candidateChunks = [probedMatch];
@@ -1282,57 +1460,24 @@ export async function fidoSignIn(
     (input.userVerification !== "discouraged" &&
       (info.options.uv === true || info.options.clientPin === true));
 
-  type AssertionAuth =
-    | { readonly kind: "none" }
-    | { readonly kind: "uv-option" }
-    | { readonly kind: "token"; readonly token: Uint8Array; readonly protocol: PinProtocol };
-
-  const attemptGetAssertion = async (
+  const attemptGetAssertion = (
     allowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined,
-    auth: AssertionAuth,
-  ) => {
-    const pinUvAuthParam =
-      auth.kind === "token"
-        ? authenticatePinToken(auth.protocol, auth.token, clientDataHash)
-        : undefined;
-    const optionsEntries: Array<readonly [string, boolean]> = [["up", true]];
-    if (auth.kind === "uv-option") optionsEntries.push(["uv", true]);
-
-    const request = cborMap([
-      [1, input.rpId],
-      [2, clientDataHash],
-      [
-        3,
-        allowChunk !== undefined && allowChunk.length > 0
-          ? allowChunk.map((cred) =>
-              cborMap([
-                ["id", cred.id],
-                ["type", "public-key"],
-              ]),
-            )
-          : undefined,
-      ],
-      [5, cborMap(optionsEntries)],
-      [6, pinUvAuthParam],
-      [7, auth.kind === "token" ? auth.protocol : undefined],
-    ]);
-
-    return await session.cbor(CTAP2_CMD.getAssertion, encodeCbor(request), {
-      ...(signal === undefined ? {} : { signal }),
-      onKeepalive: (status) => {
-        if (status === "up-needed") {
-          callbacks.onTouchNeeded(auth.kind === "uv-option" ? "fingerprint" : "touch");
-        } else {
-          callbacks.onProcessing();
-        }
-      },
-    });
-  };
+    auth: Ctap2Auth,
+  ) =>
+    sendInteractiveGetAssertion(
+      session,
+      input.rpId,
+      clientDataHash,
+      allowChunk,
+      auth,
+      callbacks,
+      signal,
+    );
 
   let tokenToWipe: Uint8Array | undefined;
   try {
     const acquireAuth = async (): Promise<
-      | { readonly status: "ready"; readonly auth: AssertionAuth }
+      | { readonly status: "ready"; readonly auth: Ctap2Auth }
       | Exclude<FidoCeremonyOutcome<never>, { readonly status: "ok" }>
     > => {
       const uv = await acquirePinUvAuth(
@@ -1357,7 +1502,7 @@ export async function fidoSignIn(
       return uv;
     };
 
-    let auth: AssertionAuth = { kind: "none" };
+    let auth: Ctap2Auth = { kind: "none" };
     if (uvNeeded) {
       const acquired = await acquireAuth();
       if (acquired.status !== "ready") return acquired;
@@ -1368,11 +1513,10 @@ export async function fidoSignIn(
     let matchedAllowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined;
     for (const [chunkIndex, chunk] of candidateChunks.entries()) {
       reply = await attemptGetAssertion(chunk, auth);
-      const authRejected =
-        reply.status === CTAP2_STATUS.puatRequired ||
-        reply.status === CTAP2_STATUS.pinAuthInvalid ||
-        reply.status === CTAP2_STATUS.pinNotSet;
-      if (authRejected && (auth.kind === "none" || (auth.kind === "token" && chunkIndex > 0))) {
+      if (
+        isCtap2AuthRejection(reply.status) &&
+        (auth.kind === "none" || (auth.kind === "token" && chunkIndex > 0))
+      ) {
         const acquired = await acquireAuth();
         if (acquired.status !== "ready") return acquired;
         auth = acquired.auth;

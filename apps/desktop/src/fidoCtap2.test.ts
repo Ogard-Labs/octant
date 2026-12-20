@@ -68,6 +68,8 @@ class VirtualFidoAuthenticator {
   readonly #pinUvAuthToken: boolean;
   readonly #alwaysUv: boolean;
   readonly #silentProbeStatus: number | undefined;
+  readonly #silentProbeRequiresAuth: boolean;
+  readonly #interactiveGetAssertionStatus: number | undefined;
   readonly #maxCredentialCountInList: number | undefined;
   readonly #maxMsgSize: number;
   readonly #keyAgreementEcdh = createECDH("prime256v1");
@@ -75,6 +77,7 @@ class VirtualFidoAuthenticator {
   #pin: string | undefined;
   #pinRetries = 8;
   #pinToken: Uint8Array | undefined;
+  #pinPermissions: number | undefined;
   #credentials: Array<StoredCredential> = [];
   #u2fCredentials = new Map<
     string,
@@ -103,6 +106,8 @@ class VirtualFidoAuthenticator {
       readonly pinUvAuthToken?: boolean;
       readonly alwaysUv?: boolean;
       readonly silentProbeStatus?: number;
+      readonly silentProbeRequiresAuth?: boolean;
+      readonly interactiveGetAssertionStatus?: number;
       readonly maxCredentialCountInList?: number;
       readonly maxMsgSize?: number;
     } = {},
@@ -114,6 +119,8 @@ class VirtualFidoAuthenticator {
     this.#pinUvAuthToken = options.pinUvAuthToken ?? true;
     this.#alwaysUv = options.alwaysUv ?? false;
     this.#silentProbeStatus = options.silentProbeStatus;
+    this.#silentProbeRequiresAuth = options.silentProbeRequiresAuth ?? false;
+    this.#interactiveGetAssertionStatus = options.interactiveGetAssertionStatus;
     this.#maxCredentialCountInList = options.maxCredentialCountInList;
     this.#maxMsgSize = options.maxMsgSize ?? 2048;
     this.#keyAgreementPub = this.#keyAgreementEcdh.generateKeys();
@@ -304,8 +311,16 @@ class VirtualFidoAuthenticator {
     protocol: number | undefined,
     param: Uint8Array | undefined,
     hash: Uint8Array,
+    requiredPermission?: number,
   ): boolean {
     if (this.#pinToken === undefined || param === undefined) return false;
+    if (
+      requiredPermission !== undefined &&
+      this.#pinPermissions !== undefined &&
+      (this.#pinPermissions & requiredPermission) === 0
+    ) {
+      return false;
+    }
     const mac = createHmac("sha256", this.#pinToken).update(hash).digest();
     const expected = protocol === 1 ? mac.subarray(0, 16) : mac;
     return Buffer.from(expected).equals(param);
@@ -399,6 +414,7 @@ class VirtualFidoAuthenticator {
         }
         this.#pinRetries = 8;
         this.#pinToken = new Uint8Array(randomBytes(32));
+        this.#pinPermissions = sub === 0x09 ? asCborNumber(req.get(9)) : undefined;
         this.#replyCbor(CTAP2_STATUS.ok, cborMap([[2, shared.encrypt(this.#pinToken)]]));
         return;
       }
@@ -422,7 +438,7 @@ class VirtualFidoAuthenticator {
           this.#replyCbor(CTAP2_STATUS.puatRequired);
           return;
         }
-        if (!this.#verifyPinParam(pinUvAuthProtocol, pinUvAuthParam, clientDataHash)) {
+        if (!this.#verifyPinParam(pinUvAuthProtocol, pinUvAuthParam, clientDataHash, 0x01)) {
           this.#replyCbor(CTAP2_STATUS.pinAuthInvalid);
           return;
         }
@@ -559,7 +575,22 @@ class VirtualFidoAuthenticator {
           this.#replyCbor(this.#silentProbeStatus);
           return;
         }
+        if (this.#silentProbeRequiresAuth && this.#pin !== undefined) {
+          if (pinUvAuthParam === undefined) {
+            this.#replyCbor(CTAP2_STATUS.puatRequired);
+            return;
+          }
+          if (!this.#verifyPinParam(pinUvAuthProtocol, pinUvAuthParam, clientDataHash, 0x02)) {
+            this.#replyCbor(CTAP2_STATUS.pinAuthInvalid);
+            return;
+          }
+        }
         this.#replyCbor(matches.length > 0 ? CTAP2_STATUS.ok : CTAP2_STATUS.noCredentials);
+        return;
+      }
+
+      if (this.#interactiveGetAssertionStatus !== undefined) {
+        this.#replyCbor(this.#interactiveGetAssertionStatus);
         return;
       }
 
@@ -568,7 +599,7 @@ class VirtualFidoAuthenticator {
           this.#replyCbor(CTAP2_STATUS.puatRequired);
           return;
         }
-        if (!this.#verifyPinParam(pinUvAuthProtocol, pinUvAuthParam, clientDataHash)) {
+        if (!this.#verifyPinParam(pinUvAuthProtocol, pinUvAuthParam, clientDataHash, 0x02)) {
           this.#replyCbor(CTAP2_STATUS.pinAuthInvalid);
           return;
         }
@@ -1076,5 +1107,154 @@ describe("FIDO2 CTAP2 & U2F protocol engine", () => {
       callbacks(),
     );
     expect(missed).toEqual({ status: "no-credentials" });
+  });
+
+  it("enforces batched excludeCredentials via authenticated silent probes when unauthenticated up=false is rejected", async () => {
+    const key = new VirtualFidoAuthenticator({
+      pin: "445566",
+      alwaysUv: true,
+      silentProbeRequiresAuth: true,
+      maxCredentialCountInList: 1,
+    });
+    const excludedId = new Uint8Array(16).fill(0x99);
+    key.addCtap2Credential("npmjs.com", excludedId);
+    const session = await CtapHidSession.open(key.channel());
+    const cb = callbacks({
+      requestPin: vi.fn<FidoCeremonyCallbacks["requestPin"]>(async () => ({
+        status: "submitted",
+        pin: "445566",
+      })),
+    });
+
+    // Matching credential in batch #3 must reject registration with InvalidStateError.
+    const rejected = await fidoRegister(
+      session,
+      {
+        origin: "https://www.npmjs.com",
+        rpId: "npmjs.com",
+        challenge: new Uint8Array([1, 2, 3]),
+        user: { id: new Uint8Array([1]), name: "user" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [
+          { type: "public-key", id: new Uint8Array(16).fill(0x11) },
+          { type: "public-key", id: new Uint8Array(16).fill(0x22) },
+          { type: "public-key", id: excludedId },
+        ],
+        residentKey: "discouraged",
+        userVerification: "preferred",
+        attestation: "none",
+      },
+      cb,
+    );
+    expect(rejected).toEqual({ status: "error", name: "InvalidStateError" });
+    expect(cb.requestPin).toHaveBeenCalledTimes(1);
+
+    // When none of the batched exclusions match, registration proceeds using the MC|GA token.
+    const created = await fidoRegister(
+      session,
+      {
+        origin: "https://www.npmjs.com",
+        rpId: "npmjs.com",
+        challenge: new Uint8Array([4, 5, 6]),
+        user: { id: new Uint8Array([2]), name: "user2" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [
+          { type: "public-key", id: new Uint8Array(16).fill(0x11) },
+          { type: "public-key", id: new Uint8Array(16).fill(0x22) },
+        ],
+        residentKey: "discouraged",
+        userVerification: "preferred",
+        attestation: "none",
+      },
+      cb,
+    );
+    expect(created.status).toBe("ok");
+    expect(cb.requestPin).toHaveBeenCalledTimes(2);
+  });
+
+  it("enforces batched excludeCredentials interactively or inline when up=false is unsupported, and fails closed on probe error", async () => {
+    const firstId = new Uint8Array(16).fill(0xaa);
+    const secondId = new Uint8Array(16).fill(0xbb);
+
+    // Excluded credential in batch #1 (checked interactively via up=true).
+    const keyFirst = new VirtualFidoAuthenticator({
+      silentProbeStatus: CTAP2_STATUS.unsupportedOption,
+      maxCredentialCountInList: 1,
+    });
+    keyFirst.addCtap2Credential("example.com", firstId);
+    const sessionFirst = await CtapHidSession.open(keyFirst.channel());
+    const rejectedFirst = await fidoRegister(
+      sessionFirst,
+      {
+        origin: "https://example.com",
+        rpId: "example.com",
+        challenge: new Uint8Array([1, 2, 3]),
+        user: { id: new Uint8Array([1]), name: "user" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [
+          { type: "public-key", id: firstId },
+          { type: "public-key", id: secondId },
+        ],
+        residentKey: "discouraged",
+        userVerification: "discouraged",
+        attestation: "none",
+      },
+      callbacks(),
+    );
+    expect(rejectedFirst).toEqual({ status: "error", name: "InvalidStateError" });
+
+    // Excluded credential in batch #2 (offloaded inline into makeCredential's excludeList).
+    const keySecond = new VirtualFidoAuthenticator({
+      silentProbeStatus: CTAP2_STATUS.unsupportedOption,
+      maxCredentialCountInList: 1,
+    });
+    keySecond.addCtap2Credential("example.com", secondId);
+    const sessionSecond = await CtapHidSession.open(keySecond.channel());
+    const rejectedSecond = await fidoRegister(
+      sessionSecond,
+      {
+        origin: "https://example.com",
+        rpId: "example.com",
+        challenge: new Uint8Array([4, 5, 6]),
+        user: { id: new Uint8Array([1]), name: "user" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [
+          { type: "public-key", id: firstId },
+          { type: "public-key", id: secondId },
+        ],
+        residentKey: "discouraged",
+        userVerification: "discouraged",
+        attestation: "none",
+      },
+      callbacks(),
+    );
+    expect(rejectedSecond).toEqual({ status: "error", name: "InvalidStateError" });
+
+    // If an unresolved exclusion batch cannot be verified, fail closed instead of creating.
+    const keyFailClosed = new VirtualFidoAuthenticator({
+      silentProbeStatus: CTAP2_STATUS.unsupportedOption,
+      interactiveGetAssertionStatus: CTAP2_STATUS.operationDenied,
+      maxCredentialCountInList: 1,
+    });
+    const sessionFailClosed = await CtapHidSession.open(keyFailClosed.channel());
+    const refused = await fidoRegister(
+      sessionFailClosed,
+      {
+        origin: "https://example.com",
+        rpId: "example.com",
+        challenge: new Uint8Array([7, 8, 9]),
+        user: { id: new Uint8Array([1]), name: "user" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        excludeCredentials: [
+          { type: "public-key", id: firstId },
+          { type: "public-key", id: secondId },
+        ],
+        residentKey: "discouraged",
+        userVerification: "discouraged",
+        attestation: "none",
+      },
+      callbacks(),
+    );
+    expect(refused).toEqual({ status: "error", name: "NotAllowedError" });
   });
 });
