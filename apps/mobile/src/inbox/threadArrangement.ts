@@ -204,6 +204,29 @@ const SETTLE_ALL_GROUPS: ReadonlySet<string> = new Set(["ready-for-review", "idl
 export const offersSettleAll = (groupId: string, count: number): boolean =>
   SETTLE_ALL_GROUPS.has(groupId) && count > 1;
 
+/** The groups below the list, which are the person's to fold. */
+export const THREAD_SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
+
+/**
+ * Whether a group draws its heading. List's first group goes without one,
+ * since each row says its own state and so says what List puts first. Three
+ * first groups keep theirs: Pinned, a shelf, and a group that offers Settle
+ * all, whose heading is where the action is drawn. A pin is not a state: the
+ * heading names the group and, with the one under it, shows where the pins
+ * end, as in the desktop's sidebar. Projects heads every group, since a
+ * Project's name is nowhere else.
+ */
+export function drawsGroupHeading(group: {
+  readonly index: number;
+  readonly id: string;
+  readonly count: number;
+  readonly arrangement: MobileThreadArrangement;
+}): boolean {
+  if (group.index > 0 || group.arrangement !== "status") return true;
+  if (group.id === "pinned" || THREAD_SHELVES.has(group.id)) return true;
+  return offersSettleAll(group.id, group.count);
+}
+
 export const threadRowKey = (row: MobileInboxRow): string =>
   `${row.hostId}:${row.mode}:${row.threadId}`;
 

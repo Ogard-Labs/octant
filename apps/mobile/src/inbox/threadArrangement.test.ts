@@ -1,6 +1,11 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { describe, expect, it } from "vitest";
-import { arrangeMobileThreads, flattenThreadGroups, offersSettleAll } from "./threadArrangement";
+import {
+  arrangeMobileThreads,
+  drawsGroupHeading,
+  flattenThreadGroups,
+  offersSettleAll,
+} from "./threadArrangement";
 
 const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
   hostId: "host-1",
@@ -239,5 +244,37 @@ describe("offering Settle all on the first Status group", () => {
     expect(offersSettleAll("idle", 5)).toBe(true);
     expect(offersSettleAll("idle", 1)).toBe(false);
     expect(offersSettleAll("needs-input", 4)).toBe(false);
+  });
+});
+
+describe("heading the groups of a list", () => {
+  const first = (id: string, count = 1) =>
+    drawsGroupHeading({ index: 0, id, count, arrangement: "status" });
+
+  it("leaves the first group of List unheaded, since each row says its own state", () => {
+    expect(first("needs-input")).toBe(false);
+    expect(first("waiting")).toBe(false);
+    expect(first("ready-for-review")).toBe(false);
+    expect(first("idle")).toBe(false);
+  });
+
+  it("heads Pinned when the pins lead, so it is plain where they end", () => {
+    expect(first("pinned")).toBe(true);
+    expect(first("pinned", 3)).toBe(true);
+  });
+
+  it("heads a first group that is a shelf or offers Settle all", () => {
+    expect(first("working")).toBe(true);
+    expect(first("snoozed")).toBe(true);
+    expect(first("settled")).toBe(true);
+    expect(first("idle", 2)).toBe(true);
+    expect(first("ready-for-review", 2)).toBe(true);
+  });
+
+  it("heads every later group, and every group of Projects", () => {
+    const later = { index: 1, id: "needs-input", count: 1, arrangement: "status" } as const;
+    const project = { index: 0, id: "host:octant", count: 1, arrangement: "projects" } as const;
+    expect(drawsGroupHeading(later)).toBe(true);
+    expect(drawsGroupHeading(project)).toBe(true);
   });
 });
