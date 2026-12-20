@@ -5,7 +5,7 @@ import type {
   CanvasId,
 } from "@octant/contracts/canvas";
 import { useEffect } from "react";
-import { canvasLookDeclaredFamily } from "./canvasLookFonts";
+import { announceCanvasLookFaces, canvasLookDeclaredFamily } from "./canvasLookFonts";
 
 /** Each window's added faces, by face, kept so another window can be given them. */
 const installedFaces = new WeakMap<Document, Map<string, CanvasDesignFontFaceResolution>>();
@@ -27,6 +27,7 @@ export function installCanvasLookDeclaredFaces(
     installed = new Map();
     installedFaces.set(target, installed);
   }
+  const before = installed.size;
   for (const face of faces) {
     if (face.status !== "resolved") continue;
     const family = canvasLookDeclaredFamily(face.family);
@@ -47,6 +48,7 @@ export function installCanvasLookDeclaredFaces(
       }),
     );
   }
+  if (installed.size > before) announceCanvasLookFaces(target);
 }
 
 /**

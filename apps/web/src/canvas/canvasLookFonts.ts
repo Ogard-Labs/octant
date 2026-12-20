@@ -31,6 +31,27 @@ const LOOK_FACES: ReadonlyArray<{
 ];
 
 const installed = new WeakSet<Document>();
+const watchers = new WeakMap<Document, Set<() => void>>();
+
+/**
+ * Calls `listener` each time look faces are added to `source`, until the
+ * returned stop is called. A face made from bytes is loaded as it is added,
+ * so the window's fonts announce no load for it; this is how another window
+ * learns of it.
+ */
+export function watchCanvasLookFaces(source: Document, listener: () => void): () => void {
+  const listeners = watchers.get(source) ?? new Set();
+  watchers.set(source, listeners);
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Tells the watchers of `target` that look faces were added to it. */
+export function announceCanvasLookFaces(target: Document): void {
+  for (const listener of watchers.get(target) ?? []) listener();
+}
 
 /** Adds the bundled faces a look names to a window, once. */
 export function installCanvasLookFonts(target: Document = document): void {
@@ -47,6 +68,7 @@ export function installCanvasLookFonts(target: Document = document): void {
       }),
     );
   }
+  announceCanvasLookFaces(target);
 }
 
 /**

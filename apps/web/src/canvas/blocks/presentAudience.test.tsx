@@ -17,14 +17,14 @@ function fontFrame() {
       this.family = family;
     }
   }
-  const fonts = Object.assign(new EventTarget(), {
+  const fonts = {
     add: (face: RecordedFontFace) => {
       families.push(face.family);
     },
-  });
+  };
   Object.defineProperty(view, "FontFace", { configurable: true, value: RecordedFontFace });
   Object.defineProperty(page, "fonts", { configurable: true, value: fonts });
-  return { frame, page, families, fonts };
+  return { frame, page, families };
 }
 
 /** A turn of the event loop, after which a mutation observer has run. */
@@ -80,16 +80,9 @@ describe("the audience's window", () => {
     expect(page.head.textContent).not.toContain(".after");
   });
 
-  it("gives the audience the look's faces the app's window holds, and those it adds later", () => {
+  it("gives the audience the look's faces the app's window holds, and each one it adds later", () => {
     const app = fontFrame();
     const audience = fontFrame();
-    installCanvasLookFonts(app.page);
-    const mirror = mirrorPresentStyles(app.page, audience.page, "Launch — Present");
-    // The bundled faces a look names, so a Fraunces heading is not set in Georgia.
-    expect(audience.families).toEqual(app.families);
-    expect(audience.families).toContain("Fraunces");
-
-    // A face the look declares, resolved once the window has opened.
     const face = {
       family: "Source Serif 4",
       status: "resolved" as const,
@@ -98,18 +91,33 @@ describe("the audience's window", () => {
       mediaType: "font/woff2" as const,
       data: "d09GMgABAAAAAA==",
     };
+    const mirror = mirrorPresentStyles(app.page, audience.page, "Launch — Present");
+    expect(audience.families).toEqual([]);
+
+    // The bundled faces a look names, added once the window has opened, so a
+    // Fraunces heading is not set in Georgia there.
+    installCanvasLookFonts(app.page);
+    expect(audience.families).toEqual(app.families);
+    expect(audience.families).toContain("Fraunces");
+
+    // A face the look declares, made from its bytes: it is loaded as it is
+    // added, so the app's window announces no load for it.
     installCanvasLookDeclaredFaces([face], app.page);
-    app.fonts.dispatchEvent(new Event("loadingdone"));
     expect(audience.families).toContain('"Octant look face source serif 4"');
+    expect(audience.families).toEqual(app.families);
+
+    // A window opened later is given every face at once.
+    const later = fontFrame();
+    const second = mirrorPresentStyles(app.page, later.page, "Launch — Present");
+    expect(later.families).toEqual(app.families);
 
     // Once Present closes, a face the app adds stays in the app's window.
     mirror.stop();
+    second.stop();
     const given = audience.families.length;
     installCanvasLookDeclaredFaces([{ ...face, weight: "700" }], app.page);
-    app.fonts.dispatchEvent(new Event("loadingdone"));
     expect(app.families).toHaveLength(given + 1);
     expect(audience.families).toHaveLength(given);
-    app.frame.remove();
-    audience.frame.remove();
+    for (const frame of [app.frame, audience.frame, later.frame]) frame.remove();
   });
 });

@@ -1,4 +1,4 @@
-import { installCanvasLookFontsFrom } from "../canvasLookFonts";
+import { installCanvasLookFontsFrom, watchCanvasLookFaces } from "../canvasLookFonts";
 import { installCanvasLookDeclaredFacesFrom } from "../useCanvasLookFaces";
 
 /**
@@ -73,8 +73,8 @@ export function openPresentAudience(title: string): PresentAudience | undefined 
  * motion), and look faces of `source`, and again whenever they change, until
  * stopped, so a slide draws there as it does here. A look's faces are added
  * to a window by script rather than by a stylesheet, so they are given
- * apart, and again each time the app's window finishes loading a face. The
- * title is the page's own.
+ * apart, and again each time the app's window adds one. The title is the
+ * page's own.
  */
 export function mirrorPresentStyles(
   source: Document,
@@ -108,9 +108,7 @@ export function mirrorPresentStyles(
   copyStyles();
   copyRoot();
   copyFonts();
-  const fonts: Partial<FontFaceSet> | undefined = source.fonts;
-  fonts?.addEventListener?.("loadingdone", copyFonts);
-  const stopFonts = () => fonts?.removeEventListener?.("loadingdone", copyFonts);
+  const stopFonts = watchCanvasLookFaces(source, copyFonts);
   if (typeof MutationObserver === "undefined") return { stop: stopFonts };
   const observer = new MutationObserver((records) => {
     if (records.some((record) => record.target === source.documentElement)) copyRoot();
