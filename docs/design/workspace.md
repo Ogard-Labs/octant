@@ -2378,7 +2378,10 @@ life of the page (maintainer request, 2026-12-20).
 The cards float as one stack at the thread's trailing top corner, with the
 Computer Use card when there is one. A stack of two cards or more ends above
 the composer and scrolls, so nothing lies over what the person is typing; a
-single card stands as it always has. Where the Environment is pinned as a
+single card stands as it always has. The stack draws no scrollbar: it is a
+float that takes no press of its own, so a thumb there could not be dragged,
+and it would stand beside the thread's. It scrolls under the wheel, a swipe
+and the keyboard's focus. Where the Environment is pinned as a
 column of the thread's own pane, the Browser cards stand at its foot instead
 ([Environment](workspace-presentation.md#right-dock-and-bottom-panel)), and
 only the Computer Use card floats; a column pinned in another pane describes
