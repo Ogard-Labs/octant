@@ -32,7 +32,14 @@ const thread = {
   modelId: "first",
 };
 
-function port(options: { readonly uploadFailsAfter?: number; readonly keep?: string } = {}) {
+function port(
+  options: {
+    readonly uploadFailsAfter?: number;
+    readonly keep?: string;
+    readonly sendFails?: boolean;
+    readonly versionUnreadable?: boolean;
+  } = {},
+) {
   let uploads = 0;
   const execute = vi.fn(async (command: { readonly kind: string }) => {
     if (command.kind === "create-chat-thread") return { kind: "thread-created", thread };
@@ -42,7 +49,14 @@ function port(options: { readonly uploadFailsAfter?: number; readonly keep?: str
         thread: { ...thread, version: 2, providerInstanceId: "b", modelId: "second" },
       };
     }
+    if (options.sendFails === true) return undefined;
     return { kind: "turn-sent" };
+  });
+  // The host journals each attachment on the thread, which moves its version
+  // on from the 2 the model change left.
+  const readThreadVersion = vi.fn(async () => {
+    if (options.versionUnreadable === true) throw new Error("The thread could not be read.");
+    return 2 + uploads;
   });
   const upload = vi.fn(async () => {
     uploads += 1;
@@ -74,6 +88,7 @@ function port(options: { readonly uploadFailsAfter?: number; readonly keep?: str
     chat: { execute, upload, discard, reportError, lastExecuteError: { current: undefined } },
     chatProjectId: undefined,
     openThread: vi.fn(async () => true),
+    readThreadVersion,
     seedDraft: vi.fn(),
     closeDialog: vi.fn(),
     projectDraft: {
@@ -90,6 +105,7 @@ function port(options: { readonly uploadFailsAfter?: number; readonly keep?: str
     upload,
     discard,
     reportError,
+    readThreadVersion,
     drafts,
     actions,
     linked: () => linked,
@@ -122,10 +138,49 @@ describe("starting the generator's thread", () => {
     const sent = started.execute.mock.calls
       .map(([command]) => command as { readonly kind: string; readonly attachmentIds?: unknown })
       .find((command) => command.kind === "send-chat-turn");
-    expect(sent).toMatchObject({ expectedVersion: 2, prompt: "Make a new look for my Canvases." });
+    expect(sent).toMatchObject({ expectedVersion: 4, prompt: "Make a new look for my Canvases." });
     expect(sent?.attachmentIds).toHaveLength(2);
     expect(started.closeDialog).toHaveBeenCalledOnce();
     expect(started.reportError).not.toHaveBeenCalled();
+  });
+
+  it("sends at the version the model change left when there are no pictures", async () => {
+    const started = port();
+    await startCanvasGeneratorThread(request(), started.value);
+    expect(started.readThreadVersion).not.toHaveBeenCalled();
+    expect(started.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "send-chat-turn", expectedVersion: 2 }),
+    );
+  });
+
+  it("puts the message back and notes the pictures when the first message is refused", async () => {
+    const started = port({ sendFails: true });
+    await startCanvasGeneratorThread(
+      request({ pictures: [picture("reference-1.png")] }),
+      started.value,
+    );
+    expect(started.seedDraft).toHaveBeenCalledWith(
+      "thread-1",
+      "Make a new look for my Canvases.",
+      true,
+    );
+    expect(started.reportError).toHaveBeenCalledWith(expect.stringContaining("could not be sent"));
+  });
+
+  it("sends nothing when the thread cannot be read again after the pictures", async () => {
+    const started = port({ versionUnreadable: true });
+    await startCanvasGeneratorThread(
+      request({ pictures: [picture("reference-1.png")] }),
+      started.value,
+    );
+    expect(started.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "send-chat-turn" }),
+    );
+    expect(started.seedDraft).toHaveBeenCalledWith(
+      "thread-1",
+      "Make a new look for my Canvases.",
+      true,
+    );
   });
 
   it("keeps none of the pictures when one cannot be attached, and leaves the message to send", async () => {
@@ -138,7 +193,11 @@ describe("starting the generator's thread", () => {
     expect(started.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
-    expect(started.seedDraft).toHaveBeenCalledWith("thread-1", "Make a new look for my Canvases.");
+    expect(started.seedDraft).toHaveBeenCalledWith(
+      "thread-1",
+      "Make a new look for my Canvases.",
+      true,
+    );
     expect(started.reportError).toHaveBeenCalledWith(
       expect.stringContaining("could not be attached"),
     );

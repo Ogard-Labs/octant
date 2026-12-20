@@ -1,4 +1,4 @@
-import { decodeChatAttachmentId, type ChatThreadId } from "@octant/contracts/chat";
+import { decodeChatAttachmentId, type ChatThread, type ChatThreadId } from "@octant/contracts/chat";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { Dispatch, SetStateAction } from "react";
 import type { LinkedModels } from "../app/PromptLinkHost";
@@ -18,7 +18,12 @@ export interface CanvasGeneratorStartPort {
   /** The Chat Project on screen, when it is an active Chat Project. */
   readonly chatProjectId: ProjectId | undefined;
   readonly openThread: (threadId: ChatThreadId, title: string, prompt: string) => Promise<boolean>;
-  readonly seedDraft: (threadId: string, prompt: string) => void;
+  /** The thread's version as the host holds it now, or undefined when it cannot be read. */
+  readonly readThreadVersion: (
+    threadId: ChatThreadId,
+  ) => Promise<ChatThread["version"] | undefined>;
+  /** Puts the message back in the open thread's composer; it notes pictures that were not kept. */
+  readonly seedDraft: (threadId: string, prompt: string, picturesDropped: boolean) => void;
   readonly closeDialog: () => void;
   /** Opens a Work or Code Project's New thread draft; see `fillProjectDraft`. */
   readonly projectDraft: CanvasGeneratorDraftPort;
@@ -96,7 +101,7 @@ export async function startCanvasGeneratorThread(
         chat.reportError(
           "The chosen model could not be applied. Choose it in the open thread and send.",
         );
-        port.seedDraft(String(thread.id), prompt);
+        port.seedDraft(String(thread.id), prompt, pictures.length > 0);
       }
       return undefined;
     }
@@ -108,23 +113,32 @@ export async function startCanvasGeneratorThread(
   port.closeDialog();
   if (!(await port.openThread(thread.id, thread.title, prompt))) return undefined;
   if (attachmentIds === undefined) {
-    port.seedDraft(String(thread.id), prompt);
+    port.seedDraft(String(thread.id), prompt, true);
     chat.reportError(
       "The pictures could not be attached. Attach them in the open thread, then send.",
     );
     return undefined;
   }
-  const sent = await chat
-    .execute({
-      kind: "send-chat-turn",
-      threadId: thread.id,
-      expectedVersion: thread.version,
-      prompt,
-      ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
-    })
-    .catch(() => undefined);
+  // Each picture journals an attachment on the thread and moves its version
+  // on, so the first message expects the version the host now holds.
+  const expectedVersion =
+    attachmentIds.length === 0
+      ? thread.version
+      : await port.readThreadVersion(thread.id).catch(() => undefined);
+  const sent =
+    expectedVersion === undefined
+      ? undefined
+      : await chat
+          .execute({
+            kind: "send-chat-turn",
+            threadId: thread.id,
+            expectedVersion,
+            prompt,
+            ...(attachmentIds.length === 0 ? {} : { attachmentIds }),
+          })
+          .catch(() => undefined);
   if (sent === undefined) {
-    port.seedDraft(String(thread.id), prompt);
+    port.seedDraft(String(thread.id), prompt, attachmentIds.length > 0);
     chat.reportError("The first message could not be sent. Retry from the open thread.");
   }
   return undefined;

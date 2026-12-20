@@ -10489,8 +10489,10 @@ function LaunchedShell(
         ? (candidate ?? undefined)
         : undefined,
       openThread: openCreatedChatThread,
-      seedDraft: (threadId, prompt) =>
-        seedOpenedComposerDraft("chat", threadId, prompt, false, false),
+      readThreadVersion: async (threadId) =>
+        chatClient === undefined ? undefined : (await chatClient.thread(threadId)).thread.version,
+      seedDraft: (threadId, prompt, picturesDropped) =>
+        seedOpenedComposerDraft("chat", threadId, prompt, picturesDropped, false),
       closeDialog: () => setCanvasGeneratorKind(undefined),
     });
   }
