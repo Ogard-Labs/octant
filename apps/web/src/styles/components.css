@@ -1065,22 +1065,17 @@ html[data-octant-reduced-motion="true"]
   font-size: var(--oct-text-xs);
 }
 
-/* A tool's empty state has one action size, the shared state's and a line's
-   alike: 32px, its label the sentence's size. Pull requests' Check again was
-   a 24px small button beside Run and debug's 32px one. A page's empty line
-   wears the same, so one empty page's button is the size of the next;
-   Artifacts' line sits in its list, above File mirroring, and Automations'
-   in its list pane. A no-match line's way back is a link and keeps the
-   link's own size: a link padded to a button read as neither. */
+/* One empty-state action size for tools and pages: 32px, the label the
+   sentence's size (Artifacts' line sits in its list, Automations' in its
+   list pane). A no-match link keeps the link's own size. */
+:is(.right-utility-dock__tool, .bottom-utility-panel__content)
+  :is(.shell-state [data-slot="empty-content"], .surface-empty__action)
+  > [data-slot="button"]:not([data-variant="link"]),
 :is(
-    :is(.right-utility-dock__tool, .bottom-utility-panel__content)
-      :is(.shell-state [data-slot="empty-content"], .surface-empty__action),
-    :is(
-        .surface-page-empty,
-        :is(.surface__inner, .artifact-library, .automation-center__list-pane) > .surface-empty
-      )
-      .surface-empty__action
+    .surface-page-empty,
+    :is(.surface__inner, .artifact-library, .automation-center__list-pane) > .surface-empty
   )
+  .surface-empty__action
   > [data-slot="button"]:not([data-variant="link"]) {
   min-height: 32px;
   padding-inline: var(--oct-space-3);
