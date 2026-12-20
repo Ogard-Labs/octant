@@ -493,6 +493,7 @@ const timer = setInterval(() => {
     const observeUntil = async (
       stage: string,
       accept: (snapshot: typeof Snapshot.Type) => boolean,
+      mode: "observe" | "observe-detail" = "observe",
     ) => {
       let lastNativeError = "";
       let lastRows: ReadonlyArray<string> | undefined;
@@ -504,14 +505,7 @@ const timer = setInterval(() => {
         try {
           const raw = await runBoundedCommand(
             nativeControllerPath,
-            [
-              stage === "owned-publish-card" || stage === "update-owned-card"
-                ? "observe-detail"
-                : "observe",
-              String(ownPid),
-              join(artifacts, `${stage}.png`),
-              stage,
-            ],
+            [mode, String(ownPid), join(artifacts, `${stage}.png`), stage],
             process.env,
             8000,
           );
@@ -798,15 +792,34 @@ const timer = setInterval(() => {
       process.env,
       8000,
     );
-    await observeUntil(
-      "owned-publish-card",
-      (snapshot) =>
-        snapshot.texts.filter((row) => row.text.trim() === "Export to Public link").length === 1 &&
-        hasOwnedCardAccount(snapshot) &&
-        hasOwnedStaticPayload(snapshot) &&
-        hasText(snapshot, "Canvas page") &&
-        hasText(snapshot, "Anyone with the link can open it"),
-    );
+    // At 1024 × 681 the card heading and the answers do not fit together.
+    // Scroll over the heading, outside the JSON preview's own scroll area.
+    const revealExportApproval = async (stage: "owned-publish-card" | "update-owned-card") => {
+      const heading = "Export to Public link";
+      const card = await observeUntil(
+        stage,
+        (snapshot) =>
+          snapshot.texts.filter((row) => row.text.trim() === heading).length === 1 &&
+          hasOwnedCardAccount(snapshot) &&
+          hasText(snapshot, "Canvas page") &&
+          hasText(snapshot, "Anyone with the link can open it"),
+        "observe-detail",
+      );
+      await nativeInput(`${stage}-scroll`, "scroll-bottom", heading);
+      await observeUntil(
+        `${stage}-actions`,
+        (snapshot) =>
+          snapshot.windowId === card.windowId &&
+          hasOwnedCardAccount(snapshot) &&
+          hasPublicShareKind(snapshot) &&
+          (stage === "owned-publish-card"
+            ? hasOwnedStaticPayload(card) || hasOwnedStaticPayload(snapshot)
+            : hasText(snapshot, "Updates")) &&
+          hasText(snapshot, "Approve export"),
+        "observe-detail",
+      );
+    };
+    await revealExportApproval("owned-publish-card");
     if ((await readdir(join(root, "share", "shares"))).length !== 0)
       throw Error("Preparing the native approval card unexpectedly published content.");
     const journalPayload = (event: "published" | "updated" | "export" | "pending" | "settled") => {
@@ -828,7 +841,7 @@ const timer = setInterval(() => {
         connection.close();
       }
     };
-    await nativeInput("approve-owned-export", "click", "Approve export");
+    await nativeInput("approve-owned-export", "click-described", "Approve export");
     await observeUntil("native-published", (snapshot) => hasText(snapshot, "Exported."));
     const published = Schema.decodeUnknownSync(CanvasPublicSharePublished)(
       journalPayload("published"),
@@ -932,9 +945,30 @@ const timer = setInterval(() => {
         (snapshot) => !active || (hasText(snapshot, "Copy link") && hasText(snapshot, "Revoke")),
       );
     };
+    // Copy and offline revoke append their notices below the link's actions,
+    // which can already be at the bottom of the visible dialog.
+    const observeLinkNotice = async (stage: string, notice: string) => {
+      const visible = (snapshot: typeof Snapshot.Type) =>
+        snapshot.texts
+          .map((row) => row.text.trim())
+          .join(" ")
+          .toLowerCase()
+          .includes(notice.toLowerCase());
+      const panel = await observeUntil(
+        `${stage}-panel`,
+        (snapshot) =>
+          visible(snapshot) ||
+          (hasExactText(snapshot, "Public links") &&
+            !hasText(snapshot, "Revoke this public link?")),
+      );
+      if (!visible(panel)) {
+        await nativeInput(`${stage}-scroll`, "scroll-bottom", "Public links");
+        await observeUntil(stage, visible);
+      }
+    };
     await showPublicLinks("published");
     await nativeInput("native-copy-link", "click", "Copy link");
-    await observeUntil("native-copy-confirmed", (snapshot) => hasText(snapshot, "Link copied."));
+    await observeLinkNotice("native-copy-confirmed", "Link copied.");
     if (
       (await runBoundedCommand("/usr/bin/pbpaste", [], process.env, 3000)).trim() !== publishedUrl
     )
@@ -950,14 +984,7 @@ const timer = setInterval(() => {
     await nativeInput("native-update-link", "click", "Update");
     await observeUntil("update-export", (snapshot) => hasText(snapshot, "Review export"));
     await nativeInput("review-update", "click", "Review export");
-    await observeUntil(
-      "update-owned-card",
-      (snapshot) =>
-        snapshot.texts.filter((row) => row.text.trim() === "Export to Public link").length === 1 &&
-        hasOwnedCardAccount(snapshot) &&
-        hasPublicShareKind(snapshot) &&
-        hasText(snapshot, "Updates"),
-    );
+    await revealExportApproval("update-owned-card");
     let renderedUpdateTarget: string | undefined;
     try {
       const native = await nativeInput("read-update-card-target", "read-text", "Updates");
@@ -997,7 +1024,7 @@ const timer = setInterval(() => {
     const passwordFile = join(root, "private-viewer-input");
     await writeFile(passwordFile, password, { mode: 0o600, flag: "wx" });
     await nativeInput("native-link-password", "fill-private", "Password (optional)", passwordFile);
-    await nativeInput("approve-update", "click", "Approve export");
+    await nativeInput("approve-update", "click-described", "Approve export");
     await observeUntil("native-updated", (snapshot) => hasText(snapshot, "Exported."));
     const updated = Schema.decodeUnknownSync(CanvasPublicShareRecordUpdated)(
       journalPayload("updated"),
@@ -1136,9 +1163,7 @@ const timer = setInterval(() => {
     // owed revoke before the service returns, retaining its secret for retry.
     ownService.stop();
     await nativeInput("native-confirm-revoke", "click", "Revoke link");
-    await observeUntil("native-offline-revoke", (snapshot) =>
-      hasText(snapshot, "This Mac keeps trying to revoke the link."),
-    );
+    await observeLinkNotice("native-offline-revoke", "This Mac keeps trying to revoke the link.");
     const pendingRevoke = Schema.decodeUnknownSync(
       Schema.Struct({
         publicShareId: Schema.String,
