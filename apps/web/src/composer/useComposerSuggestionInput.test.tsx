@@ -52,6 +52,8 @@ function Composer() {
       onKeyDown={(event) => {
         input.handleSuggestionKey(event);
       }}
+      aria-description={input.hint}
+      data-position={input.offer?.position}
       placeholder={input.placeholder}
       value={draft}
     />
@@ -95,11 +97,14 @@ describe("useComposerSuggestionInput", () => {
     await waitFor(() =>
       expect(message).toHaveAttribute("placeholder", "Make the summary half as long."),
     );
+    expect(message).toHaveAttribute("aria-description", "Suggested message. Tab to accept.");
+    expect(message).not.toHaveAttribute("data-position");
 
     message.focus();
     await userEvent.keyboard("{Tab}");
 
     expect(message).toHaveValue("Make the summary half as long.");
+    expect(message).not.toHaveAttribute("aria-description");
     expect(message).toHaveFocus();
     await waitFor(() =>
       expect(client.activate).toHaveBeenCalledWith(threadId, {
@@ -118,14 +123,19 @@ describe("useComposerSuggestionInput", () => {
       "Check CI",
     ]);
     const input = screen.getByRole("textbox", { name: "Message" });
-    await waitFor(() =>
-      expect(input).toHaveAttribute("placeholder", expect.stringContaining("1/3")),
+    await waitFor(() => expect(input).toHaveAttribute("data-position", "1/3"));
+    // The position stands in the key hint, so the suggestion reads as the message itself.
+    expect(input).toHaveAttribute("placeholder", "Run tests");
+    expect(input).toHaveAttribute(
+      "aria-description",
+      "Suggested message 1 of 3. Tab to accept, Alt or Option with Up or Down for another.",
     );
     input.focus();
     await userEvent.keyboard("{Alt>}{ArrowUp}{/Alt}");
-    expect(input).toHaveAttribute("placeholder", expect.stringContaining("Check CI"));
+    expect(input).toHaveAttribute("placeholder", "Check CI");
     await userEvent.keyboard("{Alt>}{ArrowDown}{ArrowDown}{/Alt}");
-    expect(input).toHaveAttribute("placeholder", expect.stringContaining("2/3"));
+    expect(input).toHaveAttribute("data-position", "2/3");
+    expect(input).toHaveAttribute("placeholder", "Review the diff");
     expect(input).toHaveValue("");
     await userEvent.keyboard("{Tab}{Alt>}{ArrowUp}{/Alt}");
     expect(input).toHaveValue("Review the diff");

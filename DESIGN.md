@@ -2705,9 +2705,16 @@ narrowest pane's width.
   composer (where "Remove <name>" follows it) and 32px with a 24px thumbnail
   box on a message
   ([thread view](docs/design/thread-view.md#composer-behavior)). The prompt
-  and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium). When a follow-up suggestion
-  is shown, a quiet monospace `Tab` cap sits at the prompt's trailing edge,
-  completely clear of the bottom control bar.
+  and its placeholder are at the transcript size on a line of 1.4 times it, to the nearest 2px (22px at Medium).
+  When a follow-up suggestion is shown, its first line stands on the prompt's
+  first line in the placeholder ink, led by the 16px suggestion mark (sparkles, in the muted ink)
+  and cut at its end; 8px after its last word the hint says what the key does,
+  "1/3" when there are several, the `Tab` cap and "to accept" in the detail
+  role, and a click on the hint takes the suggestion as Tab does. Below 320px
+  of line the hint drops "to accept" (maintainer decision, 2026-12-20: grey
+  words in an empty field read as a placeholder unless something says they are
+  an offer, and a `Tab` cap at the far end of the line did not read as
+  belonging to them).
 - **Bottom bar** (`.composer-row`, inside the box): 28px controls
   (`--oct-composer-cell`) with 8px corners (`--oct-radius-sm`), inset
   8px (`--oct-composer-inset`) inside the 20px box (maintainer decision,

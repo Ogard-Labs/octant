@@ -4260,8 +4260,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
                 aria-description={suggestionInput.hint}
-                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
+                suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}
                 value={draft}

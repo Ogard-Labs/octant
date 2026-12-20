@@ -760,8 +760,8 @@ export function ChatComposer(props: ChatComposerProps) {
       onKeyUp={onDraftKeyUp}
       onPaste={onDraftPaste}
       aria-description={suggestionInput.hint}
-      title={suggestionInput.hint}
       data-suggested={suggestionInput.suggested ? "true" : undefined}
+      suggestion={suggestionInput.offer}
       placeholder={
         suggestionInput.suggested || props.firstMessagePlaceholder === undefined
           ? suggestionInput.placeholder

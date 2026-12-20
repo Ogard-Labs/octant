@@ -4858,7 +4858,7 @@ octant-composer-input.composer-input[data-empty="true"]::before {
   white-space: nowrap;
 }
 octant-composer-input.composer-input[data-suggested="true"][data-empty="true"]::before {
-  inset-inline-end: 56px;
+  content: none;
 }
 octant-composer-input.composer-input[disabled] {
   cursor: default;
@@ -5628,32 +5628,51 @@ html[data-octant-reduced-motion="true"] .callout {
     animation: none;
   }
 }
-/* While the empty composer shows the reply's suggested next message, a quiet
-   key cap at its top-right says that Tab takes it. The prompt keeps clear of
-   the cap. */
-.thread-composer__surface:has(.composer-input[data-suggested="true"]) {
+/* The empty prompt's offer of the reply's suggested next message: the mark,
+   the message on one line cut at its end, and 8px after its last word the key
+   that takes it, which drops its words before the message gives up half its
+   room. */
+.composer-field__prompt:has(.composer-suggestion) {
   position: relative;
 }
-.thread-composer__surface
-  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"]) {
-  padding-inline-end: 56px;
-}
-.thread-composer__surface:has(
-  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"])
-)::after {
+.composer-suggestion {
   position: absolute;
-  top: 12px;
-  /* Clear of the prompt's trailing edge on the top row (controls sit below). */
-  right: var(--oct-space-3);
-  padding: 1px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
-  color: var(--oct-meta);
-  content: "Tab";
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-2xs);
-  line-height: 18px;
+  top: var(--oct-space-1);
+  inset-inline: var(--oct-space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  height: var(--oct-composer-line);
+  color: var(--octant-text-secondary);
+  font-family: var(--oct-font-transcript);
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-composer-line);
+  container-type: inline-size;
   pointer-events: none;
+}
+.composer-suggestion__mark {
+  flex: none;
+  color: var(--octant-text-muted);
+}
+.composer-suggestion__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-suggestion__hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-text-detail);
+  pointer-events: auto;
+}
+@container (width < 320px) {
+  .composer-suggestion__to {
+    display: none;
+  }
 }
 .thread-composer__context {
   display: flex;

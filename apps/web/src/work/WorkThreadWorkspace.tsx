@@ -4803,8 +4803,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
                 aria-description={suggestionInput.hint}
-                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
+                suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}
                 value={prompt}

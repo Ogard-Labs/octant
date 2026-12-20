@@ -1412,8 +1412,12 @@ Start-screen composers ask in plain words ("Ask anything…"); a thread's
 follow-up composer says "Reply…" in Chat, Work, and Code, and shows no rotating
 tip. When the latest reply predicted the person's next message, or suggested a
 next message for this thread ("Next step here"), the empty follow-up composer
-shows it in place of "Reply…", with a quiet Tab key cap at its top-right, and a
-bare Tab or Right Arrow puts it in the draft without sending. Taking a "Next
+shows it in place of "Reply…", led by the suggestion mark and followed by a hint
+that says what the key does ("Tab to accept", with "1/3" before it when there
+are several; maintainer decision, 2026-12-20, because grey words in an empty
+field read as a placeholder unless something says they are an offer), and a
+bare Tab or Right Arrow, or a click on the hint, puts it in the draft without
+sending. The prompt's description says the same as the hint. Taking a "Next
 step here" suggestion marks it used. Escape hides the placeholder for this
 reply in the current pane and leaves the action cards alone. The prediction
 leads when there are both, because it is written as the person would type it.
