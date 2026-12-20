@@ -1,5 +1,6 @@
 import {
   CANVAS_DESIGN_VIEWPORT,
+  CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
   type CanvasMatrixCellLayout,
   type CanvasMockupBranch,
@@ -282,6 +283,14 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
       block.title,
       designFrameViewport(block, block.frames[0]),
     )}`;
+  }
+  // The share service does not hold the library kit, so a prototype that
+  // names a library says it cannot run here rather than running without it.
+  if ((block.libraries?.length ?? 0) > 0) {
+    const names = (block.libraries ?? []).map((library) => CANVAS_LIBRARY_KIT[library].name);
+    return `${heading(2, block.title)}${titles}<p class="note">This prototype uses ${e(
+      names.join(", "),
+    )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.</p>`;
   }
   if (ctx.runBlockId === id) {
     const activeFrame =

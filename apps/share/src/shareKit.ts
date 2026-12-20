@@ -37,6 +37,7 @@ export {
   withDrawnDesignAssetAddresses,
 } from "@octant/domain/canvas-design-frame-kit";
 export { CANVAS_LOOK_FACE_FILES, canvasLookFaceRules } from "@octant/domain/canvas-looks";
+export { CANVAS_LIBRARY_KIT } from "@octant/domain/canvas-library-kit";
 export { layoutCanvasBarList } from "@octant/domain/canvas-bar-list-layout";
 export {
   COMPARISON_MATRIX_GLYPH_LABEL,

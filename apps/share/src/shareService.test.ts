@@ -887,6 +887,48 @@ describe("share service", () => {
     expect(other).not.toContain("<iframe");
   });
 
+  test("draws a running design's brand and says a design naming a kit library cannot run here", async () => {
+    start();
+    const branded = await create(
+      createBody([
+        design({
+          blockId: "proto",
+          schemaVersion: 37,
+          runsScript: true,
+          theme: "brand",
+          brand: { "color-primary": "#0f766e", "font-heading": "Fraunces, serif" },
+        }),
+      ]),
+    );
+    const page = await (await fetch(`${branded.url}?run=proto`)).text();
+    const src = (/<iframe[^>]*src="([^"]+)"/.exec(page)?.[1] ?? "").replace(/&amp;/g, "&");
+    const frame = await fetch(src);
+    expect(frame.headers.get("content-security-policy")).toContain("allow-scripts");
+    const framePage = await frame.text();
+    expect(framePage).toContain("--brand-color-primary: #0f766e;");
+    expect(framePage).toContain("--oct-accent: #0f766e;");
+    // A running frame's policy loads no font, so the brand's faces are not asked for.
+    expect(framePage).not.toContain("@font-face");
+
+    const kitted = await create(
+      createBody([
+        design({
+          blockId: "scene",
+          schemaVersion: 37,
+          runsScript: true,
+          libraries: ["three", "d3"],
+        }),
+      ]),
+    );
+    const before = await (await fetch(kitted.url)).text();
+    expect(before).toContain(
+      "This prototype uses three.js, D3 from Octant's library kit, which this link cannot run.",
+    );
+    expect(before).not.toContain("?run=scene");
+    const asked = await (await fetch(`${kitted.url}?run=scene`)).text();
+    expect(asked).not.toContain("<iframe");
+  });
+
   test("serves frames only for a valid token, under the static or running policy", async () => {
     start();
     const created = await create(createBody([design({ runsScript: true })]));
