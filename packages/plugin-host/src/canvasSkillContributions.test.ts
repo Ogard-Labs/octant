@@ -155,7 +155,10 @@ describe("looks and templates from admitted skills", () => {
   };
 
   it("offers what a trusted, enabled, effective skill offers, past the presets and the checks", () => {
-    const looks = canvasSkillLooksFromAdmitted([{ contribution: offering, facts: trusted }], options);
+    const looks = canvasSkillLooksFromAdmitted(
+      [{ contribution: offering, facts: trusted }],
+      options,
+    );
     expect(looks.map((offer) => offer.accepted)).toEqual(["harbour"]);
     expect(looks[0]?.contribution.qualifiedId).toBe(qualifiedId);
     const templates = canvasSkillTemplatesFromAdmitted(
@@ -204,7 +207,10 @@ describe("looks and templates from admitted skills", () => {
       looks: ["a", "b", "c"].map((id) => look(id, id)),
     };
     expect(
-      canvasSkillLooksFromAdmitted([{ contribution: many, facts: trusted }], { ...options, max: 2 }),
+      canvasSkillLooksFromAdmitted([{ contribution: many, facts: trusted }], {
+        ...options,
+        max: 2,
+      }),
     ).toHaveLength(2);
   });
 });

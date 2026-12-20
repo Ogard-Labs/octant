@@ -327,7 +327,10 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           </>
         )}
         {pictureSource === undefined && !inProject ? null : (
-          <section aria-labelledby={`${fieldId}-references`} className="canvas-generator__references">
+          <section
+            aria-labelledby={`${fieldId}-references`}
+            className="canvas-generator__references"
+          >
             <p className="canvas-create__label" id={`${fieldId}-references`}>
               References
             </p>
@@ -413,7 +416,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                         type="button"
                         variant="ghost"
                       >
-                        <span className="canvas-generator__chosen-label">{pictureLabel(entry)}</span>
+                        <span className="canvas-generator__chosen-label">
+                          {pictureLabel(entry)}
+                        </span>
                         {entry.projectName === undefined ? null : (
                           <span className="canvas-start-from__note">{entry.projectName}</span>
                         )}

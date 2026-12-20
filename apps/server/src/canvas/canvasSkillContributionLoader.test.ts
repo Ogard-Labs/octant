@@ -365,9 +365,7 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
       lookName: "Harbour",
     });
     // What resolves only under a thread leaves as it does from a kept template.
-    expect(template?.summary.omitted.map((omission) => omission.what)).toEqual([
-      "browser-capture",
-    ]);
+    expect(template?.summary.omitted.map((omission) => omission.what)).toEqual(["browser-capture"]);
     expect(template?.template.blocks[1]?.kind).toBe("callout");
     expect(template?.template.designSystem?.name).toBe("Harbour");
   });
@@ -388,7 +386,9 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
       { projectScope: { mode: "code", projectId: ids.project } },
     ] as ReadonlyArray<Partial<StandaloneSkillRecord>>) {
       expect(
-        offeredCanvasSkillLooksAndTemplates([record({ ...overrides, canvasContribution: document })]),
+        offeredCanvasSkillLooksAndTemplates([
+          record({ ...overrides, canvasContribution: document }),
+        ]),
       ).toEqual({ looks: [], templates: [] });
     }
   });
@@ -418,7 +418,12 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
             brief,
             { ...brief, id: "implementation-plan", title: "Plan of mine" },
             { ...brief, id: "own-plan", title: "Implementation plan" },
-            { ...brief, id: "faint", title: "Faint brief", look: { name: "Faint", brand: { ...harbour.brand, "color-text": "#2a2a2a" } } },
+            {
+              ...brief,
+              id: "faint",
+              title: "Faint brief",
+              look: { name: "Faint", brand: { ...harbour.brand, "color-text": "#2a2a2a" } },
+            },
           ],
         }),
       }),
@@ -464,9 +469,7 @@ describe("offeredCanvasSkillLooksAndTemplates", () => {
     ]);
     // Its candidates name a Canvas, which a template leaves behind, so what
     // it keeps is a plain choice the host admits.
-    expect(offers.templates.map((template) => template.summary.title)).toEqual([
-      "Launch brief",
-    ]);
+    expect(offers.templates.map((template) => template.summary.title)).toEqual(["Launch brief"]);
     expect(offers.templates[0]?.summary.omitted.map((omission) => omission.what)).toEqual([
       "thread-link",
     ]);

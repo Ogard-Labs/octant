@@ -381,7 +381,8 @@ describe("a choice whose options stand for looks and templates", () => {
           reason: "Answer from a window on the host.",
           answers: {
             canvasId: calmId as unknown as CanvasId,
-            load: () => load([answer("pick-look", "calm", current), answer("other", "bold", current)]),
+            load: () =>
+              load([answer("pick-look", "calm", current), answer("other", "bold", current)]),
           },
           keep,
         }}
@@ -430,9 +431,10 @@ describe("a choice whose options stand for looks and templates", () => {
         "Calm is in your templates now. 2 pictures, files, or sources stayed with its Canvas, each marked by a note.",
     });
     expect(change).toHaveBeenCalledWith({ kind: "save-template", canvasId: calmId });
-    const refused = canvasChoiceKeeper(
-      (async () => ({ kind: "canvas-library-refused", message: "No." })) as never,
-    );
+    const refused = canvasChoiceKeeper((async () => ({
+      kind: "canvas-library-refused",
+      message: "No.",
+    })) as never);
     expect(await refused(look, "Calm")).toEqual({ status: "refused", message: "No." });
   });
 });

@@ -120,11 +120,10 @@ export function groupCanvasStartOptions(
       }),
     );
   }
-  add(
-    SKILLS_GROUP.id,
-    SKILLS_GROUP.label,
-    [...options.filter((option) => !known.has(option.value)), ...fromSkills],
-  );
+  add(SKILLS_GROUP.id, SKILLS_GROUP.label, [
+    ...options.filter((option) => !known.has(option.value)),
+    ...fromSkills,
+  ]);
   add(YOURS_GROUP.id, YOURS_GROUP.label, yours);
   return groups;
 }

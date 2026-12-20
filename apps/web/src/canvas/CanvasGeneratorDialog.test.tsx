@@ -263,9 +263,7 @@ describe("CanvasGeneratorDialog", () => {
           instance: { id: "a" },
           sections: [
             {
-              models: [
-                { model: { id: "first", inputModalities: ["text"] }, toolCapable: true },
-              ],
+              models: [{ model: { id: "first", inputModalities: ["text"] }, toolCapable: true }],
             },
           ],
         },

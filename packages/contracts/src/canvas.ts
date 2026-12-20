@@ -4403,9 +4403,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
   {
     since: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
     carries: (definition) =>
-      definition.blocks.some(
-        (block) => block.kind === "choice" && block.candidates !== undefined,
-      ),
+      definition.blocks.some((block) => block.kind === "choice" && block.candidates !== undefined),
     requirement: `A choice block's candidates require Canvas schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
   },
 ];

@@ -200,7 +200,9 @@ export function CreateCanvasDraft({
         if (!busy) void handleSubmit();
       }}
     >
-      {recipes.length === 0 && libraryTemplates.length === 0 && skillTemplates.length === 0 ? null : (
+      {recipes.length === 0 &&
+      libraryTemplates.length === 0 &&
+      skillTemplates.length === 0 ? null : (
         <StartFromChooser
           libraryTemplates={libraryTemplates}
           onChange={setStartFrom}

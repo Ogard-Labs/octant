@@ -327,7 +327,9 @@ describe("looks and templates a skill offers", () => {
     const look = {
       name: "House",
       brand: { ...harbour.brand, "font-heading": "'House Serif', Georgia, serif" },
-      fonts: [{ family: "House Serif", source: { kind: "project-file", path: "fonts/house.woff2" } }],
+      fonts: [
+        { family: "House Serif", source: { kind: "project-file", path: "fonts/house.woff2" } },
+      ],
     } as const;
     const reading = canvasContributedLook(look);
     expect(reading.kind).toBe("look");

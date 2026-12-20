@@ -10444,11 +10444,14 @@ function LaunchedShell(
     if (capability === undefined || images === undefined) return undefined;
     return {
       list: async () => {
-        const { loadArtifactLibrary } = await import(
-          "@octant/client-runtime/artifact-library-client"
-        );
+        const { loadArtifactLibrary } =
+          await import("@octant/client-runtime/artifact-library-client");
         const listing = await loadArtifactLibrary(
-          { baseUrl: props.launch.serverUrl, fetch: globalThis.fetch, windowCapability: capability },
+          {
+            baseUrl: props.launch.serverUrl,
+            fetch: globalThis.fetch,
+            windowCapability: capability,
+          },
           { tab: "all", source: "image" },
         );
         return listing.images ?? [];

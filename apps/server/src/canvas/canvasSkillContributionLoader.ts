@@ -239,7 +239,11 @@ export function offeredCanvasSkillLooksAndTemplates(
     const { contents } = offer.accepted;
     return {
       summary: {
-        templateId: canvasSkillItemId(offer.contribution, "template", String(offer.item.id)) as never,
+        templateId: canvasSkillItemId(
+          offer.contribution,
+          "template",
+          String(offer.item.id),
+        ) as never,
         skill: skillOf(offer.contribution),
         title: offer.item.title,
         ...(offer.item.summary === undefined ? {} : { summary: offer.item.summary }),
@@ -307,7 +311,9 @@ export function canvasSkillItemId(
   itemId: string,
 ): string {
   const hex = createHash("sha256")
-    .update(`octant-canvas-skill\u0000${String(contribution.qualifiedId)}\u0000${kind}\u0000${itemId}`)
+    .update(
+      `octant-canvas-skill\u0000${String(contribution.qualifiedId)}\u0000${kind}\u0000${itemId}`,
+    )
     .digest("hex");
   const variant = ((Number.parseInt(hex.slice(16, 17), 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;

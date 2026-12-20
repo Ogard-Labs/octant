@@ -267,7 +267,12 @@ describe("CanvasSkillContribution contract", () => {
     for (const extra of [
       { looks: [look, look] },
       { templates: [template, template] },
-      { looks: Array.from({ length: CANVAS_SKILL_MAX_LOOKS + 1 }, (_, i) => ({ ...look, id: `l${String(i)}` })) },
+      {
+        looks: Array.from({ length: CANVAS_SKILL_MAX_LOOKS + 1 }, (_, i) => ({
+          ...look,
+          id: `l${String(i)}`,
+        })),
+      },
       {
         templates: Array.from({ length: CANVAS_SKILL_MAX_TEMPLATES + 1 }, (_, i) => ({
           ...template,
