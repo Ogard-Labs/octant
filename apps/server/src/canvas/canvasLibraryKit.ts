@@ -14,25 +14,29 @@ import {
 
 /**
  * The kit libraries a running page names, as the host writes them in: read
- * from this host's own install, never fetched, each file matched to its pinned
- * length and SHA-256 before it is used. A packaged app keeps a copy of each
- * file beside the built server (`canvas-kit`); a checkout reads the package.
- * A library is read once a process; what it read, or why it could not, is
- * kept, so a page is never drawn with a library that differs from its pin.
+ * from this host's own install, never fetched, each file and each licence it
+ * carries matched to its pinned length and SHA-256 before it is used. A
+ * packaged app keeps a copy of each beside the built server (`canvas-kit`); a
+ * checkout reads the package. A library read whole is kept for the process; a
+ * refusal is not, so a library installed or repaired later is read again, and
+ * a page is never drawn with a library that differs from its pin.
  */
 
 export type CanvasLibraryKitLoad =
   | { readonly status: "ready"; readonly scripts: ReadonlyArray<string> }
   | { readonly status: "refused"; readonly library: string; readonly reason: string };
 
-/** Reads one file of a library, or `undefined` when none of its places holds it. */
+/**
+ * Reads one file of a package, a library or a licence it carries, or
+ * `undefined` when none of its places holds it.
+ */
 export type CanvasLibraryKitReader = (
-  entry: CanvasLibraryKitEntry,
+  packageName: string,
   file: CanvasLibraryKitFile,
 ) => Uint8Array | undefined;
 
 function readInstalledKitFile(
-  entry: CanvasLibraryKitEntry,
+  packageName: string,
   file: CanvasLibraryKitFile,
 ): Uint8Array | undefined {
   const here = dirname(fileURLToPath(import.meta.url));
@@ -40,7 +44,7 @@ function readInstalledKitFile(
   // The package, as module resolution would find it: in the nearest
   // `node_modules` from here up.
   for (let folder = here; ; folder = dirname(folder)) {
-    places.push(join(folder, "node_modules", entry.packageName, file.path));
+    places.push(join(folder, "node_modules", packageName, file.path));
     if (dirname(folder) === folder) break;
   }
   for (const place of places) {
@@ -53,7 +57,29 @@ function readInstalledKitFile(
   return undefined;
 }
 
-const read = new Map<CanvasDesignKitLibrary, CanvasLibraryKitScript>();
+const read = new Map<CanvasDesignKitLibrary, string>();
+
+type PinnedRead =
+  | { readonly kind: "read"; readonly text: string }
+  | { readonly kind: "missing" }
+  | { readonly kind: "differs" };
+
+/** One pinned file's text, or why it cannot be used. */
+function readPinned(
+  reader: CanvasLibraryKitReader,
+  packageName: string,
+  file: CanvasLibraryKitFile,
+): PinnedRead {
+  const bytes = reader(packageName, file);
+  if (bytes === undefined) return { kind: "missing" };
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  if (bytes.byteLength !== file.bytes || digest !== file.sha256) return { kind: "differs" };
+  try {
+    return { kind: "read", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { kind: "differs" };
+  }
+}
 
 function loadLibrary(
   entry: CanvasLibraryKitEntry,
@@ -61,20 +87,33 @@ function loadLibrary(
 ): CanvasLibraryKitScript {
   const texts: string[] = [];
   for (const file of entry.files) {
-    const bytes = reader(entry, file);
-    if (bytes === undefined) {
-      return { kind: "refused", reason: `${entry.name} is not installed on this computer.` };
-    }
-    const digest = createHash("sha256").update(bytes).digest("hex");
-    if (bytes.byteLength !== file.bytes || digest !== file.sha256) {
+    const got = readPinned(reader, entry.packageName, file);
+    if (got.kind !== "read") {
       return {
         kind: "refused",
-        reason: `${entry.name} on this computer is not the version Octant admits (${entry.version}).`,
+        reason:
+          got.kind === "missing"
+            ? `${entry.name} is not installed on this computer.`
+            : `${entry.name} on this computer is not the version Octant admits (${entry.version}).`,
       };
     }
-    texts.push(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    texts.push(got.text);
   }
-  return canvasLibraryKitScript(entry, texts);
+  const notices: string[] = [];
+  for (const notice of entry.notices) {
+    const got = readPinned(reader, notice.packageName, notice.file);
+    if (got.kind !== "read") {
+      return {
+        kind: "refused",
+        reason:
+          got.kind === "missing"
+            ? `The licence of ${notice.packageName}, which ${entry.name} carries, is not installed on this computer.`
+            : `The licence of ${notice.packageName}, which ${entry.name} carries, is not the one Octant admits.`,
+      };
+    }
+    notices.push(got.text);
+  }
+  return canvasLibraryKitScript(entry, texts, notices);
 }
 
 /**
@@ -89,12 +128,13 @@ export function loadCanvasLibraryKit(
   const scripts: string[] = [];
   for (const library of canvasLibraryKitOrder(libraries)) {
     const entry = CANVAS_LIBRARY_KIT[library];
-    let script: CanvasLibraryKitScript;
-    if (reader !== undefined) script = loadLibrary(entry, reader);
-    else {
-      const kept = read.get(library);
-      script = kept ?? loadLibrary(entry, readInstalledKitFile);
-      if (kept === undefined) read.set(library, script);
+    const kept = reader === undefined ? read.get(library) : undefined;
+    const script: CanvasLibraryKitScript =
+      kept === undefined
+        ? loadLibrary(entry, reader ?? readInstalledKitFile)
+        : { kind: "script", text: kept };
+    if (reader === undefined && kept === undefined && script.kind === "script") {
+      read.set(library, script.text);
     }
     if (script.kind === "refused") {
       return { status: "refused", library: entry.name, reason: script.reason };

@@ -4,8 +4,9 @@ import { CANVAS_DESIGN_KIT_LIBRARIES, type CanvasDesignKitLibrary } from "@octan
  * The offline library kit: the libraries a running design may name, each
  * pinned to one exact version of a package whose licence Octant admits, read
  * from the host's own install and written into the design's page as one
- * classic script before the design's own. Nothing here is fetched, and a
- * library whose bytes differ from its pin is never written.
+ * classic script before the design's own, after a comment holding the
+ * licences its file carries. Nothing here is fetched, and a library whose
+ * bytes differ from its pin is never written.
  */
 
 /** One file a kit library is read from, exactly as its package publishes it. */
@@ -19,6 +20,31 @@ export interface CanvasLibraryKitFile {
   readonly sha256: string;
 }
 
+/** A licence the kit admits, by its SPDX identifier. */
+export type CanvasLibraryKitLicence =
+  | "MIT"
+  | "Apache-2.0"
+  | "BSD-2-Clause"
+  | "BSD-3-Clause"
+  | "ISC"
+  | "Unlicense";
+
+/**
+ * A licence a library's page carries: the library's own, or that of a
+ * package its published file bundles. Its text is read from the installed
+ * package, pinned as the library's files are, and written with the library
+ * wherever the library is, an exported file included.
+ */
+export interface CanvasLibraryKitNotice {
+  /** The package the licence comes from. */
+  readonly packageName: string;
+  readonly licence: CanvasLibraryKitLicence;
+  /** Whether the package is bundled inside the library's file. */
+  readonly bundled: boolean;
+  /** Its licence file; `copy` is its path beside the built server. */
+  readonly file: CanvasLibraryKitFile;
+}
+
 export interface CanvasLibraryKitEntry {
   readonly library: CanvasDesignKitLibrary;
   /** The library's own name, as a person reads it. */
@@ -26,7 +52,7 @@ export interface CanvasLibraryKitEntry {
   readonly packageName: string;
   /** The one version admitted, exactly. */
   readonly version: string;
-  readonly licence: "MIT" | "Apache-2.0" | "BSD-2-Clause" | "BSD-3-Clause" | "ISC";
+  readonly licence: CanvasLibraryKitLicence;
   /** The global the library defines, which the design's script reads. */
   readonly global: string;
   /**
@@ -36,6 +62,8 @@ export interface CanvasLibraryKitEntry {
    */
   readonly form: "classic" | "module-pair";
   readonly files: ReadonlyArray<CanvasLibraryKitFile>;
+  /** Its own licence first, then those of the packages its file bundles. */
+  readonly notices: ReadonlyArray<CanvasLibraryKitNotice>;
 }
 
 export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasLibraryKitEntry>> = {
@@ -61,6 +89,19 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
         sha256: "104f56145899722094556490d787aae0617cc2fc3382f31df02d724ea1aee341",
       },
     ],
+    notices: [
+      {
+        packageName: "three",
+        licence: "MIT",
+        bundled: false,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/three/LICENSE",
+          bytes: 1_081,
+          sha256: "8b378ebe60e2fe500158cb0ac71cb5e8b7d92953c2abcc63a0eb90499653b5bc",
+        },
+      },
+    ],
   },
   d3: {
     library: "d3",
@@ -78,6 +119,42 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
         sha256: "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
       },
     ],
+    // `d3-delaunay` in the published file bundles these two.
+    notices: [
+      {
+        packageName: "d3",
+        licence: "ISC",
+        bundled: false,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/d3/LICENSE",
+          bytes: 731,
+          sha256: "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+        },
+      },
+      {
+        packageName: "delaunator",
+        licence: "ISC",
+        bundled: true,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/d3/delaunator/LICENSE",
+          bytes: 738,
+          sha256: "0b348fff56384b43dbb37593906904e56d0f9deb51eae590d4dc6d427fbf1808",
+        },
+      },
+      {
+        packageName: "robust-predicates",
+        licence: "Unlicense",
+        bundled: true,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/d3/robust-predicates/LICENSE",
+          bytes: 1_210,
+          sha256: "88d9b4eb60579c191ec391ca04c16130572d7eedc4a86daa58bf28c6e14c9bcd",
+        },
+      },
+    ],
   },
   anime: {
     library: "anime",
@@ -93,6 +170,19 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
         copy: "anime.umd.min.js",
         bytes: 131_263,
         sha256: "9df840054841d06180fd6c745210647316baaef08b63b066497c38c4590defd2",
+      },
+    ],
+    notices: [
+      {
+        packageName: "animejs",
+        licence: "MIT",
+        bundled: false,
+        file: {
+          path: "LICENSE.md",
+          copy: "licenses/animejs/LICENSE.md",
+          bytes: 1_075,
+          sha256: "3f3e835a9952cfc2a6ca836fb95b3257c981f24fa3ef51249055acb09931897b",
+        },
       },
     ],
   },
@@ -118,16 +208,24 @@ const ENDS_ITS_ELEMENT = /<\/script|<!--/i;
 
 /**
  * The one classic script a library is written into a page as, from the text
- * of its files in the order its entry lists them. Refused when the text is
- * not the shape the entry says, or could end its element; the caller has
- * already matched the bytes to their pins.
+ * of its files in the order its entry lists them, after a comment holding the
+ * text of each licence its entry lists, in that order too. Refused when the
+ * text is not the shape the entry says, or could end its element or comment;
+ * the caller has already matched the bytes to their pins.
  */
 export function canvasLibraryKitScript(
   entry: CanvasLibraryKitEntry,
   texts: ReadonlyArray<string>,
+  notices: ReadonlyArray<string>,
 ): CanvasLibraryKitScript {
   if (texts.length !== entry.files.length) {
     return { kind: "refused", reason: `${entry.name} is missing a file.` };
+  }
+  if (notices.length !== entry.notices.length) {
+    return { kind: "refused", reason: `${entry.name} is missing a licence.` };
+  }
+  if (notices.some((notice) => notice.includes("*/") || ENDS_ITS_ELEMENT.test(notice))) {
+    return { kind: "refused", reason: `${entry.name} has a licence that could end its comment.` };
   }
   const text =
     entry.form === "classic" ? texts[0] : joinModulePair(entry.global, texts[0], texts[1]);
@@ -137,7 +235,12 @@ export function canvasLibraryKitScript(
   if (ENDS_ITS_ELEMENT.test(text)) {
     return { kind: "refused", reason: `${entry.name} holds text that could end its script.` };
   }
-  return { kind: "script", text };
+  const carried = entry.notices.map((notice, index) => {
+    const from = notice.bundled ? `, bundled in ${entry.packageName}` : "";
+    return `${notice.packageName} (${notice.licence}${from}):\n\n${(notices[index] ?? "").trimEnd()}`;
+  });
+  const comment = `/*! ${entry.name} ${entry.version}, from Octant's library kit, with the licences its file carries.\n\n${carried.join("\n\n")}\n*/`;
+  return { kind: "script", text: `${comment}\n${text}` };
 }
 
 const IMPORT_FROM_FIRST = /^import \{([^}]*)\} from '\.\/[\w.-]+\.js';[ \t]*$/;

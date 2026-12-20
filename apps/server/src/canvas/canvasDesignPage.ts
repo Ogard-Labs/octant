@@ -594,14 +594,21 @@ export function renderCanvasDesignPage(
         : assetPlaceholder(id, outcome?.reason),
     );
   }
-  const budget = new PageAssetBudget(urls);
-  const frames = block.frames
-    .map((frame) => {
-      const id = String(frame.frameId);
-      const start = id === startFrameId ? " data-start" : "";
-      return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, budget)}</div>`;
-    })
-    .join("");
+  // The frames and then the stylesheet, each image reference drawn from
+  // `addresses`, in the order the page is charged for them.
+  const drawn = (addresses: AssetAddresses) => {
+    const frames = block.frames
+      .map((frame) => {
+        const id = String(frame.frameId);
+        const start = id === startFrameId ? " data-start" : "";
+        return `<div class="octant-frame" id="${escapeAttribute(id)}"${start}>${withAssets(frame.html, addresses)}</div>`;
+      })
+      .join("");
+    // The host refuses a stylesheet that closes its element; this keeps that
+    // true for a document that reached the host some other way.
+    const styles = withAssets(block.styles ?? "", addresses).replace(/<\/style/gi, "<\\/style");
+    return [`<style>${styles}</style>`, `</head><body>${frames}</body></html>`].join("");
+  };
   const kit = loadCanvasLibraryKit(block.libraries);
   if (kit.status === "refused") return canvasLibraryKitRefusalPage(kit.library, kit.reason);
   const pageThemeStyles =
@@ -623,12 +630,15 @@ export function renderCanvasDesignPage(
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     pageThemeStyles,
   ].join("");
-  const afterFonts = [
-    // The host refuses a stylesheet that closes its element; this keeps that
-    // true for a document that reached the host some other way.
-    `<style>${withAssets(block.styles ?? "", budget).replace(/<\/style/gi, "<\\/style")}</style>`,
-    `</head><body>${frames}</body></html>`,
-  ].join("");
+  // Images get what the page leaves of the cap once everything else is in,
+  // the kit's libraries included, so a page that carries them gives up image
+  // data rather than arriving cut short. Each reference is first weighed as
+  // the empty image it falls back to.
+  const withoutImages =
+    Buffer.byteLength(beforeFonts, "utf8") + Buffer.byteLength(drawn(EMPTY_IMAGES), "utf8");
+  const afterFonts = drawn(
+    new PageAssetBudget(urls, Math.min(PAGE_ASSET_BUDGET, DESIGN_PAGE_MAX_BYTES - withoutImages)),
+  );
   const remainingFontBytes = Math.max(
     0,
     DESIGN_PAGE_MAX_BYTES -
@@ -636,7 +646,13 @@ export function renderCanvasDesignPage(
       Buffer.byteLength(afterFonts, "utf8"),
   );
   const fontStyles = renderDesignFontFaceStyles(fonts, remainingFontBytes);
-  return `${beforeFonts}${fontStyles}${afterFonts}`;
+  const page = `${beforeFonts}${fontStyles}${afterFonts}`;
+  // Only markup and libraries too large to share the cap with anything reach
+  // here; such a page is refused whole rather than served cut short.
+  if (Buffer.byteLength(page, "utf8") > DESIGN_PAGE_MAX_BYTES) {
+    return canvasDesignTooLargePage(block.libraries !== undefined);
+  }
+  return page;
 }
 
 /**
@@ -797,7 +813,26 @@ export function canvasLibraryKitRefusalPage(
   reason: string,
   served = true,
 ): string {
-  const message = `This prototype uses ${library} from Octant's library kit, which could not be written in. ${reason}`;
+  return designRefusalPage(
+    `This prototype uses ${library} from Octant's library kit, which could not be written in. ${reason}`,
+    served,
+  );
+}
+
+/**
+ * The page a running design gets when its markup, with the kit libraries it
+ * names, would pass the size a page is served at even with no image in it.
+ */
+export function canvasDesignTooLargePage(usesKit: boolean): string {
+  return designRefusalPage(
+    usesKit
+      ? "This prototype is too large to draw with its kit libraries. Use fewer libraries or less markup."
+      : "This prototype is too large to draw. Use less markup.",
+    true,
+  );
+}
+
+function designRefusalPage(message: string, served: boolean): string {
   const inScript = JSON.stringify(message).replace(/[<>&\u2028\u2029]/g, (character) => {
     return `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`;
   });
@@ -843,28 +878,38 @@ const PAGE_ASSET_BUDGET = Math.ceil(CANVAS_DESIGN_ASSETS_MAX_BYTES / 3) * 4 + 12
 
 /**
  * The address each reference is drawn from, charged against the page budget.
- * Each declared image's first reference is reserved up front, so a repeat
- * early in the page cannot crowd out a different image later. A repeat that
- * would pass the budget draws the placeholder, and past that an empty image.
+ * Each declared image's first reference is reserved up front, in the order
+ * the design declares them and while they fit, so a repeat early in the page
+ * cannot crowd out a different image later. An image whose first reference
+ * does not fit, and a repeat that would pass the budget, draws the
+ * placeholder, and past that an empty image.
  */
 class PageAssetBudget {
   readonly #urls: ReadonlyMap<string, string>;
+  readonly #cap: number;
+  readonly #reserved = new Set<string>();
   readonly #drawn = new Set<string>();
   #spent = 0;
 
-  constructor(urls: ReadonlyMap<string, string>) {
+  constructor(urls: ReadonlyMap<string, string>, cap: number = PAGE_ASSET_BUDGET) {
     this.#urls = urls;
-    for (const url of urls.values()) this.#spent += url.length;
+    this.#cap = Math.max(0, cap);
+    for (const [id, url] of urls) {
+      if (this.#spent + url.length > this.#cap) continue;
+      this.#spent += url.length;
+      this.#reserved.add(id);
+    }
   }
 
   address(id: string): string {
     const url = this.#urls.get(id);
-    if (url !== undefined && !this.#drawn.has(id)) {
+    const reserved = this.#reserved.has(id);
+    if (url !== undefined && reserved && !this.#drawn.has(id)) {
       this.#drawn.add(id);
       return url;
     }
-    for (const candidate of [url, assetPlaceholder(id)]) {
-      if (candidate !== undefined && this.#spent + candidate.length <= PAGE_ASSET_BUDGET) {
+    for (const candidate of [reserved ? url : undefined, assetPlaceholder(id)]) {
+      if (candidate !== undefined && this.#spent + candidate.length <= this.#cap) {
         this.#spent += candidate.length;
         return candidate;
       }
@@ -877,6 +922,9 @@ class PageAssetBudget {
 interface AssetAddresses {
   address(id: string): string;
 }
+
+/** Every reference as the empty image it falls back to, for weighing a page. */
+const EMPTY_IMAGES: AssetAddresses = { address: () => "data:," };
 
 /**
  * The declared images one exported file writes in, across every design it

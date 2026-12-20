@@ -16,7 +16,16 @@ const pair: CanvasLibraryKitEntry = {
     { path: "first.js", copy: "first.js", bytes: 0, sha256: "" },
     { path: "second.js", copy: "second.js", bytes: 0, sha256: "" },
   ],
+  notices: [],
 };
+
+/** A classic library with no licence to carry, to read its script alone. */
+const bare: CanvasLibraryKitEntry = { ...CANVAS_LIBRARY_KIT.d3, notices: [] };
+
+/** The script without the comment that carries its licences. */
+function body(script: ReturnType<typeof canvasLibraryKitScript>): string {
+  return script.kind === "script" ? script.text.slice(script.text.indexOf("*/\n") + 3) : "";
+}
 
 const first = [
   "const one = 1;",
@@ -39,19 +48,40 @@ function run(text: string): Record<string, unknown> {
   return context;
 }
 
+const ADMITTED = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense"];
+
 describe("the offline library kit", () => {
   it("pins every library the contract names to one exact version of an admitted licence", () => {
     expect(Object.keys(CANVAS_LIBRARY_KIT).sort()).toEqual([...CANVAS_DESIGN_KIT_LIBRARIES].sort());
     for (const entry of Object.values(CANVAS_LIBRARY_KIT)) {
       expect(entry.version).toMatch(/^\d+\.\d+\.\d+$/);
-      expect(["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC"]).toContain(entry.licence);
+      expect(ADMITTED).toContain(entry.licence);
       expect(entry.files.length).toBe(entry.form === "module-pair" ? 2 : 1);
       for (const file of entry.files) {
         expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
         expect(file.bytes).toBeGreaterThan(0);
         expect(file.copy).toMatch(/^[\w.-]+\.js$/);
       }
+      // Its own licence leads, and every licence is one the kit admits, pinned.
+      expect(entry.notices[0]).toMatchObject({
+        packageName: entry.packageName,
+        licence: entry.licence,
+        bundled: false,
+      });
+      for (const notice of entry.notices) {
+        expect(ADMITTED).toContain(notice.licence);
+        expect(notice.file.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(notice.file.copy).toMatch(/^licenses\/[\w./-]+$/);
+      }
     }
+    // D3's published file bundles the Delaunay packages, so it carries their licences too.
+    expect(
+      CANVAS_LIBRARY_KIT.d3.notices.map((notice) => [notice.packageName, notice.licence]),
+    ).toEqual([
+      ["d3", "ISC"],
+      ["delaunator", "ISC"],
+      ["robust-predicates", "Unlicense"],
+    ]);
     expect(
       Object.values(CANVAS_LIBRARY_KIT).map((entry) => [entry.packageName, entry.global]),
     ).toEqual([
@@ -67,19 +97,51 @@ describe("the offline library kit", () => {
   });
 
   it("writes a classic library as published and refuses text that could end its script", () => {
-    const d3 = CANVAS_LIBRARY_KIT.d3;
-    expect(canvasLibraryKitScript(d3, ["self.d3 = {};"])).toEqual({
-      kind: "script",
-      text: "self.d3 = {};",
-    });
+    expect(body(canvasLibraryKitScript(bare, ["self.d3 = {};"], []))).toBe("self.d3 = {};");
     for (const text of ['var s = "</script><img src=x>";', "var s = '<!--';", "a</SCRIPT"]) {
-      expect(canvasLibraryKitScript(d3, [text]).kind).toBe("refused");
+      expect(canvasLibraryKitScript(bare, [text], []).kind).toBe("refused");
     }
-    expect(canvasLibraryKitScript(d3, []).kind).toBe("refused");
+    expect(canvasLibraryKitScript(bare, [], []).kind).toBe("refused");
+  });
+
+  it("writes each licence the library carries in a comment ahead of it, and refuses one that could end it", () => {
+    const d3 = CANVAS_LIBRARY_KIT.d3;
+    const script = canvasLibraryKitScript(
+      d3,
+      ["this.d3 = 1;"],
+      ["ISC, Mike Bostock\n", "ISC, Mapbox", "Public domain"],
+    );
+    expect(script).toEqual({
+      kind: "script",
+      text: [
+        "/*! D3 7.9.2, from Octant's library kit, with the licences its file carries.",
+        "",
+        "d3 (ISC):",
+        "",
+        "ISC, Mike Bostock",
+        "",
+        "delaunator (ISC, bundled in d3):",
+        "",
+        "ISC, Mapbox",
+        "",
+        "robust-predicates (Unlicense, bundled in d3):",
+        "",
+        "Public domain",
+        "*/",
+        "this.d3 = 1;",
+      ].join("\n"),
+    });
+    // The comment is the script's own: it runs as the library alone would.
+    expect(run(script.kind === "script" ? script.text : "")).toEqual({ d3: 1 });
+    for (const notice of ["Ends here */ self.x = 1; /*", "a </script> b", "<!-- c"]) {
+      expect(canvasLibraryKitScript(d3, ["this.d3 = 1;"], [notice, "b", "c"]).kind).toBe("refused");
+    }
+    // Every licence the entry lists is carried, or the library is not written.
+    expect(canvasLibraryKitScript(d3, ["this.d3 = 1;"], ["a", "b"]).kind).toBe("refused");
   });
 
   it("joins an ES module to the module it imports as one strict classic script", () => {
-    const script = canvasLibraryKitScript(pair, [first, second]);
+    const script = canvasLibraryKitScript(pair, [first, second], []);
     expect(script.kind).toBe("script");
     const text = script.kind === "script" ? script.text : "";
     const context = run(text);
@@ -98,7 +160,7 @@ describe("the offline library kit", () => {
     // Each module keeps its own scope: nothing but the global leaks out.
     expect(Object.keys(context)).toEqual(["KIT"]);
     // Strict, as a module runs.
-    const sloppy = canvasLibraryKitScript(pair, [`leaked = 1;\n${first}`, second]);
+    const sloppy = canvasLibraryKitScript(pair, [`leaked = 1;\n${first}`, second], []);
     expect(() => run(sloppy.kind === "script" ? sloppy.text : "")).toThrow(/leaked/);
   });
 
@@ -112,7 +174,7 @@ describe("the offline library kit", () => {
       [first, second.replace("import { ONE, Box as Crate } from './first.js';\n", "")],
       [first, second.replace("ONE, Box as Crate", "ONE, Box as")],
     ] as const) {
-      expect(canvasLibraryKitScript(pair, [one, two]).kind).toBe("refused");
+      expect(canvasLibraryKitScript(pair, [one, two], []).kind).toBe("refused");
     }
   });
 });

@@ -1,7 +1,22 @@
+import { readFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { CANVAS_LIBRARY_KIT } from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { loadCanvasLibraryKit } from "./canvasLibraryKit";
+
+/** A package's file from this checkout's install, as the host would read it. */
+function installed(packageName: string, file: { readonly path: string }): Uint8Array | undefined {
+  for (let folder = dirname(fileURLToPath(import.meta.url)); ; folder = dirname(folder)) {
+    try {
+      return new Uint8Array(readFileSync(join(folder, "node_modules", packageName, file.path)));
+    } catch {
+      // Not in this folder's packages; look further up.
+    }
+    if (dirname(folder) === folder) return undefined;
+  }
+}
 
 /**
  * Runs a library's script in a context of its own and returns that context's
@@ -63,5 +78,46 @@ describe("the offline library kit on this host", () => {
       status: "refused",
       reason: "D3 on this computer is not the version Octant admits (7.9.2).",
     });
+  });
+
+  it("refuses a library whose licence, or a bundled package's, is missing or altered", () => {
+    const without = (gone: string) => (packageName: string, file: { readonly path: string }) =>
+      packageName === gone && file.path === "LICENSE" ? undefined : installed(packageName, file);
+    expect(loadCanvasLibraryKit(["d3"], without("robust-predicates"))).toEqual({
+      status: "refused",
+      library: "D3",
+      reason:
+        "The licence of robust-predicates, which D3 carries, is not installed on this computer.",
+    });
+    expect(
+      loadCanvasLibraryKit(["d3"], (packageName, file) =>
+        packageName === "delaunator" ? new Uint8Array(738).fill(32) : installed(packageName, file),
+      ),
+    ).toEqual({
+      status: "refused",
+      library: "D3",
+      reason: "The licence of delaunator, which D3 carries, is not the one Octant admits.",
+    });
+  });
+
+  it("is copied beside the built server, every file and licence where its pin says", () => {
+    const config = readFileSync(new URL("../../tsdown.config.ts", import.meta.url), "utf8");
+    const copies = [...config.matchAll(/from:\s*"([^"]+)",\s*to:\s*"([^"]+)"/g)]
+      .map(([, from = "", to = ""]) => [from, to] as const)
+      .filter(([, to]) => to.startsWith("dist/canvas-kit"));
+    const pinned = Object.values(CANVAS_LIBRARY_KIT).flatMap((entry) => [
+      ...entry.files.map((file) => [entry.packageName, file] as const),
+      ...entry.notices.map((notice) => [notice.packageName, notice.file] as const),
+    ]);
+    expect(copies.map(([from, to]) => `${to}/${basename(from)}`).sort()).toEqual(
+      pinned.map(([, file]) => `dist/canvas-kit/${file.copy}`).sort(),
+    );
+    for (const [packageName, file] of pinned) {
+      const copy = copies.find(
+        ([, to]) => `${to}/${basename(file.copy)}` === `dist/canvas-kit/${file.copy}`,
+      );
+      expect(copy?.[0]).toBe(`../../node_modules/${packageName}/${file.path}`);
+      expect(dirname(`dist/canvas-kit/${file.copy}`)).toBe(copy?.[1]);
+    }
   });
 });
