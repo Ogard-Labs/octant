@@ -453,7 +453,7 @@ function CreateStartsScene() {
       <CreateCanvasDraft
         context={CREATE_CONTEXT}
         leadingAction={
-          <OctantButton size="sm" type="button" variant="ghost">
+          <OctantButton type="button" variant="ghost">
             Import document…
           </OctantButton>
         }

@@ -2738,7 +2738,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         <OctantButton
           aria-pressed={readingView}
           onClick={() => setReadingView((on) => !on)}
-          size="sm"
           type="button"
           variant={readingView ? "secondary" : "ghost"}
         >

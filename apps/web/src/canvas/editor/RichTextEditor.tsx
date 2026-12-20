@@ -384,7 +384,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
       label={label}
       onClick={() => run(command)}
       onMouseDown={(event) => event.preventDefault()}
-      size="icon-sm"
     >
       {icon}
     </OctantIconButton>
@@ -429,7 +428,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
           label="Link"
           onClick={() => setLinkDraft((draft) => (draft === undefined ? "https://" : undefined))}
           onMouseDown={(event) => event.preventDefault()}
-          size="icon-sm"
         >
           <Link aria-hidden="true" size={16} />
         </OctantIconButton>
@@ -442,7 +440,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
             key={level}
             onClick={() => run(toggleHeading(level))}
             onMouseDown={(event) => event.preventDefault()}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -488,14 +485,13 @@ export function RichTextEditor(props: RichTextEditorProps) {
               write();
               props.onEditSource?.();
             }}
-            size="sm"
             type="button"
             variant="ghost"
           >
             Markdown
           </OctantButton>
         )}
-        <OctantButton onClick={finish} size="sm" type="button" variant="secondary">
+        <OctantButton onClick={finish} type="button" variant="secondary">
           Done
         </OctantButton>
       </div>
@@ -522,7 +518,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
             type="url"
             value={linkDraft}
           />
-          <OctantButton size="sm" type="submit" variant="secondary">
+          <OctantButton type="submit" variant="secondary">
             Apply
           </OctantButton>
         </form>
@@ -535,7 +531,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
               key={entry.label}
               onClick={() => run(entry.command)}
               onMouseDown={(event) => event.preventDefault()}
-              size="sm"
               type="button"
               variant="ghost"
             >
@@ -569,7 +564,6 @@ export function RichTextEditor(props: RichTextEditorProps) {
                   onMouseDown={(event) => event.preventDefault()}
                   onMouseEnter={() => setMenuIndex(index)}
                   selected={index === activeIndex}
-                  size="sm"
                   variant={index === activeIndex ? "secondary" : "ghost"}
                 >
                   <span className="rich-text-editor__menu-label">{item.label}</span>

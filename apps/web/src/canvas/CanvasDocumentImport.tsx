@@ -8,6 +8,7 @@ import type {
 import { useId, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { CanvasCreationContext } from "./CreateCanvasDraft";
 
@@ -73,6 +74,7 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
   const [pickerKey, setPickerKey] = useState(0);
   const fileId = useId();
   const titleId = useId();
+  const reasonId = useId();
 
   const reset = () => {
     setFile(undefined);
@@ -202,28 +204,30 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
           {problem}
         </OctantAlert>
       )}
-      <div className="octant-dialog__actions canvas-html-import__actions">
+      <OctantDialogFooter
+        className="canvas-html-import__actions"
+        {...(file === undefined && !busy ? { reason: "Choose a file to import.", reasonId } : {})}
+      >
         <OctantButton
           disabled={busy}
           onClick={() => {
             reset();
             props.onClose();
           }}
-          size="sm"
           type="button"
           variant="outline"
         >
           Cancel
         </OctantButton>
         <OctantButton
+          {...(file === undefined && !busy ? { "aria-describedby": reasonId } : {})}
           data-testid="canvas-import-document-submit"
           disabled={busy || file === undefined}
-          size="sm"
           type="submit"
         >
           {busy ? "Importing…" : "Import"}
         </OctantButton>
-      </div>
+      </OctantDialogFooter>
     </form>
   );
 }

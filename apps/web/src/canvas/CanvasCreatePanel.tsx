@@ -171,7 +171,6 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
                       <OctantButton
                         data-testid="canvas-import-document-open"
                         onClick={() => setImportingDocument(true)}
-                        size="sm"
                         type="button"
                         variant="ghost"
                       >
