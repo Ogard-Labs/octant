@@ -424,7 +424,7 @@ describe("New thread's drafts", () => {
     await user.keyboard("{ArrowUp}");
     expect(search).toHaveFocus();
     await user.keyboard("missing-project{Enter}");
-    expect(list.getByText("No saved draft matches.")).toBeVisible();
+    expect(list.getByText(/^No saved drafts match\./)).toBeVisible();
     await user.keyboard("{Escape}");
     expect(search).toHaveValue("");
     await user.keyboard("brief.md{Enter}");

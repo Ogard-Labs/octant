@@ -19,7 +19,7 @@ import type {
   LeasableDesktopProvider,
 } from "@octant/contracts";
 import { decodeDesktopPaneRequest } from "@octant/contracts";
-import { Clock, Keyboard, Monitor, Power, RotateCw } from "../ui/icons";
+import { Clock, Keyboard, Monitor, Play, Power, RotateCw, Settings } from "../ui/icons";
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
@@ -522,18 +522,32 @@ export function DesktopToolbar(props: {
   const extendable = running && lease !== undefined && extensionMinutes(lease) > 0;
   // The provider and place of a desktop off this computer, which can bill, stay
   // in words beside its state; they do not fold away.
-  const items: DockBarItem[] = [
-    {
-      kind: "text",
-      id: "where",
-      text: props.title,
-      dot: dotFor(state),
-      cue: true,
-    },
-    // The separator keeps the desktop's name and its state apart; the state
-    // folds before the name, so it never stands alone behind the dot.
-    { kind: "text", id: "state", text: `· ${stateWords(state, props.now())}`, live: true },
-  ];
+  // With no desktop chosen the title is the tool's own name, which the tab
+  // above already says: the strip then holds the state alone ("Not started").
+  const items: DockBarItem[] =
+    props.selected === undefined
+      ? [
+          {
+            kind: "text",
+            id: "state",
+            text: stateWords(state, props.now()),
+            dot: dotFor(state),
+            cue: true,
+            live: true,
+          },
+        ]
+      : [
+          {
+            kind: "text",
+            id: "where",
+            text: props.title,
+            dot: dotFor(state),
+            cue: true,
+          },
+          // The separator keeps the desktop's name and its state apart; the state
+          // folds before the name, so it never stands alone behind the dot.
+          { kind: "text", id: "state", text: `· ${stateWords(state, props.now())}`, live: true },
+        ];
   if (props.leases.length > 1)
     items.push({
       kind: "choice",
@@ -710,7 +724,12 @@ function DesktopStage(props: {
     case "setup":
       return state.start.status === "available" ? (
         <DesktopCard
-          action={{ label: "Start desktop", run: props.onStart, busy: props.pending === "start" }}
+          action={{
+            label: "Start desktop",
+            run: props.onStart,
+            busy: props.pending === "start",
+            icon: "start",
+          }}
           info={`A throwaway Linux desktop on ${state.start.provider.displayName}, with no network and nothing of this computer's. You and the agent can both use it; it is destroyed when it ends.`}
           title="Start a desktop"
         />
@@ -718,7 +737,13 @@ function DesktopStage(props: {
         <DesktopCard
           {...(props.onOpenProjectSettings !== undefined &&
           setUpInProjectSettings(state.start.reason)
-            ? { action: { label: "Open Project settings", run: props.onOpenProjectSettings } }
+            ? {
+                action: {
+                  label: "Open Project settings",
+                  run: props.onOpenProjectSettings,
+                  icon: "settings",
+                },
+              }
             : {})}
           lede={startRefusalMessage(state.start.reason)}
           title="No desktop to start"
@@ -735,7 +760,7 @@ function DesktopStage(props: {
     case "not-shown":
       return (
         <DesktopCard
-          action={{ label: "Show desktop", run: () => props.onShow(state.lease) }}
+          action={{ label: "Show desktop", run: () => props.onShow(state.lease), icon: "show" }}
           info="The desktop is running. A tab never reconnects to a desktop on its own."
           title="Desktop not shown here"
         />
@@ -771,6 +796,7 @@ function DesktopStage(props: {
             label: "Retry",
             run: () => props.onRetry(state.lease),
             busy: props.pending === "retry",
+            icon: "reconnect",
           }}
           lede={`Octant could not confirm that ${providerName(props.providers, String(state.lease.providerId))} destroyed this desktop, so it may still be running. Octant keeps trying, and no new desktop starts there until it is gone.`}
           title="Still running"
@@ -785,11 +811,18 @@ function DesktopStage(props: {
                   label: "Start a new desktop",
                   run: props.onStart,
                   busy: props.pending === "start",
+                  icon: "start",
                 },
               }
             : props.onOpenProjectSettings !== undefined &&
                 setUpInProjectSettings(state.start.reason)
-              ? { action: { label: "Open Project settings", run: props.onOpenProjectSettings } }
+              ? {
+                  action: {
+                    label: "Open Project settings",
+                    run: props.onOpenProjectSettings,
+                    icon: "settings",
+                  },
+                }
               : {})}
           lede={
             state.start.status === "available"
@@ -826,6 +859,18 @@ function setUpInProjectSettings(reason: Parameters<typeof startRefusalMessage>[0
   );
 }
 
+function DesktopActionIcon(props: { readonly icon: "reconnect" | "start" | "settings" | "show" }) {
+  const Icon =
+    props.icon === "start"
+      ? Play
+      : props.icon === "settings"
+        ? Settings
+        : props.icon === "show"
+          ? Monitor
+          : RotateCw;
+  return <Icon aria-hidden="true" size={16} />;
+}
+
 function DesktopCard(props: {
   readonly title: string;
   /** Status the person needs in order to act: shown as a line under the bar. */
@@ -837,7 +882,8 @@ function DesktopCard(props: {
     readonly label: string;
     readonly run: () => void;
     readonly busy?: boolean;
-    readonly icon?: "reconnect";
+    /** Every card's action carries its mark, as the other tools' empty-state actions do. */
+    readonly icon: "reconnect" | "start" | "settings" | "show";
   };
 }) {
   return (
@@ -851,7 +897,7 @@ function DesktopCard(props: {
             type="button"
             variant="outline"
           >
-            {props.action.icon === "reconnect" ? <RotateCw aria-hidden="true" size={16} /> : null}
+            <DesktopActionIcon icon={props.action.icon} />
             {props.action.busy === true ? "Working…" : props.action.label}
           </OctantButton>
         )

@@ -135,6 +135,45 @@ export function CoordinatorWorkerListingChecks(props: {
   );
 }
 
+/** The four places workers can show besides their coordinator's thread, as one choice. */
+const WORKER_LISTING_OPTIONS: ReadonlyArray<{
+  readonly id: string;
+  readonly label: string;
+  readonly value: CoordinatorWorkerListing;
+}> = [
+  { id: "nowhere", label: "Nowhere else", value: { sidebar: false, board: false } },
+  { id: "sidebar", label: "In the sidebar", value: { sidebar: true, board: false } },
+  { id: "board", label: "On the board", value: { sidebar: false, board: true } },
+  { id: "both", label: "Sidebar and board", value: { sidebar: true, board: true } },
+];
+
+/**
+ * Show workers on the Settings page: one select among the page's selects. Two
+ * bare checkboxes were the only inline pair on the page, their words a size
+ * larger than every other control's.
+ */
+function CoordinatorWorkerListingSelect(props: {
+  readonly label: string;
+  readonly value: CoordinatorWorkerListing;
+  readonly onChange: (next: CoordinatorWorkerListing) => void;
+}) {
+  const current =
+    WORKER_LISTING_OPTIONS.find((option) => sameWorkerListing(option.value, props.value)) ??
+    WORKER_LISTING_OPTIONS[0];
+  return (
+    <OctantSelectField
+      aria-label={props.label}
+      className="settings-view__select window-no-drag"
+      onValueChange={(id) => {
+        const option = WORKER_LISTING_OPTIONS.find((candidate) => candidate.id === id);
+        if (option !== undefined) props.onChange(option.value);
+      }}
+      options={WORKER_LISTING_OPTIONS}
+      value={current?.id ?? "nowhere"}
+    />
+  );
+}
+
 const OPEN_WORKER_LIMIT_OPTIONS = Array.from(
   { length: MAX_COORDINATOR_OPEN_WORKER_LIMIT },
   (_, index) => ({ id: String(index + 1), label: String(index + 1) }),
@@ -700,8 +739,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             scope="mode"
             settingId="code-coordinator-show-workers"
           >
-            <CoordinatorWorkerListingChecks
-              disabled={false}
+            <CoordinatorWorkerListingSelect
               label="Show workers"
               onChange={(next) => {
                 setWorkerListing(next);

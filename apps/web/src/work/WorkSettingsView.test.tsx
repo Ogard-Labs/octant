@@ -67,7 +67,7 @@ describe("WorkSettingsView", () => {
     const work = controller();
     const { rerender } = render(<WorkSettingsView controller={work} />);
 
-    const toggle = screen.getByRole("switch", { name: "Continue after restart" });
+    const toggle = screen.getByRole("switch", { name: "Continue Work threads after restart" });
     expect(toggle).toBeChecked();
     fireEvent.click(toggle);
     expect(work.update).toHaveBeenCalledWith({ restartContinuation: false });
@@ -84,7 +84,9 @@ describe("WorkSettingsView", () => {
         })}
       />,
     );
-    expect(screen.getByRole("switch", { name: "Continue after restart" })).not.toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Continue Work threads after restart" }),
+    ).not.toBeChecked();
   });
 
   it("says so while the host has not answered, instead of showing controls that cannot save", () => {

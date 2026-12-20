@@ -247,7 +247,9 @@ function LocationValue(props: { readonly location: HostDataMapLocation }) {
 /**
  * Where credentials are kept and how many, with the service names behind a
  * disclosure. Listed inline, nine `app.octant.*` names made the row a wall of
- * identifiers (maintainer request, 2026-11-29).
+ * identifiers (maintainer request, 2026-11-29). The disclosure is the rows'
+ * quiet More, so the names open in the value's own column: a chevron fold
+ * there was a third left edge for folds on the page.
  */
 function CredentialsValue(props: { readonly credentials: HostDataMapCredentials }) {
   const { credentials } = props;
@@ -256,21 +258,25 @@ function CredentialsValue(props: { readonly credentials: HostDataMapCredentials 
   const count = credentials.entries.length;
   if (count === 0) return store;
   return (
-    <OctantCollapsible
-      chevron="start"
-      chevronSize={12}
-      className="host-data-map__credentials"
-      summary={`${store} · ${String(count)} ${count === 1 ? "item" : "items"}`}
-      summaryClassName="host-data-map__credentials-summary"
-    >
-      <ul className="host-data-map__credential-list">
-        {credentials.entries.map((entry) => (
-          <li className="host-data-map__path" key={entry.service}>
-            {entry.service}
-          </li>
-        ))}
-      </ul>
-    </OctantCollapsible>
+    <>
+      <span>{`${store} · ${String(count)} ${count === 1 ? "item" : "items"}`}</span>{" "}
+      <OctantCollapsible
+        chevron="start"
+        chevronSize={12}
+        className="setrow-more"
+        summary="Names"
+        summaryClassName="setrow-more__summary"
+        summaryProps={{ "aria-label": `${store} names` }}
+      >
+        <ul className="host-data-map__names">
+          {credentials.entries.map((entry) => (
+            <li className="host-data-map__path" key={entry.service}>
+              {entry.service}
+            </li>
+          ))}
+        </ul>
+      </OctantCollapsible>
+    </>
   );
 }
 

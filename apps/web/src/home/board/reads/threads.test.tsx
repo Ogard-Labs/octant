@@ -1,5 +1,5 @@
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
-import type { AgentRunCenterSummary } from "@octant/contracts";
+import type { AgentRunCenterSummary, CodeBoardCard } from "@octant/contracts";
 import type { HomeBoardPlacements } from "@octant/contracts/shell";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -382,6 +382,58 @@ describe("Pinned threads on Home", () => {
 
     await user.click(within(tile).getByRole("button", { name: "See all of Pinned threads" }));
     expect(onOpenList).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws a pinned Code thread the board has read as Recent work draws it, with its state at the row's end", async () => {
+    const user = userEvent.setup();
+    const onOpenCard = vi.fn();
+    const base = boardSources();
+    const boardCard = {
+      threadId: "code-1",
+      projectId: "proj-1",
+      title: "Keep the list position",
+      status: "waiting",
+      executing: false,
+      lastMeaningfulActivityAt: new Date(NOW - 10 * 60_000).toISOString(),
+      changedFiles: { kind: "unavailable" },
+      worktree: { kind: "available", head: { kind: "branch", name: "main" } },
+    } as unknown as CodeBoardCard;
+    const sources: HomeBoardSources = {
+      ...base,
+      recentWork: {
+        ...base.recentWork,
+        continueCards: { kind: "ready", cards: [boardCard], running: [], runningTotal: 0 },
+        onOpenCard,
+      },
+      pinnedThreads: {
+        threads: [
+          {
+            threadId: "code-1",
+            title: "Keep the list position",
+            projectId: "proj-1",
+            pinned: true,
+            lifecycle: "active",
+            branch: "main",
+            updatedAt: new Date(NOW - 60_000).toISOString(),
+          },
+        ],
+        projectNames: new Map([["proj-1", "Octant"]]),
+        onOpenThread: vi.fn(),
+        onOpenList: vi.fn(),
+      },
+    };
+
+    renderWidget("pinned-threads", "small", sources);
+    const tile = await findWidget("Pinned threads");
+
+    expect(within(tile).getByText("Waiting")).toBeVisible();
+    // The age is the thread's own last change, as the sidebar reads it, and
+    // stands apart so the chip beside it cuts the branch before the age.
+    const meta = tile.querySelector(".home-tile__row-meta");
+    expect(meta?.textContent).toBe("Octant · main · 1m");
+    expect(meta?.querySelector(".home-tile__row-meta-age")?.textContent).toBe(" · 1m");
+    await user.click(within(tile).getByRole("button", { name: /Keep the list position/ }));
+    expect(onOpenCard).toHaveBeenCalledExactlyOnceWith(boardCard);
   });
 
   it("keeps its fixed box and says so when no threads are pinned", async () => {

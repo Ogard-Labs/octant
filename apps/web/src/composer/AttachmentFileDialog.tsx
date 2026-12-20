@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { PreviewMarkdownBody, PreviewTextBody } from "../preview/previewViewers";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import type { AttachmentOpenKind } from "./attachmentOpenKind";
 import "./attachment-file-dialog.css";
 
@@ -67,6 +68,7 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
   const [reading, setReading] = useState<Reading>({ status: "reading" });
   const titleId = useId();
   const close = useRef<HTMLButtonElement>(null);
+  const [pdfControls, setPdfControls] = useState<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!shows || read === undefined) return;
@@ -152,7 +154,12 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
               </p>
             }
           >
-            <PdfAttachmentViewer bytes={props.bytes} name={props.name} read={read} />
+            <PdfAttachmentViewer
+              bytes={props.bytes}
+              controlsHost={pdfControls}
+              name={props.name}
+              read={read}
+            />
           </Suspense>
         </div>
       ) : shows ? (
@@ -183,7 +190,13 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
             .join(" ")}
         </p>
       )}
-      <div className="octant-dialog__actions">
+      {/* One footer row: a PDF's page count and zoom at its leading edge,
+          the answers at its trailing edge. */}
+      <OctantDialogFooter
+        {...(showsPdf
+          ? { leading: <div className="attachment-file-dialog__pdf-bar" ref={setPdfControls} /> }
+          : {})}
+      >
         <OctantButton onClick={props.onClose} ref={close} type="button" variant="outline">
           Close
         </OctantButton>
@@ -192,7 +205,7 @@ export default function AttachmentFileDialog(props: AttachmentFileDialogProps) {
             Download
           </OctantButton>
         )}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

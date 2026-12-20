@@ -26,6 +26,7 @@ import {
 } from "../ui/base/OctantCombobox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import {
   OctantMenuCheckboxItem,
   OctantMenuChoiceItem,
@@ -490,6 +491,34 @@ export function OverlaySections() {
                 Remove
               </OctantButton>
             </div>
+          </div>
+        </Specimen>
+        <Specimen
+          adapters={["OctantDialogHeader", "OctantDialogFooter"]}
+          props={`title description · reason`}
+          note="the title block and footer every form dialog shares, inside the popup's own class; the held answer says why at the footer's leading edge"
+          wide
+        >
+          <div className="octant-dialog__popup gallery-dialog-inline">
+            <OctantDialogHeader
+              description="The thread keeps its messages and gets a folder of its own."
+              descriptionId="gallery-dialog-description"
+              title="Move to a worktree"
+              titleId="gallery-dialog-title"
+            />
+            <OctantDialogFooter reason="Name the branch to move." reasonId="gallery-dialog-reason">
+              <OctantButton type="button" variant="outline">
+                Cancel
+              </OctantButton>
+              <OctantButton
+                aria-describedby="gallery-dialog-reason"
+                disabled
+                type="button"
+                variant="solid"
+              >
+                Move
+              </OctantButton>
+            </OctantDialogFooter>
           </div>
         </Specimen>
         <Specimen

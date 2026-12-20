@@ -258,9 +258,15 @@ describe("the floating Environment card", () => {
       const page = { left: 100, top: 40, right: 700, bottom: 600 };
       expect(card).not.toHaveAttribute("data-pinned");
       expect(pageAround(page)).toEqual({ ...page, right: 372 });
+      // A card clear of the pane's trailing edge: the inset comes out of its
+      // own width, and the thread keeps what the placement measured for it.
+      expect(card).toHaveAttribute("data-placement", "column");
+      expect(card.style.width).toBe("320px");
 
       await user.click(within(host).getByRole("button", { name: "Pin Environment to thread" }));
       expect(card).toHaveAttribute("data-pinned", "true");
+      // A column of the pane takes its whole track.
+      expect(card.style.width).toBe("328px");
       expect(pageAround(page)).toBe(page);
       first.unmount();
 

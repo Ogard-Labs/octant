@@ -95,6 +95,25 @@ export const HEAD_GLYPHS: { readonly [Glyph in HomeWidgetGlyph]: IconComponent }
   pin: Pin,
 };
 
+/**
+ * A row that asks for it keeps its age, the last fact, whole: the facts before
+ * it give way first, so a chip beside a narrow row cuts a branch name rather
+ * than reading "22m" as "2…".
+ */
+function metaWithWholeAge(row: HomeBoardRow): ReactNode {
+  const facts = row.meta.filter((fact) => fact !== "");
+  const age = facts.at(-1);
+  if (row.wholeAge !== true || typeof age !== "string" || facts.length < 2) {
+    return homeListMetaLine(row.meta);
+  }
+  return (
+    <>
+      <span className="home-tile__row-meta-lead">{homeListMetaLine(facts.slice(0, -1))}</span>
+      <span className="home-tile__row-meta-age">{` · ${age}`}</span>
+    </>
+  );
+}
+
 const KIND_GLYPHS: { readonly [Glyph in HomeBoardKindGlyph]: IconComponent } = {
   ask: BellRing,
   thread: MessageSquare,
@@ -998,7 +1017,7 @@ function HomeTileRow(props: { readonly row: HomeBoardRow }) {
             : { title: absoluteTimeFormatter.format(new Date(row.at)) })}
         >
           {reference === undefined
-            ? homeListMetaLine(row.meta)
+            ? metaWithWholeAge(row)
             : row.meta
                 .filter((fact) => fact !== "")
                 .map((fact, index) => {

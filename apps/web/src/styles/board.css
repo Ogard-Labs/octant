@@ -109,11 +109,15 @@
   min-width: 0;
 }
 
+/* A card takes the in-page card's fill, a step lighter than the page in dark
+   (the page's card token is darker than this page's ground there and the
+   cards read as holes), and the row's hover wash over its whole shape. */
 .code-board .board-card {
   gap: var(--oct-space-3);
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-hairline-strong);
   border-radius: var(--oct-radius-md);
+  background-color: var(--octant-card-surface);
   background-image: var(--octant-depth-sheen, none);
   box-shadow: var(--octant-depth-shadow, none);
   font-family: var(--oct-font-display);
@@ -121,6 +125,8 @@
 
 .code-board .board-card:hover {
   border-color: var(--octant-border-strong);
+  background-image:
+    linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover)), var(--octant-depth-sheen, none);
 }
 
 .code-board .board-card-eyebrow {
@@ -515,23 +521,13 @@ ul.board-col-body {
   display: flex;
 }
 
-/* A ghost button: its recipe paints hover, press and open; the count says
-   when filters are on. */
+/* A ghost button: its recipe paints hover, press and open. It carries no
+   count: the row of active filters under the toolbar names each one, and a
+   count beside it said the same thing twice. */
 .code-board__filters-toggle {
   gap: var(--oct-space-1);
   height: var(--oct-rail-button-h);
   padding: 0 12px;
-}
-
-.code-board__filter-count {
-  min-width: 18px;
-  padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
-  font-size: var(--oct-text-xs);
-  line-height: 18px;
-  text-align: center;
-  color: var(--oct-accent-on);
-  background: var(--oct-accent);
 }
 
 .code-board__view-popover {
@@ -627,9 +623,12 @@ ul.board-col-body {
 /* An off chip has no check and centres its dot and words in the width the
    check (12px and its 4px gap) takes when on, half on each side, so turning
    one off moves none of its neighbours; an empty check slot read as a gap
-   before the dot. */
+   before the dot. It keeps the chip's edge as a quiet hairline, so its dot
+   stands inside a chip as the others' do: with no edge the dot read as
+   indented 17px past the Status label above it. */
 .code-board__status-option input:not(:checked) + span {
   padding-inline: var(--oct-space-4);
+  box-shadow: inset 0 0 0 1px var(--oct-hairline);
 }
 
 .code-board__status-option input:not(:checked) + span .code-board__status-check {
@@ -638,8 +637,7 @@ ul.board-col-body {
 
 /* The app's filter chips, as Pull requests and Inbox draw them: a chosen
    status is the selected wash in the reading ink, one left out is its words
-   alone in the muted ink. An outline for "off" beside a fill for "on" was a
-   third chip look in the window. */
+   in the muted ink inside the quiet edge above. */
 .code-board__status-option input:checked + span {
   color: var(--oct-fg);
   background: var(--oct-wash-selected);
@@ -719,20 +717,33 @@ ul.board-col-body {
   background: var(--oct-wash-pressed);
 }
 
+/* One column of labels and one of choices, so both switches start at one x,
+   inside the popover's 12px inset; the checkbox spans both. */
 .code-board__view-popover {
   display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
   left: auto;
   right: 0;
+  /* As wide as its longest row, so "Group by" stays on one line. */
+  width: max-content;
   min-width: 220px;
-  padding: var(--oct-space-2);
-  gap: var(--oct-space-2);
+  max-width: none;
+  padding: var(--oct-space-3);
+  gap: var(--oct-space-2) var(--oct-space-4);
 }
 
 .code-board__view-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-3);
+  display: contents;
+}
+
+.code-board__view-popover > :is(.code-board__layout, .code-board__grouping),
+.code-board__view-row > :is(.code-board__layout, .code-board__grouping) {
+  justify-self: start;
+}
+
+.code-board__view-popover > label {
+  grid-column: 1 / -1;
 }
 
 .code-board__view-label {
@@ -937,4 +948,10 @@ ul.board-col-body {
   font-weight: var(--oct-weight-medium);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
+}
+
+/* An outline button rests on the in-page card's fill, a step lighter than the
+   page in dark; on the page's card token it stood darker, a hole in the page. */
+.code-board {
+  --octant-outline-rest: var(--octant-card-surface);
 }

@@ -41,16 +41,17 @@ describe("asking for a routine in your own words", () => {
     expect(onConfirm.mock.calls[0]?.[0]).toMatchObject({ needsSchedule: false });
   });
 
-  it("says so without repeating the sentence back when it cannot read a schedule", async () => {
+  it("says under the field, once the person leaves it, that it cannot read a schedule", async () => {
     const user = userEvent.setup();
     composer();
 
-    await user.type(
-      screen.getByLabelText("What do you want automated?"),
-      "Keep an eye on the deploy queue",
-    );
+    const field = screen.getByLabelText("What do you want automated?");
+    await user.type(field, "Keep an eye on the deploy queue");
+    expect(screen.queryByText(/Could not read a schedule/)).toBeNull();
+    await user.tab();
 
-    expect(screen.getByText(/Could not read a schedule/)).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent(/Could not read a schedule/);
+    expect(field).toHaveAttribute("aria-invalid", "true");
     expect(document.querySelector(draftWork)).toBeNull();
     expect(screen.getByRole("button", { name: "Review and add a schedule" })).toBeVisible();
   });

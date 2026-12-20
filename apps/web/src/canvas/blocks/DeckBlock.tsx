@@ -72,24 +72,33 @@ export function DeckBlock(props: {
       <ol className="canvas-deck__list">
         {slides.map(({ slide, block }, index) => (
           <li className="canvas-deck__slide" key={String(slide.slideId)}>
+            <DeckSlideThumbnail
+              block={block}
+              slide={slide}
+              {...(props.designAssetRuntime === undefined
+                ? {}
+                : { designAssetRuntime: props.designAssetRuntime })}
+            />
             <span className="canvas-deck__index">{String(index + 1)}</span>
-            <span className="canvas-deck__label">
-              {block.kind === "design" && slide.frameId !== undefined
-                ? `${block.title} — ${
-                    block.frames.find((frame) => String(frame.frameId) === String(slide.frameId))
-                      ?.title ?? String(slide.frameId)
-                  }`
-                : block.kind === "mockup" && slide.variantId !== undefined
+            <span className="canvas-deck__text">
+              <span className="canvas-deck__label">
+                {block.kind === "design" && slide.frameId !== undefined
                   ? `${block.title} — ${
-                      block.variants?.find(
-                        (variant) => String(variant.variantId) === String(slide.variantId),
-                      )?.label ?? String(slide.variantId)
+                      block.frames.find((frame) => String(frame.frameId) === String(slide.frameId))
+                        ?.title ?? String(slide.frameId)
                     }`
-                  : slideName(block)}
+                  : block.kind === "mockup" && slide.variantId !== undefined
+                    ? `${block.title} — ${
+                        block.variants?.find(
+                          (variant) => String(variant.variantId) === String(slide.variantId),
+                        )?.label ?? String(slide.variantId)
+                      }`
+                    : slideName(block)}
+              </span>
+              {slide.notes === undefined ? null : (
+                <span className="canvas-deck__notes">{slide.notes}</span>
+              )}
             </span>
-            {slide.notes === undefined ? null : (
-              <span className="canvas-deck__notes">{slide.notes}</span>
-            )}
           </li>
         ))}
       </ol>
@@ -131,7 +140,6 @@ export function DeckPresent(props: {
         disabled={slides.length === 0}
         onClick={() => setPresenting(true)}
         ref={presentButton}
-        size="sm"
         type="button"
         variant="ghost"
       >
@@ -282,7 +290,6 @@ function DeckPlayer(props: {
               <OctantButton
                 aria-pressed={notesShown}
                 onClick={() => setNotesShown((shown) => !shown)}
-                size="sm"
                 type="button"
                 variant="ghost"
               >
@@ -293,7 +300,7 @@ function DeckPlayer(props: {
               aria-label="Previous slide"
               disabled={index === 0}
               onClick={() => step(-1)}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
@@ -303,17 +310,17 @@ function DeckPlayer(props: {
               aria-label="Next slide"
               disabled={index === last}
               onClick={() => step(1)}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
               <ChevronRight aria-hidden="true" size={16} />
             </OctantButton>
-            <FullscreenButton fullscreen={fullscreen} />
+            <FullscreenButton fullscreen={fullscreen} size="icon" />
             <OctantButton
               aria-label="Stop presenting"
               onClick={props.onClose}
-              size="icon-sm"
+              size="icon"
               title="Stop presenting (Esc)"
               type="button"
               variant="ghost"
@@ -404,4 +411,80 @@ function FitToSlide(props: {
       {props.children}
     </div>
   );
+}
+
+/**
+ * A slide in the deck's list, drawn as Present draws it into a 160px 16:9
+ * picture. It is a picture only: nothing in it takes focus or a pointer.
+ */
+function DeckSlideThumbnail(props: {
+  readonly slide: CanvasDeckBlock["slides"][number];
+  readonly block: CanvasBlock;
+  readonly designAssetRuntime?: DesignAssetRuntime;
+}) {
+  const { slide, block } = props;
+  const box = DECK_THUMBNAIL_BOX;
+  let picture: ReactNode;
+  if (block.kind === "design" && slide.frameId !== undefined) {
+    const frame = block.frames.find(
+      (candidate) => String(candidate.frameId) === String(slide.frameId),
+    );
+    const viewport =
+      frame?.customSize ??
+      CANVAS_DESIGN_VIEWPORT[block.size === "document" ? "desktop" : block.size];
+    picture = (
+      <DesignFrameView
+        {...(props.designAssetRuntime === undefined
+          ? {}
+          : { assetRuntime: props.designAssetRuntime })}
+        block={block}
+        frameId={String(slide.frameId)}
+        scale={Math.min(box.width / viewport.width, box.height / viewport.height)}
+      />
+    );
+  } else if (block.kind === "mockup" && mockupFrame(block, slide) !== undefined) {
+    const frame = mockupFrame(block, slide);
+    picture =
+      frame === undefined ? null : (
+        <FitToSlide
+          className="canvas-deck-player__mockup"
+          device={block.size === undefined ? block.device : "custom"}
+          slide={box}
+        >
+          <MockupFrame
+            block={block}
+            callouts={canvasMockupCallouts(block)}
+            deviceDetail={
+              block.size === undefined
+                ? CANVAS_MOCKUP_DEVICE_NAME[block.device]
+                : `${String(block.size.width)} × ${String(block.size.height)}`
+            }
+            frame={frame}
+          />
+        </FitToSlide>
+      );
+  } else {
+    picture = (
+      <FitToSlide className="canvas-deck-player__data" slide={box}>
+        <CanvasBlockRenderer block={block} />
+      </FitToSlide>
+    );
+  }
+  return (
+    <span aria-hidden="true" className="canvas-deck__thumb" inert>
+      {picture}
+    </span>
+  );
+}
+
+const DECK_THUMBNAIL_BOX = { width: 160, height: 90 } as const;
+
+function mockupFrame(
+  block: Extract<CanvasBlock, { readonly kind: "mockup" }>,
+  slide: CanvasDeckBlock["slides"][number],
+) {
+  const frames = canvasMockupFrames(block);
+  return slide.variantId === undefined
+    ? frames[0]
+    : frames.find((candidate) => candidate.key === String(slide.variantId));
 }

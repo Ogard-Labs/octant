@@ -2,26 +2,32 @@ import { useEffect, useState, type MouseEvent } from "react";
 import { revealSettingsAncestors, type SettingsOutlineEntry } from "../settings/primitives";
 
 /**
- * The pages that carry an "On this page" row. The row keeps at least one
- * line's height on exactly these pages, so the chips arriving as sections
- * mount (some load late) do not move the page down; every other page has no
- * row and no slot. A page with
- * sub-tabs of its own (Skills & Extensions) is not on the list: its sections
- * change with the tab, so a row would change with it.
+ * The pages that carry an "On this page" row: one rule, every page of four
+ * sections or more. The row keeps at least one line's height on exactly these
+ * pages, so the chips arriving as sections mount (some load late) do not move
+ * the page down; every other page has no row and no slot. Worktrees with six
+ * sections and no row beside This computer with eight and a row read as two
+ * rules. A page whose sections change with a sub-tab or a first step (Skills
+ * & Extensions, Sync) is not on the list: its row would change with them.
  */
 export const SETTINGS_OUTLINE_PAGES: ReadonlySet<string> = new Set([
   "general",
+  "notifications",
   "appearance",
   "keybindings",
+  "chat-work",
+  "code",
+  "worktrees",
   "providers",
   "harness",
   "compaction",
-  "code",
+  "voice",
   "computer-use",
   "integrations",
   "permissions",
   "limits",
-  "data",
+  "memory",
+  "secret-stores",
   "browser",
   "remote-access",
   "host",
@@ -54,6 +60,8 @@ export function SettingsOutlineRow(props: {
       const top = root.getBoundingClientRect().top + READ_LINE_PX;
       let found: string | undefined = entries[0]?.id;
       for (const entry of entries) {
+        // A section a page's search hides has no box; it is never "reached".
+        if (entry.element.getClientRects().length === 0) continue;
         if (entry.element.getBoundingClientRect().top <= top) found = entry.id;
       }
       setCurrent(found);

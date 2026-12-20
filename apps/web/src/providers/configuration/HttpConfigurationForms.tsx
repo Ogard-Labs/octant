@@ -215,7 +215,6 @@ export function HttpConfigurationForm(props: HttpConfigurationFormProps) {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save HTTP settings for ${props.instance.displayName}`}
         >
           Save
@@ -463,7 +462,6 @@ export function AnthropicConfigurationForm(props: AnthropicConfigurationFormProp
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Anthropic settings for ${props.instance.displayName}`}
         >
           Save
@@ -660,7 +658,6 @@ export function FoundryConfigurationForm(props: FoundryConfigurationFormProps) {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Azure AI Foundry settings for ${props.instance.displayName}`}
         >
           Save

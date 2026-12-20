@@ -15,6 +15,7 @@ import { field, list, useHubEntranceAction, type HubRequest } from "./hubEntranc
 import HubDeviceRelaySection, { readRelay } from "./HubDeviceRelaySection";
 import {
   HubPublicEntranceSection,
+  PUBLIC_ENTRANCE_INTRO,
   PUBLIC_ENTRANCE_REFUSALS,
   readPublicEntrance,
   type PublicEntranceView,
@@ -200,7 +201,7 @@ export default function PublicEntranceSettingsSection(props: PublicEntranceSetti
       id="settings-public-entrance"
     >
       {entrance === undefined ? (
-        <SettingsSection title="Public entrance">
+        <SettingsSection description={PUBLIC_ENTRANCE_INTRO} title="Public entrance">
           <div className="setgroup">
             <UnavailableRow
               focused={focused("hub-public-entrance")}

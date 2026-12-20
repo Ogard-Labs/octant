@@ -1,0 +1,89 @@
+/* Find in repository and Go to file, loaded with the dialog. The command
+   palette's frame (palette.css) holds the field and the rows; this sheet
+   holds what the search dialog adds to it. */
+
+/* One height from the moment it opens: the field, then the room the results
+   take, with the Replace fold taking its room from the list. Sized to its
+   results, the dialog grew from 144 to 558px on the first keystroke and to
+   640px when Replace opened. The top stays where the palette's does. */
+.command-palette.code-search-dialog {
+  display: flex;
+  flex-direction: column;
+  height: min(calc(48px + min(54vh, 480px)), calc(100vh - 48px));
+}
+
+.code-search-dialog > :not(.code-search-dialog__body) {
+  flex: none;
+}
+
+/* One live line where the rows will be, then the rows. The count stands
+   above them on the field's inset. */
+.code-search-dialog__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.code-search-dialog__body > .command-palette__results {
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 auto;
+}
+
+.code-search-dialog__body > .command-palette__results:empty {
+  display: none;
+}
+
+.code-search-dialog__body > .command-palette__empty {
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-space-4);
+  text-align: start;
+}
+
+.code-search-dialog__count {
+  margin: 0;
+  padding: var(--oct-space-2) var(--oct-space-4) 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+/* A row is one line, never shrunk below its content: in the capped list a
+   snippet that wrapped to two lines ran over the file name and the rows
+   round it. The snippet is cut at the row's end and said whole in its
+   tooltip; the file name is never cut. */
+.code-search-dialog__body .command-palette__result {
+  flex: none;
+}
+
+/* The file glyph stands beside its path; as a bare inline box it took a
+   line of its own above it. */
+.code-search-dialog__body .command-palette__result-title {
+  display: inline-flex;
+  flex: none;
+  min-width: 0;
+  max-width: 70%;
+  align-items: center;
+  gap: var(--oct-space-2);
+  white-space: nowrap;
+}
+
+.code-search-dialog__body .command-palette__result-detail {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Replace stands on the field's inset with the summary above it, with a
+   placeholder that says what goes in it. Its own 8px tool padding set the
+   field 8px in from the summary's edge. */
+.code-search-dialog .code-editor-pane__references .editor-tools {
+  padding: var(--oct-space-2) 0 0;
+}
+
+.code-search-dialog .code-editor-pane__references .editor-tools > input {
+  flex: 1 1 12rem;
+}

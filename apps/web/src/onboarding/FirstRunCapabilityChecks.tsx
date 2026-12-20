@@ -113,7 +113,7 @@ export function FirstRunCapabilityChecks(props: FirstRunCapabilityChecksProps) {
     <FirstRunOption label="Check capabilities">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="first-run__caveat">No commands run or permissions change.</p>
-        <OctantButton type="button" variant="secondary" onClick={check}>
+        <OctantButton type="button" variant="outline" onClick={check}>
           {terminal === undefined ? "Check now" : "Check again"}
         </OctantButton>
       </div>

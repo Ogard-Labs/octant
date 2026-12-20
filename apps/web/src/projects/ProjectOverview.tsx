@@ -260,6 +260,11 @@ export function ProjectOverview(props: ProjectOverviewProps) {
   const allowRootRelink = props.allowRootRelink !== false;
   const { onAddExtraFolder, onRemoveExtraFolder } = props;
   const unavailable = props.project.type !== "chat" && props.availability?.status === "unavailable";
+  const unavailableTitle = archived ? "Unavailable while archived" : "Relink required";
+  const unavailableReason =
+    props.availability?.status === "unavailable"
+      ? reasonBeyondTitle(unavailableTitle, props.availability.reason)
+      : undefined;
   const boundMode = props.project.type === "code" ? "code" : "work";
   const canRelink =
     props.project.type !== "chat" && !archived && !connectionStale && allowRootRelink;
@@ -472,12 +477,14 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     <section className="projects-workspace--detail-only">
       <section className="project-overview" data-project-type={props.project.type}>
         {connectionStale ? (
-          <div className="project-overview__warning" role="status">
+          // The shared notice, so its mark says the tone: the words alone, in
+          // the page's own inks, read as a second title above the name.
+          <OctantAlert className="project-overview__warning" role="status" tone="warning">
             <div className="project-overview__warning-copy">
               <strong>Stale Project snapshot</strong>
               <p>Mutations are disabled until the remote session reconnects.</p>
             </div>
-          </div>
+          </OctantAlert>
         ) : null}
         <header className="project-overview__toolbar">
           <div className="project-overview__identity">
@@ -546,18 +553,13 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             </p>
             {props.offersPaneActions === true ? <PaneActionsPlaces /> : null}
             {props.onNewThread === undefined || archived || connectionStale ? null : (
-              <OctantButton onClick={props.onNewThread} size="sm" type="button" variant="solid">
+              <OctantButton onClick={props.onNewThread} type="button" variant="solid">
                 <SquarePen aria-hidden="true" size={16} />
                 {props.project.type === "chat" ? "New chat" : "New thread"}
               </OctantButton>
             )}
             {canRelink && unavailable ? (
-              <OctantButton
-                onClick={() => void relink()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
+              <OctantButton onClick={() => void relink()} type="button" variant="secondary">
                 Choose new root
               </OctantButton>
             ) : null}
@@ -610,7 +612,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 {canAddToAnotherComputer ? (
                   <OctantButton
                     onClick={() => onAddToAnotherComputer?.(props.project.id)}
-                    size="xs"
                     type="button"
                     variant="ghost"
                   >
@@ -677,8 +678,8 @@ export function ProjectOverview(props: ProjectOverviewProps) {
             {unavailable ? (
               <OctantAlert className="project-overview__warning" tone="warning">
                 <div className="project-overview__warning-copy">
-                  <strong>{archived ? "Unavailable while archived" : "Relink required"}</strong>
-                  <p>{props.availability?.reason}</p>
+                  <strong>{unavailableTitle}</strong>
+                  {unavailableReason === undefined ? null : <p>{unavailableReason}</p>}
                 </div>
               </OctantAlert>
             ) : null}
@@ -1392,6 +1393,20 @@ function ProjectOverviewGroup(props: { readonly children: ReactNode; readonly la
 
 function label(type: ProjectSummary["type"]): string {
   return type === "chat" ? "Chat" : type === "work" ? "Work" : "Code";
+}
+
+/**
+ * The host's reason for a Project it cannot reach, unless it only repeats the
+ * notice's title: it sends "Relink required." under a title that already says
+ * so, and the two lines read as a stutter.
+ */
+function reasonBeyondTitle(title: string, reason: string): string | undefined {
+  const plain = (text: string) =>
+    text
+      .trim()
+      .replace(/[.!…]+$/u, "")
+      .toLowerCase();
+  return plain(reason) === plain(title) ? undefined : reason;
 }
 
 function authorityCopy(type: ProjectSummary["type"]): string {

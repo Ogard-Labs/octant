@@ -1458,11 +1458,11 @@ export function useShellController(options: ShellControllerOptions) {
       await options.nativeHost.resetBounds();
     } catch {
       if (generation !== requestGeneration.current) return;
-      announce("Unable to reset native window bounds.");
+      announce("Unable to reset the window size and position.");
       return;
     }
     if (generation !== requestGeneration.current) return;
-    announce("Native window bounds reset.");
+    announce("Window size and position reset.");
   }
 
   const activeLayout = authoritative?.workspace.layouts[authoritative.workspace.activeMode];

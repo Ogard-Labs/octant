@@ -61,7 +61,7 @@ import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSwitch } from "../../ui/base/OctantSwitch";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../../ui/base/OctantToggleGroup";
-import { SettingRow, SettingsDisclosure, SettingsFactList, SettingsSection } from "../primitives";
+import { SettingRow, SettingsFactList, SettingsFold, SettingsSection } from "../primitives";
 import {
   endpointHost,
   endpointModelCount,
@@ -723,10 +723,10 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
           </SettingRow>
         ))}
         {models.length === 0 ? null : (
-          <SettingsDisclosure
+          <SettingsFold
             {...(ownTags === 0
               ? {}
-              : { description: `${ownTags} ${ownTags === 1 ? "model is" : "models are"} set` })}
+              : { state: `${ownTags} ${ownTags === 1 ? "model is" : "models are"} set` })}
             title="Set these per model"
           >
             <ul className="endpoint-data__models">
@@ -758,7 +758,7 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
                 );
               })}
             </ul>
-          </SettingsDisclosure>
+          </SettingsFold>
         )}
       </div>
     </SettingsSection>
@@ -1053,7 +1053,9 @@ function DiagnosticsSection(props: ModelEndpointDetailProps & { readonly failing
   };
   return (
     <section aria-label="Diagnostics" className="setgroup endpoint-detail__diagnostics">
-      <SettingsDisclosure
+      {/* The shared fold row in a group of its own, as Agent-eligible models
+          is: a trailing chevron in a box was a third fold look on the page. */}
+      <SettingsFold
         // Opens by itself while the endpoint is failing, and stays folded otherwise.
         defaultOpen={props.failing}
         key={props.failing ? "failing" : "working"}
@@ -1068,7 +1070,7 @@ function DiagnosticsSection(props: ModelEndpointDetailProps & { readonly failing
             {copied ? "Copied" : ""}
           </span>
         </div>
-      </SettingsDisclosure>
+      </SettingsFold>
     </section>
   );
 }

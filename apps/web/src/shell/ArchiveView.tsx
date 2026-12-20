@@ -271,7 +271,7 @@ export function ArchiveView(props: ArchiveViewProps) {
             onValueChange={(value) => setProjectFilter(value)}
             options={[
               { id: ALL_PROJECTS, label: "All Projects" },
-              { id: UNFILED, label: "Unfiled" },
+              { id: UNFILED, label: "No Project" },
               ...props.projects.map((project) => ({
                 id: project.id,
                 label: project.name,
@@ -327,7 +327,7 @@ export function ArchiveView(props: ArchiveViewProps) {
                 <span className="surface-row__copy">
                   <span className="oct-row-label">{entry.title}</span>
                   <span className="oct-meta">
-                    {projectNames.get(entry.projectId ?? "") ?? "Unfiled"}
+                    {projectNames.get(entry.projectId ?? "") ?? "No Project"}
                   </span>
                 </span>
                 <span className="oct-meta">{modeLabel(entry.mode)}</span>

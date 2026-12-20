@@ -11,6 +11,7 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -22,6 +23,7 @@ import {
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import {
   OctantMenuGroup,
   OctantMenuGroupLabel,
@@ -264,6 +266,7 @@ export default function CodeDraftComputer(props: {
   const [open, setOpen] = useState(false);
   const [pairing, setPairing] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
+  const pairTitleId = useId();
   const local =
     props.hosts.find((host) => host.hostId === LOCAL_HOST_ID)?.displayName ??
     localHostDisplayName();
@@ -334,11 +337,12 @@ export default function CodeDraftComputer(props: {
         {pairing ? (
           <OctantDialog
             label="Pair another computer"
+            labelledBy={pairTitleId}
             open
             onClose={() => setPairing(false)}
             restoreFocus={trigger}
           >
-            <h2 className="octant-dialog__title">Pair another computer</h2>
+            <OctantDialogHeader title="Pair another computer" titleId={pairTitleId} />
             <Suspense fallback={<p role="status">Opening pairing…</p>}>
               <PairComputer
                 bridge={props.computers.pairing}

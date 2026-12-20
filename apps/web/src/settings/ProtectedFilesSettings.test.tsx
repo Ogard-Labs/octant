@@ -211,9 +211,15 @@ describe("ProtectedFilesSettings", () => {
     await user.type(input, "secrets");
     await user.click(screen.getByRole("button", { name: "Add" }));
     expect(change).not.toHaveBeenCalled();
-    expect(await screen.findByText(/starts with ~\//u)).toBeVisible();
+    // The refusal is the field's own line, gone once the person edits the path.
+    const refusal = await screen.findByText(/starts with ~\//u);
+    expect(refusal).toBeVisible();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription(refusal.textContent ?? "");
 
     await user.clear(input);
+    expect(screen.queryByText(/starts with ~\//u)).toBeNull();
+    expect(input).toHaveAttribute("aria-invalid", "false");
     await user.type(input, "~/secrets");
     await user.click(screen.getByRole("button", { name: "Add" }));
     await waitFor(() =>

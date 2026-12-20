@@ -196,7 +196,7 @@ flowchart LR
   same reply. Rationale: rewriting both rows per delta made 2,000 deltas take
   21–30 s to project (2.7 s with one row per delta), each late delta binding about 580 KB, and a Stop
   after a long flood waited behind those commits.
-  Settings → Data & storage exposes a read-only, server-authoritative data
+  Settings › Diagnostics › Data map shows a read-only, server-authoritative
   map of those locations (and per-Project facts) so a person can see what
   this host stores without opening a document. Categories the host cannot
   verify are `unknown`; the map never carries secret values.

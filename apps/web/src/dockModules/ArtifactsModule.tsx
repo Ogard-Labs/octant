@@ -395,7 +395,6 @@ export default function ArtifactsModule(props: Props) {
               data-testid="dock-new-design"
               disabled={creatingDesign}
               onClick={() => void handleCreateDesign()}
-              size="sm"
               type="button"
               variant="outline"
             >
@@ -503,7 +502,6 @@ export default function ArtifactsModule(props: Props) {
             data-testid="dock-new-design"
             disabled={creatingDesign}
             onClick={() => void handleCreateDesign()}
-            size="sm"
             type="button"
             variant="outline"
           >

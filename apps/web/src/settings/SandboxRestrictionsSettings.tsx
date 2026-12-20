@@ -40,6 +40,22 @@ const defaultScopes: ReadonlyArray<SandboxSettingsScope> = [
   { id: "code", label: "Settings · Code", scope: { kind: "settings", mode: "code" } },
   { id: "work", label: "Settings · Work", scope: { kind: "settings", mode: "work" } },
 ];
+/**
+ * The characters of a scope's name that two lines of its 180px list hold.
+ * Its list is as wide as the select, so a session named for a long thread
+ * wrapped onto a third line. One line held nine characters of a thread's
+ * title, and two sessions that began alike read as one ("Session · Fix the…").
+ */
+const SCOPE_LABEL_CHARACTERS = 40;
+
+/** A scope's name on two lines at most: a long one is cut after its last whole word. */
+export function sandboxScopeLabel(label: string): string {
+  if (label.length <= SCOPE_LABEL_CHARACTERS) return label;
+  const cut = label.slice(0, SCOPE_LABEL_CHARACTERS - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > cut.indexOf("·") + 1 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
 const initialPolicy = (): SandboxPolicy =>
   decodeSandboxPolicy({
     schemaVersion: 1,
@@ -77,6 +93,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
   const [access, setAccess] = useState("read-only");
   const [serviceAddress, setServiceAddress] = useState("");
   const [serviceProblem, setServiceProblem] = useState<string>();
+  const [folderProblem, setFolderProblem] = useState<string>();
   const serviceInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string>();
@@ -159,9 +176,9 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
       });
       updateDraft(next);
       setPath("");
-      setProblem(undefined);
+      setFolderProblem(undefined);
     } catch {
-      setProblem("Use an absolute folder path without . or .. segments.");
+      setFolderProblem("Use an absolute folder path without . or .. segments.");
     }
   };
   const addService = () => {
@@ -233,7 +250,10 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
               <OctantSelectField
                 aria-label="Sandbox policy scope"
                 value={scopeId}
-                options={scopes.map((item) => ({ id: item.id, label: item.label }))}
+                options={scopes.map((item) => ({
+                  id: item.id,
+                  label: sandboxScopeLabel(item.label),
+                }))}
                 disabled={busy}
                 onValueChange={setScopeId}
               />
@@ -353,14 +373,25 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   label="Add folder"
                   description="Use the exact folder on this computer."
                 >
-                  <SettingsAddField>
+                  <SettingsAddField
+                    error={
+                      folderProblem === undefined ? undefined : (
+                        <OctantFieldError id={`${pathId}-error`}>{folderProblem}</OctantFieldError>
+                      )
+                    }
+                  >
                     <label className="sr-only" htmlFor={pathId}>
                       Allowed folder path
                     </label>
                     <OctantInput
                       id={pathId}
                       value={path}
-                      onChange={(event) => setPath(event.target.value)}
+                      onChange={(event) => {
+                        setPath(event.target.value);
+                        setFolderProblem(undefined);
+                      }}
+                      aria-invalid={folderProblem !== undefined}
+                      aria-describedby={folderProblem === undefined ? undefined : `${pathId}-error`}
                       disabled={busy}
                       placeholder="/path/to/shared-library"
                     />
@@ -555,7 +586,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   }
                   label="Personal files and credentials"
                   description="Protected-file rules stay active."
-                  more="Provider sign-in uses its scoped channel; saved credential commands keep their separate one-use recipient and account review in Secret stores."
+                  more="Providers sign in through their own channel. A saved credential command still asks you to approve each run, and the account it uses, in Secret stores."
                 >
                   <span className="oct-meta">
                     {snapshot.strict === true ? "Standard Strict rules" : "Saved for Strict"}
@@ -575,22 +606,20 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                         {details.provider} · {details.backend}
                       </p>
                       <p className="oct-meta">
-                        Additional read access: {details.reads.join(", ") || "none"}
+                        Can also read: {details.reads.join(", ") || "nothing more"}
                       </p>
                       <p className="oct-meta">
-                        Private and additional writable storage:{" "}
-                        {details.writes.join(", ") || "none"}
+                        Can also write: {details.writes.join(", ") || "nothing more"}
                       </p>
                       <p className="oct-meta">
-                        Explicit home and sign-in exemptions:{" "}
+                        Home and sign-in folders it may reach:{" "}
                         {details.authentication.join(", ") || "none"}
                       </p>
                     </div>
                   ))}
                   {(snapshot.runtimeDetails?.length ?? 0) === 0 ? (
                     <p className="oct-meta">
-                      Toolchain and private-storage grants appear here while a policy turn is
-                      running.
+                      What a turn under Strict may also read and write shows here while it runs.
                     </p>
                   ) : null}
                   <p className="oct-meta">
@@ -713,7 +742,8 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   </div>
                 </SettingRow>
               </div>
-              {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
+              {/* Saving is the section's answer, not a field's: a notice under the group. */}
+              {problem === undefined ? null : <OctantAlert tone="danger">{problem}</OctantAlert>}
             </>
           )}
         </>

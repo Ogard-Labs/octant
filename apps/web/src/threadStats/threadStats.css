@@ -73,3 +73,11 @@
   margin-top: var(--oct-space-2);
   border-top: 1px solid var(--oct-hairline);
 }
+
+/* Under View usage and Compact session it is the last row of their group:
+   one rule above the three, at the gap between their rows. */
+.context-window-popover__footer + .thread-stats-menu {
+  padding-top: 0;
+  margin-top: var(--oct-space-1);
+  border-top: 0;
+}

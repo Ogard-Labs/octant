@@ -199,7 +199,6 @@ export function ClaudeConfigurationForm(props: ClaudeConfigurationFormProps) {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Claude settings for ${props.instance.displayName}`}
         >
           Save

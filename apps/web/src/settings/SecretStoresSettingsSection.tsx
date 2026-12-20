@@ -295,44 +295,8 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           title="AWS command line"
         >
           <form aria-label="AWS command line" className="setgroup" noValidate onSubmit={pointAws}>
-            <SettingRow
-              description={
-                awsKey === undefined
-                  ? "Reading…"
-                  : awsKey === null
-                    ? "Not set, so commands get no AWS credentials from Octant."
-                    : `Set: the key ID comes from ${awsKey.accessKeyIdReference} and the secret key from ${awsKey.secretAccessKeyReference}.`
-              }
-              focused={props.focusedSetting === "secret-store-aws-cli"}
-              label="Key pair"
-              scope="host"
-              settingId="secret-store-aws-cli"
-            >
-              <OctantButton
-                disabled={
-                  busy ||
-                  linkedStore === undefined ||
-                  awsKeyIdReference.trim() === "" ||
-                  awsSecretReference.trim() === ""
-                }
-                size="sm"
-                type="submit"
-                variant="secondary"
-              >
-                {awsKey === null || awsKey === undefined ? "Use these items" : "Replace"}
-              </OctantButton>
-              {awsKey === null || awsKey === undefined ? null : (
-                <OctantButton
-                  disabled={busy}
-                  onClick={() => runAws({ kind: "clear-aws-cli-key" })}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Remove
-                </OctantButton>
-              )}
-            </SettingRow>
+            {/* The two items first, then the row that uses them: "Use these
+                items" above the fields it reads pointed at nothing yet. */}
             <SettingRow
               description={
                 linkedStore === undefined ? "Link a store first." : "The item holding the key ID."
@@ -376,6 +340,44 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 spellCheck={false}
                 value={awsSecretReference}
               />
+            </SettingRow>
+            <SettingRow
+              description={
+                awsKey === undefined
+                  ? "Reading…"
+                  : awsKey === null
+                    ? "Not set, so commands get no AWS credentials from Octant."
+                    : `Set: the key ID comes from ${awsKey.accessKeyIdReference} and the secret key from ${awsKey.secretAccessKeyReference}.`
+              }
+              focused={props.focusedSetting === "secret-store-aws-cli"}
+              label="Key pair"
+              scope="host"
+              settingId="secret-store-aws-cli"
+            >
+              <OctantButton
+                disabled={
+                  busy ||
+                  linkedStore === undefined ||
+                  awsKeyIdReference.trim() === "" ||
+                  awsSecretReference.trim() === ""
+                }
+                size="sm"
+                type="submit"
+                variant="secondary"
+              >
+                {awsKey === null || awsKey === undefined ? "Use these items" : "Replace"}
+              </OctantButton>
+              {awsKey === null || awsKey === undefined ? null : (
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => runAws({ kind: "clear-aws-cli-key" })}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  Remove
+                </OctantButton>
+              )}
             </SettingRow>
           </form>
           <div aria-live="polite">

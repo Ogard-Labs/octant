@@ -21,6 +21,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
 
@@ -706,6 +707,7 @@ function StartSection(props: {
           settingId="sync-computer-name"
         >
           <OctantInput
+            aria-describedby={problem === undefined ? undefined : `${nameId}-error`}
             aria-invalid={problem === undefined ? undefined : true}
             autoComplete="off"
             className="settings-view__text-input"
@@ -715,6 +717,11 @@ function StartSection(props: {
             spellCheck={false}
             value={name}
           />
+          {/* The problem is said under the name it is about, not under the
+              section's last row. */}
+          {problem === undefined ? null : (
+            <OctantFieldError id={`${nameId}-error`}>{problem}</OctantFieldError>
+          )}
         </SettingRow>
         {props.left ? null : (
           <SettingRow
@@ -761,9 +768,6 @@ function StartSection(props: {
             Ask to join
           </OctantButton>
         </SettingRow>
-      </div>
-      <div aria-live="polite" className="settings-feedback-slot">
-        {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
       </div>
       {props.feedback}
     </SettingsSection>

@@ -26,10 +26,30 @@ export function SidebarRowCustomizer({
   projectNameForThread,
   ...dialog
 }: SidebarRowCustomizerProps) {
+  const previewThreads = useSidebarRowPreviewThreads(
+    threads,
+    now,
+    activeThreadId,
+    projectNameForThread,
+  );
+  return <SidebarRowLayoutDialog {...dialog} previewThreads={previewThreads} />;
+}
+
+/**
+ * The first six threads the sidebar lists, as the row editor's preview draws
+ * them. The dialog and Settings › Sidebar › Thread rows both read them from
+ * here, so Your threads shows the same rows in both.
+ */
+export function useSidebarRowPreviewThreads(
+  threads: ReadonlyArray<ChatThreadNavigationItem>,
+  now: number,
+  activeThreadId: string | undefined,
+  projectNameForThread: (thread: ChatThreadNavigationItem) => string,
+): ReadonlyArray<SidebarRowPreviewThread> {
   const serverProjects = useServerCodeProjects();
   const clockFormat = useTimestampFormat();
   const localName = useHostNetworkName();
-  const previewThreads = threads.slice(0, 6).map((thread): SidebarRowPreviewThread => {
+  return threads.slice(0, 6).map((thread): SidebarRowPreviewThread => {
     const id = thread.navigationId ?? thread.threadId;
     const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
     const projectName = projectNameForThread(thread);
@@ -89,5 +109,4 @@ export function SidebarRowCustomizer({
         : {}),
     };
   });
-  return <SidebarRowLayoutDialog {...dialog} previewThreads={previewThreads} />;
 }

@@ -15,8 +15,8 @@ Update this specification with an approved change, following the
 First run is a short run of counted steps: Providers, Project, Model (only
 when a model is on offer) and Mode, then **Your first thread**, the readiness
 view, which is the last step on the rail and in the count ("Step 5 of 5") and
-has the same footer as the others: Back and Skip setup in the secondary
-button, the step's action filled. Setting up a provider from the Providers
+has the same footer as the others: Back and Skip setup outlined, the step's
+action filled, all 28px as a dialog's answers are. Setting up a provider from the Providers
 step, in its Add provider dialog or in Settings, answers that step:
 when the person comes back first run continues at Project, never on the step
 they left from, and the host still records no outcome until the person
@@ -274,7 +274,8 @@ picker. Switching between the two keeps unsent content in Drafts.
    checkout, with optional setup such as Create from at the other end.
    Tab follows the visible controls. The model and mode sit below the prompt
    ([DESIGN.md: Composer row](../../DESIGN.md#composer-row)).
-3. **The mode's suggestions**, one row of plain chips centred under the box:
+3. **The mode's suggestions**, one row of chips centred under the box, each
+   led by its 16px mark in Code as in Chat:
    Code's four prompts appear once a Project is selected and a usable model is
    available. Until then a short line explains what Send needs. Chat shows
    starter ideas and Work has none. A chip fills
@@ -371,7 +372,11 @@ took the free height and rode up about 200px when a list under it arrived
 (measured: 446px, 314px, 217px over 1.7s). The question and the composer stand
 at one height and one width in every mode, so pressing New thread, choosing a
 Project or switching mode moves nothing; a draft pane that has a title row
-starts the column one header lower, so the two still stand at the same height.
+starts the column one header lower, so the two still stand at the same height,
+and a start pane with no header at all (Chat's welcome, which has no
+Environment to offer) counts the row it keeps clear for the window's controls
+as part of that distance: counted twice, its question stood 42px lower than New
+thread's and moved when New thread was pressed.
 One stylesheet rule places the column for all three modes. Once a thread
 exists, its composer is docked at the pane's foot.
 
@@ -416,7 +421,9 @@ and Code open the same board.
   the workspace it covers, where a draft's unsent words still are. Home keeps
   that arrow although it is the first page a window opens: it is the one-step
   way back to the draft under it, and the other reader pages have it too.
-  Customize Home draws none, since **Done** leaves it.
+  Customize Home draws none, since **Done** leaves it, but its title keeps
+  Home's place 30px in, so it does not jump sideways as Customize opens and
+  closes.
 - **Focus.** Opened from New thread's foot line, or by the chord typed in its
   composer, Home's title takes focus, as a page heading does when a page
   opens; opened from the rail, focus stays on the rail. Back returns focus to
@@ -559,7 +566,9 @@ of three host-drawn pieces:
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
-  its slot.
+  its slot. A pinned thread's line keeps its age whole and cuts the facts
+  before it, so the chip beside a narrow row cuts a branch rather than
+  reading "22m" as "2…".
 - **Figures** show up to four facts, two to a row in a narrow tile. At 44rem
   of tile width, four counts fit on one row. Placeholder bars hold the space
   for pending figures.
@@ -1110,15 +1119,22 @@ conversations), so Home shows the same pinned threads in Chat, Work and Code
 without reading from mode-filtered lists: the Code threads the window holds and
 the Chat and Work rows its sidebar lists. Each row shows the thread's live
 state glyph, title, Project, branch (a Code thread's) and last activity age;
-one press closes Home and opens the thread in its own mode. The heading returns
+a Code thread the board has read is the row Recent work draws, with where it
+stands as the chip at its end, so one thread does not read as Waiting in one
+tile and as a bare title in the next. One press closes Home and opens the
+thread in its own mode. The heading returns
 to the workspace and its sidebar.
 
 ### Customize Home
 
 **Customize Home** turns the header into "Customize Home", with the line "Drag widgets to reorder them or choose a size.", **Add a widget**
-and **Done**. **Reset** comes first while the board is the person's own. The instructions
+and **Done**, at the header's 28px like every page's. **Reset** comes first while the board is the person's own. The instructions
 stand under the title at every width, as every page's detail does. Focus goes to Done on the
-way in and back to Customize Home on the way out. Each tile's head then holds:
+way in and back to Customize Home on the way out. Each tile's head then holds
+the grip, and the size and Remove fade in over the room kept for them while the
+pointer is on the tile, focus is in it or its size menu is open (always shown
+where the pointer cannot hover): eight heads that each repeated the same three
+controls read as a toolbar rather than a board. The head holds:
 
 - a **grip** in the glyph's place ("Arrange {name}"), so the name does not
   move when arranging starts. Every tile keeps one head, grip, name, the size's
@@ -1159,7 +1175,10 @@ gallery is up to 308px wide and follows Done in keyboard order.
 Its header names it ("Widgets", a side sheet's 15px/600 title in the strong
 ink, so it reads above its section labels) with **Close widgets**, a search
 field ("Search widgets", focused when the gallery opens), and a body that
-scrolls under them. Escape closes it and focus returns to Add. Its sections are
+scrolls under them and fades its last 16px, so a row cut by the gallery's
+foot reads as more to scroll. Its edge is the strong hairline, which holds in
+a dark theme where the plain one faded into the page, and its buttons are
+28px, as the header's are. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
 widget**, **Octant**, Octant's eighteen widgets, and **From plugins**, the
 widgets enabled plugins offer. Each row shows the glyph in one mark of the
@@ -1475,9 +1494,12 @@ Each step is pending, current, or completed. The marks are one set in one
 circle size: the current step is a filled card with its number filled, a pending
 step shows its number in a hairline ring, and a completed step shows a check.
 The step body scrolls, keeping save warnings and Back, Skip setup and Continue
-in view below it. Back, Skip
-setup, Check again and Scan again are `secondary` buttons with their
-fill at rest, never bare text. A group of
+in view below it. Back and Skip setup are outlined, as a dialog's way out is,
+and so is every other action in a step (Set up a provider, Set up, Scan
+again, Check connection); filled grey, they were a third look beside the
+outlined Cancel of the app's other dialogs. **Check again** is a quiet ghost
+button straight after Set up a provider, because both act on the one list:
+at the row's far end it stood 405px from its partner. None is bare text. A group of
 answers is drawn as a Settings group (inset rows, rounded card), and the Mode
 step's choices are left-aligned rows that each lead with a radio mark. A
 check means the person moved forward from that step and the host holds its
@@ -1508,7 +1530,7 @@ says so in a warning notice and records nothing; the next press goes on without
 that answer, so a refusing host can never leave the dialog impossible to leave.
 A refused outcome is reported the same way and the dialog stays open.
 The readiness view puts provider, Project and model first in a compact list.
-Each ready answer has a check. A missing answer's row ends in a secondary
+Each ready answer has a check. A missing answer's row ends in an outlined
 **Set up** button (named "Set up Provider" and so on) that opens its setup
 surface; the name stays plain row text, because an underlined name was a link
 style nothing else in the app used. On narrow screens details sit below each label.
@@ -1546,21 +1568,20 @@ covers Browser, helper agents and person memory. Dismissing it leaves Computer
 use available. The separate **Updates** question follows the group. See
 [Optional capabilities](#optional-capability-card-in-your-first-task).
 
-The dialog is as tall as its step, up to the height the tallest step takes,
-and its top stays where that tallest step's would be, so the title and the
-rail never move and the footer follows the step: one height for every step
-left about 380px of empty dialog above the first step's footer. A step opens
-at the top. On the
-final view a fine divider above the footer signals more content below.
-No gradient covers the controls. Opening a choice reveals its controls and
+The dialog keeps one height on every step, the height the tallest step takes
+(at most the window less 48px), with each step's content from the top and the
+body scrolling, so the title, the rail and the footer never move: as tall as
+each step, the dialog grew at every Continue and the footer jumped down under
+the pointer. A step opens at the top. While the body is scrolled short of its
+end, its last 16px fade into a hairline above the footer; the hairline alone
+cut through a half-shown row as if the list ended there. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
 scroll position alone. A recessed rail pairs the Octant
 mark with a welcome, short step names and a quiet line drawing. Step
 descriptions stay available to assistive technology. The main column pairs
 an action heading with the step count. The borderless footer anchors Back on
-the left and Skip setup and Continue on the right. On the final view Back
-and Skip setup are quiet text controls beside the filled primary action.
+the left and Skip setup and Continue on the right.
 The final actions fit in one row at 320 and 350 px with 13 or 16 px text.
 The dialog can use half of each outer margin before the actions wrap for
 larger labels. In a narrow dialog the

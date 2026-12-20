@@ -223,7 +223,6 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
                     setNotice(NO_NOTICE);
                     void settle(onRemove(folder.canonicalRoot), "Folder removed.");
                   }}
-                  size="sm"
                   type="button"
                   variant="ghost"
                 >
@@ -280,7 +279,6 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
           <OctantButton
             disabled={pending}
             onClick={() => void choose()}
-            size="sm"
             type="button"
             variant="outline"
           >
@@ -295,7 +293,6 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
               <OctantButton
                 disabled={pending}
                 onClick={() => void add(homeWarning.receiptId, true)}
-                size="sm"
                 type="button"
                 variant="secondary"
               >
@@ -304,7 +301,6 @@ export function ProjectFoldersSection(props: ProjectFoldersSectionProps) {
               <OctantButton
                 disabled={pending}
                 onClick={() => setHomeWarning(undefined)}
-                size="sm"
                 type="button"
                 variant="ghost"
               >
@@ -417,7 +413,6 @@ function WorkspaceFolderRow(props: {
           aria-label={`Add ${entry.name} from ${entry.workspaceFile}`}
           disabled={props.pending}
           onClick={props.onChoose}
-          size="sm"
           type="button"
           variant="ghost"
         >

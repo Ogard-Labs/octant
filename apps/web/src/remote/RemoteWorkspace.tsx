@@ -508,7 +508,7 @@ interface RemoteSurfaceProps {
 
 /**
  * A browser the host's own person paired posts its reads like a window does, so
- * a host Mark unread clears and Ready for review clears everywhere. A guest
+ * a host Mark unread clears and Finished clears everywhere. A guest
  * browser gets none: its reads stay on the device.
  */
 function useRemoteReadSync(props: {

@@ -31,7 +31,6 @@ export default function GitLabSettingsSectionModule(props: GitLabSettingsSection
       attention={props.focusedSetting?.startsWith("gitlab") === true}
       detail="Octant reads the GitLab sign-in that glab holds; it stays with glab."
       id="settings-gitlab-card"
-      logo="gitlab"
       name="GitLab"
     >
       <GitLabConnectionSettings client={props.gitlabClient} focusedSetting={props.focusedSetting} />

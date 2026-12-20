@@ -330,7 +330,7 @@ describe("searchSettings", () => {
     ).toEqual(["artifacts", "default-folder"]);
   });
 
-  it("puts a page named by the query first in the results and the rail", () => {
+  it("puts a page named by the query first in the results, and keeps the rail in its order", () => {
     const registry = createSettingsRegistry({
       sections: [
         {
@@ -385,9 +385,10 @@ describe("searchSettings", () => {
     ).toEqual(["page:browser", "browser-tools", "browser-profile"]);
     // Desktop notifications mentions a browser only in words no one sees, so
     // neither it nor its page is offered beside pages that name the query.
+    // The rail keeps its own order; the results lead with the page.
     expect(filterSectionsForNavigator(available, ALL_CAPABLE, "browser").map((s) => s.id)).toEqual([
-      "browser",
       "permissions",
+      "browser",
     ]);
   });
 

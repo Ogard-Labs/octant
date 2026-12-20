@@ -58,13 +58,10 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".filetab .dirty",
   ".chart-dot",
   ".prov-state::before",
-  // A question set's step dots: filled once answered, a ring while waiting.
-  ".questionnaire__step > span",
   ".endpoint-state__dot",
   ".thread-row-info-card__pr-checks",
   '.dock-tile__control[data-active="true"]::after',
   '.code-diff-pane__controls .octant-menu__trigger[data-active="true"]::after',
-  ".guided-tour__dot",
   ".library__dot",
   ".project-tile__dot",
   ".device-dot",
@@ -74,11 +71,11 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".canvas-block__note::before",
   // A callout's tone dot before its first line, as the frame kit draws it.
   ".canvas-block__callout-title::before, .canvas-block__callout > .chat-rich-text:first-child > :is(p, h2, h3, h4):first-child::before",
-  // Browser navigation and address controls share the rounded toolbar silhouette.
+  // Browser navigation and toolbar buttons share the rounded toolbar
+  // silhouette; the address is the shared field at the field radius.
   ".browser-workspace__navigation",
   ".browser-workspace__navigation > button",
   ".browser-workspace__chrome > .shell-icon-button, .browser-workspace__chrome > :is(.browser-workspace__more, .browser-extensions-button) > button",
-  ".browser-workspace__field",
   // The page's annotation toolbar under a Browser page: one pill, and the
   // tools in it are circles because they sit inside a pill.
   ".browser-annotate__pill",
@@ -108,7 +105,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".bell .bell-count",
   // The rail's count on a destination's face.
   ".sidebar-rail__badge",
-  ".code-board__filter-count",
   ".first-run__rail-marker",
   ".first-run__session-total",
   ".endpoint-flow__step-number",

@@ -5,6 +5,7 @@ import { ModelPicker } from "../providers/ModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
@@ -84,7 +85,9 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
 
   return (
     <OctantDialog
+      describedBy={`${fieldId}-about`}
       label={kind === "look" ? "New look" : "New template"}
+      labelledBy={`${fieldId}-heading`}
       onClose={() => {
         if (!busy) props.onClose();
       }}
@@ -98,10 +101,12 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           void start();
         }}
       >
-        <p className="canvas-start-from__note">
-          An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work.
-          You save it from that Canvas when it is right.
-        </p>
+        <OctantDialogHeader
+          description="An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
+          descriptionId={`${fieldId}-about`}
+          title={kind === "look" ? "New look" : "New template"}
+          titleId={`${fieldId}-heading`}
+        />
         <label className="canvas-create__label" htmlFor={`${fieldId}-kind`}>
           What to make
         </label>
@@ -158,20 +163,14 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
             {refusal}
           </OctantAlert>
         )}
-        <div className="octant-dialog__actions canvas-create__actions">
-          <OctantButton
-            disabled={busy}
-            onClick={props.onClose}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
+        <OctantDialogFooter className="canvas-create__actions">
+          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
-          <OctantButton disabled={busy || selection === undefined} size="sm" type="submit">
+          <OctantButton disabled={busy || selection === undefined} type="submit">
             Start
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

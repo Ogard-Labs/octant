@@ -269,7 +269,10 @@ describe("CodeProjectPullRequests", () => {
     // The form stands whole before a thread is chosen, its start held back
     // under a line that says what it waits for.
     expect(screen.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
-    expect(screen.getByText("Choose a thread first.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Start babysitting" })).toHaveAccessibleDescription(
+      "Choose a thread first.",
+    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
@@ -494,15 +497,21 @@ describe("CodeProjectPullRequests", () => {
         }}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: /Babysit multiple/ }));
+    await user.click(await screen.findByRole("button", { name: "Babysit pull requests" }));
     const dialog = within(screen.getByRole("dialog"));
+    // Focus starts on the way out.
+    await waitFor(() => expect(dialog.getByRole("button", { name: "Cancel" })).toHaveFocus());
     for (const number of [12, 13, 14, 15])
       expect(dialog.getByRole("checkbox", { name: new RegExp("#" + number) })).toBeChecked();
     await user.click(dialog.getByRole("checkbox", { name: /#15/ }));
     expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toBeDisabled();
-    expect(dialog.getByText("Choose the thread that repairs each pull request.")).toBeVisible();
-    // An unticked row keeps its thread field, held back, and the line says what
-    // starting does instead of going away.
+    expect(dialog.getByRole("button", { name: /Start babysitting 3/ })).toHaveAccessibleDescription(
+      "Choose a repairing thread.",
+    );
+    // A request with one linked thread names it where the chooser would be.
+    expect(dialog.getAllByText(/^Repaired in /)).toHaveLength(3);
+    // An unticked row keeps its thread field, held back, and the reason goes
+    // with the held start.
     await user.click(dialog.getByRole("checkbox", { name: /#13/ }));
     expect(dialog.getByRole("combobox", { name: /Repairing thread/ })).toBeDisabled();
     expect(
@@ -512,12 +521,12 @@ describe("CodeProjectPullRequests", () => {
     for (const number of [12, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
     expect(dialog.getByRole("button", { name: "Start babysitting" })).toBeDisabled();
-    expect(dialog.getByText("Tick a pull request to babysit it.")).toBeVisible();
+    expect(dialog.getByText("Tick a pull request first.")).toBeVisible();
     for (const number of [12, 13, 14])
       await user.click(dialog.getByRole("checkbox", { name: new RegExp("#" + number) }));
     await user.click(dialog.getByRole("combobox", { name: /Repairing thread/ }));
     await user.click(await screen.findByRole("option", { name: "Build fixes" }));
-    expect(dialog.queryByText("Choose the thread that repairs each pull request.")).toBeNull();
+    expect(dialog.queryByText("Choose a repairing thread.")).toBeNull();
     expect(
       dialog.getByText("Each thread repairs its pull request until it is ready to merge."),
     ).toBeVisible();
@@ -633,7 +642,7 @@ describe("CodeProjectPullRequests", () => {
     expect(within(meta as HTMLElement).getByText("octocat")).toBeVisible();
     expect(within(meta as HTMLElement).getByText(/^(\d+[mhd]|now)$/)).toBeVisible();
     expect(within(row).getByText("#12")).toHaveClass("work-list__number");
-    expect(screen.getByText("Checks passed")).toBeVisible();
+    expect(screen.getByText("Checks passing")).toBeVisible();
     expect(row.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
     expect(
       within(row).getByText(
@@ -679,11 +688,11 @@ describe("CodeProjectPullRequests", () => {
     const title = await screen.findByRole("button", { name: /List active pull requests/ });
     const checks = screen.getByRole("button", { name: /Checks for pull request #12/ });
     const pin = screen.getByRole("button", { name: "Pin pull request #12" });
-    expect(checks).toHaveTextContent("Checks passed");
+    expect(checks).toHaveTextContent("Checks passing");
     expect(checks.closest(".pr-page__row-controls")).toContainElement(pin);
     expect(title.closest("li")).toContainElement(checks);
     expect(title.querySelector(".work-list__status-cell")).toBeEmptyDOMElement();
-    expect(screen.getAllByText("Checks passed")).toHaveLength(1);
+    expect(screen.getAllByText("Checks passing")).toHaveLength(1);
   });
 
   it("opens the checks popover from a pull-request row without selecting the row", async () => {
@@ -1740,7 +1749,7 @@ describe("CodeProjectPullRequests", () => {
     expect(within(group).queryByText("Agents may merge")).toBeNull();
   });
 
-  it("marks the Repository settings button and names where agents may merge when not grouped", async () => {
+  it("names where agents may merge on the Repository settings button when not grouped", async () => {
     const user = userEvent.setup();
     renderWorkspace({
       agentMerge: { enabledFor: () => true, setEnabled: vi.fn(async () => true) },
@@ -1750,7 +1759,8 @@ describe("CodeProjectPullRequests", () => {
     const button = screen.getByRole("button", {
       name: "Repository settings, agents may merge in octant/octant",
     });
-    expect(button.querySelector(".work-list__active-dot")).not.toBeNull();
+    // Said in the name and the tooltip; a dot on the "…" read as a stray mark.
+    expect(button.querySelector(".work-list__active-dot")).toBeNull();
     await user.hover(button);
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "Repository settings. Agents may merge in octant/octant",
@@ -1827,7 +1837,7 @@ describe("CodeProjectPullRequests", () => {
     const row = await screen.findByRole("button", { name: /List active pull requests/i });
 
     expect(row.closest("li")?.querySelector("[data-status]")).toBeNull();
-    expect(row.closest("li")).toContainElement(screen.getByText("Checks passed"));
+    expect(row.closest("li")).toContainElement(screen.getByText("Checks passing"));
     expect(screen.queryByText("Mergeable")).toBeNull();
     expect(
       within(row).getByText(/feature\/manual-refresh → development/, { selector: ".sr-only" }),
@@ -2119,7 +2129,7 @@ describe("CodeProjectPullRequests", () => {
 
     const search = screen.getByRole("searchbox", { name: "Search pull requests" });
     await user.type(search, "missing title");
-    expect(screen.getByText("No pull requests match “missing title”")).toBeVisible();
+    expect(screen.getByText(/No pull requests match\./)).toBeVisible();
     expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Clear pull-request search" }));
@@ -2127,6 +2137,29 @@ describe("CodeProjectPullRequests", () => {
     expect(search).toHaveFocus();
     expect(load).toHaveBeenCalledTimes(1);
     expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("keeps the side panel's search in place and says a search found nothing in the list's place", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <CodeProjectPullRequests
+        presentation="dock"
+        projectId={projectAId}
+        load={async () => view()}
+        refresh={async () => view()}
+      />,
+    );
+    await screen.findByText("List active pull requests");
+    const search = screen.getByRole("searchbox", { name: "Search pull requests" });
+    await user.type(search, "zzzz");
+    const line = screen.getByText(/No pull requests match\./);
+    // The line follows the search in the list's place; a centred empty state
+    // stood over the field in the side panel.
+    expect(search.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelector(".surface-empty")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(await screen.findByText("List active pull requests")).toBeVisible();
+    expect(search).toHaveFocus();
   });
 
   it("opens the chosen pull request beside the list, and counts the status chips", async () => {
@@ -2152,7 +2185,7 @@ describe("CodeProjectPullRequests", () => {
       .getByRole("button", { name: /List active pull requests/ })
       .closest("li");
     expect(selected).toHaveAttribute("data-selected", "true");
-    expect(selected).toContainElement(screen.getByText("Checks passed"));
+    expect(selected).toContainElement(screen.getByText("Checks passing"));
     expect(selected).toContainElement(screen.getByRole("button", { name: "Pin pull request #12" }));
     expect(onSelectRow).not.toHaveBeenCalled();
   });
@@ -2740,7 +2773,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(await dialog.findByRole("alert")).toHaveTextContent(/Auto-fix.*GitLab/);
     await user.click(dialog.getByRole("button", { name: "Close" }));
     expect(screen.getByRole("button", { name: "Babysit octant/octant#12" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /Babysit multiple/ }));
+    await user.click(screen.getByRole("button", { name: "Babysit pull requests" }));
     expect(await screen.findByRole("checkbox", { name: /acme\/platform\/app!12/ })).toBeEnabled();
     expect(screen.getByRole("checkbox", { name: /octant\/octant#12/ })).toBeEnabled();
   });

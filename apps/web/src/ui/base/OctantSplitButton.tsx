@@ -18,7 +18,11 @@ export interface OctantSplitButtonProps {
   };
   readonly onClick: () => void;
   /** The chevron half's menu: the other choices, each acted on when chosen. */
-  readonly menu: Pick<OctantMenuProps, "items" | "onValueChange" | "triggerLabel" | "value">;
+  /** `align: "end"` lines the menu up with the trigger's end, for a button on a content edge. */
+  readonly menu: Pick<
+    OctantMenuProps,
+    "align" | "items" | "onValueChange" | "triggerLabel" | "value"
+  >;
   /** Placement of the group in its feature. */
   readonly className?: string;
   /** Placement of the main half's content (gap, alignment); never its paint. */
@@ -63,6 +67,7 @@ export function OctantSplitButton(props: OctantSplitButtonProps) {
         </OctantTooltip>
       )}
       <OctantMenu
+        {...(props.menu.align === undefined ? {} : { align: props.menu.align })}
         items={props.menu.items}
         onValueChange={props.menu.onValueChange}
         selectionMode="action"

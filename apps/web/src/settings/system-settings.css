@@ -14,6 +14,73 @@
   white-space: nowrap;
 }
 
+/* A label stands on its value's first line: centred, "Credentials" sat
+   halfway down the list of Keychain names beside it. */
+#settings-diagnostics .settings-fact-list__row {
+  align-items: baseline;
+}
+
+/* The data map reads as one list: a subhead (Artifacts, Caches, What leaves
+   this computer) or a Project starts after a hairline and 12px down, like a
+   row. The stack's own gaps left about 40px blank there with no hairline. */
+#settings-diagnostics .host-data-map .settings-panel__stack {
+  gap: 0;
+  padding: 0;
+}
+
+#settings-diagnostics .host-data-map .settings-panel__stack > * + * {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+#settings-diagnostics .host-data-map__subheading {
+  margin: 0;
+  padding-top: var(--oct-space-3);
+}
+
+#settings-diagnostics .host-data-map__project + .host-data-map__project {
+  padding-top: var(--oct-space-3);
+}
+
+/* The Keychain names open under the count in the value's own column, as the
+   rows' quiet More opens its words. */
+#settings-diagnostics .host-data-map__names {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: var(--oct-space-1) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  list-style: none;
+}
+
+/* Capabilities are one row of tags in one card, at the rows' inset. */
+#settings-diagnostics .host-settings__capability-tags {
+  display: flex;
+  min-height: 52px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  list-style: none;
+}
+
+/* Journal growth's rows are Settings rows: the row label's size, with the
+   head and caption in the meta line's. At 15px they were a step larger than
+   every row beside them. */
+.settings-view .journal-growth__table,
+.settings-view .journal-growth__note {
+  font-size: var(--oct-type-row-label);
+}
+
+.settings-view .journal-growth__caption {
+  font-size: var(--oct-type-meta);
+}
+
+.settings-view .journal-growth__table thead th {
+  font-size: var(--oct-type-meta);
+}
+
 /* The failure report is a button under the row's sentence, like Save
    diagnostics beside it; its fields open in the Settings form dialog. */
 .diagnostics-export {
@@ -67,10 +134,18 @@
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
 }
 
-#settings-permissions .shield-servers__block > :is(.shield-servers__note, .shield-servers__empty),
-#settings-permissions .setfold__body > :is(.shield-servers__note, .shield-servers__empty) {
+#settings-permissions .shield-servers__block > .shield-servers__note,
+#settings-permissions .setfold__body > .shield-servers__note {
   max-width: none;
   margin: 0;
+}
+
+/* An empty list's line under a sentence in that block adds no inset of its
+   own: the block already pads to the content edge (a fold that holds no rows
+   does the same for its line in settings.css). */
+#settings-permissions .shield-servers__block > .setempty {
+  min-height: 0;
+  padding: 0;
 }
 
 /* A missing SSH agent is the group's notice row, on the block's inset and in
@@ -92,8 +167,8 @@
   list-style: none;
 }
 
-/* Block a tool's line holds a field, a provider and Block; a tool's name is
-   short, so the field is narrower and the row's sentence keeps its width. */
-#settings-permissions .setrow[data-setting-id="blocked-tools-add"] .setadd__line > input {
-  width: 140px;
+/* A field you type a name into and add is 180px on every row of the page,
+   in the wider group too: 240, 180 and 140px fields read as three forms. */
+#settings-permissions .sandbox-policy .setadd {
+  --oct-settings-control: 180px;
 }

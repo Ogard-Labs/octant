@@ -155,8 +155,14 @@ with its case count and last run, and offers New suite, Import suite (a file or
 pasted JSON, read through the contract, a failure worded as one sentence), and
 per-row Edit, Export as JSON, and Delete. With no suite yet the list is one
 quiet line, **No suites yet**, whose one action is **New suite**, and the
-header keeps only Import suite. The editor holds the name and
-description; cases of kind prompt or Code (a Code case adds the Code Project and
+header keeps only Import suite. In Settings that line is the Settings empty
+line, a grey one-row group with the sentence and no button, and **New suite**
+stays in the header beside Import suite: a title, sentence and button in a card
+was a fourth look of an empty list. The editor holds the name and
+description (in Settings, with the passing threshold and where to suggest, the
+rows of one grey group, each label at the row's start and its control at the
+row's end, as every Settings form stands; each case is a grey group on the same
+16px inset); cases of kind prompt or Code (a Code case adds the Code Project and
 branch or tag), each with a title, prompt, reference answer, rubric line, and a
 checks list for every check kind; and an optional judge model with its rubric.
 A refusal names the case and check. A window on this Mac or a paired device writes

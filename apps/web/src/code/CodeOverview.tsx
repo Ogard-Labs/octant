@@ -565,7 +565,7 @@ function CodeProjectSessions(props: {
               : "No threads yet. Start one below."}
           </p>
           {props.onNewThread === undefined || props.showQuickStart !== false ? null : (
-            <OctantButton onClick={props.onNewThread} size="sm" type="button" variant="secondary">
+            <OctantButton onClick={props.onNewThread} type="button" variant="secondary">
               New thread
             </OctantButton>
           )}

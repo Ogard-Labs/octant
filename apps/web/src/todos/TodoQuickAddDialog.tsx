@@ -47,9 +47,10 @@ export function TodoQuickAddDialog(props: {
       <h2 className="octant-dialog__title" id="todo-quick-add-dialog-title">
         New to-do
       </h2>
+      {/* The title names the one field; a "To-do" label under "New to-do"
+          only said it twice. The field keeps its name for assistive tech. */}
       <TodoQuickAdd
         inputRef={input}
-        label="To-do"
         onAdded={props.onClose}
         onCancel={props.onClose}
         onChange={async (command) => {

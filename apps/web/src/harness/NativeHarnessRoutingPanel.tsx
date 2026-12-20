@@ -375,6 +375,9 @@ export function NativeHarnessRoutingPanel(props: NativeHarnessRoutingPanelProps)
     <OctantSplitButton
       groupLabel="Suggest models for every role"
       menu={{
+        // The button ends on the content edge, so its menu opens leftward
+        // from there instead of running 200px past it.
+        align: "end",
         items: [{ label: "Suggest all from my benchmarks", value: "benchmarks" }],
         onValueChange: () => setBenchmarkRoles(suggestable),
         triggerLabel: "More ways to suggest",

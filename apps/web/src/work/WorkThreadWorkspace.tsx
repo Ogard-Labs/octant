@@ -4803,8 +4803,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   if (attachFromTransfer(event.clipboardData)) event.preventDefault();
                 }}
                 aria-description={suggestionInput.hint}
-                title={suggestionInput.hint}
                 data-suggested={suggestionInput.suggested ? "true" : undefined}
+                suggestion={suggestionInput.offer}
                 placeholder={suggestionInput.placeholder}
                 ref={textareaRef}
                 value={prompt}
@@ -5001,6 +5001,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                       ? "Create artifact"
                       : "Send follow-up",
                   disabled: !canSubmit,
+                  empty: trimmed.length === 0,
                   ...(archived ? { disabledReason: ARCHIVED_THREAD_SEND_REASON } : {}),
                   onSend: () => void submit(),
                 },

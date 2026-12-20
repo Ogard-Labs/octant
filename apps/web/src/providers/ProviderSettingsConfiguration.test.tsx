@@ -350,12 +350,16 @@ describe("AcpAgentConfigurationForm", () => {
     );
 
     expect(onChange).not.toHaveBeenCalled();
+    const project = screen.getByLabelText("Google Cloud project for Antigravity");
+    // The refusal is the field's own line, under it and named by it.
     expect(screen.getByRole("alert")).toHaveTextContent("Google Cloud project is required.");
-    expect(screen.getByLabelText("Google Cloud project for Antigravity")).toHaveFocus();
-    expect(screen.getByLabelText("Google Cloud project for Antigravity")).toHaveAttribute(
-      "aria-invalid",
-      "true",
-    );
+    expect(project).toHaveFocus();
+    expect(project).toHaveAttribute("aria-invalid", "true");
+    expect(project).toHaveAccessibleDescription("Google Cloud project is required.");
+
+    await user.type(project, "octant-dev");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(project).not.toHaveAttribute("aria-invalid");
   });
 
   it("does not add Antigravity on Agent Platform without its Google Cloud project, and says why", async () => {

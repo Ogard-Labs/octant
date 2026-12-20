@@ -69,8 +69,37 @@ describe("KeybindingSettings", () => {
 
     await user.clear(search);
     await user.type(search, "no such action");
-    expect(screen.getByText("No shortcut matches “no such action”.")).toBeInTheDocument();
-    expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
+    expect(screen.getByText("No shortcuts match.")).toBeInTheDocument();
+    expect(
+      screen.queryAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+    ).toEqual(["Keybindings file"]);
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(screen.queryByText("No shortcuts match.")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Start a new thread" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps every area's section mounted while a search hides it, so the page's links stay", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <KeybindingSettings
+        controller={renderHook(() => useKeybindings(memoryStore())).result.current}
+      />,
+    );
+    const areas = new Set(OCTANT_KEYBINDING_ACTIONS.map((action) => action.area));
+
+    await user.type(screen.getByRole("searchbox", { name: "Search shortcuts" }), "no such action");
+
+    const sections = container.querySelectorAll('section[id^="keybinding-settings-"]');
+    expect(sections).toHaveLength(areas.size + 1);
+    for (const area of areas) {
+      expect(
+        container.querySelector(`#keybinding-settings-${area.toLowerCase()}`)?.closest("[hidden]"),
+      ).not.toBeNull();
+    }
   });
 
   it("keeps raw JSON behind an advanced disclosure", () => {
@@ -298,7 +327,7 @@ describe("KeybindingSettings", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/code-file-search.*Using the default/s);
   });
 
-  it("refuses to save malformed JSON, leaving the effective chords alone", async () => {
+  it("refuses to save malformed JSON with an error line under the field, leaving the effective chords alone", async () => {
     const user = userEvent.setup();
     const store = memoryStore();
     const { hook } = renderSettings(store);
@@ -307,8 +336,14 @@ describe("KeybindingSettings", () => {
     fireEvent.change(screen.getByLabelText("Keybindings JSON"), { target: { value: "{oops" } });
     await user.click(screen.getByRole("button", { name: "Save JSON" }));
 
+    const field = screen.getByLabelText("Keybindings JSON");
     expect(screen.getByRole("alert")).toHaveTextContent(/not valid JSON/i);
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(/not valid JSON/i);
     expect(hook.result.current.document).toBe("");
+
+    fireEvent.change(field, { target: { value: "{}" } });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("puts every action back on its default", async () => {

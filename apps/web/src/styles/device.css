@@ -646,8 +646,11 @@
   font-size: var(--oct-text-xs);
 }
 
+/* The fix is the finding's second line, in its muted ink: in the body ink
+   the instruction read louder than what was found. */
 .device-checks__fix {
   margin-top: 2px;
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 

@@ -28,16 +28,6 @@ export function useThreadRowEnvironment(projectId: unknown): SidebarThreadRowEnv
 }
 
 /**
- * Whether the list can hold threads from more than this computer: a server
- * Project runs elsewhere. Only then does naming the computer tell rows apart;
- * with one computer every row said "This computer".
- */
-export function useOtherComputersListed(): boolean {
-  const server = useServerCodeProjects();
-  return server.projects.length > 0 || server.workProjects.length > 0;
-}
-
-/**
  * The plain-words line every Working row carries under its title: the live
  * step ("Running bun bench.ts"), or "Thinking" before the turn's first tool
  * and from a host that reports no step, and the server a server Project runs

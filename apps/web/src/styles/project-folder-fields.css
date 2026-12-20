@@ -1,0 +1,103 @@
+/* The folder chooser, the Folder | GitHub switch, field labels and the Git
+   checkbox of the Project dialogs (Create Project, Clone repositories, Add
+   several folders, Promote, Prepare to shut down). Loaded with those dialogs,
+   which all arrive lazily, not with the start-up sheet. */
+
+/* The caption above the folder chooser. It is a paragraph rather than a label
+   because the control it names is a button, and a label element names a form
+   control. It and every field label in these dialogs are the shared field
+   label (OctantFieldLabel, 15/500 in the reading ink): grey at 400 they read
+   apart from the labels of the grant and babysit dialogs. Two classes, to
+   outrank the family's grey label rule in project-threads.css. */
+.project-dialog .project-dialog__field-label {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* The Folder | GitHub source switch sits between the header and the body the
+   chosen side draws, at the enclosed-track segment grammar. */
+.project-dialog__source {
+  margin: var(--oct-space-3) 0 var(--oct-space-4);
+}
+
+.project-dialog__source .segment {
+  flex: 1 1 0;
+}
+
+/* The chooser reads as a field, not as a second submit button: same height,
+   border, and radius as the name input directly above it, so the two facts the
+   dialog is about sit at the same weight. */
+.project-dialog__folder {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  /* The shared field's height and inset, so it lines up with the name field. */
+  min-height: 2rem;
+  padding: 0 var(--oct-space-2);
+  cursor: default;
+  font: inherit;
+  font-size: var(--oct-text-sm);
+  text-align: left;
+}
+
+/* Until a folder is chosen the label is a placeholder, in the fields' one
+   hint ink: in the secondary ink it read as a chosen value under the name
+   field's lighter placeholder. */
+.project-dialog__folder[data-chosen="false"] .project-dialog__folder-name {
+  color: var(--oct-field-hint, var(--octant-text-muted));
+}
+
+.project-dialog__folder:disabled {
+  opacity: var(--oct-disabled-opacity);
+}
+
+.project-dialog__folder svg {
+  flex: none;
+  color: var(--oct-muted);
+}
+
+.project-dialog__folder-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.project-dialog__folder-change {
+  flex: none;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+/* Two classes, so the dialog's grid for a field label does not stack the box
+   on its own line above its words. A checkbox's words are the size of the
+   labels round it: at 16px it stood a step over the 15px field labels. */
+.project-dialog .project-dialog__git-init {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--oct-space-2);
+  margin: var(--oct-space-3) 0 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-sm);
+  line-height: 1.35;
+}
+
+.project-dialog__git-init input {
+  margin-top: 0.15rem;
+}
+
+/* The Folder label's line: the label, then Add several folders… at its end,
+   a second way in that leaves the footer's leading edge to the reason Create
+   Project waits. */
+.project-dialog__folder-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+.project-dialog__folder-head > .project-dialog__field-label {
+  margin: 0;
+}

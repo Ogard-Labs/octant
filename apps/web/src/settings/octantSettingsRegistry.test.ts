@@ -230,6 +230,7 @@ describe("octantSettingsRegistry", () => {
       "appearance.scheme.backdrop",
       "appearance.accessibility.reduced-motion",
       "appearance.accessibility.reduced-transparency",
+      "appearance.fonts",
     ]);
     expect(ids("background")?.every((id) => id.startsWith("app-background"))).toBe(true);
     expect(ids("background")).toHaveLength(13);
@@ -521,6 +522,7 @@ describe("octantSettingsRegistry", () => {
     });
     expect(keybindings?.settings.map((setting) => setting.id)).toEqual([
       "keybindings",
+      "keybindings.json",
       "send-key",
       "markdown-as-you-type",
     ]);
@@ -598,6 +600,7 @@ describe("octantSettingsRegistry", () => {
       "provider-self-update",
       "provider-credential-pass-through",
       "provider-credential-pass-through-add",
+      "agent-eligible-models",
       "opencode-managed-update",
       "provider-display-name",
       "provider-binary-path",
@@ -850,6 +853,10 @@ describe("octantSettingsRegistry", () => {
  * Project's overview, not in Settings, so Settings search does not list them.
  */
 const UNLISTED_SETTING_ROWS = new Set([
+  // The sidebar background's parts: search lands on its Sidebar background row.
+  "sidebar-background-preset",
+  "sidebar-background-overlay-color",
+  "sidebar-background-overlay-opacity",
   // Thread retention's own rows: search lands on the section, which holds them all.
   "thread-retention-scope",
   "thread-retention-mode",
@@ -912,6 +919,8 @@ const UNLISTED_SETTING_ROWS = new Set([
   "host-push-google",
   // Notifications' way to the hub's Push sender switch: search lands on the switch itself.
   "notifications-push-sender",
+  // A bucket's addressing: search lands on the bucket's Save row, which closes its rows.
+  "sync-bucket-addressing",
 ]);
 
 /**
@@ -924,6 +933,9 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.contrast": "appearance.custom",
   "resource-*": "resource-limits",
   "custom-image-source-*": "custom-image-sources",
+  "agent-eligible-*": "agent-eligible-models",
+  "sync-bucket-*": "sync-bucket",
+  "account-compaction-*-*": "account-compaction",
   "protected-files-*": "protected-files",
   "provider-*-display-name": "provider-display-name",
   "provider-*-binary-path": "provider-binary-path",

@@ -736,6 +736,35 @@ describe("Browser activity", () => {
     );
   });
 
+  it.each([
+    [
+      "failed",
+      (live: BrowserAutomationSnapshot) => ({
+        ...live,
+        status: "failed" as const,
+        failure: { category: "failed" as const, message: "The browser action failed." },
+      }),
+    ],
+    [
+      "blank",
+      (live: BrowserAutomationSnapshot) => ({
+        ...live,
+        observation:
+          live.observation === undefined ? undefined : { ...live.observation, url: "about:blank" },
+      }),
+    ],
+  ])("floats no Browser preview of a page that did not load (%s)", async (_name, read) => {
+    const sessionId = "34000000-0000-4000-8000-000000000009";
+    const live = browserSnapshot(threadId, sessionId);
+    const browser = {
+      inspectThread: vi.fn(async () => read(live)),
+    } as unknown as BrowserAutomationClient;
+    renderPreview(browser, { browserVisible: false });
+
+    await waitFor(() => expect(browser.inspectThread).toHaveBeenCalled());
+    expect(screen.queryByRole("group", { name: "Browser preview" })).not.toBeInTheDocument();
+  });
+
   it("opens the Browser in the side panel from the thumbnail or Open button", async () => {
     const user = userEvent.setup();
     const onShowBrowser = vi.fn();

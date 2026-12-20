@@ -257,6 +257,13 @@ describe("pairing this desktop app with another computer", () => {
         "octant-pair-1.abc",
       ),
     );
+    // The refusal is the code field's own line, and goes once the code is edited.
+    const field = screen.getByLabelText("Pairing code");
+    expect(field).toHaveAttribute("aria-invalid", "true");
+    expect(field).toHaveAccessibleDescription(message);
+    await userEvent.type(field, "x");
+    expect(screen.queryByText(message)).toBeNull();
+    expect(field).not.toHaveAttribute("aria-invalid");
   });
 });
 

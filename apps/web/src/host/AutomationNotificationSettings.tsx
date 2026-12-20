@@ -102,8 +102,14 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
   }
 
   const { status } = state;
-  const providerLabel = status.providerDelivery === "available" ? "Available" : "Unavailable";
-  const deliveryLabel = status.deliveryEnabled ? "Enabled" : "Unavailable";
+  // One Delivery row: "Provider delivery: Unavailable" over "Delivery:
+  // Unavailable" said one thing twice.
+  const deliveryLabel =
+    status.providerDelivery === "unavailable"
+      ? "Not set up"
+      : status.deliveryEnabled
+        ? "On"
+        : "Off";
 
   return (
     <SettingsSection className="host-settings__notifications" title="Automation notifications">
@@ -128,15 +134,14 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
         </SettingRow>
         <HostValueRows
           rows={[
-            { label: "Provider delivery", value: providerLabel },
-            { label: "Registered destinations", value: status.registeredDestinationCount },
             { label: "Delivery", value: deliveryLabel },
+            { label: "Registered destinations", value: status.registeredDestinationCount },
           ]}
         />
         {status.providerDelivery === "unavailable" ? (
           <OctantAlert layout="row">
-            Push notifications are not set up on this computer. Your choice is saved, but
-            notifications cannot be delivered yet.
+            Push notifications are not set up on this computer, so none are sent. Your choice is
+            saved.
           </OctantAlert>
         ) : null}
       </div>

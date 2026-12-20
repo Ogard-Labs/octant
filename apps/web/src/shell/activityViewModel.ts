@@ -69,8 +69,6 @@ export interface SidebarActivityThread extends ChatThreadNavigationItem {
 export interface SidebarActivityGroup {
   readonly id: string;
   readonly label: string;
-  /** Set on a group of one Project's threads: its heading draws the Project's mark. */
-  readonly project?: { readonly id?: string };
   readonly threads: ReadonlyArray<SidebarActivityThread>;
 }
 
@@ -233,7 +231,7 @@ export function writeFoldedCoordinators(
 
 /**
  * Sidebar Search is an in-place filter of the rows already on screen.
- * Project, Recents, and Unfiled are folder words on a thread, so a query
+ * Project, Recents, and No Project are folder words on a thread, so a query
  * that names the folder keeps those rows instead of hiding the attribution
  * that tells you where the match lives.
  */
@@ -266,7 +264,7 @@ export function filterSidebarActivityView(
 export function buildSidebarActivityView(input: {
   readonly now?: Date;
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Unfiled" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
 }): SidebarActivityView {
   const now = input.now ?? new Date();
@@ -320,7 +318,7 @@ export function buildSidebarActivityView(input: {
  */
 export function buildSidebarStatusView(input: {
   readonly projects: ReadonlyArray<SidebarActivityProject>;
-  readonly unfiledLabel?: "No Project" | "Unfiled" | "Recents" | "Chats";
+  readonly unfiledLabel?: "No Project" | "Recents" | "Chats";
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
 }): SidebarActivityView {
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
@@ -342,8 +340,10 @@ export function buildSidebarStatusView(input: {
     },
     { id: "needs-input", label: "Needs you", holds: (thread) => thread.activity === "attention" },
     {
+      // "Finished", the row's own word for the state (maintainer decision,
+      // 2026-12-20). The id stays: a folded heading is stored under it.
       id: "ready-for-review",
-      label: "Ready for review",
+      label: "Finished",
       holds: (thread) => thread.activity === "unread",
     },
     // Waiting on a pull request is not the person's to answer, and a turn the
@@ -398,54 +398,10 @@ export function flattenSidebarStatusView(view: SidebarActivityView): SidebarActi
   };
 }
 
-/**
- * Status as one run, grouped under its Projects: the Project is said once in a
- * small heading instead of on every row, and a thread in no Project is a group
- * like any other. Each group keeps the order Status gave its rows and stands
- * where its first row stood, so the Project holding what waits on the person
- * still leads. With one Project there is nothing to tell apart, so the run
- * stays as it is.
- */
-export function groupSidebarThreadsByProject(
-  view: SidebarActivityView,
-  projects: ReadonlyArray<SidebarActivityProject>,
-): SidebarActivityView {
-  // A thread whose Project the list does not show (a scratch folder's) is
-  // named as in no Project, so it joins that one group.
-  const listed = new Set(projects.map((project) => project.id));
-  const groups = new Map<
-    string,
-    { label: string; projectId?: string; threads: SidebarActivityThread[] }
-  >();
-  for (const thread of view.groups.flatMap((group) => group.threads)) {
-    const projectId =
-      thread.projectId !== undefined && listed.has(thread.projectId) ? thread.projectId : undefined;
-    const key = projectId ?? "";
-    const group = groups.get(key);
-    if (group !== undefined) group.threads.push(thread);
-    else
-      groups.set(key, {
-        label: thread.projectName,
-        ...(projectId === undefined ? {} : { projectId }),
-        threads: [thread],
-      });
-  }
-  if (groups.size <= 1) return view;
-  return {
-    groups: [...groups].map(([key, group]) => ({
-      id: `project:${key}`,
-      label: group.label,
-      project: group.projectId === undefined ? {} : { id: group.projectId },
-      threads: group.threads,
-    })),
-    working: view.working,
-  };
-}
-
 function toActivityThread(
   thread: ChatThreadNavigationItem,
   projectNames: ReadonlyMap<string, string>,
-  unfiledLabel: "No Project" | "Unfiled" | "Recents" | "Chats",
+  unfiledLabel: "No Project" | "Recents" | "Chats",
 ): SidebarActivityThread {
   const projectName =
     thread.projectId === undefined

@@ -97,11 +97,6 @@ export function BoardFiltersToggle(props: {
     >
       <Filter aria-hidden="true" size={16} />
       <span>Filters</span>
-      {props.activeCount === 0 ? null : (
-        <span aria-hidden="true" className="code-board__filter-count">
-          {props.activeCount}
-        </span>
-      )}
     </OctantButton>
   );
 }
@@ -339,6 +334,12 @@ export interface ThreadBoardBodyProps<
   readonly onStartThread?: (() => void) | undefined;
   readonly onClearFilters: () => void;
   readonly showEmptyGroups: boolean;
+  /**
+   * The statuses the filters keep. A status they leave out has no lane, and is
+   * not named among the empty ones: a lane saying "No threads" for a status
+   * the person had just hidden read as if nothing were there.
+   */
+  readonly shownStatuses?: ReadonlySet<string>;
   /** Status boards keep their mode when they narrow into a grouped list. */
   readonly columnMode: "focus" | "all" | undefined;
   readonly isNarrow: boolean;
@@ -359,7 +360,13 @@ export function ThreadBoardBody<
 >(props: ThreadBoardBodyProps<TCard, TColumn, TView>) {
   const view = lastUsefulView(props.board);
   const cards = view === undefined ? [] : props.cardsOf(view);
-  const columns = view === undefined ? [] : props.groupCards(cards);
+  const { shownStatuses } = props;
+  const columns = (view === undefined ? [] : props.groupCards(cards)).filter(
+    (column) =>
+      shownStatuses === undefined ||
+      column.status === undefined ||
+      shownStatuses.has(column.status),
+  );
   const visibleColumns =
     props.showEmptyGroups || cards.length === 0
       ? columns

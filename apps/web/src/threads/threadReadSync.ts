@@ -17,7 +17,7 @@ export interface ReadCursorSync {
 
 /**
  * Carries this window's reads to the host that keeps them for its person, so
- * Ready for review clears in their other windows and on their paired phone.
+ * Finished clears in their other windows and on their paired phone.
  * The local cursor stores stay as the cache and as the whole answer for a host
  * that does not share read state.
  */

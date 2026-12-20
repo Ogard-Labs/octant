@@ -78,10 +78,19 @@ export interface AutomationCenterControllerOptions {
   readonly historyPageLimit?: number;
 }
 
+/**
+ * What the rows on screen answer. The answer trails the controls: the search
+ * waits for a pause in typing and the host takes a moment, so an emptied
+ * search over an answer with no rows is still a search with no match until
+ * the whole list is back.
+ */
+export type AutomationListQuestion = "everything" | "search" | "filters";
+
 export interface AutomationCenterController {
   readonly filter: AutomationCenterFilter;
   readonly search: string;
   readonly list: AutomationListState;
+  readonly listAnswers: AutomationListQuestion;
   readonly detail: AutomationDetailState;
   readonly history: AutomationHistoryState;
   readonly selectedId: string | undefined;
@@ -127,6 +136,7 @@ export function useAutomationCenterController(
   // typing a search term asks the host once rather than once per character.
   const debouncedSearch = useDebouncedValue(search, 250);
   const [list, setList] = useState<AutomationListState>({ status: "loading" });
+  const [listAnswers, setListAnswers] = useState<AutomationListQuestion>("everything");
   const [detail, setDetail] = useState<AutomationDetailState>({ status: "idle" });
   const [history, setHistory] = useState<AutomationHistoryState>({ status: "collapsed" });
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
@@ -182,6 +192,9 @@ export function useAutomationCenterController(
           ...(response.nextCursor === undefined ? {} : { nextCursor: response.nextCursor }),
           ...(response.totals === undefined ? {} : { totals: response.totals }),
         });
+        setListAnswers(
+          filter !== "all" ? "filters" : trimmedSearch.length === 0 ? "everything" : "search",
+        );
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted || isAbort(error)) return;
@@ -342,6 +355,7 @@ export function useAutomationCenterController(
       filter,
       search,
       list,
+      listAnswers,
       detail,
       history,
       selectedId,
@@ -361,6 +375,7 @@ export function useAutomationCenterController(
       filter,
       search,
       list,
+      listAnswers,
       detail,
       history,
       selectedId,
