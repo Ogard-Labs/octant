@@ -8,15 +8,11 @@ Modes are server-enforced domain policy, not renderer flags. Chat and Work can
 be disabled in settings; Code is always available; disabling a mode never
 deletes its data.
 
-The shell shows two modes, **Work** and **Code**. Work presents the Chat and
-Work domains together: one sidebar lists both kinds of thread and Project, and
-a new-thread composer chooses **Chat** (creates a Chat thread, no folder) or
-**In a folder** (creates a Work thread bound to a Project root). The choice is
-only which create command the composer sends; the active server mode still
-follows the thread or draft on screen, each row opens in its own mode and
-reaches its own kind's commands, and nothing in the renderer can turn a Chat
-into Work or a Work thread into Chat. Settings' Chat and Work switches still
-gate their domains: with one off, the composer offers only the other kind.
+The desktop lists authorized Chat, Work and Code conversations together.
+A new general-purpose draft uses Code. A Project action keeps the Project's
+binding and a restored conversation retains its kind, history, files and
+permissions. Existing feature switches still gate Chat and Work independently.
+No sidebar view can convert a thread or grant access.
 
 | Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -344,6 +340,14 @@ creation. The host stores `toolsOff: true` on the existing Chat thread, with no
 Project, and keeps that choice and the provider and model fixed on replay.
 Absence preserves ordinary Chat. This adds no thread kind or composer mode
 and leaves Work, Code, Plan, Navigator and Side Chat unchanged.
+
+The local desktop offers **Turn tools off** in a new unbound draft. It
+shows only the text field and a model choice for sending. Incompatible
+accounts carry a reason. It keeps the restriction across model changes,
+navigation and refusals. An unsent isolated draft stays in the window until
+sent, discarded or explicitly returned to tools. The ordinary saved-draft
+format does not encode this restriction. Reopened threads use only the
+dedicated text route. Paired clients cannot send on it.
 
 The hard boundary, even with Strict off, is the person's decision to send
 text without granting any tool or execution authority. Before reading
@@ -872,9 +876,8 @@ step's run, and only the run continues it:
 
 - **Modes are server-enforced.** Chat, Work, and Code are server-enforced
   domain modes, not renderer flags. Code is always available; disabling Chat or
-  Work never deletes their data. The shell presents Chat and Work as one
-  visible Work mode beside Code: its new-thread composer chooses Chat (no
-  folder) or Work in a folder, and the server keeps both domains unchanged.
+  Work never deletes their data. The desktop opens all enabled kinds from
+  one list. A row's original kind selects the command and layout.
   The server enforces Work and Code as a focus: which surfaces and tool sets
   a thread starts with, under one shared
   [guardrail level](approvals.md#guardrail-levels-and-strict), not as different authority
@@ -882,10 +885,10 @@ step's run, and only the run continues it:
   created with; the choice never converts a thread, and moving work between
   Work and Code is a person's choice
   ([Modes](../architecture.md#modes-chat-work-and-code)).
-- **A scratch folder is an ordinary Work Project.** A thread started with No
-  project gets a Work Project bound to a new folder the host made
-  ([Scratch folders](workspace.md#scratch-folders)). Its authority is exactly
-  a Work thread's at its level, rooted at that folder: outside it asks below
+- **A private working folder belongs to one thread.** The desktop requests
+  an explicit Code scratch Project. Existing Work requests keep the Work
+  binding ([Scratch folders](workspace.md#scratch-folders)). Access follows
+  the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling
   scratch folders are outside like any other folder. **Turn into project**
   drops the scratch mark in place and changes neither the binding nor the

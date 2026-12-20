@@ -171,14 +171,12 @@ tool (its Computer card), under
 
 ## Navigation and Projects
 
-The window is mode-first: the Work and Code icon buttons among the window's own
-controls (Work presents the Chat and Work domains together; see
-[architecture](../architecture.md#modes-chat-work-and-code)), a persistent left
-sidebar with mode-aware destinations, Projects and threads, and settings (the
-sidebar's anatomy is in [Sidebar](workspace-presentation.md#sidebar)); an
-a central workspace on one sheet whose top row is its columns' headers; and an
-optional right dock on the same sheet. Mode changes alter content, authority, default composition, and density,
-never the navigation grammar.
+The desktop opens conversations from one persistent sidebar. Its
+[header](workspace-presentation.md#sidebar) contains **New thread** and
+**Search threads**. The rail, sheet, pane headers and optional right dock
+keep their places. The server retains the thread kinds and their layouts
+([architecture](../architecture.md#modes-chat-work-and-code)). Opening a
+row activates its original route and permissions.
 
 **Continue from phone** appears in the receiving desktop window’s notice
 stack when the person chooses [Continue on desktop](remote-client-authority.md#remote-client-authority)
@@ -506,12 +504,10 @@ Code Projects have no such row, since Code always shows them. Over an applicatio
 opaque card step even under Glass, and the header's text takes the start
 screen's page-colour glow: set straight on the ground, the overview's rows
 read through the ground's letters (October 2026).
-Work's sidebar lists Chat and Work Projects only, with Work Projects bound to a
-folder on a registered server beside them under **On your servers**
-([Server Projects](server-projects.md)). When it has none and Code
-has at least one, the empty Projects line says the Projects are in Code and
-offers Switch to Code; a host with no Projects in any mode keeps "No Projects
-yet."
+The desktop lists active Projects from each enabled kind. A folder on a
+registered server stays under **On your servers**
+([Server Projects](server-projects.md)). A Project action opens a draft for
+that binding, including older Chat and Work bindings.
 
 The Add folder browser reads one directory at a time from the confined home root.
 Because a filesystem call on a cloud-synced or network-mounted entry can block
@@ -1673,10 +1669,9 @@ thread always opens beside it, so the row keeps the way back to the
 conversation.
 
 A thread row drags out of the sidebar the same way from either arrangement,
-Status or the Project tree. Chat and Work threads share that list but not a
-layout, so a row is dragged as the kind of thread it is, and a row of the
-other mode dropped on a pane opens the way its click does, the window
-following it to that mode, where the host would refuse to place it.
+Status or the Project tree. The row retains its original thread kind.
+Dropping a different kind on a pane opens the thread in its own layout,
+following the same host checks as a click.
 
 **Moving tabs and showing them side by side.** A tab drags the way a pane's
 title row does, through the same drop rules: dropped on another pane's edge it
@@ -2081,16 +2076,13 @@ and reads are specified in [Start screen](start-screen.md).
   the sheet's top, so nothing under it can move it, and while the composer loads
   New thread draws its own outline. See
   [Start screen: New thread](start-screen.md#new-thread).
-- **New thread starts from a list of Projects.** The compose button, Mod+N and
-  the palette open a palette-shaped list of the mode's Projects (search, each
-  with its computer and folder, a folder named as its Project said once, by the
-  name; the current one first and marked, Mod+1 to Mod+9 in the palette's
-  keycaps, No project where the mode allows it). Enter picks a Project.
-  Escape opens an ordinary draft directly. **New coordinator** requires a Code
-  Project and Escape cancels. Each action resumes a draft of its own kind
-  that holds words. Switching kinds keeps the words in Drafts before starting
-  fresh. Reopening the current draft preserves its kind. Saved content carries
-  no coordinator designation or worker settings.
+- **New thread** from the sidebar, Mod+N, menu bar, search or palette
+  returns to an unsent draft or opens the [Project list](start-screen.md#new-thread).
+  An active folder opens its existing adapter. **No project** opens an
+  unbound Code draft. **New coordinator** asks for a Code Project.
+  Draft selection and saved views are independent. Changing a folder resets
+  its branch and worktree choices, preserving the prompt and explicit access
+  choice. A coordinator designation stays with the open draft only.
 - **Drafts.** A draft with words is kept, on this client only, until it is sent
   or discarded, survives a restart, and is listed in the sidebar's **Saved drafts**.
   **Save draft** beside Send, Mod+S in the draft or **New draft** in the
@@ -3968,7 +3960,11 @@ for that one thread. `create-scratch-project` takes a title and a new Project id
 Only the host chooses the path. The command journals `project.created@1` with
 `origin: "scratch"`. Omitting `projectType` keeps the existing Work flow. The
 host also accepts an explicit `projectType: "code"` for a tool-enabled thread.
-This is a host capability. The current Work and Code pickers stay as they are.
+The local desktop uses this request on first send after checking provider
+availability, destination and Git policy. It waits for the new window binding
+before preparing the plain checkout. It offers no worktree fan-out.
+[Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+instead creates a conversation without a working folder.
 Neither choice uses `ensure-default-project` or changes a default Project.
 
 The thread keeps the tools and permissions of its own mode. A Code scratch
