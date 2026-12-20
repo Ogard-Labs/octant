@@ -675,31 +675,16 @@ function QuestionnaireEditor(props: QuestionnaireCardProps) {
           {onLastStep ? commentField : null}
         </div>
       </div>
-      {/* Where each question stands at the foot's start, the answers at its
-          end: the way out, then Back, then the one that moves on. */}
+      {/* The count at the foot's start, the answers at its end: the way out,
+          then Back, then the one that moves on. */}
       <div className="ask-card__foot">
-        {switchable ? (
-          <div aria-label="Questions" className="questionnaire__steps" role="group">
-            {questions.map((question, index) => {
-              const done = isAnswered(answerOf(question));
-              return (
-                <OctantButton
-                  aria-current={paged && index === step ? "step" : undefined}
-                  aria-label={`Question ${index + 1} of ${questions.length}, ${question.header ?? question.prompt}, ${done ? "answered" : "not answered"}`}
-                  className="questionnaire__step"
-                  data-answered={done ? "" : undefined}
-                  disabled={busy}
-                  key={question.id}
-                  onClick={() => goTo(index)}
-                  size={null}
-                  type="button"
-                  variant="bare"
-                >
-                  <span aria-hidden="true" />
-                </OctantButton>
-              );
-            })}
-          </div>
+        {/* Where the set stands, as a count: a row of dots read as a loading
+            sign. Back and Next reach every question; a screen reader hears
+            the head's "Question 2 of 3" and each step's announcement. */}
+        {paged ? (
+          <span aria-hidden="true" className="questionnaire__count">
+            {`${step + 1}/${questions.length}`}
+          </span>
         ) : null}
         <div className="ask-card__answers">
           {props.onDismiss === undefined ? null : (

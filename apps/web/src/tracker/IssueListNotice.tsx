@@ -38,6 +38,12 @@ export function IssueListNotice(props: {
   /** When the rows still listed under the notice were read. */
   readonly loadedAt?: number | undefined;
   readonly role?: "alert" | "status";
+  /**
+   * In the reader it is the reader's one line, centred where "Select an issue
+   * to read it" stands; drawn as the card there it sat top-left with its mark
+   * outside the column.
+   */
+  readonly placement?: "reader";
 }) {
   const now = useMinuteTick();
   // A failure is announced at once; a notice over rows that are still listed
@@ -50,6 +56,17 @@ export function IssueListNotice(props: {
       <span>Retry</span>
     </OctantButton>
   );
+  if (props.placement === "reader") {
+    return (
+      <OctantEmpty
+        action={retry}
+        detail={props.message}
+        icon={<TriangleAlert aria-hidden="true" size={16} />}
+        layout="line"
+        title={title}
+      />
+    );
+  }
   if (props.loadedAt !== undefined) {
     return (
       <div

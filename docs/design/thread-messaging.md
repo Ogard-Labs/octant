@@ -64,7 +64,9 @@ installs, trusts, enables, or elevates anything. `/` lists Octant's
 commands and, beside them, the thread's provider's own slash commands,
 labelled as the provider's (maintainer principle, 2026-11-14: a workflow
 that works in the provider's own app works in Octant); `$skill` stays a
-typed alias. A runtime reports its commands on the provider's observation
+typed alias. A slash word no command starts with says "No commands match.
+Leaving this as ordinary text." where the rows were, the palette's words for
+the same state followed by what happens to the draft. A runtime reports its commands on the provider's observation
 (`commands`): Claude Code's initialization list and its `commands_changed`
 push, an ACP agent's `available_commands_update`, and OpenCode 2's
 `GET /api/command`, read at the probe and replaced whenever a session reports

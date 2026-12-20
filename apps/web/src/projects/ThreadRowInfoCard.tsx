@@ -19,7 +19,7 @@ import {
   touchedIssueReference,
 } from "../environment/touchedIssues";
 import { liveStepLine } from "../home/liveStepLine";
-import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
 import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import { describePullRequestSummary } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { pullRequestIdentityIsAddressable } from "../threadBoard/githubPullRequestUrl";
@@ -181,8 +181,11 @@ function threadRowFacts(props: {
   const engine = threadEngine(props.thread);
   if (engine !== undefined) {
     facts.push({
+      // A provider with no drawn logo takes the outline mark, as the card's
+      // other facts do: its letters in a 16px disc read as a 7px "A".
       mark:
-        props.thread.provider === undefined ? (
+        props.thread.provider === undefined ||
+        !hasProviderLogo(props.thread.provider.driverKind) ? (
           <Cpu aria-hidden="true" size={16} />
         ) : (
           <ProviderGlyph

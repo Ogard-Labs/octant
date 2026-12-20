@@ -69,6 +69,12 @@ export interface ThreadComposerSend {
   readonly disabled?: boolean | undefined;
   readonly disabledReason?: string | undefined;
   /**
+   * True while nothing is written: with a turn running, Stop then stands in
+   * Send's place. A Send held for another reason (no durable queue, a message
+   * still going out) stays where it is, named for what it will do.
+   */
+  readonly empty?: boolean | undefined;
+  /**
    * Omitted when the enclosing `<form>` owns submission — the control then
    * renders as the form's submit button instead of calling back.
    */
@@ -626,7 +632,7 @@ function sendRefused(send: ThreadComposerSend, compactingNoteId: string | undefi
 
 /**
  * The box's trailing edge: the microphone, then Send, and Stop while a
- * response streams.
+ * response streams (in Send's place while there is nothing to send).
  */
 function ComposerSendCell(props: {
   readonly actions: ThreadComposerActions;
@@ -647,6 +653,23 @@ function ComposerSendCell(props: {
     stopAction.onStop();
     return true;
   });
+  // Send leaves while a turn runs and the prompt is empty, and Stop takes its
+  // place. A person who pressed Send had the focus on it: the focus goes back
+  // to the prompt, where the next message is typed, and not to the page.
+  const cellRef = useRef<HTMLDivElement>(null);
+  const sendHeldFocus = useRef(false);
+  const sendGone =
+    props.actions.kind === "send-or-stop" &&
+    props.actions.sending &&
+    props.actions.send.empty === true;
+  useLayoutEffect(() => {
+    if (!sendGone || !sendHeldFocus.current) return;
+    sendHeldFocus.current = false;
+    cellRef.current
+      ?.closest(".thread-composer__surface")
+      ?.querySelector<HTMLElement>(".composer-input")
+      ?.focus();
+  }, [sendGone]);
   if (props.actions.kind === "send") {
     const { send } = props.actions;
     return (
@@ -668,8 +691,13 @@ function ComposerSendCell(props: {
     );
   }
   const { sending, send, stop } = props.actions;
+  // While a turn runs with nothing to send, Stop stands in Send's place in
+  // Send's look: a filled stop beside a resting send read as two main
+  // buttons. Once there is something to send, Send is back at the end and
+  // Stop steps back to a quiet control beside it.
+  const stopInPlace = sending && send.empty === true;
   return (
-    <div className="composer-field__actions">
+    <div className="composer-field__actions" ref={cellRef}>
       {props.dictate}
       {sending && stop.forceStop !== undefined ? (
         <OctantButton
@@ -689,22 +717,30 @@ function ComposerSendCell(props: {
           onClick={stop.onStop}
           size="icon"
           type="button"
-          variant="secondary"
+          variant={stopInPlace ? "default" : "ghost"}
         >
           <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantButton>
       ) : null}
-      <OctantButton
-        aria-describedby={props.compactingNoteId}
-        aria-label={send.ariaLabel}
-        disabled={refused}
-        {...(send.onSend === undefined ? {} : { onClick: send.onSend })}
-        size="icon"
-        type="button"
-        variant="default"
-      >
-        <ArrowUp aria-hidden="true" size={16} />
-      </OctantButton>
+      {stopInPlace ? null : (
+        <OctantButton
+          aria-describedby={props.compactingNoteId}
+          aria-label={send.ariaLabel}
+          disabled={refused}
+          onBlur={() => {
+            sendHeldFocus.current = false;
+          }}
+          {...(send.onSend === undefined ? {} : { onClick: send.onSend })}
+          onFocus={() => {
+            sendHeldFocus.current = true;
+          }}
+          size="icon"
+          type="button"
+          variant="default"
+        >
+          <ArrowUp aria-hidden="true" size={16} />
+        </OctantButton>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantInput } from "../ui/base/OctantInput";
 import { relativeTimeLabel } from "../lib/relativeTime";
+import { readableModelId } from "../providers/providerModelLabel";
 
 export interface ZenThreadPickerProps {
   readonly entries: ReadonlyArray<ZenThreadCatalogEntry>;
@@ -56,7 +57,8 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
                 <time dateTime={entry.recentActivityAt}>
                   {relativeTimeLabel(entry.recentActivityAt)}
                 </time>
-                {` · ${entry.modelId}`}
+                {" · "}
+                <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
               </p>
             </div>
             <OctantButton
@@ -76,7 +78,7 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
 }
 
 function identityLabel(entry: ZenThreadCatalogEntry): string {
-  return `${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel} · ${entry.status}`;
+  return `${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel} · ${capitalize(entry.status)}`;
 }
 
 function capitalize(value: string): string {

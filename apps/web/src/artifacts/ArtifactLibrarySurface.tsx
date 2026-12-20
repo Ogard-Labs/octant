@@ -126,6 +126,14 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
     }
   }
 
+  // The dialog's own close and its Cancel end the export the same way.
+  function closeExport() {
+    exportToken.current += 1;
+    setExportOffers(undefined);
+    setExportMessage(undefined);
+    setExportEntry(undefined);
+  }
+
   const synced = useSyncedArtifacts({
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
@@ -312,12 +320,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
             describedBy="canvas-export-description"
             label="Export artifact"
             labelledBy="canvas-export-title"
-            onClose={() => {
-              exportToken.current += 1;
-              setExportOffers(undefined);
-              setExportMessage(undefined);
-              setExportEntry(undefined);
-            }}
+            onClose={closeExport}
             open
           >
             {exportOffers !== undefined &&
@@ -327,6 +330,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
                 key={String(exportOffers.canvasId)}
                 folder={exportFolder}
                 offers={exportOffers}
+                onClose={closeExport}
                 onDecide={exportClient.decideExport}
                 {...(exportClient.dismissExportNotice === undefined
                   ? {}

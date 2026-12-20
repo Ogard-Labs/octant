@@ -1,27 +1,14 @@
-/* The line that says what a held-back start waits for leads the footer,
-   beside the buttons, where the person looks for why. Beside them it adds no
-   height, so the dialog keeps one height when the choice is made. */
-.babysit-dialog__missing {
-  flex: 1 1 auto;
-  align-self: center;
-  margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
+/* Both Babysit dialogs are forms: the rules' label field runs a sentence wide,
+   and at 560px the reason a start waits for stands beside Cancel and a start
+   that names how many it will watch, so naming the choice never adds a row. */
+.babysit-dialog {
+  --octant-dialog-width: 560px;
 }
 
-/* Wrapped beside a wide start, Cancel kept the line's row and the start fell
-   under it; a long line takes the whole row above the buttons instead. The
-   bulk dialog keeps a sentence in that row once nothing is missing, so the
-   row never goes away and the dialog never jumps. */
-.babysit-dialog__missing[data-own-row="true"] {
-  flex-basis: 100%;
-}
-
-/* A title with no line under it still stands clear of what follows. Opened
-   from a thread's own /babysit the dialog has no such line, and its title sat
-   on the field's label and on the first pull request. */
-.babysit-dialog__title + :not(.octant-confirmation__description) {
-  margin-top: var(--oct-space-3);
+/* A title that names a request runs the dialog's width: balanced like every
+   heading, a long request's name broke after its third word. */
+.babysit-dialog .octant-dialog__title {
+  text-wrap: wrap;
 }
 
 /* The way to several pull requests stands 8px under the chooser it follows;
@@ -43,6 +30,18 @@
 .pr-page__watch-choices .babysit-dialog__owner {
   width: calc(100% - var(--oct-icon-sm) - var(--oct-space-2));
   margin-top: var(--oct-space-1);
+}
+
+/* A request with one linked thread names it where the chooser would be, at
+   the chooser's height (its 2rem), so every row stands the same: with nothing there the
+   row read as missing its field. */
+.pr-page__watch-choices .babysit-dialog__thread {
+  display: flex;
+  align-items: center;
+  min-height: round(2rem, 2px);
+  margin-bottom: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
 }
 
 .pr-page__watch-choices .babysit-dialog__result {

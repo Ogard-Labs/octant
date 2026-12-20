@@ -133,7 +133,6 @@
   > * {
   grid-column: 1;
   justify-items: center;
-  text-align: center;
 }
 
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)
@@ -164,6 +163,7 @@
   margin-top: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  text-wrap: balance;
 }
 
 :is(.right-utility-dock__tool:not([data-dock-inset="true"]), .bottom-utility-panel__content)

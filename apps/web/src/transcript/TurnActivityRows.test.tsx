@@ -196,9 +196,37 @@ describe("TurnActivityRows", () => {
     const row = disclosure("bash, stopped");
     expect(row.open).toBe(false);
     expect(row).toHaveAttribute("data-state", "stopped");
+    // The word, not a stop square that read as an unticked checkbox.
+    expect(row.querySelector(".turn-activity__duration")).toHaveTextContent("Stopped");
+    expect(row.querySelector(".turn-activity__status svg")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "bash, stopped" }));
     expect(within(row).getByText("You stopped this before it finished.")).toBeInTheDocument();
     expect(row).not.toHaveTextContent("App-managed");
+  });
+  it("follows a stopped call's timing with the word stopped", () => {
+    render(
+      <TurnActivityRows
+        activity={{
+          rows: [
+            {
+              kind: "tool",
+              id: "stopped-timed",
+              toolName: "bash",
+              state: "failed",
+              summary: "App-managed action was cancelled.",
+              durationMs: 14,
+              waitedMs: 24_000,
+            },
+          ],
+          reasoning: "",
+        }}
+        running={false}
+        settled
+      />,
+    );
+    expect(disclosure("bash, stopped").querySelector(".turn-activity__duration")).toHaveTextContent(
+      /· stopped$/,
+    );
   });
   it("names each tool and opens failures beside collapsed successes", () => {
     render(<TurnActivityRows activity={mixed} running={false} />);

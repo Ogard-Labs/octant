@@ -20,7 +20,7 @@ export const BROWSER_TRAILING_LIMIT = 3;
 
 // Match browser-workspace.css. The three 28px history buttons share a
 // 90px capsule, centred with 3px at each end. It takes a single gap.
-export const BROWSER_BUTTON_WIDTH = 32;
+export const BROWSER_BUTTON_WIDTH = 28;
 const GAP = 8;
 const INSETS = 16;
 const HISTORY_WIDTH = 3 * 28 + 6;

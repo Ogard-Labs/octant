@@ -204,6 +204,36 @@ describe("What's new after an update", () => {
     await waitFor(() => expect(acknowledgeWhatsNew).toHaveBeenCalledOnce());
   });
 
+  it("shows the version and the release's name under the title, then what changed as a list", async () => {
+    const { hostBridge } = bridge(
+      dueNotes({
+        text: "Canvas comments\n\n- Point at a block\n  and say what is wrong.\n- Reply in place.",
+      }),
+    );
+    render(<Harness hostBridge={hostBridge} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Find out what's new" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "What's new" });
+    expect(dialog).toHaveAccessibleDescription("Octant 0.2.0 · Canvas comments");
+    expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Point at a block and say what is wrong.",
+      "Reply in place.",
+    ]);
+    expect(screen.queryByRole("heading", { name: "Canvas comments" })).toBeNull();
+    expect(
+      screen.getByText("These notes come with Octant, so reading them contacts no network."),
+    ).toBeTruthy();
+  });
+
+  it("reads a list on the card as its items, one after another", () => {
+    expect(whatsNewCardContent("1.0.0", "Headline\n\n- First change\n- Second")).toEqual({
+      version: "1.0.0",
+      headline: "Headline",
+      summary: "First change · Second",
+    });
+  });
+
   it("splits the notes into a headline and the next paragraph for the card", () => {
     expect(
       whatsNewCardContent("1.0.0", "\n\n  Headline  \nstill the first paragraph\n\n\nSecond"),

@@ -730,6 +730,28 @@ describe("the Environment card", () => {
     );
   });
 
+  it("stands an unpinned inspector clear of the pane as a card, and a pinned one against the thread on a line", () => {
+    // Both took the same track at full height, so the pin changed one hairline.
+    const card = ruleBody(
+      dockStylesheet,
+      '.floating-environment[data-placement="column"]:not([data-pinned="true"])',
+    );
+    expect(card).toMatch(/align-self:\s*start/);
+    expect(card).toMatch(
+      /max-height:\s*calc\(100% - var\(--oct-space-2\) - var\(--oct-space-3\)\)/,
+    );
+    expect(card).toMatch(
+      /margin:\s*var\(--oct-space-2\) var\(--oct-space-2\) var\(--oct-space-3\) 0/,
+    );
+    const flat = dockStylesheet.replace(/\s+/g, " ");
+    expect(flat).toMatch(
+      /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] \{ border-inline-start: 1px solid var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
+    );
+    expect(flat).toMatch(
+      /> \.floating-environment\[data-pinned="true"\]\[data-placement="column"\] > \.floating-environment__controls \{ border-bottom-color: var\(--octant-pane-line, var\(--oct-hairline\)\); \}/,
+    );
+  });
+
   it("closes from its Close button and hands the keyboard to the header's Environment button", async () => {
     const user = userEvent.setup();
     render(<SidePanel initial={opened("environment", "files")} />);

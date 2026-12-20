@@ -582,7 +582,8 @@ export function ListboxOption({
 
 export type ListboxComboboxInputProps = Omit<InputProps, "role"> & {
   readonly activeDescendantId?: string | undefined;
-  readonly controlsId: string;
+  /** The list this field drives. Left out while that list is not drawn, so the field names nothing that is not there. */
+  readonly controlsId: string | undefined;
   readonly expanded: boolean;
   readonly ref?: ComponentProps<"input">["ref"] | undefined;
 };
@@ -602,7 +603,7 @@ export function ListboxComboboxInput({
 
   return (
     <Input
-      aria-controls={controlsId}
+      {...(controlsId === undefined ? {} : { "aria-controls": controlsId })}
       aria-expanded={expanded}
       {...(activeDescendantId === undefined ? {} : { "aria-activedescendant": activeDescendantId })}
       className={cn("window-no-drag", className)}

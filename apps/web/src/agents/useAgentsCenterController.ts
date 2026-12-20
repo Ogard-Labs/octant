@@ -31,6 +31,27 @@ export interface AgentsCenterControllerOptions {
   readonly pageLimit?: number;
 }
 
+/**
+ * What the rows on screen answer. The answer trails the controls: the search
+ * waits for a pause in typing and the host takes a moment, so an emptied
+ * search over an answer with no rows is still a search with no match until
+ * the whole list is back.
+ */
+export type AgentsListQuestion = "everything" | "search" | "filters";
+
+function questionOf(filters: AgentsCenterClientFilters): AgentsListQuestion {
+  if (
+    filters.status !== "all" ||
+    filters.mode !== "all" ||
+    filters.projectId !== undefined ||
+    filters.providerInstanceId !== undefined ||
+    filters.parentThreadId !== undefined
+  ) {
+    return "filters";
+  }
+  return filters.search.trim() === "" ? "everything" : "search";
+}
+
 export interface AgentsCenterController {
   readonly statusFilter: AgentsCenterStatusFilter;
   readonly modeFilter: NonNullable<AgentsCenterModeFilter>;
@@ -39,6 +60,7 @@ export interface AgentsCenterController {
   readonly parentThreadId: string | undefined;
   readonly search: string;
   readonly list: AgentsCenterListState;
+  readonly listAnswers: AgentsListQuestion;
   readonly visibleItems: readonly AgentRunCenterSummary[];
   readonly selectedId: string | undefined;
   readonly notice: string | undefined;
@@ -71,6 +93,7 @@ export function useAgentsCenterController(
   // wait for typing to settle, so one pause produces one request.
   const debouncedSearch = useDebouncedValue(search, 250);
   const [list, setList] = useState<AgentsCenterListState>({ status: "loading" });
+  const [listAnswers, setListAnswers] = useState<AgentsListQuestion>("everything");
   const [selectedId, setSelectedId] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const [listGeneration, setListGeneration] = useState(0);
@@ -112,6 +135,7 @@ export function useAgentsCenterController(
           items: response.items,
           ...(response.nextCursor === undefined ? {} : { nextCursor: response.nextCursor }),
         });
+        setListAnswers(questionOf(clientFilters));
       })
       .catch((error: unknown) => {
         if (controller.signal.aborted) return;
@@ -144,6 +168,7 @@ export function useAgentsCenterController(
       parentThreadId,
       search,
       list,
+      listAnswers,
       visibleItems,
       selectedId,
       notice,
@@ -161,6 +186,7 @@ export function useAgentsCenterController(
     [
       clearNotice,
       list,
+      listAnswers,
       modeFilter,
       notice,
       parentThreadId,

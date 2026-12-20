@@ -16,6 +16,27 @@
   background: var(--octant-app-background);
 }
 
+/* In dark a card here is the in-page card's fill, a step lighter than the
+   page, and an outline button rests on it, as on To-dos: the card token is
+   mixed from the darker window colour and stood below the page, a hole in
+   it. Light keeps its fill. */
+:root[data-octant-theme-mode="dark"] .pr-page {
+  --octant-card: var(--octant-card-surface);
+  --oct-surface: var(--octant-card-surface);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
+/* Inside a card here such a button rests on the card's own colour behind a
+   border one shade from it, so Confirm merge read as bare red text. There it
+   takes the hairline the card is edged with. Increased contrast already gives
+   the button a stronger border than the hairline, and keeps it. */
+:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
+  .pr-page
+  .octant-card
+  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
+  border-color: var(--oct-hairline);
+}
+
 .pr-page__frame {
   display: grid;
   /* 384px: at the old 320px a title was cut after about 25 characters. One
@@ -111,7 +132,7 @@
 }
 
 /* Refresh ends the header at every width; the freshness stands just before
-   it, and Babysit multiple, where it shows, before that. */
+   it, and Babysit pull requests, where it shows, before that. */
 .pr-page__bulk,
 .pr-page__freshness,
 .pr-page__refresh {
@@ -175,12 +196,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* A Babysit dialog's title runs the dialog's width: balanced like every
-   heading, a long request's name broke after its third word. */
-.pr-page__watch-title {
-  text-wrap: wrap;
 }
 
 /* Filter and Sort end the count row. */
@@ -612,9 +627,12 @@
   gap: var(--oct-space-1);
 }
 
-.pr-detail__tabs .pr-detail__tools > :is(button, a) {
-  min-width: 32px;
-  min-height: 32px;
+/* Open chat and the menu are the recipe's 28px (a rule here once stretched
+   them to 32px). The last one's glyph stands on the content's trailing edge,
+   as a page header's Back does on its leading one: its button ran to the edge
+   and the glyph stood 8px inside the card under it. */
+.pr-detail__tabs .pr-detail__tools > :last-child:is([aria-haspopup="menu"]) {
+  margin-inline-end: calc((var(--oct-icon-md) - var(--oct-rail-button-h)) / 2);
 }
 
 /* The overflow menu acts on the whole pull request, even when the merge
@@ -1224,11 +1242,14 @@
   background: var(--octant-card);
 }
 
+/* Merge status heads its card as the sections under it are headed, in the
+   one section head (.pr-detail__section-head): at 16/500 over 15/600 heads it
+   read as a third kind. */
 .pr-detail .pr-detail__readiness > h2 {
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
-  line-height: var(--oct-leading-label);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-label);
 }
 
 .pr-detail__readiness > section {
@@ -1823,7 +1844,7 @@
 }
 
 /* The checks control is a status chip that opens: the chip's height, fill and
-   corner, so "Checks passed" here and "Checks failing" beside it are one kind
+   corner, so "Checks passing" here and "Checks failing" beside it are one kind
    of thing. As plain coloured text it read as a second style for one state. */
 .pr-page__row-controls .pr-checks-trigger {
   min-height: 20px;

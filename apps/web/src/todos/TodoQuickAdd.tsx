@@ -9,6 +9,8 @@ import { Folder, Hash, X } from "../ui/icons";
 import { useId, useState, type RefObject } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { TodoChangeOutcome } from "./useTodoList";
 import {
@@ -41,7 +43,12 @@ export interface TodoQuickAddProps {
  */
 export function TodoQuickAdd(props: TodoQuickAddProps) {
   const [text, setText] = useState("");
-  const [problem, setProblem] = useState<string>();
+  // A title the add line cannot take is the field's own error, under it; a
+  // save the host refused is a notice about the list.
+  const [problem, setProblem] = useState<{
+    readonly kind: "field" | "save";
+    readonly text: string;
+  }>();
   const [busy, setBusy] = useState(false);
   const problemId = useId();
   const inputId = useId();
@@ -54,7 +61,10 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
   async function add() {
     if (busy || draft.title === "") return;
     if (draft.title.length > TODO_TITLE_MAX_CHARACTERS) {
-      setProblem(`A to-do title is at most ${String(TODO_TITLE_MAX_CHARACTERS)} characters.`);
+      setProblem({
+        kind: "field",
+        text: `A to-do title is at most ${String(TODO_TITLE_MAX_CHARACTERS)} characters.`,
+      });
       return;
     }
     let command: TodoCommand;
@@ -67,7 +77,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
         projects: draft.projects,
       });
     } catch {
-      setProblem("That to-do cannot be added as written.");
+      setProblem({ kind: "field", text: "That to-do cannot be added as written." });
       return;
     }
     setBusy(true);
@@ -80,16 +90,23 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
       props.onAdded?.();
       return;
     }
-    setProblem(outcome.status === "refused" ? outcome.refusal.message : outcome.message);
+    setProblem({
+      kind: "save",
+      text: outcome.status === "refused" ? outcome.refusal.message : outcome.message,
+    });
   }
 
   const chips = draft.tags.length + draft.projects.length;
+  const reasonId = useId();
+  const inDialog = props.onCancel !== undefined;
+  const held = inDialog && !busy && draft.title === "";
   // On the page, Add is the field's own end, edged like the field: held back
   // as the solid primary it faded to a pale patch in light and all but
   // vanished in dark. A dialog's footer keeps the solid primary.
   const submit = (
     <OctantButton
       className="todo-quick-add__submit"
+      {...(held ? { "aria-describedby": reasonId } : {})}
       disabled={busy || draft.title === ""}
       onClick={() => void add()}
       type="button"
@@ -102,6 +119,7 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
     <div className="todo-quick-add__row">
       <OctantInput
         aria-describedby={problem === undefined ? undefined : problemId}
+        aria-invalid={problem?.kind === "field" ? true : undefined}
         aria-label="New to-do"
         autoFocus={props.autoFocus === true}
         className="todo-quick-add__input"
@@ -171,18 +189,23 @@ export function TodoQuickAdd(props: TodoQuickAddProps) {
           ))}
         </ul>
       )}
-      {problem === undefined ? null : (
+      {problem?.kind === "field" ? (
+        <OctantFieldError id={problemId}>{problem.text}</OctantFieldError>
+      ) : problem?.kind === "save" ? (
         <OctantAlert className="todo-quick-add__problem" id={problemId} tone="warning">
-          {problem}
+          {problem.text}
         </OctantAlert>
-      )}
+      ) : null}
       {props.onCancel === undefined ? null : (
-        <div className="octant-dialog__actions">
+        <OctantDialogFooter
+          reason={held ? "Type a to-do to add it." : undefined}
+          reasonId={reasonId}
+        >
           <OctantButton onClick={props.onCancel} type="button" variant="outline">
             Cancel
           </OctantButton>
           {submit}
-        </div>
+        </OctantDialogFooter>
       )}
     </div>
   );

@@ -334,6 +334,24 @@ describe("CodeThreadBoard", () => {
     await waitFor(() => expect(loadBoard).toHaveBeenLastCalledWith({ version: 1 }));
   });
 
+  it("leaves a status the filters hide out of the lanes and out of the line naming the empty ones", async () => {
+    const loadBoard = vi.fn(async (query: CodeBoardQuery) =>
+      view([card({ id: "02", status: "waiting", title: "Waiting thread" })], query.statuses),
+    );
+    render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
+    await screen.findByText("Waiting thread");
+    expect(screen.getByRole("heading", { name: "Ready" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Ready" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("heading", { name: "Ready" })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole("heading", { name: "In progress" })).toBeInTheDocument();
+    const summary = document.querySelector(".board-empty-summary");
+    expect(summary?.textContent).toBe("Empty In progress · Done");
+  });
+
   it("keeps advanced filters in a Filters bar above the lanes and summarizes active choices", async () => {
     const loadBoard = vi.fn(async () => view([card({ id: "01", status: "ready" })]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);

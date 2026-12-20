@@ -55,8 +55,8 @@ describe("ZenThreadPicker", () => {
       // the reader met in Zen, and neither says anything they can act on.
       expect(screen.queryByText(/2026-07-28T12:00:00\.000Z/)).not.toBeInTheDocument();
       expect(screen.queryByText(/00000000-0000-4000-8000-000000000003/)).not.toBeInTheDocument();
-      // The model that answers is a real identifier and stays.
-      expect(screen.getByText(/model-local/)).toBeVisible();
+      // The model that answers is named in words, with its id in the tooltip.
+      expect(screen.getByText("Model Local")).toHaveAttribute("title", "model-local");
     } finally {
       vi.useRealTimers();
     }
@@ -76,7 +76,7 @@ describe("ZenThreadPicker", () => {
     );
 
     expect(screen.getByText("Release blocker")).toBeInTheDocument();
-    expect(screen.getByText(/This Mac.*Chat.*AuroraDocs.*active/i)).toBeInTheDocument();
+    expect(screen.getByText("This Mac · Chat · AuroraDocs · Active")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "release" } });
     fireEvent.click(screen.getByRole("button", { name: "Pin Release blocker" }));
     expect(onQueryChange).toHaveBeenCalledWith("release");

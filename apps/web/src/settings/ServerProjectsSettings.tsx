@@ -33,7 +33,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { SettingsFold, SettingsSection, SettingsState } from "./primitives";
+import { SettingsEmptyRow, SettingsFold, SettingsSection, SettingsState } from "./primitives";
 import { ShieldServersSettings } from "./ShieldServersSettings";
 
 export interface ServerProjectsSettingsProps {
@@ -74,7 +74,7 @@ export const SERVER_PROJECTS_INTRO =
   "A Code or Work Project whose files and commands are on one of your servers. Octant connects with your own SSH agent and never falls back to this computer.";
 
 /**
- * Settings › Permissions › Servers: the Code and Work Projects bound to a folder on one of
+ * Settings › Permissions › Your servers: the Code and Work Projects bound to a folder on one of
  * the registered servers. The host checks the folder over SSH before it binds
  * anything, and its refusal is shown beside the form as it arrived.
  */
@@ -252,7 +252,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               {notice === undefined ? null : <OctantAlert tone="warning">{notice}</OctantAlert>}
             </div>
             {view.projects.length === 0 ? (
-              <p className="shield-servers__empty">No folders on a server are bound.</p>
+              <SettingsEmptyRow>No folders on a server are bound.</SettingsEmptyRow>
             ) : (
               <ul aria-label="Server Projects" className="shield-servers__list">
                 {view.projects.map((project) => (
@@ -466,7 +466,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
               Octant checks the folder on the server before it binds it.
             </p>
             {chosenServer === undefined ? (
-              <p className="shield-servers__empty">Register a server above first.</p>
+              <SettingsEmptyRow>Register a server above first.</SettingsEmptyRow>
             ) : (
               <form
                 aria-label="Bind a folder on a server"
@@ -563,7 +563,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
 }
 
 /**
- * Settings › Permissions › Servers: the registry and the server Projects below it,
+ * Settings › Permissions › Your servers: the registry and the server Projects below it,
  * which read the registry again whenever it changes above.
  */
 export function ServerAccessSettings(props: {

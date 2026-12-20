@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { SkillRootStatus } from "@octant/contracts/extension-rpc";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsAddField, SettingsCompactRow } from "./primitives";
@@ -41,6 +42,8 @@ export interface SkillFolderSettingsProps {
 export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
   const [draft, setDraft] = useState("");
   const [problem, setProblem] = useState<string>();
+  /** Why the typed path was refused, under its field; a save that fails stays the list's notice. */
+  const [pathProblem, setPathProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
   const inputId = useId();
   const current = useRef(props);
@@ -81,18 +84,19 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
     const epoch = generation.current;
     const decoded = decodePath(path);
     if (decoded._tag === "Failure") {
-      setProblem("Type an absolute folder path, with no .. in it.");
+      setPathProblem("Type an absolute folder path, with no .. in it.");
       return;
     }
     if (current.current.value.folders.includes(decoded.success)) {
-      setProblem("That folder is already listed.");
+      setPathProblem("That folder is already listed.");
       return;
     }
     if (current.current.value.folders.length >= MAX_ADDED_SKILL_FOLDERS) {
-      setProblem(`At most ${MAX_ADDED_SKILL_FOLDERS} added folders.`);
+      setPathProblem(`At most ${MAX_ADDED_SKILL_FOLDERS} added folders.`);
       return;
     }
     setProblem(undefined);
+    setPathProblem(undefined);
     setDraft(decoded.success);
     if (
       (await save({
@@ -185,12 +189,24 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
         >
           {/* No form element: the add line has to be the control slot's own
               child to keep its one line at the row's end. */}
-          <SettingsAddField>
+          <SettingsAddField
+            error={
+              pathProblem === undefined ? undefined : (
+                <OctantFieldError id={`${inputId}-error`}>{pathProblem}</OctantFieldError>
+              )
+            }
+          >
             <OctantInput
               disabled={busy}
               aria-label="Skill folder path"
+              {...(pathProblem === undefined
+                ? {}
+                : { "aria-describedby": `${inputId}-error`, "aria-invalid": true })}
               id={inputId}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setPathProblem(undefined);
+              }}
               onKeyDown={(event) => {
                 if (event.key !== "Enter") return;
                 event.preventDefault();

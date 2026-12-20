@@ -1858,7 +1858,10 @@ workflow client over `/api/workflows`.
   to read a file name first). Lists of what it may do and of changes are
   bulleted, as in a message. A changed region shows its removed lines over its
   added ones, each line marked − or + in a gutter so old and new differ in more
-  than tint; the marks are drawn, so a copy keeps the file's own lines. A digest
+  than tint; the marks are drawn, so a copy keeps the file's own lines. The two
+  blocks take the shared diff's tints, one strength of each diff ink (13% in
+  light, 20% in dark): on the soft danger and success washes the removed block
+  read clearly stronger than the added one in dark. A digest
   or revision id shows its
   first eight characters, the whole value in its tooltip. The Reauthorize
   sheet follows the same order: what the run was approved for as named fields
@@ -1869,7 +1872,9 @@ workflow client over `/api/workflows`.
   ink; a fact that is a switch reads On or Off. Both sheets are as tall as
   what they hold, up to the window, and scroll their body past that, so the
   foot sits under the last section; a window 960px wide or narrower keeps the
-  sheet filling it. It re-reads the facts for
+  sheet filling it. A wider window holds both at most 880px wide, as a review
+  reads as one column of sentences, and the level and models stack one to a
+  row, at most 24rem wide. It re-reads the facts for
   each change of choice and keeps only the newest read. Enable sends exactly the
   source, declaration and facts digests the sheet showed, and never reads again
   first; a `facts-changed` refusal replaces the sheet's facts with the ones it

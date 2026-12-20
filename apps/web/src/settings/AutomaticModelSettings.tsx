@@ -271,7 +271,12 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
 
   const memoryAvailable = client !== undefined && !memoryFailed;
   return (
-    <SettingsSection description={AUTOMATIC_MODEL_INTRO} title="Automatic model calls">
+    // The no-switch rule closes the intro: as a grey box after the last
+    // group it read as a notice about Second opinion alone.
+    <SettingsSection
+      description={`${AUTOMATIC_MODEL_INTRO} ${AUTOMATIC_MODEL_NO_SWITCH_NOTE}`}
+      title="Automatic model calls"
+    >
       <div className="setgroup">
         {props.onThreadTitlesChange === undefined ? null : (
           <ThreadTitleRows
@@ -352,7 +357,6 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
           )}
         </SettingRow>
       </div>
-      <p className="settings-section-line">{AUTOMATIC_MODEL_NO_SWITCH_NOTE}</p>
       {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
     </SettingsSection>
   );

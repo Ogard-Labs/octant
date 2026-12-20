@@ -627,7 +627,9 @@ the CLI. The hub depends on that:
   pasting one ([decision H14](#decisions)). Tailscale obtains that
   certificate from a public certificate authority, so the machine's tailnet
   name appears in public certificate-transparency logs; the hub says so
-  before it asks. The phone and desktop apps keep using the pinned self-made
+  before it asks, in a confirmation its switch opens, and confirming is the
+  acknowledgement (a checkbox under the switch was the one row of its kind
+  among Settings' switches). The phone and desktop apps keep using the pinned self-made
   certificate and need none of this. The listener serves the self-made
   certificate by default, to every client that sends no server name, an
   address, or any other name, and serves the Tailscale certificate only to a
@@ -1140,7 +1142,7 @@ hop still signs in to its jump host with their own agent. A configured
 `IdentityFile` cannot be cleared from the command line (OpenSSH adds it to the
 list), so it may still be tried, only after the kept key.
 
-**Who may.** In Settings › Permissions › Servers a registered server's row
+**Who may.** In Settings › Permissions › Your servers a registered server's row
 offers **Make this an Octant computer**. The host decides on its own route
 (`/api/shield/servers/member-install`): a window on this computer, or a device
 its own person paired, journaled as that device. A device the hub's roster

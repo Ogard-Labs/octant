@@ -6,12 +6,13 @@ import type {
   CodeThreadId,
   ProjectId,
 } from "@octant/contracts";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { projectPullRequestKey, pullRequestRef } from "./projectPullRequestKey";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
@@ -22,7 +23,6 @@ import {
 
 import {
   BulkBabysitDialog,
-  BabysitMissing,
   BabysitRuleFields,
   babysitDescription,
   invalidBabysitLabel,
@@ -200,8 +200,12 @@ function WatchChoiceDialog(props: {
   readonly emptyAction?: { readonly label: string; readonly run: () => void };
 }) {
   const titleId = useId();
+  const descriptionId = useId();
+  const reasonId = useId();
   const fieldId = useId();
-  const title = useRef<HTMLHeadingElement>(null);
+  // Focus starts on the way out, as in every dialog that starts work: on the
+  // heading it drew no ring, on a field it could start a watch by accident.
+  const cancel = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState(props.initialChoice ?? "");
   // Rules set before a thread is chosen carry into its form.
   const [draft, setDraft] = useState<BabysitDraft>();
@@ -210,26 +214,33 @@ function WatchChoiceDialog(props: {
       ? props.choices[0]
       : props.choices?.find((item) => item.id === selected);
   const first = props.choices?.[0];
+  // The linked requests arrive after the dialog opens and the answers change
+  // with them: the Close that held focus while they loaded goes, so focus
+  // moves to the answers that replace it instead of falling to the page.
+  const loaded = props.choices !== undefined || Boolean(props.error);
+  useEffect(() => {
+    if (!loaded) return;
+    const button = cancel.current;
+    const dialog = button?.closest('[role="dialog"]');
+    if (!button || !dialog) return;
+    const active = document.activeElement;
+    if (active === null || active === dialog || !dialog.contains(active)) button.focus();
+  }, [loaded]);
   return (
     <OctantDialog
-      initialFocus={title}
+      initialFocus={cancel}
       open
       label={props.title}
       labelledBy={titleId}
-      className="octant-confirmation"
+      {...(props.detail === undefined ? {} : { describedBy: descriptionId })}
+      className="babysit-dialog"
       onClose={props.onClose}
     >
-      <h2
-        ref={title}
-        tabIndex={-1}
-        className="octant-confirmation__title pr-page__watch-title babysit-dialog__title"
-        id={titleId}
-      >
-        {props.title}
-      </h2>
-      {props.detail === undefined ? null : (
-        <p className="octant-confirmation__description">{props.detail}</p>
-      )}
+      <OctantDialogHeader
+        title={props.title}
+        titleId={titleId}
+        {...(props.detail === undefined ? {} : { description: props.detail, descriptionId })}
+      />
       {props.error ? (
         <OctantAlert tone="warning">{props.error}</OctantAlert>
       ) : !props.choices ? (
@@ -267,6 +278,7 @@ function WatchChoiceDialog(props: {
           threadId={choice.threadId}
           client={props.client}
           onClose={props.onClose}
+          cancel={cancel}
           {...(draft === undefined ? {} : { draft })}
         />
       ) : first !== undefined && props.choices !== undefined && props.choices.length > 1 ? (
@@ -284,21 +296,20 @@ function WatchChoiceDialog(props: {
             setAll={(all) => setDraft({ all, label: draft?.label ?? "" })}
             setLabel={(label) => setDraft({ all: draft?.all ?? false, label })}
           />
-          <div className="octant-dialog__actions">
-            <BabysitMissing>{props.missing}</BabysitMissing>
-            <OctantButton type="button" variant="outline" onClick={props.onClose}>
+          <OctantDialogFooter reason={props.missing} reasonId={reasonId}>
+            <OctantButton ref={cancel} type="button" variant="outline" onClick={props.onClose}>
               Cancel
             </OctantButton>
-            <OctantButton type="button" disabled>
+            <OctantButton type="button" aria-describedby={reasonId} disabled>
               Start babysitting
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </>
       ) : (
-        <div className="octant-dialog__actions">
+        <OctantDialogFooter>
           {/* Cancel beside something to choose or start, as every form
               dialog says it; Close where the dialog only tells. */}
-          <OctantButton type="button" variant="outline" onClick={props.onClose}>
+          <OctantButton ref={cancel} type="button" variant="outline" onClick={props.onClose}>
             {(props.choices?.length ?? 0) > 0 ||
             (props.choices?.length === 0 && props.emptyAction !== undefined)
               ? "Cancel"
@@ -315,7 +326,7 @@ function WatchChoiceDialog(props: {
               {props.emptyAction.label}
             </OctantButton>
           ) : null}
-        </div>
+        </OctantDialogFooter>
       )}
     </OctantDialog>
   );
@@ -331,6 +342,8 @@ function BabysitControls(props: {
   readonly target: CodeProjectPullRequestForgeTarget;
   readonly threadId: CodeThreadId;
   readonly client: BabysitClient;
+  /** The dismissing answer, where the dialog starts its focus. */
+  readonly cancel: RefObject<HTMLButtonElement | null>;
   /** Rules the person set before choosing the thread. */
   readonly draft?: BabysitDraft;
 }) {
@@ -346,6 +359,7 @@ function BabysitControls(props: {
   const revision = useRef(0);
   const writing = useRef(false);
   const [readError, setReadError] = useState("");
+  const reasonId = useId();
   useEffect(() => {
     let live = true;
     const read = () => {
@@ -465,16 +479,19 @@ function BabysitControls(props: {
       )}
       {readError && <OctantAlert tone="warning">{readError}</OctantAlert>}
       {error && <OctantAlert tone="warning">{error}</OctantAlert>}
-      <div className="octant-dialog__actions">
-        {reading ? <BabysitMissing>Reading watch settings…</BabysitMissing> : null}
+      <OctantDialogFooter
+        reason={reading ? "Reading watch settings…" : undefined}
+        reasonId={reasonId}
+      >
         {/* Beside Start or Resume it is Cancel, as in every form dialog; once
             the watch runs there is nothing to cancel, only to close. */}
-        <OctantButton type="button" variant="outline" onClick={props.onClose}>
+        <OctantButton ref={props.cancel} type="button" variant="outline" onClick={props.onClose}>
           {(state || reading) && !anotherThread && !active ? "Cancel" : "Close"}
         </OctantButton>
         {(state || reading) && !anotherThread && (
           <OctantButton
             type="button"
+            aria-describedby={reading ? reasonId : undefined}
             disabled={reading || busy || (!active && invalidLabel)}
             onClick={() => void change()}
           >
@@ -487,7 +504,7 @@ function BabysitControls(props: {
                 : "Start babysitting"}
           </OctantButton>
         )}
-      </div>
+      </OctantDialogFooter>
     </>
   );
 }

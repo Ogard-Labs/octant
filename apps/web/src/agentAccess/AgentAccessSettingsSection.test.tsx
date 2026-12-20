@@ -108,6 +108,35 @@ describe("Settings › Agent access", () => {
     });
   });
 
+  it("says why Make grant waits beside it, and a wrong number of days under its field", async () => {
+    const { bridge } = administration(() => ({ kind: "grant", grant: view }));
+    const user = userEvent.setup();
+    render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
+    await user.click(await screen.findByRole("button", { name: "New agent grant…" }));
+    const makeGrant = screen.getByRole("button", { name: "Make grant" });
+    expect(makeGrant).toBeDisabled();
+    expect(makeGrant).toHaveAccessibleDescription("Add a name for this grant.");
+    await user.type(screen.getByLabelText("Name"), "Laptop agent");
+    expect(makeGrant).toHaveAccessibleDescription("Choose a Project for Code or Work.");
+    await user.click(screen.getByRole("checkbox", { name: "repo" }));
+    expect(makeGrant).toBeEnabled();
+
+    const days = screen.getByLabelText("Days until it ends (at most 90)");
+    await user.clear(days);
+    await user.type(days, "120");
+    // A number, so nothing is said while the person is still typing it.
+    expect(days).not.toHaveAttribute("aria-invalid");
+    expect(makeGrant).toHaveAccessibleDescription("Fix the number of days.");
+    await user.tab();
+    expect(days).toHaveAttribute("aria-invalid", "true");
+    expect(days).toHaveAccessibleDescription("Enter a whole number of days from 1 to 90.");
+    await user.clear(days);
+    await user.type(days, "45");
+    expect(days).not.toHaveAttribute("aria-invalid");
+    expect(screen.queryByText("Enter a whole number of days from 1 to 90.")).toBeNull();
+    expect(makeGrant).toBeEnabled();
+  });
+
   it("a new grant does not include archive_thread or set_thread_model until the person ticks them", async () => {
     const { bridge, commands } = administration((command) =>
       command.kind === "create"

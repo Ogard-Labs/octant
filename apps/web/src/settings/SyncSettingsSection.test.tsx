@@ -93,7 +93,7 @@ describe("SyncSettingsSection", () => {
     render(<SyncSettingsSection client={fake} folderBrowse={folderBrowse} />);
 
     await user.click(await screen.findByRole("combobox", { name: "Store" }));
-    await user.click(await screen.findByRole("option", { name: "S3-compatible bucket" }));
+    await user.click(await screen.findByRole("option", { name: "S3 bucket" }));
     const toggle = await screen.findByRole("switch", { name: "Sync artifacts" });
     expect(toggle).not.toBeChecked();
     // The switch recipe marks itself disabled with aria-disabled, not the attribute.
@@ -169,7 +169,7 @@ describe("SyncSettingsSection", () => {
     render(<SyncSettingsSection client={fake} folderBrowse={folderBrowse} />);
 
     await user.click(await screen.findByRole("combobox", { name: "Store" }));
-    await user.click(await screen.findByRole("option", { name: "S3-compatible bucket" }));
+    await user.click(await screen.findByRole("option", { name: "S3 bucket" }));
     const guidance = screen.getByText(/cannot reach a Keychain or Secret Service on this computer/);
     expect(guidance).toBeVisible();
     const endpoint = screen.getByRole("textbox", { name: "Endpoint" });
@@ -200,7 +200,7 @@ describe("SyncSettingsSection", () => {
     render(<SyncSettingsSection client={fake} folderBrowse={folderBrowse} />);
 
     await user.click(await screen.findByRole("combobox", { name: "Store" }));
-    await user.click(await screen.findByRole("option", { name: "S3-compatible bucket" }));
+    await user.click(await screen.findByRole("option", { name: "S3 bucket" }));
     await user.type(screen.getByRole("textbox", { name: "Endpoint" }), "https://s3.example.test");
     await user.type(screen.getByRole("textbox", { name: "Region" }), "eu-north-1");
     await user.type(screen.getByRole("textbox", { name: "Bucket" }), "octant-sync");
@@ -235,7 +235,7 @@ describe("SyncSettingsSection", () => {
     render(<SyncSettingsSection client={fake} folderBrowse={folderBrowse} />);
 
     await user.click(await screen.findByRole("combobox", { name: "Store" }));
-    await user.click(await screen.findByRole("option", { name: "S3-compatible bucket" }));
+    await user.click(await screen.findByRole("option", { name: "S3 bucket" }));
     await user.type(screen.getByRole("textbox", { name: "Endpoint" }), "http://s3.example.test");
     await user.click(screen.getByRole("button", { name: "Save" }));
 
@@ -289,9 +289,7 @@ describe("SyncSettingsSection", () => {
 
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(execute).not.toHaveBeenCalled();
-    expect(screen.getByRole("combobox", { name: "Store" })).toHaveTextContent(
-      "S3-compatible bucket",
-    );
+    expect(screen.getByRole("combobox", { name: "Store" })).toHaveTextContent("S3 bucket");
     expect(screen.getByRole("switch", { name: "Sync artifacts" })).toBeChecked();
 
     await user.click(screen.getByRole("combobox", { name: "Store" }));

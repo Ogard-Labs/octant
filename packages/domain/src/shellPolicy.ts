@@ -593,7 +593,7 @@ function deriveChatEnvironmentIdentity(
   }
   return buildCompactIdentity({
     host: LOCAL_HOST_ID,
-    label: "Unfiled Chat",
+    label: "No Project",
     detail: "Virtual context",
     status: "available",
   });

@@ -231,7 +231,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
     controller.setFilter("all");
     setIncludeCompleted(false);
   };
-  const hasActiveFilters = controller.search.trim().length > 0 || filterCount > 0;
+  // The rows on screen may still answer the search the field held a moment
+  // ago, so an emptied field does not turn a list with no match into a page
+  // with no automations while the whole list is on its way back.
+  const searching = controller.search.trim().length > 0 || controller.listAnswers === "search";
+  const hasActiveFilters = searching || filterCount > 0 || controller.listAnswers === "filters";
   const generateId = props.generateId ?? (() => crypto.randomUUID());
   const format: AutomationFormatOptions =
     props.displayTimeZone === undefined ? {} : { timeZone: props.displayTimeZone };
@@ -397,7 +401,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       New automation
                     </>
                   }
-                  triggerClassName={octantButtonClassName({ variant: "default", size: "sm" })}
+                  triggerClassName={octantButtonClassName({ variant: "default" })}
                   triggerLabel="New automation"
                   value=""
                 />
@@ -636,6 +640,8 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       resetFilters();
                       controller.setSearch("");
                     }}
+                    onlySearch={filterCount === 0 && searching}
+                    onShowCompleted={() => setIncludeCompleted(true)}
                     onRunCommand={runSummaryCommand}
                     onSelect={selectRow}
                     projectNames={projectNames}
@@ -709,6 +715,9 @@ function AutomationListBody(props: {
   readonly format: AutomationFormatOptions;
   readonly listRef: React.RefObject<HTMLDivElement | null>;
   readonly onResetFilters: () => void;
+  /** Only the search narrows the list, so its way back is Clear search. */
+  readonly onlySearch: boolean;
+  readonly onShowCompleted: () => void;
   readonly onRunCommand: (
     summary: AutomationSummary,
     command: AutomationClientCommand,
@@ -753,25 +762,44 @@ function AutomationListBody(props: {
       />
     );
   }
-  const groups = arrangeRoutines({
+  const arranging = {
     summaries: controller.list.items,
     arrangement: props.arrangement,
-    includeCompleted: props.includeCompleted,
     projectNames: props.projectNames,
     environmentLabel: props.environmentLabel,
-  });
-  if (groups.length === 0) {
+  };
+  const groups = arrangeRoutines({ ...arranging, includeCompleted: props.includeCompleted });
+  if (
+    groups.length === 0 &&
+    !props.includeCompleted &&
+    arrangeRoutines({ ...arranging, includeCompleted: true }).length > 0
+  ) {
+    // Every row left is a routine that has run its last time, and those are
+    // hidden. Clearing a search or a filter would bring none of them back.
     return (
       <OctantEmpty
         layout="line"
         action={
-          <OctantButton onClick={props.onResetFilters} size="sm" type="button" variant="outline">
-            Clear filters
+          <OctantButton onClick={props.onShowCompleted} type="button" variant="link">
+            Show completed
           </OctantButton>
         }
-        detail="Clear or change the filters to see other automations."
-        icon={<CalendarClock size={20} />}
-        title="No automations match these filters"
+        title="Only completed automations are left."
+      />
+    );
+  }
+  if (groups.length === 0) {
+    // A search or filter with no match says so in one line where the rows
+    // were, with the one way back as a link, as every no-match does.
+    return (
+      <OctantEmpty
+        layout="line"
+        action={
+          <OctantButton onClick={props.onResetFilters} type="button" variant="link">
+            {props.onlySearch ? "Clear search" : "Clear filters"}
+          </OctantButton>
+        }
+        title="No automations match."
       />
     );
   }

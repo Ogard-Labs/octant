@@ -1041,7 +1041,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             localFailureRevision.current = undefined;
           }
           setStatus(next.status);
-          setMessage(snapshotFailureNotice(next.failure));
+          setMessage(snapshotFailureNotice(next.failure, next.observation === undefined));
         }
       } catch (error) {
         if (!active || controller.signal.aborted) return;
@@ -1256,14 +1256,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             target: targetUrl,
           });
           if (!sameActionScope(generation)) return;
-          update(navigated);
+          update(navigated, true);
         }
       }
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
-      applyFailure(error, setStatus, setMessage);
+      applyFailure(error, setStatus, setMessage, true);
     } finally {
       reportOpened(undefined);
       if (sameActionScope(generation)) {
@@ -1317,12 +1317,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         ...(kind === "navigate" ? { target: input.target ?? normalizeBrowserUrl(url) } : {}),
       });
       if (!sameActionScope(generation)) return;
-      update(next);
+      update(next, kind === "navigate");
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
-      applyFailure(error, setStatus, setMessage);
+      applyFailure(error, setStatus, setMessage, kind === "navigate");
     }
   }
 
@@ -1593,7 +1593,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     }
   }
 
-  function update(next: BrowserAutomationSnapshot): void {
+  /**
+   * Take the host's answer to an action as the pane's state. `load` says the
+   * action was going to an address. The host answers an action that failed
+   * with the page as it stands, so after a load that failed the earlier page
+   * is still drawn and only the action tells the two apart.
+   */
+  function update(next: BrowserAutomationSnapshot, load = false): void {
     localFailure.current = next.failure !== undefined;
     currentSnapshotRevision.current = snapshotRevision(next);
     currentObservationRevision.current = next.observation?.revision;
@@ -1602,7 +1608,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     unchangedPolls.current = 0;
     setSnapshot(next);
     setStatus(next.status);
-    setMessage(snapshotFailureNotice(next.failure));
+    setMessage(snapshotFailureNotice(next.failure, load || next.observation === undefined));
     if (next.context?.state !== "active" || next.waitingForPerson === undefined) {
       setPairedLease(undefined);
     }
@@ -1905,7 +1911,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     reopenOffer !== undefined &&
     held === undefined &&
     !activeContext;
-  const notice = (failedReopen ? undefined : message) ?? elementPicking.message ?? captureNotice;
+  const loadFailed = message === PAGE_DID_NOT_LOAD;
+  const notice =
+    (failedReopen ? undefined : loadFailed ? pageDidNotLoadNotice(url) : message) ??
+    elementPicking.message ??
+    captureNotice;
   // The line about a page a restart took takes the pane's one notice row, so it
   // yields to any other notice and the grid keeps its row count.
   const reopenLine =
@@ -2928,7 +2938,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       {notice === undefined ? null : (
         <OctantAlert
           action={
-            message !== undefined && isExpiredPageNotice(message) ? (
+            message !== undefined && (loadFailed || isExpiredPageNotice(message)) ? (
               <OctantButton
                 disabled={starting || url.trim() === ""}
                 onClick={() => void (activeContext ? navigate() : startFromAddress())}
@@ -2936,7 +2946,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                 type="button"
                 variant="ghost"
               >
-                Open again
+                {loadFailed ? "Try again" : "Open again"}
               </OctantButton>
             ) : undefined
           }
@@ -3571,12 +3581,34 @@ function sharedPageIsLive(thread: BrowserAutomationSnapshot): boolean {
  * The host words an expired page for the agent that must call navigate again.
  * The person gets one short sentence and an Open again action instead.
  */
-function failureNotice(category: string, hostMessage: string): string {
+function failureNotice(category: string, hostMessage: string, load: boolean): string {
   if (category === "stale") {
     return "That page has closed, for example when Octant restarted. Open it again from Recent or the address bar.";
   }
   if (category === "context-expired") return expiredPageNotice(hostMessage);
+  if (category === "failed" && load) return PAGE_DID_NOT_LOAD;
   return hostMessage;
+}
+
+/**
+ * The host words a page that did not load in one line that names nothing
+ * ("The browser action failed."). The pane says it with the address, the
+ * likely reason and Try again. Only a load is said so: the host gives the
+ * same category to a screenshot, a stop or a click that failed on a page
+ * that did load, and Try again there would load the page anew and lose it.
+ */
+const PAGE_DID_NOT_LOAD = "The page did not load.";
+
+function pageDidNotLoadNotice(address: string): string {
+  let host: string | undefined;
+  try {
+    host = new URL(normalizeBrowserUrl(address)).host;
+  } catch {
+    host = undefined;
+  }
+  return host === undefined || host === ""
+    ? "The page did not load. Check the address, or that its server is running."
+    : `Nothing answered at ${host}. Check the address, or that its server is running.`;
 }
 
 /**
@@ -3598,9 +3630,16 @@ function startNote(ownPage: boolean): string {
  */
 function snapshotFailureNotice(
   failure: BrowserAutomationSnapshot["failure"] | undefined,
+  /**
+   * Whether a failure here is a page that did not load: the action was going
+   * to an address, or no page is drawn yet. A read does not say which action
+   * failed, so over a drawn page the host's own words stand.
+   */
+  load: boolean,
 ): string | undefined {
   if (failure === undefined) return undefined;
   if (failure.category === "context-expired") return expiredPageNotice(failure.message);
+  if (failure.category === "failed" && load) return PAGE_DID_NOT_LOAD;
   if (failure.category !== "policy-denied" || failure.reason !== "origin-not-approved") {
     return failure.message;
   }
@@ -3634,6 +3673,8 @@ function applyFailure(
   error: unknown,
   setStatus: (status: BrowserWorkspaceStatus) => void,
   setMessage: (message: string | undefined) => void,
+  /** Whether the action that failed was loading a page: opening one or going to an address. */
+  load = false,
 ): void {
   if (error instanceof BrowserAutomationClientFailure) {
     setStatus(
@@ -3645,7 +3686,7 @@ function applyFailure(
             ? "stale"
             : "failed",
     );
-    setMessage(failureNotice(error.category, error.message));
+    setMessage(failureNotice(error.category, error.message, load));
     return;
   }
   setStatus("failed");

@@ -286,7 +286,12 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     currentBrowserSnapshot !== undefined &&
     browserSessionContext !== undefined;
   const showBrowserPreview =
-    hasLiveBrowser && !browserInSight && !browserDismissed && sharedCardDrawn;
+    hasLiveBrowser &&
+    !browserInSight &&
+    !browserDismissed &&
+    sharedCardDrawn &&
+    currentBrowserSnapshot !== undefined &&
+    browserPageDrawn(currentBrowserSnapshot);
 
   const previousBrowserKey = useRef(
     browserSessionContext === undefined ? undefined : `${threadKey}:${browserSessionContext}`,
@@ -640,6 +645,20 @@ export function startDesktopPictures(options: {
   document.addEventListener("visibilitychange", onVisibility);
   take();
   return stop;
+}
+
+/**
+ * Whether a Browser page has something to show. A page whose load failed
+ * is blank: floated over the thread it was an empty white card, white in dark
+ * too, over the controls under it. The Browser tool says what went wrong.
+ */
+export function browserPageDrawn(snapshot: BrowserAutomationSnapshot): boolean {
+  if (snapshot.status === "failed") return false;
+  const url =
+    snapshot.observation?.url ??
+    snapshot.contexts?.find((entry) => isActiveBrowserContextState(entry.context.state))
+      ?.observation?.url;
+  return url === undefined || !/^(?:about:blank|chrome-error:)/.test(url);
 }
 
 export function BrowserPictureInPictureCard(props: {

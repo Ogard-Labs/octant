@@ -48,6 +48,9 @@ import { loadComposerMarkdown, loadedComposerMarkdown } from "./composerMarkdown
 import { useMarkdownAsYouType } from "./composerMarkdownPreference";
 import { isApplePlatform } from "../platform";
 import { useEditorColorProjection } from "../theme/ThemeSettingsProvider";
+import { Sparkles } from "../ui/icons";
+import { OctantKbd } from "../ui/base/OctantKbd";
+import type { ComposerSuggestionOffer } from "./useComposerSuggestionInput";
 
 const LazyQuoteChip = lazyOr<ComposerQuoteChipProps>(
   async () => (await import("./ComposerQuoteChip")).ComposerQuoteChip,
@@ -162,6 +165,12 @@ export interface ComposerInputProps extends ForwardedAttributes {
   readonly onPasteAsFile?:
     | ((file: File) => string | undefined | Promise<string | undefined>)
     | undefined;
+  /**
+   * The next message the thread offers. While the prompt is empty it is drawn
+   * in the placeholder's place, led by a suggestion mark and followed by the
+   * key that takes it, which a click takes too.
+   */
+  readonly suggestion?: ComposerSuggestionOffer | undefined;
 }
 
 const TAG_NAME = "octant-composer-input";
@@ -645,6 +654,7 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       typedScope,
       recall,
       onPasteAsFile,
+      suggestion,
       ...attributes
     } = props;
     const ownScope = `composer:${useId()}`;
@@ -1829,9 +1839,34 @@ export const ComposerInput = forwardRef<ComposerInputElement, ComposerInputProps
       },
     });
 
+    // Grey words in an empty field read as a placeholder; the mark and the
+    // key after them say they are an offer. The line is drawn for the eye
+    // only: the prompt itself names the offer and describes the key.
+    const offer =
+      suggestion === undefined || value.length > 0 ? null : (
+        <span aria-hidden="true" className="composer-suggestion">
+          <Sparkles className="composer-suggestion__mark" size={16} />
+          <span className="composer-suggestion__text">{suggestion.text}</span>
+          <span
+            className="composer-suggestion__hint"
+            onClick={() => {
+              rootRef.current?.focus();
+              suggestion.accept();
+            }}
+            onMouseDown={(event) => event.preventDefault()}
+            title={suggestion.description}
+          >
+            {suggestion.position === undefined ? null : <span>{suggestion.position}</span>}
+            <OctantKbd>Tab</OctantKbd>
+            <span className="composer-suggestion__to">to accept</span>
+          </span>
+        </span>
+      );
+
     return (
       <>
         {element}
+        {offer}
         {chipHosts.map((host) => {
           const { chip, node } = host;
           const locate = () => {

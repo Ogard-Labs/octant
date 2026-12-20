@@ -455,10 +455,18 @@ describe("Local provider usage history", () => {
     const table = await screen.findByRole("table", { name: "Usage by model" });
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
     const rows = within(table).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent(/^1.*large.*80\.0%/);
-    expect(rows[2]).toHaveTextContent(/^2.*small.*20\.0%/);
+    expect(rows[1]).toHaveTextContent(/^1.*Large.*80\.0%/);
+    expect(rows[2]).toHaveTextContent(/^2.*Small.*20\.0%/);
     const bars = container.querySelectorAll<HTMLElement>(".provider-history__share-fill");
     expect(bars[0]?.style.width).toBe("80%");
+  });
+
+  it("names each model in words, with its id in the tooltip", async () => {
+    render(<ProviderUsageHistoryWorkspace client={{ load: async () => history() }} />);
+    const table = await screen.findByRole("table", { name: "Usage by model" });
+    const name = await within(table).findByText("GPT 5.6 Luna");
+    expect(name.closest("[title]")).toHaveAttribute("title", "gpt-5.6-luna");
+    expect(within(table).queryByText("gpt-5.6-luna")).toBeNull();
   });
 
   it("keeps the explanatory sentences behind an info mark", async () => {
@@ -613,7 +621,7 @@ describe("Local provider usage history", () => {
     expect(screen.queryByRole("table", { name: "Usage by model" })).not.toBeInTheDocument();
     expect(screen.getByText("Source coverage")).toBeVisible();
   });
-  it("shows a recoverable failure instead of pretending the chart is still loading", async () => {
+  it("says once that the history could not be read, with no empty totals or table", async () => {
     render(
       <ProviderUsageHistoryWorkspace
         client={{
@@ -627,6 +635,9 @@ describe("Local provider usage history", () => {
       await screen.findByText("History could not be read. Refresh to try again."),
     ).toBeVisible();
     expect(screen.queryByText("Loading activity…")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
+    expect(screen.queryByText("Processed tokens")).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Usage by model" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Refresh provider history" })).toBeEnabled();
   });
   it("shows processed tokens and separates API estimates from unpriced activity", async () => {

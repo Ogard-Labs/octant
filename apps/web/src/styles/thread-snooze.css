@@ -45,7 +45,8 @@
   gap: var(--oct-space-4);
   white-space: normal;
   text-align: left;
-  min-height: calc(var(--oct-menu-row-h) + var(--oct-space-1));
+  /* The menu row's 28px, as the rows of the menu it opens from. */
+  min-height: var(--oct-menu-row-h);
   height: auto;
 }
 .thread-snooze__when {
@@ -75,10 +76,6 @@
 }
 .thread-snooze__fields label:first-child {
   flex: 1.4 1 10rem;
-}
-.thread-snooze__fields input,
-.thread-snooze .octant-dialog__actions button {
-  min-height: var(--oct-control-height-sm);
 }
 .thread-snooze__summary {
   display: flex;

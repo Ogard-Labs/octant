@@ -6,7 +6,7 @@ import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
@@ -314,22 +314,6 @@ export function InboxView(props: InboxViewProps) {
           {...(counts.all === 0
             ? {}
             : { detail: inboxStateSentence(counts.all, counts.urgent, today.getTime()) })}
-          {...(externalSectionsPresent
-            ? {
-                actions: (
-                  <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"}>
-                    <OctantIconButton
-                      label={refreshing ? "Refreshing…" : "Refresh"}
-                      onClick={() => setRefreshNonce((nonce) => nonce + 1)}
-                      title=""
-                      type="button"
-                    >
-                      <RefreshCw aria-hidden="true" size={16} />
-                    </OctantIconButton>
-                  </OctantTooltip>
-                ),
-              }
-            : {})}
         />
       }
     >
@@ -360,21 +344,36 @@ export function InboxView(props: InboxViewProps) {
               />
             )}
           </OctantTabsList>
-          <OctantButton
-            aria-expanded={filtersOpen}
-            aria-label="Inbox filters"
-            className="inbox-page__filter"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            <Filter aria-hidden="true" size={16} />
-            <span>Filter</span>
-            {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
-              <OctantStatusDot small tone="accent" className="work-list__active-dot" />
-            )}
-          </OctantButton>
+          {/* Filter and Refresh share the tabs' row at one height. Refresh on
+              the title's row alone put its tooltip over Filter below it. */}
+          <div className="inbox-page__actions">
+            <OctantButton
+              aria-expanded={filtersOpen}
+              aria-label="Inbox filters"
+              className="inbox-page__filter"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+              type="button"
+              variant="ghost"
+            >
+              <Filter aria-hidden="true" size={16} />
+              <span>Filter</span>
+              {(activeTab === "Needs you" ? filter === "all" : !unseenOnly) ? null : (
+                <OctantStatusDot small tone="accent" className="work-list__active-dot" />
+              )}
+            </OctantButton>
+            {externalSectionsPresent ? (
+              <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"} side="top">
+                <OctantIconButton
+                  label={refreshing ? "Refreshing…" : "Refresh"}
+                  onClick={() => setRefreshNonce((nonce) => nonce + 1)}
+                  title=""
+                  type="button"
+                >
+                  <RefreshCw aria-hidden="true" size={16} />
+                </OctantIconButton>
+              </OctantTooltip>
+            ) : null}
+          </div>
         </div>
         <InboxCard
           actions={
@@ -588,7 +587,7 @@ export function InboxView(props: InboxViewProps) {
                       Nothing unseen.
                     </p>
                   ) : null}
-                  <ul className="surface-list">
+                  <ul className="surface-list" onKeyDown={moveRowFocus}>
                     {github.page.items
                       .filter((item) => !unseenOnly || !seenKeys.has(assignedWorkSeenKey(item)))
                       .map((item) => {
@@ -676,11 +675,13 @@ export function InboxView(props: InboxViewProps) {
                       ) : (
                         <>
                           {" "}
+                          {/* A link in the sentence's own line, not a 24px
+                              button that set uneven gaps around it. */}
                           <OctantButton
+                            className="inbox-card__inline-link"
                             onClick={props.onOpenLinearIssues}
-                            size="sm"
                             type="button"
-                            variant="ghost"
+                            variant="link"
                           >
                             Open Linear
                           </OctantButton>{" "}
@@ -694,7 +695,7 @@ export function InboxView(props: InboxViewProps) {
                       Nothing unseen.
                     </p>
                   ) : null}
-                  <ul className="surface-list">
+                  <ul className="surface-list" onKeyDown={moveRowFocus}>
                     {linear.page.rows
                       .filter((row) => !unseenOnly || !seenKeys.has(linearIssueSeenKey(row)))
                       .map((row) => {
@@ -742,6 +743,17 @@ export function InboxView(props: InboxViewProps) {
       </OctantTabs>
     </Surface>
   );
+}
+
+/** Up and Down move between an assigned list's rows, as in every list. */
+function moveRowFocus(event: KeyboardEvent<HTMLUListElement>) {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(":scope > li > a")];
+  const at = rows.indexOf(event.target as HTMLElement);
+  const next = at < 0 ? undefined : rows[at + (event.key === "ArrowDown" ? 1 : -1)];
+  if (next === undefined) return;
+  event.preventDefault();
+  next.focus();
 }
 
 /**
@@ -832,7 +844,9 @@ function InboxCard(props: {
 }) {
   const headingId = useId();
   return (
-    <OctantTabsPanel value={props.label} keepMounted={props.label === "Needs you"}>
+    // The rows are the focus stops: a panel in the tab order took the first
+    // Tab itself and ringed the whole list.
+    <OctantTabsPanel keepMounted={props.label === "Needs you"} tabIndex={-1} value={props.label}>
       <section aria-labelledby={headingId} className="inbox-card">
         <h2 className="sr-only" id={headingId}>
           {props.label}

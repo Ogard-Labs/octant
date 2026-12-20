@@ -2352,14 +2352,14 @@ describe("chat environment projection", () => {
     );
   });
 
-  it("keeps unfiled Chat context explicit and project memory unavailable", () => {
+  it("names a Chat thread in no Project No Project and keeps project memory unavailable", () => {
     const projection = deriveChatEnvironmentProjection({
       controllerStatus: "ready",
       hasAuthoritativeThread: true,
       threadHasProject: false,
     });
     expect(projection.identity).toMatchObject({
-      label: "Unfiled Chat",
+      label: "No Project",
       detail: "Virtual context",
       status: "available",
     });

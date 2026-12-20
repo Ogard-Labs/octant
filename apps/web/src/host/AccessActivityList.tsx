@@ -52,7 +52,7 @@ export function AccessActivityList(props: AccessActivityListProps) {
     );
   }
   if (list.entries.length === 0) {
-    return <SettingsState kind="empty">No devices added, removed or re-leveled yet</SettingsState>;
+    return <SettingsState kind="empty">No devices added, removed or re-leveled yet.</SettingsState>;
   }
   return (
     <ul aria-label="Access activity" className="setgroup">

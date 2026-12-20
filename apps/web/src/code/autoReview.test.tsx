@@ -87,10 +87,7 @@ describe("who answers a thread's prompts at Auto, as the picker shows it", () =>
     );
     const trigger = screen.getByRole("button", { name: /^Mode:/ });
     expect(trigger).toHaveAccessibleName("Mode: Auto");
-    expect(trigger).toHaveAttribute(
-      "title",
-      "Mode: Auto. Octant Shield approves, and asks when unsure.",
-    );
+    expect(trigger).toHaveAttribute("title", "Mode: Auto. Octant Shield approves, asks if unsure");
     await user.click(trigger);
     expect(
       await screen.findByRole("menuitemradio", { name: /Auto Recommended/ }),

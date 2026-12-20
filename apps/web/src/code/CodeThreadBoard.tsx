@@ -617,6 +617,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
           />
         )}
         columnMode={canSizeColumns ? (allColumns ? "all" : "focus") : undefined}
+        shownStatuses={filters.statuses}
         showEmptyGroups={
           canSizeColumns
             ? showEmptyGroups || allColumns

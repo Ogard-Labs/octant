@@ -32,6 +32,22 @@
   border-inline-end: 1px solid var(--oct-hairline-strong);
 }
 
+/* The size and Remove are the tile's own actions: they fade in over the room
+   kept for them while the pointer is on the tile, focus is in it or its size
+   menu is open, so eight heads do not repeat the same controls and nothing
+   moves when they appear. A pointer that cannot hover always sees them. */
+.home-tile__resize,
+.home-tile__remove {
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-standard);
+}
+
+@media (hover: hover) {
+  .home-tile[draggable="true"]:not(:hover, :focus-within, :has([aria-expanded="true"]))
+    :is(.home-tile__resize, .home-tile__remove) {
+    opacity: 0;
+  }
+}
+
 /* The size is one quiet menu on the head's line, on every tile: a tray of
    the words took a second line on a Small tile and cut its rows. */
 .home-tile__size {
@@ -65,7 +81,10 @@
 }
 
 /* The instruction stands under the title, as every page's detail does, and
-   the title keeps the row the header gives it, as on Home itself. */
+   the title keeps the row the header gives it, as on Home itself. Customize
+   draws no Back, since Done leaves it, but its title keeps Home's place 30px
+   in (Back's room and the header's gap): standing on the edge, it jumped
+   sideways each time Customize opened or closed. */
 .home-page--arranging .surface-header {
   align-items: flex-start;
 }
@@ -75,6 +94,9 @@
   flex-wrap: nowrap;
   align-items: flex-start;
   gap: 0;
+  /* Where Home's back button puts the title: the button's width, pulled 6px
+     out, and the 8px gap after it. */
+  padding-inline-start: calc(var(--oct-rail-button-h) + 2px);
 }
 
 .home-page--arranging .oct-page-title {
@@ -114,7 +136,11 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   overflow: visible;
 }
 
+/* The gallery stands beside the board's tiles, which are the same card tone
+   in dark, so its edge is the dialog's stronger hairline: the float's own
+   line left the panel's side against the tiles faint. */
 .home-page .home-gallery {
+  outline-color: var(--oct-hairline-strong);
   position: absolute;
   inset-block-start: calc(100% + var(--oct-space-2));
   inset-inline-end: var(--oct-space-3);
@@ -178,11 +204,15 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   padding-inline-start: var(--oct-space-8);
 }
 
+/* The list fades out over its last 16px, so a row cut by the panel's foot
+   reads as more below rather than as a row drawn in half; the same room at
+   the list's end lets the last row clear the fade. */
 .home-gallery__body {
   min-height: 0;
   flex: 1 1 auto;
   overflow: hidden auto;
-  padding-bottom: var(--oct-space-2);
+  padding-bottom: var(--oct-space-4);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--oct-space-4)), transparent);
 }
 
 .home-gallery__section-title {

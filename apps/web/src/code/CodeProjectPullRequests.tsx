@@ -976,14 +976,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         <OctantEmpty
           layout="line"
           action={
-            <OctantButton
-              disabled={busy}
-              onClick={refreshList}
-              // In the side panel, the size of every tool's empty-state action.
-              size={dock ? "default" : "sm"}
-              type="button"
-              variant="outline"
-            >
+            // The one action of an empty state: the size every page and
+            // tool gives it, from the shared rule. On the page it stood at 24px.
+            <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
               Check again
             </OctantButton>
           }
@@ -1017,13 +1012,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           <OctantEmpty
             layout="line"
             action={
-              <OctantButton
-                disabled={busy}
-                onClick={refreshList}
-                size={dock ? "default" : "sm"}
-                type="button"
-                variant="outline"
-              >
+              <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
                 {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
               </OctantButton>
             }
@@ -1074,20 +1063,22 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                 </p>
               ))}
           {visibleRows.length === 0 && normalizedSearch !== "" ? (
-            <OctantEmpty
-              layout="line"
-              action={
-                <OctantButton
-                  onClick={() => setSearch("")}
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Clear search
-                </OctantButton>
-              }
-              title={`No pull requests match “${search.trim()}”`}
-            />
+            // The line stands where the rows would be, under the search that
+            // found nothing: a centred empty state moved the field and, in
+            // the side panel, was drawn over it.
+            <p className="code-project-pull-requests__empty" role="status">
+              No pull requests match.{" "}
+              <OctantButton
+                onClick={() => {
+                  setSearch("");
+                  searchInput.current?.focus();
+                }}
+                type="button"
+                variant="link"
+              >
+                Clear search
+              </OctantButton>
+            </p>
           ) : null}
           {visibleRows.length === 0 &&
           normalizedSearch === "" &&
@@ -1376,7 +1367,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       </OctantTooltip>
     ) : null;
 
-  // Babysit multiple acts on the page's pull requests, so it is one of the
+  // Babysit pull requests acts on the page's pull requests, so it is one of the
   // header's actions; under the search it stood alone on a row of its own.
   const bulkBabysit =
     ready &&
@@ -1386,11 +1377,10 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       <OctantButton
         className="pr-page__bulk"
         onClick={() => setBulkRows(babysitRows)}
-        size="sm"
         type="button"
         variant="outline"
       >
-        Babysit multiple…
+        Babysit pull requests
       </OctantButton>
     ) : null;
   const withDetail = props.renderDetail !== undefined;
@@ -1753,7 +1743,9 @@ function RepositorySettingsMenu(props: {
   readonly agentMerge?: ProjectSetting;
   readonly agentForgeChoices?: AgentForgeChoices;
 }) {
-  // A permission someone gave is read off the closed button, not found in the menu.
+  // A permission someone gave is read off the closed button's name and
+  // tooltip, not found in the menu. A dot on the "…" read as a stray mark over
+  // its glyph.
   const mergeRepositories = props.projects
     .filter((project) => props.agentMerge?.enabledFor(project.projectId) === true)
     .map((project) =>
@@ -1765,7 +1757,6 @@ function RepositorySettingsMenu(props: {
   return (
     <OctantMenuRoot>
       <WorkListMenuTrigger
-        active={mergeRepositories.length > 0}
         label={
           mergeRepositories.length === 0
             ? "Repository settings"
@@ -1991,7 +1982,8 @@ function PullRequestRows(props: {
                   <OctantStatusChip glyph="check-circle" tone="positive">
                     {showPassed
                       ? // GitLab runs one pipeline per merge request, and calls it that.
-                        `${row.forge === "gitlab" ? "Pipeline" : "Checks"} passed`
+                        // "passing", as the Checks filter names the same rows.
+                        `${row.forge === "gitlab" ? "Pipeline" : "Checks"} passing`
                       : "Mergeable"}
                   </OctantStatusChip>
                 ) : null}
@@ -2091,6 +2083,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
   readonly onSelect: (key: string) => void;
 }) {
   const { row, stack } = props;
+  const placement = useDockBarPlacement();
   const stackSentence =
     stack === undefined ? undefined : `${stackPlaceSentence(stack, row.forge)}.`;
   const parts = pullRequestStatusParts(row);
@@ -2137,6 +2130,7 @@ const PullRequestRow = memo(function PullRequestRow(props: {
       selection="pressed"
       state={stateGlyph(row)}
       title={row.title}
+      tooltipSide={placement === "side" ? "left" : "top"}
       tooltip={
         <span className="work-list__tooltip">
           <span>

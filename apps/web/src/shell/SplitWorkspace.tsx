@@ -625,9 +625,6 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
   }
   const tabLabel = (title: string, kind: string) =>
     sharedTitles.has(title) ? `${title}, ${kind}` : title;
-  const otherTitles = new Set(
-    navigation.filter((entry) => entry.kind !== "canvas").map((entry) => titleOf(entry)),
-  );
   const paneThreadIds = new Set(
     navigation.flatMap((entry) =>
       entry.kind !== "canvas" && "threadId" in entry && entry.threadId !== undefined
@@ -1078,12 +1075,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       {navigation.map((entry) => {
                         const title = titleOf(entry);
                         const label = tabLabel(title, contentTabKinds[entry.kind].name);
-                        // A Canvas named like a tab beside it shows its kind, so the
-                        // strip never reads one name twice; the name stays in its tooltip.
-                        const shown =
-                          entry.kind === "canvas" && otherTitles.has(title)
-                            ? contentTabKinds.canvas.name
-                            : title;
+                        // Every tab reads its own name, a Canvas's included; beside a
+                        // thread of the same name its mark and accessible name tell
+                        // them apart. One Canvas tab read "Canvas" while the next read
+                        // its name, so the strip named Canvases two ways.
+                        const shown = title;
                         const state = tabState(entry, props);
                         const provider =
                           props.showProviderIcons !== false &&

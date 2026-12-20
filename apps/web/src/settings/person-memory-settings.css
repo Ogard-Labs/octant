@@ -1,0 +1,6 @@
+/* Memory's two choosers end in a button each (Keep out; Allow sync or Enable
+   sync). One width for both buttons, so the two selects start on one edge
+   whichever word their button says: they stood 20px apart. */
+.person-memory-settings__choose {
+  min-width: 96px;
+}

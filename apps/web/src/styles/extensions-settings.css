@@ -845,13 +845,10 @@
 }
 
 /* The selects sit in a layout-free wrapper, so these reach them as
-   descendants; a select's own width is the whole line. */
-.safe-networks__add .safe-networks__kind-field {
-  width: 112px;
-}
-
-.safe-networks__add .safe-networks__value-field {
-  width: 160px;
+   descendants; a select's own width is the whole line. The kind and the
+   place take the width of every Settings select and add field. */
+.safe-networks__add :is(.safe-networks__kind-field, .safe-networks__value-field) {
+  width: var(--oct-settings-control, 180px);
 }
 
 .safe-networks__add .safe-networks__port-field {
@@ -894,8 +891,7 @@
   font-weight: var(--oct-weight-medium);
 }
 
-.shield-servers__note,
-.shield-servers__empty {
+.shield-servers__note {
   margin: 0 0 var(--oct-space-3);
   max-width: 560px;
   color: var(--oct-meta);
@@ -986,15 +982,48 @@
   margin-left: auto;
 }
 
+/* A server's fields are rows of the Settings grid inside the fold: each
+   field's name at the fold's content edge in the row label's ink, the field
+   ending on the group's edge at the wide column, and the answers last, the
+   acting one at the end. Stacked under small grey labels at 320px it was a
+   form of its own dropped into the page. */
 .shield-servers__form {
   display: grid;
-  gap: var(--oct-space-3);
-  max-width: 560px;
+}
+
+.shield-servers__form > .host-settings__field {
+  grid-template-columns: minmax(0, 1fr) minmax(0, calc(1.6 * var(--oct-settings-control)));
+  align-items: center;
+  column-gap: 24px;
+  max-width: none;
+  min-height: 44px;
+  padding-block: var(--oct-settings-row-pad, 12px);
+}
+
+.shield-servers__form > .host-settings__field + .host-settings__field {
+  background: linear-gradient(var(--oct-hairline), var(--oct-hairline)) 0 0 / 100% 1px no-repeat;
+}
+
+.shield-servers__form > .host-settings__field > label {
+  color: var(--octant-text-primary);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
+}
+
+/* A field of several lines starts beside its name's first line. */
+.shield-servers__form > .host-settings__field:has(> textarea) {
+  align-items: start;
 }
 
 .shield-servers__actions {
   display: flex;
   gap: var(--oct-space-2);
+}
+
+.shield-servers__form > .shield-servers__actions {
+  justify-content: flex-end;
+  padding-block: var(--oct-space-2) var(--oct-space-1);
 }
 
 .shield-servers__heading {

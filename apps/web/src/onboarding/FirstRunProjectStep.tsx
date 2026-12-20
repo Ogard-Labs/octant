@@ -460,7 +460,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
               <p className="first-run__caveat" role="status">
                 Could not scan provider folders on this computer.
               </p>
-              <OctantButton onClick={() => void runScan()} type="button" variant="secondary">
+              <OctantButton onClick={() => void runScan()} type="button" variant="outline">
                 Scan again
               </OctantButton>
             </div>
@@ -573,7 +573,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
                   disabled={importing}
                   onClick={() => void runScan()}
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                 >
                   Scan again
                 </OctantButton>
@@ -594,7 +594,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
           onClick={props.onChooseFolder}
           size="sm"
           type="button"
-          variant={hasProjects ? "ghost" : "secondary"}
+          variant={hasProjects ? "ghost" : "outline"}
         >
           <FolderPlus aria-hidden="true" size={16} />
           {hasProjects ? "Add another folder" : "Choose a folder…"}

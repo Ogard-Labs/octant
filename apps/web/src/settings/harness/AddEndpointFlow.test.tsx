@@ -454,7 +454,9 @@ describe("Add endpoint, step by step", () => {
     );
     await user.click(within(form).getByRole("button", { name: "Check and add" }));
     // A domain name would let the directory pick a tenant; only a GUID binds one.
-    expect(screen.getByText(/each a GUID/)).toBeVisible();
+    expect(within(form).getByLabelText("Directory (tenant) ID")).toHaveAccessibleDescription(
+      /Enter it as a GUID/,
+    );
     expect(props.onCreateAzureFoundry).not.toHaveBeenCalled();
 
     const tenant = within(form).getByLabelText("Directory (tenant) ID");
@@ -542,7 +544,9 @@ describe("Add endpoint, step by step", () => {
     );
     await user.click(within(form).getByRole("button", { name: "Check and add" }));
     // Only the cloud's own portal addresses are accepted, so a look-alike is refused here.
-    expect(screen.getByText(/your organization's access portal/)).toBeVisible();
+    expect(within(form).getByLabelText("Access portal")).toHaveAccessibleDescription(
+      /Enter the portal's address/,
+    );
     expect(props.onCreateAmazonBedrock).not.toHaveBeenCalled();
 
     const portal = within(form).getByLabelText("Access portal");
@@ -562,6 +566,36 @@ describe("Add endpoint, step by step", () => {
     await user.click(screen.getByRole("button", { name: "Finish" }));
     expect(screen.getByRole("heading", { name: "Added Contoso Bedrock" })).toBeVisible();
     expect(screen.queryByRole("list", { name: "Steps" })).not.toBeInTheDocument();
+  });
+
+  it("says under each field what is wrong once it is left or Check and add is pressed, and drops it once right", async () => {
+    const user = userEvent.setup();
+    const props = renderFlow();
+    const form = await connect(user, "OpenAI-compatible", { url: "not a web address" });
+    const name = within(form).getByLabelText("Name");
+    const address = within(form).getByRole("textbox", { name: /address/i });
+
+    // Leaving a field typed in says what is wrong with it; a field never
+    // typed in stays quiet when left.
+    await user.click(name);
+    await user.tab();
+    expect(address).toHaveAttribute("aria-invalid", "true");
+    expect(within(form).getByText("Enter a web address that starts with https.")).toBeVisible();
+    expect(name).not.toHaveAttribute("aria-invalid");
+    expect(within(form).queryByText("Give it a name.")).not.toBeInTheDocument();
+
+    await user.click(within(form).getByRole("button", { name: "Check and add" }));
+    expect(props.onCreateOpenAiCompatible).not.toHaveBeenCalled();
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(name).toHaveAccessibleDescription(/Give it a name\./);
+    await waitFor(() => expect(name).toHaveFocus());
+
+    await user.type(name, "Team gateway");
+    expect(within(form).queryByText("Give it a name.")).not.toBeInTheDocument();
+    await user.clear(address);
+    await user.type(address, "https://gateway.example/v1");
+    expect(address).not.toHaveAttribute("aria-invalid");
+    expect(within(form).queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("does not suggest Azure for an ordinary address", async () => {

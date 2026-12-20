@@ -291,26 +291,17 @@ export function GuidedTourSurface() {
             {step.body}
           </p>
         </div>
-        <div className="guided-tour__foot">
-          <ol aria-hidden="true" className="guided-tour__dots">
-            {steps.map((entry) => (
-              <li
-                className="guided-tour__dot"
-                data-active={entry === active ? "true" : undefined}
-                key={entry.step.id}
-              />
-            ))}
-          </ol>
-          <div className="guided-tour__actions">
-            {previous === undefined ? null : (
-              <OctantButton onClick={back} type="button" variant="ghost">
-                Back
-              </OctantButton>
-            )}
-            <OctantButton onClick={forward} ref={next} type="button">
-              {isLast ? "Done" : "Next"}
+        {/* The label above the title already says where the tour is: a row
+            of dots here said it a second time. */}
+        <div className="guided-tour__actions">
+          {previous === undefined ? null : (
+            <OctantButton onClick={back} type="button" variant="ghost">
+              Back
             </OctantButton>
-          </div>
+          )}
+          <OctantButton onClick={forward} ref={next} type="button">
+            {isLast ? "Done" : "Next"}
+          </OctantButton>
         </div>
       </div>
     </div>

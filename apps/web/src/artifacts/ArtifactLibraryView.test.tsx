@@ -280,6 +280,12 @@ describe("the artifact gallery", () => {
 
     expect(screen.getByRole("status")).toHaveClass("surface-empty");
     expect(screen.getByLabelText("Search artifacts")).toBeVisible();
+    // The one no-match line, with the way back as a link.
+    expect(screen.getByRole("status")).toHaveTextContent("No artifacts match.");
+    expect(screen.getByRole("button", { name: "Clear search" })).toHaveAttribute(
+      "data-variant",
+      "link",
+    );
   });
 
   it("uses the shared empty state and offers a way back when nothing is shared", async () => {

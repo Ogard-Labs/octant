@@ -10,6 +10,7 @@ import { middleTruncate } from "../projects/SidebarThreadRowContent";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
@@ -124,7 +125,9 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
   const [loadFailed, setLoadFailed] = useState(false);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string>();
+  // A refused path is said under its own field; any other refusal (a
+  // removal, a stale list) is the section's notice.
+  const [problem, setProblem] = useState<{ readonly text: string; readonly field: boolean }>();
   const [confirming, setConfirming] = useState<BuiltInProtectedFiles>();
 
   const load = useCallback(async () => {
@@ -143,11 +146,15 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
 
   async function send(change: ProtectedFilesChange): Promise<boolean> {
     if (client === undefined || settings === undefined) return false;
+    const field = change.kind === "add-protected-path";
     let command: ProtectedFilesCommand;
     try {
       command = decodeProtectedFilesCommand({ ...change, expectedVersion: settings.version });
     } catch {
-      setProblem("Use an absolute path, or one that starts with ~/ for your home folder.");
+      setProblem({
+        text: "Use an absolute path, or one that starts with ~/ for your home folder.",
+        field,
+      });
       return false;
     }
     setBusy(true);
@@ -158,11 +165,11 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
         setSettings(result.settings);
         return true;
       }
-      setProblem(result.message);
+      setProblem({ text: result.message, field: field && result.reason !== "stale-version" });
       if (result.reason === "stale-version") await load();
       return false;
     } catch {
-      setProblem("Protected files could not be changed.");
+      setProblem({ text: "Protected files could not be changed.", field: false });
       return false;
     } finally {
       setBusy(false);
@@ -248,12 +255,24 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
           >
             {/* No form element: the add line has to be the control slot's
                 own child to keep its one line at the row's end. */}
-            <SettingsAddField>
+            <SettingsAddField
+              error={
+                problem?.field === true ? (
+                  <OctantFieldError id={`${inputId}-error`}>{problem.text}</OctantFieldError>
+                ) : undefined
+              }
+            >
               <OctantInput
+                aria-describedby={problem?.field === true ? `${inputId}-error` : undefined}
+                aria-invalid={problem?.field === true}
                 aria-label="Path to protect"
                 disabled={busy}
                 id={inputId}
-                onChange={(event) => setDraft(event.currentTarget.value)}
+                onChange={(event) => {
+                  setDraft(event.currentTarget.value);
+                  // The line goes as soon as the person changes what it was about.
+                  if (problem?.field === true) setProblem(undefined);
+                }}
                 onKeyDown={(event) => {
                   if (event.key !== "Enter") return;
                   event.preventDefault();
@@ -270,8 +289,8 @@ export function ProtectedFilesSettings(props: ProtectedFilesSettingsProps) {
           </SettingRow>
         </div>
         <div className="settings-feedback-slot" aria-live="polite">
-          {problem === undefined ? null : (
-            <OctantFieldError className="settings-section-line">{problem}</OctantFieldError>
+          {problem === undefined || problem.field ? null : (
+            <OctantAlert tone="danger">{problem.text}</OctantAlert>
           )}
         </div>
       </>

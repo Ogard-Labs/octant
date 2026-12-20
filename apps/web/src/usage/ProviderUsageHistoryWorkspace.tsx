@@ -7,10 +7,12 @@ import {
   type LocalUsageHistoryGroup,
 } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
+import { readableModelId } from "../providers/providerModelLabel";
 import { ProviderUsageHistoryChart } from "./ProviderUsageHistoryChart";
 import { UsageInfoMark } from "./UsageInfoMark";
 import { UsageTokenBar } from "./UsageTokenBar";
@@ -167,6 +169,10 @@ export function ProviderUsageHistoryWorkspace(props: {
   // A period with nothing in it says so once. It led with a 36px
   // "Unavailable", a row of zero totals and an empty table under it.
   const nothingRecorded = data !== undefined && !busy && data.totals.requestCount === 0;
+  // A read that failed with nothing to show says so once, in a notice where
+  // the Overview would be: a hero "Unavailable", six "Unavailable" tiles and an
+  // empty table under a loose grey line repeated the one fact seven times.
+  const failedEmpty = current?.failed === true && data === undefined;
   const primary =
     data === undefined || !hasHistorySource
       ? undefined
@@ -276,7 +282,7 @@ export function ProviderUsageHistoryWorkspace(props: {
           <p className="provider-history__status" role="status">
             {current?.failed
               ? data === undefined
-                ? "History could not be read. Refresh to try again."
+                ? ""
                 : data.coverage.some(
                       (source) => source.status !== "ready" || source.hasMore === true,
                     )
@@ -294,132 +300,139 @@ export function ProviderUsageHistoryWorkspace(props: {
                       ? "Some sources are incomplete or unavailable. See source coverage."
                       : ""}
           </p>
-          <HistoryBlock
-            ariaLabel="Usage overview"
-            busy={busy}
-            className={
-              nothingRecorded
-                ? "provider-history__overview provider-history__overview--empty"
-                : "provider-history__overview"
-            }
-            embedded={props.embedded === true}
-            title="Overview"
-          >
-            {nothingRecorded ? (
-              <OctantEmpty
-                layout="line"
-                {...((data?.coverage.length ?? 0) === 0
-                  ? {}
-                  : { detail: "Try a longer period, or check the source coverage below." })}
-                title="No usage in this period"
-                tone="page"
-              />
-            ) : (
-              <div className="provider-history__summary">
-                <h3>
-                  {data === undefined
-                    ? current?.failed
-                      ? "Unavailable"
-                      : "—"
-                    : primary === undefined
-                      ? "Unavailable"
-                      : metric === "tokens"
-                        ? compactTokens(primary)
-                        : dollars(primary)}
-                </h3>
-                <p>
-                  {data === undefined
-                    ? current?.failed
-                      ? "Refresh to try again"
-                      : "Collecting usage"
-                    : busy && data.fromLastRead !== true
-                      ? `${data.totals.sessionCount.toLocaleString("en")} sessions so far`
-                      : `${data.totals.sessionCount.toLocaleString("en")} sessions`}
-                  <span className="provider-history__basis">
-                    {metric === "cost"
-                      ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
-                      : " · processed tokens"}
-                    {metric === "cost" && data !== undefined ? (
-                      <UsageInfoMark label="About these costs">
-                        {`${
-                          selectedPricedCount === undefined
-                            ? ""
-                            : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
-                        }Costs are in USD and reflect the selected source, not a subscription invoice.`}
-                      </UsageInfoMark>
-                    ) : null}
-                  </span>
-                </p>
-                <ul className="provider-history__providers" aria-label="Usage by provider">
-                  {data?.providers.map((provider, index) => {
-                    const name = historyProviderName(provider.key, provider.label);
-                    return (
-                      <li key={provider.key}>
-                        <span className="provider-history__provider-label">
-                          <span
-                            className="provider-history__swatch"
-                            data-series={index % 6}
-                            style={swatchStyle(provider.key)}
-                            aria-hidden="true"
-                          />
-                          <ProviderGlyph
-                            driverKind={historyProviderDriverKind(provider.key)}
-                            displayName={name}
-                            size={14}
-                          />
-                          <span className="provider-history__provider-name">{name}</span>
-                        </span>
-                        <span className="provider-history__provider-value">
-                          {displayValue(metricValue(provider, metric, costBasis), metric)}
-                        </span>
-                        <small>
-                          {provider.totals.sessionCount.toLocaleString("en")}{" "}
-                          {provider.totals.sessionCount === 1 ? "session" : "sessions"}
-                        </small>
-                        <small>{providerShare(provider, metric, costBasis, primary)}</small>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {metric === "cost" && data !== undefined ? (
-                  <div className="provider-history__cost-note">
-                    {data.cost.apiEstimateUsd !== undefined &&
-                    data.cost.providerRecordedUsd !== undefined ? (
-                      <OctantToggleGroup<HistoryCostBasis>
-                        aria-label="Cost source"
-                        value={[costBasis]}
-                        onValueChange={(values) => {
-                          const next = values[0];
-                          if (next !== undefined) setBasis(next);
-                        }}
-                      >
-                        <OctantToggleGroupItem value="apiEstimateUsd">
-                          API estimate
-                        </OctantToggleGroupItem>
-                        <OctantToggleGroupItem value="providerRecordedUsd">
-                          Recorded cost
-                        </OctantToggleGroupItem>
-                      </OctantToggleGroup>
-                    ) : null}
-                    {data.cost.unpricedRecordCount > 0 ? (
-                      <p>
-                        {`${data.cost.unpricedRecordCount.toLocaleString("en")} ${data.cost.unpricedRecordCount === 1 ? "request without pricing" : "requests without pricing"}.`}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            )}
-            {nothingRecorded ? null : (
-              <ProviderUsageHistoryChart
-                data={data}
-                metric={metric}
-                basis={costBasis}
-                loading={busy}
-              />
-            )}
-          </HistoryBlock>
-          {nothingRecorded ? null : (
+          {failedEmpty ? (
+            <OctantAlert tone="danger">
+              History could not be read. Refresh to try again.
+            </OctantAlert>
+          ) : null}
+          {failedEmpty ? null : (
+            <HistoryBlock
+              ariaLabel="Usage overview"
+              busy={busy}
+              className={
+                nothingRecorded
+                  ? "provider-history__overview provider-history__overview--empty"
+                  : "provider-history__overview"
+              }
+              embedded={props.embedded === true}
+              title="Overview"
+            >
+              {nothingRecorded ? (
+                <OctantEmpty
+                  layout="line"
+                  {...((data?.coverage.length ?? 0) === 0
+                    ? {}
+                    : { detail: "Try a longer period, or check the source coverage below." })}
+                  title="No usage in this period"
+                  tone="page"
+                />
+              ) : (
+                <div className="provider-history__summary">
+                  <h3>
+                    {data === undefined
+                      ? current?.failed
+                        ? "Unavailable"
+                        : "—"
+                      : primary === undefined
+                        ? "Unavailable"
+                        : metric === "tokens"
+                          ? compactTokens(primary)
+                          : dollars(primary)}
+                  </h3>
+                  <p>
+                    {data === undefined
+                      ? current?.failed
+                        ? "Refresh to try again"
+                        : "Collecting usage"
+                      : busy && data.fromLastRead !== true
+                        ? `${data.totals.sessionCount.toLocaleString("en")} sessions so far`
+                        : `${data.totals.sessionCount.toLocaleString("en")} sessions`}
+                    <span className="provider-history__basis">
+                      {metric === "cost"
+                        ? ` · ${costBasis === "apiEstimateUsd" ? "API-equivalent estimate" : "Provider-recorded cost"}`
+                        : " · processed tokens"}
+                      {metric === "cost" && data !== undefined ? (
+                        <UsageInfoMark label="About these costs">
+                          {`${
+                            selectedPricedCount === undefined
+                              ? ""
+                              : `${selectedPricedCount.toLocaleString("en")} of ${data.totals.requestCount.toLocaleString("en")} requests priced in this view. `
+                          }Costs are in USD and reflect the selected source, not a subscription invoice.`}
+                        </UsageInfoMark>
+                      ) : null}
+                    </span>
+                  </p>
+                  <ul className="provider-history__providers" aria-label="Usage by provider">
+                    {data?.providers.map((provider, index) => {
+                      const name = historyProviderName(provider.key, provider.label);
+                      return (
+                        <li key={provider.key}>
+                          <span className="provider-history__provider-label">
+                            <span
+                              className="provider-history__swatch"
+                              data-series={index % 6}
+                              style={swatchStyle(provider.key)}
+                              aria-hidden="true"
+                            />
+                            <ProviderGlyph
+                              driverKind={historyProviderDriverKind(provider.key)}
+                              displayName={name}
+                              size={14}
+                            />
+                            <span className="provider-history__provider-name">{name}</span>
+                          </span>
+                          <span className="provider-history__provider-value">
+                            {displayValue(metricValue(provider, metric, costBasis), metric)}
+                          </span>
+                          <small>
+                            {provider.totals.sessionCount.toLocaleString("en")}{" "}
+                            {provider.totals.sessionCount === 1 ? "session" : "sessions"}
+                          </small>
+                          <small>{providerShare(provider, metric, costBasis, primary)}</small>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {metric === "cost" && data !== undefined ? (
+                    <div className="provider-history__cost-note">
+                      {data.cost.apiEstimateUsd !== undefined &&
+                      data.cost.providerRecordedUsd !== undefined ? (
+                        <OctantToggleGroup<HistoryCostBasis>
+                          aria-label="Cost source"
+                          value={[costBasis]}
+                          onValueChange={(values) => {
+                            const next = values[0];
+                            if (next !== undefined) setBasis(next);
+                          }}
+                        >
+                          <OctantToggleGroupItem value="apiEstimateUsd">
+                            API estimate
+                          </OctantToggleGroupItem>
+                          <OctantToggleGroupItem value="providerRecordedUsd">
+                            Recorded cost
+                          </OctantToggleGroupItem>
+                        </OctantToggleGroup>
+                      ) : null}
+                      {data.cost.unpricedRecordCount > 0 ? (
+                        <p>
+                          {`${data.cost.unpricedRecordCount.toLocaleString("en")} ${data.cost.unpricedRecordCount === 1 ? "request without pricing" : "requests without pricing"}.`}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+              {nothingRecorded ? null : (
+                <ProviderUsageHistoryChart
+                  data={data}
+                  metric={metric}
+                  basis={costBasis}
+                  loading={busy}
+                />
+              )}
+            </HistoryBlock>
+          )}
+          {nothingRecorded || failedEmpty ? null : (
             <>
               <HistoryBlock
                 ariaLabel="Token totals"
@@ -509,7 +522,8 @@ export function ProviderUsageHistoryWorkspace(props: {
                             <HistoryRow
                               key={row.key}
                               rank={index + 1}
-                              label={row.label}
+                              label={readableModelId(row.label)}
+                              id={row.label}
                               providerKey={row.providerKey}
                               tokens={row.totals.totalTokens}
                               cost={row.cost[costBasis]}
@@ -597,6 +611,8 @@ function Metric(props: {
 }
 function HistoryRow(props: {
   readonly label: string;
+  /** The raw id a name in words stands for, kept in the tooltip. */
+  readonly id?: string;
   /** A model's place by the selected measure; days keep their own order. */
   readonly rank?: number;
   readonly providerKey?: string;
@@ -616,7 +632,10 @@ function HistoryRow(props: {
             <span className="provider-history__rank">{props.rank}</span>
           )}
           <div className="provider-history__model-main">
-            <span className="provider-history__model-label">
+            <span
+              className="provider-history__model-label"
+              {...(props.id === undefined || props.id === props.label ? {} : { title: props.id })}
+            >
               {props.providerKey === undefined ? null : (
                 <span title={props.providerKey}>
                   <ProviderGlyph

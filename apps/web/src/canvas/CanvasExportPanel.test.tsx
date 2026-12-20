@@ -36,6 +36,50 @@ function offers(): CanvasExportOfferList {
 }
 
 describe("CanvasExportPanel", () => {
+  it("names each choice, lists each destination on its own row and offers Cancel", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    render(
+      <CanvasExportPanel
+        offers={offers()}
+        onClose={onClose}
+        onDecide={vi.fn() as never}
+        onPrepare={vi.fn() as never}
+      />,
+    );
+    // A label a person can see over each select, not only a spoken name.
+    expect(screen.getByText("Destination", { selector: "span" })).toBeVisible();
+    expect(screen.getByText("Format", { selector: "span" })).toBeVisible();
+    // The name, its state and the reason are three parts of one row.
+    const row = screen.getByText("Archive copy", { selector: "li > span" }).closest("li");
+    expect(row?.querySelector(".canvas-export__destination-state")).toHaveTextContent(
+      "Not connected",
+    );
+    expect(row?.querySelector(".canvas-export__destination-reason")).toHaveTextContent(
+      "This destination is not connected.",
+    );
+    // The answers stand together: the way out first, the one that acts last.
+    const answers = screen.getByRole("button", { name: "Review export" }).parentElement;
+    expect(answers).toHaveClass("octant-dialog__actions");
+    expect(
+      Array.from(answers?.querySelectorAll("button") ?? [], (button) => button.textContent),
+    ).toEqual(["Cancel", "Review export"]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("offers no Cancel where nothing closes the panel", () => {
+    render(
+      <CanvasExportPanel
+        offers={offers()}
+        onDecide={vi.fn() as never}
+        onPrepare={vi.fn() as never}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Review export" })).toBeVisible();
+  });
+
   it("shows the rendered payload and the destination before anything is sent", async () => {
     const user = userEvent.setup();
     const onPrepare = vi.fn(async () => ({

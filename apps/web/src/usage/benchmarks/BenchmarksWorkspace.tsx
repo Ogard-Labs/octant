@@ -1,4 +1,5 @@
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
+import { SettingsEmptyRow } from "../../settings/primitives";
 import { Download, FileSpreadsheet, Pencil, Plus, RefreshCw, Trash2, Upload } from "../../ui/icons";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -588,8 +589,9 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
         <SurfaceSection
           actions={
             <>
-              {/* With no suite yet, New suite is the empty line's one action. */}
-              {suites.length === 0 ? null : (
+              {/* With no suite yet, New suite is the empty line's one action;
+                  in Settings the empty line is the shared grey row, so it stays here. */}
+              {suites.length === 0 && props.embedded !== true ? null : (
                 <OctantButton onClick={startSuite} size="sm" type="button" variant="ghost">
                   <Plus aria-hidden="true" size={16} />
                   New suite
@@ -652,7 +654,12 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
               )}
             </div>
           ) : null}
-          {suites.length === 0 ? (
+          {suites.length === 0 && props.embedded === true ? (
+            <SettingsEmptyRow>
+              No suites yet. A suite is a set of prompts with checks, run against several models to
+              see which does best.
+            </SettingsEmptyRow>
+          ) : suites.length === 0 ? (
             <OctantEmpty
               action={
                 <OctantButton onClick={startSuite} size="sm" type="button" variant="secondary">
