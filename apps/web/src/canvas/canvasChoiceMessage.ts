@@ -44,7 +44,10 @@ export const CANVAS_DECISION_FORM_MESSAGE_LIST_LIMIT = 20_000;
 export function canvasDecisionFormMessage(input: {
   readonly canvasTitle: string;
   readonly canvasId: string;
-  readonly block: Pick<CanvasChoiceBlock, "blockId" | "prompt" | "questions" | "sections">;
+  readonly block: Pick<
+    CanvasChoiceBlock,
+    "blockId" | "prompt" | "questions" | "sections" | "candidates"
+  >;
   readonly answers: ReadonlyArray<CanvasChoiceAnswer>;
 }): string {
   const form = canvasChoiceFormState(input.block, input.answers);

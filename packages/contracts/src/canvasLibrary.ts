@@ -93,10 +93,51 @@ export const CanvasLibraryTemplateSummary = Schema.Struct({
 });
 export type CanvasLibraryTemplateSummary = typeof CanvasLibraryTemplateSummary.Type;
 
+/** The most looks, and the most templates, every skill together may offer. */
+export const CANVAS_CONTRIBUTED_MAX_LOOKS = 32;
+export const CANVAS_CONTRIBUTED_MAX_TEMPLATES = 32;
+
+/**
+ * A look a trusted, enabled skill offers. It is the skill's, not the
+ * person's: it is listed beside their own while the skill stays on, can be
+ * worn and saved as a look file, and leaves when the skill is turned off. Its
+ * id is the host's, derived from the skill's identity and the look's own id.
+ */
+export const CanvasContributedLook = Schema.Struct({
+  lookId: CanvasLibraryLookId,
+  /** The skill's name, as the person knows it. */
+  skill: boundedNonEmptyText(128),
+  designSystem: CanvasDesignSystem,
+});
+export type CanvasContributedLook = typeof CanvasContributedLook.Type;
+
+/** A template a trusted, enabled skill offers, as the chooser lists it. */
+export const CanvasContributedTemplateSummary = Schema.Struct({
+  templateId: CanvasLibraryTemplateId,
+  skill: boundedNonEmptyText(128),
+  title: boundedNonEmptyText(256),
+  summary: Schema.optional(boundedNonEmptyText(256)),
+  blockCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  lookName: Schema.optional(boundedNonEmptyText(128)),
+  omitted: Schema.Array(CanvasTemplateOmission).check(Schema.isMaxLength(CANVAS_MAX_BLOCKS)),
+});
+export type CanvasContributedTemplateSummary = typeof CanvasContributedTemplateSummary.Type;
+
 export const CanvasLibraryListing = Schema.Struct({
   looks: Schema.Array(CanvasLibraryLook).check(Schema.isMaxLength(CANVAS_LIBRARY_MAX_LOOKS)),
   templates: Schema.Array(CanvasLibraryTemplateSummary).check(
     Schema.isMaxLength(CANVAS_LIBRARY_MAX_TEMPLATES),
+  ),
+  /** What trusted, enabled skills offer beside the person's own; absent when none do. */
+  contributed: Schema.optional(
+    Schema.Struct({
+      looks: Schema.Array(CanvasContributedLook).check(
+        Schema.isMaxLength(CANVAS_CONTRIBUTED_MAX_LOOKS),
+      ),
+      templates: Schema.Array(CanvasContributedTemplateSummary).check(
+        Schema.isMaxLength(CANVAS_CONTRIBUTED_MAX_TEMPLATES),
+      ),
+    }),
   ),
 });
 export type CanvasLibraryListing = typeof CanvasLibraryListing.Type;
@@ -105,6 +146,8 @@ export type CanvasLibraryListing = typeof CanvasLibraryListing.Type;
  * A person's change to the library. Saving reads the Canvas's newest version
  * on the host, so a window names a Canvas, never tokens or blocks; an
  * imported look is a look file's text, which the host decodes and checks.
+ * Keeping a chosen option names the saved answer, and the host keeps the
+ * Canvas, at the version, it pinned when it admitted that answer.
  */
 export const CanvasLibraryCommand = Schema.Union([
   Schema.Struct({
@@ -116,6 +159,15 @@ export const CanvasLibraryCommand = Schema.Union([
     kind: Schema.Literal("save-template"),
     canvasId: CanvasId,
     title: Schema.optional(boundedNonEmptyText(256)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("keep-chosen"),
+    /** The Canvas whose choice block the person answered. */
+    canvasId: CanvasId,
+    blockId: CanvasBlockId,
+    questionId: boundedNonEmptyText(64),
+    optionId: boundedNonEmptyText(64),
+    keep: Schema.Literals(["look", "template"]),
   }),
   Schema.Struct({
     kind: Schema.Literal("import-look"),

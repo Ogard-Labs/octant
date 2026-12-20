@@ -609,7 +609,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     spreadsheet: {
       use: "A working sheet: formulas across sheets, totals, and validated columns.",
       detail:
-        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 38 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. An XLSX export keeps the formats, totals, validation, banding, and bars.",
+        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. An XLSX export keeps the formats, totals, validation, banding, and bars.",
     },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
@@ -654,7 +654,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     choice: {
       use: "A question or quick-reply action the person answers in the Canvas or inline in the thread.",
       detail:
-        "A choice block asks the person to decide from inside the Canvas: a prompt and any number of questions, shaped like the ask-user questionnaire (each with an id, a prompt, selection single or multiple, one to twenty options with an id, a label, and an optional description and recommended flag, optional minSelections and maxSelections, and allowCustom false to withhold a written answer). It holds no answer. A compact choice (at most 4 questions, no sections, at most 8 options per question) can also be shown and answered inline in the thread when presentation is inline — a single-question choice renders as a compact horizontal quick-reply bar beside Send, and nothing reaches you until they press Send. For a long list or more than four questions, give the block sections (each an id, a title, an optional intro, and the questionIds it places, every question in exactly one) and let a question take a note from the person (allowNote false withholds it); a block with sections or allowNote needs Canvas schema version 29 and stays in the sidebar, where answers save as the person goes and they can accept every recommendation you flagged. When they press Send, their answers arrive as their own next message in this thread, naming the Canvas, the block id, and their chosen labels, written answer, and note, so wait for it rather than assuming one. For a long sidebar form the message may only count the answers; call read on the Canvas to get them in choiceAnswers (a question marked stale was reworded after it was answered, so ask it again). An optional question is one with minSelections 0. A share, a public link, and an export show the questions without a way to answer.",
+        "A choice block asks the person to decide from inside the Canvas: a prompt and any number of questions, shaped like the ask-user questionnaire (each with an id, a prompt, selection single or multiple, one to twenty options with an id, a label, and an optional description and recommended flag, optional minSelections and maxSelections, and allowCustom false to withhold a written answer). It holds no answer. A compact choice (at most 4 questions, no sections, at most 8 options per question) can also be shown and answered inline in the thread when presentation is inline — a single-question choice renders as a compact horizontal quick-reply bar beside Send, and nothing reaches you until they press Send. For a long list or more than four questions, give the block sections (each an id, a title, an optional intro, and the questionIds it places, every question in exactly one) and let a question take a note from the person (allowNote false withholds it); a block with sections or allowNote needs Canvas schema version 29 and stays in the sidebar, where answers save as the person goes and they can accept every recommendation you flagged. When they press Send, their answers arrive as their own next message in this thread, naming the Canvas, the block id, and their chosen labels, written answer, and note, so wait for it rather than assuming one. For a long sidebar form the message may only count the answers; call read on the Canvas to get them in choiceAnswers (a question marked stale was modified after it was answered, so ask it again). An optional question is one with minSelections 0. To offer looks or templates you made, give the block candidates (Canvas schema version 36): each { questionId, optionId, canvasId, keep } names one option, a Canvas this thread made, and keep look or template; once the person chooses that option, the form offers to keep it, and only they can (describe with guide look or template). A share, a public link, and an export show the questions without a way to answer.",
     },
     flow: {
       use: "An app or site's screens connected by their transitions, on a board.",
@@ -664,7 +664,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     chart: {
       use: "A pie, donut, stacked or grouped bar, bar-line, funnel, radar, or sankey chart, a line or bar chart that calls out its finding, or a benchmark against its budget.",
       detail:
-        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end. From Canvas schema version 39 a line, area, or bar chart of two or more series may set smallMultiples true to draw each series as its own small chart on one shared value axis, when each series' shape matters more than where they cross. Preview warns of a chart with no title, more than six series, or a pie or donut with more than six slices; a reader can select a bar or slice of a chart drawn from a sheet to see the rows behind it.",
+        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end. From Canvas schema version 42 a line, area, or bar chart of two or more series may set smallMultiples true to draw each series as its own small chart on one shared value axis, when each series' shape matters more than where they cross. Preview warns of a chart with no title, more than six series, or a pie or donut with more than six slices; a reader can select a bar or slice of a chart drawn from a sheet to see the rows behind it.",
     },
     mockup: {
       use: "A wireframe or UI mockup of a screen, with states or alternatives.",
@@ -727,7 +727,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     dashboard: {
       use: "A KPI dashboard grid that places metric, progress, status, chart, and table blocks.",
       detail:
-        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order. From Canvas schema version 39, when the dashboard's charts all draw from one sheet through sourceSheet, filters may name up to three of that sheet's column ids: the reader picks a value in each, every chart drawn from the sheet redraws over the rows holding it, and every other cell says the filters do not apply. What the reader picks is never saved, and a share starts unfiltered.",
+        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order. From Canvas schema version 42, when the dashboard's charts all draw from one sheet through sourceSheet, filters may name up to three of that sheet's column ids: the reader picks a value in each, every chart drawn from the sheet redraws over the rows holding it, and every other cell says the filters do not apply. What the reader picks is never saved, and a share starts unfiltered.",
     },
   };
 
@@ -1371,6 +1371,50 @@ async function keepNamedImageFiles(
   return { inputJson: JSON.stringify(record) };
 }
 
+/**
+ * A choice block may name the Canvas behind an option as a look or a
+ * template the person can keep. Each must be a Canvas this thread made and
+ * can read, so an agent never offers the person a Canvas from elsewhere; the
+ * person's window still reads it under its own authority when they keep it.
+ */
+function choiceCandidateRefusal(
+  inputJson: string,
+  madeHere: (canvasId: string) => boolean,
+): string | undefined {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(inputJson);
+  } catch {
+    return undefined;
+  }
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const record = raw as Record<string, unknown>;
+  const edits = Array.isArray(record["blockEdits"]) ? record["blockEdits"] : [];
+  const written = [
+    ...(Array.isArray(record["blocks"]) ? record["blocks"] : []),
+    ...edits.map((edit: unknown) =>
+      typeof edit === "object" && edit !== null
+        ? (edit as Record<string, unknown>)["block"]
+        : undefined,
+    ),
+  ];
+  for (const block of written) {
+    if (typeof block !== "object" || block === null) continue;
+    const fields = block as Record<string, unknown>;
+    if (fields["kind"] !== "choice" || !Array.isArray(fields["candidates"])) continue;
+    for (const candidate of fields["candidates"] as ReadonlyArray<unknown>) {
+      const named =
+        typeof candidate === "object" && candidate !== null
+          ? (candidate as Record<string, unknown>)["canvasId"]
+          : undefined;
+      if (typeof named !== "string" || !madeHere(named)) {
+        return `Choice block ${String(fields["blockId"])}: each candidate must name a Canvas this thread made.`;
+      }
+    }
+  }
+  return undefined;
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1951,6 +1995,22 @@ function canvasToolSet(options: {
           result: { error: "This run cannot be recorded as a Canvas author." },
           isError: true,
         };
+      }
+      if (input.operation === "create" || input.operation === "revise") {
+        const refusal = choiceCandidateRefusal(kept.inputJson, (named) => {
+          let canvasId;
+          try {
+            canvasId = decodeCanvasId(named);
+          } catch {
+            return false;
+          }
+          const outcome = options.port.canvas.get(canvasId, target.context, target.project);
+          return (
+            outcome.kind === "ready" &&
+            String(outcome.version.definition.provenance.threadId) === options.originThreadId
+          );
+        });
+        if (refusal !== undefined) return { result: { error: refusal }, isError: true };
       }
 
       if (input.operation === "list") {

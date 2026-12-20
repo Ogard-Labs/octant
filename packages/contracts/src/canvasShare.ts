@@ -211,15 +211,15 @@ export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
 // Canvas's look (its design system's brand, when that names its scheme) as
 // `look`, and a design's brand may name its scheme and the bundled faces.
 export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
-// Version 23 accompanies Canvas schema version 36: a share carries the
+// Version 25 accompanies Canvas schema version 39: a share carries the
 // document's header (subtitle, byline, date, and status), whether it begins
 // with a contents list, its numbered figures' captions, and its footnotes,
 // each resolved by the host so the service draws them without numbering
 // anything itself.
-export const CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION = 23;
-export const CANVAS_SHARE_SCHEMA_VERSION = 23 as const;
+export const CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION = 25;
+export const CANVAS_SHARE_SCHEMA_VERSION = 25 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 36 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 39 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -243,6 +243,8 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   20,
   21,
   22,
+  23,
+  24,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -270,7 +272,7 @@ export const CanvasShareFootnote = Schema.Struct({
 export type CanvasShareFootnote = typeof CanvasShareFootnote.Type;
 
 /**
- * The finished-document parts a share draws, from share version 23, resolved
+ * The finished-document parts a share draws, from share version 25, resolved
  * by the host: the header under the title, whether a contents list leads,
  * each figure's number and caption, and the footnotes. The page setup is
  * the printer's and stays on the host.
@@ -1508,7 +1510,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
   ),
   /** The Canvas's look, from share version 22. */
   look: Schema.optional(CanvasDesignBrand),
-  /** The document's header, figures, and notes, from share version 23. */
+  /** The document's header, figures, and notes, from share version 25. */
   document: Schema.optional(CanvasShareDocumentSetup),
   threatModelId: Schema.Literals([
     "canvas-share-static-export-v1",
@@ -1535,7 +1537,7 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) =>
         document.schemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
         document.document === undefined,
-      { message: "A shared document header, figures, or notes require Canvas share version 23." },
+      { message: "A shared document header, figures, or notes require Canvas share version 25." },
     ), // Same version gate as the live definition: mockup blocks are declared by
     // share version 2, which accompanies Canvas schema version 3. A v1
     // document carrying one is refused at decode, not partially rendered.

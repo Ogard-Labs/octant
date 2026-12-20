@@ -1621,10 +1621,10 @@ describe("design frames", () => {
     );
   });
 
-  it("refuses a dashboard's filters and a chart's small multiples under a version before 39", () => {
+  it("refuses a dashboard's filters and a chart's small multiples under a version before 42", () => {
     const chart = (fields: Readonly<Record<string, unknown>> = {}) => ({
       blockId: "regions",
-      schemaVersion: 38,
+      schemaVersion: 41,
       kind: "chart",
       chartType: "line",
       title: "Every region grew",
@@ -1640,14 +1640,14 @@ describe("design frames", () => {
       blocks,
     });
     expectPolicyCode(
-      () => validateCanvasDefinition(at(38, [chart({ smallMultiples: true })])),
+      () => validateCanvasDefinition(at(41, [chart({ smallMultiples: true })])),
       "dashboard-tools-version-refused",
     );
-    expect(() => validateCanvasDefinition(at(39, [chart({ smallMultiples: true })]))).not.toThrow();
-    expect(() => validateCanvasDefinition(at(38, [chart()]))).not.toThrow();
+    expect(() => validateCanvasDefinition(at(42, [chart({ smallMultiples: true })]))).not.toThrow();
+    expect(() => validateCanvasDefinition(at(41, [chart()]))).not.toThrow();
   });
 
-  it("refuses a sheet's validation, total, banding, or data bars under a version before 38", () => {
+  it("refuses a sheet's validation, total, banding, or data bars under a version before 41", () => {
     const sheet = (
       schemaVersion: number,
       extra: Readonly<Record<string, unknown>>,
@@ -1658,7 +1658,7 @@ describe("design frames", () => {
       blocks: [
         {
           blockId: "costs",
-          schemaVersion: 37,
+          schemaVersion: 40,
           kind: "spreadsheet",
           title: "Costs",
           sheets: [
@@ -1680,15 +1680,15 @@ describe("design frames", () => {
       [{}, { total: "count" }],
     ] as const) {
       expectPolicyCode(
-        () => validateCanvasDefinition(sheet(37, extra, column)),
+        () => validateCanvasDefinition(sheet(40, extra, column)),
         "spreadsheet-tools-version-refused",
       );
-      expect(() => validateCanvasDefinition(sheet(38, extra, column))).not.toThrow();
+      expect(() => validateCanvasDefinition(sheet(41, extra, column))).not.toThrow();
     }
     // Text that names a field is text.
     expect(() =>
       validateCanvasDefinition(
-        sheet(37, { rows: [{ id: "r1", cells: ['{"total": 3, "banded":true}'] }] }),
+        sheet(40, { rows: [{ id: "r1", cells: ['{"total": 3, "banded":true}'] }] }),
       ),
     ).not.toThrow();
   });
@@ -3353,19 +3353,19 @@ describe("cross-references in a finished document", () => {
   });
 
   it("leaves an earlier document's fragment links as they were written", () => {
-    const older = (block: Record<string, unknown>) => ({ ...block, schemaVersion: 35 });
+    const older = (block: Record<string, unknown>) => ({ ...block, schemaVersion: 38 });
     const definition = validateCanvasDefinition({
       ...baseDefinition,
-      schemaVersion: 35,
+      schemaVersion: 38,
       blocks: [older(richText("intro", "See [above](#block-missing)."))],
     });
     expect(definition.blocks).toHaveLength(1);
   });
 
-  it("refuses a document setup or a figure caption under a version before 36", () => {
+  it("refuses a document setup or a figure caption under a version before 39", () => {
     const plain = {
       blockId: "growth",
-      schemaVersion: 35,
+      schemaVersion: 38,
       kind: "chart",
       chartType: "line",
       series: chart.series,
@@ -3377,15 +3377,15 @@ describe("cross-references in a finished document", () => {
       ...fields,
     });
     const setup = { document: { subtitle: "What changed" } };
-    const captioned = { blocks: [{ ...chart, schemaVersion: 35 }] };
+    const captioned = { blocks: [{ ...chart, schemaVersion: 38 }] };
     for (const fields of [setup, captioned]) {
       expectPolicyCode(
-        () => validateCanvasDefinition(at(35, fields)),
+        () => validateCanvasDefinition(at(38, fields)),
         "finished-document-version-refused",
       );
-      expect(() => validateCanvasDefinition(at(36, fields))).not.toThrow();
+      expect(() => validateCanvasDefinition(at(39, fields))).not.toThrow();
     }
-    expect(() => validateCanvasDefinition(at(35, {}))).not.toThrow();
+    expect(() => validateCanvasDefinition(at(38, {}))).not.toThrow();
   });
 });
 
@@ -5028,9 +5028,9 @@ describe("inline references in a document's text", () => {
   it("leaves an earlier document's octant: links as they were written", () => {
     const definition = validateCanvasDefinition({
       ...baseDefinition,
-      schemaVersion: 36,
+      schemaVersion: 39,
       blocks: [
-        { ...richText("intro", `See [a file](octant:file/${canvasId}).`), schemaVersion: 36 },
+        { ...richText("intro", `See [a file](octant:file/${canvasId}).`), schemaVersion: 39 },
       ],
     });
     expect(definition.blocks).toHaveLength(1);

@@ -341,35 +341,38 @@ export const CANVAS_MAP_SCHEMA_VERSION = 34;
 // system's) may name its `color-scheme` (`light` or `dark`) and name the faces
 // Octant bundles in its `font-*` tokens.
 export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
-// Version 36 adds what makes a Canvas read and print as a finished document:
+// Version 36 lets a choice block name the Canvas behind an option as a look
+// or a template the person can keep once they choose it (`candidates`).
+export const CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION = 36;
+// Version 39 adds what makes a Canvas read and print as a finished document:
 // its document setup (a header under the title, a contents list, and a page
 // setup) and a figure caption on the blocks that may be numbered. Text that
 // links to a block by `#block-<blockId>` must name a block of the document
 // from this version on. The domain policy, not the table of decode floors
 // below, refuses a setup or a caption under an older declared version, as it
 // does each later version's fields: this contract loads with the window.
-export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 36;
-// Version 37 lets a document's prose name a Canvas or a thread inline, as a
+export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 39;
+// Version 40 lets a document's prose name a Canvas or a thread inline, as a
 // Markdown link to `octant:canvas/<canvasId>` or `octant:thread/<threadId>`.
 // A reader draws the reference where it may open what it names and the name
 // alone where it may not; a share and every export carry the name alone. From
 // this version on an `octant:` link must take one of those two forms. Like a
 // cross-reference, this is a rule about text, so it is the policy's to check
 // from this version on, not a decode floor an earlier document could fail.
-export const CANVAS_INLINE_REFERENCES_SCHEMA_VERSION = 37;
-// Version 38 gives a sheet the tools of a working grid: a column may hold a
+export const CANVAS_INLINE_REFERENCES_SCHEMA_VERSION = 40;
+// Version 41 gives a sheet the tools of a working grid: a column may hold a
 // validation rule (a list of allowed values, or a range a number keeps) and a
 // total drawn under its last row (sum, average, count, minimum, or maximum),
 // and a sheet may band its rows and draw data bars over a numeric range. The
 // domain policy, not this table of decode floors, refuses them under an older
 // declared version: every Canvas contract loads with the app, and the host
 // checks a document before it writes it.
-export const CANVAS_SHEET_TOOLS_SCHEMA_VERSION = 38;
-// Version 39 lets a dashboard name up to three of its sheet's columns as
+export const CANVAS_SHEET_TOOLS_SCHEMA_VERSION = 41;
+// Version 42 lets a dashboard name up to three of its sheet's columns as
 // filters, and a line, area, or bar chart draw each series as a small chart.
 // The domain policy refuses them under an older declared version, as it does
 // a sheet's tools.
-export const CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION = 39;
+export const CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION = 42;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -687,7 +690,7 @@ const CanvasBlockFields = {
  * it follows the block wherever it moves. Text refers to it by a fragment that
  * names the block (`#block-<blockId>`), which every surface writes as the
  * number ("Figure 2"). A table is a Table by default; everything else a Figure.
- * From Canvas schema version 36.
+ * From Canvas schema version 39.
  */
 export const CanvasFigureNumbering = Schema.Literals(["figure", "table"]);
 export type CanvasFigureNumbering = typeof CanvasFigureNumbering.Type;
@@ -3502,12 +3505,62 @@ export function canvasChoiceUsesDecisionForm(block: {
   );
 }
 
+/** The most options of one choice block that may stand for a look or a template. */
+export const CANVAS_MAX_CHOICE_CANDIDATES = 20;
+
+/**
+ * An option that stands for a look or a template an agent made in another
+ * Canvas. Once the person chooses that option, the form offers to keep the
+ * look that Canvas wears, or the Canvas as a template. The agent only names
+ * the Canvas: the host pins it, at its version then, with the person's
+ * answer, and keeping is the person's own act, from their window.
+ */
+export const CanvasChoiceCandidate = Schema.Struct({
+  questionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  optionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  canvasId: CanvasId,
+  keep: Schema.Literals(["look", "template"]),
+});
+export type CanvasChoiceCandidate = typeof CanvasChoiceCandidate.Type;
+
+/**
+ * Whether every candidate names one of the block's questions and one of that
+ * question's options, and no option stands for the same kind of thing twice.
+ */
+export function canvasChoiceCandidatesNameOptions(
+  questions: ReadonlyArray<{
+    readonly id: string;
+    readonly options: ReadonlyArray<{ readonly id: string }>;
+  }>,
+  candidates: ReadonlyArray<CanvasChoiceCandidate> | undefined,
+): boolean {
+  if (candidates === undefined) return true;
+  const keys = candidates.map(
+    (candidate) => `${candidate.questionId}\u0000${candidate.optionId}\u0000${candidate.keep}`,
+  );
+  if (new Set(keys).size !== keys.length) return false;
+  return candidates.every((candidate) =>
+    questions.some(
+      (question) =>
+        question.id === candidate.questionId &&
+        question.options.some((option) => option.id === candidate.optionId),
+    ),
+  );
+}
+
 export const CanvasChoiceBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("choice"),
   prompt: boundedNonEmptyText(CANVAS_MAX_CHOICE_PROMPT_LENGTH),
   questions: CanvasChoiceQuestions,
   sections: Schema.optional(Schema.Array(CanvasChoiceSection).check(Schema.isMinLength(1))),
+  /** Options that stand for a look or a template; from Canvas schema version 36. */
+  candidates: Schema.optional(
+    Schema.Array(CanvasChoiceCandidate).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_CHOICE_CANDIDATES),
+    ),
+  ),
 })
 
   .check(
@@ -3515,6 +3568,13 @@ export const CanvasChoiceBlock = Schema.Struct({
       (block) => canvasChoiceSectionsPlaceEveryQuestion(block.questions, block.sections),
       {
         message: "A choice block's sections must place every question exactly once.",
+      },
+    ),
+    Schema.makeFilter(
+      (block) => canvasChoiceCandidatesNameOptions(block.questions, block.candidates),
+      {
+        message:
+          "A choice block's candidates must each name one of its questions and one of that question's options, once for each kind.",
       },
     ),
   );
@@ -4469,6 +4529,12 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: canvasUsesLookFields,
     requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+    carries: (definition) =>
+      definition.blocks.some((block) => block.kind === "choice" && block.candidates !== undefined),
+    requirement: `A choice block's candidates require Canvas schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
+  },
 ];
 
 /** Whether a document's design system or any design's brand uses the look fields of schema version 35. */
@@ -4649,7 +4715,7 @@ export type CanvasPageSetup = typeof CanvasPageSetup.Type;
  * What makes a Canvas read and print as a finished document: the header under
  * its title (a subtitle, a byline, a date, and a status badge), a contents
  * list built from its headings, and its page setup. From Canvas schema
- * version 36.
+ * version 39.
  */
 export const CanvasDocumentSetup = Schema.Struct({
   subtitle: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH)),

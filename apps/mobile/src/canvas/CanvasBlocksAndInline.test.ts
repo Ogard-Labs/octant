@@ -360,8 +360,8 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
     };
     const [q1, , q3] = block.questions;
     if (q1 === undefined || q3 === undefined) throw new Error("expected questions");
-    const q1Fingerprint = canvasChoiceQuestionFingerprint(q1);
-    const q3Fingerprint = canvasChoiceQuestionFingerprint(q3);
+    const q1Fingerprint = canvasChoiceQuestionFingerprint(q1, block);
+    const q3Fingerprint = canvasChoiceQuestionFingerprint(q3, block);
     const posted: Array<unknown> = [];
     const transport: MobileRemoteTransport = {
       hostId: "20000000-0000-4000-8000-000000000200",
@@ -481,7 +481,7 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
     };
     const question = block.questions[0];
     if (question === undefined) throw new Error("expected question");
-    const fingerprint = canvasChoiceQuestionFingerprint(question);
+    const fingerprint = canvasChoiceQuestionFingerprint(question, block);
     const posted: Array<unknown> = [];
     const transport: MobileRemoteTransport = {
       hostId: "20000000-0000-4000-8000-000000000200",
@@ -574,7 +574,7 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
     };
     const question = block.questions[0];
     if (question === undefined) throw new Error("expected question");
-    const fingerprint = canvasChoiceQuestionFingerprint(question);
+    const fingerprint = canvasChoiceQuestionFingerprint(question, block);
     const transport: MobileRemoteTransport = {
       hostId: "20000000-0000-4000-8000-000000000200",
       authenticatedFetch: async () => Response.json({}),

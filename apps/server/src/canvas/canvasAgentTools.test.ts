@@ -843,6 +843,77 @@ describe("createCanvasAgentTools", () => {
     ]);
   });
 
+  it("offers several looks as choice options only for Canvases this thread made", async () => {
+    const own = "88888888-8888-4888-8888-888888888888";
+    const elsewhere = "99999999-9999-4999-8999-999999999999";
+    const get = vi.fn((canvasId: string) =>
+      canvasId === own || canvasId === elsewhere
+        ? {
+            kind: "ready" as const,
+            version: {
+              sequence: 1,
+              definition: {
+                title: "Specimen",
+                blocks: [],
+                provenance: {
+                  threadId: canvasId === own ? threadId : "12121212-1212-4212-8212-121212121212",
+                },
+              },
+            },
+          }
+        : { kind: "unavailable" as const },
+    );
+    const create = vi.fn((..._args: ReadonlyArray<unknown>) => ({
+      kind: "accepted" as const,
+      card: { canvasId: "canvas-1", versionId: "version-1" },
+    }));
+    const { set } = tools({ canvas: { create, revise: vi.fn(), get } });
+    const choice = (canvasId: string) => ({
+      blockId: "pick",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "choice",
+      prompt: "Which look should we keep?",
+      questions: [
+        {
+          id: "look",
+          prompt: "Pick one",
+          selection: "single",
+          options: [{ id: "harbour", label: "Harbour" }],
+        },
+      ],
+      candidates: [{ questionId: "look", optionId: "harbour", canvasId, keep: "look" }],
+    });
+    const offered = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", blocks: [choice(own)] }),
+    });
+    expect(offered.isError).not.toBe(true);
+    for (const named of [elsewhere, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]) {
+      const refused = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "create", blocks: [choice(named)] }),
+      });
+      expect(refused.isError).toBe(true);
+      expect((refused.result as { error: string }).error).toMatch(
+        /each candidate must name a Canvas this thread made/,
+      );
+    }
+    expect(create).toHaveBeenCalledOnce();
+
+    // The guides say how: a choice whose options stand for what was made.
+    for (const guide of ["look", "template"]) {
+      const answer = JSON.stringify(
+        (
+          await set.execute({
+            name: CANVAS_TOOL_NAME,
+            inputJson: JSON.stringify({ operation: "describe", guide }),
+          })
+        ).result,
+      );
+      expect(answer).toContain("candidates");
+    }
+  });
+
   it("says nothing about a brand kit when the Project has none", async () => {
     const { set } = tools();
     const design = (
@@ -1804,7 +1875,7 @@ describe("createCanvasAgentTools", () => {
       {
         blockId: "decisions",
         questionId: "who",
-        questionFingerprint: canvasChoiceQuestionFingerprint(question),
+        questionFingerprint: canvasChoiceQuestionFingerprint(question, {}),
         selectedOptionIds: ["any"],
         note: "Matches a local window",
         acceptedRecommendation: true,

@@ -147,7 +147,7 @@ export const CanvasPublicShareDocument = Schema.Struct({
    * with the same rule and writes into a stylesheet of its own for the share.
    */
   look: Schema.optional(CanvasDesignBrand),
-  /** The document's header, figures, and notes, from share version 23. */
+  /** The document's header, figures, and notes, from share version 25. */
   document: Schema.optional(CanvasShareDocumentSetup),
 }).check(
   Schema.makeFilter(
@@ -167,7 +167,7 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       document.shareSchemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
       document.document === undefined,
-    { message: "A shared document header, figures, or notes require Canvas share version 23." },
+    { message: "A shared document header, figures, or notes require Canvas share version 25." },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

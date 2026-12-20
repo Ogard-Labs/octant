@@ -2,8 +2,9 @@
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 3, the generator and library, 4, finished documents, 5, the document editor,
-6, sheets, and 7, dashboards, are built, and so is part of 10: quick starts,
-imports, addressing comments, and copying out; nothing else here is.** [Canvas](canvas.md),
+6, sheets, and 7, dashboards, are built, and so are parts of 8, PDF for every
+artifact, and of 10, quick starts, imports, addressing comments, and copying
+out; nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -97,23 +98,18 @@ specified in [Canvas: Looks](canvas.md#looks),
 
 ### Look and template generator
 
-**Built in phase 3.** Your looks, look files, templates, and the generator
-dialog with its provider picker and authoring guides are specified in
-[Canvas: Your looks and templates](canvas.md#your-looks-and-templates) and
-[Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent).
-The library stays on the host. Still to come:
-
-- **Reference pictures** in the generator dialog: generated images, and
-  Project files in Work and Code.
-- **The current Project.** The generator starts a Chat thread. Starting it in
-  the current Work or Code Project, with that Project's files in reach, is
-  still to come.
-- **More ways in.** **New look…** and **New template…** in the Artifacts
-  library header, and saving from the person's answer to a choice block. Today
-  the person saves from the **Look** panel or the More menu.
-- **Skills can contribute.** A trusted, enabled skill may contribute looks and
-  templates through its existing Canvas contribution. These pass the same
-  checks and cannot replace an in-tree preset.
+**Built in phase 3.** [Canvas: Your looks and templates](canvas.md#your-looks-and-templates)
+specifies your looks, look files, templates, and the looks and templates
+skills offer.
+[Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent)
+specifies the generator dialog: its ways in (the **Look** panel, the New
+Canvas chooser, and the Artifacts header), its provider picker, Chat or the
+current Work or Code Project, reference pictures, the authoring guides, and
+keeping one the person chose in a choice block, whose `candidates` arrive
+with Canvas schema version 36 and no new share version
+([Canvas: Choice block](canvas.md#choice-block)).
+[Extensions and skills: A skill's Canvas contribution](extensions.md#a-skills-canvas-contribution)
+specifies what a skill may contribute. The library stays on the host.
 
 ### Public links
 
@@ -335,7 +331,7 @@ that Octant does not need.
 
 Phase 6 built the functions, the grid, validation, formats and the sheet look,
 data bars, the styled XLSX, and the sheet checks below, at Canvas schema
-version 38 ([Working a sheet](canvas.md#working-a-sheet)). Formats are set per
+version 41 ([Working a sheet](canvas.md#working-a-sheet)). Formats are set per
 column; per-cell formats remain. Phase 13 built the formula bar's completion,
 argument hints, and outlines of the cells a formula reads, and chart from a
 selection ([Working a sheet](canvas.md#working-a-sheet)). Named ranges, sort
@@ -485,10 +481,10 @@ as a single running design, shown with Play, for a person who brings one.
 ## Dashboards and charts
 
 Phase 7 built dashboard filters, drilling into a reading, small multiples, and
-the chart checks, at Canvas schema version 39
+the chart checks, at Canvas schema version 42
 ([Canvas: Charts and dashboards](canvas.md#charts-and-dashboards)). A share
 starts unfiltered and draws a chart's series together, so it stays at share
-version 23, and the share viewer offers no filters yet. A drill opens under the
+version 25, and the share viewer offers no filters yet. A drill opens under the
 chart rather than beside it, so it reads in a narrow dock, and a metric or a
 table drawn from a sheet has no sheet binding to drill into. Looks, the three
 chart types, data stories, and explorables remain.
@@ -705,28 +701,29 @@ that changes what people can do links a user guide PR.
    checks. No new dependency.
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider
-   picker, and the authoring guides. No new dependency. Skill-contributed looks
-   and templates, reference pictures, and the other ways in remain
-   ([Look and template generator](#look-and-template-generator)).
+   picker, authoring guides, reference pictures, and the current Project, the
+   Artifacts header's ways in, keeping from a choice, and looks and templates
+   from skills ([Look and template generator](#look-and-template-generator)).
+   No new dependency.
 4. **Documents without a new dependency (built).** The document header,
    figures and cross-references, footnotes, coloured code, reading view, page
    setup, PDF breaks, contents, Word styles, and document checks, at Canvas
-   schema version 36 and share version 23. Inline references move to phase 5,
+   schema version 39 and share version 25. Inline references move to phase 5,
    where `@` is typed in the editor. A person sets the page setup through the
    agent; a page setup control in the tab remains.
 5. **The document editor (built).** ProseMirror in `rich-text`, with its
    round-trip acceptance, and inline references to a Canvas or a thread at
-   Canvas schema version 37, which a share carries as names at share version 23. A Project file reference, drag to reorder from the editor, and a chart
+   Canvas schema version 40, which a share carries as names at share version 25. A Project file reference, drag to reorder from the editor, and a chart
    or image from `/` remain.
 6. **Sheets (built).** formula.js, grid interaction, validation, formats,
    sheet look, data bars, styled XLSX, and sheet checks, at Canvas schema
-   version 38. A share leaves validation, banding, and data bars on the host
-   and carries totals as a row, so it stays at share version 23. Per-cell
+   version 41. A share leaves validation, banding, and data bars on the host
+   and carries totals as a row, so it stays at share version 25. Per-cell
    formats, the agent's targeted sheet edits for the new fields (it sets them
    with `blockEdits`), and tone conditional formats in the XLSX remain.
 7. **Dashboards (built).** Filters, drill, small multiples, and chart checks,
-   at Canvas schema version 39; a share leaves filters and small multiples on
-   the host, so it stays at share version 23. Filters in the share viewer, a
+   at Canvas schema version 42; a share leaves filters and small multiples on
+   the host, so it stays at share version 25. Filters in the share viewer, a
    check for overlapping labels, and a drill from a metric or table remain.
 8. **PowerPoint export, PDF for every artifact, and selectable PDF frames (in
    part).** PDF for every artifact is built with no Canvas schema change: a

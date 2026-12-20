@@ -1,16 +1,23 @@
 import "../styles/canvas-forms.css";
+import type { ArtifactLibraryImageEntry } from "@octant/contracts/artifact-library";
+import type { ProjectId } from "@octant/contracts/projects";
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { ModelPicker } from "../providers/ModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { selectedModelReadsImages } from "../work/composer/useWorkComposerImages";
 import {
   CANVAS_GENERATOR_KINDS,
   CANVAS_GENERATOR_LABELS,
+  CANVAS_GENERATOR_MAX_FILES,
+  CANVAS_GENERATOR_MAX_IMAGES,
+  canvasGeneratorFileRefusal,
   canvasGeneratorPickerGroups,
   canvasGeneratorPrompt,
   canvasGeneratorSelection,
@@ -18,12 +25,40 @@ import {
 } from "./canvasGenerator";
 import type { CanvasGeneratorKind } from "./canvasGeneratorContext";
 
-/** The thread to start: its title, its first message, and its model. */
+/** Where the generator's thread opens: an ordinary Chat thread, or the current Project. */
+export type CanvasGeneratorPlace =
+  | { readonly kind: "chat" }
+  | {
+      readonly kind: "project";
+      readonly mode: "work" | "code";
+      readonly projectId: ProjectId;
+    };
+
+/** The thread to start: its title, its first message, its model, and its pictures. */
 export interface CanvasGeneratorRequest {
   readonly kind: CanvasGeneratorKind;
   readonly title: string;
   readonly prompt: string;
   readonly selection: ModelPickerSelection;
+  readonly place: CanvasGeneratorPlace;
+  /** Generated pictures that go with the first message, as the person chose them. */
+  readonly pictures: ReadonlyArray<File>;
+}
+
+/** The Work or Code Project on screen, which the generator may start in. */
+export interface CanvasGeneratorProject {
+  readonly mode: "work" | "code";
+  readonly projectId: ProjectId;
+  readonly name: string;
+  /** That mode's models, under the Project's own provider policy. */
+  readonly groups: ReadonlyArray<PickerGroup>;
+  readonly preferred?: ModelPickerSelection;
+}
+
+/** Where the dialog reads the person's generated pictures: the host's library and its image files. */
+export interface CanvasGeneratorPictures {
+  readonly list: () => Promise<ReadonlyArray<ArtifactLibraryImageEntry>>;
+  readonly read: (entry: ArtifactLibraryImageEntry) => Promise<Blob>;
 }
 
 export interface CanvasGeneratorDialogProps {
@@ -32,6 +67,10 @@ export interface CanvasGeneratorDialogProps {
   readonly groups: ReadonlyArray<PickerGroup>;
   /** The person's Chat choice, offered first when it can call the tool. */
   readonly preferred?: ModelPickerSelection;
+  /** The current Work or Code Project; absent when Chat is on screen or there is none. */
+  readonly project?: CanvasGeneratorProject;
+  /** The person's generated pictures; absent where the window has no image library. */
+  readonly pictures?: CanvasGeneratorPictures;
   /** Starts the thread; resolves to why it could not, or undefined once it has. */
   readonly onStart: (request: CanvasGeneratorRequest) => Promise<string | undefined>;
   readonly onClose: () => void;
@@ -46,25 +85,157 @@ const PLACEHOLDERS: Readonly<Record<CanvasGeneratorKind, string>> = {
   sheet: "A hiring budget: roles, start months, salaries, and the yearly total.",
 };
 
+const MODE_NAMES = { work: "Work", code: "Code" } as const;
+
+interface ChosenPicture {
+  readonly key: string;
+  readonly label: string;
+  readonly file: File;
+  readonly previewUrl: string;
+}
+
+type PictureList =
+  | { readonly status: "closed" }
+  | { readonly status: "loading" }
+  | { readonly status: "failed" }
+  | { readonly status: "ready"; readonly entries: ReadonlyArray<ArtifactLibraryImageEntry> };
+
+function pictureKey(entry: ArtifactLibraryImageEntry): string {
+  return `${String(entry.jobId)}:${String(entry.attachmentId)}`;
+}
+
+function pictureLabel(entry: ArtifactLibraryImageEntry): string {
+  return entry.prompt ?? "Generated picture";
+}
+
 /**
  * Ask an agent to make a look or a template. The dialog starts an ordinary
- * Chat thread with the chosen model and a first message that sends it to the
- * Canvas tool's guide; the agent makes the work in a Canvas and checks it
- * with preview, and the person saves it from that Canvas when it is right.
+ * thread with the chosen model and a first message that sends it to the
+ * Canvas tool's guide: in Chat it starts at once, and in the current Work or
+ * Code Project it opens that Project's new thread with the request ready to
+ * send, so the agent can read the Project's pictures. Pictures the person
+ * generated go with the message. The agent makes the work in a Canvas and
+ * checks it with preview, and the person saves it from that Canvas.
  */
 export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
   const fieldId = useId();
+  const { project, pictures: pictureSource } = props;
   const [kind, setKind] = useState<CanvasGeneratorKind>(props.initialKind);
   const [description, setDescription] = useState("");
-  const groups = useMemo(() => canvasGeneratorPickerGroups(props.groups), [props.groups]);
+  // The current Project is the default place: its files are what a person
+  // starting there most likely means.
+  const [inProject, setInProject] = useState(project !== undefined);
+  const placeGroups = inProject && project !== undefined ? project.groups : props.groups;
+  const placePreferred = inProject && project !== undefined ? project.preferred : props.preferred;
+  const groups = useMemo(() => canvasGeneratorPickerGroups(placeGroups), [placeGroups]);
   const [selection, setSelection] = useState<ModelPickerSelection | undefined>(() =>
-    canvasGeneratorSelection(groups, props.preferred),
+    canvasGeneratorSelection(groups, placePreferred),
   );
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
+  const [chosen, setChosen] = useState<ReadonlyArray<ChosenPicture>>([]);
+  const [list, setList] = useState<PictureList>({ status: "closed" });
+  const [fetching, setFetching] = useState<string | undefined>(undefined);
+  const [files, setFiles] = useState<ReadonlyArray<string>>([]);
+  const [fileDraft, setFileDraft] = useState("");
+  const [fileRefusal, setFileRefusal] = useState<string | undefined>(undefined);
+  const previews = useRef(new Set<string>());
+
+  useEffect(() => {
+    const urls = previews.current;
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url);
+      urls.clear();
+    };
+  }, []);
+
+  function choosePlace(nextInProject: boolean): void {
+    if (nextInProject === inProject) return;
+    setInProject(nextInProject);
+    const nextGroups = canvasGeneratorPickerGroups(
+      nextInProject && project !== undefined ? project.groups : props.groups,
+    );
+    setSelection(
+      canvasGeneratorSelection(
+        nextGroups,
+        nextInProject && project !== undefined ? project.preferred : props.preferred,
+      ),
+    );
+  }
+
+  async function openPictures(): Promise<void> {
+    if (pictureSource === undefined) return;
+    if (list.status === "ready" || list.status === "loading") {
+      setList({ status: "closed" });
+      return;
+    }
+    setList({ status: "loading" });
+    try {
+      const entries = await pictureSource.list();
+      setList({ status: "ready", entries });
+    } catch {
+      setList({ status: "failed" });
+    }
+  }
+
+  async function addPicture(entry: ArtifactLibraryImageEntry): Promise<void> {
+    if (pictureSource === undefined || chosen.length >= CANVAS_GENERATOR_MAX_IMAGES) return;
+    const key = pictureKey(entry);
+    if (chosen.some((picture) => picture.key === key)) return;
+    setFetching(key);
+    setRefusal(undefined);
+    try {
+      const blob = await pictureSource.read(entry);
+      const extension = entry.mime.replace("image/", "").replace("jpeg", "jpg");
+      const file = new File([blob], `reference-${String(chosen.length + 1)}.${extension}`, {
+        type: entry.mime,
+      });
+      const previewUrl = URL.createObjectURL(file);
+      previews.current.add(previewUrl);
+      setChosen((current) => [...current, { key, label: pictureLabel(entry), file, previewUrl }]);
+    } catch {
+      setRefusal("That picture could not be read. Try another.");
+    } finally {
+      setFetching(undefined);
+    }
+  }
+
+  function removePicture(key: string): void {
+    setChosen((current) =>
+      current.filter((picture) => {
+        if (picture.key !== key) return true;
+        URL.revokeObjectURL(picture.previewUrl);
+        previews.current.delete(picture.previewUrl);
+        return false;
+      }),
+    );
+  }
+
+  function addFile(): void {
+    const path = fileDraft.trim();
+    const refused = canvasGeneratorFileRefusal(path);
+    if (refused !== undefined) {
+      setFileRefusal(refused);
+      return;
+    }
+    if (files.includes(path)) {
+      setFileRefusal("That picture is already a reference.");
+      return;
+    }
+    setFiles((current) => [...current, path]);
+    setFileDraft("");
+    setFileRefusal(undefined);
+  }
+
+  const projectFiles = inProject ? files : [];
+  // A model that cannot read pictures would be handed ones it drops.
+  const unreadable =
+    chosen.length > 0 &&
+    selection !== undefined &&
+    selectedModelReadsImages(groups, selection) === false;
 
   async function start(): Promise<void> {
-    if (selection === undefined || busy) return;
+    if (selection === undefined || busy || unreadable) return;
     setBusy(true);
     setRefusal(undefined);
     let failed: string | undefined;
@@ -72,8 +243,16 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
       failed = await props.onStart({
         kind,
         title: canvasGeneratorTitle(kind),
-        prompt: canvasGeneratorPrompt(kind, description),
+        prompt: canvasGeneratorPrompt(kind, description, {
+          pictures: chosen.length,
+          files: projectFiles,
+        }),
         selection,
+        place:
+          inProject && project !== undefined
+            ? { kind: "project", mode: project.mode, projectId: project.projectId }
+            : { kind: "chat" },
+        pictures: chosen.map((picture) => picture.file),
       });
     } catch {
       failed = "The thread could not be started. Try again.";
@@ -83,6 +262,8 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
     else setRefusal(failed);
   }
 
+  const placeName =
+    project === undefined ? undefined : `${project.name} (${MODE_NAMES[project.mode]})`;
   return (
     <OctantDialog
       describedBy={`${fieldId}-about`}
@@ -102,7 +283,11 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
         }}
       >
         <OctantDialogHeader
-          description="An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
+          description={
+            inProject && placeName !== undefined
+              ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in a Canvas you can watch, and you save it from that Canvas when it is right.`
+              : "An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
+          }
           descriptionId={`${fieldId}-about`}
           title={kind === "look" ? "New look" : "New template"}
           titleId={`${fieldId}-heading`}
@@ -132,6 +317,155 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           rows={4}
           value={description}
         />
+        {placeName === undefined ? null : (
+          <>
+            <label className="canvas-create__label" htmlFor={`${fieldId}-place`}>
+              Where
+            </label>
+            <OctantSelectField
+              disabled={busy}
+              id={`${fieldId}-place`}
+              onValueChange={(value) => choosePlace(value === "project")}
+              options={[
+                { id: "project", label: placeName },
+                { id: "chat", label: "A new Chat thread" },
+              ]}
+              value={inProject ? "project" : "chat"}
+            />
+          </>
+        )}
+        {pictureSource === undefined && !inProject ? null : (
+          <section
+            aria-labelledby={`${fieldId}-references`}
+            className="canvas-generator__references"
+          >
+            <p className="canvas-create__label" id={`${fieldId}-references`}>
+              References
+            </p>
+            {chosen.length === 0 && projectFiles.length === 0 ? (
+              <p className="canvas-start-from__note">
+                {inProject
+                  ? "Optional: pictures you generated, or pictures in this Project, for the agent to take the look from."
+                  : "Optional: pictures you generated, for the agent to take the look from."}
+              </p>
+            ) : (
+              <ul aria-label="Chosen references" className="canvas-generator__chosen">
+                {chosen.map((picture) => (
+                  <li className="canvas-generator__chosen-item" key={picture.key}>
+                    <img alt="" className="canvas-generator__thumb" src={picture.previewUrl} />
+                    <span className="canvas-generator__chosen-label">{picture.label}</span>
+                    <OctantButton
+                      aria-label={`Remove ${picture.label}`}
+                      disabled={busy}
+                      onClick={() => removePicture(picture.key)}
+                      type="button"
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  </li>
+                ))}
+                {projectFiles.map((path) => (
+                  <li className="canvas-generator__chosen-item" key={path}>
+                    <span className="canvas-generator__chosen-label">{path}</span>
+                    <OctantButton
+                      aria-label={`Remove ${path}`}
+                      disabled={busy}
+                      onClick={() => setFiles((current) => current.filter((file) => file !== path))}
+                      type="button"
+                      variant="ghost"
+                    >
+                      Remove
+                    </OctantButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {pictureSource === undefined ? null : (
+              <span>
+                <OctantButton
+                  aria-expanded={list.status === "ready" || list.status === "loading"}
+                  disabled={busy || chosen.length >= CANVAS_GENERATOR_MAX_IMAGES}
+                  onClick={() => void openPictures()}
+                  type="button"
+                  variant="outline"
+                >
+                  Add a generated picture…
+                </OctantButton>
+              </span>
+            )}
+            {list.status === "loading" ? (
+              <p className="canvas-start-from__note">Reading your pictures…</p>
+            ) : list.status === "failed" ? (
+              <p className="canvas-start-from__note">Your pictures could not be read.</p>
+            ) : list.status === "ready" && list.entries.length === 0 ? (
+              <p className="canvas-start-from__note">You have no generated pictures yet.</p>
+            ) : list.status === "ready" ? (
+              <ul aria-label="Your generated pictures" className="canvas-generator__pictures">
+                {list.entries.map((entry) => {
+                  const key = pictureKey(entry);
+                  const taken = chosen.some((picture) => picture.key === key);
+                  return (
+                    <li key={key}>
+                      <OctantButton
+                        aria-pressed={taken}
+                        className="canvas-generator__picture"
+                        disabled={
+                          busy ||
+                          taken ||
+                          fetching !== undefined ||
+                          chosen.length >= CANVAS_GENERATOR_MAX_IMAGES
+                        }
+                        onClick={() => void addPicture(entry)}
+                        type="button"
+                        variant="ghost"
+                      >
+                        <span className="canvas-generator__chosen-label">
+                          {pictureLabel(entry)}
+                        </span>
+                        {entry.projectName === undefined ? null : (
+                          <span className="canvas-start-from__note">{entry.projectName}</span>
+                        )}
+                      </OctantButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {inProject ? (
+              <div className="canvas-generator__file-row">
+                <OctantInput
+                  aria-label="Picture in this Project"
+                  disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
+                  onChange={(event) => {
+                    setFileDraft(event.target.value);
+                    setFileRefusal(undefined);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    event.preventDefault();
+                    addFile();
+                  }}
+                  placeholder="brand/moodboard.png"
+                  value={fileDraft}
+                />
+                <OctantButton
+                  disabled={busy || files.length >= CANVAS_GENERATOR_MAX_FILES}
+                  onClick={addFile}
+                  type="button"
+                  variant="outline"
+                >
+                  Add
+                </OctantButton>
+              </div>
+            ) : null}
+            {fileRefusal === undefined ? null : (
+              <p className="canvas-start-from__note" role="note">
+                {fileRefusal}
+              </p>
+            )}
+          </section>
+        )}
         <p className="canvas-create__label" id={`${fieldId}-model`}>
           Model
         </p>
@@ -158,6 +492,11 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
                 })}
           />
         )}
+        {unreadable ? (
+          <p className="canvas-start-from__note" role="note">
+            This model does not read pictures. Choose one that does, or remove the pictures.
+          </p>
+        ) : null}
         {refusal === undefined ? null : (
           <OctantAlert tone="danger" layout="row">
             {refusal}
@@ -167,8 +506,8 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
-          <OctantButton disabled={busy || selection === undefined} type="submit">
-            Start
+          <OctantButton disabled={busy || selection === undefined || unreadable} type="submit">
+            {inProject ? "Open the thread" : "Start"}
           </OctantButton>
         </OctantDialogFooter>
       </form>

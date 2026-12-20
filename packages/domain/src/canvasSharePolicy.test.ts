@@ -560,6 +560,53 @@ describe("Canvas share policy", () => {
     ]);
   });
 
+  it("shares a choice whose options stand for looks without the Canvases they name", () => {
+    const question = {
+      id: "look",
+      prompt: "Which look should we keep?",
+      selection: "single",
+      options: [{ id: "harbour", label: "Harbour" }],
+    } as const;
+    const offer = decodeCanvasBlock({
+      blockId: "offer",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "choice",
+      prompt: "Looks",
+      questions: [question],
+      candidates: [
+        {
+          questionId: "look",
+          optionId: "harbour",
+          canvasId: "abababab-abab-4bab-8bab-abababababab",
+          keep: "look",
+        },
+      ],
+    });
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [offer],
+        },
+      }),
+      context,
+    });
+    expect(decodeCanvasStaticExportDocument(receipt.document).blocks).toEqual([
+      {
+        blockId: "offer",
+        schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+        kind: "choice",
+        prompt: "Looks",
+        questions: [question],
+      },
+    ]);
+    expect(JSON.stringify(receipt.document)).not.toContain("abababab-abab-4bab-8bab-abababababab");
+  });
+
   it("shares every block an agent is shown as an example, and a design only once its markup is acknowledged", () => {
     const atCurrentVersion = (blocks: ReadonlyArray<unknown>) => ({
       ...current,
@@ -835,8 +882,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(23);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(25);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(39);
     const { assets: _assets, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {
@@ -1522,8 +1569,12 @@ describe("a public link's payload", () => {
       publishedAt,
       markupAcknowledged: false,
     });
+    // A share names a block at most at the newest version it carries.
     expect(payload.blocks).toEqual([
-      { ...map, schemaVersion: Math.min(map.schemaVersion, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION) },
+      {
+        ...map,
+        schemaVersion: Math.min(CANVAS_SCHEMA_VERSION, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION),
+      },
     ]);
   });
 

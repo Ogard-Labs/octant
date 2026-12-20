@@ -164,7 +164,8 @@ import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
-import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
+import type { CanvasChoiceKeep, CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
+import { canvasChoiceKeeper } from "./blocks/choiceKeeper";
 import { canvasChoiceMessage, canvasDecisionFormMessage } from "./canvasChoiceMessage";
 import { createCanvasActionRuntime } from "./canvasActionRuntime";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
@@ -1181,6 +1182,24 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     };
   }, [props.client, props.tab.canvasId]);
 
+  // An option that stands for a look or a template is kept from the person's
+  // own window, through their library, as the host pinned it with the answer.
+  const changeLibrary = props.client?.changeLibrary;
+  const loadChoiceAnswers = props.client?.choiceAnswers;
+  const reviseChoiceAnswers = props.client?.reviseChoiceAnswers;
+  const keepChoiceCandidate = useMemo<CanvasChoiceKeep | undefined>(
+    () =>
+      changeLibrary === undefined
+        ? undefined
+        : canvasChoiceKeeper({
+            canvasId: props.tab.canvasId,
+            change: changeLibrary,
+            load: loadChoiceAnswers,
+            revise: reviseChoiceAnswers,
+          }),
+    [changeLibrary, loadChoiceAnswers, props.tab.canvasId, reviseChoiceAnswers],
+  );
+
   // Comments are offered only when the host journals them; the transport's
   // methods are bound once so the panel's effects do not re-run per render.
   const commentsClient = useMemo(() => {
@@ -1936,7 +1955,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // own authority. Where the window holds no queue or the host gave no scope
   // for the Canvas, its thread cannot be reached from here, and the choice
   // says so instead of offering a send the host would refuse.
-  const answersField = choiceAnswers === undefined ? {} : { answers: choiceAnswers };
+  const answersField = {
+    ...(choiceAnswers === undefined ? {} : { answers: choiceAnswers }),
+    ...(keepChoiceCandidate === undefined ? {} : { keep: keepChoiceCandidate }),
+  };
   const choiceRuntime: CanvasChoiceRuntime =
     queueClient === undefined
       ? {

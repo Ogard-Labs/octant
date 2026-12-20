@@ -762,6 +762,9 @@ describe("Canvas share contracts", () => {
       // A figure's caption leaves resolved, with its number, in the share's
       // document setup, so a shared block carries none of its own.
       /^figure(?:$|\.)/.test(path) ||
+      // An option that stands for a look or a template names a Canvas of
+      // this host, so a shared choice leaves without that link.
+      (kind === "choice" && /^candidates(?:$|\[|\.)/.test(path)) ||
       // Spreadsheet-bound charts resolve to inline static series before sharing.
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
       // A sheet's validation rules, banding, and data bars are the grid's
@@ -1180,8 +1183,8 @@ describe("Canvas share contracts", () => {
       "font-body": "Geist, sans-serif",
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(23);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(23);
+    expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(25);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
@@ -1207,7 +1210,7 @@ describe("Canvas share contracts", () => {
     ).toThrow(/scheme/);
   });
 
-  it("carries a document's header, figures, and notes from share version 23 and refuses them earlier", () => {
+  it("carries a document's header, figures, and notes from share version 25 and refuses them earlier", () => {
     const setup = {
       subtitle: "What changed",
       byline: "Finance",
@@ -1231,7 +1234,7 @@ describe("Canvas share contracts", () => {
         blocks: [],
         document: setup,
       }),
-    ).toThrow(/23/);
+    ).toThrow(/25/);
     expect(() =>
       decodeCanvasStaticExportDocument({
         ...document,

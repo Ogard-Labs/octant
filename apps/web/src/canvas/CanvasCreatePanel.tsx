@@ -7,7 +7,10 @@ import type {
 } from "@octant/contracts/canvas-cards";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
 import type { CanvasDocumentImportRequest } from "@octant/contracts/canvas-document-import";
-import type { CanvasLibraryTemplateSummary } from "@octant/contracts/canvas-library";
+import type {
+  CanvasContributedTemplateSummary,
+  CanvasLibraryTemplateSummary,
+} from "@octant/contracts/canvas-library";
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   CreateCanvasDraft,
@@ -52,6 +55,9 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   const [libraryTemplates, setLibraryTemplates] = useState<
     ReadonlyArray<CanvasLibraryTemplateSummary>
   >([]);
+  const [skillTemplates, setSkillTemplates] = useState<
+    ReadonlyArray<CanvasContributedTemplateSummary>
+  >([]);
   // Import HTML… is a quiet button at the start of the create form's footer;
   // pressed, the import form takes the create form's place until it is
   // cancelled, so the dialog holds one form at a time.
@@ -92,7 +98,8 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
   }, [client]);
 
   // The person's own templates join the chooser when the host keeps a
-  // library and lends it to this window; otherwise none are offered.
+  // library and lends it to this window, with those trusted, enabled skills
+  // offer; otherwise none are offered.
   useEffect(() => {
     if (client.library === undefined) return;
     let current = true;
@@ -100,6 +107,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
       (result) => {
         if (current && result.kind === "canvas-library") {
           setLibraryTemplates(result.library.templates);
+          setSkillTemplates(result.library.contributed?.templates ?? []);
         }
       },
       () => undefined,
@@ -127,7 +135,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
     const panel = panelRef.current;
     if (panel === null || importing || importingDocument) return;
     return fitTemplateFrame(panel);
-  }, [recipes, libraryTemplates, importing, importingDocument]);
+  }, [recipes, libraryTemplates, skillTemplates, importing, importingDocument]);
 
   if (create === undefined && importHtml === undefined) return null;
 
@@ -145,6 +153,7 @@ export function CanvasCreatePanel(props: CanvasCreatePanelProps) {
           context={props.context}
           libraryTemplates={libraryTemplates}
           recipes={recipes}
+          skillTemplates={skillTemplates}
           {...(removeLibraryTemplate === undefined
             ? {}
             : { onRemoveLibraryTemplate: removeLibraryTemplate })}

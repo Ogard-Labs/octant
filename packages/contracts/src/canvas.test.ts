@@ -63,6 +63,7 @@ import {
   CANVAS_SCHEMA_VERSION,
   CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
   CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
+  CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_TREEMAP_SCHEMA_VERSION,
@@ -2390,11 +2391,12 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_REVIEW_READINGS_SCHEMA_VERSION).toBe(33);
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
-    expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(36);
-    expect(CANVAS_INLINE_REFERENCES_SCHEMA_VERSION).toBe(37);
-    expect(CANVAS_SHEET_TOOLS_SCHEMA_VERSION).toBe(38);
-    expect(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION).toBe(39);
-    expect(CANVAS_SCHEMA_VERSION).toBe(39);
+    expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBe(36);
+    expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(39);
+    expect(CANVAS_INLINE_REFERENCES_SCHEMA_VERSION).toBe(40);
+    expect(CANVAS_SHEET_TOOLS_SCHEMA_VERSION).toBe(41);
+    expect(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION).toBe(42);
+    expect(CANVAS_SCHEMA_VERSION).toBe(42);
   });
 
   it("recognises an inline reference to a Canvas or a thread, and nothing else", () => {
@@ -2418,10 +2420,10 @@ describe("tabs and columns layout groups", () => {
     }
   });
 
-  describe("finished documents at version 36", () => {
+  describe("finished documents at version 39", () => {
     const chart = {
       blockId: "growth",
-      schemaVersion: 36,
+      schemaVersion: 39,
       kind: "chart" as const,
       chartType: "line" as const,
       series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
@@ -2445,7 +2447,7 @@ describe("tabs and columns layout groups", () => {
     it("carries a document setup and a figure caption", () => {
       const decoded = decodeCanvasDefinition({
         ...definition,
-        schemaVersion: 36,
+        schemaVersion: 39,
         document: setup,
         blocks: [chart],
       });
@@ -2454,13 +2456,13 @@ describe("tabs and columns layout groups", () => {
     });
 
     it("leaves refusing them under an older version to the domain policy, so the decode carries them", () => {
-      // canvasPolicy.test.ts refuses both under version 35; the decode floor
+      // canvasPolicy.test.ts refuses both under version 38; the decode floor
       // table does not hold them, because every contract loads with the app.
       const decoded = decodeCanvasDefinition({
         ...definition,
-        schemaVersion: 35,
+        schemaVersion: 38,
         document: setup,
-        blocks: [{ ...chart, schemaVersion: 35 }],
+        blocks: [{ ...chart, schemaVersion: 38 }],
       });
       expect(decoded.document).toEqual(setup);
       expect(decoded.blocks).toHaveLength(1);
@@ -2470,7 +2472,7 @@ describe("tabs and columns layout groups", () => {
       expect(() =>
         decodeCanvasDefinition({
           ...definition,
-          schemaVersion: 36,
+          schemaVersion: 39,
           document: { date: "4 October" },
           blocks: [],
         }),
@@ -2478,7 +2480,7 @@ describe("tabs and columns layout groups", () => {
       expect(() =>
         decodeCanvasDefinition({
           ...definition,
-          schemaVersion: 36,
+          schemaVersion: 39,
           document: { date: "2026-02-30" },
           blocks: [],
         }),
@@ -2486,11 +2488,11 @@ describe("tabs and columns layout groups", () => {
       expect(() =>
         decodeCanvasDefinition({
           ...definition,
-          schemaVersion: 36,
+          schemaVersion: 39,
           blocks: [
             {
               blockId: "p",
-              schemaVersion: 36,
+              schemaVersion: 39,
               kind: "rich-text",
               text: "Body",
               figure: { caption: "Not a figure" },
@@ -2501,7 +2503,7 @@ describe("tabs and columns layout groups", () => {
     });
   });
 
-  describe("sheet tools at version 38", () => {
+  describe("sheet tools at version 41", () => {
     const budget = (schemaVersion: number, sheet: Record<string, unknown> = {}) => ({
       blockId: "budget",
       schemaVersion,
@@ -2537,26 +2539,26 @@ describe("tabs and columns layout groups", () => {
     it("carries a column's validation and total and a sheet's banding and data bars", () => {
       const decoded = decodeCanvasDefinition({
         ...definition,
-        schemaVersion: 38,
-        blocks: [budget(38)],
+        schemaVersion: 41,
+        blocks: [budget(41)],
       });
-      expect(decoded.blocks[0]).toEqual(budget(38));
+      expect(decoded.blocks[0]).toEqual(budget(41));
     });
 
     it("leaves refusing them under an older version to the domain policy, so the decode carries them", () => {
-      // canvasPolicy.test.ts refuses each of them under version 37; the decode
+      // canvasPolicy.test.ts refuses each of them under version 40; the decode
       // floor table does not hold them, because every contract loads with the app.
       const decoded = decodeCanvasDefinition({
         ...definition,
-        schemaVersion: 37,
-        blocks: [budget(37)],
+        schemaVersion: 40,
+        blocks: [budget(40)],
       });
       expect(decoded.blocks).toHaveLength(1);
     });
 
     it("refuses an empty list, a list past the cap, too many bars, and an unknown total", () => {
       const withRule = (validation: unknown) => ({
-        ...budget(38),
+        ...budget(41),
         sheets: [
           {
             sheetId: "costs",
@@ -2567,7 +2569,7 @@ describe("tabs and columns layout groups", () => {
         ],
       });
       const decode = (block: unknown) =>
-        decodeCanvasDefinition({ ...definition, schemaVersion: 38, blocks: [block] });
+        decodeCanvasDefinition({ ...definition, schemaVersion: 41, blocks: [block] });
       // A range's bounds are the policy's to check (canvasPolicy.test.ts).
       expect(() => decode(withRule({ kind: "list", values: [] }))).toThrow();
       expect(() =>
@@ -2581,7 +2583,7 @@ describe("tabs and columns layout groups", () => {
       expect(decode(withRule({ kind: "range", maximum: 10 })).blocks).toHaveLength(1);
       expect(() =>
         decode(
-          budget(38, {
+          budget(41, {
             dataBars: Array.from({ length: 9 }, (_, index) => ({
               ruleId: `bars-${String(index)}`,
               range: "B1:B1",
@@ -2591,7 +2593,7 @@ describe("tabs and columns layout groups", () => {
       ).toThrow();
       expect(() =>
         decode(
-          budget(38, {
+          budget(41, {
             columns: [{ id: "cost", label: "Cost", type: "number" as const, total: "median" }],
           }),
         ),
@@ -2599,7 +2601,7 @@ describe("tabs and columns layout groups", () => {
     });
   });
 
-  describe("dashboard filters and small multiples at version 39", () => {
+  describe("dashboard filters and small multiples at version 42", () => {
     const chart = (schemaVersion: number, fields: Record<string, unknown> = {}) => ({
       blockId: "regions",
       schemaVersion,
@@ -2625,22 +2627,22 @@ describe("tabs and columns layout groups", () => {
 
     it("carries a chart's small multiples and a dashboard's filters", () => {
       const blocks = [
-        chart(39, { smallMultiples: true }),
-        board(39, { filters: ["region", "month"] }),
+        chart(42, { smallMultiples: true }),
+        board(42, { filters: ["region", "month"] }),
       ];
-      expect(decode(39, blocks).blocks).toEqual(blocks);
+      expect(decode(42, blocks).blocks).toEqual(blocks);
     });
 
     it("leaves refusing them under an older version to the domain policy", () => {
-      // canvasPolicy.test.ts refuses each under version 38.
-      expect(decode(38, [chart(38, { smallMultiples: true })]).blocks).toHaveLength(1);
-      expect(decode(38, [chart(38), board(38)]).blocks).toHaveLength(2);
+      // canvasPolicy.test.ts refuses each under version 41.
+      expect(decode(41, [chart(41, { smallMultiples: true })]).blocks).toHaveLength(1);
+      expect(decode(41, [chart(41), board(41)]).blocks).toHaveLength(2);
     });
 
     it("refuses no filters, more than three, and small multiples set to false", () => {
-      expect(() => decode(39, [chart(39), board(39, { filters: [] })])).toThrow();
-      expect(() => decode(39, [chart(39), board(39, { filters: ["a", "b", "c", "d"] })])).toThrow();
-      expect(() => decode(39, [chart(39, { smallMultiples: false })])).toThrow();
+      expect(() => decode(42, [chart(42), board(42, { filters: [] })])).toThrow();
+      expect(() => decode(42, [chart(42), board(42, { filters: ["a", "b", "c", "d"] })])).toThrow();
+      expect(() => decode(42, [chart(42, { smallMultiples: false })])).toThrow();
     });
   });
 
@@ -3338,6 +3340,52 @@ describe("choice block", () => {
 
   it("refuses an answer or any field the block does not define", () => {
     expect(() => decodeCanvasBlock({ ...choice, answer: ["staged"] })).toThrow();
+  });
+
+  it("names the Canvas behind an option as a look or a template from its own version", () => {
+    const candidates = [
+      {
+        questionId: "rollout",
+        optionId: "staged",
+        canvasId: "00000000-0000-4000-8000-0000000000c1",
+        keep: "look",
+      },
+      {
+        questionId: "rollout",
+        optionId: "staged",
+        canvasId: "00000000-0000-4000-8000-0000000000c1",
+        keep: "template",
+      },
+    ] as const;
+    const offered = {
+      ...choice,
+      schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+      candidates,
+    };
+    expect(
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+        blocks: [offered],
+      }).blocks,
+    ).toEqual([offered]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1,
+        blocks: [{ ...offered, schemaVersion: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION - 1 }],
+      }),
+    ).toThrow(/candidates require Canvas schema version/);
+    const [look] = candidates;
+    for (const bad of [
+      [{ ...look, questionId: "nowhere" }],
+      [{ ...look, optionId: "eu" }],
+      [look, look],
+      [{ ...look, keep: "file" }],
+      [{ ...look, canvasId: "not-a-canvas" }],
+    ]) {
+      expect(() => decodeCanvasBlock({ ...offered, candidates: bad })).toThrow();
+    }
   });
 });
 

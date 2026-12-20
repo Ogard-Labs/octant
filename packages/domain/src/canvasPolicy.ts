@@ -3016,7 +3016,7 @@ function enforceBudgets(usage: CanvasBudgetUsage): void {
  */
 /**
  * A sheet's tools (a column's validation or total, banding, and data bars)
- * need Canvas schema version 38, and a column's range rule names a minimum, a
+ * need Canvas schema version 41, and a column's range rule names a minimum, a
  * maximum, or both, with its minimum not above its maximum. The policy checks
  * both rather than the decode, because every Canvas contract loads with the
  * app and a check here costs the start-up nothing; the host refuses such a
@@ -3059,7 +3059,7 @@ function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
 }
 
 /**
- * A document setup and a figure caption need Canvas schema version 36. The
+ * A document setup and a figure caption need Canvas schema version 39. The
  * policy refuses them under an older declared version, as it does a sheet's
  * tools, so the contracts the window loads at start-up do not grow.
  */
@@ -3081,7 +3081,7 @@ function validateFinishedDocumentVersion(definition: CanvasDefinition): void {
 
 /**
  * A dashboard's filters and a chart's small multiples need Canvas schema
- * version 39. The policy refuses them under an older declared version, as it
+ * version 42. The policy refuses them under an older declared version, as it
  * does a sheet's tools, so the contracts the window loads at start-up do not
  * grow.
  */

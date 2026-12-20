@@ -506,6 +506,13 @@ function sanitizeBlock(
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
     }
+    case "choice": {
+      // An option that stands for a look or a template names a Canvas of
+      // this host; the choice leaves as its questions, without that link.
+      const { candidates: _candidates, ...shared } = block;
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared as CanvasStaticExportBlock;
+    }
     case "flow": {
       const { scenarios: _scenarios, ...flowRest } = block;
       const screens = flowRest.screens.map(({ presentation: _presentation, ...screen }) => screen);
