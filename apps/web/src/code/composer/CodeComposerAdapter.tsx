@@ -163,6 +163,8 @@ export interface CodeComposerAdapterProps {
   readonly stashSource?: ComposerStashSource;
   readonly stashTodo?: ComposerStashTodoSource;
   readonly projectId?: ProjectId;
+  /** The create path can bind a private scratch folder on send. */
+  readonly allowNoProject?: boolean;
   readonly draftProject?: Extract<ProjectSummary, { readonly type: "code" }> | null;
   /** False when the server says the selected Code Project is unavailable. */
   readonly projectAvailable?: boolean;
@@ -302,6 +304,8 @@ export interface CodeComposerSuggestion {
 }
 
 export interface CodeComposerSubmitInput {
+  /** Request a fresh folder for this thread instead of using a selected Project. */
+  readonly scratch?: true;
   /** The person typed this prompt into the composer; the host believes it only on their own routes. */
   readonly typedByPerson?: true;
   readonly workingFolder?: import("@octant/contracts").ThreadWorkingFolderChoice;
@@ -375,6 +379,7 @@ const WorktreeLaunchProgress = lazy(() =>
 export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const server = props.server;
   const isServer = server !== undefined;
+  const isScratch = props.allowNoProject === true && props.projectId === undefined && !isServer;
   const providerGroups = useMemo(
     () => (isServer ? serverCodeThreadProviderGroups(props.providerGroups) : props.providerGroups),
     [props.providerGroups, isServer],
@@ -652,25 +657,29 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // A thread on a server starts in the bound folder unless the person picks a
   // new worktree, which is then made on the server; a remembered habit is
   // this host's, so it does not choose for a server.
-  const workspace: CodeNewThreadWorkspace = isServer
-    ? (workspaceOverride ?? "current-checkout")
-    : (workspaceOverride ?? props.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
+  const workspace: CodeNewThreadWorkspace = isScratch
+    ? "current-checkout"
+    : isServer
+      ? (workspaceOverride ?? "current-checkout")
+      : (workspaceOverride ?? props.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
   const effectiveWorktreeSettings = useMemo(
     () => resolveWorktreeSettingsForProject(props.worktreeSettings, props.projectId),
     [props.worktreeSettings, props.projectId],
   );
   const startFromOrigin =
-    startFromOriginOverride ??
-    defaultStartFromOrigin(worktreeRemoteFacts, effectiveWorktreeSettings.startFromOrigin);
+    !isScratch &&
+    (startFromOriginOverride ??
+      defaultStartFromOrigin(worktreeRemoteFacts, effectiveWorktreeSettings.startFromOrigin));
   const [worktreeRemote, setWorktreeRemote] = useState<string | undefined>(
     storedCheckout?.worktreeRemote ??
       (preferredRemote.status === "selected" ? preferredRemote.remoteName : undefined),
   );
-  const resolvedWorktreeRemote =
-    worktreeRemote ??
-    (preferredRemote.status === "selected"
-      ? preferredRemote.remoteName
-      : (props.remoteName ?? "origin"));
+  const resolvedWorktreeRemote = isScratch
+    ? "origin"
+    : (worktreeRemote ??
+      (preferredRemote.status === "selected"
+        ? preferredRemote.remoteName
+        : (props.remoteName ?? "origin")));
   /**
    * The base branch as a value, not a guess.
    *
@@ -679,7 +688,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
    * preview stays off rather than previewing a branch nobody picked, and the
    * delivery target is only proposed once there is something true to propose.
    */
-  const resolvedBaseBranch = baseBranch.trim() === "" ? undefined : baseBranch.trim();
+  const resolvedBaseBranch = isScratch || baseBranch.trim() === "" ? undefined : baseBranch.trim();
   /**
    * What a submitted delivery target names as its base.
    *
@@ -1129,10 +1138,12 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       String(each.modelId) !== String(primaryModel.modelId),
   );
   const startsInBackground = props.startsInBackground === true;
-  // A reviewed proposal is one exact thread, so it starts on one model; and
-  // without a chosen model there is no first thread to add others beside.
+  // Each additional model needs a worktree. A scratch folder has no repository.
   const fanOutOffered =
-    startsInBackground && props.fixedPrompt === undefined && primaryModel !== undefined;
+    !isScratch &&
+    startsInBackground &&
+    props.fixedPrompt === undefined &&
+    primaryModel !== undefined;
   const fanningOut = fanOutOffered && extraModels.length > 0;
   const modelLabel = (selection: ModelPickerSelection | undefined): string =>
     draftStartModelLabel(providerGroups, selection);
@@ -1141,13 +1152,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
       const typedClaim = typedClaimFor(typedScope, trimmed);
-      // A Code thread belongs to a Project, so the first turn cannot start until
-      // one is chosen. Send stays live and says so: a Send greyed out for this
-      // alone left people guessing why nothing happened.
-      if (props.projectId === undefined) {
-        setSendNotice(
-          props.setupHint ?? "Choose a Project first. A Code thread works in a folder.",
-        );
+      // Send stays live so it can explain when a Project is required.
+      if (props.projectId === undefined && !isScratch) {
+        setSendNotice(props.setupHint ?? "Choose a Project before sending.");
         return;
       }
       const extensionSelections = extensionDraft.receipts.flatMap((receipt) =>
@@ -1220,8 +1227,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         modelOptionValues,
         ...(extensionSelections.length === 0 ? {} : { extensionSelections }),
         executionPolicy,
-        // Nothing about a thread on a server is remembered for the Project.
-        permissionPersistence: isServer ? "current-session" : permissionPersistence,
+        permissionPersistence: isServer || isScratch ? "current-session" : permissionPersistence,
         ...(autoApprove ? { autoApprove: true } : {}),
         deliveryTarget: {
           branchIntent,
@@ -1355,6 +1361,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       autoApprove,
       permissionPersistence,
       isServer,
+      isScratch,
       workspace,
       baseRepository,
       baseBranch,
@@ -1914,7 +1921,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                         : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
                     />
                   </span>
-                  {props.poolControl}
+                  {isScratch ? null : props.poolControl}
                 </>
               ),
               approval: (

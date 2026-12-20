@@ -354,7 +354,7 @@ describe("DraftThreadWorkspace", () => {
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("renders mode-specific welcome copy for chat", () => {
+  it("uses the shared welcome question on a Chat draft", () => {
     render(<DraftThreadWorkspace {...baseProps} />);
     expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
     expect(screen.queryByText("Octant Chat")).not.toBeInTheDocument();
@@ -375,8 +375,8 @@ describe("DraftThreadWorkspace", () => {
     );
 
     expect(screen.queryByText("Audit Chat")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Project: No Project" }));
-    await user.click(screen.getByRole("option", { name: /No Project/ }));
+    await user.click(screen.getByRole("button", { name: "Project: No project" }));
+    await user.click(screen.getByRole("option", { name: /No project/ }));
     expect(onSelectUnfiled).toHaveBeenCalledOnce();
   });
 
@@ -1193,7 +1193,7 @@ describe("DraftThreadWorkspace", () => {
       "Keep this draft{Enter}",
     );
     expect(screen.getByText(/Set up a provider before sending/)).toBeVisible();
-    expect(screen.queryByText(/Choose a Project first/)).toBeNull();
+    expect(screen.queryByText(/Choose a Project before sending/)).toBeNull();
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep this draft");
     await user.click(provider);
     expect(onOpenSettings).toHaveBeenCalledOnce();
@@ -1201,15 +1201,15 @@ describe("DraftThreadWorkspace", () => {
     const groups = modelPickerGroups();
     const hidden = groups.map((group) => ({ ...group, sections: [] }));
     view.rerender(<DraftThreadWorkspace {...props} projects={[]} providerGroups={hidden} />);
-    expect(screen.getByText(/No model is available for Code/)).toBeVisible();
+    expect(screen.getByText(/No model is available/)).toBeVisible();
     await user.clear(screen.getByRole("textbox", { name: "First message" }));
     view.rerender(<DraftThreadWorkspace {...props} projects={[]} providerGroups={groups} />);
-    expect(screen.getByText(/Send starts a Code thread in its folder/)).toBeVisible();
+    expect(screen.getByText(/Choose a Project before sending/)).toBeVisible();
     expect(screen.queryByRole("group", { name: "Suggested prompts" })).toBeNull();
     const selector = screen.getByRole("button", { name: "Project: Choose a Project" });
     expect(selector).toHaveAttribute("data-variant", "outline");
     await user.click(selector);
-    expect(screen.getByText(/Code needs a Git repository/)).toBeVisible();
+    expect(screen.getByText(/A Git repository is required/)).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Open Code settings" }));
     expect(onOpenCodeSettings).toHaveBeenCalledOnce();
     await user.click(selector);
@@ -1220,7 +1220,7 @@ describe("DraftThreadWorkspace", () => {
     await user.click(selector);
     await user.click(screen.getByRole("option", { name: /Octant/ }));
     expect(screen.getByRole("group", { name: "Suggested prompts" })).toBeVisible();
-    expect(screen.queryByText(/Send starts a Code thread in its folder/)).toBeNull();
+    expect(screen.queryByText(/Choose a Project before sending/)).toBeNull();
     expect(props.onEnsureDefaultProject).not.toHaveBeenCalled();
     expect(props.onCreateThread).not.toHaveBeenCalled();
   });
@@ -1239,14 +1239,116 @@ describe("DraftThreadWorkspace", () => {
         onEnsureDefaultProject={onEnsureDefaultProject}
       />,
     );
-    expect(screen.queryByText(/Code needs a Git repository/)).toBeNull();
+    expect(screen.queryByText(/A Git repository is required/)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    const row = screen.getByRole("option", { name: /^No Project/ });
+    const row = screen.getByRole("option", { name: /^No project/ });
     expect(row).not.toHaveAttribute("aria-disabled", "true");
     expect(row).toHaveTextContent("~/Octant/Code");
     await user.click(row);
     expect(onEnsureDefaultProject).toHaveBeenCalledWith("code");
+  });
+
+  it("keeps the draft and creates a private folder only on Send after clearing a Code Project", async () => {
+    const user = userEvent.setup();
+    const onCreateCodeThread = vi.fn();
+    const onCreateThread = vi.fn();
+    const onEnsureDefaultProject = vi.fn();
+    const provider = decodeProviderInstanceId("30000000-0000-4000-8000-000000000001");
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="code"
+        projects={projects}
+        projectId={codeProjectId}
+        branchName="fix/search"
+        providerGroups={modelPickerGroups()}
+        selectedProviderInstanceId={provider}
+        selectedModelId={decodeProviderModelId("claude-sonnet-4")}
+        defaultPermissionPersistence="project-default"
+        defaultFolder="/Users/ada/Octant"
+        codeDefaultFolderThreads
+        codeScratchFolders
+        onCreateCodeThread={onCreateCodeThread}
+        onCreateThread={onCreateThread}
+        onEnsureDefaultProject={onEnsureDefaultProject}
+      />,
+    );
+    const prompt = screen.getByRole("textbox", { name: "First message" });
+    await user.type(prompt, "Plan a search tool");
+    await user.click(screen.getByRole("button", { name: /^Mode:/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Plan/ }));
+    expect(screen.getByRole("button", { name: /^Where this thread works/ })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Project: Octant" }));
+    const row = screen.getByRole("option", { name: /^No project/ });
+    expect(row).toHaveTextContent("Start in a new folder for this thread");
+    await user.click(row);
+
+    expect(screen.getByRole("button", { name: "Project: No project" })).toHaveAttribute(
+      "data-variant",
+      "ghost",
+    );
+    expect(screen.queryByRole("button", { name: /^Where this thread works/ })).toBeNull();
+    expect(screen.queryByText(/Choose a Project before sending/)).toBeNull();
+    expect(screen.getByRole("textbox", { name: "First message" })).toBe(prompt);
+    expect(prompt).toHaveValue("Plan a search tool");
+    expect(screen.getByRole("button", { name: "Mode: Plan" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Provider and model" })).toHaveTextContent(
+      "Claude Sonnet 4",
+    );
+    expect(onCreateCodeThread).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateCodeThread).toHaveBeenCalledOnce());
+    expect(onCreateCodeThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        prompt: "Plan a search tool",
+        scratch: true,
+        executionPolicy: "plan",
+        permissionPersistence: "current-session",
+        workspace: "current-checkout",
+        baseBranchAssumed: true,
+        worktreeSource: expect.objectContaining({ startFromOrigin: false }),
+      }),
+      undefined,
+    );
+    expect(onCreateThread).not.toHaveBeenCalled();
+    expect(onEnsureDefaultProject).not.toHaveBeenCalled();
+  });
+
+  it("keeps No project unavailable for coordinators and when Git is required", async () => {
+    const user = userEvent.setup();
+    const props = {
+      ...baseProps,
+      mode: "code" as const,
+      projects,
+      defaultFolder: "/Users/ada/Octant",
+      codeScratchFolders: true,
+      onCreateCodeThread: vi.fn(),
+      onEnsureDefaultProject: vi.fn(),
+    };
+    const { rerender } = render(
+      <DraftThreadWorkspace
+        {...props}
+        codeDefaultFolderThreads
+        projectId={codeProjectId}
+        coordinator={{ projectId: codeProjectId, onCancel: vi.fn() }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Project: Octant" }));
+    expect(screen.queryByRole("option", { name: /^No project/ })).toBeNull();
+    await user.keyboard("{Escape}");
+
+    rerender(<DraftThreadWorkspace {...props} codeDefaultFolderThreads={false} />);
+    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
+    expect(screen.getByRole("option", { name: "No project" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Start here{Enter}");
+    expect(props.onCreateCodeThread).not.toHaveBeenCalled();
+    expect(props.onEnsureDefaultProject).not.toHaveBeenCalled();
   });
 
   it("shows the default-folder child path without a doubled trailing separator", async () => {
@@ -1261,12 +1363,12 @@ describe("DraftThreadWorkspace", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    const row = screen.getByRole("option", { name: /^No Project/ });
+    const row = screen.getByRole("option", { name: /^No project/ });
     expect(row).toHaveTextContent("~/Octant/Work");
     expect(row.textContent ?? "").not.toContain("//Work");
   });
 
-  it("hides scratch Projects from the Work Project selector and submits No Project without calling ensure-default-project", async () => {
+  it("hides scratch Projects from the Work Project selector and submits No project without calling ensure-default-project", async () => {
     const user = userEvent.setup();
     const onCreateThread = vi.fn();
     const onEnsureDefaultProject = vi.fn();
@@ -1292,11 +1394,11 @@ describe("DraftThreadWorkspace", () => {
       />,
     );
 
-    const selector = screen.getByRole("button", { name: "Project: No Project" });
+    const selector = screen.getByRole("button", { name: "Project: No project" });
     await user.click(selector);
     expect(screen.getByRole("option", { name: /Knowledge/ })).toBeVisible();
     expect(screen.queryByRole("option", { name: /Hidden Scratch Thread/ })).toBeNull();
-    const noProjectOption = screen.getByRole("option", { name: /No Project/ });
+    const noProjectOption = screen.getByRole("option", { name: /No project/ });
     expect(noProjectOption).toHaveTextContent("Start in a new folder for this thread");
     await user.click(noProjectOption);
     expect(onEnsureDefaultProject).not.toHaveBeenCalled();
@@ -1411,12 +1513,13 @@ describe("DraftThreadWorkspace", () => {
       <DraftThreadWorkspace
         {...baseProps}
         mode="code"
+        codeScratchFolders
         onCreateCodeThread={onCreateCodeThread}
         projects={habitProjects("managed-worktree")}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
+    await user.click(screen.getByRole("button", { name: "Project: No project" }));
     await user.click(screen.getByRole("option", { name: /Octant/ }));
     const workspace = screen.getByRole("button", { name: /^Where this thread works/ });
     expect(workspace).toHaveTextContent("New worktree");
@@ -1430,6 +1533,7 @@ describe("DraftThreadWorkspace", () => {
       expect.objectContaining({ workspace: "current-checkout" }),
       codeProjectId,
     );
+    expect(onCreateCodeThread.mock.calls[0]?.[0]).not.toHaveProperty("scratch");
   });
 
   it("keeps the Code draft without creating a task while its visible working subfolder is invalid", async () => {

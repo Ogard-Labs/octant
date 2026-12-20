@@ -43,11 +43,8 @@ const GitHubRepositoryOnboardingFlow = lazy(() =>
 );
 
 /**
- * One row in the composer's Project picker: a Project already saved on this
- * host, the control that creates one from a folder, or the default folder.
- * A Work or Code thread still belongs to a Project; the
- * default-folder row is how a thread gets one without the person choosing a
- * folder — the host provisions a Project under the default folder for it.
+ * The Project picker distinguishes a private folder made on send from the
+ * shared default folder provisioned when its row is chosen.
  */
 export type ComposerProjectEntry =
   | {
@@ -117,8 +114,7 @@ const SEARCH_PROJECT_THRESHOLD = 7;
 
 export const NEW_PROJECT_FROM_FOLDER_LABEL = "New Project from folder…";
 export const NEW_PROJECT_FROM_GITHUB_LABEL = "New Project from GitHub repository…";
-export const START_IN_DEFAULT_FOLDER_LABEL = "No Project";
-export const UNFILED_THREAD_LABEL = "No Project";
+const NO_PROJECT_LABEL = "No project";
 
 /**
  * The composer's one Project menu: saved Projects (searchable once there are
@@ -133,7 +129,7 @@ export function ComposerProjectSelector(props: ComposerProjectSelectorProps) {
   const selectionLabel =
     props.selection?.displayName ??
     (props.entries.some((entry) => entry.kind === "unfiled" || entry.kind === "scratch-folder")
-      ? UNFILED_THREAD_LABEL
+      ? NO_PROJECT_LABEL
       : "Choose a Project");
 
   return (
@@ -522,11 +518,9 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
                   const label =
                     entry.kind === "add-github"
                       ? NEW_PROJECT_FROM_GITHUB_LABEL
-                      : entry.kind === "unfiled" || entry.kind === "scratch-folder"
-                        ? UNFILED_THREAD_LABEL
-                        : entry.kind === "default-folder"
-                          ? START_IN_DEFAULT_FOLDER_LABEL
-                          : NEW_PROJECT_FROM_FOLDER_LABEL;
+                      : entry.kind === "add-folder"
+                        ? NEW_PROJECT_FROM_FOLDER_LABEL
+                        : NO_PROJECT_LABEL;
                   const reason =
                     entry.kind === "default-folder" && entry.disabled === true
                       ? entry.disabledReason
