@@ -14,6 +14,7 @@
     "canvas:inventory:browser:smoke": "bun src/canvas/canvasInventoryBrowser.smoke.ts",
     "canvas:preview:browser:smoke": "bun src/canvas/canvasPreviewBrowser.smoke.ts",
     "canvas:export:frame:browser:smoke": "bun src/canvas/canvasExportFrameBrowser.smoke.ts",
+    "canvas:deck:export:browser:smoke": "bun src/canvas/canvasDeckExportBrowser.smoke.ts",
     "db:backup": "bun src/maintenanceCli.ts backup",
     "db:rebuild": "bun src/maintenanceCli.ts rebuild",
     "db:remove": "bun src/maintenanceCli.ts remove",

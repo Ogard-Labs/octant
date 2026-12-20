@@ -130,7 +130,7 @@ export function canvasExportStem(title: string): string {
 /** The extension a rendered format is written with. */
 export function canvasExportFileExtension(
   format: CanvasExportImplementedFormat,
-): "md" | "html" | "json" | "png" | "pdf" {
+): "md" | "html" | "json" | "png" | "pdf" | "pptx" {
   switch (format) {
     case "html":
       return "html";
@@ -138,6 +138,8 @@ export function canvasExportFileExtension(
       return "png";
     case "pdf":
       return "pdf";
+    case "pptx":
+      return "pptx";
     case "markdown":
       return "md";
     case "share-document":
@@ -154,17 +156,17 @@ export function canvasExportPlannedName(
 }
 
 /**
- * The names a picture export writes, in picture order: one PDF, one PNG of a
- * document, or one numbered PNG per frame. The number is padded to the count
- * so a folder lists a deck in slide order.
+ * The names a picture export writes, in picture order: one PDF, one
+ * PowerPoint file, one PNG of a document, or one numbered PNG per frame. The
+ * number is padded to the count so a folder lists a deck in slide order.
  */
 export function canvasExportPictureFileNames(
   title: string,
-  format: "png" | "pdf",
+  format: "png" | "pdf" | "pptx",
   count: number,
 ): ReadonlyArray<string> {
   const stem = canvasExportStem(title);
-  if (format === "pdf" || count <= 1) return [`${stem}.${format}`];
+  if (format !== "png" || count <= 1) return [`${stem}.${format}`];
   const digits = String(count).length;
   return Array.from(
     { length: count },

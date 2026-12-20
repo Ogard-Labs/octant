@@ -79,6 +79,7 @@ const FORMAT_LABEL: Record<CanvasExportFormat, string> = {
   "share-document": "Canvas page",
   png: "PNG images",
   pdf: "PDF",
+  pptx: "PowerPoint (slide pictures, not editable)",
 };
 
 function fileSize(byteLength: number): string {
@@ -444,6 +445,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 {card.destinationNote}
               </p>
             )}
+            {card.format === "pptx" ? (
+              <p className="canvas-export__note" data-testid="canvas-export-pptx-pictures">
+                Each slide is a picture of the deck. Its text cannot be edited in PowerPoint.
+              </p>
+            ) : null}
             {card.drawsDesignFrames === true ? (
               <p className="canvas-export__note" data-testid="canvas-export-design-frames">
                 Draws this canvas's design frames as written. Octant does not check them for

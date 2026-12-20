@@ -71,10 +71,11 @@ export const CanvasExportTextFormat = Schema.Literals(["markdown", "html", "shar
 export type CanvasExportTextFormat = typeof CanvasExportTextFormat.Type;
 
 /**
- * The forms drawn as pictures: a PNG per design frame (or one of the whole
- * document), or one PDF of a page per frame (or the document paginated).
+ * The forms drawn as pictures: a PNG per design frame or deck slide (or one
+ * of the whole document), one PDF of a page per frame or slide (or the
+ * document paginated), or a deck's PowerPoint file of one picture per slide.
  */
-export const CanvasExportPictureFormat = Schema.Literals(["png", "pdf"]);
+export const CanvasExportPictureFormat = Schema.Literals(["png", "pdf", "pptx"]);
 export type CanvasExportPictureFormat = typeof CanvasExportPictureFormat.Type;
 
 export const CanvasExportImplementedFormat = Schema.Literals([
@@ -83,6 +84,7 @@ export const CanvasExportImplementedFormat = Schema.Literals([
   "share-document",
   "png",
   "pdf",
+  "pptx",
 ]);
 export type CanvasExportImplementedFormat = typeof CanvasExportImplementedFormat.Type;
 
@@ -92,6 +94,7 @@ export const CANVAS_EXPORT_IMPLEMENTED_FORMATS = [
   "share-document",
   "png",
   "pdf",
+  "pptx",
 ] as const;
 
 export function isCanvasExportImplementedFormat(
@@ -101,7 +104,7 @@ export function isCanvasExportImplementedFormat(
 }
 
 export function isCanvasExportPictureFormat(format: string): format is CanvasExportPictureFormat {
-  return format === "png" || format === "pdf";
+  return format === "png" || format === "pdf" || format === "pptx";
 }
 
 /**

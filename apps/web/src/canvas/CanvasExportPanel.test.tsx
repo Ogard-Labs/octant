@@ -406,6 +406,56 @@ describe("CanvasExportPanel", () => {
     expect(screen.queryByTestId("canvas-export-design-markup")).toBeNull();
   });
 
+  it("says a PowerPoint file holds slide pictures whose text cannot be edited", async () => {
+    const user = userEvent.setup();
+    const deckOffers: CanvasExportOfferList = {
+      ...offers(),
+      targets: [
+        {
+          targetId: "folder-on-this-mac" as CanvasExportOfferList["targets"][number]["targetId"],
+          label: "A folder on this computer",
+          formats: ["pdf", "pptx"],
+          status: "ready",
+        },
+      ],
+    };
+    const onPrepare = vi.fn(async () => ({
+      kind: "approval" as const,
+      card: {
+        schemaVersion: 1 as const,
+        kind: "canvas-export-approval" as const,
+        approvalId,
+        canvasId,
+        versionId,
+        sequence: 1,
+        targetId: "folder-on-this-mac",
+        destinationLabel: "A folder on this computer",
+        format: "pptx" as const,
+        title: "Launch review",
+        files: [{ name: "Launch review.pptx", byteLength: 204_800 }],
+        payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        byteLength: 204_800,
+      },
+    }));
+    render(
+      <CanvasExportPanel offers={deckOffers} onDecide={vi.fn()} onPrepare={onPrepare as never} />,
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(
+      await screen.findByRole("option", { name: "PowerPoint (slide pictures, not editable)" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(onPrepare).toHaveBeenCalledWith(expect.objectContaining({ format: "pptx" }));
+
+    expect(await screen.findByTestId("canvas-export-pptx-pictures")).toHaveTextContent(
+      "Each slide is a picture of the deck. Its text cannot be edited in PowerPoint.",
+    );
+    expect(screen.getByTestId("canvas-export-files")).toHaveTextContent(
+      "Launch review.pptx — 200 KB",
+    );
+  });
+
   it("shows the chosen folder and sends back the candidate the host listed", async () => {
     const user = userEvent.setup();
     const candidateId = "88888888-8888-4888-8888-888888888888";

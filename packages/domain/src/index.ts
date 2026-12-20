@@ -90,6 +90,7 @@ export * from "./canvasMockupTsx";
 export * from "./canvasMockupEditPolicy";
 export * from "./canvasDeckProposal";
 export * from "./canvasDeckKit";
+export * from "./canvasDeckPptx";
 export * from "./canvasFlowSite";
 export * from "./canvasFlowLayout";
 export * from "./canvasFlowRuntime";

@@ -409,6 +409,30 @@ export function canvasDeckSlideBlocks(
   });
 }
 
+/**
+ * The name a slide goes by where it is listed rather than seen: a PowerPoint
+ * file's outline and a screen reader. Its own title, else its frame's or its
+ * block's (a heading's text, a metric's label), else its place in the deck.
+ */
+export function canvasDeckSlideTitle(
+  entry: { readonly slide: CanvasDeckSlide; readonly block: CanvasBlock },
+  position: number,
+): string {
+  const { slide, block } = entry;
+  if (slide.title !== undefined) return slide.title;
+  if (block.kind === "design") {
+    const frame =
+      block.frames.find((candidate) => String(candidate.frameId) === String(slide.frameId)) ??
+      block.frames[0];
+    if (frame !== undefined) return frame.title;
+  }
+  if (block.kind === "heading") return block.text;
+  if (block.kind === "metric") return block.label;
+  const own = (block as { readonly title?: unknown }).title;
+  if (typeof own === "string" && own.trim().length > 0) return own;
+  return `Slide ${String(position)}`;
+}
+
 /** The most nodes a diagram slide carries before it reads as a chart of everything. */
 export const CANVAS_DECK_DIAGRAM_MAX_NODES = 12;
 

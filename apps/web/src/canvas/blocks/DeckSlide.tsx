@@ -42,6 +42,10 @@ import { CanvasBlockRenderer } from "./CanvasBlock";
  *
  * `step` is the build Present has reached; left out, the slide is drawn
  * finished, as an export, a share, and a thumbnail draw it.
+ *
+ * `print` draws a design slide for the host's PDF: same-origin, with its
+ * colours exact, because print drops an opaque frame's page ground. The
+ * frame still runs nothing.
  */
 export interface DeckSlideEntry {
   readonly slide: CanvasDeckSlide;
@@ -72,6 +76,7 @@ export function DeckSlideView(props: {
   /** The drawn width in CSS pixels. */
   readonly width: number;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  readonly print?: boolean;
 }) {
   const { slide, block } = props.entry;
   const height = (props.width * SLIDE.height) / SLIDE.width;
@@ -93,6 +98,7 @@ export function DeckSlideView(props: {
           {...(props.designAssetRuntime === undefined
             ? {}
             : { designAssetRuntime: props.designAssetRuntime })}
+          {...(props.print === true ? { print: true } : {})}
         />
       ) : (
         <TypedSlide
@@ -121,6 +127,7 @@ function DesignSlide(props: {
   readonly height: number;
   readonly step?: number;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  readonly print?: boolean;
 }) {
   const reduced = useReducedMotion();
   const frame =
@@ -130,10 +137,14 @@ function DesignSlide(props: {
   const builds = props.slide.builds ?? [];
   const hostStyles = useMemo(
     () =>
-      [canvasDeckBuildStyles(builds), canvasDeckSlideLabelStyle(props.position, props.count)]
+      [
+        canvasDeckBuildStyles(builds),
+        canvasDeckSlideLabelStyle(props.position, props.count),
+        props.print === true ? PRINT_EXACT_COLOUR : "",
+      ]
         .filter((rule) => rule !== "")
         .join("\n"),
-    [builds, props.count, props.position],
+    [builds, props.count, props.position, props.print],
   );
   if (frame === undefined) return null;
   // A design at another size (a phone screen in a deck) is drawn whole and
@@ -144,7 +155,8 @@ function DesignSlide(props: {
   const scale = Math.min(props.width / viewport.width, props.height / viewport.height);
   // The host sets the step on the page's root as Present moves, so a slide
   // with builds is drawn same-origin: it runs no script, so it reads nothing.
-  const managed = builds.length > 0;
+  // A slide drawn for print is too, so print keeps its page ground.
+  const managed = builds.length > 0 || props.print === true;
   return (
     <div className="canvas-deck-slide__design">
       <DesignFrameView
@@ -168,6 +180,10 @@ function DesignSlide(props: {
     </div>
   );
 }
+
+/** What a design slide's page is printed with, after the author's rules. */
+const PRINT_EXACT_COLOUR =
+  ":root { print-color-adjust: exact; -webkit-print-color-adjust: exact; }";
 
 function TypedSlide(props: {
   readonly deck: CanvasDeckBlock;

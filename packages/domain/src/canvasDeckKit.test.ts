@@ -16,6 +16,7 @@ import {
   canvasDeckSlideLabelStyle,
   canvasDeckSlideLayout,
   canvasDeckSlideSteps,
+  canvasDeckSlideTitle,
   canvasDeckSlideWords,
 } from "./canvasDeckKit";
 import { DESIGN_FRAME_KIT } from "./canvasDesignFrameKit";
@@ -215,6 +216,36 @@ describe("deck slides", () => {
       [diagram, chart("line")],
     );
     expect(pairs.map((pair) => String(pair.slide.slideId))).toEqual(["a", "c"]);
+  });
+
+  it("names a slide by its title, its frame or block, or its place", () => {
+    const slide = (value: Record<string, unknown>) => value as never;
+    expect(canvasDeckSlideTitle({ slide: slide({ title: "Why now" }), block: diagram }, 1)).toBe(
+      "Why now",
+    );
+    expect(canvasDeckSlideTitle({ slide: slide({ frameId: "intro" }), block: design }, 2)).toBe(
+      "Intro",
+    );
+    expect(canvasDeckSlideTitle({ slide: slide({}), block: chart("line") }, 3)).toBe("Growth");
+    expect(
+      canvasDeckSlideTitle(
+        {
+          slide: slide({}),
+          block: block({ blockId: "h", kind: "heading", level: 2, text: "Plan" }),
+        },
+        4,
+      ),
+    ).toBe("Plan");
+    expect(
+      canvasDeckSlideTitle(
+        {
+          slide: slide({}),
+          block: block({ blockId: "m", kind: "metric", label: "Signups", value: 3 }),
+        },
+        5,
+      ),
+    ).toBe("Signups");
+    expect(canvasDeckSlideTitle({ slide: slide({}), block: diagram }, 5)).toBe("Slide 5");
   });
 });
 

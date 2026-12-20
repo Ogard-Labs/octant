@@ -1,7 +1,12 @@
 import { render } from "@testing-library/react";
-import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
+import {
+  decodeCanvasBlock,
+  decodeCanvasDefinition,
+  type CanvasDeckBlock,
+} from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import { canvasFixture } from "../test-fixtures";
+import { DeckPrintSlides } from "./DeckPrintSlides";
 import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
 
 const base = { schemaVersion: canvasFixture.schemaVersion };
@@ -85,5 +90,68 @@ describe("a design slide", () => {
     expect(frame?.getAttribute("sandbox")).toBe("");
     expect(frame?.getAttribute("sandbox")).not.toContain("allow-scripts");
     expect(frame?.getAttribute("srcdoc")).toContain('--oct-slide-label: "1 / 1"');
+  });
+});
+
+describe("a deck drawn for its pictures and PDF", () => {
+  const definition = decodeCanvasDefinition({
+    ...canvasFixture,
+    blocks: [
+      design,
+      {
+        ...base,
+        blockId: "signups",
+        kind: "metric",
+        label: "Weekly signups",
+        value: 1284,
+      },
+      {
+        ...base,
+        blockId: "deck",
+        kind: "deck",
+        title: "Pitch deck",
+        slides: [
+          { slideId: "one", blockId: "pitch", frameId: "intro", builds: [{ anchor: "claim" }] },
+          { slideId: "two", blockId: "signups", title: "Signups doubled", notes: "Pause." },
+        ],
+      },
+    ],
+  });
+
+  it("draws every slide finished at 1920 by 1080, without its notes", () => {
+    const { container } = render(<DeckPrintSlides deckBlockId="deck" definition={definition} />);
+    const slides = container.querySelectorAll(".canvas-deck-print__slide");
+    expect([...slides].map((slide) => slide.getAttribute("data-slide-id"))).toEqual(["one", "two"]);
+    for (const slide of slides) {
+      expect(slide.querySelector(".canvas-deck-slide")).toHaveStyle({
+        width: "1920px",
+        height: "1080px",
+      });
+    }
+    expect(slides[1]).toHaveTextContent("Signups doubled");
+    expect(container).not.toHaveTextContent("Pause.");
+    expect(slides[1]?.querySelector(".canvas-deck-slide__count")).toHaveAttribute(
+      "data-label",
+      "2 / 2",
+    );
+    // A slide with builds is drawn with everything shown.
+    expect(
+      slides[0]?.querySelector("iframe")?.contentDocument?.documentElement,
+    ).not.toHaveAttribute("data-octant-step");
+  });
+
+  it("draws a design slide same-origin with exact colour, so print keeps its ground", () => {
+    const { container } = render(<DeckPrintSlides deckBlockId="deck" definition={definition} />);
+    const frame = container.querySelector(".canvas-deck-print__slide iframe");
+    if (frame === null) throw new Error("expected the slide's frame");
+    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
+    const page = frame.getAttribute("srcdoc") ?? "";
+    expect(page).toContain("print-color-adjust: exact");
+    expect(page.lastIndexOf("print-color-adjust: exact")).toBeGreaterThan(page.indexOf("</style>"));
+  });
+
+  it("draws nothing for a deck the Canvas does not hold", () => {
+    const { container } = render(<DeckPrintSlides deckBlockId="gone" definition={definition} />);
+    expect(container.querySelector(".canvas-deck-print")).toBeNull();
   });
 });

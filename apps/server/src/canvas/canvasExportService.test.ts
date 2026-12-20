@@ -32,7 +32,7 @@ import {
   decodeUtcTimestamp,
   type EventEnvelope,
 } from "@octant/contracts";
-import { canvasLookDesignSystem } from "@octant/domain";
+import { canvasDeckSlideBlocks, canvasLookDesignSystem } from "@octant/domain";
 import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { ExtensionEffectiveState } from "@octant/contracts/extensions";
@@ -303,17 +303,45 @@ function deck(): CanvasExportDocument {
   };
 }
 
+/** A Canvas definition holding these blocks, for a deck's picture export. */
+function deckDefinition(blocks: ReadonlyArray<unknown>): CanvasDefinition {
+  return {
+    schemaVersion: 36,
+    title: "Launch plan",
+    provenance: {
+      mode: "work",
+      hostId: "local",
+      projectId: "22222222-2222-4222-8222-222222222222",
+      threadId: "33333333-3333-4333-8333-333333333333",
+      actor: { kind: "local-user", actorId: "55555555-5555-4555-8555-555555555555" },
+      providerInstanceId: "44444444-4444-4444-8444-444444444444",
+      modelId: "octant-test-model",
+      createdAt: "2026-08-01T21:00:00.000Z",
+    },
+    sourceManifest: [],
+    blocks,
+  } as unknown as CanvasDefinition;
+}
+
 /** The browser seam, faked: one PNG per frame, or one PDF. */
 function fakeRenderer(requests: CanvasExportPictureRequest[]): CanvasExportRenderer {
   return {
     available: async () => true,
     renderPictures: async (request) => {
       requests.push(request);
+      const subject = request.subject;
+      const deckSlides = (): number => {
+        if (subject.kind !== "slides") return 0;
+        const deck = subject.definition.blocks.find((block) => block.kind === "deck");
+        return deck?.kind === "deck"
+          ? canvasDeckSlideBlocks(deck, subject.definition.blocks).length
+          : 0;
+      };
       const count =
-        request.subject.kind === "frames"
-          ? request.subject.frames.length
-          : request.subject.kind === "slides"
-            ? request.subject.slides.length
+        subject.kind === "frames"
+          ? subject.frames.length
+          : subject.kind === "slides"
+            ? deckSlides() + (subject.frames?.length ?? 0)
             : 1;
       return {
         kind: "rendered",
@@ -326,7 +354,7 @@ function fakeRenderer(requests: CanvasExportPictureRequest[]): CanvasExportRende
   };
 }
 
-function pictureRequest(format: "png" | "pdf") {
+function pictureRequest(format: "png" | "pdf" | "pptx") {
   return decodeCanvasExportPrepareRequest({
     ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
     format,
@@ -425,59 +453,45 @@ describe("canvas export service", () => {
 
   it("keeps a design the deck does not place as its own sheets after the slides", async () => {
     const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+      },
+      {
+        blockId: "signups",
+        schemaVersion: 1,
+        kind: "metric",
+        label: "Weekly signups",
+        value: 1284,
+      },
+      {
+        blockId: "visits",
+        schemaVersion: 1,
+        kind: "metric",
+        label: "Weekly visits",
+        value: 9021,
+      },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "visits" },
+        ],
+      },
+    ];
     const doc: CanvasExportDocument = {
       ...document(),
-      definition: {
-        schemaVersion: 26,
-        title: "Launch plan",
-        provenance: {
-          mode: "work",
-          hostId: "local",
-          projectId: "22222222-2222-4222-8222-222222222222",
-          threadId: "33333333-3333-4333-8333-333333333333",
-          actor: { kind: "local-user", actorId: "55555555-5555-4555-8555-555555555555" },
-          providerInstanceId: "44444444-4444-4444-8444-444444444444",
-          modelId: "octant-test-model",
-          createdAt: "2026-08-01T21:00:00.000Z",
-        },
-        sourceManifest: [],
-        blocks: [],
-      } as unknown as CanvasDefinition,
-      blocks: [
-        {
-          blockId: "site",
-          schemaVersion: 26,
-          kind: "design",
-          title: "Site",
-          size: "phone",
-          theme: "none",
-          frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
-        },
-        {
-          blockId: "signups",
-          schemaVersion: 1,
-          kind: "metric",
-          label: "Weekly signups",
-          value: 1284,
-        },
-        {
-          blockId: "visits",
-          schemaVersion: 1,
-          kind: "metric",
-          label: "Weekly visits",
-          value: 9021,
-        },
-        {
-          blockId: "deck",
-          schemaVersion: 26,
-          kind: "deck",
-          title: "Launch review",
-          slides: [
-            { slideId: "a", blockId: "signups" },
-            { slideId: "b", blockId: "visits" },
-          ],
-        },
-      ] as unknown as ReadonlyArray<CanvasBlock>,
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
     };
     const { registration } = exportFolder();
     const { service, connection } = harness(
@@ -485,12 +499,22 @@ describe("canvas export service", () => {
       { doc, renderer: fakeRenderer(requests) },
     );
     const prepared = await service.prepare(pictureRequest("png"), true);
-    expect(prepared.kind).toBe("approval");
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
     const subject = requests[0]?.subject;
     if (subject?.kind !== "slides") throw new Error("expected a slides subject");
-    expect(subject.slides).toHaveLength(2);
+    expect(subject.deckBlockId).toBe("deck");
     // The design the deck does not place keeps its own sheet after the slides.
     expect(subject.frames?.[0]).toMatchObject({ width: 390, height: 844 });
+    expect(prepared.card.files?.map((file) => file.name)).toEqual([
+      "Launch plan 1.png",
+      "Launch plan 2.png",
+      "Launch plan 3.png",
+    ]);
+    // That sheet is a design's frame, drawn as written.
+    expect(prepared.card.drawsDesignFrames).toBe(true);
+    const pdf = await service.prepare(pictureRequest("pdf"), true);
+    if (pdf.kind !== "approval") throw new Error("expected an approval");
+    expect(pdf.card.pages).toBe(3);
     connection.close();
   });
 
@@ -588,19 +612,115 @@ describe("canvas export service", () => {
       connection.close();
       return;
     }
-    // The subject is the deck's slides, in deck order.
+    // The subject is the whole Canvas and the deck the page draws, so each
+    // slide is drawn as Present draws it; the design the deck places is not
+    // drawn again on a sheet of its own.
     const subject = requests[0]?.subject;
     if (subject?.kind !== "slides") throw new Error("expected a slides subject");
-    expect(subject.slides).toHaveLength(2);
-    expect(subject.slides[0]?.definition.blocks[0]).toMatchObject({
-      kind: "design",
-      frames: [{ frameId: "about" }],
+    expect(subject.deckBlockId).toBe("deck");
+    expect(subject.definition.blocks.map((block) => block.kind)).toEqual([
+      "design",
+      "metric",
+      "deck",
+    ]);
+    expect(subject).not.toHaveProperty("frames");
+    expect(subject).not.toHaveProperty("designPages");
+    expect(prepared.card.files).toHaveLength(2);
+    expect(prepared.card.drawsDesignFrames).toBe(true);
+    connection.close();
+  });
+
+  it("writes a deck's PowerPoint file of one slide picture each, named for its outline", async () => {
+    const { folder, registration } = exportFolder();
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [
+          { frameId: "home", title: "Home", html: "<h1>Home</h1>" },
+          { frameId: "about", title: "About", html: "<h1>About</h1>" },
+        ],
+      },
+      { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
+      {
+        blockId: "checkout",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Checkout",
+        size: "phone",
+        theme: "none",
+        frames: [{ frameId: "cart", title: "Cart", html: "<h1>Cart</h1>" }],
+      },
+      {
+        blockId: "deck",
+        schemaVersion: 36,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "site", frameId: "about" },
+          { slideId: "b", blockId: "signups", title: "Signups doubled" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      {
+        doc: {
+          ...document(),
+          definition: deckDefinition(blocks),
+          blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        },
+        renderer: fakeRenderer(requests),
+      },
+    );
+
+    const prepared = await service.prepare(pictureRequest("pptx"), true);
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    // The slides are drawn as PNGs, without the design the deck does not place.
+    expect(requests[0]?.format).toBe("png");
+    expect(requests[0]?.subject).not.toHaveProperty("frames");
+    expect(prepared.card.files?.map((file) => file.name)).toEqual(["Launch plan.pptx"]);
+    expect(prepared.card).not.toHaveProperty("pages");
+
+    await service.decide({
+      canvasId,
+      approvalId: prepared.card.approvalId,
+      decision: "approved",
+      permitted: true,
+      actor: localActor,
     });
-    expect(subject.slides[0]).not.toHaveProperty("designPages");
-    expect(subject.slides[1]?.definition.blocks[0]).toMatchObject({
-      kind: "metric",
-      value: 1284,
+    const written = readFileSync(join(folder, "Launch plan.pptx"));
+    // A zip, whose slides are named by the frame and the slide's own title.
+    expect([...written.subarray(0, 4)]).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const text = written.toString("latin1");
+    expect(text).toContain("<a:t>About</a:t>");
+    expect(text).toContain("<a:t>Signups doubled</a:t>");
+    expect(text).toContain("ppt/media/slide2.png");
+    expect(text).not.toContain("ppt/slides/slide3.xml");
+    connection.close();
+  });
+
+  it("refuses a PowerPoint file for a Canvas that holds no deck, drawing nothing", async () => {
+    const { registration } = exportFolder();
+    const requests: CanvasExportPictureRequest[] = [];
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc: deck(), renderer: fakeRenderer(requests) },
+    );
+
+    const prepared = await service.prepare(pictureRequest("pptx"), true);
+
+    expect(prepared).toMatchObject({
+      kind: "refused",
+      code: "refused",
+      message: "Only a deck exports to PowerPoint. This Canvas holds none.",
     });
+    expect(requests).toEqual([]);
     connection.close();
   });
 
@@ -1647,7 +1767,7 @@ describe("canvas export service", () => {
       ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID);
 
     expect(offer?.status).toBe("not-connected");
-    expect(offer?.formats).toEqual(["markdown", "html", "png", "pdf"]);
+    expect(offer?.formats).toEqual(["markdown", "html", "png", "pdf", "pptx"]);
     connection.close();
   });
 
