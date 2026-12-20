@@ -46,7 +46,12 @@ import {
 } from "./contextHandoff";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
-import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
+import {
+  ThreadActivityFields,
+  ThreadRestFields,
+  ThreadLimitedFields,
+  ThreadTurnFailedFields,
+} from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { ExtensionSelection } from "./extensions";
 import { OfferedExtensionIds } from "./extensionIdentity";
@@ -653,6 +658,8 @@ export const ChatThread = Schema.Struct({
   pinned: Schema.optional(Schema.Boolean),
   /** Completed and snoozed rest, shared with Work and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
+  /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
+  ...ThreadActivityFields,
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
@@ -1479,6 +1486,8 @@ export const ChatNavigationThread = Schema.Struct({
   stoppedAttemptId: Schema.optional(ChatAttemptId),
   /** Completed and snoozed rest, so the sidebar can file the row; absent on an older host. */
   ...ThreadRestFields,
+  /** So the sidebar orders and ages the row by its activity; absent on an older host. */
+  ...ThreadActivityFields,
   /**
    * The person pinned the thread to the top of the sidebar. Carried only when
    * true; absent reads as not pinned, which is also what an older host sends.

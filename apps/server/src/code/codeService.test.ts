@@ -11,6 +11,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
 } from "@octant/contracts";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
 import {
   decodeCodeRelativePath,
@@ -9225,6 +9226,64 @@ describe("completing and snoozing a Code thread", () => {
     const inPlay = serviceFixture();
     inPlay.service.noteProviderTurnRequested(ids.thread);
     expect(inPlay.persistence.journal.append).not.toHaveBeenCalled();
+  });
+
+  it("keeps a thread's activity time through a rename, a pin and a snooze, until a turn wakes it", async () => {
+    const lastMoved = decodeUtcTimestamp("2026-07-18T08:00:00.000Z");
+    const pinnedAt = "2026-07-20T23:10:00.000Z";
+    const snoozedAt = "2026-07-20T23:20:00.000Z";
+    const wokenAt = "2026-07-20T23:30:00.000Z";
+    let clock = now;
+    const fixture = serviceFixture({
+      clock: () => clock,
+      threads: [thread({ createdAt: lastMoved, updatedAt: lastMoved })],
+    });
+    // The fixture journals without projecting, so the next command is handed
+    // the thread the last one wrote.
+    const written = () => {
+      const appended = fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
+      const stored: ReturnType<typeof thread> = appended.events[0].payload.thread;
+      fixture.persistence.readCodeThread.mockReturnValue(stored);
+      return stored;
+    };
+
+    await fixture.service.execute(ids.window, {
+      kind: "rename-code-thread",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      title: "Renamed, not worked on",
+    });
+    const renamed = written();
+    expect(renamed.updatedAt).toBe(now);
+    expect(threadActivityTime(renamed)).toBe(lastMoved);
+
+    clock = pinnedAt;
+    await fixture.service.execute(ids.window, {
+      kind: "pin-code-thread",
+      threadId: ids.thread,
+      expectedVersion: 2,
+      pinned: true,
+    });
+    const pinned = written();
+    expect(pinned.updatedAt).toBe(pinnedAt);
+    expect(threadActivityTime(pinned)).toBe(lastMoved);
+
+    clock = snoozedAt;
+    await fixture.service.execute(ids.window, {
+      kind: "snooze-code-thread",
+      threadId: ids.thread,
+      expectedVersion: 3,
+      until: later,
+    });
+    const snoozed = written();
+    expect(snoozed.updatedAt).toBe(snoozedAt);
+    expect(snoozed.quietUpdate).toEqual({ at: snoozedAt, activityAt: lastMoved });
+
+    clock = wokenAt;
+    fixture.service.noteProviderTurnRequested(ids.thread);
+    const woken = written();
+    expect(woken.updatedAt).toBe(wokenAt);
+    expect(threadActivityTime(woken)).toBe(wokenAt);
   });
 
   it("re-reads once when the thread changed under the reset, and gives up after that", () => {

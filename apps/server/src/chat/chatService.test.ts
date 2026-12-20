@@ -35,6 +35,7 @@ import {
   type ServiceOffer,
 } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/domain";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { createThreadImageAgentTools, IMAGE_TOOL_NAME } from "../image/imageAgentTools";
 import { ImageGenerationOfferService } from "../image/imageGenerationOfferService";
 import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
@@ -7543,6 +7544,8 @@ describe("ChatService", () => {
           origin: "usage-limit",
           lastActivityAt: now,
         },
+        // Hiding the row is not activity, so the snooze records the time before it.
+        quietUpdate: { at: now, activityAt: now },
       },
     });
     // Hiding the row is the whole action — nothing asked the provider for
@@ -13456,6 +13459,73 @@ describe("pinning a Chat thread to the sidebar", () => {
       before,
     );
     expect(persistence.readChatThread(thread.id)).not.toHaveProperty("pinned");
+  });
+});
+
+describe("a Chat thread a person only renamed, pinned or snoozed", () => {
+  const renamedAt = "2026-07-19T22:20:00.000Z";
+  const pinnedAt = "2026-07-19T22:30:00.000Z";
+  const snoozedAt = "2026-07-19T22:40:00.000Z";
+  const answeredAt = "2026-07-19T22:50:00.000Z";
+
+  it("keeps its activity time while each of the three moves updatedAt, until the next message", async () => {
+    let clock = now;
+    const { service, persistence } = openFixture({ clock: () => clock });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Quiet thread",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    const thread = () => service.read(threadId).thread;
+
+    clock = renamedAt;
+    await service.execute({
+      kind: "rename-chat-thread",
+      threadId,
+      expectedVersion: thread().version,
+      title: "Renamed, not answered",
+    });
+    expect(thread().updatedAt).toBe(renamedAt);
+    expect(threadActivityTime(thread())).toBe(now);
+
+    clock = pinnedAt;
+    await service.execute({
+      kind: "pin-chat-thread",
+      threadId,
+      expectedVersion: thread().version,
+      pinned: true,
+    });
+    expect(thread().updatedAt).toBe(pinnedAt);
+    expect(threadActivityTime(thread())).toBe(now);
+
+    clock = snoozedAt;
+    await service.execute({
+      kind: "snooze-chat-thread",
+      threadId,
+      expectedVersion: thread().version,
+      until: "2099-01-02T09:00:00.000Z",
+    });
+    expect(thread().updatedAt).toBe(snoozedAt);
+    expect(threadActivityTime(thread())).toBe(now);
+    // The sidebar's row carries the record, so a list reads the same time.
+    const row = readChatNavigation(persistence.connection).find((entry) => entry.id === threadId);
+    expect(row).toMatchObject({
+      updatedAt: snoozedAt,
+      quietUpdate: { at: snoozedAt, activityAt: now },
+    });
+
+    clock = answeredAt;
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId,
+      expectedVersion: thread().version,
+      prompt: "Back to this one.",
+    });
+    await finishParkedTurn(service, threadId);
+    expect(thread().updatedAt).toBe(answeredAt);
+    expect(threadActivityTime(thread())).toBe(answeredAt);
   });
 });
 

@@ -2,7 +2,12 @@ import { Effect, Schema } from "effect";
 import { NonEmptyTrimmedString, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
-import { ThreadRestFields, ThreadLimitedFields, ThreadTurnFailedFields } from "./threadRest";
+import {
+  ThreadActivityFields,
+  ThreadRestFields,
+  ThreadLimitedFields,
+  ThreadTurnFailedFields,
+} from "./threadRest";
 import { ThreadLiveTurnFields } from "./threadLiveTurn";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
@@ -245,6 +250,8 @@ export const WorkThread = Schema.Struct({
   pinned: Schema.optional(Schema.Boolean),
   /** Completed and snoozed rest, shared with Chat and Code; see {@link ThreadRestFields}. */
   ...ThreadRestFields,
+  /** A pin, a rename or a snooze is not activity; see {@link ThreadActivityFields}. */
+  ...ThreadActivityFields,
   version: AggregateVersion,
   createdAt: UtcTimestamp,
   updatedAt: UtcTimestamp,
