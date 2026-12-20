@@ -2421,8 +2421,11 @@ life of the page (maintainer request, 2026-12-20).
 
 The cards float as one stack at the thread's trailing top corner, with the
 Computer Use card when there is one. A stack of two cards or more ends above
-the composer and scrolls, so nothing lies over what the person is typing; a
-single card stands as it always has. The stack draws no scrollbar: it is a
+the composer, and above the cards that ask over it, and scrolls, so nothing
+lies over what the person is typing or answering: ending above the composer
+alone, the cards lay on a permission's answers wherever the thread's column
+reached under the stack, as in a narrower window. A single card stands as it
+always has. The stack draws no scrollbar: it is a
 float that takes no press of its own, so a thumb there could not be dragged,
 and it would stand beside the thread's. It scrolls under the wheel, a swipe
 and the keyboard's focus. Where the Environment is pinned as a

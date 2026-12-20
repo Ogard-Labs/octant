@@ -1495,6 +1495,44 @@ describe("Browser pages", () => {
     await screen.findByRole("complementary", { name: "Thread activity preview" });
     await waitFor(() => expect(clearance()).toBe("108px"));
   });
+
+  it("stops the stack above the cards that ask, which stand above the composer", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 800, 600);
+        if (this.classList.contains("thread-activity-pip-stack"))
+          return new DOMRect(460, 0, 340, 300);
+        if (this.classList.contains("ask-stack")) return new DOMRect(100, 380, 600, 110);
+        if (this.classList.contains("thread-composer")) return new DOMRect(100, 500, 600, 80);
+        return new DOMRect(0, 0, 0, 0);
+      },
+    );
+    const browser = pagesBrowser({ pages: namedPages });
+    render(
+      <ThreadActivityPictureInPicture
+        browserClient={browser.client}
+        browserPages={twoPages}
+        pollIntervalMs={60_000}
+        threadId={threadId as never}
+      >
+        <div aria-label="Waiting on you" className="ask-stack" role="group">
+          Run the composer tests?
+        </div>
+        <div className="thread-composer">Conversation</div>
+      </ThreadActivityPictureInPicture>,
+    );
+
+    await card("Page B");
+    // The permission reaches 220px up from the frame's foot under the stack's
+    // column, so the stack keeps the gap above it, not above the composer.
+    await waitFor(() =>
+      expect(
+        document
+          .querySelector<HTMLElement>(".thread-activity-pip-stack")
+          ?.style.getPropertyValue("--thread-activity-pip-clearance"),
+      ).toBe("228px"),
+    );
+  });
 });
 
 function deferred<T>() {

@@ -1,11 +1,11 @@
 /* A Browser with several pages has a card for each. A stack of two cards or
-   more stops above the composer and scrolls, so it never lies over what the
-   person is typing. Its insets become padding, and the sides the pane does not
-   clip anyway (the leading one and the foot) are padded as far as the cards'
-   drop reaches, so the scrolling box cuts none of it. It still takes no press
-   itself, so the thread beside the cards does, and so it draws no scrollbar:
-   a thumb there could not be dragged. A single card stands exactly as it
-   always has. */
+   more stops above the composer, and above the cards that ask over it, and
+   scrolls, so it never lies over what the person is typing or answering. Its
+   insets become padding, and the sides the pane does not clip anyway (the
+   leading one and the foot) are padded as far as the cards' drop reaches, so
+   the scrolling box cuts none of it. It still takes no press itself, so the
+   thread beside the cards does, and so it draws no scrollbar: a thumb there
+   could not be dragged. A single card stands exactly as it always has. */
 .thread-activity-pip-stack:has(> :nth-child(2)) {
   top: 0;
   right: 0;
