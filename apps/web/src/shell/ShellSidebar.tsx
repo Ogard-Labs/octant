@@ -233,17 +233,16 @@ export function ShellSidebar(props: ShellSidebarProps) {
     activeMode,
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
-  const chatStatusMessage =
-    !props.settings.chatEnabled
-      ? undefined
-      : (props.chatErrorMessage ??
-        (props.chatStatus === "loading"
-          ? "Connecting to Chat…"
-          : props.chatStatus === "conflict-reload"
-            ? "Reloading Chat…"
-            : props.chatStatus === "disconnected"
-              ? "Chat is disconnected."
-              : undefined));
+  const chatStatusMessage = !props.settings.chatEnabled
+    ? undefined
+    : (props.chatErrorMessage ??
+      (props.chatStatus === "loading"
+        ? "Connecting to Chat…"
+        : props.chatStatus === "conflict-reload"
+          ? "Reloading Chat…"
+          : props.chatStatus === "disconnected"
+            ? "Chat is disconnected."
+            : undefined));
   const navigationActions = {
     ...(chatReady ? props.chatNavigation.actions : {}),
     ...codeActions,

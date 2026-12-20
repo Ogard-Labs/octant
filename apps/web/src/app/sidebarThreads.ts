@@ -14,7 +14,9 @@ export function sidebarProjects(
   all: ReadonlyArray<ProjectSummary>,
   modes: ReadonlyArray<OctantMode>,
 ) {
-  const listed = all.filter((project) => modes.includes(project.type) && !isScratchProject(project));
+  const listed = all.filter(
+    (project) => modes.includes(project.type) && !isScratchProject(project),
+  );
   return {
     active: listed.filter((project) => project.lifecycle === "active"),
     archived: listed.filter((project) => project.lifecycle === "archived"),
@@ -32,7 +34,10 @@ export function sidebarThreads(input: {
     ShellNavigationModel,
     "markedChatNavigation" | "workProjectThreads" | "codeSidebarThreads" | "withProviderMark"
   >;
-  readonly server: Pick<ServerCodeProjects, "projects" | "workProjects" | "allProjects" | "catalog">;
+  readonly server: Pick<
+    ServerCodeProjects,
+    "projects" | "workProjects" | "allProjects" | "catalog"
+  >;
   readonly allProjects: ReadonlyArray<ProjectSummary>;
   readonly coordinators: boolean;
 }) {

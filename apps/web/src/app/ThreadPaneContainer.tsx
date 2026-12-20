@@ -1352,7 +1352,8 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID)
                       }
                       codeScratchFolders={
-                        hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID) &&
+                        hostPlatform !== "win32" &&
+                        String(createHostId) === String(LOCAL_HOST_ID) &&
                         codeController.bootstrap !== undefined &&
                         !codeController.bootstrap.settings.requireGitRepository
                       }

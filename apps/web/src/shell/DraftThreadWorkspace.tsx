@@ -985,9 +985,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   );
 
   const toolsOff = useToolsOffDraft(
-    props.mode === "code" && selectedProjectId === undefined &&
-      props.coordinator === undefined && props.todoSource === undefined &&
-      createFromSelection === undefined && props.onCreateCodeThread !== undefined,
+    props.mode === "code" &&
+      selectedProjectId === undefined &&
+      props.coordinator === undefined &&
+      props.todoSource === undefined &&
+      createFromSelection === undefined &&
+      props.onCreateCodeThread !== undefined,
     props.creating === true,
     props.selectedProviderInstanceId !== undefined && props.selectedModelId !== undefined
       ? { providerInstanceId: props.selectedProviderInstanceId, modelId: props.selectedModelId }
@@ -995,8 +998,15 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   );
   if (props.mode === "code") {
     if (toolsOff.restricted) {
-      return <ToolsOffDraftComposer controls={toolsOff} creating={props.creating === true}
-        error={props.errorMessage} onCancel={props.onCancel} onOpenSettings={props.onOpenSettings} />;
+      return (
+        <ToolsOffDraftComposer
+          controls={toolsOff}
+          creating={props.creating === true}
+          error={props.errorMessage}
+          onCancel={props.onCancel}
+          onOpenSettings={props.onOpenSettings}
+        />
+      );
     }
     const coordinatorSettings =
       props.coordinator === undefined ||
@@ -1021,7 +1031,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     const nextStep = !hasCodeModel
       ? !pickerHasReadyInstance(codeGroups)
         ? "Set up a provider before sending. You can save a draft now."
-        : toolsOff.toggle ? "Choose Tools off to use a text-only model, or select a model that supports tools." : "No model is available. Review Providers & Models in Settings before sending."
+        : toolsOff.toggle
+          ? "Choose Tools off to use a text-only model, or select a model that supports tools."
+          : "No model is available. Review Providers & Models in Settings before sending."
       : selectedProjectId === undefined && !codeScratchFolders
         ? "Choose a Project before sending."
         : undefined;
@@ -1029,7 +1041,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       <CodeComposerAdapter
         allowNoProject={codeScratchFolders}
         toolsOffControl={toolsOff.toggle}
-        {...(toolsOff.warning !== undefined ? {setupHint: toolsOff.warning} : nextStep === undefined ? {} : { setupHint: nextStep })}
+        {...(toolsOff.warning !== undefined
+          ? { setupHint: toolsOff.warning }
+          : nextStep === undefined
+            ? {}
+            : { setupHint: nextStep })}
         {...(projectAvailable && hasCodeModel ? { suggestions: CODE_SUGGESTIONS } : {})}
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }

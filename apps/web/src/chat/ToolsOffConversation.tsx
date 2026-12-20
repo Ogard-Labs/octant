@@ -1,5 +1,13 @@
 import type { ChatThreadView, ChatTurnId } from "@octant/contracts/chat";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { ComposerNoticeCard } from "../composer/ComposerNoticeCard";
 import { useComposerSendKeys } from "../composer/composerSendKey";
@@ -167,7 +175,9 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
                   {attempt?.outcome === "cancelled"
                     ? "The reply was cancelled."
                     : "No reply was received."}
-                  {props.readOnly || prompt === undefined || controller.pendingDraft !== "" ? null : (
+                  {props.readOnly ||
+                  prompt === undefined ||
+                  controller.pendingDraft !== "" ? null : (
                     <OctantButton
                       onClick={() => controller.setPendingDraft(prompt, prompt.length)}
                       size="sm"

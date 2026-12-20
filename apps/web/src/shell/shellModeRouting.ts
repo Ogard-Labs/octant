@@ -75,7 +75,9 @@ export function threadRest(
 }
 
 /** A missing source must not make an incomplete search look empty. */
-export function combinedThreadListing(statuses: readonly ThreadSearchListingStatus[]): ThreadSearchListingStatus {
+export function combinedThreadListing(
+  statuses: readonly ThreadSearchListingStatus[],
+): ThreadSearchListingStatus {
   if (statuses.includes("unavailable")) return "unavailable";
   return statuses.includes("loading") ? "loading" : "ready";
 }

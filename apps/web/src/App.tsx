@@ -184,7 +184,6 @@ import { WindowControlsContainer } from "./app/WindowControlsContainer";
 import { ZenContainer } from "./app/ZenContainer";
 import {
   decodeChatAttachmentId,
-  decodeChatSubmissionId,
   decodeChatThreadId,
   decodeChatTurnId,
   type ChatAttachmentId,
@@ -605,10 +604,7 @@ import { useArchivedChatThreadSearch } from "./chat/useArchivedChatThreadSearch"
 import { archiveReaderOf } from "./app/archiveReader";
 import { useArchivedModeThreads } from "./app/useArchivedModeThreads";
 import { useThreadSearchShortcut } from "./shell/useThreadSearchShortcut";
-import {
-  searchThreadsInScope,
-  useTranscriptSearch,
-} from "./shell/useTranscriptSearch";
+import { searchThreadsInScope, useTranscriptSearch } from "./shell/useTranscriptSearch";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
 import { autoConfigureChatDefaults } from "./chat/autoConfigureChatDefaults";
@@ -1545,7 +1541,7 @@ function LaunchedShell(
         closeWorkspaceReaders();
         setDraftError("Send or discard your Tools off draft before starting another thread.");
         void controller.openDraftThread(mode);
-        return {status:"unavailable"};
+        return { status: "unavailable" };
       }
       if (!newThreadDraftHasContent(newTaskDrafts, mode)) {
         clear();
@@ -2197,10 +2193,7 @@ function LaunchedShell(
     | undefined
   >(undefined);
   const activeMode = controller.workspace?.activeMode ?? "chat";
-  useNewThreadShortcut(
-    workspaceShortcut(startNewThread),
-    workspaceShortcut(startNewCoordinator),
-  );
+  useNewThreadShortcut(workspaceShortcut(startNewThread), workspaceShortcut(startNewCoordinator));
   // The window's context — composer targets, thread controllers, and the right
   // utility dock — resolves against the active pane's surface. Activating a
   // pane (opening into it, clicking into it, focusing it) re-targets them all
@@ -2374,7 +2367,8 @@ function LaunchedShell(
         if (row === undefined || rules === undefined) return;
         // The same handlers as the row menu, so the host decides, a refusal
         // shows its sentence, and an accepted change offers Undo.
-        const mode = row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
+        const mode =
+          row.mode ?? sidebarRowMode(activeMode, row.threadId, chatThreadIdsForDrag.current);
         const folders = threadFoldersRef.current;
         rules.runSidebarRowDrop(destination.action, row.rowId, {
           ...threadRestRowActions(actions)[mode],
@@ -2754,9 +2748,14 @@ function LaunchedShell(
   );
   const chatSearchEnabled = controller.settings?.chatEnabled === true;
   const workSearchEnabled = controller.settings?.workEnabled === true;
-  const searchableModes = useMemo(() => enabledModes({
-    chatEnabled: chatSearchEnabled, workEnabled: workSearchEnabled,
-  }), [chatSearchEnabled, workSearchEnabled]);
+  const searchableModes = useMemo(
+    () =>
+      enabledModes({
+        chatEnabled: chatSearchEnabled,
+        workEnabled: workSearchEnabled,
+      }),
+    [chatSearchEnabled, workSearchEnabled],
+  );
   const archivedChatSearch = useArchivedChatThreadSearch({
     client: chatClient,
     query: searchQuery,
@@ -2766,17 +2765,14 @@ function LaunchedShell(
   // Archived group reads the host's archive pages for the mode it searches.
   const archivedCodeReader = useMemo(() => archiveReaderOf(codeClient), [codeClient]);
   const archivedWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
-  const archivedCodeSearch = useArchivedModeThreads(
-    archivedCodeReader,
-    searchOpen,
-  );
+  const archivedCodeSearch = useArchivedModeThreads(archivedCodeReader, searchOpen);
   const archivedWorkSearch = useArchivedModeThreads(
     archivedWorkReader,
     searchOpen && workSearchEnabled,
   );
   const searchAcrossModes = useCallback(
     (query: string, signal: AbortSignal) =>
-      searchThreadsInScope(threadSearchClient, {query, modes: searchableModes, signal}),
+      searchThreadsInScope(threadSearchClient, { query, modes: searchableModes, signal }),
     [searchableModes, threadSearchClient],
   );
   const transcriptSearch = useTranscriptSearch({
@@ -3855,7 +3851,7 @@ function LaunchedShell(
     () => codeController.navigation.filter((thread) => thread.projectConversation !== true),
     [codeController.navigation],
   );
-  const restartNoticeThreads = useMemo(
+  const navigationThreads = useMemo(
     () => [
       ...codeController.navigation.map((thread) => ({
         mode: "code" as const,
@@ -5966,7 +5962,10 @@ function LaunchedShell(
   const codeBoardProjects = useMemo(
     () =>
       projectController.allProjects
-        .filter((project) => project.type === "code" && project.lifecycle === "active" && !isScratchProject(project))
+        .filter(
+          (project) =>
+            project.type === "code" && project.lifecycle === "active" && !isScratchProject(project),
+        )
         .map((project) => ({ id: project.id, name: project.name })),
     [projectController.allProjects],
   );
@@ -6021,9 +6020,10 @@ function LaunchedShell(
   // Only the draft being composed can select one of its Project's extra
   // models. Global choices, other panes and automation defaults stay unchanged.
   // A blank draft has no Project even while the previous layout stays bound.
-  const draftModelProject = activePaneSurface?.kind === "draft-thread"
-    ? activePaneSurface.projectId ?? draftProjectSelection[activeMode]
-    : draftProjectSelection[activeMode] ?? activeProjectId;
+  const draftModelProject =
+    activePaneSurface?.kind === "draft-thread"
+      ? (activePaneSurface.projectId ?? draftProjectSelection[activeMode])
+      : (draftProjectSelection[activeMode] ?? activeProjectId);
   const scopedCodeGroups = useMemo(
     () =>
       withProjectModels(
@@ -6113,7 +6113,10 @@ function LaunchedShell(
   const activeCodeProject =
     projectController.activeProject?.type === "code" ? projectController.activeProject : undefined;
   const codeDefaultPermissionMode = defaultPermissionModeFor({
-    project: activeCodeProject?.id === draftModelProject && !isScratchProject(activeCodeProject) ? activeCodeProject : undefined,
+    project:
+      activeCodeProject?.id === draftModelProject && !isScratchProject(activeCodeProject)
+        ? activeCodeProject
+        : undefined,
     settings: codeController.bootstrap?.settings ?? { defaultExecutionPolicy: "approval-gated" },
   });
   const guardrailDefaults = useMemo(
@@ -6268,10 +6271,13 @@ function LaunchedShell(
     enabledModes(controller.settings ?? { chatEnabled: true, workEnabled: true }),
   );
   const textOnlyGroups = useMemo(() => toolsOffGroups(chatProviderGroups), [chatProviderGroups]);
-  const toolsOffStart = controller.settings?.chatEnabled === true &&
-    String(createHostId) === String(LOCAL_HOST_ID) && chatController.status === "ready" &&
+  const toolsOffStart =
+    controller.settings?.chatEnabled === true &&
+    String(createHostId) === String(LOCAL_HOST_ID) &&
+    chatController.status === "ready" &&
     chatController.sendToolsOffTurn !== undefined
-      ? {groups: textOnlyGroups, onCreate: startToolsOffThread} : undefined;
+      ? { groups: textOnlyGroups, onCreate: startToolsOffThread }
+      : undefined;
   // A started follow-up or side task normally sends its first prompt on the
   // host and passes none here; a fallback (for example when the suggesting
   // model could not carry over) passes the prompt so it waits in the composer.
@@ -9379,67 +9385,72 @@ function LaunchedShell(
   }
   // Only assemble the cross-Project list while the dialog is open. The
   // archive reads take precedence over earlier bootstrap lifecycle data.
-  const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen ? [] : [
-    ...(chatSearchEnabled ? [
+  const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen
+    ? []
+    : [
+        ...(chatSearchEnabled
+          ? [
+              ...new Map(
+                [...(chatController.bootstrap?.threads ?? []), ...archivedChatSearch.threads].map(
+                  (thread) => [
+                    String(thread.id),
+                    {
+                      mode: "chat" as const,
+                      threadId: String(thread.id),
+                      title: thread.title,
+                      ...(thread.projectId === undefined
+                        ? {}
+                        : { projectId: String(thread.projectId) }),
+                      lifecycle: thread.lifecycle,
+                      updatedAt: thread.updatedAt,
+                    },
+                  ],
+                ),
+              ).values(),
+            ]
+          : []),
+        ...(workSearchEnabled
+          ? [
+              ...new Map(
+                [...(workNavigation.bootstrap?.threads ?? []), ...archivedWorkSearch.threads].map(
+                  (thread) => [String(thread.id), thread],
+                ),
+              ).values(),
+            ].map((thread) => ({
+              mode: "work" as const,
+              threadId: String(thread.id),
+              title: thread.title,
+              ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+              lifecycle: thread.lifecycle,
+              updatedAt: thread.updatedAt,
+            }))
+          : []),
+        ...[
           ...new Map(
-            [...(chatController.bootstrap?.threads ?? []), ...archivedChatSearch.threads].map(
-              (thread) => [
-                String(thread.id),
-                {
-                  mode: "chat" as const,
-                  threadId: String(thread.id),
-                  title: thread.title,
-                  ...(thread.projectId === undefined
-                    ? {}
-                    : { projectId: String(thread.projectId) }),
-                  lifecycle: thread.lifecycle,
-                  updatedAt: thread.updatedAt,
-                },
-              ],
+            [...(codeController.bootstrap?.threads ?? []), ...archivedCodeSearch.threads].map(
+              (thread) => [String(thread.id), thread],
             ),
           ).values(),
-        ] : []),
-    ...(workSearchEnabled ? [
-            ...new Map(
-              [...(workNavigation.bootstrap?.threads ?? []), ...archivedWorkSearch.threads].map(
-                (thread) => [String(thread.id), thread],
-              ),
-            ).values(),
-          ].map((thread) => ({
-            mode: "work" as const,
-            threadId: String(thread.id),
-            title: thread.title,
-            ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-            lifecycle: thread.lifecycle,
-            updatedAt: thread.updatedAt,
-          })) : []),
-        ...[
-            ...new Map(
-              [...(codeController.bootstrap?.threads ?? []), ...archivedCodeSearch.threads].map(
-                (thread) => [String(thread.id), thread],
-              ),
-            ).values(),
-          ].map((thread) => ({
-            mode: "code" as const,
-            threadId: String(thread.id),
-            title: thread.title,
-            ...(thread.coordinatorThreadId === undefined
-              ? {}
-              : {
-                  workerOf:
-                    codeController.bootstrap?.threads.find(
-                      (candidate) => String(candidate.id) === String(thread.coordinatorThreadId),
-                    )?.title ?? "its coordinator",
-                }),
-            ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
-            // A Code thread also reports run states (`interrupted`, `waiting`).
-            // Search only distinguishes live from archived, so a running thread
-            // stays listed as active rather than being hidden or mislabelled.
-            lifecycle:
-              thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
-            updatedAt: thread.updatedAt,
-          })),
-    ];
+        ].map((thread) => ({
+          mode: "code" as const,
+          threadId: String(thread.id),
+          title: thread.title,
+          ...(thread.coordinatorThreadId === undefined
+            ? {}
+            : {
+                workerOf:
+                  codeController.bootstrap?.threads.find(
+                    (candidate) => String(candidate.id) === String(thread.coordinatorThreadId),
+                  )?.title ?? "its coordinator",
+              }),
+          ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+          // A Code thread also reports run states (`interrupted`, `waiting`).
+          // Search only distinguishes live from archived, so a running thread
+          // stays listed as active rather than being hidden or mislabelled.
+          lifecycle: thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
+          updatedAt: thread.updatedAt,
+        })),
+      ];
   const threadSearchListing = combinedThreadListing([
     threadSearchListingForStatus(codeController.status),
     ...(chatSearchEnabled ? [threadSearchListingForStatus(chatController.status)] : []),
@@ -9452,7 +9463,9 @@ function LaunchedShell(
   ]);
   const threadSearchContentListing = threadSearchContentListingForStatus(transcriptSearch.status);
   const threadSearchProjects = listedProjects(
-    searchOpen ? projectController.allProjects.filter(project => enabledProjectTypes.has(project.type)) : []
+    searchOpen
+      ? projectController.allProjects.filter((project) => enabledProjectTypes.has(project.type))
+      : [],
   ).map((project) => ({ id: String(project.id), name: project.name }));
 
   const activeSurface = searchOpen
@@ -10085,7 +10098,7 @@ function LaunchedShell(
 
   function startNewThread() {
     const resume = ([activeMode, "code", "work", "chat"] as const).find(
-      (mode) => enabledProjectTypes.has(mode) && newThreadDraftHasContent(newTaskDrafts, mode)
+      (mode) => enabledProjectTypes.has(mode) && newThreadDraftHasContent(newTaskDrafts, mode),
     );
     startNewThreadDraft(resume ?? "code", resume === "code" && hasCoordinatorDraft);
   }
@@ -10133,11 +10146,15 @@ function LaunchedShell(
     startNewThreadDraft("code", true);
   }
 
-  function newThreadProjectChoices(mode: OctantMode, coordinator = false): ReadonlyArray<NewThreadProjectChoice> {
+  function newThreadProjectChoices(
+    mode: OctantMode,
+    coordinator = false,
+  ): ReadonlyArray<NewThreadProjectChoice> {
     return projectController.allProjects.flatMap((project) =>
       !enabledProjectTypes.has(project.type) ||
       (project.type !== mode && !(mode === "code" && !coordinator && project.type === "work")) ||
-      project.lifecycle !== "active" || isScratchProject(project)
+      project.lifecycle !== "active" ||
+      isScratchProject(project)
         ? []
         : [
             {
@@ -11012,50 +11029,73 @@ function LaunchedShell(
     return true;
   }
 
-  async function startToolsOffThread(prompt: string, selection: ModelPickerSelection): Promise<boolean> {
+  async function startToolsOffThread(
+    prompt: string,
+    selection: ModelPickerSelection,
+  ): Promise<boolean> {
     const scope = newThreadDraftScope("code");
     const generation = newTaskDrafts.generation(scope);
-    if (!toolsOffStart || !newTaskDrafts.readToolsOff(scope) ||
-        !resolveDraftProviderSelection(textOnlyGroups, selection) ||
-        draftProjectSelection.code !== undefined ||
-        newTaskDrafts.readImages(scope).length > 0 || newTaskDrafts.readMentionChips(scope).length > 0 ||
-        newTaskDrafts.readExtensionReceipts(scope).length > 0 || newTaskDrafts.readCreateFrom(scope)) {
+    if (
+      !toolsOffStart ||
+      !newTaskDrafts.readToolsOff(scope) ||
+      !resolveDraftProviderSelection(textOnlyGroups, selection) ||
+      draftProjectSelection.code !== undefined ||
+      newTaskDrafts.readImages(scope).length > 0 ||
+      newTaskDrafts.readMentionChips(scope).length > 0 ||
+      newTaskDrafts.readExtensionReceipts(scope).length > 0 ||
+      newTaskDrafts.readCreateFrom(scope)
+    ) {
       setDraftError("Tools off needs a text-only draft and a supported model on this computer.");
       return false;
     }
-    if (refuseUnlessCreatableDestination({
-      action: "create-tools-off-chat-thread", onlyThisHost: true,
-      onRefuse: setDraftError,
-    }) === undefined) return false;
+    if (
+      refuseUnlessCreatableDestination({
+        action: "create-tools-off-chat-thread",
+        onlyThisHost: true,
+        onRefuse: setDraftError,
+      }) === undefined
+    )
+      return false;
     setDraftCreating(true);
     setDraftError(undefined);
     try {
-      const created = await chatController.execute({
-        kind:"create-tools-off-chat-thread", toolsOff:true,
-        title: prompt.length > 60 ? prompt.slice(0,57) + "…" : prompt,
-        providerInstanceId:selection.providerInstanceId, modelId:selection.modelId,
-      }, {silent:true});
-      if (created?.kind !== "thread-created" || created.thread.toolsOff !== true ||
-          created.thread.providerInstanceId !== selection.providerInstanceId ||
-          created.thread.modelId !== selection.modelId) {
-        setDraftError(chatController.lastExecuteError.current ?? "This host could not start a Tools off conversation.");
+      const created = await chatController.execute(
+        {
+          kind: "create-tools-off-chat-thread",
+          toolsOff: true,
+          title: prompt.length > 60 ? prompt.slice(0, 57) + "…" : prompt,
+          providerInstanceId: selection.providerInstanceId,
+          modelId: selection.modelId,
+        },
+        { silent: true },
+      );
+      if (
+        created?.kind !== "thread-created" ||
+        created.thread.toolsOff !== true ||
+        created.thread.providerInstanceId !== selection.providerInstanceId ||
+        created.thread.modelId !== selection.modelId
+      ) {
+        setDraftError(
+          chatController.lastExecuteError.current ??
+            "This host could not start a Tools off conversation.",
+        );
         return false;
       }
-      const {thread} = created;
-      if (generation === newTaskDrafts.generation(scope)) discardNewThreadDraft(newTaskDrafts,"code");
+      const { thread } = created;
+      if (generation === newTaskDrafts.generation(scope))
+        discardNewThreadDraft(newTaskDrafts, "code");
       // After durable creation a retry belongs to this thread. Never retry
       // through the ordinary turn, attachment or provider selection paths.
-      if (!(await openCreatedChatThread(thread.id, thread.title, prompt))) return true;
-      const submissionId = decodeChatSubmissionId(crypto.randomUUID());
-      const sent = await chatController.execute({
-        kind:"send-tools-off-chat-turn", threadId:thread.id, expectedVersion:thread.version,
-        submissionId, prompt,
-      }, {silent:true});
-      if (sent?.kind !== "turn-created" || sent.turn.threadId !== thread.id ||
-          sent.turn.submissionId !== submissionId) {
-        seedOpenedComposerDraft("chat", String(thread.id), prompt);
-        chatController.reportError(chatController.lastExecuteError.current ??
-          "Delivery could not be confirmed. Check the conversation before retrying.");
+      seedOpenedComposerDraft("chat", String(thread.id), prompt);
+      if (!(await openCreatedChatThread(thread.id, thread.title, ""))) return true;
+      if (!(await chatController.sendFirstToolsOffTurn(thread, prompt))) {
+        setWindowNotice({
+          title: "Tools off",
+          detail:
+            chatController.lastExecuteError.current ??
+            "Delivery could not be confirmed. Check the conversation before retrying.",
+          tone: "warning",
+        });
       }
       return true;
     } finally {
@@ -11131,7 +11171,8 @@ function LaunchedShell(
       }
       if (
         plannerReview !== undefined &&
-        (project === undefined || String(plannerReview.proposal.projectId) !== String(project.id) ||
+        (project === undefined ||
+          String(plannerReview.proposal.projectId) !== String(project.id) ||
           plannerReview.proposal.status !== "pending" ||
           input.prompt !== plannerReview.proposal.intent)
       ) {
@@ -11163,16 +11204,16 @@ function LaunchedShell(
       const codeSelection =
         input.providerSelection ??
         resolveDraftProviderSelection(
-          project !== undefined && project.id === draftModelProject ? scopedCodeGroups : codeProviderGroups,
+          project !== undefined && project.id === draftModelProject
+            ? scopedCodeGroups
+            : codeProviderGroups,
           codeDraftPreferredSelection,
         );
       const providerInstanceId =
         codeSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
       const modelId = codeSelection?.modelId ?? codeProviderChoices[0]?.modelId;
       if (providerInstanceId === undefined || modelId === undefined) {
-        showDraftError(
-          "No provider is available. Configure a provider before starting a thread.",
-        );
+        showDraftError("No provider is available. Configure a provider before starting a thread.");
         return false;
       }
       const timestamp = new Date().toISOString();
@@ -11183,16 +11224,20 @@ function LaunchedShell(
         // No project is explicit. Never fall back to the last bound folder, or
         // create a private folder for an unsupported start.
         if (
-          draftProjectId !== undefined || hostPlatform === "win32" ||
+          draftProjectId !== undefined ||
+          hostPlatform === "win32" ||
           codeController.bootstrap.settings.requireGitRepository ||
-          plannerReview !== undefined || hasCoordinatorDraft ||
-          input.workspace !== "current-checkout" || input.workingFolder !== undefined ||
-          input.repositories !== undefined || input.worktreeSource.startFromOrigin
+          plannerReview !== undefined ||
+          hasCoordinatorDraft ||
+          input.workspace !== "current-checkout" ||
+          input.workingFolder !== undefined ||
+          input.repositories !== undefined ||
+          input.worktreeSource.startFromOrigin
         ) {
           showDraftError("Choose a Project before starting this thread.");
           return false;
         }
-        if (!resolveDraftProviderSelection(codeProviderGroups, {providerInstanceId, modelId})) {
+        if (!resolveDraftProviderSelection(codeProviderGroups, { providerInstanceId, modelId })) {
           showDraftError("Choose a model that can use tools or turn tools off.");
           return false;
         }
@@ -12412,14 +12457,9 @@ function LaunchedShell(
           },
         }
       : {}),
-    threads: threadSearchThreads
-      .filter((thread) => thread.lifecycle === "active")
-      .map((thread) => ({
-        threadId: thread.threadId,
-        title: thread.title,
-        mode: thread.mode,
-        ...(thread.projectId === undefined ? {} : { projectId: thread.projectId }),
-      })),
+    // The palette opens independently of Search. Its live rows already
+    // carry their own Project, even when another Project is in front.
+    threads: navigationThreads.filter((thread) => searchableModes.includes(thread.mode)),
     onOpenThread: openCommandThread,
     projects: projectController.projects
       .filter(
@@ -13167,7 +13207,10 @@ function LaunchedShell(
           {newThreadProjectList === undefined
             ? null
             : (() => {
-                const choices = newThreadProjectChoices(newThreadProjectList.mode, newThreadProjectList.coordinator);
+                const choices = newThreadProjectChoices(
+                  newThreadProjectList.mode,
+                  newThreadProjectList.coordinator,
+                );
                 const currentProjectId = choices.find((item) => item.id === activeProjectId)?.id;
                 return (
                   <Suspense fallback={null}>
@@ -13178,7 +13221,8 @@ function LaunchedShell(
                       offersNoProject={
                         !newThreadProjectList.coordinator &&
                         (newThreadProjectList.mode !== "code" ||
-                          (hostPlatform !== "win32" && codeController.bootstrap?.settings.requireGitRepository !== true))
+                          (hostPlatform !== "win32" &&
+                            codeController.bootstrap?.settings.requireGitRepository !== true))
                       }
                       onAddProject={() => {
                         const mode = newThreadProjectList.mode;
@@ -13554,10 +13598,14 @@ function LaunchedShell(
               const targetProject = projectController.allProjects.find(
                 (candidate) =>
                   String(candidate.id) === String(promoteScratchRequest.projectId) &&
-                  candidate.lifecycle === "active" && enabledProjectTypes.has(candidate.type) && isScratchProject(candidate),
+                  candidate.lifecycle === "active" &&
+                  enabledProjectTypes.has(candidate.type) &&
+                  isScratchProject(candidate),
               );
-              const folderPath = targetProject !== undefined && targetProject.type !== "chat"
-                ? targetProject.binding.canonicalRoot : undefined;
+              const folderPath =
+                targetProject !== undefined && targetProject.type !== "chat"
+                  ? targetProject.binding.canonicalRoot
+                  : undefined;
               return (
                 <DockModuleBoundary
                   onClose={() => setPromoteScratchRequest(undefined)}
@@ -13565,7 +13613,9 @@ function LaunchedShell(
                 >
                   <Suspense fallback={null}>
                     <PromoteScratchProjectDialog
-                      {...(targetProject !== undefined && targetProject.type !== "chat" ? { projectType: targetProject.type } : {})}
+                      {...(targetProject !== undefined && targetProject.type !== "chat"
+                        ? { projectType: targetProject.type }
+                        : {})}
                       {...(folderPath === undefined ? {} : { folderPath })}
                       initialName={
                         promoteScratchRequest.threadTitle.trim() ||
@@ -13709,7 +13759,7 @@ function LaunchedShell(
                   projectController.status === "ready" &&
                   providerController.status !== "loading"
                 }
-                threads={restartNoticeThreads}
+                threads={navigationThreads}
               />
             </Suspense>
           </LazyPartBoundary>
@@ -13728,7 +13778,7 @@ function LaunchedShell(
               onOpenThread={openCommandThread}
               onReview={() => void controller.openSettings({ section: "remote-access" })}
               port={launchedClients.accessActivityPort}
-              restartThreads={restartNoticeThreads}
+              restartThreads={navigationThreads}
             />
           </Suspense>
         </LazyPartBoundary>
@@ -14081,7 +14131,10 @@ function LaunchedShell(
                                           />
                                         )}
                                         <WorkflowRunsContext.Provider value={workflowRunsAccess}>
-                                          <NeedsYouProvider source={needsYouSource} projectNames={workingNowProjectNames}>
+                                          <NeedsYouProvider
+                                            source={needsYouSource}
+                                            projectNames={workingNowProjectNames}
+                                          >
                                             {/* Held here rather than with any Code pane: a thread's controller has to
         outlive the surfaces reading it, so closing a diff tab never tears down
         the turn that thread is running. */}
@@ -14149,7 +14202,9 @@ function LaunchedShell(
                                                                       <PullRequestCatalogContext.Provider
                                                                         value={pullRequestCatalog}
                                                                       >
-                                                                        <ToolsOffStartContext.Provider value={toolsOffStart}>
+                                                                        <ToolsOffStartContext.Provider
+                                                                          value={toolsOffStart}
+                                                                        >
                                                                           <ModelToolVerificationContext.Provider
                                                                             value={
                                                                               providerController.verifyModelTools

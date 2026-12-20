@@ -90,6 +90,21 @@ interface CachedChatThread {
 
 const recentChatThreadsByClient = new WeakMap<ChatClient, Map<string, CachedChatThread>>();
 
+// Creation runs in the window controller. The thread tab has its own
+// controller and must recognize the same submission if the answer is lost.
+type PendingTextTurns = Map<
+  ChatThreadId,
+  { readonly revision: number; readonly submissionId: ChatSubmissionId }
+>;
+const pendingTextTurnsByClient = new WeakMap<ChatClient, PendingTextTurns>();
+function pendingTextTurns(client: ChatClient): PendingTextTurns {
+  const existing = pendingTextTurnsByClient.get(client);
+  if (existing) return existing;
+  const turns: PendingTextTurns = new Map();
+  pendingTextTurnsByClient.set(client, turns);
+  return turns;
+}
+
 function readRecentChatThread(client: ChatClient, threadId: string): CachedChatThread | undefined {
   const bucket = recentChatThreadsByClient.get(client);
   const entry = bucket?.get(threadId);
@@ -403,9 +418,7 @@ export function useChatController(options: ChatControllerOptions) {
   const streamAbort = useRef<AbortController | undefined>(undefined);
   const streamOpenRef = useRef(false);
   const pendingSubmissionIds = useRef(new Map<string, ChatSubmissionId>());
-  const pendingToolsOff = useRef(
-    new Map<ChatThreadId, { readonly revision: number; readonly submissionId: ChatSubmissionId }>(),
-  );
+  const pendingToolsOff = pendingTextTurns(client);
   const bootstrapped = useRef(false);
   const composerDraftRef = useRef(composerDraft);
   // Why a ref and not the error line: `execute` deliberately says nothing on
@@ -713,13 +726,16 @@ export function useChatController(options: ChatControllerOptions) {
     [flushReplyBeat],
   );
 
-  const acceptToolsOffDraft = useCallback((threadId: ChatThreadId, id: ChatSubmissionId) => {
-    const pending = pendingToolsOff.current.get(threadId);
-    if (pending?.submissionId !== id) return;
-    pendingToolsOff.current.delete(threadId);
-    const draft = composerDraftRef.current;
-    if (draft.revisionFor(threadId) === pending.revision) draft.clearFor(threadId);
-  }, []);
+  const acceptToolsOffDraft = useCallback(
+    (threadId: ChatThreadId, id: ChatSubmissionId) => {
+      const pending = pendingToolsOff.get(threadId);
+      if (pending?.submissionId !== id) return;
+      pendingToolsOff.delete(threadId);
+      const draft = composerDraftRef.current;
+      if (draft.revisionFor(threadId) === pending.revision) draft.clearFor(threadId);
+    },
+    [pendingToolsOff],
+  );
 
   const applyAuthoritativeView = useCallback(
     (view: ChatThreadView, markRead: boolean) => {
@@ -729,7 +745,7 @@ export function useChatController(options: ChatControllerOptions) {
       recordUpdatedAt(view.thread.id, view.thread.updatedAt);
       activeViewRef.current = view;
       // The journal can confirm a send whose HTTP answer never arrived.
-      const pending = pendingToolsOff.current.get(view.thread.id);
+      const pending = pendingToolsOff.get(view.thread.id);
       if (pending && view.turns.some((turn) => turn.submissionId === pending.submissionId)) {
         acceptToolsOffDraft(view.thread.id, pending.submissionId);
       }
@@ -739,6 +755,7 @@ export function useChatController(options: ChatControllerOptions) {
     },
     [
       acceptToolsOffDraft,
+      pendingToolsOff,
       cancelReplyBeat,
       client,
       readCursorStore,
@@ -2100,50 +2117,57 @@ export function useChatController(options: ChatControllerOptions) {
 
   // A dropped response may follow a committed turn. Only a person can send
   // again, and the same draft then names the original submission on the host.
+  const sendToolsOffDraft = useCallback(
+    async (thread: ChatThread, firstPrompt?: string): Promise<boolean> => {
+      if (thread.toolsOff !== true || client.toolsOffReadOnly === true) return false;
+      const draft = composerDraftRef.current;
+      const prompt = draft.readFor(thread.id)?.text.trim();
+      if (!prompt || (firstPrompt !== undefined && prompt !== firstPrompt.trim())) return false;
+      const revision = draft.revisionFor(thread.id);
+      const pending = pendingToolsOff.get(thread.id);
+      const submissionId =
+        pending?.revision === revision
+          ? pending.submissionId
+          : decodeChatSubmissionId(globalThis.crypto.randomUUID());
+      pendingToolsOff.set(thread.id, { revision, submissionId });
+      if (firstPrompt === undefined) jumpToLatest();
+      const result = await execute(
+        {
+          kind: "send-tools-off-chat-turn",
+          threadId: thread.id,
+          expectedVersion: thread.version,
+          submissionId,
+          prompt,
+        },
+        { silent: true },
+      );
+      if (
+        result?.kind !== "turn-created" ||
+        result.turn.threadId !== thread.id ||
+        result.turn.submissionId !== submissionId
+      ) {
+        const shown = activeViewRef.current;
+        return (
+          shown?.thread.id === thread.id &&
+          shown.turns.some((turn) => turn.submissionId === submissionId)
+        );
+      }
+      acceptToolsOffDraft(thread.id, submissionId);
+      return true;
+    },
+    [acceptToolsOffDraft, client, execute, jumpToLatest, pendingToolsOff],
+  );
+
   const sendToolsOffTurn = useCallback(async (): Promise<boolean> => {
     const thread = visibleActiveView?.thread;
-    if (
-      thread?.toolsOff !== true ||
-      thread.id !== activeThreadIdRef.current ||
-      client.toolsOffReadOnly === true
-    ) {
-      return false;
-    }
-    const draft = composerDraftRef.current;
-    const prompt = draft.readFor(thread.id)?.text.trim();
-    if (!prompt) return false;
-    const revision = draft.revisionFor(thread.id);
-    const pending = pendingToolsOff.current.get(thread.id);
-    const submissionId =
-      pending?.revision === revision
-        ? pending.submissionId
-        : decodeChatSubmissionId(globalThis.crypto.randomUUID());
-    pendingToolsOff.current.set(thread.id, { revision, submissionId });
-    jumpToLatest();
-    const result = await execute(
-      {
-        kind: "send-tools-off-chat-turn",
-        threadId: thread.id,
-        expectedVersion: thread.version,
-        submissionId,
-        prompt,
-      },
-      { silent: true },
-    );
-    if (
-      result?.kind !== "turn-created" ||
-      result.turn.threadId !== thread.id ||
-      result.turn.submissionId !== submissionId
-    ) {
-      const shown = activeViewRef.current;
-      return (
-        shown?.thread.id === thread.id &&
-        shown.turns.some((turn) => turn.submissionId === submissionId)
-      );
-    }
-    acceptToolsOffDraft(thread.id, submissionId);
-    return true;
-  }, [acceptToolsOffDraft, client, execute, jumpToLatest, visibleActiveView]);
+    if (!thread || thread.id !== activeThreadIdRef.current) return false;
+    return sendToolsOffDraft(thread);
+  }, [sendToolsOffDraft, visibleActiveView]);
+
+  const sendFirstToolsOffTurn = useCallback(
+    (thread: ChatThread, prompt: string) => sendToolsOffDraft(thread, prompt),
+    [sendToolsOffDraft],
+  );
 
   // Declared after `jumpToLatest`, which it calls and lists.
   const sendTurn = useCallback(
@@ -2335,6 +2359,7 @@ export function useChatController(options: ChatControllerOptions) {
     refreshOpenThread,
     reportError,
     retry,
+    sendFirstToolsOffTurn,
     sendToolsOffTurn: client.toolsOffReadOnly ? undefined : sendToolsOffTurn,
     sendTurn,
     sendBackTurn,

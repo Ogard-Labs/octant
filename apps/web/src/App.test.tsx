@@ -485,6 +485,12 @@ function liveBrowserSnapshot(contextId: string) {
 }
 
 /** Work with nothing open: the Work welcome tab, which renders Work's home. */
+// Search and the sidebar wait for every enabled list before declaring it empty.
+function emptyWorkThreads() {
+  const empty = async () => ({ threads: [] });
+  return { bootstrap: empty, archivedThreads: empty } as never;
+}
+
 function workHomeShellBootstrap(): ShellBootstrap {
   const value = bootstrap();
   return {
@@ -1742,7 +1748,7 @@ describe("App", () => {
 
     expect(
       await screen.findByText(
-        "No provider is available. Configure a provider before starting a Code thread.",
+        "No provider is available. Configure a provider before starting a thread.",
       ),
     ).toBeVisible();
     for (const [command] of codeApi.execute.mock.calls) {
@@ -2067,6 +2073,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
+        workThreadClient={emptyWorkThreads()}
         providerClient={providers()}
         shellClient={client(codeShellBootstrap())}
       />,
@@ -8539,8 +8546,9 @@ describe("App", () => {
           ([command]) =>
             command.kind === "apply-workspace-operation" &&
             command.operation.kind === "open-surface" &&
-            command.operation.mode === "chat" &&
-            command.operation.surface.kind === "draft-thread",
+            command.operation.mode === "code" &&
+            command.operation.surface.kind === "draft-thread" &&
+            command.operation.surface.projectId === undefined,
         ),
       ).toBe(true),
     );
@@ -8978,6 +8986,7 @@ describe("App", () => {
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
+        workThreadClient={emptyWorkThreads()}
         providerClient={providers()}
         shellClient={client(chatShellBootstrap())}
       />,

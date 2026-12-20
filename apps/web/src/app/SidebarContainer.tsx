@@ -672,7 +672,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const activeThreadId =
     activeSidebarDestination !== undefined || !readyModes.includes(activeMode)
       ? undefined
-      : { chat: activeChatThreadId, code: activeCodeThreadId, work: activeWorkThreadId }[activeMode];
+      : { chat: activeChatThreadId, code: activeCodeThreadId, work: activeWorkThreadId }[
+          activeMode
+        ];
 
   // Pins are saved by Project id and resolve against every active Project, in
   // any mode: opening one is the same action as clicking it in the Projects

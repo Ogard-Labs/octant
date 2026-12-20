@@ -1,5 +1,10 @@
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/ToolsOffDraft";
-import { createNewTaskDrafts, NewTaskDraftsContext, NewTaskDraftScopeContext, newThreadDraftScope } from "../composer/useNewTaskPrompt";
+import {
+  createNewTaskDrafts,
+  NewTaskDraftsContext,
+  NewTaskDraftScopeContext,
+  newThreadDraftScope,
+} from "../composer/useNewTaskPrompt";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
@@ -299,10 +304,19 @@ function FolderlessDraftScene() {
   return (
     <NewTaskDraftsContext.Provider value={drafts}>
       <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
-        <ToolsOffStartContext.Provider value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}>
-          <DraftThreadWorkspace codeScratchFolders mode="code" projects={[CODE_PROJECT]}
-            providerGroups={groups} onCancel={noop} onSelectProvider={noop}
-            onCreateThread={noop} onCreateCodeThread={noop} />
+        <ToolsOffStartContext.Provider
+          value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}
+        >
+          <DraftThreadWorkspace
+            codeScratchFolders
+            mode="code"
+            projects={[CODE_PROJECT]}
+            providerGroups={groups}
+            onCancel={noop}
+            onSelectProvider={noop}
+            onCreateThread={noop}
+            onCreateCodeThread={noop}
+          />
         </ToolsOffStartContext.Provider>
       </NewTaskDraftScopeContext.Provider>
     </NewTaskDraftsContext.Provider>

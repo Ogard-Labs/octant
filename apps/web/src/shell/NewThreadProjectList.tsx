@@ -99,12 +99,7 @@ export function newThreadProjectRows(input: {
     input.offersAddProject === true && (query === "" || matches("add project"))
       ? [{ kind: "add-project" }]
       : [];
-  return [
-    ...currentProjects,
-    ...noProject,
-    ...otherProjects,
-    ...addProject,
-  ];
+  return [...currentProjects, ...noProject, ...otherProjects, ...addProject];
 }
 
 /**

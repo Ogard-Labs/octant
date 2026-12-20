@@ -78,9 +78,7 @@ describe("unified sidebar sources", () => {
       server: { ...input.server, workProjects: [remoteWork] },
       navigation: {
         ...input.navigation,
-        workProjectThreads: [
-          { threadId: "write", title: "Site", projectId: remoteWork.projectId },
-        ],
+        workProjectThreads: [{ threadId: "write", title: "Site", projectId: remoteWork.projectId }],
       },
     });
     expect(rows.serverProjects.map((project) => project.location)).toEqual([

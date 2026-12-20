@@ -115,7 +115,7 @@ export interface ReaderPagesContainerProps {
     | "openWorkThread"
     | "resetNewTaskDraft"
     | "selectChatThread"
-    | "startNewThreadDraft"
+    | "startNewThread"
     | "selectCodeThread"
     | "selectProjectPullRequest"
     | "selectProjectPullRequestIdentity"
@@ -588,10 +588,10 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       },
       onStartThread: () => {
         actions.closeWorkspaceReaders();
-        actions.startNewThreadDraft(activeMode);
+        actions.startNewThread();
       },
     }),
-    [actions, activeMode, activeWorkHosts, onOpenPairedComputerThread],
+    [actions, activeWorkHosts, onOpenPairedComputerThread],
   );
   // The Inbox answers the decisions finished turns asked with the same
   // reader and send clients as the Needs you card.
@@ -654,7 +654,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             onClose: () => actions.setReviewOpen(false),
             onStartThread: () => {
               actions.closeWorkspaceReaders();
-              actions.startNewThreadDraft(activeMode);
+              actions.startNewThread();
             },
             ...(inboxDecisions === undefined ? {} : { decisions: inboxDecisions }),
             codeProjectAccess: {
@@ -725,7 +725,6 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         : undefined,
     [
       actions,
-      activeMode,
       allProjects,
       boundCodeProjectId,
       inboxDecisions,
@@ -960,7 +959,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onStartThread={() => {
           actions.closeWorkspaceReaders();
-          actions.startNewThreadDraft(activeMode);
+          actions.startNewThread();
         }}
         {...(githubIssuesReadAvailable ? { loadAssignedGithubWork } : {})}
         {...(linearIssuesRead

@@ -540,8 +540,8 @@ function ThreadFolders(props: ThreadFolderListProps) {
         <div className="thread-folders__empty" data-testid="thread-folders-empty">
           <h3 className="thread-folders__empty-title">Organize open threads into folders</h3>
           <p className="thread-folders__empty-copy">
-            Group threads across Projects. Each thread belongs to at most one folder, and deleting
-            a folder returns its threads to Not in a folder.
+            Group threads across Projects. Each thread belongs to at most one folder, and deleting a
+            folder returns its threads to Not in a folder.
           </p>
           <div className="thread-folders__empty-actions">
             {props.agentProposalsEnabled && props.onAskAgentToOrganize !== undefined ? (

@@ -230,6 +230,39 @@ describe("useChatController", () => {
     expect(result.current.pendingDraft).toBe("");
   });
 
+  it("keeps the first Tools off submission across the window and thread controllers", async () => {
+    const base = threadView(1);
+    const thread = { ...base.thread, toolsOff: true, restartContinuationOff: true } as const;
+    const execute = vi.fn<ChatClient["execute"]>(async (command) => {
+      if (command.kind !== "send-tools-off-chat-turn") throw new Error("Unexpected command");
+      return { kind: "turn-created", turn: toolsOffTurn(command.submissionId) };
+    });
+    execute.mockRejectedValueOnce(new Error("Response lost."));
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => ({ ...bootstrap(), threads: [thread] })),
+      thread: vi.fn(async () => ({ ...base, thread })),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    const draftStore = createComposerThreadDraftStore(memoryDraftStorage());
+    const options = { client, draftStore, navigationRefreshMs: 0 };
+    const windowController = renderHook(() => useChatController(options));
+    const tab = renderHook(() => useChatController({ ...options, activeThreadId: threadId }));
+    await waitFor(() => expect(tab.result.current.activeView?.thread.toolsOff).toBe(true));
+    act(() => tab.result.current.setPendingDraft("Hello"));
+    await act(async () => {
+      const first = windowController.result.current.sendFirstToolsOffTurn;
+      expect(await first(thread, "Previous text")).toBe(false);
+      expect(execute).not.toHaveBeenCalled();
+      expect(await first(thread, "Hello")).toBe(false);
+    });
+    expect(tab.result.current.pendingDraft).toBe("Hello");
+    await act(async () => expect(await tab.result.current.sendToolsOffTurn?.()).toBe(true));
+    expect(execute).toHaveBeenCalledTimes(2);
+    expect(execute.mock.calls[1]?.[0]).toEqual(execute.mock.calls[0]?.[0]);
+    expect(tab.result.current.pendingDraft).toBe("");
+  });
+
   it.each([false, true])(
     "reconciles a lost Tools off response on reload, keeping a later edit (%s)",
     async (edit) => {

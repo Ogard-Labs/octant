@@ -112,7 +112,9 @@ export function useSidebarSearchListing(input: {
   // A new search function means the mode or Project scope changed. Never
   // paint the previous scope, even for the render before effects run.
   const held =
-    content.status === "loading" && previous?.search === search && previous.listedKeys === listedKeys
+    content.status === "loading" &&
+    previous?.search === search &&
+    previous.listedKeys === listedKeys
       ? previous.results
       : undefined;
   const results = useMemo(() => {
@@ -129,7 +131,17 @@ export function useSidebarSearchListing(input: {
             ),
       contentTruncated: content.truncated,
     });
-  }, [held, searching, build, query, threads, projects, listedKeys, content.hits, content.truncated]);
+  }, [
+    held,
+    searching,
+    build,
+    query,
+    threads,
+    projects,
+    listedKeys,
+    content.hits,
+    content.truncated,
+  ]);
   return {
     query,
     onQueryChange: (next) => {

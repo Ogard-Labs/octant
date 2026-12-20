@@ -1079,7 +1079,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   const pinTarget =
     props.threadActions?.onPinThread !== undefined ||
     (props.threadActions?.byMode !== undefined &&
-      Object.values(props.threadActions.byMode).some((actions) => actions.onPinThread !== undefined));
+      Object.values(props.threadActions.byMode).some(
+        (actions) => actions.onPinThread !== undefined,
+      ));
   const showPinSlot =
     draggingRow !== null &&
     pinTarget &&
@@ -1968,8 +1970,7 @@ function ProjectGroup(props: {
               )}
               <ProjectActionsMenu
                 canMoveDown={
-                  (props.sort === undefined || props.sort === "manual") &&
-                  nextProject !== undefined
+                  (props.sort === undefined || props.sort === "manual") && nextProject !== undefined
                 }
                 canMoveUp={
                   (props.sort === undefined || props.sort === "manual") &&
@@ -2017,7 +2018,9 @@ function ProjectGroup(props: {
                 {...(props.activeThreadId === undefined
                   ? {}
                   : { activeThreadId: props.activeThreadId })}
-                {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
+                {...(props.openThreadIds === undefined
+                  ? {}
+                  : { openThreadIds: props.openThreadIds })}
                 {...(props.onRenameThread === undefined
                   ? {}
                   : { onRenameThread: props.onRenameThread })}

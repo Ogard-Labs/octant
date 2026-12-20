@@ -135,39 +135,55 @@ describe("DraftThreadWorkspace", () => {
     const onCreate = vi.fn(async () => false);
     const onCreateCodeThread = vi.fn();
     const groups = modelPickerGroups();
-    const plain = groups.map(group => ({
-      ...group, sections: group.sections.map(section => ({
-        ...section, models: section.models.map(picker => ({...picker, toolCapable: false})),
+    const plain = groups.map((group) => ({
+      ...group,
+      sections: group.sections.map((section) => ({
+        ...section,
+        models: section.models.map((picker) => ({ ...picker, toolCapable: false })),
       })),
     }));
     const draft = (available: boolean) => (
       <NewTaskDraftsContext.Provider value={drafts}>
         <NewTaskDraftScopeContext.Provider value={scope}>
-          <ToolsOffStartContext.Provider value={available ? { groups: plain, onCreate } : undefined}>
-            <DraftThreadWorkspace {...baseProps} mode="code" projects={[]} providerGroups={[]}
-              codeScratchFolders onCreateCodeThread={onCreateCodeThread} />
+          <ToolsOffStartContext.Provider
+            value={available ? { groups: plain, onCreate } : undefined}
+          >
+            <DraftThreadWorkspace
+              {...baseProps}
+              mode="code"
+              projects={[]}
+              providerGroups={[]}
+              codeScratchFolders
+              onCreateCodeThread={onCreateCodeThread}
+            />
           </ToolsOffStartContext.Provider>
         </NewTaskDraftScopeContext.Provider>
       </NewTaskDraftsContext.Provider>
     );
     const view = render(draft(true));
-    const field = () => screen.getByRole("textbox", {name:"First message"});
+    const field = () => screen.getByRole("textbox", { name: "First message" });
     await user.type(field(), "Plan a ski trip");
-    await user.click(screen.getByRole("button", { name:"Tools off" }));
-    expect(screen.getByRole("button", { name:"Tools off" })).toHaveAttribute("aria-pressed","true");
-    expect(screen.queryByRole("button", {name:/Project:/})).toBeNull();
-    await user.click(screen.getByRole("button", {name:"Create thread"}));
+    await user.click(screen.getByRole("button", { name: "Tools off" }));
+    expect(screen.getByRole("button", { name: "Tools off" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.queryByRole("button", { name: /Project:/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreate).toHaveBeenCalledWith("Plan a ski trip", drafts.readToolsOff(scope)?.selection);
     expect(onCreateCodeThread).not.toHaveBeenCalled();
     expect(drafts.read(scope)).toBe("Plan a ski trip");
     view.unmount();
     const restored = render(draft(false));
     expect(screen.getByText(/Tools off is unavailable/)).toBeVisible();
-    expect(screen.getByRole("button", {name:"Create thread"})).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create thread" })).toBeDisabled();
     expect(drafts.read(scope)).toBe("Plan a ski trip");
     restored.rerender(draft(true));
-    expect(screen.getByRole("button", { name:"Tools off" })).toHaveAttribute("aria-pressed","true");
-    await user.click(screen.getByRole("button", {name:"Tools off"}));
+    expect(screen.getByRole("button", { name: "Tools off" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(screen.getByRole("button", { name: "Tools off" }));
     expect(drafts.readToolsOff(scope)).toBeUndefined();
     expect(drafts.read(scope)).toBe("Plan a ski trip");
   });
@@ -176,16 +192,30 @@ describe("DraftThreadWorkspace", () => {
     const groups = modelPickerGroups();
     const group = groups[0];
     if (!group) throw new Error("Missing picker fixture");
-    expect(toolsOffGroups(groups)[0]?.sections[0]?.models[0]?.unavailableReason).toMatch(/direct API/);
+    expect(toolsOffGroups(groups)[0]?.sections[0]?.models[0]?.unavailableReason).toMatch(
+      /direct API/,
+    );
     const direct = {
       ...group,
       instance: decodeProviderInstance({
-        ...group.instance, driverKind:"openai-compatible",
-        configuration: {kind:"openai-compatible-http", baseUrl:"http://127.0.0.1:8080/v1", authentication:"none", protocol:"responses", manualModelIds:[]},
+        ...group.instance,
+        driverKind: "openai-compatible",
+        configuration: {
+          kind: "openai-compatible-http",
+          baseUrl: "http://127.0.0.1:8080/v1",
+          authentication: "none",
+          protocol: "responses",
+          manualModelIds: [],
+        },
       }),
-      sections: group.sections.map(section => ({...section, models:section.models.map(picker => ({
-        ...picker, toolCapable:false, model:{...picker.model, verification:"verified" as const, contextLimit:8192},
-      }))})),
+      sections: group.sections.map((section) => ({
+        ...section,
+        models: section.models.map((picker) => ({
+          ...picker,
+          toolCapable: false,
+          model: { ...picker.model, verification: "verified" as const, contextLimit: 8192 },
+        })),
+      })),
     };
     expect(toolsOffGroups([direct])[0]?.sections[0]?.models[0]?.unavailableReason).toBeUndefined();
   });

@@ -120,7 +120,12 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // tool, Environment, open.
   { id: "new-thread-projects" },
   { id: "new-thread-no-project", narrow: true },
-  { id: "new-thread-tools-off", narrow: true, open: 'button[aria-label="Tools off"]', waitFor: 'button[aria-label="Tools off"][aria-pressed="true"]' },
+  {
+    id: "new-thread-tools-off",
+    narrow: true,
+    open: 'button[aria-label="Tools off"]',
+    waitFor: 'button[aria-label="Tools off"][aria-pressed="true"]',
+  },
   {
     id: "new-thread-environment",
     open: '.workspace-pane__header-tools [data-dock-tool="environment"]',
