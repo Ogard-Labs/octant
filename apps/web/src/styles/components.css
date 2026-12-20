@@ -1067,13 +1067,20 @@ html[data-octant-reduced-motion="true"]
 
 /* One empty-state action size for tools and pages: 32px, the label the
    sentence's size (Artifacts' line sits in its list, Automations' in its
-   list pane). A no-match link keeps the link's own size. */
+   list pane, Pull requests' in its own list). A no-match link keeps the
+   link's own size. */
 :is(.right-utility-dock__tool, .bottom-utility-panel__content)
   :is(.shell-state [data-slot="empty-content"], .surface-empty__action)
   > [data-slot="button"]:not([data-variant="link"]),
 :is(
     .surface-page-empty,
-    :is(.surface__inner, .artifact-library, .automation-center__list-pane) > .surface-empty
+    :is(
+        .surface__inner,
+        .artifact-library,
+        .automation-center__list-pane,
+        .code-project-pull-requests
+      )
+      > .surface-empty
   )
   .surface-empty__action
   > [data-slot="button"]:not([data-variant="link"]) {

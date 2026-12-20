@@ -976,14 +976,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
         <OctantEmpty
           layout="line"
           action={
-            <OctantButton
-              disabled={busy}
-              onClick={refreshList}
-              // In the side panel, the size of every tool's empty-state action.
-              size={dock ? "default" : "sm"}
-              type="button"
-              variant="outline"
-            >
+            // The one action of an empty state: the size every page and
+            // tool gives it, from the shared rule. On the page it stood at 24px.
+            <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
               Check again
             </OctantButton>
           }
@@ -1017,13 +1012,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           <OctantEmpty
             layout="line"
             action={
-              <OctantButton
-                disabled={busy}
-                onClick={refreshList}
-                size={dock ? "default" : "sm"}
-                type="button"
-                variant="outline"
-              >
+              <OctantButton disabled={busy} onClick={refreshList} type="button" variant="outline">
                 {workspace.status === "refreshing" ? "Refreshing…" : "Refresh"}
               </OctantButton>
             }
