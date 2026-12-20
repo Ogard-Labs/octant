@@ -1845,6 +1845,20 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   display: inline;
 }
 
+/* A field of several lines stands taller than the label and its sentence.
+   The grid shares that height between its two rows and centres each line in
+   its own, which pulled the label and the sentence under it 8px apart beside
+   a three-line field. There the label rests on its row's foot and the
+   sentence on its row's head: the pair stays together, centred on the
+   field. */
+.setrow:has(> .setrow-control > textarea) > .setrow-label {
+  align-self: end;
+}
+
+.setrow:has(> .setrow-control > textarea) > :is(.setrow-hint, .setrow-note) {
+  align-self: start;
+}
+
 .setrow-more {
   display: inline;
   color: var(--oct-meta);
