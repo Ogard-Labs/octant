@@ -125,6 +125,10 @@ import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import { CompactionSettings } from "../settings/CompactionSettings";
 import type { HostControlClient } from "@octant/client-runtime/host-control-client";
+import {
+  createHostUpdateClient,
+  type HostUpdateClientOptions,
+} from "@octant/client-runtime/host-update-client";
 import type { PersonMemoryClient } from "@octant/client-runtime/person-memory-client";
 import type { OctantInstructionsClient } from "@octant/client-runtime/octant-instructions-client";
 import { OctantInstructionsSettings } from "../settings/OctantInstructionsSettings";
@@ -364,6 +368,7 @@ export interface SettingsViewProps {
   readonly onOpenUsageSubject?: (subjectType: string, subjectId: string) => void;
   readonly diagnosticsExportClient?: DiagnosticsExportClient;
   readonly hostControlClient?: HostControlClient;
+  readonly hostUpdatePort?: HostUpdateClientOptions;
   /** Settings › Data & privacy › Browser profiles; absent where the host keeps none. */
   readonly browserAutomationClient?: Pick<
     BrowserAutomationClient,
@@ -2947,6 +2952,13 @@ function durationChoiceLabel(minutes: number): string {
 }
 
 function GeneralSection({ focusedSetting, props }: SectionProps) {
+  const servingHostUpdateClient = useMemo(
+    () =>
+      props.hostBridge === undefined && props.hostUpdatePort !== undefined
+        ? createHostUpdateClient(props.hostUpdatePort)
+        : undefined,
+    [props.hostBridge, props.hostUpdatePort],
+  );
   // The profile is kept on the host, so the host's platform names its computer.
   const hostPlatform = useHostPlatform();
   // The rules as the host reads them while the main switch is on, so each
@@ -3029,8 +3041,6 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           <TurnSendSettings focused={focusedSetting === settingId("while-turn-runs")} />
         </div>
       </SettingsSection>
-      {/* Outside the desktop app the one row says this copy never updates
-          itself, so a heading promising how it updates contradicted it. */}
       <SettingsSection
         {...(props.hostBridge?.checkForAppUpdate === undefined
           ? {}
@@ -3042,6 +3052,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
       >
         <div className="setgroup">
           <AppUpdateSettings
+            servingHostUpdateClient={servingHostUpdateClient}
             automaticChecks={props.settings.automaticUpdateChecks}
             fleetUpdate={{
               localDisplayName: thisComputerName(hostPlatform),

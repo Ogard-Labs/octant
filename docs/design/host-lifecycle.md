@@ -1184,3 +1184,9 @@ directly person-paired Full device only). Alongside `prepare`, `start`, and
   storing private keys in plaintext files), and uses exit codes
   `0` (ok), `1` (failed/refused/incompatible), `2` (usage/target/confirmation),
   `3` (partial fleet failure), and `4` (unauthorized/revoked).
+  For `octant host check`, `octant host update` and a live local
+  `octant update`, the CLI polls the same request once a second for up to
+  15 minutes while the host downloads and verifies the release. The
+  `--wait` option governs the subsequent work drain. A preparation timeout
+  reports the last state and leaves installation unrequested. Resuming with
+  `--request-id` only reads status, even if the host has no record of the ID.

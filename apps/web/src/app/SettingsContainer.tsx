@@ -342,6 +342,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       themeController={themeController}
       diagnosticsExportClient={diagnosticsExportClient}
       hostControlClient={hostControlClient}
+      hostUpdatePort={props.clients.hostUpdatePort}
       {...(props.browserAutomationClient === undefined
         ? {}
         : { browserAutomationClient: props.browserAutomationClient })}

@@ -26,7 +26,11 @@ import {
 } from "@octant/host-runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
-import { HostUpdateClientError } from "@octant/client-runtime/host-update-client";
+import {
+  HostUpdateClientError,
+  type HostUpdateClient,
+} from "@octant/client-runtime/host-update-client";
+import { decodeHostUpdateRequest } from "@octant/contracts/host-update";
 import { runCli } from "./cli";
 import { openAuthenticatedRemoteHostPort } from "./cliRemoteSession";
 import { rollbackHeadlessArtifact } from "./artifactInstall";
@@ -36,6 +40,7 @@ import {
   resolveRemoteHostCliCommand,
   runRemoteHostCliCommand,
   type PairedHostDescriptor,
+  type RemoteHostClientPort,
 } from "./remoteHostCommand";
 import { resolveUpCliCommand, runOwnedHeadlessUninstall, runUpCliCommand } from "./upCommand";
 import { resolveUpdateCliCommand, runUpdateCliCommand } from "./updateCommand";
@@ -365,7 +370,7 @@ describe("headless CLI commands", () => {
     expect(existsSync(join(binDir, "octant"))).toBe(true);
   });
 
-  it("reads and writes update policy offline and rejects invalid windows", async () => {
+  async function localUpdate() {
     const root = makeTempDir();
     const paths = makePaths(root);
     const installRoot = join(root, "install");
@@ -377,6 +382,33 @@ describe("headless CLI commands", () => {
       installedAt: NOW_ISO,
       updatedAt: NOW_ISO,
     });
+    const out = bufferWriter();
+    const options = {
+      paths,
+      home: root,
+      platform: "linux",
+      arch: "x64",
+      currentVersion: "0.1.0",
+      environment: {},
+      interactive: false,
+      stdout: out.writer,
+      stderr: bufferWriter().writer,
+      openSession: async () => undefined,
+      ports: {
+        requestOwnerBackup: async () => undefined,
+        requestOwnerStop: async () => true,
+        acquireMaintenanceOwner: async () => ({ release: async () => undefined }),
+        startService: async () => undefined,
+        stopService: async () => undefined,
+        observeHealth: async () => "ready" as const,
+        restoreStore: async () => undefined,
+      },
+    } as const;
+    return { options, out, paths, installRoot };
+  }
+
+  it("reads and writes update policy offline and rejects invalid windows", async () => {
+    const { options, paths, installRoot } = await localUpdate();
     expect(
       resolveUpdateCliCommand("update", ["policy", "set"], { window: "99:99" }, installRoot),
     ).toBeUndefined();
@@ -395,30 +427,7 @@ describe("headless CLI commands", () => {
     );
     expect(setCmd).toBeDefined();
     if (setCmd === undefined) return;
-    const out = bufferWriter();
-    const err = bufferWriter();
-    const code = await runUpdateCliCommand({
-      command: setCmd,
-      paths,
-      home: root,
-      platform: "linux",
-      arch: "x64",
-      currentVersion: "0.1.0",
-      environment: {},
-      interactive: false,
-      stdout: out.writer,
-      stderr: err.writer,
-      openSession: async () => undefined,
-      ports: {
-        requestOwnerBackup: async () => undefined,
-        requestOwnerStop: async () => true,
-        acquireMaintenanceOwner: async () => ({ release: async () => undefined }),
-        startService: async () => undefined,
-        stopService: async () => undefined,
-        observeHealth: async () => "ready",
-        restoreStore: async () => undefined,
-      },
-    });
+    const code = await runUpdateCliCommand({ ...options, command: setCmd });
     expect(code).toBe(0);
     const store = new HostUpdatePolicyStore({
       path: hostUpdatePolicyPath({ configDirectory: paths.configDirectory }),
@@ -429,7 +438,42 @@ describe("headless CLI commands", () => {
     expect(saved.maintenanceWindow?.startHour).toBe(3);
   });
 
-  it("enforces exact target matching, confirmation, authority, resume by requestId, and partial fleet exit codes in `octant host`", async () => {
+  it("waits through slow preparation when checking the running local host", async () => {
+    const { options, out, installRoot } = await localUpdate();
+    const command = resolveUpdateCliCommand("update", [], { check: true, json: true }, installRoot);
+    if (!command) throw new Error("expected a local check");
+    let elapsed = 0;
+    const code = await runUpdateCliCommand({
+      ...options,
+      command,
+      sleep: async (ms) => {
+        elapsed += ms;
+      },
+      openSession: async () => ({
+        kind: "opened",
+        windowId: "test",
+        send: async ({ body }) => {
+          const request = decodeHostUpdateRequest(body);
+          if (request.action !== "prepare" && request.action !== "status")
+            throw new Error("unexpected installation");
+          return {
+            status: 200,
+            body: {
+              hostKind: "headless",
+              fromVersion: "0.1.0",
+              requestId: request.requestId,
+              state: elapsed >= 150_000 ? "update-available" : "preparing",
+            },
+          };
+        },
+        close: async () => undefined,
+      }),
+    });
+    expect(code).toBe(0);
+    expect(JSON.parse(out.read()).status.state).toBe("update-available");
+  });
+
+  function pairedHosts() {
     const hosts: PairedHostDescriptor[] = [
       {
         hostId: "host-a",
@@ -450,6 +494,7 @@ describe("headless CLI commands", () => {
       args: readonly string[],
       flags: Record<string, string | boolean>,
       connectFn?: Parameters<typeof runRemoteHostCliCommand>[0]["connect"],
+      sleep: (ms: number) => Promise<void> = async () => undefined,
     ) => {
       const cmd = resolveRemoteHostCliCommand(args, flags);
       if (cmd === undefined) return { code: -1, out: "", err: "" };
@@ -467,24 +512,12 @@ describe("headless CLI commands", () => {
           (async () => {
             throw new Error("should not connect");
           }),
-        sleep: async () => undefined,
+        sleep,
       });
       return { code, out: out.read(), err: err.read() };
     };
 
-    // Rejects display name instead of exact hostId, missing selector, and CLI credential flags.
-    expect((await run(["status"], { id: "Devbox" })).code).toBe(HOST_CLI_EXIT.USAGE);
-    expect((await run(["status"], {})).code).toBe(HOST_CLI_EXIT.USAGE);
-    expect(
-      resolveRemoteHostCliCommand(["status"], { id: "host-a", token: "secret" }),
-    ).toBeUndefined();
-    // Rejects mutation without --yes.
-    expect((await run(["update"], { id: "host-a" })).code).toBe(HOST_CLI_EXIT.USAGE);
-    // Rejects lower authority before connecting.
-    expect((await run(["status"], { id: "host-b" })).code).toBe(HOST_CLI_EXIT.UNAUTHORIZED);
-
-    // Partial fleet failure returns exit 3 and keeps host-a result.
-    const fleetRes = await run(["status"], { fleet: true, json: true }, async () => ({
+    const port: RemoteHostClientPort = {
       updateClient: {
         update: async () => ({ hostKind: "headless", state: "idle", fromVersion: "0.2.0" }),
         capabilities: async () => ({
@@ -546,7 +579,25 @@ describe("headless CLI commands", () => {
           throw new Error("unused");
         },
       },
-    }));
+    };
+    return { run, port };
+  }
+
+  it("enforces exact target matching, confirmation, authority, resume by requestId, and partial fleet exit codes in `octant host`", async () => {
+    const { run, port } = pairedHosts();
+    // Rejects display name instead of exact hostId, missing selector, and CLI credential flags.
+    expect((await run(["status"], { id: "Devbox" })).code).toBe(HOST_CLI_EXIT.USAGE);
+    expect((await run(["status"], {})).code).toBe(HOST_CLI_EXIT.USAGE);
+    expect(
+      resolveRemoteHostCliCommand(["status"], { id: "host-a", token: "secret" }),
+    ).toBeUndefined();
+    // Rejects mutation without --yes.
+    expect((await run(["update"], { id: "host-a" })).code).toBe(HOST_CLI_EXIT.USAGE);
+    // Rejects lower authority before connecting.
+    expect((await run(["status"], { id: "host-b" })).code).toBe(HOST_CLI_EXIT.UNAUTHORIZED);
+
+    // Partial fleet failure returns exit 3 and keeps host-a result.
+    const fleetRes = await run(["status"], { fleet: true, json: true }, async () => port);
     expect(fleetRes.code).toBe(HOST_CLI_EXIT.PARTIAL);
 
     // Resume by --request-id polls status without calling start again.
@@ -587,6 +638,113 @@ describe("headless CLI commands", () => {
     );
     expect(resumeRes.code).toBe(HOST_CLI_EXIT.OK);
     expect(calls).toEqual(["status"]);
+  });
+
+  async function prepareOnHost(
+    action: "check" | "update",
+    options: {
+      readonly requestId?: string;
+      readonly readyAfter?: number;
+      readonly revoked?: boolean;
+    } = {},
+  ) {
+    const { run, port } = pairedHosts();
+    let elapsed = 0;
+    const update = vi.fn<HostUpdateClient["update"]>(async (req) => {
+      if (!("requestId" in req)) throw new Error("expected update request");
+      const base = {
+        hostKind: "headless",
+        fromVersion: "0.2.0",
+        requestId: req.requestId,
+      } as const;
+      if (req.action === "start") return { ...base, state: "updated" };
+      if (req.action === "status" && options.revoked)
+        throw new HostUpdateClientError("Access revoked", 403);
+      return {
+        ...base,
+        state: elapsed >= (options.readyAfter ?? 150_000) ? "update-available" : "preparing",
+      };
+    });
+    const command: Record<string, string | boolean> =
+      options.requestId === undefined ? { yes: true } : { "request-id": options.requestId };
+    const result = await run(
+      [action],
+      { id: "host-a", json: true, channel: "preview", version: "0.3.0", wait: "1", ...command },
+      async () => ({ updateClient: { ...port.updateClient, update } }),
+      async (ms) => {
+        elapsed += ms;
+      },
+    );
+    const calls = update.mock.calls.map(([req]) => req);
+    const row = JSON.parse(result.out).results[0];
+    const issued = calls.filter((req) => req.action !== "status");
+    return { code: result.code, row, calls, issued, elapsed };
+  }
+
+  it("waits for slow preparation and starts the requested build once with the same drain choice", async () => {
+    const { code, row, calls, issued } = await prepareOnHost("update");
+    expect(code).toBe(HOST_CLI_EXIT.OK);
+    expect(row).toMatchObject({ state: "updated", requestId: expect.any(String) });
+    expect(calls.every((req) => "requestId" in req && req.requestId === row.requestId)).toBe(true);
+    const intent = {
+      requestId: row.requestId,
+      expectedCurrentVersion: "0.2.0",
+      ring: "candidate",
+      targetVersion: "0.3.0",
+    };
+    expect(issued).toEqual([
+      { action: "prepare", ...intent },
+      { action: "start", ...intent, drain: { kind: "wait", minutes: 1 } },
+    ]);
+  });
+
+  it("checks a slow download without installing the available build", async () => {
+    const { code, row, issued } = await prepareOnHost("check");
+    expect(code).toBe(HOST_CLI_EXIT.OK);
+    expect(row.state).toBe("update-available");
+    expect(issued.map((req) => req.action)).toEqual(["prepare"]);
+  });
+
+  it("reports a timeout with the original request and no installation", async () => {
+    const { code, row, issued, elapsed } = await prepareOnHost("update", { readyAfter: Infinity });
+    expect(elapsed).toBe(15 * 60_000);
+    expect(code).toBe(HOST_CLI_EXIT.FAILED);
+    expect(row).toMatchObject({
+      state: "preparing",
+      ok: false,
+      requestId: expect.any(String),
+      message: expect.stringMatching(/timed out.*retry/i),
+    });
+    expect(issued).toMatchObject([{ action: "prepare", requestId: row.requestId }]);
+  });
+
+  it("reports revoked access while polling and leaves installation unrequested", async () => {
+    const { code, issued } = await prepareOnHost("update", { revoked: true });
+    expect(code).toBe(HOST_CLI_EXIT.UNAUTHORIZED);
+    expect(issued.map((req) => req.action)).toEqual(["prepare"]);
+  });
+
+  it("distinguishes a prepared build from an installation when resuming", async () => {
+    const requestId = randomUUID();
+    const { code, row, issued } = await prepareOnHost("update", { requestId });
+    expect(code).toBe(HOST_CLI_EXIT.FAILED);
+    expect(row).toMatchObject({
+      requestId,
+      state: "update-available",
+      message: expect.stringMatching(/not started/i),
+    });
+    expect(issued).toEqual([]);
+  });
+
+  it("does not treat an unknown request ID as consent to prepare or install", async () => {
+    const { run, port } = pairedHosts();
+    const requestId = randomUUID();
+    const update = vi.fn(port.updateClient.update);
+    const result = await run(["update"], { id: "host-a", "request-id": requestId }, async () => ({
+      updateClient: { ...port.updateClient, update },
+    }));
+    expect(result.code).toBe(HOST_CLI_EXIT.FAILED);
+    expect(update.mock.calls).toEqual([[{ action: "status", requestId }]]);
   });
 
   it("refuses top-level uninstall before touching user service or launcher for external or desktop owners", async () => {

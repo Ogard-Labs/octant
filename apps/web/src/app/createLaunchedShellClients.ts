@@ -174,6 +174,7 @@ import {
   type ThreadSearchClient,
 } from "@octant/client-runtime/thread-search-client";
 import { createHostControlClient } from "@octant/client-runtime/host-control-client";
+import type { HostUpdateClientOptions } from "@octant/client-runtime/host-update-client";
 import type {
   SafeNetworksClient,
   SafeNetworksClientOptions,
@@ -289,6 +290,7 @@ export interface LaunchedShellClients {
   readonly hostResourceClient: HostResourceClient;
   readonly threadSearchClient: ThreadSearchClient;
   readonly hostControlClient: ReturnType<typeof createHostControlClient>;
+  readonly hostUpdatePort: HostUpdateClientOptions;
   readonly safeNetworksClient: SafeNetworksClient;
   readonly serviceOfferClient: ReturnType<typeof createServiceOfferClient>;
   readonly imageGenerationClient: ImageGenerationClient;
@@ -500,6 +502,7 @@ export function createLaunchedShellClients(
     }),
     threadSearchClient: options.threadSearchClient ?? createThreadSearchClient(port),
     hostControlClient: createHostControlClient(port),
+    hostUpdatePort: port,
     safeNetworksClient: createLazySafeNetworksClient(port),
     imageGenerationClient: createLazyImageGenerationClient(port),
     videoGenerationClient: createLazyVideoGenerationClient(port),

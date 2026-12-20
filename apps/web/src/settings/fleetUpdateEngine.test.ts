@@ -1,3 +1,4 @@
+import { HostUpdateClientError } from "@octant/client-runtime/host-update-client";
 import { decodeHostId } from "@octant/contracts";
 import type { ProviderClient } from "@octant/client-runtime/provider-client";
 import { ProviderClientFailure } from "@octant/client-runtime/provider-client";
@@ -836,6 +837,93 @@ describe("fleetUpdateEngine", () => {
     expect(localStep?.status).toBe("held");
     expect(installAppUpdate).not.toHaveBeenCalled();
   });
+
+  it.each(["pinned", "externally-managed", "no-permission", "manual-update-required"])(
+    "skips a serving host with reason %s before requesting a download",
+    async (reason) => {
+      const inspect = async () => {
+        if (reason === "no-permission") throw new HostUpdateClientError("Denied", 403);
+        if (reason === "manual-update-required")
+          throw new HostUpdateClientError("Unknown route", 404);
+        return {
+          runningVersion: "0.1.0",
+          policy: { mode: reason === "pinned" ? "pinned" : "manual", ring: "stable" },
+          capabilities: { canCheck: true, canSelfUpdate: reason !== "externally-managed" },
+        };
+      };
+      const update = vi.fn();
+      const inventory = await collectFleetUpdateInventory({
+        localApp: { displayName: "Browser", state: undefined },
+        servingHostUpdateClient: { inspect: vi.fn().mockImplementation(inspect), update },
+      });
+      const plan = planFleetUpdate(inventory.hosts);
+      expect(plan.machines).toMatchObject([{ skipReason: reason }]);
+      expect(plan.steps).toEqual([]);
+      expect(update).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["restart", "channel change", "retry"])(
+    "requires a new review when the serving host loses its offer after %s",
+    async (cause) => {
+      const inspect = vi.fn().mockResolvedValue({
+        runningVersion: "0.1.0",
+        policy: { mode: "manual", ring: "candidate" },
+        capabilities: { canCheck: true, canSelfUpdate: true },
+      });
+      const offer = {
+        hostKind: "headless",
+        fromVersion: "0.1.0",
+        state: "update-available",
+        ring: "candidate",
+      };
+      const update = vi
+        .fn()
+        .mockResolvedValueOnce({ ...offer, toVersion: "0.2.0" })
+        .mockResolvedValueOnce(
+          cause === "restart"
+            ? { hostKind: "headless", state: "idle", fromVersion: "0.1.0" }
+            : cause === "channel change"
+              ? { ...offer, toVersion: "0.2.0", ring: "stable" }
+              : { ...offer, toVersion: "0.3.0" },
+        );
+      const sources: FleetUpdateSources = {
+        localApp: { displayName: "Browser", state: undefined },
+        servingHostUpdateClient: { inspect, update },
+      };
+      const inventory = await collectFleetUpdateInventory(sources);
+      const plan = planFleetUpdate(inventory.hosts);
+      const [step] = plan.steps;
+      if (step?.phase !== "remote-octant-host-control")
+        throw new Error("Expected a serving host update.");
+      if (cause !== "retry") {
+        const [result] = await runFleetUpdatePlan({
+          plan,
+          inventory,
+          sources,
+          drain: { kind: "wait", minutes: 10 },
+          onStepStatesChange: () => undefined,
+        });
+        expect(result?.status).toBe("failed");
+        expect(result?.message).toContain("review");
+        expect(update).toHaveBeenCalledTimes(2);
+        expect(update).toHaveBeenLastCalledWith({ action: "status", requestId: step.requestId });
+        return;
+      }
+      const result = await retryFleetUpdateStep({
+        inventory,
+        sources,
+        step,
+        drain: { kind: "wait", minutes: 10 },
+      });
+      expect(result.status).toBe("failed");
+      expect(result.message).toContain("available version changed");
+      expect(update).toHaveBeenCalledTimes(2);
+      expect(update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: "prepare", ring: "candidate" }),
+      );
+    },
+  );
 
   it("updates standalone headless hosts and remote desktop apps via /api/host-control/update, maps 404 to manual-update-required, and isolates failures", async () => {
     const installAppUpdate = vi.fn(async () => ({ kind: "installing" as const }));

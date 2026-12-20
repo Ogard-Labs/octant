@@ -106,9 +106,6 @@ export function AppUpdateSettings(
     return updater.subscribeAppUpdateState(setState);
   }, [updater]);
 
-  // Narrowed once, so the rest of this reads without asserting a bridge method
-  // is there. A client without them is a remote client, served by a host it
-  // does not update.
   const check = updater?.checkForAppUpdate;
   const download = updater?.downloadAppUpdate;
   const subscribeAppUpdateState = updater?.subscribeAppUpdateState;
@@ -118,6 +115,7 @@ export function AppUpdateSettings(
   const readWhatsNew = bridge?.readBundledWhatsNew;
   const acknowledgeWhatsNew = bridge?.acknowledgeWhatsNew;
   const fleet = props?.fleetUpdate;
+  const servingClient = props?.servingHostUpdateClient;
   const fleetSources = useMemo<FleetUpdateSources | undefined>(
     () =>
       fleet === undefined
@@ -131,6 +129,7 @@ export function AppUpdateSettings(
               subscribeAppUpdateState,
               installAppUpdate: install,
             },
+            servingHostUpdateClient: servingClient,
             localProviderClient: fleet.localProviderClient,
             localProviderSnapshot: fleet.localProviderSnapshot,
             localLatestVersions: fleet.localLatestVersions,
@@ -138,10 +137,9 @@ export function AppUpdateSettings(
             hostFederationTransports: fleet.hostFederationTransports,
             shieldServersClient: fleet.shieldServersClient,
           },
-    [fleet, state, check, download, subscribeAppUpdateState, install],
+    [fleet, servingClient, state, check, download, subscribeAppUpdateState, install],
   );
   if (check === undefined || download === undefined || install === undefined) {
-    const servingClient = props?.servingHostUpdateClient;
     return (
       <>
         <SettingRow

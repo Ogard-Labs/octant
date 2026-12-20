@@ -62,6 +62,7 @@ export interface FleetUpdateLocalAppSource {
 
 export interface FleetUpdateSources {
   readonly localApp: FleetUpdateLocalAppSource;
+  readonly servingHostUpdateClient?: Pick<HostUpdateClient, "inspect" | "update"> | undefined;
   readonly localProviderClient?: Pick<ProviderClient, "bootstrap" | "execute"> | undefined;
   readonly localProviderSnapshot?: ProviderRegistrySnapshot | undefined;
   readonly localLatestVersions?: ReadonlyMap<ProviderInstanceId, string> | undefined;
@@ -364,7 +365,7 @@ function newRequestId(): AggregateId {
 }
 
 async function prepareHostControlOctantInventory(input: {
-  readonly client: Pick<HostUpdateClient, "update">;
+  readonly client: Pick<HostUpdateClient, "inspect" | "update">;
   readonly currentVersion: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly sleep: (ms: number) => Promise<void>;
@@ -376,32 +377,56 @@ async function prepareHostControlOctantInventory(input: {
   >;
   readonly isHeadless: boolean;
 }> {
-  const version = input.currentVersion;
-  if (version === undefined) {
-    return {
-      octant: {
-        kind: "standalone-headless",
-        state: "manual-update-required",
-        message: MANUAL_UPDATE_REQUIRED_MESSAGE,
-      },
-      isHeadless: true,
-    };
-  }
+  let version = input.currentVersion;
   const requestId = newRequestId();
   let status: HostUpdateStatus;
   try {
-    status = await input.client.update({
-      action: "prepare",
-      requestId,
-      expectedCurrentVersion: version,
-    });
-  } catch (error) {
-    if (error instanceof HostUpdateClientError) {
-      if (error.statusCode === 404 || error.statusCode === 405) {
+    // A browser has no desktop version. Ask its authenticated host for the
+    // running version and policy before preparing anything on its behalf.
+    let ring: HostUpdateStatus["ring"];
+    if (version === undefined) {
+      const snapshot = await input.client.inspect();
+      version = snapshot.runningVersion;
+      const { capabilities, policy } = snapshot;
+      ring = policy.ring;
+      const pinned = policy.mode === "pinned" || policy.pinnedVersion !== undefined;
+      if (pinned || !capabilities.canCheck || !capabilities.canSelfUpdate) {
         return {
           octant: {
             kind: "standalone-headless",
             currentVersion: version,
+            state: pinned
+              ? "pinned"
+              : !capabilities.canCheck
+                ? "ring-no-headless-build"
+                : "externally-managed",
+            ...(pinned || capabilities.skipReason === undefined
+              ? {}
+              : { message: capabilities.skipReason }),
+          },
+          isHeadless: true,
+        };
+      }
+    }
+    input.signal?.throwIfAborted();
+    status = await input.client.update({
+      action: "prepare",
+      requestId,
+      expectedCurrentVersion: version,
+      ...(ring === undefined ? {} : { ring }),
+    });
+  } catch (error) {
+    if (error instanceof HostUpdateClientError) {
+      if (
+        error.statusCode === 400 ||
+        error.statusCode === 404 ||
+        error.statusCode === 405 ||
+        error.statusCode === 501
+      ) {
+        return {
+          octant: {
+            kind: "standalone-headless",
+            ...(version === undefined ? {} : { currentVersion: version }),
             state: "manual-update-required",
             message: MANUAL_UPDATE_REQUIRED_MESSAGE,
           },
@@ -412,7 +437,7 @@ async function prepareHostControlOctantInventory(input: {
         return {
           octant: {
             kind: "standalone-headless",
-            currentVersion: version,
+            ...(version === undefined ? {} : { currentVersion: version }),
             state: "no-permission",
           },
           isHeadless: true,
@@ -422,7 +447,7 @@ async function prepareHostControlOctantInventory(input: {
     return {
       octant: {
         kind: "standalone-headless",
-        currentVersion: version,
+        ...(version === undefined ? {} : { currentVersion: version }),
         state: "unavailable",
         message: "Octant could not check updates on this computer.",
       },
@@ -633,13 +658,27 @@ export async function collectFleetUpdateInventory(
     }
   })();
 
-  const [localProviders, sshMembers] = await Promise.all([
+  const servingClient = sources.servingHostUpdateClient;
+  const [localProviders, sshMembers, servingHost] = await Promise.all([
     localProvidersPromise,
     sshMembersPromise,
+    servingClient === undefined
+      ? undefined
+      : prepareHostControlOctantInventory({
+          client: servingClient,
+          currentVersion: undefined,
+          signal,
+          sleep,
+          pollMs,
+        }),
   ]);
+  if (servingClient !== undefined) {
+    remoteHostControlClients.set(String(LOCAL_HOST_ID), servingClient);
+  }
 
   const localOctant: FleetUpdateOctantInventory =
-    sources.localApp.downloadAppUpdate === undefined ||
+    servingHost?.octant ??
+    (sources.localApp.downloadAppUpdate === undefined ||
     sources.localApp.installAppUpdate === undefined
       ? {
           kind: "local-app",
@@ -660,18 +699,19 @@ export async function collectFleetUpdateInventory(
             : { availableVersion: String(localAppState.available.version) }),
           ...(localAppState?.ring === undefined ? {} : { ring: localAppState.ring }),
           ...(localAppState?.message === undefined ? {} : { message: localAppState.message }),
-        };
+        });
 
   const localHost: FleetUpdateHostInventory = {
     hostId: String(LOCAL_HOST_ID),
-    displayName: sources.localApp.displayName,
+    displayName:
+      servingHost === undefined ? sources.localApp.displayName : "The computer serving this page",
     kind: "local",
-    isHeadless: false,
+    isHeadless: servingHost?.isHeadless ?? false,
     connectionState: "ready",
     actsAsHostPerson: true,
-    ...(localAppState?.currentVersion === undefined
+    ...(localOctant.currentVersion === undefined
       ? {}
-      : { currentVersion: String(localAppState.currentVersion) }),
+      : { currentVersion: localOctant.currentVersion }),
     octant: localOctant,
     providers: localProviders,
   };
@@ -1086,7 +1126,7 @@ function hostIsProtocolIncompatible(
 
 async function runHostControlUpdateStep(input: {
   readonly step: Extract<FleetUpdateStep, { readonly phase: "remote-octant-host-control" }>;
-  readonly client: Pick<HostUpdateClient, "update"> | undefined;
+  readonly inventory: FleetUpdateInventorySnapshot;
   readonly hostFederationLifecycle: FleetUpdateSources["hostFederationLifecycle"];
   readonly drain: MemberUpdateDrain;
   readonly reprepareFirst: boolean;
@@ -1096,7 +1136,8 @@ async function runHostControlUpdateStep(input: {
   readonly status: "succeeded" | "failed" | "waiting-for-work";
   readonly message: string;
 }> {
-  const { step, client, drain } = input;
+  const { step, inventory, drain } = input;
+  const client = inventory.remoteHostControlClients.get(step.hostId);
   if (client === undefined) {
     return {
       status: "failed",
@@ -1104,15 +1145,26 @@ async function runHostControlUpdateStep(input: {
     };
   }
 
-  let requestId = (input.reprepareFirst ? newRequestId() : step.requestId) as AggregateId;
-  if (input.reprepareFirst) {
+  const original = inventory.hosts.find((host) => host.hostId === step.hostId)?.octant;
+  const ring =
+    original?.kind === "standalone-headless" || original?.kind === "remote-desktop"
+      ? original.ring
+      : undefined;
+  const requestId = (input.reprepareFirst ? newRequestId() : step.requestId) as AggregateId;
+  const servingHost = step.hostId === String(LOCAL_HOST_ID);
+  if (input.reprepareFirst || servingHost) {
+    // The serving process may have restarted since review. A start with an
+    // unknown request could otherwise select a different cached build.
     let prepared: HostUpdateStatus;
     try {
-      prepared = await client.update({
-        action: "prepare",
-        requestId,
-        expectedCurrentVersion: step.fromVersion,
-      });
+      prepared = input.reprepareFirst
+        ? await client.update({
+            action: "prepare",
+            requestId,
+            expectedCurrentVersion: step.fromVersion,
+            ...(ring === undefined ? {} : { ring }),
+          })
+        : await client.update({ action: "status", requestId });
       for (
         let attempt = 0;
         attempt < MAX_DOWNLOAD_POLLS && prepared.state === "preparing";
@@ -1139,6 +1191,18 @@ async function runHostControlUpdateStep(input: {
         message: `${step.hostDisplayName} is already up to date.`,
       };
     }
+    if (
+      prepared.state === "idle" ||
+      (prepared.state === "update-available" &&
+        (prepared.toVersion !== step.toVersion ||
+          prepared.fromVersion !== step.fromVersion ||
+          (ring !== undefined && prepared.ring !== ring)))
+    ) {
+      return {
+        status: "failed",
+        message: "The available version changed. Check for updates again to review it.",
+      };
+    }
     if (prepared.state !== "update-available") {
       return {
         status: "failed",
@@ -1154,6 +1218,7 @@ async function runHostControlUpdateStep(input: {
       action: "start",
       requestId,
       expectedCurrentVersion: step.fromVersion,
+      ...(servingHost && ring !== undefined ? { ring } : {}),
       drain,
     });
   } catch (error) {
@@ -1516,7 +1581,7 @@ export async function runFleetUpdatePlan(
               })
             : await runHostControlUpdateStep({
                 step,
-                client: input.inventory.remoteHostControlClients.get(step.hostId),
+                inventory: input.inventory,
                 hostFederationLifecycle: input.sources.hostFederationLifecycle,
                 drain: input.drain,
                 reprepareFirst: false,
@@ -1609,8 +1674,8 @@ export async function retryFleetUpdateStep(input: {
   }
   if (input.step.phase === "remote-octant-host-control") {
     const outcome = await runHostControlUpdateStep({
+      inventory: input.inventory,
       step: input.step,
-      client: input.inventory.remoteHostControlClients.get(input.step.hostId),
       hostFederationLifecycle: input.sources.hostFederationLifecycle,
       drain: input.drain,
       reprepareFirst: true,

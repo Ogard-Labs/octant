@@ -19,6 +19,7 @@ import {
   type HeadlessChannelName,
 } from "@octant/domain";
 import { Schema } from "effect";
+import { waitForUpdatePreparation } from "./updatePreparation";
 
 const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const SAFE_VERSION = /^[0-9A-Za-z][0-9A-Za-z.+-]{0,63}$/;
@@ -373,12 +374,12 @@ export async function runRemoteHostCliCommand(
   }
 
   const isMutating =
-    command.action === "update" ||
+    (command.action === "update" && command.requestId === undefined) ||
     command.action === "rollback" ||
     command.action === "restart" ||
     (command.action === "policy" && (command.mode !== undefined || command.channel !== undefined));
 
-  if (isMutating && !command.yes && !options.interactive && command.requestId === undefined) {
+  if (isMutating && !command.yes && !options.interactive) {
     return fail(
       command.json,
       stdout,
@@ -473,11 +474,27 @@ async function runOneHost(
     // Resume an in-flight update by requestId without re-triggering a new one.
     if (command.action === "update" && command.requestId !== undefined) {
       const reqId = decodeAggregateId(command.requestId);
-      const existing = await port.updateClient.update({ action: "status", requestId: reqId });
-      if (existing.state !== "idle") {
-        const finalStatus = await pollRemoteStatus(port.updateClient, reqId, existing, sleep);
-        return statusToOutcome(host, finalStatus);
+      const readStatus = () => port.updateClient.update({ action: "status", requestId: reqId });
+      const existing = await waitForUpdatePreparation(await readStatus(), readStatus, sleep);
+      if (existing.state === "idle") {
+        return statusToOutcome(host, {
+          ...existing,
+          requestId: reqId,
+          message: "The host has no record of this update request. Check the request ID.",
+        });
       }
+      if (existing.state === "preparing") return statusToOutcome(host, existing);
+      if (existing.state === "update-available") {
+        return {
+          ...statusToOutcome(host, existing),
+          ok: false,
+          exitCode: HOST_CLI_EXIT.FAILED,
+          message:
+            "The update is ready but installation has not started. Run `octant host update` with the original host and options to install it.",
+        };
+      }
+      const finalStatus = await pollRemoteStatus(port.updateClient, reqId, existing, sleep);
+      return statusToOutcome(host, finalStatus);
     }
 
     if (command.action === "restart") {
@@ -588,17 +605,18 @@ async function runOneHost(
     const requestId = decodeAggregateId(command.requestId ?? randomUUID());
     const ring =
       command.channel === undefined ? snap.policy.ring : ringForChannelName(command.channel);
-    let prepared = await port.updateClient.update({
+    const initial = await port.updateClient.update({
       action: "prepare",
       requestId,
       expectedCurrentVersion: snap.runningVersion,
       ring,
       ...(command.version === undefined ? {} : { targetVersion: command.version }),
     });
-    for (let i = 0; i < 120 && prepared.state === "preparing"; i += 1) {
-      await sleep(500);
-      prepared = await port.updateClient.update({ action: "status", requestId });
-    }
+    const prepared = await waitForUpdatePreparation(
+      initial,
+      () => port.updateClient.update({ action: "status", requestId }),
+      sleep,
+    );
     if (command.action === "check" || prepared.state !== "update-available") {
       return statusToOutcome(host, prepared);
     }
