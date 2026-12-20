@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
+import { createPortal } from "react-dom";
 import {
   decodeCanvasBlock,
   decodeCanvasDefinition,
@@ -7,6 +8,7 @@ import {
 import { describe, expect, it } from "vitest";
 import { canvasFixture } from "../test-fixtures";
 import { DeckPrintSlides } from "./DeckPrintSlides";
+import { useSize } from "./DesignBlock";
 import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
 
 const base = { schemaVersion: canvasFixture.schemaVersion };
@@ -81,6 +83,23 @@ describe("a design slide", () => {
     expect(frame.contentDocument?.documentElement).not.toHaveAttribute("data-octant-step");
   });
 
+  it("writes the starting step into the page itself, so its first paint is never the finished slide", () => {
+    const { deck, entry } = deckOf([{ anchor: "claim" }, { anchor: "proof" }]);
+    const { container, rerender } = render(
+      <DeckSlideView count={2} deck={deck} entry={entry} position={1} step={0} width={480} />,
+    );
+    const frame = container.querySelector("iframe");
+    if (frame === null) throw new Error("expected the slide's frame");
+    const page = frame.getAttribute("srcdoc") ?? "";
+    expect(page).toMatch(/^<!doctype html><html data-octant-step="0"[ >]/);
+    // A later step is set on the live page; the page is not written again.
+    rerender(
+      <DeckSlideView count={2} deck={deck} entry={entry} position={1} step={1} width={480} />,
+    );
+    expect(frame.getAttribute("srcdoc")).toBe(page);
+    expect(frame.contentDocument?.documentElement).toHaveAttribute("data-octant-step", "1");
+  });
+
   it("keeps a slide without builds in the frame's own sandbox", () => {
     const { deck, entry } = deckOf(undefined);
     const { container } = render(
@@ -119,7 +138,9 @@ describe("a deck drawn for its pictures and PDF", () => {
   });
 
   it("draws every slide finished at 1920 by 1080, without its notes", () => {
-    const { container } = render(<DeckPrintSlides deckBlockId="deck" definition={definition} />);
+    const { container } = render(
+      <DeckPrintSlides deckBlockId="deck" definition={definition} />,
+    );
     const slides = container.querySelectorAll(".canvas-deck-print__slide");
     expect([...slides].map((slide) => slide.getAttribute("data-slide-id"))).toEqual(["one", "two"]);
     for (const slide of slides) {
@@ -141,7 +162,9 @@ describe("a deck drawn for its pictures and PDF", () => {
   });
 
   it("draws a design slide same-origin with exact colour, so print keeps its ground", () => {
-    const { container } = render(<DeckPrintSlides deckBlockId="deck" definition={definition} />);
+    const { container } = render(
+      <DeckPrintSlides deckBlockId="deck" definition={definition} />,
+    );
     const frame = container.querySelector(".canvas-deck-print__slide iframe");
     if (frame === null) throw new Error("expected the slide's frame");
     expect(frame.getAttribute("sandbox")).toBe("allow-same-origin");
@@ -151,7 +174,51 @@ describe("a deck drawn for its pictures and PDF", () => {
   });
 
   it("draws nothing for a deck the Canvas does not hold", () => {
-    const { container } = render(<DeckPrintSlides deckBlockId="gone" definition={definition} />);
+    const { container } = render(
+      <DeckPrintSlides deckBlockId="gone" definition={definition} />,
+    );
     expect(container.querySelector(".canvas-deck-print")).toBeNull();
+  });
+});
+
+describe("a slide drawn in the audience's window", () => {
+  it("is measured by that window's own observer", () => {
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const audience = frame.contentWindow;
+    const page = frame.contentDocument;
+    if (audience === null || page === null) throw new Error("expected the frame's window");
+    const observed: Element[] = [];
+    let report: ResizeObserverCallback = () => undefined;
+    class AudienceObserver {
+      constructor(callback: ResizeObserverCallback) {
+        report = callback;
+      }
+      observe(target: Element) {
+        observed.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    (audience as unknown as { ResizeObserver: unknown }).ResizeObserver = AudienceObserver;
+    function Measured() {
+      const [ref, size] = useSize();
+      return (
+        <div data-testid="measured" ref={ref}>
+          {size === undefined ? "unmeasured" : `${String(size.width)}x${String(size.height)}`}
+        </div>
+      );
+    }
+    render(createPortal(<Measured />, page.body));
+    const measured = page.querySelector('[data-testid="measured"]');
+    expect(observed).toEqual([measured]);
+    act(() => {
+      report(
+        [{ contentRect: { width: 1280, height: 720 } } as unknown as ResizeObserverEntry],
+        {} as ResizeObserver,
+      );
+    });
+    expect(measured?.textContent).toBe("1280x720");
+    frame.remove();
   });
 });

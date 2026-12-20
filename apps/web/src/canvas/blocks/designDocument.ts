@@ -313,6 +313,12 @@ export function designDocument(
      * are made from tokens the host checked, never from frame markup.
      */
     readonly hostStyles?: string;
+    /**
+     * Attributes the page's root starts with: a slide's first build step, so
+     * its first paint is never the finished slide. The host sets later values
+     * on the live page.
+     */
+    readonly rootAttributes?: Readonly<Record<string, string | null | undefined>>;
   } = {},
 ): string {
   const isDocument = block.size === "document";
@@ -336,7 +342,7 @@ export function designDocument(
     .join("");
   return [
     "<!doctype html>",
-    '<html><head><meta charset="utf-8">',
+    `<html${rootAttributeMarkup(options.rootAttributes)}><head><meta charset="utf-8">`,
     `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`,
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
@@ -398,6 +404,22 @@ function workspaceStyles(
 /** The host admits only fragment links, so every `href=` here starts with `#`. */
 function withOwnAddress(html: string): string {
   return html.replace(/([\s/"'](?:xlink:)?href\s*=\s*["']?\s*)#/gi, "$1about:srcdoc#");
+}
+
+/** Only a host's own `data-` names are written; any other is left out. */
+const ROOT_ATTRIBUTE_NAME = /^data-[a-z][a-z0-9-]*$/;
+
+function rootAttributeMarkup(
+  attributes: Readonly<Record<string, string | null | undefined>> | undefined,
+): string {
+  if (attributes === undefined) return "";
+  return Object.entries(attributes)
+    .filter(
+      (entry): entry is [string, string] =>
+        typeof entry[1] === "string" && ROOT_ATTRIBUTE_NAME.test(entry[0]),
+    )
+    .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
+    .join("");
 }
 
 function escapeAttribute(value: string): string {

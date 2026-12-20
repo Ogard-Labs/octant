@@ -2,9 +2,10 @@
  * The audience's window for Present's presenter view: a blank page of this
  * app's own, which the player draws the current slide into while the
  * presenter keeps the notes, the next slide, and the clock. It loads nothing:
- * it is `about:blank`, given this page's stylesheets and theme, and the
- * desktop app opens no other window from a page and places this one on the
- * display the app is not on.
+ * it is `about:blank`, given this page's stylesheets and theme, kept in step
+ * while it is open (a stylesheet loaded later, a theme or Reduce motion
+ * changed in the app), and the desktop app opens no other window from a page
+ * and places this one on the display the app is not on.
  */
 export const PRESENT_AUDIENCE_WINDOW = "octant-present-audience";
 
@@ -30,16 +31,8 @@ export function openPresentAudience(title: string): PresentAudience | undefined 
   if (popup === null) return undefined;
   const audience = popup;
   const page = audience.document;
-  page.title = `${title} — Present`;
-  // This page's own stylesheets and theme, so a slide draws there as it does here.
-  page.head.replaceChildren(
-    ...Array.from(document.querySelectorAll('link[rel="stylesheet"], style'), (node) =>
-      page.importNode(node, true),
-    ),
-  );
-  for (const attribute of Array.from(document.documentElement.attributes)) {
-    page.documentElement.setAttribute(attribute.name, attribute.value);
-  }
+  const mirror = mirrorPresentStyles(document, page, `${title} — Present`);
+  audience.addEventListener("pagehide", mirror.stop);
   page.body.replaceChildren();
   page.body.className = "canvas-deck-audience-page";
   const root = page.createElement("div");
@@ -66,7 +59,55 @@ export function openPresentAudience(title: string): PresentAudience | undefined 
       };
     },
     close: () => {
+      mirror.stop();
       if (!audience.closed) audience.close();
     },
   };
+}
+
+/**
+ * Gives `page` the stylesheets and root attributes (theme, scheme, Reduce
+ * motion) of `source`, and again whenever they change, until stopped, so a
+ * slide draws there as it does here. The title is the page's own.
+ */
+export function mirrorPresentStyles(
+  source: Document,
+  page: Document,
+  title: string,
+): { readonly stop: () => void } {
+  const copyStyles = () => {
+    page.head.replaceChildren(
+      ...Array.from(source.querySelectorAll('link[rel="stylesheet"], style'), (node) =>
+        page.importNode(node, true),
+      ),
+    );
+    page.title = title;
+  };
+  const copyRoot = () => {
+    const from = source.documentElement;
+    const to = page.documentElement;
+    for (const attribute of Array.from(to.attributes)) {
+      if (!from.hasAttribute(attribute.name)) to.removeAttribute(attribute.name);
+    }
+    for (const attribute of Array.from(from.attributes)) {
+      if (to.getAttribute(attribute.name) !== attribute.value) {
+        to.setAttribute(attribute.name, attribute.value);
+      }
+    }
+  };
+  copyStyles();
+  copyRoot();
+  if (typeof MutationObserver === "undefined") return { stop: () => undefined };
+  const observer = new MutationObserver((records) => {
+    if (records.some((record) => record.target === source.documentElement)) copyRoot();
+    if (records.some((record) => record.target !== source.documentElement)) copyStyles();
+  });
+  observer.observe(source.documentElement, { attributes: true });
+  observer.observe(source.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+    attributes: true,
+  });
+  return { stop: () => observer.disconnect() };
 }

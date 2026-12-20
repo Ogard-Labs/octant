@@ -1083,24 +1083,39 @@ function FrameView({
   // Keyed by the ids, not the array, so a parent's new array of the same ids
   // does not reload the page. A frame id never holds a line break.
   const frameKey = frameIds?.join("\n");
-  const srcDoc = useMemo(
-    () =>
-      designDocument(block, {
-        ...(frameKey === undefined ? {} : { frameIds: frameKey.split("\n") }),
-        ...(startFrameId === undefined ? {} : { startFrameId }),
-        ...(theme === undefined ? {} : { theme }),
-        ...(hostStyles === undefined ? {} : { hostStyles }),
-        assetUrls,
-      }),
-    [assetUrls, block, frameKey, hostStyles, startFrameId, theme],
-  );
-  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   // Keyed by value, so a parent's new object of the same attributes does not
   // touch the page.
   const rootKey =
     rootAttributes === undefined
       ? undefined
       : JSON.stringify(rootAttributes, (_name, value: unknown) => value ?? null);
+  // The page is written with the root attributes it has when it is written,
+  // so a slide's first step is in place before its first paint. A later step
+  // is set on the live page and never reloads it.
+  const pageInputs = useMemo(
+    () => ({ assetUrls, block, frameKey, hostStyles, startFrameId, theme }),
+    [assetUrls, block, frameKey, hostStyles, startFrameId, theme],
+  );
+  const [written, setWritten] = useState({ inputs: pageInputs, rootKey });
+  if (written.inputs !== pageInputs) setWritten({ inputs: pageInputs, rootKey });
+  const startRootKey = written.inputs === pageInputs ? written.rootKey : rootKey;
+  const srcDoc = useMemo(
+    () =>
+      designDocument(pageInputs.block, {
+        ...(pageInputs.frameKey === undefined ? {} : { frameIds: pageInputs.frameKey.split("\n") }),
+        ...(pageInputs.startFrameId === undefined ? {} : { startFrameId: pageInputs.startFrameId }),
+        ...(pageInputs.theme === undefined ? {} : { theme: pageInputs.theme }),
+        ...(pageInputs.hostStyles === undefined ? {} : { hostStyles: pageInputs.hostStyles }),
+        ...(startRootKey === undefined
+          ? {}
+          : {
+              rootAttributes: JSON.parse(startRootKey) as Readonly<Record<string, string | null>>,
+            }),
+        assetUrls: pageInputs.assetUrls,
+      }),
+    [pageInputs, startRootKey],
+  );
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const applyRootAttributes = useCallback(() => {
     if (rootKey === undefined) return;
     let root: HTMLElement | undefined;
@@ -2064,8 +2079,15 @@ export function useSize(): readonly [
   const [element, setElement] = useState<HTMLElement | null>(null);
   const [size, setSize] = useState<{ width: number; height: number } | undefined>(undefined);
   useEffect(() => {
-    if (element === null || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(([entry]) => {
+    if (element === null) return;
+    // An element in another window, such as the audience's in Present, is
+    // followed by that window's own observer: one from this page's realm
+    // does not follow it.
+    const Observer =
+      element.ownerDocument.defaultView?.ResizeObserver ??
+      (typeof ResizeObserver === "undefined" ? undefined : ResizeObserver);
+    if (Observer === undefined) return;
+    const observer = new Observer(([entry]) => {
       if (entry === undefined) return;
       const { width, height } = entry.contentRect;
       if (width > 0) setSize({ width, height });
