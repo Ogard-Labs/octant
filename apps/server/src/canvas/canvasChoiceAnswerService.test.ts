@@ -328,7 +328,7 @@ describe("what a person's answer pins", () => {
     keep: "look",
   } as const;
 
-  it("pins the Canvas a chosen option names at its version then, and keeps that pin through a rework and a restart", () => {
+  it("pins the Canvas a chosen option names at its version then, and keeps that pin through a rework, the same answer again, and a restart", () => {
     const { projection, service } = pinFixture();
     const current = service();
     expect(current.revise(choose("calm", 0), context, project)).toMatchObject({
@@ -350,8 +350,19 @@ describe("what a person's answer pins", () => {
     expect(current.pinnedKeep(formId, calm)).toEqual(pinned);
     // The journal is what holds it.
     expect(service().pinnedKeep(formId, calm)).toEqual(pinned);
-    // Choosing again pins anew, at the version the specimen stands at now.
+    // The same answer again, as a retried send records it, moves nothing.
     expect(current.revise(choose("calm", 1), context, project)).toMatchObject({
+      kind: "accepted",
+      sequence: 2,
+    });
+    expect(current.pinnedKeep(formId, calm)).toEqual(pinned);
+    expect(service().pinnedKeep(formId, calm)).toEqual(pinned);
+    // Another option, then Calm again: chosen anew, so pinned anew at the
+    // version the specimen stands at now.
+    expect(current.revise(choose("stranger", 2), context, project)).toMatchObject({
+      kind: "accepted",
+    });
+    expect(current.revise(choose("calm", 3), context, project)).toMatchObject({
       kind: "accepted",
     });
     expect(current.pinnedKeep(formId, calm)?.versionId).toBe(

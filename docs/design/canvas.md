@@ -701,7 +701,8 @@ and no authority: the thread runs under its own ordinary authority.
   version, through the person's own library route from their window, as
   **Save this look** and **Save as template…** do. An agent that later points
   the option at another Canvas, or reworks the Canvas it named, changes
-  nothing the person keeps; changing the answer pins anew. Pointing an option
+  nothing the person keeps. Sending or saving the same choice again keeps the
+  pin; choosing the option anew, after another, pins anew. Pointing an option
   at another Canvas changes the question, so a saved answer to it reads as
   stale and is asked again, and an answer drawn before the change is refused
   rather than pinning a Canvas the person never saw. Where nothing was
@@ -1630,7 +1631,10 @@ an optional written answer or note, an `acceptedRecommendation` flag, and the
 time. From Canvas schema version 36 the host also writes `keeps`: for each
 chosen option a candidate of the block stands for, that Canvas, its version as
 the host admits the answer, the option's label, and `look` or `template`. Only a
-Canvas of the form's own thread is pinned, and a request never carries a pin.
+Canvas of the form's own thread is pinned, and a request never carries a pin. An
+option the saved answer to the same reading of the question already chose keeps
+its pin, so the same answer arriving again, from a retried send or a second
+save, moves nothing.
 A pure `applyCanvasChoiceAnswerEvent` reducer rebuilds the answers on restart
 and on replay, and a pure `admitCanvasChoiceAnswer` policy decides each write.
 

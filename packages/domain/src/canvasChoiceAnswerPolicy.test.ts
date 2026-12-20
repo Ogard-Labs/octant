@@ -370,6 +370,36 @@ describe("what a chosen option stands for", () => {
     ).toMatchObject({ kind: "rejected", code: "malformed-request" });
   });
 
+  it("keeps the pin when the same choice arrives again, and pins anew only an option chosen anew", () => {
+    const reworked = "90000000-0000-4000-8000-0000000002c1";
+    const first = after(choose("calm", () => calmVersion));
+    // The agent reworks the specimen, then the same answer arrives again: a
+    // retried send, or the form saved a second time.
+    const again = after(
+      choose("calm", () => reworked, first),
+      first,
+    );
+    expect(again.sequence).toBe(2);
+    expect(again.answers[0]?.keeps?.map((entry) => String(entry.versionId))).toEqual([
+      calmVersion,
+      calmVersion,
+    ]);
+    // Bold, then Calm again: Calm is chosen anew, so it is pinned anew.
+    const bolder = after(
+      choose("bold", () => reworked, again),
+      again,
+    );
+    const anew = after(
+      choose("calm", () => reworked, bolder),
+      bolder,
+    );
+    expect(anew.answers).toHaveLength(1);
+    expect(anew.answers[0]?.keeps?.map((entry) => String(entry.versionId))).toEqual([
+      reworked,
+      reworked,
+    ]);
+  });
+
   it("reads a question with the candidates that name it, and every other question as it always read", () => {
     // Fixed values from before candidates: an answer saved to a question no
     // candidate names stays current.

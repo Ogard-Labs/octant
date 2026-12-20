@@ -5102,6 +5102,10 @@ describe("keeping what a person chose", () => {
     expect(
       await apply({ look: "studio", scheme: "light" }, 2, "55555555-5555-4555-8555-555555555555"),
     ).toMatchObject({ kind: "accepted", sequence: 3 });
+    // A retried send records the same answer again; the pins stay.
+    expect(await choose("calm", 1)).toMatchObject({ kind: "accepted", sequence: 2 });
+    const again = await send(`choice-answers?canvasId=${String(canvasId)}`);
+    expect(again.answers[0].keeps).toEqual(answers.answers[0].keeps);
     const kept = await keep("calm", "look");
     expect(kept.kind).toBe("canvas-library");
     expect(kept.library.looks).toHaveLength(1);

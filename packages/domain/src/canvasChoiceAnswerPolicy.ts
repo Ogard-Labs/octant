@@ -121,8 +121,11 @@ const reject = (code: CanvasChoiceAnswerDenialCode, message: string) =>
  * drew, obey the question's own rule, and arrive against the sequence the
  * window saw. The author and time are the host's, never the request's, and so
  * are the keeps: for each chosen option a candidate stands for, the Canvas it
- * names at the version `pinnedVersion` reads for it now. A candidate whose
- * Canvas has no version to pin is left out, and keeping it is refused.
+ * names at the version `pinnedVersion` reads for it now. An option the saved
+ * answer to the same reading of the question already chose keeps the pin it
+ * has, so a retried send or a second save of the same choice never moves
+ * what keeping it keeps. A candidate whose Canvas has no version to pin is
+ * left out, and keeping it is refused.
  */
 export function admitCanvasChoiceAnswersRevision(
   input: unknown,
@@ -183,6 +186,15 @@ export function admitCanvasChoiceAnswersRevision(
     if (change.acceptedRecommendation === true && change.customAnswer !== undefined) {
       return reject("invalid-answer", "A written answer is not an accepted recommendation.");
     }
+    // A pin is only ever made for a chosen option, so what the held answer
+    // to this same reading pinned is what the person chose before.
+    const held = state.answers.find((entry) =>
+      sameQuestion(entry, String(change.blockId), change.questionId),
+    );
+    const heldKeeps =
+      held !== undefined && held.questionFingerprint === change.questionFingerprint
+        ? (held.keeps ?? [])
+        : [];
     const keeps = (block?.candidates ?? []).flatMap((candidate) => {
       if (
         candidate.questionId !== question.id ||
@@ -191,8 +203,16 @@ export function admitCanvasChoiceAnswersRevision(
         return [];
       }
       const option = question.options.find((entry) => entry.id === candidate.optionId);
+      if (option === undefined) return [];
+      const pinned = heldKeeps.find(
+        (entry) =>
+          entry.optionId === option.id &&
+          entry.keep === candidate.keep &&
+          String(entry.canvasId) === String(candidate.canvasId),
+      );
+      if (pinned !== undefined) return [pinned];
       const versionId = pinnedVersion(candidate.canvasId);
-      return option === undefined || versionId === undefined
+      return versionId === undefined
         ? []
         : [
             {
