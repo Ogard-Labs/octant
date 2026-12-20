@@ -216,9 +216,7 @@ async function executeServerLifecycleCommand(input: {
     policy: await policyStore.read(),
     serviceManager,
     control,
-    requireReadyDiagnostics: true,
-    ...(readiness.response === undefined ? {} : { ownerResponse: readiness.response }),
-    ...(readiness.diagnostics === undefined ? {} : { readinessDiagnostics: readiness.diagnostics }),
+    readiness,
   });
   return writeReport(report, dependencies.stdout);
 }
@@ -255,9 +253,7 @@ async function buildReport(input: {
   readonly serviceManager: UserServiceManager;
   readonly manager?: UserServiceStatus;
   readonly control: HostLifecycleControl;
-  readonly ownerResponse?: HostRuntimeControlResponse;
-  readonly readinessDiagnostics?: HostRuntimeDiagnostics;
-  readonly requireReadyDiagnostics?: boolean;
+  readonly readiness?: ReadinessObservation;
   readonly allowUnavailableManager?: boolean;
   readonly logs?: HostLogReadResult;
 }): Promise<ServerLifecycleReport> {
@@ -277,25 +273,12 @@ async function buildReport(input: {
       }
     }
   }
-  const ownerResponse =
-    input.ownerResponse ?? (await input.control.request({ type: "status", principal: "local" }));
-  const diagnosticsResponse =
-    input.readinessDiagnostics === undefined
-      ? await input.control.request({
-          type: "diagnostics",
-          principal: "local",
-        })
-      : undefined;
-  let diagnostics = input.readinessDiagnostics ?? diagnosticsResponse?.diagnostics;
-  if (diagnostics === undefined && !input.requireReadyDiagnostics) {
-    diagnostics = input.ownerResponse?.diagnostics;
-  }
-  if (
-    diagnostics === undefined &&
-    !input.requireReadyDiagnostics &&
-    ownerResponse?.owner !== undefined
-  ) {
-    diagnostics = diagnosticsFromOwner(ownerResponse.owner);
+  let ownerResponse = input.readiness?.response;
+  let diagnostics = input.readiness?.diagnostics;
+  if (input.readiness === undefined) {
+    ownerResponse = await input.control.request({ type: "status", principal: "local" });
+    const response = await input.control.request({ type: "diagnostics", principal: "local" });
+    diagnostics = response?.diagnostics ?? diagnosticsFromOwner(ownerResponse?.owner);
   }
   const owner =
     input.manager?.ownerState ??
@@ -303,7 +286,7 @@ async function buildReport(input: {
       ownerResponse,
       diagnostics,
       manager.active === true,
-      input.requireReadyDiagnostics === true,
+      input.readiness !== undefined,
     );
   // In a container or SSH session without a per-user service manager, a live
   // foreground `octant server run` owner still answers the authenticated local
@@ -325,7 +308,8 @@ async function buildReport(input: {
     };
   }
   const stateInput = {
-    enabled: input.policy.enabled,
+    // An explicit start reports the running service independently of login policy.
+    enabled: input.readiness !== undefined || input.policy.enabled,
     manager: managerAvailable ? ("available" as const) : ("unavailable" as const),
     owner,
     crashLoop: manager.crashLoop === true || (manager.restartFailures ?? 0) >= 5,
@@ -372,35 +356,42 @@ interface ReadinessObservation {
   readonly diagnostics?: HostRuntimeDiagnostics;
 }
 
+// A cold service verifies the signed artifact before publishing its owner.
+// Allow the same startup window as the CLI's foreground host launcher.
+const SERVICE_READY_TIMEOUT_MS = 30_000;
+
 async function waitForReady(
   control: HostLifecycleControl,
   sleep = (milliseconds: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, milliseconds)),
 ): Promise<ReadinessObservation> {
+  const deadline = performance.now() + SERVICE_READY_TIMEOUT_MS;
   let lastResponse: HostRuntimeControlResponse | undefined;
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  do {
     const response = await control.request({ type: "status", principal: "local" });
     lastResponse = response;
-    if (response?.error === "unauthorized" || response?.error === "incompatible") {
-      return { response };
-    }
+    if (response && controlRefusal(response)) return { response };
     if (response?.ok === true && response.owner !== undefined) {
       const diagnosticsResponse = await control.request({
         type: "diagnostics",
         principal: "local",
       });
-      if (diagnosticsResponse?.diagnostics !== undefined) {
-        if (diagnosticsReadyForOwner(diagnosticsResponse.diagnostics, response.owner)) {
-          return {
-            response: { ...response, diagnostics: diagnosticsResponse.diagnostics },
-            diagnostics: diagnosticsResponse.diagnostics,
-          };
-        }
-        return { response, diagnostics: diagnosticsResponse.diagnostics };
+      if (diagnosticsResponse && controlRefusal(diagnosticsResponse)) {
+        return { response: diagnosticsResponse };
+      }
+      const diagnostics = diagnosticsResponse?.diagnostics;
+      if (
+        diagnosticsResponse?.ok === true &&
+        diagnostics &&
+        diagnosticsMatchOwner(diagnostics, response.owner) &&
+        !storagePending(diagnostics)
+      ) {
+        return { response, diagnostics };
       }
     }
-    await sleep(100);
-  }
+    const remaining = deadline - performance.now();
+    if (remaining > 0) await sleep(Math.min(100, remaining));
+  } while (performance.now() < deadline);
   return lastResponse === undefined ? {} : { response: lastResponse };
 }
 
@@ -446,37 +437,47 @@ async function proveNoOwner(paths: HostRuntimePaths): Promise<boolean> {
   return present.every((value) => value === false);
 }
 
+function controlRefusal(response: HostRuntimeControlResponse | undefined) {
+  if (response?.error === "unauthorized") return "unauthorized" as const;
+  if (response?.error === "incompatible" || response?.error === "owner-incompatible") {
+    return "incompatible" as const;
+  }
+  return undefined;
+}
+
+function storagePending(diagnostics: HostRuntimeDiagnostics): boolean {
+  return diagnostics.store.state === "unknown" || diagnostics.store.integrity === "unknown";
+}
+
 function ownerObservation(
   response: HostRuntimeControlResponse | undefined,
   diagnostics: HostRuntimeDiagnostics | undefined,
   managerActive: boolean,
   requireReadyDiagnostics: boolean,
 ) {
-  if (response?.error === "unauthorized") return "unauthorized" as const;
-  if (response?.error === "incompatible" || response?.error === "owner-incompatible") {
-    return "incompatible" as const;
+  const refusal = controlRefusal(response);
+  if (refusal !== undefined) return refusal;
+  if (requireReadyDiagnostics && response?.owner !== undefined && diagnostics === undefined) {
+    return "starting" as const;
   }
   if (
     diagnostics !== undefined &&
     (diagnostics.store.state !== "current" || diagnostics.store.integrity !== "ok")
   ) {
-    return requireReadyDiagnostics &&
-      (diagnostics.store.state === "unknown" || diagnostics.store.integrity === "unknown")
-      ? ("starting" as const)
-      : ("degraded" as const);
-  }
-  if (requireReadyDiagnostics && response?.owner !== undefined && diagnostics === undefined) {
-    return "starting" as const;
+    return "degraded" as const;
   }
   if (response?.owner !== undefined) return "ready" as const;
   return managerActive ? ("starting" as const) : ("none" as const);
 }
 
-function diagnosticsReadyForOwner(diagnostics: HostRuntimeDiagnostics, owner: unknown): boolean {
-  if (diagnostics.store.state !== "current" || diagnostics.store.integrity !== "ok") return false;
-  if (typeof owner !== "object" || owner === null || Array.isArray(owner)) return true;
-  const instanceId = (owner as Record<string, unknown>).instanceId;
-  return typeof instanceId !== "string" || diagnostics.identity.instanceId === instanceId;
+function diagnosticsMatchOwner(diagnostics: HostRuntimeDiagnostics, owner: unknown): boolean {
+  return (
+    typeof owner === "object" &&
+    owner !== null &&
+    "instanceId" in owner &&
+    typeof owner.instanceId === "string" &&
+    diagnostics.identity.instanceId === owner.instanceId
+  );
 }
 
 async function followServerLogs(input: {

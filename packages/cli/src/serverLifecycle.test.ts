@@ -14,6 +14,7 @@ import { ServiceManagerError } from "./serviceManager";
 const roots: string[] = [];
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
 });
 
@@ -105,27 +106,91 @@ describe("server lifecycle commands", () => {
     expect(deps.control.request).toHaveBeenCalledWith({ type: "status", principal: "local" });
   });
 
-  it("waits for diagnostics and persistence readiness after owner publication", async () => {
+  it("waits for a slow service to publish its owner and finish opening storage", async () => {
     const deps = await setup();
     const baseControl = control();
-    let diagnosticsRequests = 0;
+    let elapsed = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => elapsed);
     deps.control = {
       request: vi.fn(async (request) => {
-        if (request.type === "diagnostics") {
-          diagnosticsRequests += 1;
-          if (diagnosticsRequests === 1) return { ok: true };
+        if (elapsed < 6_000) return undefined;
+        const response = await baseControl.request(request);
+        if (request.type === "diagnostics" && response?.diagnostics) {
+          if (elapsed < 6_500) return { ok: true };
+          if (elapsed < 7_000) {
+            return {
+              ok: true,
+              diagnostics: {
+                ...response.diagnostics,
+                store: { state: "unknown", integrity: "unknown" },
+              },
+            };
+          }
         }
-        return baseControl.request(request);
+        return response;
       }),
     };
-    const sleep = vi.fn(async () => undefined);
+    const sleep = async (ms: number) => {
+      elapsed += ms;
+    };
 
     const report = await runServerLifecycleCommand({ action: "start", ...deps, sleep });
 
     expect(report.state).toBe("ready");
-    expect(diagnosticsRequests).toBe(2);
-    expect(sleep).toHaveBeenCalledOnce();
+    expect(deps.serviceManager.start).toHaveBeenCalledOnce();
     expect(report.diagnostics?.store).toEqual({ state: "current", integrity: "ok" });
+  });
+
+  it("times out without accepting diagnostics from a previous service instance", async () => {
+    const deps = await setup();
+    const baseControl = control();
+    let elapsed = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+    deps.control = {
+      request: async (request) => {
+        const response = await baseControl.request(request);
+        if (!response?.diagnostics) return response;
+        const { identity } = response.diagnostics;
+        return {
+          ok: true,
+          diagnostics: {
+            ...response.diagnostics,
+            identity: { ...identity, instanceId: "33333333-3333-4333-8333-333333333333" },
+            store: { state: "failed", integrity: "failed" },
+          },
+        };
+      },
+    };
+    const report = await runServerLifecycleCommand({
+      action: "restart",
+      ...deps,
+      sleep: async (ms) => {
+        elapsed += ms;
+      },
+    });
+
+    expect(report.state).toBe("starting");
+    expect(report.diagnostics).toBeUndefined();
+    expect(elapsed).toBe(30_000);
+  });
+
+  it("reports a refusal to read startup diagnostics immediately", async () => {
+    const deps = await setup();
+    const baseControl = control();
+    deps.control = {
+      request: async (request) =>
+        request.type === "diagnostics"
+          ? { ok: false, error: "unauthorized" }
+          : baseControl.request(request),
+    };
+    const report = await runServerLifecycleCommand({
+      action: "start",
+      ...deps,
+      sleep: async () => {
+        throw new Error("Refused diagnostics must not be retried");
+      },
+    });
+    expect(report.state).toBe("unauthorized");
   });
 
   it("stops through the authenticated owner protocol before asking the manager to stop", async () => {
@@ -241,6 +306,7 @@ describe("server lifecycle commands", () => {
       const report = await runServerLifecycleCommand({ action, ...deps });
 
       expect(report.policy.enabled).toBe(false);
+      expect(report.state).toBe(action === "stop" ? "stopped" : "ready");
       expect(deps.serviceManager.start).toHaveBeenCalledTimes(action === "stop" ? 0 : 1);
       expect(deps.serviceManager.stop).toHaveBeenCalledTimes(action === "start" ? 0 : 1);
     },

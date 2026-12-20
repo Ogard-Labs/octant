@@ -171,15 +171,22 @@ describe("automatic startup on Windows", () => {
 
   it("reports a start as enabled once it has written the logon entry", async () => {
     const entry = logonEntry();
-    const report = await runServerLifecycleCommand({
-      action: "start",
-      serviceManager: entry.manager,
-      policyStore: windowsLogonEntryPolicy(entry.manager),
-      control: noOwner,
-      sleep: async () => undefined,
-    });
-    expect(report.policy.enabled).toBe(true);
-    expect(report.state).not.toBe("disabled");
+    vi.useFakeTimers({ toFake: ["performance"] });
+    try {
+      const report = await runServerLifecycleCommand({
+        action: "start",
+        serviceManager: entry.manager,
+        policyStore: windowsLogonEntryPolicy(entry.manager),
+        control: noOwner,
+        sleep: async (ms) => {
+          vi.advanceTimersByTime(ms);
+        },
+      });
+      expect(report.policy.enabled).toBe(true);
+      expect(report.state).toBe("stopped");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

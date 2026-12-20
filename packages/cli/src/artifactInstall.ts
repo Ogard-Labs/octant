@@ -869,12 +869,21 @@ function stripWindowsExtendedPrefix(path: string): string {
   return path.startsWith("\\\\?\\") && /^[A-Za-z]:\\/.test(path.slice(4)) ? path.slice(4) : path;
 }
 
+function stripTrailingPathSeparators(value: string): string {
+  let end = value.length;
+  while (end > 0) {
+    const ch = value.charCodeAt(end - 1);
+    if (ch !== 47 /* '/' */ && ch !== 92 /* '\\' */) break;
+    end -= 1;
+  }
+  return end === value.length ? value : value.slice(0, end);
+}
+
 function normalizeComparisonPath(value: string, platform: NodeJS.Platform): string {
   if (platform === "win32") {
-    return win32
-      .resolve(stripWindowsExtendedPrefix(value))
-      .replace(/[\\/]+$/, "")
-      .toLowerCase();
+    return stripTrailingPathSeparators(
+      win32.resolve(stripWindowsExtendedPrefix(value)),
+    ).toLowerCase();
   }
   return resolve(value);
 }
