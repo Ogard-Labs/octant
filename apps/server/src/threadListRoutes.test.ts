@@ -1,7 +1,7 @@
 import { decodeWindowId, GlobalSequence, UtcTimestamp } from "@octant/contracts";
 import { Schema } from "effect";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
-import type { ThreadListPage } from "@octant/contracts/thread-list";
+import { THREAD_LIST_SETTLED_NEWEST, type ThreadListPage } from "@octant/contracts/thread-list";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { describe, expect, it } from "vitest";
 import {
@@ -311,6 +311,48 @@ describe("thread list", () => {
     }
     expect(total).toBe(SETTLED - 300);
     expect(pages).toBe(Math.ceil((SETTLED - 300) / 300));
+  });
+
+  it("keeps identical thread IDs and their read positions distinct across a tied page boundary", async () => {
+    const newer: Seed[] = Array.from({ length: THREAD_LIST_SETTLED_NEWEST - 1 }, (_, index) => ({
+      id: `newer-${index}`,
+      mode: "work",
+      lifecycle: "active",
+      updatedAt: iso(NOW - 60 * HOUR),
+      completedAt: iso(NOW - 60 * HOUR),
+    }));
+    const tied = MODES.map(
+      (mode): Seed => ({
+        id: "same",
+        mode,
+        lifecycle: "active",
+        updatedAt: iso(NOW - 61 * HOUR),
+        completedAt: iso(NOW - 61 * HOUR),
+      }),
+    );
+    const handler = route(
+      [...newer, ...tied],
+      undefined,
+      (mode) =>
+        new Map([
+          ["same", { readThrough: MODES.indexOf(mode) + 1, markedUnread: mode === "work" }],
+        ]),
+    );
+    const phone = device({ admittedBy: "host-person" });
+    for (const request of [localRequest, (query = "") => deviceRequest(phone, query)]) {
+      const first = await read(await handler(request()));
+      const boundary = first.olderSettled;
+      if (!boundary) throw new Error("Expected the tied rows to span two pages");
+      expect(boundary.count).toBe(2);
+      const rest = await read(await handler(request(`?shelf=settled&before=${boundary.before}`)));
+      expect(rest.next).toBeUndefined();
+      const same = [...first.rows, ...rest.rows].filter((row) => row.threadId === "same");
+      expect(same).toMatchObject([
+        { mode: "chat", readThrough: 1 },
+        { mode: "work", readThrough: 2, markedUnread: true },
+        { mode: "code", readThrough: 3 },
+      ]);
+    }
   });
 
   it("pages archived threads only on their own shelf and narrows by mode", async () => {
