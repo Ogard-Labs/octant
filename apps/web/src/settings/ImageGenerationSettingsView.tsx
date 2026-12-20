@@ -6,6 +6,7 @@ import {
   type ImageGenerationSettings,
   type ProviderInstanceId,
   type ProviderModelId,
+  type SettingsSettingId,
 } from "@octant/contracts";
 import type { ProviderDriverKind, ProviderRegistrySnapshot } from "@octant/contracts/providers";
 import type { ShellSettings } from "@octant/contracts/shell";
@@ -16,7 +17,7 @@ import {
   listImageSourceEligibleInstances,
   resolveImageCustomSources,
 } from "@octant/domain";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { ProviderController } from "../providers/useProviderController";
 import { ProviderCreateForm } from "../providers/ProviderSettingsConfiguration";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
@@ -24,7 +25,8 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsEmptyRow, SettingsSection } from "./primitives";
+import { SettingRow, SettingsEmptyRow, SettingsSection, useRevealedFocus } from "./primitives";
+import { settingId } from "./registry";
 import { SettingsFormDialog } from "./SettingsFormDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
@@ -39,6 +41,7 @@ export interface ImageGenerationSettingsViewProps {
   readonly providerController?: ProviderController;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly onOpenModelEndpoints?: () => void;
+  readonly focusedSetting?: SettingsSettingId | undefined;
 }
 
 function sourceKey(source: {
@@ -68,6 +71,15 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
   const atLimit = props.settings.customSources.length >= IMAGE_GENERATION_MAX_CUSTOM_SOURCES;
   const limitId = useId();
   const [adding, setAdding] = useState(false);
+  // A link to the custom sources lands on Add image source. With nothing to
+  // add from yet there is no such button, so it lands on the list, whose
+  // first line says what to do.
+  const sourcesRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLDivElement>(null);
+  useRevealedFocus(
+    eligible.length === 0 ? sourcesRef : addRef,
+    props.focusedSetting === settingId("custom-image-sources"),
+  );
 
   const apply = (customSources: ReadonlyArray<ImageGenerationCustomSource>) =>
     props.onSettingsChange({ imageGeneration: { ...props.settings, customSources } });
@@ -118,7 +130,12 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
             title="Custom image sources"
             description="Connect an OpenAI-compatible image API, such as Recraft, as a custom image source."
           >
-            <div className="setgroup">
+            <div
+              className="setgroup"
+              data-setting-id="custom-image-sources"
+              ref={sourcesRef}
+              tabIndex={-1}
+            >
               {resolved.map((resolution, index) => {
                 const source = props.settings.customSources[index];
                 if (source === undefined) return null;
@@ -163,7 +180,7 @@ export function ImageGenerationSettingsView(props: ImageGenerationSettingsViewPr
                 </SettingsEmptyRow>
               ) : null}
               {eligible.length === 0 ? null : (
-                <div className="image-sources__foot" data-setting-id="custom-image-sources">
+                <div className="image-sources__foot" ref={addRef} tabIndex={-1}>
                   {atLimit ? (
                     <span className="oct-row-detail" id={`${limitId}-reason`}>
                       Up to {IMAGE_GENERATION_MAX_CUSTOM_SOURCES} custom image sources are

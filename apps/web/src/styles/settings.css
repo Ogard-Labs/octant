@@ -883,7 +883,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .setrow[data-setting-id="code-editor-arguments"],
 .setrow[data-setting-id="execution-context"],
 .setrow[data-setting-id="synthesis"],
-.setrow[data-setting-id="custom-image-sources"],
 .setrow[data-setting-id="browser-computer-address"],
 .setrow[data-setting-id="browser-hub-claim"],
 .setrow[data-setting-id="paired-computers-claim"],
@@ -1046,19 +1045,6 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 .voice-settings__test > audio {
   width: 100%;
   max-width: 420px;
-}
-
-/* Custom image sources adds a second block above the form the other compound
-   rows don't have: the list of what's already configured. Both blocks share
-   the row's control column, so the column itself needs the gap that a
-   single-block row like Voice's gets for free from .voice-settings__form. */
-.setrow[data-setting-id="custom-image-sources"] > .setrow-control {
-  grid-column: 1;
-  grid-row: auto;
-  justify-self: stretch;
-  margin-top: var(--oct-space-3);
-  display: grid;
-  gap: var(--oct-space-3);
 }
 
 /* The sweep moved more compound rows onto the same treatment: a full-width

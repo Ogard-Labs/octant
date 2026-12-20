@@ -6,6 +6,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { ProviderController } from "../providers/useProviderController";
 import { ImageGenerationSettingsView } from "./ImageGenerationSettingsView";
+import { settingId } from "./registry";
 
 const now = "2026-09-05T10:00:00.000Z";
 const compatibleId = "00000000-0000-4000-8000-00000000c001";
@@ -278,6 +279,38 @@ describe("ImageGenerationSettingsView", () => {
     expect(screen.getByText("Runs Recraft with recraftv3.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Remove Recraft" }));
     expect(onSettingsChange).toHaveBeenCalledWith({ imageGeneration: { customSources: [] } });
+  });
+
+  it("lands a link to the custom sources on Add image source", () => {
+    render(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        providerSnapshot={providerSnapshot()}
+        settings={{ customSources: [] }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Add image source" })).toHaveFocus();
+  });
+
+  it("lands the link on the list when there is nothing to add from", () => {
+    const settings: ImageGenerationSettings = {
+      customSources: [
+        {
+          providerInstanceId: "00000000-0000-4000-8000-00000000cfff" as never,
+          modelId: "recraftv3" as never,
+          label: "Stale",
+        },
+      ],
+    };
+    render(
+      <ImageGenerationSettingsView
+        focusedSetting={settingId("custom-image-sources")}
+        onSettingsChange={vi.fn()}
+        settings={settings}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Remove Stale" })).toHaveFocus();
   });
 
   it("shows an unavailable status for a source whose provider is gone", () => {

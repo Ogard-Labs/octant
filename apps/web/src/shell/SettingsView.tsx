@@ -1300,6 +1300,7 @@ function ActiveSectionContent({
             settings={props.settings.voice}
           />
           <ImageGenerationSettingsView
+            focusedSetting={focusedSetting}
             onSettingsChange={props.onSettingsChange}
             onOpenModelEndpoints={openModelEndpoints}
             {...(props.providerController?.snapshot === undefined

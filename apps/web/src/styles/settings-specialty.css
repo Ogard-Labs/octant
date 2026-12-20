@@ -556,19 +556,16 @@
   font-weight: var(--oct-weight-medium);
 }
 
-/* Read aloud with and Add image source were full-width editors stacked under
-   their labels; their forms now open in a dialog, so each is an ordinary row
-   again, its buttons beside the sentence. The shared stacked-row list still
-   names them, so this restores the kit row's two columns. */
+/* Read aloud with was a full-width editor stacked under its label; its form
+   now opens in a dialog, so it is an ordinary row again, its buttons beside
+   the sentence. The shared stacked-row list still names it, so this restores
+   the kit row's two columns. */
 @media (min-width: 561px) {
-  .settings-view
-    .setrow:is([data-setting-id="synthesis"], [data-setting-id="custom-image-sources"]) {
+  .settings-view .setrow[data-setting-id="synthesis"] {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .settings-view
-    .setrow:is([data-setting-id="synthesis"], [data-setting-id="custom-image-sources"])
-    > .setrow-control {
+  .settings-view .setrow[data-setting-id="synthesis"] > .setrow-control {
     display: flex;
     grid-column: 2;
     grid-row: 1 / -1;
