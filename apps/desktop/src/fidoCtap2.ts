@@ -797,17 +797,61 @@ function parseAttestedAuthData(authData: Uint8Array): {
   return { credentialId, spki, algorithm };
 }
 
-function chunkCredentials<T>(
+function credentialDescriptorEncodedSize(id: Uint8Array): number {
+  return encodeCbor(
+    cborMap([
+      ["id", id],
+      ["type", "public-key"],
+    ]),
+  ).byteLength;
+}
+
+/**
+ * Partition credentials into batches that obey both the authenticator's
+ * `maxCredentialCountInList` and its `maxMsgSize` CBOR byte budget.
+ */
+function chunkCredentials<T extends { readonly id: Uint8Array }>(
   list: ReadonlyArray<T>,
-  maxCount: number | undefined,
+  limits: {
+    readonly maxCount: number | undefined;
+    readonly maxPayloadBytes: number;
+  },
 ): ReadonlyArray<ReadonlyArray<T>> {
-  if (list.length === 0) return [];
-  const size = maxCount !== undefined && maxCount > 0 ? maxCount : list.length;
-  const chunks: Array<ReadonlyArray<T>> = [];
-  for (let i = 0; i < list.length; i += size) {
-    chunks.push(list.slice(i, i + size));
+  if (list.length === 0 || limits.maxPayloadBytes <= 0) return [];
+  const maxCount =
+    limits.maxCount !== undefined && limits.maxCount > 0 ? limits.maxCount : list.length;
+  const chunks: Array<Array<T>> = [];
+  let current: Array<T> = [];
+  let currentBytes = 0;
+
+  for (const entry of list) {
+    const entryBytes = credentialDescriptorEncodedSize(entry.id);
+    // Drop individual descriptors that cannot fit even as a single-item list.
+    if (entryBytes > limits.maxPayloadBytes) continue;
+    if (
+      current.length > 0 &&
+      (current.length >= maxCount || currentBytes + entryBytes > limits.maxPayloadBytes)
+    ) {
+      chunks.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(entry);
+    currentBytes += entryBytes;
   }
+  if (current.length > 0) chunks.push(current);
   return chunks;
+}
+
+/** Compute the remaining CBOR byte budget for a credential list inside `maxMsgSize`. */
+function credentialListByteBudget(
+  maxMsgSize: number,
+  baseRequestWithoutList: ReadonlyMap<CborMapKey, CborValue>,
+): number {
+  // Reserve 1 byte CTAP2 command + encoded base map + key/array header (6 bytes)
+  // + headroom for pinUvAuthParam (35 bytes) and pinUvAuthProtocol (2 bytes).
+  const overhead = 1 + encodeCbor(baseRequestWithoutList).byteLength + 48;
+  return Math.max(0, maxMsgSize - overhead);
 }
 
 function filterCredentialsByIdLength<T extends { readonly id: Uint8Array }>(
@@ -831,9 +875,16 @@ export async function fidoRegister(
     input.challenge,
   );
 
-  // CTAP1/U2F-only keys (without CBOR capability) fall back to U2F_REGISTER.
+  // CTAP1/U2F-only keys (without CBOR capability) fall back to U2F_REGISTER,
+  // which only ever produces ES256 (-7) credentials.
   if (!session.info.supportsCbor) {
     if (!session.info.supportsU2f) return { status: "error", name: "NotSupportedError" };
+    if (
+      input.pubKeyCredParams.length > 0 &&
+      !input.pubKeyCredParams.some((param) => param.alg === -7)
+    ) {
+      return { status: "error", name: "NotSupportedError" };
+    }
     if (input.residentKey === "required" || input.userVerification === "required") {
       return { status: "error", name: "NotSupportedError" };
     }
@@ -865,10 +916,55 @@ export async function fidoRegister(
     input.excludeCredentials,
     info.maxCredentialIdLength,
   );
-  // If excludeList exceeds maxCredentialCountInList, check earlier chunks silently
-  // via getAssertion(up=false) so an already-registered key still returns InvalidStateError.
-  const excludeChunks = chunkCredentials(filteredExclude, info.maxCredentialCountInList);
-  const inlineExclude = excludeChunks.length === 1 ? (excludeChunks[0] ?? []) : [];
+  const makeCredBase = cborMap([
+    [1, clientDataHash],
+    [
+      2,
+      cborMap([
+        ["id", input.rpId],
+        ["name", input.rpName ?? input.rpId],
+      ]),
+    ],
+    [
+      3,
+      cborMap([
+        ["id", input.user.id],
+        ["name", input.user.name],
+        ["displayName", input.user.displayName ?? input.user.name],
+      ]),
+    ],
+    [
+      4,
+      allowedParams.map((param) =>
+        cborMap([
+          ["alg", param.alg],
+          ["type", param.type],
+        ]),
+      ),
+    ],
+    [7, cborMap([["rk", rk]])],
+  ]);
+  const probeBase = cborMap([
+    [1, input.rpId],
+    [2, clientDataHash],
+    [5, cborMap([["up", false]])],
+  ]);
+  const inlineExcludeChunks = chunkCredentials(filteredExclude, {
+    maxCount: info.maxCredentialCountInList,
+    maxPayloadBytes: credentialListByteBudget(info.maxMsgSize, makeCredBase),
+  });
+  const canInlineAllExcluded =
+    inlineExcludeChunks.length === 1 &&
+    (inlineExcludeChunks[0]?.length ?? 0) === filteredExclude.length;
+  const inlineExclude = canInlineAllExcluded ? (inlineExcludeChunks[0] ?? []) : [];
+  // If excludeList had to be split or shrunk to fit `makeCredential` within
+  // `maxMsgSize`, probe chunks silently via `getAssertion(up=false)` first.
+  const excludeProbeChunks = canInlineAllExcluded
+    ? []
+    : chunkCredentials(filteredExclude, {
+        maxCount: info.maxCredentialCountInList,
+        maxPayloadBytes: credentialListByteBudget(info.maxMsgSize, probeBase),
+      });
 
   const attemptMakeCredential = async (
     auth:
@@ -967,9 +1063,9 @@ export async function fidoRegister(
       }
     }
 
-    // If excludeCredentials had to be chunked, probe silently before registration.
-    if (excludeChunks.length > 1) {
-      for (const chunk of excludeChunks) {
+    // If excludeCredentials had to be chunked to fit count or maxMsgSize, probe silently first.
+    if (excludeProbeChunks.length > 0) {
+      for (const chunk of excludeProbeChunks) {
         const probe = await silentProbeAssertion(
           session,
           input.rpId,
@@ -1139,7 +1235,21 @@ export async function fidoSignIn(
   // for a PIN so a key without the credential never wastes a PIN prompt.
   let matchedAllowChunk: ReadonlyArray<{ readonly id: Uint8Array }> | undefined;
   if (!discoverable) {
-    const chunks = chunkCredentials(filteredAllow, info.maxCredentialCountInList);
+    const assertionBase = cborMap([
+      [1, input.rpId],
+      [2, clientDataHash],
+      [5, cborMap([["up", true]])],
+    ]);
+    const chunks = chunkCredentials(filteredAllow, {
+      maxCount: info.maxCredentialCountInList,
+      maxPayloadBytes: credentialListByteBudget(info.maxMsgSize, assertionBase),
+    });
+    if (chunks.length === 0) {
+      if (session.info.supportsU2f && input.userVerification !== "required") {
+        return await u2fSignIn(session, input, jsonBytes, clientDataHash, callbacks, signal);
+      }
+      return { status: "no-credentials" };
+    }
     let anyInconclusive = false;
     for (const chunk of chunks) {
       const probe = await silentProbeAssertion(session, input.rpId, clientDataHash, chunk, signal);

@@ -290,11 +290,21 @@ export function serveFidoPasskeys<TFrame extends SystemPasskeyFrame, TWindow = u
     };
   },
 ): () => void {
-  let activeAbort: AbortController | undefined;
+  let activeCeremony:
+    | { readonly requestId: number | undefined; readonly controller: AbortController }
+    | undefined;
   let navigations = 0;
 
-  const cancelActive = () => {
-    activeAbort?.abort();
+  const cancelActive = (requestId?: unknown) => {
+    if (activeCeremony === undefined) return;
+    if (
+      requestId !== undefined &&
+      activeCeremony.requestId !== undefined &&
+      requestId !== activeCeremony.requestId
+    ) {
+      return;
+    }
+    activeCeremony.controller.abort();
   };
 
   const navigated = (details: {
@@ -318,7 +328,7 @@ export function serveFidoPasskeys<TFrame extends SystemPasskeyFrame, TWindow = u
       if (
         !sameFrame(frame, contents.mainFrame) ||
         !trustworthyFidoOrigin(origin) ||
-        activeAbort !== undefined ||
+        activeCeremony !== undefined ||
         !focusedOrVisible
       ) {
         return refused("NotAllowedError");
@@ -326,8 +336,14 @@ export function serveFidoPasskeys<TFrame extends SystemPasskeyFrame, TWindow = u
       if (!passkeyRequestWithinBounds(request)) return refused("TypeError");
 
       const publicKey = isRecord(request) ? request.publicKey : undefined;
+      const rawRequestId = isRecord(request) ? request.requestId : undefined;
+      const requestId =
+        typeof rawRequestId === "number" && Number.isInteger(rawRequestId)
+          ? rawRequestId
+          : undefined;
       const controller = new AbortController();
-      activeAbort = controller;
+      const current = { requestId, controller };
+      activeCeremony = current;
       const started = navigations;
       const timer = setTimeout(
         () => controller.abort(),
@@ -351,15 +367,15 @@ export function serveFidoPasskeys<TFrame extends SystemPasskeyFrame, TWindow = u
         return refused("NotAllowedError");
       } finally {
         clearTimeout(timer);
-        if (activeAbort === controller) activeAbort = undefined;
+        if (activeCeremony === current) activeCeremony = undefined;
       }
     };
 
   contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.register, serve("register"));
   contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.signIn, serve("signIn"));
-  contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.cancel, (event) => {
+  contents.ipc.handle(BROWSER_PASSKEY_CHANNELS.cancel, (event, requestId) => {
     if (!sameFrame(event.senderFrame, contents.mainFrame)) return false;
-    cancelActive();
+    cancelActive(requestId);
     return true;
   });
 

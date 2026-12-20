@@ -26,7 +26,7 @@ async function installInPage() {
     readonly args: ReadonlyArray<{
       readonly register: (request: unknown) => Promise<unknown>;
       readonly signIn: (request: unknown) => Promise<unknown>;
-      readonly cancel: () => void;
+      readonly cancel: (requestId?: number) => void;
     }>;
   };
   const browserCreate = vi.fn(
@@ -97,6 +97,7 @@ describe("passkey bridge preload", () => {
     };
     expect(electron.invoke).toHaveBeenCalledWith(BROWSER_PASSKEY_CHANNELS.signIn, {
       publicKey: { challenge: new Uint8Array([7, 8]) },
+      requestId: 1,
     });
     expect(credential).toBeInstanceOf(FakePublicKeyCredential);
     expect(credential.response).toBeInstanceOf(FakeAssertionResponse);
@@ -111,7 +112,7 @@ describe("passkey bridge preload", () => {
       name: "NotSupportedError",
     });
 
-    // The page's abort signal ends its wait and signals cancel to main.
+    // The page's abort signal ends its wait and signals cancel for that requestId.
     const controller = new AbortController();
     electron.invoke.mockReturnValueOnce(new Promise(() => {}));
     const aborted = credentials.get({
@@ -120,14 +121,15 @@ describe("passkey bridge preload", () => {
     } as never);
     controller.abort();
     await expect(aborted).rejects.toMatchObject({ name: "AbortError" });
-    expect(electron.invoke).toHaveBeenLastCalledWith(BROWSER_PASSKEY_CHANNELS.cancel);
+    expect(electron.invoke).toHaveBeenLastCalledWith(BROWSER_PASSKEY_CHANNELS.cancel, 3);
+    // A pre-aborted signal rejects immediately without cancelling an unrelated in-flight ceremony.
     const already = new AbortController();
     already.abort();
     electron.invoke.mockClear();
     await expect(
       credentials.get({ publicKey: { challenge }, signal: already.signal } as never),
     ).rejects.toMatchObject({ name: "AbortError" });
-    expect(electron.invoke).toHaveBeenCalledWith(BROWSER_PASSKEY_CHANNELS.cancel);
+    expect(electron.invoke).not.toHaveBeenCalled();
 
     // `fallback-to-browser` delegates cleanly back to Chromium's native call.
     electron.invoke.mockResolvedValueOnce({ status: "fallback-to-browser" });

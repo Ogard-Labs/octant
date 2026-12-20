@@ -37,8 +37,8 @@ if (webFrame.parent === null && process.argv.includes("--octant-fido-passkeys=1"
   const calls: PasskeyBridgeCalls = {
     register: (request: unknown) => send(BROWSER_PASSKEY_CHANNELS.register, request),
     signIn: (request: unknown) => send(BROWSER_PASSKEY_CHANNELS.signIn, request),
-    cancel: () => {
-      void ipcRenderer.invoke(BROWSER_PASSKEY_CHANNELS.cancel);
+    cancel: (requestId?: number) => {
+      void ipcRenderer.invoke(BROWSER_PASSKEY_CHANNELS.cancel, requestId);
     },
   };
   contextBridge.executeInMainWorld({

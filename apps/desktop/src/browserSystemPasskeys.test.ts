@@ -376,9 +376,13 @@ describe("system passkeys on a Browser page's top frame", () => {
     // Visible unfocused page (e.g. agent clicked passkey button) is admitted.
     const pending = call(BROWSER_PASSKEY_CHANNELS.signIn, {
       publicKey: { challenge: new Uint8Array([1]) },
+      requestId: 10,
     });
-    // Cancel IPC aborts the in-flight ceremony immediately.
-    await call(BROWSER_PASSKEY_CHANNELS.cancel);
+    // A cancel naming a different requestId must not abort the active ceremony.
+    await call(BROWSER_PASSKEY_CHANNELS.cancel, 99);
+    expect(aborted).toBe(false);
+    // Cancel IPC matching the active requestId aborts the in-flight ceremony immediately.
+    await call(BROWSER_PASSKEY_CHANNELS.cancel, 10);
     expect(aborted).toBe(true);
     expect(await pending).toEqual({ status: "refused", name: "AbortError" });
 

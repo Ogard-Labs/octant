@@ -115,7 +115,7 @@ export function passkeyRequestWithinBounds(request: unknown): boolean {
 export interface PasskeyBridgeCalls {
   readonly register: (request: unknown) => Promise<unknown>;
   readonly signIn: (request: unknown) => Promise<unknown>;
-  readonly cancel: () => void;
+  readonly cancel: (requestId?: number) => void;
 }
 
 /**
@@ -276,6 +276,7 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
       }),
     });
   };
+  let nextRequestId = 1;
   const ceremony = (
     call: (request: unknown) => Promise<unknown>,
     publicKey: unknown,
@@ -284,16 +285,21 @@ export function installPasskeyBridge(calls: PasskeyBridgeCalls): void {
   ): Promise<Credential | null> =>
     new Promise((resolve, reject) => {
       const abortable = signal instanceof AbortSignal ? signal : undefined;
+      if (abortable?.aborted === true) {
+        reject(abortable.reason ?? new DOMException("The operation was aborted.", "AbortError"));
+        return;
+      }
+      const requestId = nextRequestId;
+      nextRequestId += 1;
       let settled = false;
       const aborted = () => {
         if (settled) return;
         settled = true;
-        calls.cancel();
+        calls.cancel(requestId);
         reject(abortable?.reason ?? new DOMException("The operation was aborted.", "AbortError"));
       };
-      if (abortable?.aborted === true) return aborted();
       abortable?.addEventListener("abort", aborted, { once: true });
-      call({ publicKey: plain(publicKey, 0) }).then(
+      call({ publicKey: plain(publicKey, 0), requestId }).then(
         (answer) => {
           abortable?.removeEventListener("abort", aborted);
           if (settled) return;

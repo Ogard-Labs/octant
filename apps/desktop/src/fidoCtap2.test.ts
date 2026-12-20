@@ -67,6 +67,7 @@ class VirtualFidoAuthenticator {
   readonly #supportsU2f: boolean;
   readonly #pinUvAuthToken: boolean;
   readonly #maxCredentialCountInList: number | undefined;
+  readonly #maxMsgSize: number;
   readonly #keyAgreementEcdh = createECDH("prime256v1");
   readonly #keyAgreementPub: Buffer;
   #pin: string | undefined;
@@ -99,6 +100,7 @@ class VirtualFidoAuthenticator {
       readonly supportsU2f?: boolean;
       readonly pinUvAuthToken?: boolean;
       readonly maxCredentialCountInList?: number;
+      readonly maxMsgSize?: number;
     } = {},
   ) {
     this.#pin = options.pin;
@@ -107,7 +109,31 @@ class VirtualFidoAuthenticator {
     this.#supportsU2f = options.supportsU2f ?? true;
     this.#pinUvAuthToken = options.pinUvAuthToken ?? true;
     this.#maxCredentialCountInList = options.maxCredentialCountInList;
+    this.#maxMsgSize = options.maxMsgSize ?? 2048;
     this.#keyAgreementPub = this.#keyAgreementEcdh.generateKeys();
+  }
+
+  addCtap2Credential(rpId: string, credId: Uint8Array): void {
+    const kp = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const jwk = kp.publicKey.export({ format: "jwk" });
+    this.#credentials.push({
+      id: credId,
+      rpId,
+      userId: Uint8Array.of(1),
+      userName: "user",
+      userDisplayName: "User",
+      alg: -7,
+      privateKeyPem: kp.privateKey.export({ type: "pkcs8", format: "pem" }).toString(),
+      cosePublicKey: cborMap([
+        [1, 2],
+        [3, -7],
+        [-1, 1],
+        [-2, new Uint8Array(Buffer.from(jwk.x!, "base64url"))],
+        [-3, new Uint8Array(Buffer.from(jwk.y!, "base64url"))],
+      ]),
+      resident: false,
+      signCount: 0,
+    });
   }
 
   addU2fCredential(appIdOrRpId: string, keyHandle: Uint8Array): { readonly publicKeyDer: Buffer } {
@@ -280,6 +306,10 @@ class VirtualFidoAuthenticator {
   }
 
   #dispatchCtap2(cmd: number, body: Uint8Array): void {
+    if (1 + body.byteLength > this.#maxMsgSize) {
+      this.#replyCbor(CTAP2_STATUS.requestTooLarge);
+      return;
+    }
     if (cmd === CTAP2_CMD.getInfo) {
       this.#replyCbor(
         CTAP2_STATUS.ok,
@@ -295,7 +325,7 @@ class VirtualFidoAuthenticator {
               ["pinUvAuthToken", this.#pinUvAuthToken],
             ]),
           ],
-          [5, 2048],
+          [5, this.#maxMsgSize],
           [6, this.#pinProtocol === 2 ? [2, 1] : [1]],
           [7, this.#maxCredentialCountInList],
           [9, ["usb"]],
@@ -897,5 +927,55 @@ describe("FIDO2 CTAP2 & U2F protocol engine", () => {
         Buffer.from(signed.credential.signature, "base64url"),
       ),
     ).toBe(true);
+  });
+
+  it("batches allowCredentials to stay within maxMsgSize even when maxCredentialCountInList is absent", async () => {
+    const key = new VirtualFidoAuthenticator({ maxMsgSize: 1024 });
+    const firstId = new Uint8Array(600).fill(0xaa);
+    const secondId = new Uint8Array(600).fill(0xbb);
+    key.addCtap2Credential("npmjs.com", secondId);
+    const session = await CtapHidSession.open(key.channel());
+
+    const signed = await fidoSignIn(
+      session,
+      {
+        origin: "https://www.npmjs.com",
+        rpId: "npmjs.com",
+        challenge: new Uint8Array([7, 7, 7]),
+        allowCredentials: [
+          { type: "public-key", id: firstId },
+          { type: "public-key", id: secondId },
+        ],
+        userVerification: "discouraged",
+      },
+      callbacks(),
+    );
+    expect(signed.status).toBe("ok");
+    if (signed.status !== "ok") return;
+    expect(signed.credential.credentialId).toBe(Buffer.from(secondId).toString("base64url"));
+  });
+
+  it("refuses U2F-only registration with NotSupportedError when pubKeyCredParams excludes ES256 (-7)", async () => {
+    const key = new VirtualFidoAuthenticator({ supportsCbor: false, supportsU2f: true });
+    const session = await CtapHidSession.open(key.channel());
+    const cb = callbacks();
+
+    const result = await fidoRegister(
+      session,
+      {
+        origin: "https://example.com",
+        rpId: "example.com",
+        challenge: new Uint8Array([1, 2, 3]),
+        user: { id: new Uint8Array([1]), name: "user" },
+        pubKeyCredParams: [{ type: "public-key", alg: -257 }],
+        excludeCredentials: [],
+        residentKey: "discouraged",
+        userVerification: "discouraged",
+        attestation: "none",
+      },
+      cb,
+    );
+    expect(result).toEqual({ status: "error", name: "NotSupportedError" });
+    expect(cb.onTouchNeeded).not.toHaveBeenCalled();
   });
 });

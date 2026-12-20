@@ -3117,7 +3117,10 @@ export function createBrowserSurfaceHost(options: BrowserSurfaceHostOptions) {
       if (owned === undefined || owned.owner.kind === "execution") return false;
       const active = owned.tabs.find((tab) => tab.tabId === owned.activeTabId);
       if (active?.contentsId !== webContentsId) return false;
-      return owned.shellWindow !== undefined || embeddedOwner(owned.owner);
+      return (
+        owned.shellWindow !== undefined ||
+        (embeddedOwner(owned.owner) && owned.presentation.visible)
+      );
     },
     /** The held file for a download the agent asked to save, or undefined. */
     claimDownload: (contextId: BrowserContextId | string, downloadId: string): string | undefined =>
