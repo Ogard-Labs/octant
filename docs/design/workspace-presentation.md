@@ -298,7 +298,7 @@ display variants (**One line** / **Two lines** for the title; **Compact** /
 **With label** for Time and status; **Icon and name**, **Icon only**, or **Name
 only** for Environment and Branch; **Icon and number**, **Icon only**, or **With
 checks** for Pull request), and whether rows **Fit each thread** or keep **Same
-height** is each view's own layout choice (**Activity & Status** and **Projects**,
+height** is each view's own layout choice (**List** and **Project tree**,
 edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
 thread rows…** in the sidebar view/filter menu, as a dialog over the app;
 maintainer decision, 2026-11-29; in Settings the editor was a dialog over the
@@ -310,21 +310,28 @@ Hidden lines with the note under them, **Row height**, then **Copy from …**
 and **Reset** at its foot; only the frame differs, the dialog's title and
 **Done** against the page's section heading (maintainer decision, 2026-12-20:
 drawn as two editors, a fold and a second caption on the page, the preview
-beside it, the two read as two different settings). A layout no preset
+beside it, the two read as two different settings). The two tabs take the
+names **Show threads as** gives the sidebar's arrangements, **List** and
+**Project tree**; the button at the foot reads **Copy from List** on the
+Project tree tab and **Copy from Project tree** on the List tab, and Settings
+search finds the tabs as "List rows" and "Project tree rows". What is stored
+keeps the words it was saved under: the list's layout has the key `activity`,
+and the two tabs' setting ids are `sidebar-activity-rows` and
+`sidebar-projects-rows`. A layout no preset
 matches presses none, and nothing calls it Custom. The preview hands each row
-what the sidebar does: in Activity & Status every row names its Project, and
+what the sidebar does: in List every row names its Project, and
 its computer whenever the layout lists Environment, whatever the row height;
-in Projects a row names a computer only when it runs on a server. Every
+in Project tree a row names a computer only when it runs on a server. Every
 sample has a Project and a computer, so the Default preview shows the three
 lines on every row. A chip's moves stand on a small bar over its end while it
 is pointed at or holds focus, so a hover moves no other chip. The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
-layout from the other view (stripping Activity-only Project fields when copying
-into Projects), editable display pickers on hidden chips, half-chip drag
+layout from the other view (stripping the List-only Project fields when copying
+into Project tree), editable display pickers on hidden chips, half-chip drag
 insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
 and a live preview that switches between curated samples and the current
 sidebar's real threads. Available tokens cover Thread title (required on one
-line), Time and status, Project icon and Project name (Activity & Status only),
+line), Time and status, Project icon and Project name (List only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Running agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
@@ -375,8 +382,8 @@ The window remembers the preference across reloads and mode changes. The
 filter leaves the open page, Home, the board, search, Needs you, Inbox and
 all creation actions alone. See [Coordinators](workspace.md#coordinators).
 
-**The default row** in Status and Activity gives every thread three lines,
-including in Active, Snoozed and Settled, whatever else the list holds
+**The default row** in the list gives every thread three lines,
+including in Working, Snoozed and Settled, whatever else the list holds
 (maintainer decision, 2026-12-20). The same Project and computer on every row
 are what tell a list of threads from a list of titles, and a row whose lines
 came and went with its neighbours (the Project left out when every thread was
@@ -386,8 +393,8 @@ leaves a line out only when it is empty for that thread.
 
 1. The 16px Project mark and name start the first line, **No Project** for a
    thread in none, however many Projects the list holds. The state or age ends
-   it. Status with Headings off is one flat run: no heading over a Project's
-   rows.
+   it. The list draws no heading over a Project's rows, with its status
+   headings on or off.
 2. The title has the full width of the middle line. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
    or moves the rows under it. An explicit title choice always wins.
@@ -403,14 +410,14 @@ leaves a line out only when it is empty for that thread.
    the trailing edge when present and enabled. A branch explicitly enabled
    in older preferences stays beside the computer.
 
-At the default interface size and density, selected and unselected feed
-titles use 15px medium type on a 21px line. The Project and computer use
+At the default interface size and density, selected and unselected titles in
+the list use 15px medium type on a 21px line. The Project and computer use
 13px regular type on 18px lines in secondary ink, with an extra step of contrast on the selected surface. The row grows with its lines, 2px gaps
 and 8px top and bottom insets (4px in Compact). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
-In Projects the compact row shows title, state and age under its Project
+In the Project tree the compact row shows title, state and age under its Project
 heading, omits the repeated Project name and names only remote computers.
 When that line runs out of room, the state word and mark move together to the
 start of the existing metadata line. The age stays at the title's trailing edge.
@@ -420,7 +427,7 @@ with no other metadata and room to grow, pair the state and wake label at
 opposite ends of a second line. Return the folded mark to that line beside
 the state if it fits clear of the wake label. Reserve the action space on
 the title line even before hover or focus. Keep the three lines in
-Status and Activity and any explicitly positioned fields in place.
+the list and any explicitly positioned fields in place.
 Show a single-line title in full whenever it fits. Otherwise cut it at its
 end, at the end of its room, which runs to 8px before the age, so the row
 reads as its title starts ("Keep the sidebar scr…"): cut after a whole word,
@@ -430,7 +437,8 @@ by an ellipsis, only when it has a look-alike: another thread in the same
 list, with a different title, starts with the same two words. The list is one
 Project's threads in the tree, under whichever checkout or coordinator they
 sit; Pinned, every folder and Not in a folder together in the folder
-arrangement; and every group together in a feed. A pair in two states, two
+arrangement; and every group together where the threads are shown as
+**List**. A pair in two states, two
 checkouts or two folders then still reads apart, and a row's cut does not
 change when its thread changes state, is pinned or is moved to a folder.
 Look-alikes retain their different endings: the
@@ -445,9 +453,11 @@ middle to give up and its start says more than its last word. A title that
 was stored cut short (it ends in an ellipsis) is cut at its end too, so the
 row never shows two ellipses. When the ending is
 too wide, show its last full line without cutting a letter. The accessible name keeps
-the entire title. Activity and Status share a saved layout. Custom arrangements
+the entire title. The list has one saved layout, with its status headings on
+or off. Custom arrangements
 keep their fields and lines.
-Changing Projects or hiding provider icons leaves the default feed intact.
+Changing the Project tree's layout or hiding provider icons leaves the list's
+default row intact.
 
 **Compact** and **Detailed** stay presets of their own, and the live step
 is a field the person adds (Detailed carries it). A store saved before slot
@@ -457,7 +467,10 @@ never turned off takes the default.
 
 The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
-and carries the full date and time as its tooltip and accessible label. It is
+and carries the full date and time as its tooltip and accessible label. It
+counts from when the thread last moved for real, a message, a turn, a wake or
+a move, and never from a pin, a rename or a snooze
+([Workspace](workspace.md#thread-visibility-and-completion)). It is
 13px meta ink at the default interface size, right-aligned in a slot that
 scales with the type and fits the actions, so a title never moves
 as an age changes, and it ends at the same edge on every row. The end of the
@@ -469,7 +482,7 @@ mark's empty 12px place there, as does a provider with no drawn logo, whose
 letters at 12px were a 7px "A" nobody could read (its hover card names it), so on a one-line row its age ends where every
 other row's does and its title has the same room (a row with a mark ended its
 age 24px short of the rows without one). The provider mark and the title's truncation
-never move when the pointer arrives. The Project tree and the Activity feed draw
+never move when the pointer arrives. The Project tree and the list draw
 the same row, up to three groups of fields (see [the sidebar in
 DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
 the row. Each row says its state once with a mark and a label (Working,
@@ -489,15 +502,14 @@ the ending, the ending gives way and the title is cut at its end like any other
 no thread. The fit is made again
 whenever the title's room changes, by the window or by a word, mark or
 action at the row's end: kept from before a row gained "Finished", it read
-"Keep th… modes.". The list's heading names the view as
-the filter menu's **Show threads as** does (**By status**, **Project tree**,
-**Activity feed**, **Folders**): a bare "Status" over a list the menu called
-"By status" read as two things. In the flat By status list, while no thread
-in it has a state, a caption **Idle** (the word the headings use for the same
-threads) stands over the rows and their Project groups, so a status view
-always says a status: "By status" over Project groups alone named one thing
-and showed another. It goes as soon as a row has a state, whose mark then
-says it; it is a caption, not a heading, and changes no row or its order.
+"Keep th… modes.". The quiet heading over the threads says what stands
+under it: **Threads** over the list, **Project tree** over the tree and
+**Folders** over folders. The tree and folders take the name the filter
+menu's **Show threads as** gives them; the list does not, because "List" over
+a list would say nothing. No caption stands over a list in which no row has a
+state: its rows show their age and nothing more (maintainer decision,
+2026-12-20; a caption **Idle** stood there only because the list was named
+"By status" and so had to say one).
 An older host that omits the kind only reports approvals. Needs you groups
 these rows. Waiting describes a dependency. Finished describes
 an unread finished turn, and the row's tooltip, its accessible name and the
@@ -505,7 +517,7 @@ thread's hover card say the same word; it is
 not Done, the Board's word for a thread the person confirmed, because the
 same thread stood under the Board's Waiting beside a sidebar row that said
 Done. It does
-not change the thread's completion state. The default feed keeps ages for requests and unread results in
+not change the thread's completion state. The list's default row keeps ages for requests and unread results in
 the accessible name. It shows time beside Working, Waiting and Limited
 when the line has room. On lines narrower than 11em, the state takes
 priority and the time remains in the tooltip and accessible name.
@@ -516,7 +528,7 @@ as two states). The tooltip carries the longer words ("Working 9m", "Limited
 ("Working, 9 minutes", "Needs you: permission, 5 minutes", "Limited,
 resets in 2 hours", "Finished"). The quiet lines in the meta ink name
 where the thread lives and what it carries, in the default row's order above:
-the Project's mark and name on the first line of Activity and Status, with
+the Project's mark and name on the first line in the list, with
 the computer, counted marks and provider on the last. When shown, a branch uses
 the mono face. Who started the thread and a worker's coordinator are said on
 a line of their own. A layout that carries the live step has
@@ -635,8 +647,8 @@ checkouts first: a branch glyph, the branch in a small mono chip, and a quiet
 "Primary checkout" or "Worktree" label. The heading is inert text, not a
 button, so keyboard focus skips it; its threads take one more step of indent on
 their content, never on their fill, and drop the branch fact the heading already
-states. A Project with a single checkout shows no heading. The Activity feed
-and Status stay flat. A hovered row takes the soft ink wash and the row
+states. A Project with a single checkout shows no heading. The list
+draws no checkout headings. A hovered row takes the soft ink wash and the row
 the workspace is showing takes a stronger neutral ink wash (never the
 theme-tinted selection or control fill, which drew a coloured slab on tinted
 presets), the same two states the thread tab strip draws, so pointing never looks like
@@ -667,17 +679,17 @@ decorative shortcuts.
 
 **Sidebar thread folders (opt-in, Experimental).** When **Settings › Sidebar ›
 Thread folders** is off (the default), the sidebar arrangement menu omits
-**Folders**, any previously stored `"folders"` choice falls back to **Status**,
+**Folders**, any previously stored `"folders"` choice falls back to **List**,
 and the sidebar makes no folder requests. When enabled, choosing **Folders**
 groups open threads per mode across Projects while keeping **Pinned** on top,
-the **Active** shelf and **Settled** shelf fixed at the foot, and unfiled
+the **Working** shelf and **Settled** shelf fixed at the foot, and unfiled
 threads under **Not in a folder**. Every folder row reuses the standard thread
 row component unchanged, and folders longer than eight rows fold behind **Show
 more (n)**. A collapsed folder header shows its mark (curated icon, emoji, or
 monogram) tinted from the semantic palette tokens, its name, its thread count, a
 needs-you indicator when any thread inside needs attention, and a working
 spinner when any thread inside is working (while the working thread itself stays
-in the Active shelf). With no folders yet, an empty state explains the feature
+in the Working shelf). With no folders yet, an empty state explains the feature
 and offers **Ask an agent to organize** and **New folder**. Each folder offers a
 Customize dialog (near-solid surface, no `backdrop-filter`, semantic token
 colours, Icon / Emoji / Monogram), a menu (Pin folder, Rename, Customize,
@@ -729,25 +741,37 @@ read. The phone drawer paints the opaque sidebar surface in every material,
 since it overlays the page and a transparent drawer let the page's text show
 through it.
 
-**The list's order.** The upper part of Status, the default arrangement, is a
-flat list. The rows that wait on the person come first, then the pinned ones,
-then the rest by activity, newest first. In flat Status, threads passively
-waiting on a pull request follow running turns in Active. A result or request
-takes precedence over that wait. With headings enabled, Waiting keeps its own group.
-Active, Snoozed and Settled stay
-pinned at the foot, each with a count and a fold whenever populated. In Status
-and Activity the up and down arrows move focus between rows and folds across
-both parts of the list. Home and End reach the first and last visible controls
-in that sequence. **Settings › Sidebar › Headings in the thread list**
-groups the upper list under its headings (Needs you, Idle and the rest, each with its
-count and its fold) for a person who wants them (maintainer decision,
-2026-12-07). Keyboard order, the drop regions a dragged row can reach (Pinned
-and Settled among them, which stand in as slots while a row is dragged) and
-Show more work the same either way, except that in the flat list a pinned row
-has no Pinned group to leave: its drag is any row's, so dropping it back on
-the list, or ending a drag aimed at a pane over the list, never unpins it.
-Unpin stays on the row's menu and in the palette, and a drop on Settled or a
-pane works as for any row. The Activity feed keeps its day headings.
+**The list's order.** The list, the default arrangement, leads with its pins.
+While any thread is pinned or a coordinator is listed, they stand first under
+a **Pinned** heading and the rest follows under a **Threads** heading: the
+rows that wait on the person first, then every other thread by activity,
+newest first, where a pin, a rename and a snooze are not activity
+([Workspace](workspace.md#thread-visibility-and-completion)). With nothing
+pinned there is no heading at all and the upper list is one run of rows. Each
+of the two headings shows its count and folds, and the window remembers the
+fold. This changes the decision of 2026-12-07 on one point (maintainer
+decision, 2026-12-20). The list then had no heading at all, and its pins
+followed the rows that wait on the person, unmarked, so a pin showed nothing.
+The cost is two headings in a list that had none, and that a row waiting on
+the person stands under the pins rather than first; with nothing pinned
+neither applies. In the list without status headings, threads passively
+waiting on a pull request follow running turns in Working. A result or
+request takes precedence over that wait. With status headings on, Waiting
+keeps its own group. Working, Snoozed and Settled stay fixed at the foot, in
+that order, each with a count and a fold whenever populated. In the list the
+up and down arrows move focus between rows and folds across both parts of the
+list. Home and End reach the first and last visible controls in that
+sequence. **Settings › Sidebar › Headings in the thread list** groups the
+upper list under its status headings (Pinned, Needs you, Finished, Waiting
+and Idle, each with its count and its fold) for a person who wants them
+(maintainer decision, 2026-12-07). A row under the **Finished** heading
+leaves the word and its mark to the heading and keeps its age; its accessible
+name still says Finished. Keyboard order, the drop regions a dragged row can
+reach (Pinned and Settled among them, which stand in as slots while a row is
+dragged) and Show more work the same either way. A row dragged onto Pinned is
+pinned, and a row under Pinned is unpinned by dragging it out of Pinned, with
+the status headings on or off. Unpin stays on the row's menu and in the
+palette, and a drop on Settled or a pane works as for any row.
 
 **One selected look.** A selected thread row, a selected destination row, the
 active Project's row, an open row in the foot and the current destination's
@@ -858,31 +882,34 @@ scrolled to that turn in every mode: Chat reads the page that ends with the
 turn, and Work and Code read earlier pages, one at a time, until it arrives.
 The jump happens once; a turn the thread no longer holds (an edit or rewind
 removed it) leaves the thread at its newest turns
-([Host reads and commands](host-reads-and-commands.md)). The list's three
-arrangements, **By status** (the default), the Project tree, and the Activity
-feed, are the first group of the list's filter menu on the row the Project view
+([Host reads and commands](host-reads-and-commands.md)). The list's two
+arrangements, **List** (the default) and **Project tree**, are the first group
+of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
-only), not a three-button switch and not an icon in the header. The list's
-heading names the arrangement as the menu does ("By status"); in the menu the filter by thread
+only), with **Folders** after them while its setting is on, not a switch of
+buttons and not an icon in the header. The menu says **List** and not "By
+status" (maintainer decision, 2026-12-20): without its optional status
+headings the list is not grouped by status, so the name promised what the
+rows did not show. In the menu the filter by thread
 state is **Show threads that are…** and the sort by state is **Status order**,
-because an arrangement, a heading and a filter all called "Status" read as one
-thing. Under it the **Filters** group holds Projects, Environment, Show threads
+two names for what could both be called "Status".
+Under it the **Filters** group holds Projects, Environment, Show threads
 that are…, Activity and Show empty Projects; how the list is laid out (Group by,
 Sort by, Show views as, New view, Customize thread rows…) waits one level down
 under **View options**, because thirteen rows in five groups were too long to
 read at a glance. Group by arranges the Project tree's Projects, so in the
 other arrangements it is one disabled row whose second line says "Only for the
-Project tree": a checked "Project" beside "By status" said two things about one
+Project tree": a checked "Project" beside **List** said two things about one
 list. The menu is a menu of choices, so its rows carry checks and
 no icons ([Menus](../../DESIGN.md#menus)). A list with no
 Project views to filter keeps the choice behind one glyph on that row
-(maintainer request, 2026-11-16). The phone's Work and Code tabs offer the
-same three as a segmented control above their thread list
+(maintainer request, 2026-11-16). The phone offers the
+same two, as **List** and **Projects**
 ([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
-all three, with the Project tree's own Projects heading under it, so choosing
-an arrangement moves nothing but the list. Status headings, when the person
-turns them on, carry their count in meta ink after the label ("Needs you 2"),
-the same face as the feed's folded Earlier count. A row whose pull request's checks pass adds a 12px check in the
+every arrangement, with the list's quiet heading under it, so choosing
+an arrangement moves nothing but the list. The list's headings, **Pinned**
+and **Threads** and the status headings when the person turns them on, carry
+their count in meta ink after the label ("Needs you 2"). A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
 A sidebar row picked with Cmd/Ctrl- or Shift-click
@@ -989,13 +1016,13 @@ in More or in the account menu: it is the Skills & Extensions page in Settings,
 and the command palette still finds it by the name Plugins. Settings › Sidebar
 does not list it either; a stored order that names it keeps its place. A Project tile shows its icon, or its initial
 outlined at icon size in the icons' muted ink, on the rail's own 36px rounded face; a
-context menu on a pinned one unpins it. The Activity feed is not a rail place: it is one of the list's three
-arrangements, chosen on the list itself, and its rail button changed how the
+context menu on a pinned one unpins it. An arrangement of the list is not a rail place: it is
+chosen on the list itself, because a rail button for one changed how the
 list was drawn while looking like a page (and opened a hidden sidebar to do it;
 maintainer request, 2026-11-25). The sidebar keeps its compact head (the mode
 switch and the collapsed Search action on Row 1, the full-width borderless New thread action row on
 Row 2, and custom Project views in the scope slot when saved; with no custom
-views, the quiet Projects section header carries Collapse/Expand all, Sort &
+views, the list's quiet heading carries Collapse/Expand all, Sort &
 Filter, and Add folder inline,
 [DESIGN.md: Window frame](../../DESIGN.md#window-frame)) and the threads; its
 profile row is not drawn beside the rail, whose account face is the same
@@ -2800,7 +2827,7 @@ Mark done, preserving its confirmation flow.
 
 ## Readability and scroll containment
 
-Activity group labels align with their thread titles at the same content inset.
+The list's group headings align with their thread titles at the same content inset.
 Titles use primary text; project attribution uses secondary text and a separate
 line with comfortable leading. Native document scrolling is clipped: Settings
 occupies a fixed viewport while content and navigation scroll independently.

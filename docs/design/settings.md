@@ -456,7 +456,7 @@ the row's new place ("Board moved to position 5 of 13"), **Thread folders** mark
 and off by default—revealing **Let agents propose folders**, on by default, and
 **Auto-file new threads**, off by default, only while enabled, and preserving
 saved folders on disk when turned off—sidebar background, and Thread rows: the slot-based row editor on the page itself, one
-list at a time (Activity & Status, Projects), drawn as the sidebar's dialog
+list at a time (List, Project tree, the sidebar's own names for its two arrangements), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page names its scope once, under its title, and a row names
 its own only when it differs. Settings folds long choices it does not need

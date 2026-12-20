@@ -185,6 +185,21 @@ for every mode. A host that predates the Chat and Work pin commands refuses
 them as unknown commands, and its rows carry no pin; the phone then shows that
 refusal's sentence.
 
+A pin, a rename and a snooze are not activity
+([Workspace: thread visibility and completion](workspace.md#thread-visibility-and-completion)).
+The mode's pin, rename and snooze commands, the snooze until a usage reset
+included, write `quietUpdate: { at, activityAt }` into the thread they
+journal, beside the `updatedAt` they stamp: `at` is that stamp and
+`activityAt` the thread's activity time just before. The record is part of
+the same whole-thread event, so a replay rebuilds it, and no other command
+clears it: one that stamps a later `updatedAt` leaves the record naming an
+old time, which voids it. The reads that list a thread carry it as they
+carry the pin: the Work and Code navigation and bootstrap and the Chat
+bootstrap carry the thread, and a Chat navigation row and a row of the
+[thread list for paired devices](#thread-list-for-paired-devices) carry
+`quietUpdate` only when the thread holds one. A host that predates it sends
+none, and a client then orders and ages the row by `updatedAt`.
+
 Restore is Archive's own command with `active`, so the host admits it exactly
 where it admits Archive, before anything is written: a window on this computer,
 a device the host's person paired, and an agent whose grant includes
