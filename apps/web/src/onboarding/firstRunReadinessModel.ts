@@ -295,8 +295,8 @@ export function summarizeFirstRunReadiness(
       headline: readyHeadline(usable, usableCount === readyCount),
       detail:
         usableCount === readyCount
-          ? "You can start a Chat message now."
-          : "You can start a Chat message now. A provider marked degraded still answers, with reduced capability.",
+          ? "A provider is ready to answer."
+          : "A provider is ready to answer. A provider marked degraded still answers, with reduced capability.",
     };
   }
   const computer = thisComputerName(input.hostPlatform);

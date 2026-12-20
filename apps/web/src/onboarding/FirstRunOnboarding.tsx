@@ -65,11 +65,6 @@ const STEP_HEADING: Record<FirstRunStepId, string> = {
   mode: "Set the default mode",
 };
 
-const MODE_LABEL: Record<FirstRunTaskMode, string> = {
-  work: "Work",
-  code: "Code",
-};
-
 export interface FirstRunOnboardingProps {
   readonly appearance?: Omit<FirstRunAppearanceProps, "track">;
   readonly checks?: Pick<FirstRunCapabilityChecksProps, "projectTerminalClient" | "hostBridge">;
@@ -177,7 +172,6 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const dataFolderMove = useDataFolderMove(props.dataFolder, controller.visible);
   const [dataFolderOpen, setDataFolderOpen] = useState(false);
   const [dataFolderAnswered, setDataFolderAnswered] = useState(false);
-  const [selectedMode, setSelectedMode] = useState<FirstRunTaskMode>("code");
   const [chosenProjectId, setChosenProjectId] = useState<ProjectId>();
   const [firstTask, setFirstTask] = useState<{
     readonly project: FirstRunHandoffProject;
@@ -195,7 +189,14 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   const body = useRef<HTMLDivElement>(null);
   const blocked = controller.blockedMessage !== undefined;
 
-  const mode: FirstRunTaskMode = props.workEnabled ? selectedMode : "code";
+  // People pick a folder. An existing Project keeps its original binding
+  // and model defaults, while a newly added folder uses the usual engine.
+  const folders = [
+    ...projectsForMode(props.projects, "code"),
+    ...(props.workEnabled ? projectsForMode(props.projects, "work") : []),
+  ];
+  const selectedFolder = folders.find((project) => project.id === chosenProjectId) ?? folders[0];
+  const mode: FirstRunTaskMode = selectedFolder?.type === "work" ? "work" : "code";
 
   // A folder chosen through Project create arrives as a new Project while this
   // surface is concealed. It is the folder the user just picked, so it becomes
@@ -204,7 +205,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
   if (knownProjects !== props.projects) {
     setKnownProjects(props.projects);
     const known = new Set(knownProjects.map((project) => String(project.id)));
-    const added = projectsForMode(props.projects, mode).find(
+    const added = projectsForMode(props.projects, "code").find(
       (project) => !known.has(String(project.id)),
     );
     if (added !== undefined) setChosenProjectId(added.id);
@@ -453,7 +454,7 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
       props.onOpenProviderSettings();
       return;
     }
-    props.onCreateProject(mode);
+    props.onCreateProject("code");
   }
 
   // Setting up a provider is the providers step's answer: coming back from it
@@ -698,14 +699,12 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
               mode={mode}
               onChooseFolder={() => openSetup("project")}
               onImportingChange={setImportingProjects}
-              onSelectMode={setSelectedMode}
               onSelectProject={setChosenProjectId}
-              projects={projectsForMode(props.projects, mode)}
+              projects={folders}
               {...(props.providerFolderScan === undefined
                 ? {}
                 : { providerFolderScan: props.providerFolderScan })}
               selectedProjectId={handoff.project?.id}
-              workEnabled={props.workEnabled}
             />
           )}
 
@@ -722,9 +721,9 @@ export function FirstRunOnboarding(props: FirstRunOnboardingProps) {
 
           {handoffOpen || step !== "model" ? null : (
             <FirstRunModelStep
-              ariaLabel={`Model for new ${MODE_LABEL[mode]} threads`}
+              ariaLabel="Model for new threads"
               groups={modeGroups}
-              intro={`New ${MODE_LABEL[mode]} threads start with this model. You can switch models in the composer. Existing threads keep their model.`}
+              intro="Your first thread starts with this model. You can switch models in the composer. Existing threads keep their model."
               onOpenProviderSettings={leaveForProviderSettings}
               onSelect={(selection) => track(props.onSelectModel(mode, selection))}
               unsetNote="No model is chosen. Octant will start with a ready model and show you which one it chose."

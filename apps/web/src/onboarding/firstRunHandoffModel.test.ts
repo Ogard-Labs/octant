@@ -78,8 +78,8 @@ describe("first-run handoff readiness", () => {
       ["model", false],
     ]);
     expect(handoff.facts[0]?.detail).toBe("No provider is configured");
-    expect(handoff.facts[1]?.detail).toBe("No Project for a Code thread yet.");
-    expect(handoff.facts[2]?.detail).toContain("No model this computer can use in Code");
+    expect(handoff.facts[1]?.detail).toBe("No folder selected yet.");
+    expect(handoff.facts[2]?.detail).toContain("No model available for this thread");
     expect(handoff.ready).toBe(false);
     expect(handoff.primary).toEqual({
       kind: "setup",
@@ -120,7 +120,7 @@ describe("first-run handoff readiness", () => {
     expect(handoff.facts.map((fact) => [fact.id, fact.detail])).toEqual([
       ["provider", "1 provider is ready"],
       ["project", "Ada's notes"],
-      ["model", "Llama Test on Ollama, for new Code threads"],
+      ["model", "Llama Test on Ollama, for your first thread"],
     ]);
     expect(handoff.primary).toEqual({
       kind: "start-thread",
