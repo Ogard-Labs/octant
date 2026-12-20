@@ -319,6 +319,26 @@ describe("SidebarThreadRowContent counted marks", () => {
     expect(mark).toHaveAttribute("title", "Pull request #1205 · open and 21 more pull requests");
   });
 
+  it("says a pull request's checks in the pull request list's words in its tooltip", () => {
+    for (const [checks, words] of [
+      ["passing", "checks passing"],
+      ["failing", "checks failing"],
+      ["pending", "checks pending"],
+    ] as const) {
+      const { unmount } = render(
+        <SidebarThreadRowContent
+          pullRequest={{ identity: { number: 1205 }, state: "open", checks } as never}
+          title="Phone app"
+        />,
+      );
+      expect(screen.getByRole("img", { name: "pull request #1205 open" })).toHaveAttribute(
+        "title",
+        `Pull request #1205 · open · ${words}`,
+      );
+      unmount();
+    }
+  });
+
   it("shows a thread's touched issues as a count, and folds the key of the issue it belongs to into the same chip", () => {
     const { rerender } = render(<SidebarThreadRowContent issueCount={25} title="Phone app" />);
     expect(screen.getByRole("img", { name: "25 issues" })).toHaveTextContent(/^25$/);

@@ -47,6 +47,16 @@ function morePullRequestsWords(more: number | undefined): string {
 }
 
 /** "pull request #12 open and 15 more pull requests": the mark's name, said once. */
+/**
+ * A pull request's checks in the tooltip, in the words the pull request list
+ * uses ("Checks passing"), not the shared chip's past tense ("Passed").
+ */
+const CHECKS_WORDS = {
+  passing: "checks passing",
+  failing: "checks failing",
+  pending: "checks pending",
+} as const;
+
 function pullRequestWords(pullRequest: ThreadRowPullRequest, more: number | undefined): string {
   return `pull request #${String(pullRequest.identity.number)} ${PULL_REQUEST_STATE_WORD[pullRequest.state]}${morePullRequestsWords(more)}`;
 }
@@ -631,9 +641,7 @@ export function SidebarThreadRowContent(props: {
     );
 
   const pullRequestChecksNote = (checks: ThreadRowPullRequest["checks"] | undefined): string =>
-    checks === undefined || checks === "unknown"
-      ? ""
-      : ` · checks ${CHECK_PRESENTATION[checks].label.toLowerCase()}`;
+    checks === undefined || checks === "unknown" ? "" : ` · ${CHECKS_WORDS[checks]}`;
 
   const renderPullRequestNode = (display: SidebarRowPullRequestDisplay): ReactNode =>
     props.pullRequest === undefined && props.stack === undefined ? null : (
