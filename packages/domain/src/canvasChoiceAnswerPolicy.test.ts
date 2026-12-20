@@ -12,6 +12,7 @@ import {
   admitCanvasChoiceAnswersRevision,
   applyCanvasChoiceAnswerEvent,
   canvasChoiceAnswerWithoutKeeps,
+  canvasChoiceKeepsCarriedOver,
   canvasChoiceFormState,
   canvasChoiceQuestionFingerprint,
   canvasChoiceRecommendedSelection,
@@ -68,7 +69,7 @@ const set = (overrides: Record<string, unknown> = {}) => ({
   kind: "set",
   blockId: "decisions",
   questionId: "who",
-  questionFingerprint: canvasChoiceQuestionFingerprint(who),
+  questionFingerprint: canvasChoiceQuestionFingerprint(who, block),
   selectedOptionIds: ["any"],
   ...overrides,
 });
@@ -88,7 +89,7 @@ describe("Canvas choice answers", () => {
         set(),
         set({
           questionId: "reach",
-          questionFingerprint: canvasChoiceQuestionFingerprint(reach),
+          questionFingerprint: canvasChoiceQuestionFingerprint(reach, block),
           selectedOptionIds: ["a", "b"],
           acceptedRecommendation: true,
         }),
@@ -140,7 +141,7 @@ describe("Canvas choice answers", () => {
         revise([
           set({
             questionId: "reach",
-            questionFingerprint: canvasChoiceQuestionFingerprint(reach),
+            questionFingerprint: canvasChoiceQuestionFingerprint(reach, block),
             selectedOptionIds: ["a"],
             note: "why",
           }),
@@ -150,9 +151,39 @@ describe("Canvas choice answers", () => {
   });
 
   it("applies none of a batch when one change is refused", () => {
-    expect(admit(revise([set(), set({ selectedOptionIds: ["nope"] })]))).toMatchObject({
-      kind: "rejected",
-    });
+    expect(
+      admit(
+        revise([
+          set(),
+          set({
+            questionId: "reach",
+            questionFingerprint: canvasChoiceQuestionFingerprint(reach, block),
+            selectedOptionIds: ["nope"],
+          }),
+        ]),
+      ),
+    ).toMatchObject({ kind: "rejected", code: "invalid-answer" });
+  });
+
+  it("refuses a command that changes one question twice, since each change reads the answers before it", () => {
+    for (const changes of [
+      [set(), set({ selectedOptionIds: ["owner"] })],
+      [
+        {
+          kind: "clear",
+          blockId: "decisions",
+          questionId: "who",
+          questionFingerprint: canvasChoiceQuestionFingerprint(who, block),
+        },
+        set({ selectedOptionIds: ["owner"] }),
+      ],
+    ]) {
+      expect(admit(revise(changes))).toEqual({
+        kind: "rejected",
+        code: "malformed-request",
+        message: "Canvas answers change names a question more than once.",
+      });
+    }
   });
 
   it("clears an answer", () => {
@@ -169,7 +200,7 @@ describe("Canvas choice answers", () => {
             kind: "clear",
             blockId: "decisions",
             questionId: "who",
-            questionFingerprint: canvasChoiceQuestionFingerprint(who),
+            questionFingerprint: canvasChoiceQuestionFingerprint(who, block),
           },
         ],
         1,
@@ -403,13 +434,32 @@ describe("what a chosen option stands for", () => {
   it("reads a question with the candidates that name it, and every other question as it always read", () => {
     // Fixed values from before candidates: an answer saved to a question no
     // candidate names stays current.
-    expect(canvasChoiceQuestionFingerprint(who)).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(who, {})).toBe("16kdxtjii6d");
     expect(canvasChoiceQuestionFingerprint(who, block)).toBe("16kdxtjii6d");
     expect(canvasChoiceQuestionFingerprint(who, looks)).toBe("16kdxtjii6d");
-    expect(canvasChoiceQuestionFingerprint(look)).toBe("1hmiz0sx670");
+    expect(canvasChoiceQuestionFingerprint(look, {})).toBe("1hmiz0sx670");
     expect(canvasChoiceQuestionFingerprint(look, { candidates: [] })).toBe("1hmiz0sx670");
     expect(lookFingerprint).not.toBe("1hmiz0sx670");
     expect(canvasChoiceQuestionFingerprint(look, repointed)).not.toBe(lookFingerprint);
+    // An agent that only lists the candidates in another order changes nothing.
+    expect(
+      canvasChoiceQuestionFingerprint(look, {
+        candidates: [...(looks.candidates ?? [])].reverse(),
+      }),
+    ).toBe(lookFingerprint);
+  });
+
+  it("carries a pin over only for an option still chosen under the same reading of the question", () => {
+    const saved = after(choose("calm", () => calmVersion)).answers[0];
+    if (saved === undefined) throw new Error("Not saved.");
+    expect(canvasChoiceKeepsCarriedOver(saved, saved)).toEqual(saved.keeps);
+    expect(canvasChoiceKeepsCarriedOver(saved, { ...saved, selectedOptionIds: ["bold"] })).toEqual(
+      [],
+    );
+    expect(
+      canvasChoiceKeepsCarriedOver(saved, { ...saved, questionFingerprint: "another reading" }),
+    ).toEqual([]);
+    expect(canvasChoiceKeepsCarriedOver(undefined, saved)).toEqual([]);
   });
 
   it("refuses an answer drawn before an option was pointed at another Canvas, and reads a saved one as stale", () => {

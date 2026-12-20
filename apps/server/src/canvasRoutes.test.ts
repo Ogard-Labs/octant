@@ -4913,7 +4913,7 @@ describe("canvas decision form answer routes", () => {
     kind: "set",
     blockId: "decisions",
     questionId: "who",
-    questionFingerprint: canvasChoiceQuestionFingerprint(question),
+    questionFingerprint: canvasChoiceQuestionFingerprint(question, {}),
     selectedOptionIds: ["any"],
   };
   const body = (expectedSequence: number) =>
@@ -5015,8 +5015,8 @@ describe("keeping what a person chose", () => {
     prompt: "Which look?",
     questions: [look],
     candidates: [
-      { questionId: "look", optionId: "calm", canvasId: String(canvasId), keep: "look" },
-      { questionId: "look", optionId: "calm", canvasId: String(canvasId), keep: "template" },
+      { questionId: "look", optionId: "calm", canvasId, keep: "look" as const },
+      { questionId: "look", optionId: "calm", canvasId, keep: "template" as const },
     ],
   };
   const fixture = (journal?: (journal: Journal) => void) => {

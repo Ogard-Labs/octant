@@ -61,7 +61,7 @@ const questions = Array.from({ length: 24 }, (_, n) => ({
 const questionFingerprint = (id: string) => {
   const question = questions.find((candidate) => candidate.id === id);
   if (question === undefined) throw new Error("fixture");
-  return canvasChoiceQuestionFingerprint(question);
+  return canvasChoiceQuestionFingerprint(question, {});
 };
 const set = (id: string, option = "yes") => ({
   kind: "set",
@@ -267,8 +267,18 @@ describe("what a person's answer pins", () => {
     prompt: "Which look?",
     questions: [look],
     candidates: [
-      { questionId: "look", optionId: "calm", canvasId: calmId, keep: "look" },
-      { questionId: "look", optionId: "stranger", canvasId: strangerId, keep: "look" },
+      {
+        questionId: "look",
+        optionId: "calm",
+        canvasId: decodeCanvasId(calmId),
+        keep: "look" as const,
+      },
+      {
+        questionId: "look",
+        optionId: "stranger",
+        canvasId: decodeCanvasId(strangerId),
+        keep: "look" as const,
+      },
     ],
   };
   const choose = (optionId: string, expectedSequence: number) =>

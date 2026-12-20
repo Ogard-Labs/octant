@@ -1802,7 +1802,7 @@ describe("createCanvasAgentTools", () => {
       {
         blockId: "decisions",
         questionId: "who",
-        questionFingerprint: canvasChoiceQuestionFingerprint(question),
+        questionFingerprint: canvasChoiceQuestionFingerprint(question, {}),
         selectedOptionIds: ["any"],
         note: "Matches a local window",
         acceptedRecommendation: true,

@@ -685,5 +685,5 @@ describe("decision form message", () => {
 function fingerprintOf(questionId: string): string {
   const question = form.questions.find((candidate) => candidate.id === questionId);
   if (question === undefined) throw new Error("fixture");
-  return canvasChoiceQuestionFingerprint(question);
+  return canvasChoiceQuestionFingerprint(question, form);
 }
