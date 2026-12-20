@@ -3077,6 +3077,18 @@ html[data-octant-density="compact"] .project-nav[data-activity-feed] {
     padding-top: var(--oct-pane-header-h);
   }
 
+  /* That row is part of the column's distance from the sheet's top. Counted
+     twice, Chat's welcome, the one start screen with no tools row, stood the
+     question a row lower than New thread does, and pressing New thread moved
+     the question and the composer 42px. */
+  .shell-frame
+    .workspace-pane:is([data-surface-kind="welcome"], [data-surface-kind="draft-thread"]):not(
+      :has(> .workspace-pane__header)
+    )
+    .welcome {
+    padding-top: calc(var(--oct-welcome-top) - var(--oct-pane-header-h));
+  }
+
   /* The sheet's header, which a tile's bar beside it also takes. No hairline
      is drawn under it: the thread's text runs on from its title. */
   .shell-frame .workspace-pane__header {

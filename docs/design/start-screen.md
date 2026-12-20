@@ -372,7 +372,11 @@ took the free height and rode up about 200px when a list under it arrived
 (measured: 446px, 314px, 217px over 1.7s). The question and the composer stand
 at one height and one width in every mode, so pressing New thread, choosing a
 Project or switching mode moves nothing; a draft pane that has a title row
-starts the column one header lower, so the two still stand at the same height.
+starts the column one header lower, so the two still stand at the same height,
+and a start pane with no header at all (Chat's welcome, which has no
+Environment to offer) counts the row it keeps clear for the window's controls
+as part of that distance: counted twice, its question stood 42px lower than New
+thread's and moved when New thread was pressed.
 One stylesheet rule places the column for all three modes. Once a thread
 exists, its composer is docked at the pane's foot.
 

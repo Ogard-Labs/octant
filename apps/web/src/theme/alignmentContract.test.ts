@@ -551,6 +551,16 @@ describe("the shell's edges and gaps", () => {
     expect(surface).not.toContain(".home-start");
   });
 
+  it("counts the sheet's top row once in the start column's distance, so Chat's welcome and New thread stand the question at one height", () => {
+    // A start pane with no header keeps the sheet's top row clear, and that
+    // row is part of the column's distance from the sheet's top. Counted
+    // twice, Chat's welcome stood the question 42px lower than a New thread
+    // draft, whose tools row lies over the sheet's first row.
+    expect(shell.replace(/\s+/g, "")).toContain(
+      '.workspace-pane:is([data-surface-kind="welcome"],[data-surface-kind="draft-thread"]):not(:has(>.workspace-pane__header)).welcome{padding-top:calc(var(--oct-welcome-top)-var(--oct-pane-header-h));}',
+    );
+  });
+
   it("holds New thread's foot line at one height whatever it says, at the column's foot", () => {
     const foot = rule(surface, ".new-thread-foot");
     expect(foot).toMatch(/height:\s*var\(--oct-composer-cell\)/);
