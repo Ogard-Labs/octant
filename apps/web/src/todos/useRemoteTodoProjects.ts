@@ -2,6 +2,7 @@ import type { HostFederationTransports } from "@octant/client-runtime/host-feder
 import type { RemoteSessionBridge } from "@octant/client-runtime";
 import type { CodeNavigation } from "@octant/contracts/code";
 import type { ProjectSummary } from "@octant/contracts/projects";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useCallback, useState } from "react";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { buildChatThreadNavigation } from "../shell/navigationModel";
@@ -127,7 +128,7 @@ export function useRemoteTodoProjects(
                     readSequence: 0,
                     threadId: String(thread.id),
                     title: thread.title,
-                    updatedAt: thread.updatedAt,
+                    updatedAt: threadActivityTime(thread),
                     ...(thread.completedAt === undefined
                       ? {}
                       : { completedAt: thread.completedAt }),

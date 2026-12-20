@@ -7,6 +7,7 @@ import type {
   WorkThreadNavigation,
 } from "@octant/contracts";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -88,7 +89,9 @@ export function buildWorkThreadNavigation(
         providerInstanceId: String(thread.providerInstanceId),
         modelId: String(thread.modelId),
         createdAt: thread.createdAt,
-        updatedAt: thread.updatedAt,
+        // The row is ordered and aged by when the thread last moved, which a
+        // pin, a rename or a snooze leaves alone.
+        updatedAt: threadActivityTime(thread),
         ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
         ...(thread.completionConfirmed === true ? { workDone: true } : {}),
         ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
