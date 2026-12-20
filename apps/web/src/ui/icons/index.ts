@@ -179,7 +179,6 @@ import {
 } from "@fluentui/react-icons/headless/svg/compose";
 import { Connector16Regular } from "@fluentui/react-icons/headless/svg/connector";
 import { Copy16Regular } from "@fluentui/react-icons/headless/svg/copy";
-import { Cube16Regular } from "@fluentui/react-icons/headless/svg/cube";
 import { Cursor16Regular } from "@fluentui/react-icons/headless/svg/cursor";
 import { CursorHover16Regular } from "@fluentui/react-icons/headless/svg/cursor-hover";
 import {
@@ -395,6 +394,7 @@ import { Tablet16Regular } from "@fluentui/react-icons/headless/svg/tablet";
 import { Target16Regular } from "@fluentui/react-icons/headless/svg/target";
 import { TaskListSquareLtr16Regular } from "@fluentui/react-icons/headless/svg/task-list-square-ltr";
 import { TextBulletList16Regular } from "@fluentui/react-icons/headless/svg/text-bullet-list";
+import { TextBulletListSquare16Regular } from "@fluentui/react-icons/headless/svg/text-bullet-list-square";
 import {
   TextBulletListTree16Filled,
   TextBulletListTree16Regular,
@@ -609,12 +609,13 @@ export const Download = /* @__PURE__ */ makeIcon("download", {
   16: ArrowDownload16Regular,
 });
 // The Environment button in a thread's header and the side panel's Environment
-// tab: the cube, the one place a thread runs in. The tower (HostTower) stays
-// the computer (maintainer decision, 2026-12-10). The toolbox drawn here first
-// held a handle, a latch and a belt in twelve pixels and read as a smudge
-// beside the two panel toggles.
+// tab: the list in a square, what the panel is, a card of short rows
+// (maintainer decision, 2026-12-20). The tower (HostTower) stays the computer
+// (maintainer decision, 2026-12-10). The toolbox drawn here first held a
+// handle, a latch and a belt in twelve pixels and read as a smudge beside the
+// two panel toggles.
 export const EnvironmentCard = /* @__PURE__ */ makeIcon("environment-card", {
-  16: Cube16Regular,
+  16: TextBulletListSquare16Regular,
 });
 export const Ellipsis = /* @__PURE__ */ makeIcon(
   "ellipsis",

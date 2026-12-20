@@ -85,7 +85,7 @@ describe("the thread's own controls at the end of its header", () => {
     expect(screen.queryByRole("button", { name: "Terminal" })).toBeNull();
   });
 
-  it("draws Environment as the toolbox and the bottom panel as its own outline, so the tower stays the computer", () => {
+  it("draws Environment as its own mark and the bottom panel as its own outline, so the tower stays the computer", () => {
     header();
     const drawn = (name: string) => screen.getByRole("button", { name }).querySelector("svg");
     const markup = (node: ReactElement) => {
