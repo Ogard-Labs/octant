@@ -81,6 +81,11 @@ export interface MarkdownProps {
    * controlled checkboxes and report their 0-based task index on toggle.
    */
   readonly onToggleTaskCheckbox?: (taskIndex: number) => void;
+  /**
+   * Draws the text as a picture of itself, as a slide does: a table keeps no
+   * scroll stop for the keyboard.
+   */
+  readonly still?: boolean;
 }
 
 /*
@@ -95,6 +100,7 @@ const TextTransform = createContext<MarkdownTextTransform | undefined>(undefined
 const TaskCheckboxToggle = createContext<
   ((event: ChangeEvent<HTMLInputElement>) => void) | undefined
 >(undefined);
+const StillText = createContext(false);
 
 /**
  * What a link inside rendered Markdown can do beyond opening externally. The
@@ -138,11 +144,13 @@ export const Markdown = memo(function Markdown(props: MarkdownProps) {
     <div ref={containerRef} className={props.className}>
       <TextTransform value={props.transformText ?? renderDiffCounts}>
         <TaskCheckboxToggle value={handleToggleTaskCheckbox}>
-          {blocks.map((block, index) => (
-            // Index keys are right here: blocks only ever grow at the end while a
-            // reply streams, so an earlier index always names the same block.
-            <MarkdownBlock body={block} index={index} key={index} skipHtml={props.skipHtml} />
-          ))}
+          <StillText value={props.still === true}>
+            {blocks.map((block, index) => (
+              // Index keys are right here: blocks only ever grow at the end while a
+              // reply streams, so an earlier index always names the same block.
+              <MarkdownBlock body={block} index={index} key={index} skipHtml={props.skipHtml} />
+            ))}
+          </StillText>
         </TaskCheckboxToggle>
       </TextTransform>
     </div>
@@ -331,11 +339,7 @@ const components: Components = {
       <Prose>{children}</Prose>
     </del>
   ),
-  table: ({ children }) => (
-    <div className="markdown-table-wrap" tabIndex={0}>
-      <table>{children}</table>
-    </div>
-  ),
+  table: ({ children }) => <MarkdownTable>{children}</MarkdownTable>,
   td: ({ children }) => (
     <td>
       <Prose>{children}</Prose>
@@ -350,6 +354,16 @@ const components: Components = {
     <MarkdownTaskInput checked={checked} className={className} disabled={disabled} type={type} />
   ),
 };
+
+/** A wide table scrolls in its own wrap, which the keyboard can reach unless the text is still. */
+function MarkdownTable(props: { readonly children?: ReactNode }) {
+  const still = useContext(StillText);
+  return (
+    <div className="markdown-table-wrap" {...(still ? {} : { tabIndex: 0 })}>
+      <table>{props.children}</table>
+    </div>
+  );
+}
 
 function MarkdownTaskInput(props: {
   readonly type: string | undefined;

@@ -34,6 +34,7 @@ import {
 import { Layers, Maximize2, Minus, Plus, X } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { useCanvasStill } from "./canvasStill";
 
 /**
  * Host-owned opt-in map tile loader. Absent on previews, static shares, and
@@ -108,6 +109,9 @@ export function MapBlock(props: {
   readonly tileRuntime?: CanvasMapTileRuntime;
 }) {
   const { block, tileRuntime } = props;
+  // A still map (a slide) is drawn fitted to its stops: no zoom, tiles, or
+  // fit controls, no pin or stop to select, no pan, and no data disclosure.
+  const still = useCanvasStill();
   const stageRef = useRef<HTMLDivElement | null>(null);
   const [stageWidth, setStageWidth] = useState(DEFAULT_STAGE_WIDTH);
   const stageHeight = block.height ?? CANVAS_DEFAULT_MAP_HEIGHT;
@@ -501,73 +505,79 @@ export function MapBlock(props: {
             <p className="canvas-map__subtitle">{block.subtitle}</p>
           )}
         </div>
-        <div className="canvas-map__controls" role="toolbar" aria-label="Map controls">
-          {tileRuntime === undefined ? null : (
+        {still ? null : (
+          <div className="canvas-map__controls" role="toolbar" aria-label="Map controls">
+            {tileRuntime === undefined ? null : (
+              <OctantButton
+                type="button"
+                size="sm"
+                variant={tilesEnabled ? "secondary" : "ghost"}
+                aria-pressed={tilesEnabled}
+                data-testid="canvas-map-tiles-toggle"
+                title="Load OpenStreetMap tiles through this computer"
+                onClick={() => setTilesEnabled((current) => !current)}
+              >
+                <Layers aria-hidden="true" size={16} />
+                <span>Map tiles</span>
+              </OctantButton>
+            )}
             <OctantButton
               type="button"
               size="sm"
-              variant={tilesEnabled ? "secondary" : "ghost"}
-              aria-pressed={tilesEnabled}
-              data-testid="canvas-map-tiles-toggle"
-              title="Load OpenStreetMap tiles through this computer"
-              onClick={() => setTilesEnabled((current) => !current)}
+              variant="ghost"
+              aria-label="Zoom out"
+              data-testid="canvas-map-zoom-out"
+              disabled={activeViewport.zoom <= CANVAS_MIN_MAP_ZOOM}
+              onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom - 1) }))}
             >
-              <Layers aria-hidden="true" size={16} />
-              <span>Map tiles</span>
+              <Minus aria-hidden="true" size={16} />
             </OctantButton>
-          )}
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="Zoom out"
-            data-testid="canvas-map-zoom-out"
-            disabled={activeViewport.zoom <= CANVAS_MIN_MAP_ZOOM}
-            onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom - 1) }))}
-          >
-            <Minus aria-hidden="true" size={16} />
-          </OctantButton>
-          <span className="canvas-map__zoom-readout" data-testid="canvas-map-zoom">
-            z{activeViewport.zoom}
-          </span>
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="Zoom in"
-            data-testid="canvas-map-zoom-in"
-            disabled={activeViewport.zoom >= CANVAS_MAX_MAP_ZOOM}
-            onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom + 1) }))}
-          >
-            <Plus aria-hidden="true" size={16} />
-          </OctantButton>
-          <OctantButton
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-label="Fit map to stops"
-            data-testid="canvas-map-fit"
-            onClick={() => setViewportOverride(undefined)}
-          >
-            <Maximize2 aria-hidden="true" size={16} />
-            <span>Fit</span>
-          </OctantButton>
-        </div>
+            <span className="canvas-map__zoom-readout" data-testid="canvas-map-zoom">
+              z{activeViewport.zoom}
+            </span>
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Zoom in"
+              data-testid="canvas-map-zoom-in"
+              disabled={activeViewport.zoom >= CANVAS_MAX_MAP_ZOOM}
+              onClick={() => setViewport((v) => ({ ...v, zoom: clampZoom(v.zoom + 1) }))}
+            >
+              <Plus aria-hidden="true" size={16} />
+            </OctantButton>
+            <OctantButton
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label="Fit map to stops"
+              data-testid="canvas-map-fit"
+              onClick={() => setViewportOverride(undefined)}
+            >
+              <Maximize2 aria-hidden="true" size={16} />
+              <span>Fit</span>
+            </OctantButton>
+          </div>
+        )}
       </header>
 
       <div
         ref={stageRef}
         className={`canvas-map__stage${dragging ? " canvas-map__stage--dragging" : ""}`}
         style={{ height: `${String(stageHeight)}px` }}
-        role="region"
-        aria-label={`${mapTitle}, ${String(block.markers.length)} stops, zoom ${String(activeViewport.zoom)}. Arrow keys pan, plus and minus zoom, zero fits.`}
-        tabIndex={0}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onDoubleClick={handleDoubleClick}
-        onKeyDown={handleStageKeyDown}
+        {...(still
+          ? {}
+          : {
+              role: "region",
+              "aria-label": `${mapTitle}, ${String(block.markers.length)} stops, zoom ${String(activeViewport.zoom)}. Arrow keys pan, plus and minus zoom, zero fits.`,
+              tabIndex: 0,
+              onPointerDown: handlePointerDown,
+              onPointerMove: handlePointerMove,
+              onPointerUp: endDrag,
+              onPointerCancel: endDrag,
+              onDoubleClick: handleDoubleClick,
+              onKeyDown: handleStageKeyDown,
+            })}
       >
         {showRasterTiles ? (
           <div className="canvas-map__tiles" aria-hidden="true">
@@ -664,6 +674,28 @@ export function MapBlock(props: {
           {layout.markers.map((marker) => {
             if (!marker.inBounds) return null;
             const selected = marker.markerId === selectedMarkerId;
+            const badge = (
+              <span
+                className={`canvas-map__pin-badge canvas-map__pin-badge--${toneClass(marker.tone)}${selected ? " canvas-map__pin-badge--selected" : ""}`}
+              >
+                {marker.order === undefined ? "•" : marker.order}
+              </span>
+            );
+            if (still) {
+              return (
+                <span
+                  aria-hidden="true"
+                  className="canvas-map__pin canvas-map__pin--still"
+                  key={marker.markerId}
+                  style={{
+                    left: `${marker.x.toFixed(1)}px`,
+                    top: `${marker.y.toFixed(1)}px`,
+                  }}
+                >
+                  {badge}
+                </span>
+              );
+            }
             return (
               <OctantButton
                 key={marker.markerId}
@@ -688,11 +720,7 @@ export function MapBlock(props: {
                   )
                 }
               >
-                <span
-                  className={`canvas-map__pin-badge canvas-map__pin-badge--${toneClass(marker.tone)}${selected ? " canvas-map__pin-badge--selected" : ""}`}
-                >
-                  {marker.order === undefined ? "•" : marker.order}
-                </span>
+                {badge}
               </OctantButton>
             );
           })}
@@ -770,92 +798,110 @@ export function MapBlock(props: {
         <ol className="canvas-map__stops" aria-label="Map stops">
           {layout.orderedStops.map((stop, index) => {
             const selected = stop.markerId === selectedMarkerId;
+            const content = (
+              <>
+                <span
+                  className={`canvas-map__stop-index canvas-map__stop-index--${toneClass(stop.tone)}`}
+                  aria-hidden="true"
+                >
+                  {stop.order ?? index + 1}
+                </span>
+                <span className="canvas-map__stop-body">
+                  <span className="canvas-map__stop-head">
+                    <span className="canvas-map__stop-label">{stop.label}</span>
+                    {stop.category === undefined ? null : (
+                      <span className="canvas-map__stop-category">{stop.category}</span>
+                    )}
+                  </span>
+                  {stop.note === undefined ? null : (
+                    <span className="canvas-map__stop-note">{stop.note}</span>
+                  )}
+                </span>
+              </>
+            );
             return (
               <li
                 key={stop.markerId}
                 className={`canvas-map__stop${selected ? " canvas-map__stop--selected" : ""}`}
               >
-                <OctantButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  aria-pressed={selected}
-                  data-testid={`canvas-map-stop-${stop.markerId}`}
-                  className="canvas-map__stop-button"
-                  onClick={() => selectAndFocusStop(stop)}
-                >
-                  <span
-                    className={`canvas-map__stop-index canvas-map__stop-index--${toneClass(stop.tone)}`}
-                    aria-hidden="true"
+                {still ? (
+                  <span className="canvas-map__stop-button canvas-map__stop-button--still">
+                    {content}
+                  </span>
+                ) : (
+                  <OctantButton
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-pressed={selected}
+                    data-testid={`canvas-map-stop-${stop.markerId}`}
+                    className="canvas-map__stop-button"
+                    onClick={() => selectAndFocusStop(stop)}
                   >
-                    {stop.order ?? index + 1}
-                  </span>
-                  <span className="canvas-map__stop-body">
-                    <span className="canvas-map__stop-head">
-                      <span className="canvas-map__stop-label">{stop.label}</span>
-                      {stop.category === undefined ? null : (
-                        <span className="canvas-map__stop-category">{stop.category}</span>
-                      )}
-                    </span>
-                    {stop.note === undefined ? null : (
-                      <span className="canvas-map__stop-note">{stop.note}</span>
-                    )}
-                  </span>
-                </OctantButton>
+                    {content}
+                  </OctantButton>
+                )}
               </li>
             );
           })}
         </ol>
       ) : null}
 
-      <OctantCollapsible className="canvas-block__chart-data" summary="View map data">
-        <div aria-label="Map data" className="canvas-block__chart-table" role="region" tabIndex={0}>
-          <table aria-label="Map stops" className="ds-table">
-            <thead>
-              <tr>
-                <th scope="col">#</th>
-                <th scope="col">Stop</th>
-                <th scope="col">Category</th>
-                <th scope="col">Coordinates</th>
-                <th scope="col">Note</th>
-              </tr>
-            </thead>
-            <tbody>
-              {layout.orderedStops.map((stop) => (
-                <tr key={stop.markerId}>
-                  <td>{stop.order ?? ""}</td>
-                  <th scope="row">{stop.label}</th>
-                  <td>{stop.category ?? ""}</td>
-                  <td>{formatMapCoordinate(stop.lat, stop.lng)}</td>
-                  <td>{stop.note ?? ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {layout.routes.length === 0 ? null : (
-            <table aria-label="Map routes" className="ds-table">
+      {still ? null : (
+        <OctantCollapsible className="canvas-block__chart-data" summary="View map data">
+          <div
+            aria-label="Map data"
+            className="canvas-block__chart-table"
+            role="region"
+            tabIndex={0}
+          >
+            <table aria-label="Map stops" className="ds-table">
               <thead>
                 <tr>
-                  <th scope="col">Route</th>
-                  <th scope="col">Distance</th>
-                  <th scope="col">Duration</th>
-                  <th scope="col">Points</th>
+                  <th scope="col">#</th>
+                  <th scope="col">Stop</th>
+                  <th scope="col">Category</th>
+                  <th scope="col">Coordinates</th>
+                  <th scope="col">Note</th>
                 </tr>
               </thead>
               <tbody>
-                {layout.routes.map((route) => (
-                  <tr key={route.routeId}>
-                    <th scope="row">{route.label ?? route.routeId}</th>
-                    <td>{route.distanceLabel ?? `${route.computedDistanceKm.toFixed(1)} km`}</td>
-                    <td>{route.durationLabel ?? ""}</td>
-                    <td>{route.coordinates.length}</td>
+                {layout.orderedStops.map((stop) => (
+                  <tr key={stop.markerId}>
+                    <td>{stop.order ?? ""}</td>
+                    <th scope="row">{stop.label}</th>
+                    <td>{stop.category ?? ""}</td>
+                    <td>{formatMapCoordinate(stop.lat, stop.lng)}</td>
+                    <td>{stop.note ?? ""}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          )}
-        </div>
-      </OctantCollapsible>
+            {layout.routes.length === 0 ? null : (
+              <table aria-label="Map routes" className="ds-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Route</th>
+                    <th scope="col">Distance</th>
+                    <th scope="col">Duration</th>
+                    <th scope="col">Points</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {layout.routes.map((route) => (
+                    <tr key={route.routeId}>
+                      <th scope="row">{route.label ?? route.routeId}</th>
+                      <td>{route.distanceLabel ?? `${route.computedDistanceKm.toFixed(1)} km`}</td>
+                      <td>{route.durationLabel ?? ""}</td>
+                      <td>{route.coordinates.length}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </OctantCollapsible>
+      )}
     </figure>
   );
 }

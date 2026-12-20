@@ -6,6 +6,13 @@ import {
   decodeCanvasDefinition,
   type CanvasDeckBlock,
 } from "@octant/contracts/canvas";
+import {
+  loginSequenceBlock,
+  orderSchemaBlock,
+  orderStateBlock,
+  releaseMindmapBlock,
+  supportFlowBlock,
+} from "@octant/domain";
 import { describe, expect, it } from "vitest";
 import { canvasFixture } from "../test-fixtures";
 import { DeckPrintSlides } from "./DeckPrintSlides";
@@ -223,5 +230,197 @@ describe("a slide drawn in the audience's window", () => {
     // Unmount while the frame's document still holds the slide.
     unmount();
     frame.remove();
+  });
+});
+
+/** Anything a person could operate or tab to; a link in text is content. */
+const CONTROLS =
+  "button, input, select, textarea, summary, details, [tabindex], [role='toolbar'], [role='region']";
+
+const typedBlocks = [
+  decodeCanvasBlock({
+    ...base,
+    blockId: "regions",
+    kind: "table",
+    columns: [
+      { id: "region", label: "Region", type: "text" },
+      { id: "volume", label: "Volume", type: "number" },
+    ],
+    rows: [
+      ["North", 182],
+      ["South", 239],
+    ],
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "trend",
+    kind: "chart",
+    chartType: "line",
+    series: ["North", "South"].map((label, index) => ({
+      seriesId: label.toLowerCase(),
+      label,
+      points: [1, 2, 3].map((x) => ({ x, y: x + index })),
+    })),
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "share",
+    kind: "chart",
+    chartType: "pie",
+    series: [
+      {
+        seriesId: "share",
+        label: "Share",
+        points: [
+          { x: "Direct", y: 60 },
+          { x: "Referral", y: 40 },
+        ],
+      },
+    ],
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "funnel",
+    kind: "chart",
+    chartType: "funnel",
+    series: [
+      {
+        seriesId: "visitors",
+        label: "Visitors",
+        points: [
+          { x: "Visited", y: 1200 },
+          { x: "Paid", y: 96 },
+        ],
+      },
+    ],
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "flow",
+    kind: "diagram",
+    nodes: [
+      { nodeId: "app", label: "App" },
+      { nodeId: "api", label: "API" },
+    ],
+    edges: [{ edgeId: "app-api", source: "app", target: "api", style: "arrow" }],
+  }),
+  loginSequenceBlock(),
+  orderStateBlock(),
+  orderSchemaBlock(),
+  supportFlowBlock(),
+  releaseMindmapBlock(),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "bayes",
+    kind: "math",
+    layout: "display",
+    source: "P(A \\mid B) = \\frac{P(B \\mid A)\\,P(A)}{P(B)}",
+    caption: "Bayes' theorem",
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "kyoto",
+    kind: "map",
+    title: "Two days in Kyoto",
+    markers: [
+      { markerId: "fushimi", label: "Fushimi Inari Taisha", lat: 34.9671, lng: 135.7727, order: 1 },
+      { markerId: "kiyomizu", label: "Kiyomizu-dera", lat: 34.9949, lng: 135.785, order: 2 },
+    ],
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "plan",
+    kind: "plan",
+    title: "Launch plan",
+    phases: [{ phaseId: "build", title: "Build" }],
+    tasks: [{ taskId: "api", phaseId: "build", title: "Ship the API", status: "doing" }],
+  }),
+  decodeCanvasBlock({
+    ...base,
+    blockId: "words",
+    kind: "rich-text",
+    text: "Why now\n\n| Region | Volume |\n| --- | --- |\n| North | 182 |",
+  }),
+  decodeCanvasBlock({ ...base, blockId: "arr", kind: "metric", label: "Revenue", value: 12 }),
+];
+
+function typedDeck(layout?: "headline" | "split" | "full-bleed"): CanvasDeckBlock {
+  const decoded = decodeCanvasBlock({
+    ...base,
+    blockId: "typed",
+    kind: "deck",
+    title: "Typed deck",
+    slides: typedBlocks.map((block) => ({
+      slideId: String(block.blockId),
+      blockId: String(block.blockId),
+      title: "What it shows",
+      ...(layout === undefined || block.kind === "metric" ? {} : { layout }),
+    })),
+  });
+  if (decoded.kind !== "deck") throw new Error("expected a deck");
+  return decoded;
+}
+
+describe("a typed slide's block", () => {
+  it.each([
+    ["a thumbnail", 160],
+    ["Present's stage", 1280],
+  ])("is still in %s: it draws what it holds and no control or focus stop", (_where, width) => {
+    const deck = typedDeck();
+    for (const [index, slide] of deck.slides.entries()) {
+      const block = typedBlocks[index];
+      if (block === undefined) throw new Error("expected the slide's block");
+      const { container, unmount } = render(
+        <DeckSlideView
+          count={deck.slides.length}
+          deck={deck}
+          entry={{ slide, block }}
+          position={index + 1}
+          width={width}
+        />,
+      );
+      const sheet = container.querySelector(`[data-kind="${block.kind}"]`);
+      expect(sheet, block.kind).not.toBeNull();
+      expect(
+        Array.from(container.querySelectorAll(CONTROLS), (element) =>
+          element.outerHTML.slice(0, 80),
+        ),
+        String(block.blockId),
+      ).toEqual([]);
+      unmount();
+    }
+  });
+
+  it("keeps a full-bleed board free of its zoom controls", () => {
+    const deck = typedDeck("full-bleed");
+    const index = typedBlocks.findIndex((block) => block.kind === "diagram");
+    const slide = deck.slides[index];
+    const block = typedBlocks[index];
+    if (slide === undefined || block === undefined) throw new Error("expected the board's slide");
+    expect(slide.layout).toBe("full-bleed");
+    const { container } = render(
+      <DeckSlideView count={1} deck={deck} entry={{ slide, block }} position={1} width={1280} />,
+    );
+    expect(container.querySelector(".canvas-deck-slide__body--bleed svg")).not.toBeNull();
+    expect(container.querySelector(".canvas-board__controls")).toBeNull();
+    expect(container.querySelectorAll(CONTROLS)).toHaveLength(0);
+  });
+
+  it("keeps the table's rows, the chart's keys, and the map's stops as text", () => {
+    const deck = typedDeck();
+    const drawn = (kind: string) => {
+      const index = typedBlocks.findIndex((block) => String(block.blockId) === kind);
+      const slide = deck.slides[index];
+      const block = typedBlocks[index];
+      if (slide === undefined || block === undefined) throw new Error("expected a slide");
+      return render(
+        <DeckSlideView count={1} deck={deck} entry={{ slide, block }} position={1} width={1280} />,
+      ).container;
+    };
+    expect(drawn("regions").textContent).toContain("South");
+    expect(drawn("trend").querySelector(".chart-legend")?.textContent).toContain("North");
+    expect(drawn("kyoto").querySelector(".canvas-map__stops")?.textContent).toContain(
+      "Kiyomizu-dera",
+    );
   });
 });

@@ -1397,14 +1397,22 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   `--oct-slide-label` token, which the kit's `oct-slide__count` reads, so its
   footer counts without script.
 - **Drawn once, everywhere.** Every slide is drawn at 1920 by 1080 and scaled
-  as one picture: in the deck's list, which shows each slide as a 240 px
+  as one picture: in the deck's list, which shows each slide as a 160 px
   thumbnail with its number, name, and the start of its notes; on Present's
-  stage; in the presenter's next-slide view; and on the audience display. A
-  typed slide's sheet is laid out at half that size in the app's type scale
-  and drawn at twice it: its title at the `3xl` step reads about 72 px of the
-  1920, and the block inside is drawn narrower than the body and scaled up to
-  fill it, at most one and a half times, so a chart's 12 px labels read about
-  36 px.
+  stage; in the presenter's next-slide view; on the audience display; and in
+  an export. A typed slide's sheet is laid out at half that size in the app's
+  type scale and drawn at twice it: its title at the `3xl` step reads about
+  72 px of the 1920, and the block inside is drawn narrower than the body and
+  scaled up to fill it, at most one and a half times, so a chart's 12 px
+  labels read about 36 px.
+- **A slide's block is still.** Wherever a typed slide is drawn, its block
+  shows what it holds and none of its controls: a table has no filter,
+  grouping, columns, or sorting; a chart no legend toggles or data
+  disclosure, and its marks take no focus; a board no zoom; a map no zoom,
+  tiles, pins, or stops to select; a plan no view switch; math no source to
+  open; and no figure, region, or wide table takes focus. Scaled to a
+  thumbnail a control's padding falls below a pixel, and on a slide nobody
+  reaches it to use it. The document keeps every control on the block itself.
 - **Builds.** A slide may list up to 12 builds, each an `anchor` and an
   optional `entrance` (`appear`, the default, `fade`, `rise`, `scale`, or
   `wipe`). An anchor is a `data-octant-id` in the design slide's frame, a node

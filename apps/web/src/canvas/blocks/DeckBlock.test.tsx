@@ -89,8 +89,12 @@ describe("deck", () => {
     expect(within(player).getByText("Open with the search.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next slide" }));
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
-    // The second slide is the data block, drawn as itself.
-    expect(within(player).getByText("Signups")).toBeInTheDocument();
+    // The second slide is the data block, drawn as itself and still: its
+    // name points to no data table, since a slide discloses none.
+    expect(
+      within(player).getByRole("img", { name: "line chart with 1 series." }),
+    ).toBeInTheDocument();
+    expect(within(player).queryByText("View chart data")).toBeNull();
   });
 });
 
@@ -259,6 +263,76 @@ describe("deck slides in their layout", () => {
     expect(thumb?.querySelector("[data-build-state]")).toBeNull();
     // The list names the slide by its own title.
     expect(screen.getByText("Signups doubled", { selector: ".canvas-deck__label" })).toBeVisible();
+  });
+});
+
+/** Anything a person could operate or tab to; a link in text is content. */
+const CONTROLS =
+  "button, input, select, textarea, summary, details, [tabindex], [role='toolbar'], [role='region']";
+
+const regions = decodeCanvasBlock({
+  ...base,
+  blockId: "regions",
+  kind: "table",
+  columns: [
+    { id: "region", label: "Region", type: "text" },
+    { id: "volume", label: "Volume", type: "number" },
+  ],
+  rows: [
+    ["North", 182],
+    ["South", 239],
+  ],
+});
+const tableDeck = decodeCanvasBlock({
+  ...base,
+  blockId: "deck",
+  kind: "deck",
+  title: "Launch deck",
+  slides: [
+    { slideId: "a", blockId: "regions", title: "South leads", layout: "split", notes: "Say why." },
+    { slideId: "b", blockId: "signups", title: "Signups doubled" },
+  ],
+});
+
+describe("deck slides drawn still", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("draws a table slide with no filter, grouping, columns, or focus stop, listed and presented", async () => {
+    const user = userEvent.setup();
+    const audience = {
+      document: document.implementation.createHTMLDocument("audience"),
+      innerWidth: 1280,
+      innerHeight: 720,
+      closed: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      close: vi.fn(),
+    };
+    vi.spyOn(window, "open").mockReturnValue(audience as unknown as Window);
+    const { container } = render(
+      <CanvasDocument definition={{ ...canvasFixture, blocks: [chart, regions, tableDeck] }} />,
+    );
+    const thumbs = container.querySelectorAll(".canvas-deck__thumb");
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs[0]?.textContent).toContain("South");
+    for (const thumb of thumbs) expect(thumb.querySelectorAll(CONTROLS)).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
+    const stage = player.querySelector(".canvas-deck-player__slide");
+    expect(stage?.textContent).toContain("South");
+    expect(stage?.querySelectorAll(CONTROLS)).toHaveLength(0);
+
+    // The audience's slide and the presenter's next slide are still too.
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    const shown = audience.document.querySelector(".canvas-deck-audience");
+    expect(shown?.textContent).toContain("South");
+    expect(shown?.querySelectorAll(CONTROLS)).toHaveLength(0);
+    const next = player.querySelector(".canvas-deck-player__next .canvas-deck-slide");
+    expect(next).not.toBeNull();
+    expect(next?.querySelectorAll(CONTROLS)).toHaveLength(0);
   });
 });
 

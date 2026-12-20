@@ -29,6 +29,7 @@ import type { DesignAssetRuntime } from "./designDocument";
 import { DesignFrameView, useSize } from "./DesignBlock";
 import { MockupFrame } from "./MockupBlock";
 import { CanvasBlockRenderer } from "./CanvasBlock";
+import { CanvasStillContext } from "./canvasStill";
 
 /**
  * One slide of a deck, drawn at 1920 by 1080 and scaled as one picture to the
@@ -42,6 +43,10 @@ import { CanvasBlockRenderer } from "./CanvasBlock";
  *
  * `step` is the build Present has reached; left out, the slide is drawn
  * finished, as an export, a share, and a thumbnail draw it.
+ *
+ * Wherever it is drawn, a typed slide's block is still: it shows what it
+ * holds and none of its controls, so a table has no filter and a board no
+ * zoom, in a thumbnail and in Present alike.
  *
  * `print` draws a design slide for the host's PDF: same-origin, with its
  * colours exact, because print drops an opaque frame's page ground. The
@@ -230,64 +235,66 @@ function TypedSlide(props: {
         } as CSSProperties)
       : {};
   return (
-    <div
-      className={`canvas-deck-slide__sheet canvas-deck-slide__sheet--${layout}`}
-      data-layout={layout}
-      ref={sheet}
-      style={{ ...focus, transform: `scale(${String(props.scale)})` }}
-    >
-      {props.deck.header === undefined ? null : (
-        <p className="canvas-deck-slide__header">{props.deck.header}</p>
-      )}
-      {slide.title === undefined ? null : (
-        <h2 className="canvas-deck-slide__title">{slide.title}</h2>
-      )}
-      {layout === "big-number" && block.kind === "metric" ? (
-        <div className="canvas-deck-slide__body canvas-deck-slide__body--number">
-          <p className="canvas-deck-slide__number">
-            {typeof block.value === "number"
-              ? formatCanvasNumber(block.value, block.format)
-              : String(block.value ?? "")}
-            {block.unit === undefined ? null : (
-              <span className="canvas-deck-slide__unit">{` ${block.unit}`}</span>
-            )}
-          </p>
-          <p className="canvas-deck-slide__label">{block.label}</p>
-        </div>
-      ) : layout === "full-bleed" ? (
-        <div className="canvas-deck-slide__body canvas-deck-slide__body--bleed">
-          <SlideBlock
-            block={block}
-            slide={slide}
-            {...(props.designAssetRuntime === undefined
-              ? {}
-              : { designAssetRuntime: props.designAssetRuntime })}
-          />
-        </div>
-      ) : (
-        <SlideBody>
-          <SlideBlock
-            block={block}
-            slide={slide}
-            {...(props.designAssetRuntime === undefined
-              ? {}
-              : { designAssetRuntime: props.designAssetRuntime })}
-          />
-        </SlideBody>
-      )}
-      {slide.takeaway === undefined ? null : (
-        <p className="canvas-deck-slide__takeaway">{slide.takeaway}</p>
-      )}
-      {/* The count is drawn by the stylesheet from its label, as a design
+    <CanvasStillContext.Provider value>
+      <div
+        className={`canvas-deck-slide__sheet canvas-deck-slide__sheet--${layout}`}
+        data-layout={layout}
+        ref={sheet}
+        style={{ ...focus, transform: `scale(${String(props.scale)})` }}
+      >
+        {props.deck.header === undefined ? null : (
+          <p className="canvas-deck-slide__header">{props.deck.header}</p>
+        )}
+        {slide.title === undefined ? null : (
+          <h2 className="canvas-deck-slide__title">{slide.title}</h2>
+        )}
+        {layout === "big-number" && block.kind === "metric" ? (
+          <div className="canvas-deck-slide__body canvas-deck-slide__body--number">
+            <p className="canvas-deck-slide__number">
+              {typeof block.value === "number"
+                ? formatCanvasNumber(block.value, block.format)
+                : String(block.value ?? "")}
+              {block.unit === undefined ? null : (
+                <span className="canvas-deck-slide__unit">{` ${block.unit}`}</span>
+              )}
+            </p>
+            <p className="canvas-deck-slide__label">{block.label}</p>
+          </div>
+        ) : layout === "full-bleed" ? (
+          <div className="canvas-deck-slide__body canvas-deck-slide__body--bleed">
+            <SlideBlock
+              block={block}
+              slide={slide}
+              {...(props.designAssetRuntime === undefined
+                ? {}
+                : { designAssetRuntime: props.designAssetRuntime })}
+            />
+          </div>
+        ) : (
+          <SlideBody>
+            <SlideBlock
+              block={block}
+              slide={slide}
+              {...(props.designAssetRuntime === undefined
+                ? {}
+                : { designAssetRuntime: props.designAssetRuntime })}
+            />
+          </SlideBody>
+        )}
+        {slide.takeaway === undefined ? null : (
+          <p className="canvas-deck-slide__takeaway">{slide.takeaway}</p>
+        )}
+        {/* The count is drawn by the stylesheet from its label, as a design
           slide's is: the player's own position already says it in words. */}
-      <p className="canvas-deck-slide__footer">
-        <span>{props.deck.footer ?? ""}</span>
-        <span
-          className="canvas-deck-slide__count"
-          data-label={canvasDeckSlideLabel(props.position, props.count)}
-        />
-      </p>
-    </div>
+        <p className="canvas-deck-slide__footer">
+          <span>{props.deck.footer ?? ""}</span>
+          <span
+            className="canvas-deck-slide__count"
+            data-label={canvasDeckSlideLabel(props.position, props.count)}
+          />
+        </p>
+      </div>
+    </CanvasStillContext.Provider>
   );
 }
 
