@@ -24,7 +24,7 @@ import {
 } from "@octant/contracts/thread-retention";
 import type { HostExportBundle } from "@octant/contracts/host-export";
 import { decodeHostAnswer } from "@octant/contracts";
-import { assembleHostExportBundle, threadExportContainsForbiddenKey } from "@octant/domain";
+import { threadExportContainsForbiddenKey } from "@octant/domain";
 import { bindFetchPort } from "./bindFetchPort";
 
 /**
@@ -265,6 +265,9 @@ export function createHostControlClient(options: HostControlClientOptions): Host
           throw new HostControlClientError("Host control returned an invalid response.");
         }
       }
+      // The export's pages carry whole Canvas definitions, so their schemas
+      // load with the first export rather than with the window.
+      const { assembleHostExportBundle } = await import("@octant/domain/host-export-policy");
       const assembled = assembleHostExportBundle(pages);
       if (assembled.kind === "refused") return assembled;
       if (threadExportContainsForbiddenKey(assembled.bundle)) {
