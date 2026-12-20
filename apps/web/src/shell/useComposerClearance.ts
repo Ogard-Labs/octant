@@ -10,12 +10,14 @@ const parentLayer = (sheet: HTMLElement): Element | null => sheet.parentElement;
  * composers it would otherwise lie on, so the person can still type while a
  * tool is open. A composer inside the sheet (Side Chat's) is the sheet's own.
  * The layer is the sheet's parent: the workspace's layer for the side panel,
- * the thread's pane for Environment.
+ * the thread's pane for Environment. `clear` names what the sheet stands
+ * clear of, the composers unless a caller names more.
  */
 export function useComposerClearance(
   dock: RefObject<HTMLElement | null>,
   active: boolean,
   layerOf: (sheet: HTMLElement) => Element | null = parentLayer,
+  clear = ".thread-composer",
 ): number {
   const [clearance, setClearance] = useState(0);
   useLayoutEffect(() => {
@@ -34,7 +36,7 @@ export function useComposerClearance(
       const box = layer.getBoundingClientRect();
       const left = box.right - sheet.getBoundingClientRect().width;
       let next = 0;
-      for (const composer of Array.from(layer.querySelectorAll(".thread-composer"))) {
+      for (const composer of Array.from(layer.querySelectorAll(clear))) {
         if (sheet.contains(composer)) continue;
         if (!watched.has(composer)) {
           watched.add(composer);
@@ -65,6 +67,6 @@ export function useComposerClearance(
       resize?.disconnect();
       mutations?.disconnect();
     };
-  }, [active, dock, layerOf]);
+  }, [active, clear, dock, layerOf]);
   return clearance;
 }

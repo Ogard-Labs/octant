@@ -2232,6 +2232,7 @@ describe("the public-block visual language", () => {
         ".setnav",
         ".settings-view__outline ul",
         ".sidebar-rail__scroll",
+        ".thread-activity-pip-stack:has(> :nth-child(2))",
         ".transcript-outline__marks",
         ".workspace-content-tabs",
       ];

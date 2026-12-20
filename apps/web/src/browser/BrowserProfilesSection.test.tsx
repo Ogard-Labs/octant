@@ -7,6 +7,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { BrowserCookieImportDialog } from "./BrowserCookieImportDialog";
 import { BrowserProfilesSection } from "./BrowserProfilesSection";
+import { rememberCookieImport } from "./cookieImportMemory";
 
 const projectId = "40000000-0000-4000-8000-000000000001" as never;
 const listing: BrowserProfilesResult = {
@@ -378,6 +379,115 @@ describe("BrowserProfilesSection", () => {
       );
     });
 
+    it("opens on the browser and profile the Octant profile last imported from, and on no other profile's", async () => {
+      const user = userEvent.setup();
+      const manageProfiles = answering({
+        kind: "browser-cookies-imported",
+        profile: { kind: "personal" },
+        browser: "chrome",
+        sourceProfile: "Profile 2",
+        imported: 9,
+        skipped: 0,
+      });
+      const imports = () =>
+        manageProfiles.mock.calls
+          .map(([command]) => command)
+          .filter((command) => command.kind === "import-cookies");
+      render(<BrowserProfilesSection client={{ manageProfiles }} />);
+      await screen.findByText("Personal · 0 B");
+
+      await user.click(screen.getByRole("button", { name: "Import cookies into Personal" }));
+      await user.click(await screen.findByRole("combobox", { name: "Profile to import from" }));
+      await user.click(await screen.findByRole("option", { name: "Work" }));
+      // One profile to import into: the dialog asks nothing about it.
+      expect(screen.queryByRole("combobox", { name: "Octant profile to import into" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Import" }));
+      await screen.findByText("Imported 9 cookies from Google Chrome into Personal.");
+
+      // The next import into Personal starts from Chrome's Work profile.
+      await user.click(screen.getByRole("button", { name: "Import cookies into Personal" }));
+      await screen.findByRole("combobox", { name: "Profile to import from" });
+      await user.click(screen.getByRole("button", { name: "Import" }));
+      await waitFor(() => expect(imports()).toHaveLength(2));
+      expect(imports()[1]).toEqual({
+        kind: "import-cookies",
+        profile: { kind: "personal" },
+        browser: "chrome",
+        sourceProfile: "Profile 2",
+      });
+
+      // Research imported nothing yet, so it starts from the first profile listed.
+      await user.click(screen.getByRole("button", { name: "Import cookies into Research" }));
+      await screen.findByRole("combobox", { name: "Profile to import from" });
+      await user.click(screen.getByRole("button", { name: "Import" }));
+      await waitFor(() => expect(imports()).toHaveLength(3));
+      expect(imports()[2]).toEqual({
+        kind: "import-cookies",
+        profile: { kind: "project", projectId },
+        browser: "chrome",
+        sourceProfile: "Default",
+      });
+    });
+
+    it("asks which Octant profile takes the cookies where several are offered, and starts from that profile's last source", async () => {
+      const user = userEvent.setup();
+      const onClose = vi.fn();
+      rememberCookieImport(
+        { kind: "project", projectId },
+        {
+          browser: "chrome",
+          browserLabel: "Google Chrome",
+          sourceProfile: "Profile 2",
+          sourceProfileLabel: "Work",
+          whole: true,
+        },
+      );
+      const manageProfiles = answering({
+        kind: "browser-cookies-imported",
+        profile: { kind: "project", projectId },
+        browser: "chrome",
+        sourceProfile: "Default",
+        imported: 2,
+        skipped: 0,
+      });
+      const personal = { profile: { kind: "personal" as const }, label: "Personal", sizeBytes: 0 };
+      const research = {
+        profile: { kind: "project" as const, projectId },
+        label: "Research",
+        sizeBytes: 0,
+      };
+      render(
+        <BrowserCookieImportDialog
+          client={{ manageProfiles }}
+          onClose={onClose}
+          profile={personal}
+          profiles={[personal, research]}
+        />,
+      );
+
+      expect(await screen.findByText("Import cookies into Personal")).toBeVisible();
+      await user.click(
+        await screen.findByRole("combobox", { name: "Octant profile to import into" }),
+      );
+      await user.click(await screen.findByRole("option", { name: "Into Research" }));
+      expect(await screen.findByText("Import cookies into Research")).toBeVisible();
+      await user.click(screen.getByRole("button", { name: "Import" }));
+
+      // Personal imported nothing yet; Research last took Chrome's Work profile.
+      await waitFor(() =>
+        expect(manageProfiles).toHaveBeenCalledWith({
+          kind: "import-cookies",
+          profile: { kind: "project", projectId },
+          browser: "chrome",
+          sourceProfile: "Profile 2",
+        }),
+      );
+      expect(onClose).toHaveBeenCalledWith(
+        "Imported 2 cookies from Google Chrome into Research.",
+        true,
+      );
+    });
+
     it("pre-fills One website only when opened from an active Browser page", async () => {
       const user = userEvent.setup();
       const onClose = vi.fn();
@@ -430,6 +540,7 @@ describe("BrowserProfilesSection", () => {
       );
       expect(onClose).toHaveBeenCalledWith(
         "Imported 6 cookies for that site from Safari into Personal.",
+        true,
       );
     });
   });

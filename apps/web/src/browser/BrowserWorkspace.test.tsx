@@ -18,9 +18,10 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { threadImageOffers } from "../composer/threadImageOffers";
 import { BrowserWorkspace } from "./BrowserWorkspace";
+import { BrowserPagesContext } from "../shell/browserPages";
 import { RENDERER_OVERLAY_SELECTOR } from "./rendererOverlaySelector";
 import { boundsInsideViewport } from "./useNativeBrowserSurface";
 import { settleBrowserOffer } from "./browserPageStarts";
@@ -37,6 +38,7 @@ import {
   resetBrowserTabPages,
   useBrowserTabPages,
 } from "./browserTabPages";
+import { rememberCookieImport } from "./cookieImportMemory";
 
 /** The toolbar's trailing more menu holds the actions that have no button of their own. */
 async function openMore(): Promise<void> {
@@ -4079,6 +4081,147 @@ describe("BrowserWorkspace", () => {
     expect(over.y + over.height).toBe(600);
   });
 
+  describe("New page in the toolbar", () => {
+    const tab = {
+      kind: "browser",
+      id: "90000000-0000-4000-8000-000000000061",
+      mode: "work",
+      title: "Browser",
+      threadId,
+    } as never;
+    const one = [{ id: "page", title: "Example" }];
+
+    function openPageClient(): BrowserAutomationClient {
+      const browser = client();
+      vi.mocked(browser.inspectThread).mockImplementation(
+        async () => ({ status: "running", threadId, context, evidence: [] }) as any,
+      );
+      return browser;
+    }
+
+    /** The pane as the side panel's Browser shows it, with the pages the panel reports. */
+    function Pane(props: {
+      readonly browser: BrowserAutomationClient;
+      readonly pages: ReadonlyArray<{ readonly id: string; readonly title: string }>;
+      readonly startPage?: string;
+      readonly onNew?: () => void;
+      readonly keyboardInAddress?: { current: boolean };
+    }) {
+      const [keyboardInRow] = useState(() => ({ current: false }));
+      const [keyboardInAddress] = useState(() => props.keyboardInAddress ?? { current: false });
+      return (
+        <BrowserPagesContext.Provider
+          value={{
+            pages: props.pages,
+            ...(props.startPage === undefined ? {} : { startPage: props.startPage }),
+            front: "page",
+            onSelect: vi.fn(),
+            onClose: vi.fn(),
+            onNew: props.onNew ?? vi.fn(),
+            keyboardInRow,
+            keyboardInAddress,
+          }}
+        >
+          <BrowserWorkspace client={props.browser} tab={tab} />
+        </BrowserPagesContext.Provider>
+      );
+    }
+
+    it("adds a page from the toolbar while the Browser holds one page", async () => {
+      const restore = widthOfToolbar(640);
+      try {
+        const onNew = vi.fn();
+        render(<Pane browser={openPageClient()} onNew={onNew} pages={one} />);
+        await screen.findByRole("button", { name: "More Browser actions" });
+        const row = document.querySelector<HTMLElement>(".browser-workspace__chrome");
+        if (row === null) throw new Error("The toolbar row is missing.");
+        const order = [...row.querySelectorAll("button, input")].map((control) =>
+          control.getAttribute("aria-label"),
+        );
+        // After the page's own icons, before the profile and the more menu.
+        const profile = order.findIndex((name) => name?.startsWith("Browser profile") === true);
+        expect(order.indexOf("New page")).toBeGreaterThan(order.indexOf("Browser URL"));
+        expect(order.indexOf("New page")).toBe(profile - 1);
+        expect(await moreActionNames()).not.toContain("New page");
+        await userEvent.click(within(row).getByRole("button", { name: "New page" }));
+        expect(onNew).toHaveBeenCalledTimes(1);
+      } finally {
+        restore();
+      }
+    });
+
+    it("leaves New page to the page row once the Browser holds two pages", async () => {
+      const restore = widthOfToolbar(640);
+      try {
+        render(
+          <Pane browser={openPageClient()} pages={[...one, { id: "other", title: "Other" }]} />,
+        );
+        await screen.findByRole("button", { name: "More Browser actions" });
+        const pageRow = document.querySelector<HTMLElement>(".browser-page-row");
+        if (pageRow === null) throw new Error("The page row is missing.");
+        expect(within(pageRow).getByRole("button", { name: "New page" })).toBeVisible();
+        expect(screen.getAllByRole("button", { name: "New page" })).toHaveLength(1);
+        expect(await moreActionNames()).not.toContain("New page");
+      } finally {
+        restore();
+      }
+    });
+
+    it("offers none on a page still waiting for an address, or outside the side panel", async () => {
+      const restore = widthOfToolbar(640);
+      try {
+        const waiting = render(<Pane browser={client()} pages={one} startPage="page" />);
+        await screen.findByRole("button", { name: /^Browser profile/ });
+        expect(screen.queryByRole("button", { name: "New page" })).toBeNull();
+        waiting.unmount();
+
+        render(<BrowserWorkspace client={openPageClient()} tab={tab} />);
+        await screen.findByRole("button", { name: "More Browser actions" });
+        expect(screen.queryByRole("button", { name: "New page" })).toBeNull();
+        expect(await moreActionNames()).not.toContain("New page");
+      } finally {
+        restore();
+      }
+    });
+
+    it("moves New page into the more menu when the row is too narrow for it", async () => {
+      const restore = widthOfToolbar(314);
+      try {
+        const onNew = vi.fn();
+        render(<Pane browser={openPageClient()} onNew={onNew} pages={one} />);
+        await screen.findByRole("button", { name: "More Browser actions" });
+        expect(screen.queryByRole("button", { name: "New page" })).toBeNull();
+        expect(screen.getByRole("button", { name: /^Browser profile/ })).toBeVisible();
+        await chooseMoreAction("New page");
+        expect(onNew).toHaveBeenCalledTimes(1);
+      } finally {
+        restore();
+      }
+    });
+
+    it("takes the keyboard in the address of the page New page opened", async () => {
+      const asked = { current: true };
+      render(
+        <Pane
+          browser={client()}
+          keyboardInAddress={asked}
+          pages={[{ id: "first", title: "Example" }, ...one]}
+          startPage="page"
+        />,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveFocus(),
+      );
+      expect(asked.current).toBe(false);
+    });
+
+    it("leaves the keyboard where it is on a start page nobody asked for", async () => {
+      render(<Pane browser={client()} pages={one} startPage="page" />);
+      await screen.findByRole("button", { name: /^Browser profile/ });
+      expect(screen.getByRole("textbox", { name: "Browser URL" })).not.toHaveFocus();
+    });
+  });
+
   describe("Browser profiles", () => {
     const tab = {
       kind: "browser" as const,
@@ -4403,6 +4546,176 @@ describe("BrowserWorkspace", () => {
       const policy = vi.mocked(browser.create).mock.calls[0]?.[0].policy;
       expect(policy?.profile).toBeUndefined();
       expect(screen.getByRole("button", { name: "Browser profile: Private" })).toBeVisible();
+    });
+
+    describe("importing cookies", () => {
+      const fromChrome = {
+        browser: "chrome",
+        browserLabel: "Google Chrome",
+        sourceProfile: "Default",
+        sourceProfileLabel: "Person 1",
+      } as const;
+
+      /** A host with Chrome to import from, answering the import itself with `count` cookies. */
+      function importing(browser: BrowserAutomationClient, count: number) {
+        const manageProfiles = vi.fn(async (command: { readonly kind: string }) =>
+          command.kind === "import-sources"
+            ? {
+                kind: "browser-cookie-sources",
+                sources: [
+                  {
+                    browser: "chrome",
+                    label: "Google Chrome",
+                    profiles: [{ id: "Default", label: "Person 1" }],
+                  },
+                ],
+              }
+            : command.kind === "import-cookies"
+              ? {
+                  kind: "browser-cookies-imported",
+                  profile: { kind: "personal" },
+                  browser: "chrome",
+                  sourceProfile: "Default",
+                  imported: count,
+                  skipped: 0,
+                }
+              : { kind: "browser-profiles", profiles: [] },
+        );
+        browser.manageProfiles = manageProfiles as any;
+        return manageProfiles;
+      }
+
+      it("imports from a Private page into a stored profile and says how the page comes to use them", async () => {
+        const browser = client();
+        const manageProfiles = importing(browser, 12);
+        render(<BrowserWorkspace client={browser} hostBridge={nativeBridge} tab={tab} />);
+        await act(async () => undefined);
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
+        await user.click(await screen.findByRole("menuitem", { name: "Import cookies…" }));
+        // A Private page keeps no cookies: Personal takes them unless the person picks another.
+        expect(await screen.findByText("Import cookies into Personal")).toBeVisible();
+        expect(
+          await screen.findByRole("combobox", { name: "Octant profile to import into" }),
+        ).toBeVisible();
+        await user.click(screen.getByRole("button", { name: "Import" }));
+
+        await waitFor(() =>
+          expect(manageProfiles).toHaveBeenCalledWith({
+            kind: "import-cookies",
+            profile: { kind: "personal" },
+            browser: "chrome",
+            sourceProfile: "Default",
+          }),
+        );
+        expect(
+          await screen.findByText(
+            "Imported 12 cookies from Google Chrome into Personal. Switch this page to that profile to use them.",
+          ),
+        ).toBeVisible();
+      });
+
+      it("repeats the profile's last whole import in one press and says what arrived", async () => {
+        rememberCookieImport({ kind: "personal" }, { ...fromChrome, whole: true });
+        const browser = client();
+        const manageProfiles = importing(browser, 7);
+        render(<BrowserWorkspace client={browser} hostBridge={nativeBridge} tab={tab} />);
+        await act(async () => undefined);
+        const user = userEvent.setup();
+
+        // A Private page has no profile of its own whose import could be repeated.
+        await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
+        await screen.findByRole("menuitem", { name: "Import cookies…" });
+        expect(screen.queryByRole("menuitem", { name: /^Import again/ })).toBeNull();
+        await user.click(screen.getByRole("menuitemradio", { name: "Personal" }));
+
+        await user.click(await screen.findByRole("button", { name: "Browser profile: Personal" }));
+        await user.click(
+          await screen.findByRole("menuitem", {
+            name: "Import again from Google Chrome · Person 1",
+          }),
+        );
+
+        await waitFor(() =>
+          expect(manageProfiles).toHaveBeenCalledWith({
+            kind: "import-cookies",
+            profile: { kind: "personal" },
+            browser: "chrome",
+            sourceProfile: "Default",
+          }),
+        );
+        expect(
+          await screen.findByText("Imported 7 cookies from Google Chrome into Personal."),
+        ).toBeVisible();
+        // No dialog opened and no list of browsers was read for it.
+        expect(manageProfiles).not.toHaveBeenCalledWith({ kind: "import-sources" });
+      });
+
+      it("opens the dialog on Full Disk Access when the host refuses a repeated import for it", async () => {
+        rememberCookieImport(
+          { kind: "personal" },
+          {
+            browser: "safari",
+            browserLabel: "Safari",
+            sourceProfile: "Default",
+            sourceProfileLabel: "Default",
+            whole: true,
+          },
+        );
+        const browser = client();
+        // The list calls Safari ready; the import itself is what macOS refuses.
+        const manageProfiles = vi.fn(async (command: { readonly kind: string }) =>
+          command.kind === "import-sources"
+            ? {
+                kind: "browser-cookie-sources",
+                sources: [
+                  {
+                    browser: "safari",
+                    label: "Safari",
+                    profiles: [{ id: "Default", label: "Default" }],
+                  },
+                ],
+              }
+            : command.kind === "import-cookies"
+              ? {
+                  kind: "browser-profiles-refused",
+                  reason: "full-disk-access-required",
+                  message: "Safari's cookies need Full Disk Access.",
+                }
+              : { kind: "browser-profiles", profiles: [] },
+        );
+        browser.manageProfiles = manageProfiles as any;
+        render(<BrowserWorkspace client={browser} hostBridge={nativeBridge} tab={tab} />);
+        await act(async () => undefined);
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: "Personal" }));
+        await user.click(await screen.findByRole("button", { name: "Browser profile: Personal" }));
+        await user.click(
+          await screen.findByRole("menuitem", { name: "Import again from Safari · Default" }),
+        );
+
+        // The dialog opens saying why nothing arrived, and how to allow it.
+        expect(await screen.findByRole("button", { name: "Open System Settings" })).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Import" })).toBeNull();
+      });
+
+      it("offers no repeat of an import that took one website only", async () => {
+        rememberCookieImport({ kind: "personal" }, { ...fromChrome, whole: false });
+        const browser = client();
+        importing(browser, 3);
+        render(<BrowserWorkspace client={browser} hostBridge={nativeBridge} tab={tab} />);
+        await act(async () => undefined);
+        const user = userEvent.setup();
+
+        await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
+        await user.click(await screen.findByRole("menuitemradio", { name: "Personal" }));
+        await user.click(await screen.findByRole("button", { name: "Browser profile: Personal" }));
+        await screen.findByRole("menuitem", { name: "Import cookies…" });
+        expect(screen.queryByRole("menuitem", { name: /^Import again/ })).toBeNull();
+      });
     });
 
     it("puts the page in the profile the person picked, and keeps that pick for the Project", async () => {

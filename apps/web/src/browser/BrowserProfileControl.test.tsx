@@ -68,7 +68,7 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
     expect(await screen.findByText("Sign out of the Personal profile?")).toBeVisible();
   });
 
-  it("offers Import cookies on a stored profile and omits it on Private", async () => {
+  it("offers Import cookies on every profile, Private included, and nowhere it is unavailable", async () => {
     const user = userEvent.setup();
     const onImportCookies = vi.fn();
     const privateView = render(
@@ -81,12 +81,13 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
       />,
     );
 
+    // A Private page is where most browsing starts, so the import is offered there too.
     await user.click(screen.getByRole("button", { name: "Browser profile: Private" }));
-    expect(await screen.findByRole("menuitemradio", { name: "Private" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Import cookies…" })).toBeNull();
+    await user.click(await screen.findByRole("menuitem", { name: "Import cookies…" }));
+    expect(onImportCookies).toHaveBeenCalledOnce();
     privateView.unmount();
 
-    render(
+    const storedView = render(
       <BrowserProfileControl
         onChange={vi.fn()}
         onImportCookies={onImportCookies}
@@ -97,7 +98,52 @@ describe("BrowserProfileControl in the Browser toolbar", () => {
     );
     await user.click(screen.getByRole("button", { name: "Browser profile: Personal" }));
     await user.click(await screen.findByRole("menuitem", { name: "Import cookies…" }));
-    expect(onImportCookies).toHaveBeenCalledOnce();
+    expect(onImportCookies).toHaveBeenCalledTimes(2);
+    storedView.unmount();
+
+    render(
+      <BrowserProfileControl
+        onChange={vi.fn()}
+        profile="personal"
+        projectProfileAvailable
+        signedInPagesAvailable
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Browser profile: Personal" }));
+    await screen.findByRole("menuitemradio", { name: "Personal" });
+    expect(screen.queryByRole("menuitem", { name: /Import/ })).toBeNull();
+  });
+
+  it("offers to repeat the last import by the browser and profile it came from", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const view = (disabled: boolean) => (
+      <BrowserProfileControl
+        importAgain={{ source: "Google Chrome · Person 1", disabled, onSelect }}
+        onChange={vi.fn()}
+        onImportCookies={vi.fn()}
+        profile="personal"
+        projectProfileAvailable
+        signedInPagesAvailable
+      />
+    );
+    const { rerender } = render(view(false));
+
+    await user.click(screen.getByRole("button", { name: "Browser profile: Personal" }));
+    await user.click(
+      await screen.findByRole("menuitem", { name: "Import again from Google Chrome · Person 1" }),
+    );
+    expect(onSelect).toHaveBeenCalledOnce();
+
+    // While that import runs, it cannot be started a second time.
+    rerender(view(true));
+    await user.click(screen.getByRole("button", { name: "Browser profile: Personal" }));
+    const running = await screen.findByRole("menuitem", {
+      name: "Import again from Google Chrome · Person 1",
+    });
+    expect(running).toHaveAttribute("aria-disabled", "true");
+    await user.click(running);
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 });
 

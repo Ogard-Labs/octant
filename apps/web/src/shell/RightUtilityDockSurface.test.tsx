@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +9,7 @@ import {
   type RightUtilityDockSurfaceId,
 } from "./rightUtilityDockModel";
 import { BrowserPageRow } from "./BrowserPageRow";
+import { BrowserPagesContext } from "./browserPages";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import { allDockToolButtons, buildDockToolButtons } from "./dockToolButtonsModel";
 import { withEnvironmentOpen } from "./dockEnvironmentCard";
@@ -75,6 +76,22 @@ function Probe(props: { readonly id: string }) {
   return <p>{`Live ${props.id}`}</p>;
 }
 
+/** What each Browser pane read as it mounted: whether New page asked for its address. */
+const addressAsks: Array<readonly [page: string, asked: boolean]> = [];
+afterEach(() => {
+  addressAsks.length = 0;
+});
+
+function AddressAsk() {
+  const pages = useContext(BrowserPagesContext);
+  const front = pages?.front;
+  const asked = pages?.keyboardInAddress;
+  useEffect(() => {
+    if (front !== undefined && asked !== undefined) addressAsks.push([front, asked.current]);
+  }, [front, asked]);
+  return null;
+}
+
 /** The side panel on one thread's state, changed only by what the panel asks for. */
 function SidePanel(props: {
   readonly initial: ThreadUtilityDockState;
@@ -124,6 +141,7 @@ function SidePanel(props: {
         renderTab={(tab) => (
           <>
             {tab.surface.id === "browser" ? <BrowserPageRow /> : null}
+            {tab.surface.id === "browser" ? <AddressAsk /> : null}
             <Probe id={tab.id} />
           </>
         )}
@@ -512,6 +530,25 @@ describe("the side panel", () => {
     await user.click(await screen.findByRole("menuitem", { name: /^Browser/ }));
     expect(tab("Browser")).toHaveAttribute("aria-selected", "true");
     expect(onChoose).not.toHaveBeenCalled();
+  });
+
+  it("asks the page New page brings forward to take the keyboard, and no page after it", async () => {
+    const user = userEvent.setup();
+    const initial = selectUtilityTabState(
+      addUtilityTabState(fourTabs(), "browser", "browser-3"),
+      "browser",
+    );
+    render(<SidePanel initial={initial} />);
+    const pages = () => within(screen.getByRole("tablist", { name: "Browser pages" }));
+    await user.click(screen.getByRole("button", { name: "New page" }));
+    const start = pages().getByRole("tab", { name: "New tab" });
+    expect(start).toHaveAttribute("aria-selected", "true");
+    expect(addressAsks.at(-1)?.[1]).toBe(true);
+    // The request stood for that press alone.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await user.click(pages().getByRole("tab", { name: "Octant docs" }));
+    await user.click(pages().getByRole("tab", { name: "New tab" }));
+    expect(addressAsks.at(-1)?.[1]).toBe(false);
   });
 
   it("keeps two live pages titled New tab distinct and offers another page", async () => {
