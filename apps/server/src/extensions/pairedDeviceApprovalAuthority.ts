@@ -19,10 +19,17 @@ export function isDeviceRegistrationCurrent(
  * archived or moved since the call was made no longer carries its authority.
  */
 export function chatThreadStandsInProject(
-  thread: { readonly lifecycle: string; readonly projectId?: unknown } | undefined,
+  thread:
+    | {
+        readonly lifecycle: string;
+        readonly toolsOff?: true | undefined;
+        readonly projectId?: unknown;
+      }
+    | undefined,
   projectId: string | undefined,
 ): boolean {
-  if (thread === undefined || thread.lifecycle !== "active") return false;
+  if (thread === undefined || thread.toolsOff === true || thread.lifecycle !== "active")
+    return false;
   const current = thread.projectId === undefined ? undefined : String(thread.projectId);
   return current === projectId;
 }
@@ -40,9 +47,13 @@ export function chatThreadStandsInProject(
 export function windowReachesPromptThread(
   prompt: { readonly threadId: string; readonly projectId: string | undefined },
   facts: {
-    readonly readChatThread: (
-      threadId: string,
-    ) => { readonly lifecycle: string; readonly projectId?: unknown } | undefined;
+    readonly readChatThread: (threadId: string) =>
+      | {
+          readonly lifecycle: string;
+          readonly toolsOff?: true | undefined;
+          readonly projectId?: unknown;
+        }
+      | undefined;
     readonly readProject: (
       projectId: string,
     ) => { readonly type: string; readonly lifecycle: string } | undefined;

@@ -142,7 +142,17 @@ function catalog(
     localHostDisplayName: "This computer",
     readSettings: () => options.settings ?? { chatEnabled: true, workEnabled: true },
     readProjects: async () => options.projects ?? projectBootstrap(),
-    readChatThreads: () => [chatThread(), chatThread(ids.hiddenThread, ids.archivedProject)],
+    readChatThreads: () => [
+      chatThread(),
+      chatThread(ids.hiddenThread, ids.archivedProject),
+      {
+        ...chatThread("00000000-0000-4000-8000-000000000025"),
+        projectId: undefined,
+        toolsOff: true,
+        restartContinuationOff: true,
+        title: "Private question",
+      },
+    ],
     readWorkThreads: () => [workThread()],
     readCodeThreads: () => [codeThread()],
     readCodeCheckout: () => options.codeCheckout ?? checkout(),
@@ -150,6 +160,10 @@ function catalog(
 }
 
 describe("ZenThreadCatalog", () => {
+  it("omits Tools off titles from assistant search", async () => {
+    expect(await catalog().search(ids.window, "Private question")).toEqual([]);
+  });
+
   it("aggregates source-qualified duplicate titles across authorized Projects and modes", async () => {
     const entries = await catalog().search(ids.window, "release blocker");
 

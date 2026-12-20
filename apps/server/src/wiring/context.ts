@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { codeOrWorkThreadProjectId, type HubActScopeSlot } from "../hub/hubActScope";
@@ -189,6 +190,8 @@ export function wireContext(deps: ContextDependencies) {
   ): Promise<boolean> => {
     try {
       if (threadKind === "chat-thread") {
+        const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
+        if (thread.toolsOff === true) return false;
         // A paired browser has no desktop layout. Read the same thread that its authenticated Chat Open admits.
         if (principal?.kind === "remote-device") {
           if (
@@ -196,9 +199,8 @@ export function wireContext(deps: ContextDependencies) {
             String(principal.deviceId) !== String(windowId)
           )
             return false;
-          return assertReadableChatThread(persistence, decodeChatThreadId(threadId)) !== undefined;
+          return true;
         }
-        const view = chatService.read(decodeChatThreadId(threadId));
         const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
         return chatImageScopeAllowedForWindow({
           chatAdmits:
@@ -210,7 +212,7 @@ export function wireContext(deps: ContextDependencies) {
                     "chat",
                     projectId === null ? null : decodeProjectId(projectId),
                   ),
-          thread: view?.thread,
+          thread,
         });
       }
       if (threadKind === "work-thread") {
@@ -290,11 +292,11 @@ export function wireContext(deps: ContextDependencies) {
   // the provider can carry the session on to, and a cursor to resume from.
   const chatRuntimeSession = (threadId: string) => {
     const id = decodeChatThreadId(threadId);
-    const thread = persistence.readChatThread(id);
+    const thread = readToolEnabledChatThread(persistence, id);
+    if (thread === undefined) return undefined;
     const attempt = persistence.readChatThreadView(id)?.turns.at(-1)?.attempts.at(-1);
     const resumeCursor = attempt?.resumeCursor;
     if (
-      thread === undefined ||
       attempt === undefined ||
       resumeCursor === undefined ||
       String(attempt.providerInstanceId) !== String(thread.providerInstanceId) ||
@@ -350,7 +352,7 @@ export function wireContext(deps: ContextDependencies) {
     threads: {
       "chat-thread": {
         read: (threadId) => {
-          const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
           return thread === undefined ||
             thread.lifecycle === "deleting" ||
             thread.lifecycle === "deleted"

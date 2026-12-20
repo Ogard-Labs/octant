@@ -1929,13 +1929,18 @@ export class ChatService {
    * answer does not change.
    */
   navigation(
-    options: { readonly pages?: boolean; readonly before?: ArchivedThreadsPosition } = {},
+    options: {
+      readonly pages?: boolean;
+      readonly before?: ArchivedThreadsPosition;
+      readonly excludeToolsOff?: boolean;
+    } = {},
   ): ChatNavigation {
     this.#assertReady();
     const row = this.#navigationRows();
     const page = pageOfArchivedThreads(
       this.#persistence.readChatNavigation({
         excludeIds: [...this.#hiddenThreadIds()],
+        ...(options.excludeToolsOff ? { excludeToolsOff: true } : {}),
         ...(options.before === undefined ? {} : { before: options.before }),
         limit: MAX_CHAT_NAVIGATION_THREADS + 1,
       }),
@@ -1957,6 +1962,7 @@ export class ChatService {
    */
   archivedThreads(request: {
     readonly limit: number;
+    readonly excludeToolsOff?: boolean;
     readonly before?: string;
     /** Only this Project's archived threads, for a Chat Project's page. */
     readonly projectId?: ProjectId;
@@ -1973,6 +1979,7 @@ export class ChatService {
     const page = pageOfArchivedThreads(
       this.#persistence.readArchivedChatThreads({
         excludeIds: [...this.#hiddenThreadIds()],
+        ...(request.excludeToolsOff ? { excludeToolsOff: true } : {}),
         ...(before === undefined ? {} : { before }),
         ...(request.projectId === undefined ? {} : { projectId: String(request.projectId) }),
         limit: request.limit + 1,
@@ -2102,7 +2109,10 @@ export class ChatService {
    * deleted threads stay out of the projection query, and hidden sidecars are
    * filtered here so a caller never learns they exist.
    */
-  searchTranscript(query: string): ChatTranscriptSearch {
+  searchTranscript(
+    query: string,
+    options?: { readonly excludeToolsOff: boolean },
+  ): ChatTranscriptSearch {
     this.#assertReady();
     const trimmed = query.trim();
     if (trimmed.length === 0) {
@@ -2114,7 +2124,12 @@ export class ChatService {
         message: "Chat transcript search query is too long.",
       });
     }
-    const hidden = this.#hiddenThreadIds();
+    const hidden = new Set(this.#hiddenThreadIds());
+    if (options?.excludeToolsOff) {
+      for (const thread of this.#persistence.readChatThreads()) {
+        if (thread.toolsOff) hidden.add(thread.id);
+      }
+    }
     return {
       query: trimmed,
       ...this.#persistence.searchChatTranscript(trimmed, hidden),
@@ -2160,6 +2175,16 @@ export class ChatService {
 
   read(threadId: ChatThreadId): ChatThreadView {
     return this.#liveQuestionView(readChatThreadView(this.#persistence, threadId));
+  }
+
+  /** Check a reader's reach without loading the transcript, even for a held event stream. */
+  readThread(threadId: ChatThreadId): ChatThread {
+    return assertReadableChatThread(this.#persistence, threadId);
+  }
+
+  readForTools(threadId: ChatThreadId): ChatThreadView {
+    assertOrdinaryChat(this.readThread(threadId));
+    return this.read(threadId);
   }
 
   /**
@@ -2241,7 +2266,7 @@ export class ChatService {
     // A permission decision belongs to its original live callback. Never
     // turn an answer into a new conversational message after a restart.
     if (question.secret === true || question.questionnaire?.personOnly === true) return false;
-    if (thread.lifecycle !== "active") return false;
+    if (thread.lifecycle !== "active" || thread.toolsOff) return false;
     if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId))
       return false;
     let ownership: "provider" | "host" | "host-resumable" | undefined;
@@ -2300,7 +2325,7 @@ export class ChatService {
         continue;
       }
       const thread = this.#persistence.readChatThread(threadId);
-      if (thread === undefined || thread.lifecycle !== "active") continue;
+      if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
       if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
       const view = this.#persistence.readChatThreadView(thread.id);
       if (view === undefined || hasAttemptInFlight(view)) continue;
@@ -2395,7 +2420,7 @@ export class ChatService {
     for (const threadId of this.#activeThreadExecutions) {
       if (hidden.has(threadId)) continue;
       const thread = this.#persistence.readChatThread(decodeChatThreadId(threadId));
-      if (thread === undefined || thread.lifecycle !== "active") continue;
+      if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) continue;
       if (thread.projectId !== undefined && !this.#isActiveChatProject(thread.projectId)) continue;
       const view = this.#persistence.readChatThreadView(thread.id);
       if (view === undefined) continue;
@@ -2888,6 +2913,7 @@ export class ChatService {
 
   /** A restored question or approval has no runtime to receive it after recovery. */
   settleCutOffTurns(threadId: ChatThreadId): void {
+    if (this.#persistence.readChatThread(threadId)?.toolsOff) return;
     const view = this.#persistence.readChatThreadView(threadId);
     if (view === undefined || this.isTurnActive(threadId)) return;
     for (const turn of view.turns) {
@@ -10124,7 +10150,7 @@ export class ChatService {
   /** The turn a side task's report started here failed, so a person's snooze ends. */
   noteReportTurnFailed(threadId: ChatThreadId): void {
     const thread = this.#persistence.readChatThread(threadId);
-    if (thread === undefined || thread.lifecycle !== "active") return;
+    if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff) return;
     const rest = restAfterReportFailure(thread);
     if (rest === thread) return;
     const { version } = this.#withAggregateHeadVersion(thread);

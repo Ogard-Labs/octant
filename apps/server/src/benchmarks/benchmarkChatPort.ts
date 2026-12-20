@@ -76,6 +76,7 @@ export interface BenchmarkChatPort {
 
 /** The slice of the Chat service the adapter uses. */
 export interface BenchmarkChatService {
+  readonly toolsOff: (threadId: ReturnType<typeof decodeChatThreadId>) => boolean;
   readonly read: (threadId: ReturnType<typeof decodeChatThreadId>) => {
     readonly thread: {
       readonly version: AggregateVersion;
@@ -154,7 +155,8 @@ export function createBenchmarkChatPort(
     });
   const view = (threadId: string) => {
     try {
-      return chat.read(decodeChatThreadId(threadId));
+      const id = decodeChatThreadId(threadId);
+      return chat.toolsOff(id) ? undefined : chat.read(id);
     } catch {
       return undefined;
     }
@@ -163,6 +165,8 @@ export function createBenchmarkChatPort(
     async startTurn(input) {
       try {
         const chatThreadId = decodeChatThreadId(input.threadId);
+        if (chat.toolsOff(chatThreadId))
+          return { status: "refused", message: "The benchmark thread is unavailable." };
         let current = view(input.threadId);
         if (current === undefined) {
           await chat.execute({
@@ -280,7 +284,8 @@ export function createBenchmarkChatPort(
         ...(attempt.failure?.code === undefined ? {} : { failureCode: attempt.failure.code }),
       };
     },
-    readAnswer: (threadId, turnId) => options.answer(threadId, turnId),
+    readAnswer: (threadId, turnId) =>
+      chat.toolsOff(decodeChatThreadId(threadId)) ? undefined : options.answer(threadId, turnId),
     async whenIdle() {
       while (background.size > 0) await Promise.allSettled([...background]);
     },

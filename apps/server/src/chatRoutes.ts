@@ -11,7 +11,8 @@ import {
   decodeChatAttachmentId,
   decodeChatCitedFileRequest,
   decodeChatCitedFileResultEnvelope,
-  decodeChatCommand,
+  decodeChatCommandResult,
+  decodeChatRouteCommand,
   decodeChatEventFrame,
   decodeChatFailure,
   decodeChatThreadId,
@@ -24,6 +25,7 @@ import {
   type ChatAttachment,
   type ChatBootstrap,
   type ChatCitedFileResult,
+  type ChatCommand,
   type ChatCommandResult,
   type ChatEventFrame,
   type ChatFailure,
@@ -32,7 +34,6 @@ import {
   type ChatThreadView,
   type ChatThreadWindowRequest,
   type ProjectId,
-  type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import {
@@ -45,7 +46,7 @@ import { MAX_CHAT_ATTACHMENT_BYTES } from "./chat/chatAttachmentStore";
 import { locateHostOnlyCitedFile, readCitedHostFile } from "./code/citedFile";
 import { MAX_EDITABLE_CODE_FILE_BYTES } from "./code/codeFileService";
 import { CitedHostContentStore } from "./fileImagePreview";
-import { principalActsAsHostPerson } from "./clientPrincipal";
+import { principalActsAsHostPerson, WINDOW_CAPABILITY_HEADER } from "./clientPrincipal";
 import { secretGuardRefusal } from "./process/secretGuard";
 import {
   attachmentPictureResponse,
@@ -54,6 +55,7 @@ import {
   type AttachmentPictureSize,
 } from "./image/attachmentPicture";
 import { ChatServiceError, type ChatService } from "./chat/chatService";
+import type { ToolsOffChatService } from "./chat/toolsOffChatService";
 import {
   MACHINE_CHANGE_CAPACITY_FALLBACK_MS,
   type MachineChangeWaitOutcome,
@@ -61,7 +63,6 @@ import {
 import { isLoopbackHostname } from "./shellRoutes";
 import { eventActorForPrincipal } from "./principalEventActor";
 import {
-  authenticateRouteWindowId,
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
@@ -83,6 +84,8 @@ const decodeGlobalSequence = Schema.decodeUnknownSync(GlobalSequence);
 
 export interface ChatRouteDependencies {
   readonly service: ChatService;
+  /** Hosts without text-only dispatch reject both commands before ordinary Chat. */
+  readonly toolsOff?: (current: () => boolean) => Pick<ToolsOffChatService, "create" | "send">;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /** Makes the smaller pictures of image attachments; absent, the route answers unavailable. */
   readonly attachmentPictures?: AttachmentPictures;
@@ -137,16 +140,14 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
 
   const readChatThreadProjectId = (threadId: ChatThreadId): string | undefined => {
     try {
-      const projectId = dependencies.service.read(threadId).thread.projectId;
+      const projectId = dependencies.service.readThread(threadId).projectId;
       return projectId === undefined ? undefined : String(projectId);
     } catch {
       return undefined;
     }
   };
 
-  const chatCommandHubActRefusal = (
-    command: ReturnType<typeof decodeChatCommand>,
-  ): string | undefined => {
+  const chatCommandHubActRefusal = (command: ChatCommand): string | undefined => {
     const scope = dependencies.hubActScope?.();
     if (scope === undefined) return undefined;
     const action: HubActAction =
@@ -257,9 +258,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       }
     }
 
-    let authenticatedWindowId;
+    let authenticated: PrincipalRouteContext;
     try {
-      authenticatedWindowId = authenticateChatRequest({
+      authenticated = authenticateChatRequest({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -287,6 +288,17 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       );
     }
 
+    const authenticatedWindowId = authenticated.scopeId;
+    const person = boundPrincipalIsThePerson(request);
+    const visibility = person ? {} : { excludeToolsOff: true };
+    const checkReader = (threadId: ChatThreadId) => {
+      if (!person && dependencies.service.readThread(threadId).toolsOff) {
+        throw new ChatServiceError({
+          category: "unauthorized",
+          message: "This conversation is unavailable.",
+        });
+      }
+    };
     try {
       if (isBootstrap) {
         if (request.method !== "GET" || url.search !== "") {
@@ -296,7 +308,14 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        return jsonResponse(await dependencies.service.bootstrap(), 200, origin);
+        const bootstrap = await dependencies.service.bootstrap();
+        return jsonResponse(
+          person
+            ? bootstrap
+            : { ...bootstrap, threads: bootstrap.threads.filter((thread) => !thread.toolsOff) },
+          200,
+          origin,
+        );
       }
       if (isNavigation) {
         const navigationRead = readNavigationQuery(url.searchParams);
@@ -307,7 +326,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
-        const navigation = dependencies.service.navigation(navigationRead);
+        const navigation = dependencies.service.navigation({ ...navigationRead, ...visibility });
         return jsonResponse(
           {
             ...navigation,
@@ -347,6 +366,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           decodeChatArchivedThreads(
             dependencies.service.archivedThreads({
               limit,
+              ...visibility,
               ...(before === null || before === "" ? {} : { before }),
               ...(projectId === undefined ? {} : { projectId }),
             }),
@@ -370,8 +390,9 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        const results = dependencies.service.search(url.searchParams.get("q") ?? "");
         return jsonResponse(
-          dependencies.service.search(url.searchParams.get("q") ?? ""),
+          person ? results : results.filter((thread) => !thread.toolsOff),
           200,
           origin,
         );
@@ -392,8 +413,11 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        const query = url.searchParams.get("q") ?? "";
         return jsonResponse(
-          dependencies.service.searchTranscript(url.searchParams.get("q") ?? ""),
+          person
+            ? dependencies.service.searchTranscript(query)
+            : dependencies.service.searchTranscript(query, { excludeToolsOff: true }),
           200,
           origin,
         );
@@ -416,6 +440,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        checkReader(threadId);
         const view = dependencies.service.read(threadId);
         return jsonResponse(readsFiles ? view : legacyThread(view), 200, origin, {
           "cache-control": "no-store",
@@ -447,6 +472,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        checkReader(threadId);
         const page = decodeChatThreadWindow(
           dependencies.service.readWindow(threadId, windowRequest),
         );
@@ -521,6 +547,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             origin,
           );
         }
+        checkReader(threadId);
         return ndjsonStreamResponse(
           {
             readsFiles,
@@ -551,7 +578,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         }
         let command;
         try {
-          command = decodeChatCommand(commandBody.value);
+          command = decodeChatRouteCommand(commandBody.value);
         } catch {
           return failureResponse(
             { category: "invalid", message: "Chat command is invalid." },
@@ -581,6 +608,41 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             403,
             origin,
           );
+        }
+        if (
+          command.kind === "create-tools-off-chat-thread" ||
+          command.kind === "send-tools-off-chat-turn"
+        ) {
+          if (dependencies.toolsOff === undefined) {
+            return failureResponse(
+              { category: "unsupported", message: "Tools off is unavailable on this host." },
+              400,
+              origin,
+            );
+          }
+          // Even a device paired at Full is not a window on this host. No
+          // caller-supplied initiator or ordinary Chat execution context can opt in.
+          const current = localWindowAdmission(
+            request,
+            authenticated,
+            dependencies.windowAuthorityStore,
+            now,
+          );
+          const denied = () =>
+            failureResponse(
+              { category: "unauthorized", message: "Tools off requires a live local window." },
+              403,
+              origin,
+            );
+          if (!current()) return denied();
+          const service = dependencies.toolsOff(current);
+          const { kind, ...input } = command;
+          const result =
+            kind === "create-tools-off-chat-thread"
+              ? { kind: "thread-created", thread: service.create(input) }
+              : { kind: "turn-created", turn: await service.send(input, request.signal) };
+          if (!current()) return denied();
+          return jsonResponse(decodeChatCommandResult(result), 200, origin);
         }
         // A device only the hub introduced creates, steers, stops, or answers
         // Chat threads only inside a Project the member's Act item names, read
@@ -666,7 +728,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         // Verify the thread exists before touching any host path.
-        if (dependencies.service.read(citedInput.threadId).thread.toolsOff === true) {
+        if (dependencies.service.readThread(citedInput.threadId).toolsOff === true) {
           return failureResponse(
             { category: "unauthorized", message: "Opening files is unavailable with Tools off." },
             403,
@@ -1046,19 +1108,14 @@ class ChatRouteRejected extends Error {
   }
 }
 
-export function authenticateChatRequest(input: {
+function authenticateChatRequest(input: {
   readonly request: Request;
   readonly store: WindowAuthorityStore;
   readonly now: number;
   readonly body?: unknown;
-}): WindowId {
+}): PrincipalRouteContext {
   try {
-    return authenticateRouteWindowId({
-      request: input.request,
-      store: input.store,
-      now: input.now,
-      body: input.body,
-    });
+    return authenticateRoutePrincipal(input);
   } catch (error) {
     if (error instanceof WindowAuthorityError) {
       throw new ChatRouteRejected(
@@ -1070,6 +1127,30 @@ export function authenticateChatRequest(input: {
     }
     throw error;
   }
+}
+
+function localWindowAdmission(
+  request: Request,
+  context: PrincipalRouteContext,
+  store: WindowAuthorityStore,
+  now: () => number,
+): () => boolean {
+  const { principal } = context;
+  if (principal.kind !== "local-window") return () => false;
+  const current = retainRouteAdmissionCurrent({ request, context, store, now });
+  const capability = request.headers.get(WINDOW_CAPABILITY_HEADER) ?? "";
+  return () => {
+    if (!current()) return false;
+    try {
+      const authority = store.authenticateAuthority(capability, now());
+      return (
+        authority.windowId === context.scopeId &&
+        (authority.generation ?? 0) === principal.capabilityGeneration
+      );
+    } catch {
+      return false;
+    }
+  };
 }
 
 async function readJsonBody(

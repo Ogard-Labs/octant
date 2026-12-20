@@ -998,6 +998,7 @@ export function readArchivedChatThreads(
   connection: SqliteConnection,
   options: {
     readonly excludeIds?: ReadonlyArray<string>;
+    readonly excludeToolsOff?: boolean;
     /** Only rows older than this one, in the listing's order. */
     readonly before?: { readonly updatedAt: string; readonly id: string };
     /** Only one Project's threads, for a Chat Project's page. */
@@ -1008,6 +1009,9 @@ export function readArchivedChatThreads(
   const where: Array<{ readonly sql: string; readonly values: ReadonlyArray<string> }> = [];
   if (options.projectId !== undefined) {
     where.push({ sql: "t.project_id = ?", values: [options.projectId] });
+  }
+  if (options.excludeToolsOff) {
+    where.push({ sql: "json_type(t.thread_json, '$.toolsOff') IS NULL", values: [] });
   }
   if (options.excludeIds !== undefined && options.excludeIds.length > 0) {
     where.push({
@@ -1080,6 +1084,7 @@ export function readChatNavigation(
   options: {
     readonly threadIds?: ReadonlyArray<string>;
     readonly excludeIds?: ReadonlyArray<string>;
+    readonly excludeToolsOff?: boolean;
     readonly executingOnly?: boolean;
     /** Only rows older than this one, in the listing's order. */
     readonly before?: { readonly updatedAt: string; readonly id: string };
@@ -1098,6 +1103,9 @@ export function readChatNavigation(
       sql: "thread.thread_id NOT IN (SELECT value FROM json_each(?))",
       values: [JSON.stringify(options.excludeIds)],
     });
+  }
+  if (options.excludeToolsOff) {
+    where.push({ sql: "json_type(thread.thread_json, '$.toolsOff') IS NULL", values: [] });
   }
   if (options.executingOnly === true) {
     where.push({

@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
   type ChatThread,
@@ -446,13 +447,13 @@ export function createPersonMemorySweep(input: {
     threads: () => {
       const threads = persistence
         .readChatThreads()
-        .filter((thread) => thread.lifecycle !== "deleting");
+        .filter((thread) => thread.toolsOff !== true && thread.lifecycle !== "deleting");
       listedChat.clear();
       for (const thread of threads) listedChat.set(String(thread.id), thread);
       return threads;
     },
     current: (threadId) => {
-      const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+      const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
       return thread === undefined || thread.lifecycle === "deleting"
         ? undefined
         : {
@@ -477,11 +478,11 @@ export function createPersonMemorySweep(input: {
       running: input.turnRunning(threadId),
     }),
     read: (threadId) => {
-      const thread =
-        listedChat.get(threadId) ??
-        persistence.readChatThreads().find((candidate) => String(candidate.id) === threadId);
-      const view = persistence.readChatThreadView(decodeChatThreadId(threadId));
-      if (thread === undefined || view === undefined) return undefined;
+      const id = decodeChatThreadId(threadId);
+      const thread = listedChat.get(threadId) ?? readToolEnabledChatThread(persistence, id);
+      if (thread === undefined) return undefined;
+      const view = persistence.readChatThreadView(id);
+      if (view === undefined) return undefined;
       return {
         title: thread.title,
         projectId: thread.projectId === undefined ? undefined : String(thread.projectId),

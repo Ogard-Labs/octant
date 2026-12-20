@@ -714,8 +714,8 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
       code: codeActiveWorkForWindow,
       work: workActiveWorkForWindow,
-      chat: () =>
-        chatService.navigation().threads.map((thread) => {
+      chat: (visibility) =>
+        chatService.navigation(visibility).threads.map((thread) => {
           const named =
             thread.projectId === undefined ? undefined : persistence.readProject(thread.projectId);
           const project =

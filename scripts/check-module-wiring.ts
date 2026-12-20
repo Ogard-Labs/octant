@@ -96,10 +96,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
   ],
   // ── Remaining ──
   [
-    "apps/server/src/chat/toolsOffChatService.ts",
-    "Tools off creation and sending stay internal until the host enforces the restriction across independent queue, hook and automation paths. Remove when the host admits authenticated text-only requests.",
-  ],
-  [
     "apps/server/src/remote/remoteExitEvidenceADriver.ts",
     "Browser-realm bundle entry built by remoteExitEvidenceA.smoke.test.ts via `bun build`; excluded from the server tsconfig on purpose. Remove once that evidence is served by a product caller or the smoke is retired.",
   ],
@@ -112,10 +108,6 @@ export const KNOWN_ISLANDS: ReadonlyMap<string, string> = new Map([
     "Conformance kit that sqlitePort.test.ts and sqlitePort.smoke.ts run against the SQLite port; test scaffolding by intent, and reachable only from tests is its correct state. Remove once a product runner imports it or the port's last conformance test is retired.",
   ],
   // ── Reached only through another island, so an island with it ──
-  [
-    "apps/server/src/providers/toolsOffChatEndpoint.ts",
-    "The restricted local text transport belongs only to the internal Tools off service. Remove when that service accepts authenticated requests.",
-  ],
   [
     "packages/domain/src/auditPolicy.ts",
     "Audit redaction assertions whose only consumer is evaluateEscapeSuite.ts. Remove once a product runner reaches the escape suite or the suite is retired.",

@@ -114,6 +114,80 @@ function setup() {
 }
 
 describe("queued turn admission", () => {
+  it("refuses Tools off on enqueue and after reopening the journal before touching messages, attachments or a runtime", async () => {
+    const dataDirectory = mkdtempSync(join(tmpdir(), "octant-queue-authority-"));
+    const open = () => ManagedRuntime.make(makePersistenceLive({ dataDirectory }));
+    let runtime = open();
+    try {
+      const store = await runtime.runPromise(Persistence);
+      const restricted = decodeChatThread({
+        ...thread,
+        toolsOff: true,
+        restartContinuationOff: true,
+      });
+      store.journal.append({
+        aggregate: { aggregateType: "chat-thread", aggregateId: restricted.id },
+        expectedVersion: 0,
+        events: [
+          {
+            eventId: randomUUID(),
+            eventName: "chat.thread-created@1",
+            eventVersion: 1,
+            correlationId: randomUUID(),
+            actor: { kind: "local-user", actorId: windowId },
+            occurredAt: restricted.createdAt,
+            payload: { kind: "thread-created", thread: restricted },
+          },
+        ],
+      });
+      await runtime.dispose();
+      runtime = open();
+      const persistence = await runtime.runPromise(Persistence);
+      expect(persistence.readChatThread(restricted.id)?.toolsOff).toBe(true);
+      const { deps } = setup();
+      const readChatThreadView = vi.fn(persistence.readChatThreadView);
+      const readProviderInstance = vi.fn(persistence.readProviderInstance);
+      const prepare = vi.fn(deps.attachments.prepare);
+      const retain = vi.fn(deps.attachments.retain);
+      const liveTurn = vi.fn(() => undefined);
+      const port = createThreadMessageQueuePort({
+        ...deps,
+        persistence: { ...persistence, readChatThreadView, readProviderInstance },
+        attachments: { ...deps.attachments, prepare, retain },
+        steering: { liveTurn, isPersonWindow: () => true, recordSteered: vi.fn() },
+      });
+      const scope = { mode: "chat", threadId } as const;
+      const message = {
+        scope,
+        windowId,
+        messageId: decodeThreadQueueMessageId(randomUUID()),
+        payload: { mode: "chat", prompt: "Continue" },
+      } as const;
+      expect(await port.inspect({ ...message, intent: "enqueue" })).toEqual({
+        status: "held",
+        reason: "not-found",
+      });
+      expect(port.retain({ ...message, reason: "restore" })).toMatchObject({ status: "refused" });
+      expect(await port.reconcile(message)).toEqual({ status: "unknown" });
+      expect(await port.steer?.(message)).toBe("unavailable");
+      expect(
+        await port.admit({ ...message, binding: "prior", signal: new AbortController().signal }),
+      ).toEqual({ status: "refused", reason: "thread-unavailable" });
+      for (const effect of [
+        readChatThreadView,
+        readProviderInstance,
+        retain,
+        prepare,
+        liveTurn,
+        deps.chat.execute,
+      ])
+        expect(effect).not.toHaveBeenCalled();
+    } finally {
+      await runtime.dispose();
+      rmSync(dataDirectory, { recursive: true, force: true });
+    }
+  });
+
   it("holds a paired device's queued message if its level is now Read only", async () => {
     const { deps } = setup();
     let level: DeviceAccessLevel = "full";

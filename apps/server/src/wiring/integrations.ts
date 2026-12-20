@@ -355,6 +355,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
     const resolveAgentMessageEndpoint: AgentMessageEndpointResolver = (threadId) => {
       const chat = persistence.readChatThread(threadId as never);
       if (chat !== undefined) {
+        if (chat.toolsOff === true) return undefined;
         return {
           mode: "chat",
           projectId: chat.projectId === undefined ? undefined : String(chat.projectId),

@@ -339,8 +339,8 @@ environment.
 
 ### Tools off for a folderless conversation
 
-The host has an internal service for an explicit **Tools off** choice at
-creation. It stores `toolsOff: true` on the existing Chat thread, with no
+An authenticated local window can explicitly choose **Tools off** at
+creation. The host stores `toolsOff: true` on the existing Chat thread, with no
 Project, and keeps that choice and the provider and model fixed on replay.
 Absence preserves ordinary Chat. This adds no thread kind or composer mode
 and leaves Work, Code, Plan, Navigator and Side Chat unchanged.
@@ -365,13 +365,21 @@ of the reply. A repeated submission returns the stored turn. Ordinary Chat
 commands, retries, resume, automatic restart, moves, forks and fallback
 cannot continue the conversation. Use a new thread for a different choice.
 
-**Host integration remains closed.** Neither creation nor sending is a
-public command. Before exposure, use a distinct request an older host will
-reject, bind it to the authenticated person, connect usage accounting and
-enforce the restriction in independent paths that can act on a thread ID.
-These include child admission, the queue and routines, external tools,
-hooks, context and background work. An older client omitting the choice on
-a later request must never restore ordinary authority.
+The host accepts `create-tools-off-chat-thread` and `send-tools-off-chat-turn`
+through the Chat command route. Older hosts reject these commands. The
+ordinary command decoder never accepts them, and omitting the choice on a
+later request cannot restore ordinary authority. Even a fully paired device
+cannot create or send. The host person's windows and fully paired devices
+can read the conversation. Restricted readers cannot find its title or
+text through search, navigation or Active Work.
+
+The host rechecks the window, conversation, model and spend ceiling
+immediately before dispatch. A refusal releases unused reservations. A
+dispatched request records its usage against the thread even if the reply
+is withheld. Rebuilding the usage ledger never resends a message. Queue
+recovery, routines, child admission, external tools, context transfers and
+background work check the saved choice before using a thread. The client
+picker and lifecycle controls for these conversations remain separate work.
 
 ## Integrations in Work
 

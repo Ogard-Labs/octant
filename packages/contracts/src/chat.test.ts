@@ -9,6 +9,7 @@ import {
   decodeChatAttempt,
   decodeChatAttemptOutcome,
   decodeChatCommand,
+  decodeChatRouteCommand,
   decodeChatCommandResult,
   decodeChatContentBody,
   decodeChatContentReference,
@@ -179,6 +180,21 @@ describe("chat contracts", () => {
       prompt: "Hello",
     };
     expect(decodeToolsOffChatMessage(text)).toEqual(text);
+    const create = { kind: "create-tools-off-chat-thread", ...creation };
+    const send = { kind: "send-tools-off-chat-turn", ...text };
+    for (const command of [create, send]) {
+      expect(decodeChatRouteCommand(command)).toEqual(command);
+      expect(() => decodeChatCommand(command)).toThrow();
+      expect(() => decodeChatRouteCommand({ ...command, hostRun: true })).toThrow();
+    }
+    expect(() => decodeChatRouteCommand({ ...create, toolsOff: false })).toThrow();
+    expect(() => decodeChatRouteCommand({ ...create, projectId: ids.project })).toThrow();
+    expect(() => decodeChatRouteCommand({ ...send, attachmentIds: [] })).toThrow();
+    expect(() => decodeChatRouteCommand({ ...send, submissionId: undefined })).toThrow();
+    expect(() => decodeChatRouteCommand({ ...create, kind: "create-chat-thread" })).toThrow();
+    expect(() =>
+      decodeChatRouteCommand({ ...text, kind: "send-chat-turn", toolsOff: true }),
+    ).toThrow();
     for (const extra of [
       { toolsOff: false },
       { submissionId: undefined },

@@ -727,24 +727,25 @@ const ChatThreadCommandFields = {
 
 const PromptText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_000_000));
 
-// Host-only inputs. Neither is a ChatCommand. In particular, a caller cannot
-// request the restriction by adding an ignorable option to ordinary creation.
+// Neither input extends an ordinary Chat command. An older host must reject
+// the new kind even if it ignores unknown fields on familiar commands.
+const ToolsOffChatCreation = Schema.Struct({
+  toolsOff: Schema.Literal(true),
+  title: NonEmptyTrimmedString,
+  providerInstanceId: ProviderInstanceId,
+  modelId: ProviderModelId,
+});
+const ToolsOffChatMessage = Schema.Struct({
+  ...ChatThreadCommandFields,
+  submissionId: ChatSubmissionId,
+  prompt: PromptText,
+});
 export const decodeToolsOffChatCreation = Schema.decodeUnknownSync(
-  Schema.Struct({
-    toolsOff: Schema.Literal(true),
-    title: NonEmptyTrimmedString,
-    providerInstanceId: ProviderInstanceId,
-    modelId: ProviderModelId,
-  }),
+  ToolsOffChatCreation,
   STRICT_DECODE_OPTIONS,
 );
-
 export const decodeToolsOffChatMessage = Schema.decodeUnknownSync(
-  Schema.Struct({
-    ...ChatThreadCommandFields,
-    submissionId: ChatSubmissionId,
-    prompt: PromptText,
-  }),
+  ToolsOffChatMessage,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -1274,6 +1275,23 @@ export const ChatCommand = Schema.Union([
   ThreadFollowUpCommand,
 ]);
 export type ChatCommand = typeof ChatCommand.Type;
+
+// Only the authenticated route accepts the extra kinds. Internal senders
+// (routines, agents, retries) keep the ordinary ChatCommand decoder.
+export const decodeChatRouteCommand = Schema.decodeUnknownSync(
+  Schema.Union([
+    ChatCommand,
+    Schema.Struct({
+      kind: Schema.Literal("create-tools-off-chat-thread"),
+      ...ToolsOffChatCreation.fields,
+    }),
+    Schema.Struct({
+      kind: Schema.Literal("send-tools-off-chat-turn"),
+      ...ToolsOffChatMessage.fields,
+    }),
+  ]),
+  STRICT_DECODE_OPTIONS,
+);
 
 export const ChatFailureCategory = Schema.Literals([
   "unavailable",

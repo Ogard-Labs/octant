@@ -43,7 +43,12 @@ export class ZenThreadCatalog {
     const entries: ZenThreadCatalogEntry[] = [];
     if (settings.chatEnabled) {
       for (const thread of this.dependencies.readChatThreads()) {
-        if (thread.lifecycle === "deleting" || thread.lifecycle === "deleted") continue;
+        if (
+          thread.toolsOff === true ||
+          thread.lifecycle === "deleting" ||
+          thread.lifecycle === "deleted"
+        )
+          continue;
         const project =
           thread.projectId === undefined ? undefined : activeProjects.get(String(thread.projectId));
         if (thread.projectId !== undefined && (project === undefined || project.type !== "chat")) {

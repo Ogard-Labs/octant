@@ -41,6 +41,7 @@ function neverAnsweringChat() {
   >();
   const commands: ChatCommand[] = [];
   const chat: BenchmarkChatService = {
+    toolsOff: () => false,
     read: (threadId) => {
       const thread = threads.get(String(threadId));
       if (thread === undefined) throw new Error("no thread");

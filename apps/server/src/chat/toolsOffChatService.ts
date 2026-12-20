@@ -1,5 +1,7 @@
 import {
   LOCAL_HOST_ID,
+  TOOLS_OFF_CHAT_REQUEST_SHAPE,
+  TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
   decodeAggregateVersion,
   decodeCapacityReservationId,
   decodeChatAttempt,
@@ -26,26 +28,57 @@ import {
 import { beginToolsOffChatTurn, defaultShellSettings, transitionChatAttempt } from "@octant/domain";
 import { makeUnobservedProviderCapacityFacts } from "../context/contextRuntime";
 import type { ProviderCapacityScheduler } from "../context/providerCapacityScheduler";
+import type { HostDrain } from "../hostDrain";
 import { readAggregateVersion, writeChatContent } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
+import { readSpendCeiling } from "../persistence/spendCeilingProjection";
 import { threadMoveHeld } from "../persistence/threadMoveOwnership";
 import type { OllamaFetch } from "../providers/ollamaEndpoint";
 import { toolsOffChatEndpoint, type ToolsOffMessage } from "../providers/toolsOffChatEndpoint";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { recordOneShotUsage } from "../shield/shieldUsageLedger";
 import type { SpendCeilingService } from "../spendCeilingService";
 import { ChatServiceError, prepareChatContent } from "./chatService";
+
+const ACCOUNTING_FAILURE = decodeDiagnosticFailureCode("text-only-accounting-unavailable");
 
 interface ToolsOffChatOptions {
   readonly persistence: PersistenceService;
   readonly clock: () => string;
   readonly uuid: () => string;
   readonly capacityScheduler: ProviderCapacityScheduler;
+  readonly hostDrain: Pick<HostDrain, "accept">;
   readonly spendCeiling: Pick<SpendCeilingService, "admit" | "settle" | "abandon">;
   /** Only the local person's own create or send. No automation or delegation. */
   readonly localPersonAuthorized: (threadId: ChatThreadId | undefined) => boolean;
   /** Record even a request that supplied no usage, as unreported. */
   readonly recordUsage: (thread: ChatThread, usage: ChatAttempt["usage"]) => void;
   readonly fetch?: OllamaFetch;
+}
+
+/** Each request carries its own live window check. Never retain it on the shared Chat service. */
+export function createToolsOffChatHost(
+  options: Omit<ToolsOffChatOptions, "recordUsage" | "localPersonAuthorized"> & {
+    readonly hiddenThreadIds: () => ReadonlySet<string>;
+  },
+) {
+  const { persistence, clock, uuid, hiddenThreadIds } = options;
+  const ledger = { connection: persistence.connection, journal: persistence.journal, clock, uuid };
+  return (current: () => boolean) =>
+    new ToolsOffChatService({
+      ...options,
+      localPersonAuthorized: (threadId) =>
+        current() && (threadId === undefined || !hiddenThreadIds().has(threadId)),
+      recordUsage: (thread, usage) =>
+        recordOneShotUsage(ledger, {
+          aggregateType: TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
+          requestShape: TOOLS_OFF_CHAT_REQUEST_SHAPE,
+          threadId: thread.id,
+          providerInstanceId: thread.providerInstanceId,
+          modelId: thread.modelId,
+          usage,
+        }),
+    });
 }
 
 function refuse(category: ChatFailure["category"], message: string): never {
@@ -61,10 +94,9 @@ function decodeInput<T>(decode: (input: unknown) => T, input: unknown): T {
 }
 
 /**
- * Internal only. Ordinary Chat commands cannot enter this service, and the
- * host does not register a route until the other thread authorities enforce
- * the same restriction. The only provider dependency is a one-request HTTP
- * adapter. There is no root, session, tool catalogue or context resolver.
+ * Ordinary Chat commands cannot enter this service. The only provider
+ * dependency is a one-request HTTP adapter. There is no root, session,
+ * tool catalogue or context resolver.
  */
 export class ToolsOffChatService {
   readonly #options: ToolsOffChatOptions;
@@ -92,6 +124,7 @@ export class ToolsOffChatService {
       createdAt: now,
       updatedAt: now,
     });
+    this.#authorize(thread.id);
     persistence.journal.append({
       aggregate: { aggregateType: "chat-thread", aggregateId: thread.id },
       expectedVersion: 0,
@@ -151,73 +184,104 @@ export class ToolsOffChatService {
     if (first === undefined) throw new Error("A new Chat turn requires an attempt.");
     const attempt = transitionChatAttempt(first, { outcome: "streaming", updatedAt: createdAt });
     const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
-    const reservation = this.#reserve(thread, endpoint.contextWindow);
-    let outcome: "cancelled" | "interrupted" | "completed" = "cancelled";
-    let usage: ChatAttempt["usage"];
+    this.#authorize(threadId);
+    const accepted = this.#options.hostDrain.accept({ mode: "chat", threadId });
+    if (accepted.status === "refused") return refuse("unavailable", accepted.message);
     try {
-      persistence.journal.append(
-        {
-          aggregate,
-          expectedVersion,
-          events: [
-            this.#event("chat.thread-updated@1", {
-              kind: "thread-updated",
-              thread: {
-                ...thread,
-                version: decodeAggregateVersion(version + 1),
-                updatedAt: createdAt,
-              },
-            }),
-            this.#event("chat.turn-created@1", {
-              kind: "turn-created",
-              turn: { ...turn, attempts: [attempt] },
-            }),
-          ],
-        },
-        { beforeEvents: (connection) => writeChatContent(connection, user.input) },
-      );
-      // Recheck at dispatch, after admission and the journal's listeners.
+      const reservation = this.#reserve(thread, endpoint.contextWindow);
+      let outcome: "cancelled" | "interrupted" | "completed" = "cancelled";
+      let usage: ChatAttempt["usage"];
       let text: string | undefined;
+      let accountingFailed = false;
       try {
-        const response = await send(signal, () => {
-          this.#authorize(threadId);
-          const latest = this.#activeThread(threadId);
-          const current = this.#endpoint(latest);
-          if (
-            signal.aborted ||
-            outcome !== "cancelled" ||
-            latest.providerInstanceId !== thread.providerInstanceId ||
-            latest.modelId !== thread.modelId ||
-            current.contextWindow !== endpoint.contextWindow ||
-            current.maxOutputTokens !== endpoint.maxOutputTokens ||
-            readAggregateVersion(persistence.connection, "chat-thread", threadId) !== version + 2
-          ) {
-            refuse("stale", "This conversation changed before sending.");
+        this.#authorize(threadId);
+        if (signal.aborted) return refuse("interrupted", "The message was cancelled.");
+        persistence.journal.append(
+          {
+            aggregate,
+            expectedVersion,
+            events: [
+              this.#event("chat.thread-updated@1", {
+                kind: "thread-updated",
+                thread: {
+                  ...thread,
+                  version: decodeAggregateVersion(version + 1),
+                  updatedAt: createdAt,
+                },
+              }),
+              this.#event("chat.turn-created@1", {
+                kind: "turn-created",
+                turn: { ...turn, attempts: [attempt] },
+              }),
+            ],
+          },
+          { beforeEvents: (connection) => writeChatContent(connection, user.input) },
+        );
+        // Recheck at dispatch, after admission and the journal's listeners.
+        try {
+          const response = await send(signal, () => {
+            this.#authorize(threadId);
+            const latest = this.#activeThread(threadId);
+            const current = this.#endpoint(latest);
+            if (
+              signal.aborted ||
+              outcome !== "cancelled" ||
+              latest.providerInstanceId !== thread.providerInstanceId ||
+              latest.modelId !== thread.modelId ||
+              current.contextWindow !== endpoint.contextWindow ||
+              current.maxOutputTokens !== endpoint.maxOutputTokens ||
+              readAggregateVersion(persistence.connection, "chat-thread", threadId) !== version + 2
+            ) {
+              refuse("stale", "This conversation changed before sending.");
+            }
+            reservation.start();
+            outcome = "interrupted";
+          });
+          usage = response.usage;
+          if (!signal.aborted && response.text !== undefined) {
+            text = response.text;
+            outcome = "completed";
           }
-          reservation.start();
-          outcome = "interrupted";
-        });
-        usage = response.usage;
-        if (!signal.aborted && response.text !== undefined) {
-          text = response.text;
-          outcome = "completed";
+        } catch {
+          // Never publish a partial response, retry or fall back to another driver.
+          text = undefined;
         }
-      } catch {
-        // An invalid frame may contain private data or a tool request. Never
-        // publish it, retry it, or continue the response on a different path.
-        text = undefined;
+      } finally {
+        // Commit usage before publishing an answer. A failed ledger must not
+        // leave a successful turn visible on replay or a slot held forever.
+        try {
+          reservation.release(outcome, usage);
+        } catch {
+          accountingFailed = true;
+          text = undefined;
+        }
+      }
+      if (text !== undefined) {
+        try {
+          this.#authorize(threadId);
+          this.#activeThread(threadId);
+        } catch {
+          text = undefined;
+        }
       }
       const assistant =
         signal.aborted || text === undefined
           ? undefined
           : prepareChatContent(uuid(), threadId, "assistant", text);
+      const cancelled = signal.aborted && !accountingFailed;
       const settled = decodeChatAttempt({
         ...transitionChatAttempt(attempt, {
-          outcome: signal.aborted ? "cancelled" : assistant === undefined ? "failed" : "completed",
+          outcome: cancelled ? "cancelled" : assistant === undefined ? "failed" : "completed",
           updatedAt: decodeUtcTimestamp(clock()),
-          ...(signal.aborted || assistant !== undefined
+          ...(cancelled || assistant !== undefined
             ? {}
-            : { failure: { code: decodeDiagnosticFailureCode("text-only-response-unavailable") } }),
+            : {
+                failure: {
+                  code: accountingFailed
+                    ? ACCOUNTING_FAILURE
+                    : decodeDiagnosticFailureCode("text-only-response-unavailable"),
+                },
+              }),
         }),
         responseRefs: assistant === undefined ? [] : [assistant.reference],
         ...(usage === undefined ? {} : { usage }),
@@ -236,9 +300,10 @@ export class ToolsOffChatService {
           },
         },
       );
+      if (accountingFailed) return refuse("unavailable", "Usage accounting is unavailable.");
       return { ...turn, attempts: [settled] };
     } finally {
-      reservation.release(outcome, usage);
+      accepted.release();
     }
   }
 
@@ -294,6 +359,13 @@ export class ToolsOffChatService {
 
   #reserve(thread: ChatThread, estimatedTokens: number) {
     const { capacityScheduler: scheduler, spendCeiling, uuid, clock, recordUsage } = this.#options;
+    const ceilingVersion = () =>
+      readSpendCeiling(this.#options.persistence.connection, {
+        kind: "thread",
+        threadType: "chat-thread",
+        threadId: thread.id,
+      })?.version;
+    const admittedVersion = ceilingVersion();
     const limits = makeUnobservedProviderCapacityFacts({
       scheduler,
       now: () => decodeUtcTimestamp(clock()),
@@ -346,14 +418,24 @@ export class ToolsOffChatService {
       }
       const tokens = usage === undefined ? undefined : usage.inputTokens + usage.outputTokens;
       try {
+        // A ledger failure must not prevent settling a dispatched request.
+        let recorded = false;
         try {
           recordUsage(thread, usage);
-        } finally {
+          recorded = true;
+        } catch {
+          // Withhold the answer after releasing both reservations below.
+        }
+        try {
           spendCeiling.settle({
             reservationId: spendId,
             ...(tokens === undefined ? {} : { observedTokens: tokens }),
           });
+        } catch (error) {
+          spendCeiling.abandon({ reservationId: spendId });
+          throw error;
         }
+        if (!recorded) refuse("unavailable", "Usage accounting is unavailable.");
       } finally {
         scheduler.recordTerminal({
           reservationId,
@@ -362,7 +444,13 @@ export class ToolsOffChatService {
         });
       }
     };
-    return { start: () => scheduler.markRunning(reservationId), release };
+    const start = () => {
+      if (ceilingVersion() !== admittedVersion) {
+        refuse("stale", "The spend ceiling changed before sending.");
+      }
+      scheduler.markRunning(reservationId);
+    };
+    return { start, release };
   }
 
   #event(eventName: string, payload: unknown) {
@@ -451,6 +539,9 @@ function history(view: ChatThreadView): ReadonlyArray<ToolsOffMessage> {
       Object.keys(attempt).some((key) => !TEXT_ATTEMPT_FIELDS.has(key))
     ) {
       return refuse("invalid", "Only plain text turns can be continued with Tools off.");
+    }
+    if (attempt.failure?.code === ACCOUNTING_FAILURE) {
+      return refuse("unavailable", "Usage for a previous message could not be recorded.");
     }
     if (
       attempt.outcome === "failed" ||

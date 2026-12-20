@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import {
   CorrelationId,
@@ -121,7 +122,7 @@ export function createThreadTitleGenerator(input: {
   ): ChatThread | CodeThread | WorkThread | undefined => {
     switch (mode) {
       case "chat":
-        return persistence.readChatThread(decodeChatThreadId(id));
+        return readToolEnabledChatThread(persistence, decodeChatThreadId(id));
       case "code":
         return persistence.readCodeThread(decodeCodeThreadId(id));
       case "work":

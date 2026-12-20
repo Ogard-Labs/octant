@@ -11,6 +11,8 @@ import {
   type ChatEventFrame,
   type HubGrant,
 } from "@octant/contracts";
+import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
+import { Schema } from "effect";
 import { describe, expect, it, vi } from "vitest";
 import { readChatNavigation } from "./persistence/chatProjection";
 import { applyMigrations, MIGRATIONS } from "./persistence/migrations";
@@ -338,6 +340,92 @@ describe("Chat routes", () => {
 
     expect(response?.status).toBe(400);
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps Tools off closed by default and out of ordinary Chat and question file handling", async () => {
+    const execute = vi.fn();
+    const toolsOff = vi.fn();
+    const closed = routeFixture({ execute });
+    const enabled = routeFixture({ execute }, undefined, { toolsOff });
+    for (const command of toolsOffCommands) {
+      const refused = await closed(postToolsOff(command));
+      expect(refused?.status).toBe(400);
+      expect(await refused?.json()).toMatchObject({ category: "unsupported" });
+      expect((await enabled(postToolsOff(command, "/api/chat/question-files")))?.status).toBe(400);
+      for (const extra of [
+        { windowId },
+        { typedByPerson: true },
+        { hostRun: true },
+        { attachmentIds: [] },
+      ]) {
+        expect((await enabled(postToolsOff({ ...command, ...extra })))?.status).toBe(400);
+      }
+    }
+    expect(execute).not.toHaveBeenCalled();
+    expect(toolsOff).not.toHaveBeenCalled();
+  });
+
+  it("requires the local window's live capability even for a paired person or an agent with a window header", async () => {
+    const execute = vi.fn();
+    const toolsOff = vi.fn();
+    const route = routeFixture({ execute }, undefined, { toolsOff });
+    for (const command of toolsOffCommands) {
+      for (const caller of ["host-person", "hub-roster", "agent"] as const) {
+        expect((await route(asDevice(postToolsOff(command), caller)))?.status).toBe(403);
+      }
+      const unregistered = postToolsOff(command);
+      unregistered.headers.delete("x-octant-window-capability");
+      expect((await route(unregistered))?.status).toBe(401);
+      const stale = postToolsOff(command);
+      bindPrincipalRouteContext(stale, {
+        principal: { kind: "local-window", windowId, capabilityGeneration: 2 },
+        scopeId: windowId,
+      });
+      expect((await route(stale))?.status).toBe(403);
+      const stopped = postToolsOff(command);
+      bindPrincipalRouteContext(stopped, {
+        principal: { kind: "local-window", windowId, capabilityGeneration: 0 },
+        scopeId: windowId,
+        abortSignal: AbortSignal.abort(),
+      });
+      expect((await route(stopped))?.status).toBe(403);
+    }
+    expect(execute).not.toHaveBeenCalled();
+    expect(toolsOff).not.toHaveBeenCalled();
+  });
+
+  it("keeps restricted threads out of agent reads and still lets the person open them", async () => {
+    const restricted = { ...threadFixture, toolsOff: true };
+    const read = vi.fn(() => ({ thread: restricted, turns: [] }));
+    const readWindow = vi.fn();
+    const subscribe = vi.fn();
+    const navigation = vi.fn(() => ({ threads: [] }));
+    const searchTranscript = vi.fn(() => ({ hits: [] }));
+    const route = routeFixture({
+      readThread: () => restricted,
+      read,
+      readWindow,
+      subscribe,
+      navigation,
+      searchTranscript,
+      bootstrap: async () => ({ threads: [restricted, threadFixture] }),
+      search: () => [restricted, threadFixture],
+    });
+    const agent = (path: string) => route(asDevice(request("/api/chat/" + path), "agent"));
+    for (const suffix of ["", "/window?limit=1", "/events?afterSequence=0&contents=1"]) {
+      expect((await agent(`threads/${threadId}${suffix}`))?.status).toBe(401);
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(readWindow).not.toHaveBeenCalled();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(await (await agent("bootstrap"))?.json()).toEqual({ threads: [threadFixture] });
+    expect(await (await agent("search?q=Replay"))?.json()).toEqual([threadFixture]);
+    await agent("navigation");
+    expect(navigation).toHaveBeenCalledWith({ excludeToolsOff: true });
+    await agent("transcript-search?q=Hello");
+    expect(searchTranscript).toHaveBeenCalledWith("Hello", { excludeToolsOff: true });
+    const opened = await route(request(`/api/chat/threads/${threadId}`));
+    expect(await opened?.json()).toMatchObject({ thread: restricted });
   });
 
   it("lets a device the host's own person paired change Continue after restart, move a thread to another account or set its usage-limit hand-off, as that device, and refuses any other device", async () => {
@@ -1162,6 +1250,49 @@ describe("Chat routes", () => {
   });
 });
 
+const toolsOffCommands = [
+  {
+    kind: "create-tools-off-chat-thread",
+    toolsOff: true,
+    providerInstanceId: threadFixture.providerInstanceId,
+    modelId: "local:latest",
+    title: "Plain",
+  },
+  {
+    kind: "send-tools-off-chat-turn",
+    threadId,
+    expectedVersion: 1,
+    submissionId: "73000000-0000-4000-8000-000000000052",
+    prompt: "Hello",
+  },
+];
+
+function postToolsOff(command: unknown, path = "/api/chat/commands") {
+  return request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(command),
+  });
+}
+
+function asDevice(request: Request, caller: "host-person" | "hub-roster" | "agent") {
+  bindPrincipalRouteContext(request, {
+    principal: createRemoteDevicePrincipal({
+      hostId: decodeStableHostId("73000000-0000-4000-8000-000000000050"),
+      deviceId: Schema.decodeUnknownSync(DeviceId)(windowId),
+      credentialGeneration: 1,
+      origin: caller === "agent" ? AGENT_ACCESS_ORIGIN : "https://octant.invalid",
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      sessionId: Schema.decodeUnknownSync(RemoteSessionId)("73000000-0000-4000-8000-000000000051"),
+      ...(caller === "agent" ? {} : { admittedBy: caller }),
+    }),
+    scopeId: windowId,
+    abortSignal: new AbortController().signal,
+  });
+  return request;
+}
+
 function request(path: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers);
   if (!headers.has("x-octant-window-capability")) {
@@ -1329,12 +1460,17 @@ describe("Chat mutations from a hub-introduced device", () => {
     const grant: { current: HubGrant } = {
       current: { items: ["roster", "introduce", "act"], actProjects: [namedProject as never] },
     };
-    const route = routeFixture({ execute, read, uploadAttachment, discardAttachment }, undefined, {
-      hubActScope: () =>
-        hubActScopeFromSpokeLink({
-          status: () => ({ membership: "member", grant: grant.current }) as never,
-        }),
-    });
+    const readThread = (id: string) => read(id).thread;
+    const route = routeFixture(
+      { execute, readThread, uploadAttachment, discardAttachment },
+      undefined,
+      {
+        hubActScope: () =>
+          hubActScopeFromSpokeLink({
+            status: () => ({ membership: "member", grant: grant.current }) as never,
+          }),
+      },
+    );
     const asRemote = (req: Request, admittedBy: "host-person" | "hub-roster" = "hub-roster") => {
       bindPrincipalRouteContext(req, {
         principal: createRemoteDevicePrincipal({
@@ -1602,15 +1738,9 @@ describe("Chat mutations from a hub-introduced device", () => {
           navigation: vi.fn(),
           search: vi.fn(),
           searchTranscript: vi.fn(),
-          read: vi.fn(() => ({
-            thread: toolsOff ? { ...threadFixture, toolsOff: true } : threadFixture,
-            turns: [],
-            lastSequence: 0,
-            contents: [],
-            attachments: [],
-            citations: [],
-            workItems: [],
-          })),
+          readThread: vi.fn(() =>
+            toolsOff ? { ...threadFixture, toolsOff: true } : threadFixture,
+          ),
           execute: vi.fn(),
           uploadAttachment: vi.fn(),
           discardAttachment: vi.fn(),

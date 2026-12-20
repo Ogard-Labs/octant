@@ -3,7 +3,11 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  LOCAL_HOST_ID,
+  decodeAggregateVersion,
+  decodeBrowserThreadId,
   decodeChatAttachmentId,
+  decodeChatCommandResult,
   decodeMentionableThreadId,
   decodeProviderCatalogSnapshot,
   decodeProviderInstance,
@@ -12,20 +16,32 @@ import {
   type ProviderCatalogSnapshot,
   type ProviderInstance,
 } from "@octant/contracts";
-import { ManagedRuntime } from "effect";
+import { Effect, ManagedRuntime } from "effect";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  ServerBrowserAuthorityResolver,
+  deriveToolHostId,
+} from "../browser/browserAuthorityResolver";
+import { connectorAppCallThread } from "../extensions/connectorAppToolCalls";
+import { conversationInputSource } from "../wiring/conversationInputs";
+import { WorkThreadProjection } from "../work/workThreadProjection";
+import { createChatRouteHandler } from "../chatRoutes";
 import { ContextHarnessService } from "../context/contextHarnessService";
 import { makeProviderCapacityScheduler } from "../context/contextRuntime";
+import { HostDrain } from "../hostDrain";
 import { ChatProjection } from "../persistence/chatProjection";
 import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
 import { rebuildProjection } from "../persistence/projection";
+import { readAllUsageRecords, UsageProjection } from "../persistence/usageProjection";
 import type { OllamaFetch } from "../providers/ollamaEndpoint";
-import type { SpendCeilingService } from "../spendCeilingService";
+import { startOctantServer } from "../server";
+import { SpendCeilingService } from "../spendCeilingService";
+import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { ChatService } from "./chatService";
 import { ResearchRouter } from "./research/researchRouter";
 import { createChatThreadMentionDirectory } from "./threadMentionService";
 import { ThreadWorkService } from "./threadWorkService";
-import { ToolsOffChatService } from "./toolsOffChatService";
+import { createToolsOffChatHost, ToolsOffChatService } from "./toolsOffChatService";
 
 const now = "2026-12-18T08:00:00.000Z";
 const clock = () => now;
@@ -115,6 +131,7 @@ async function fixture(directory?: string) {
     ambiguousReservationTtlMs: 60_000,
   });
   const options = { persistence, clock, uuid: randomUUID, capacityScheduler };
+  const hostDrain = new HostDrain({ now: () => Date.parse(now) });
   const forbidden = vi.fn((): never => {
     throw new Error("Ordinary Chat execution entered a restricted thread.");
   });
@@ -136,6 +153,14 @@ async function fixture(directory?: string) {
     describeImages: forbidden,
     personMemoryBlock: forbidden,
     octantInstructionBlocks: forbidden,
+    nativeHarness: {
+      contextFor: forbidden,
+      admitTurn: forbidden,
+      acceptTurn: forbidden,
+      turnStarted: forbidden,
+      turnEnded: forbidden,
+      turnCompleted: forbidden,
+    },
   });
   const fetch = vi.fn<OllamaFetch>(async () => reply());
   const spendCeiling = {
@@ -151,6 +176,7 @@ async function fixture(directory?: string) {
   const localPersonAuthorized = vi.fn(() => true);
   const service = new ToolsOffChatService({
     ...options,
+    hostDrain,
     fetch,
     spendCeiling,
     recordUsage,
@@ -158,6 +184,7 @@ async function fixture(directory?: string) {
   });
   return {
     service,
+    hostDrain,
     capacityScheduler,
     ordinary,
     persistence,
@@ -170,6 +197,325 @@ async function fixture(directory?: string) {
     close,
   };
 }
+
+async function hostFixture() {
+  const base = await fixture();
+  const { persistence, ordinary, capacityScheduler, hostDrain, fetch } = base;
+  const windowAuthorityStore = new WindowAuthorityStore();
+  const windowId = decodeWindowId(randomUUID());
+  const capability = "A".repeat(43);
+  windowAuthorityStore.register({ windowId, capability, now: 0 });
+  const hidden = new Set<string>();
+  const spend = new SpendCeilingService({
+    connection: persistence.connection,
+    journal: persistence.journal,
+    clock,
+    uuid: randomUUID,
+  });
+  const route = createChatRouteHandler({
+    service: ordinary,
+    windowAuthorityStore,
+    now: () => 1,
+    toolsOff: createToolsOffChatHost({
+      persistence,
+      capacityScheduler,
+      hostDrain,
+      spendCeiling: spend,
+      hiddenThreadIds: () => hidden,
+      clock,
+      uuid: randomUUID,
+      fetch,
+    }),
+  });
+  const post = (command: unknown) =>
+    route(
+      new Request("http://127.0.0.1/api/chat/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body: JSON.stringify(command),
+      }),
+    );
+  const result = decodeChatCommandResult(
+    await (await post({ kind: "create-tools-off-chat-thread", ...creation }))?.json(),
+  );
+  if (result.kind !== "thread-created") throw new Error("Expected a Tools off thread.");
+  return {
+    ...base,
+    thread: result.thread,
+    send: (input: ReturnType<typeof message>) =>
+      post({ kind: "send-tools-off-chat-turn", ...input }),
+    revoke: () => windowAuthorityStore.revoke(windowId),
+    spend,
+    hidden,
+  };
+}
+
+describe("Tools off host commands", () => {
+  it("serves text-only turns through the assembled server and a registered local window", async () => {
+    const { persistence } = await fixture();
+    const capability = "A".repeat(43);
+    const transport = vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
+      if (String(url) !== `${baseUrl}/api/chat`) throw new Error("Unexpected request.");
+      return reply();
+    });
+    onTestFinished(() => transport.mockRestore());
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          let route: ((request: Request) => Response | Promise<Response>) | undefined;
+          yield* startOctantServer({
+            hostname: "127.0.0.1",
+            port: 0,
+            desktopBridgeSecret: "desktop-secret",
+            serve: (options) => {
+              route = options.fetch;
+              return { url: new URL("http://127.0.0.1:13773"), stop: () => undefined };
+            },
+          });
+          const post = (path: string, headers: Record<string, string>, body: unknown) =>
+            Effect.promise(async () => {
+              if (route === undefined) throw new Error("No host route.");
+              return route(
+                new Request(`http://127.0.0.1:13773${path}`, {
+                  method: "POST",
+                  headers: { ...headers, "content-type": "application/json" },
+                  body: JSON.stringify(body),
+                }),
+              );
+            });
+          const registered = yield* post(
+            "/api/desktop/window-authorities",
+            {
+              "x-octant-desktop-secret": "desktop-secret",
+            },
+            { windowId: randomUUID(), capability },
+          );
+          expect(registered.status).toBe(204);
+          const command = (body: unknown) =>
+            post("/api/chat/commands", { "x-octant-window-capability": capability }, body);
+          const created = yield* command({ kind: "create-tools-off-chat-thread", ...creation });
+          expect(created.status).toBe(200);
+          const result = decodeChatCommandResult(yield* Effect.promise(() => created.json()));
+          if (result.kind !== "thread-created") throw new Error("Expected a thread.");
+          expect(result.thread.toolsOff).toBe(true);
+          const sent = yield* command({
+            kind: "send-tools-off-chat-turn",
+            ...message(result.thread),
+          });
+          expect(sent.status).toBe(200);
+          expect(yield* Effect.promise(() => sent.json())).toMatchObject({
+            kind: "turn-created",
+            turn: { attempts: [{ outcome: "completed" }] },
+          });
+          expect(transport).toHaveBeenCalledOnce();
+          expect(readAllUsageRecords(persistence.connection)).toHaveLength(1);
+        }),
+      ).pipe(Effect.provideService(Persistence, persistence)),
+    );
+  });
+
+  it("accounts one local send once, rebuilds the ledger and enforces the shared ceiling", async () => {
+    const { thread, send, persistence, capacityScheduler, spend, ordinary, fetch, forbidden } =
+      await hostFixture();
+    expect(thread).toMatchObject({ toolsOff: true, version: 1 });
+    expect(ordinary.navigation().threads.map(({ id }) => id)).toEqual([thread.id]);
+    expect(ordinary.navigation({ excludeToolsOff: true }).threads).toEqual([]);
+    expect(() => ordinary.readForTools(thread.id)).toThrow(/Tools off/);
+    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+    const terminal = vi.spyOn(capacityScheduler, "recordTerminal");
+    spend.execute("local-window", {
+      kind: "set-spend-ceiling",
+      scope: { kind: "thread", threadType: "chat-thread", threadId: thread.id },
+      expectedVersion: decodeAggregateVersion(0),
+      policy: { tokenBudget: 8_192, turnBudget: 1 },
+      window: { kind: "lifetime" },
+    });
+    const input = message(thread);
+    const sent = await send(input);
+    expect(sent?.status).toBe(200);
+    const result = decodeChatCommandResult(await sent?.json());
+    expect(result).toMatchObject({
+      kind: "turn-created",
+      turn: { attempts: [{ outcome: "completed", usage: { inputTokens: 4, outputTokens: 2 } }] },
+    });
+    expect(await (await send(input))?.json()).toEqual(result);
+    expect((await send(message(thread)))?.status).toBe(409);
+    const view = ordinary.read(thread.id);
+    expect(view.contents.map(({ body }) => body).sort()).toEqual(["Hello", "Text reply"]);
+    expect((await send(message(view.thread)))?.status).toBe(503);
+    expect(terminal).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ outcome: "completed", actualTokens: 6 }),
+    );
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(forbidden).not.toHaveBeenCalled();
+    const records = readAllUsageRecords(persistence.connection);
+    expect(records).toMatchObject([
+      {
+        subject: { aggregateType: "chat-thread", aggregateId: thread.id },
+        requestShape: "tools-off-chat-turn",
+        quality: "exact",
+        inputTokens: 4,
+        outputTokens: 2,
+      },
+    ]);
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection: new UsageProjection(),
+      clock,
+    });
+    expect(readAllUsageRecords(persistence.connection)).toEqual(records);
+    expect(
+      spend.snapshot({
+        principalKind: "local-window",
+        threadId: thread.id,
+        threadType: "chat-thread",
+      }),
+    ).toMatchObject({ threadRemaining: { committedTokens: 6, reservedTokens: 0, usedTurns: 1 } });
+  });
+
+  it("refuses browser, connector and attachment transfer access after restart", async () => {
+    const first = await hostFixture();
+    const { id } = first.thread;
+    await first.close();
+    const { persistence, dataDirectory } = await fixture(first.dataDirectory);
+    const browser = new ServerBrowserAuthorityResolver({
+      hostId: deriveToolHostId(dataDirectory),
+      workspaceHostId: LOCAL_HOST_ID,
+      persistence,
+      workThreads: { read: () => undefined },
+      isPersonPairedDevice: () => true,
+    });
+    expect(
+      browser.canAccessWindow(decodeWindowId(randomUUID()), decodeBrowserThreadId(id), "chat"),
+    ).toBe(false);
+    expect(
+      connectorAppCallThread("chat", id, {
+        readChatThread: () => persistence.readChatThread(id),
+        readWorkThread: () => undefined,
+        readCodeThread: () => undefined,
+      }),
+    ).toBeUndefined();
+    const transfer = conversationInputSource(persistence, new WorkThreadProjection());
+    const reference = {
+      source: { mode: "chat", threadId: id, attachmentId: randomUUID() },
+      mediaType: "image/png",
+      displayName: "image.png",
+      byteLength: 1,
+      digest: "0".repeat(64),
+    } as const;
+    expect(transfer.ownerCurrent(reference.source)).toBe(false);
+    expect(transfer.size(reference)).toBeUndefined();
+    expect(await transfer.read(reference)).toBeUndefined();
+    expect(persistence.readProviderInstance).not.toHaveBeenCalled();
+    expect(persistence.readChatThreadView).not.toHaveBeenCalled();
+  });
+
+  it("refuses hidden threads and draining hosts before capacity or dispatch", async () => {
+    const { thread, send, hidden, hostDrain, capacityScheduler, fetch, ordinary } =
+      await hostFixture();
+    const submit = vi.spyOn(capacityScheduler, "submit");
+    hidden.add(thread.id);
+    expect((await send(message(thread)))?.status).toBe(401);
+    hidden.clear();
+    hostDrain.enter(1);
+    expect((await send(message(thread)))?.status).toBe(503);
+    expect(submit).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(ordinary.read(thread.id).turns).toEqual([]);
+  });
+
+  it("abandons a send when a commit listener revokes the local window before dispatch", async () => {
+    const { thread, send, persistence, spend, capacityScheduler, fetch, revoke } =
+      await hostFixture();
+    const abandon = vi.spyOn(spend, "abandon");
+    const release = vi.spyOn(capacityScheduler, "releaseUnstarted");
+    const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
+      if (events.some((event) => event.eventName === "chat.turn-created@1")) revoke();
+    });
+    expect((await send(message(thread)))?.status).toBe(403);
+    unsubscribe();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(abandon).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    expect(readAllUsageRecords(persistence.connection)).toEqual([]);
+  });
+
+  it("releases a reservation when the spend ceiling changes before dispatch", async () => {
+    const { thread, send, persistence, spend, capacityScheduler, fetch, ordinary } =
+      await hostFixture();
+    const abandon = vi.spyOn(spend, "abandon");
+    const release = vi.spyOn(capacityScheduler, "releaseUnstarted");
+    const start = vi.spyOn(capacityScheduler, "markRunning");
+    const unsubscribe = persistence.journal.subscribeCommitted(({ events }) => {
+      if (!events.some((event) => event.eventName === "chat.turn-created@1")) return;
+      spend.execute("local-window", {
+        kind: "set-spend-ceiling",
+        scope: { kind: "thread", threadType: "chat-thread", threadId: thread.id },
+        expectedVersion: decodeAggregateVersion(0),
+        policy: { tokenBudget: 1, turnBudget: 1 },
+        window: { kind: "lifetime" },
+      });
+    });
+    const response = await send(message(thread));
+    unsubscribe();
+    expect(response?.status).toBe(200);
+    expect(await response?.json()).toMatchObject({
+      kind: "turn-created",
+      turn: { attempts: [{ outcome: "failed", responseRefs: [] }] },
+    });
+    expect(start).not.toHaveBeenCalled();
+    expect(abandon).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    expect(readAllUsageRecords(persistence.connection)).toEqual([]);
+    expect(
+      spend.snapshot({
+        principalKind: "local-window",
+        threadId: thread.id,
+        threadType: "chat-thread",
+      }),
+    ).toMatchObject({ threadRemaining: { reservedTokens: 0, usedTurns: 0 } });
+    expect((await send(message(ordinary.read(thread.id).thread)))?.status).toBe(503);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("discards a late answer after revocation but still accounts the request", async () => {
+    const { thread, send, persistence, hostDrain, fetch, ordinary, revoke } = await hostFixture();
+    const pending = Promise.withResolvers<Response>();
+    const started = Promise.withResolvers<void>();
+    fetch.mockImplementationOnce(() => {
+      started.resolve();
+      return pending.promise;
+    });
+    const sending = send(message(thread));
+    await started.promise;
+    expect(hostDrain.enter(1)).toEqual({ state: "draining", running: 1 });
+    revoke();
+    pending.resolve(reply());
+    expect((await sending)?.status).toBe(403);
+    expect(hostDrain.status()).toEqual({ state: "drained" });
+    expect(ordinary.read(thread.id).contents.map(({ body }) => body)).toEqual(["Hello"]);
+    expect(readAllUsageRecords(persistence.connection)).toMatchObject([
+      { inputTokens: 4, outputTokens: 2 },
+    ]);
+  });
+
+  it("records an unreported provider failure as unavailable and does not resubmit", async () => {
+    const { thread, send, fetch, persistence } = await hostFixture();
+    fetch.mockRejectedValueOnce(new Error("private provider detail"));
+    const input = message(thread);
+    const failed = await (await send(input))?.json();
+    expect(failed).toMatchObject({ turn: { attempts: [{ outcome: "failed", responseRefs: [] }] } });
+    expect(await (await send(input))?.json()).toEqual(failed);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(readAllUsageRecords(persistence.connection)).toMatchObject([
+      {
+        subject: { aggregateType: "chat-thread", aggregateId: thread.id },
+        quality: "unavailable",
+      },
+    ]);
+  });
+});
 
 describe("Tools off Chat", () => {
   it("sends only this thread's completed text across restart and projection rebuild", async () => {
@@ -410,9 +756,14 @@ describe("Tools off Chat", () => {
     });
     await expect(service.send(input, signal)).rejects.toThrow("No more turns.");
     expect(ordinary.read(thread.id).turns).toEqual([]);
-    localPersonAuthorized.mockReturnValueOnce(true).mockReturnValueOnce(false);
-    const refused = await service.send(input, signal);
-    expect(refused.attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [] });
+    spendCeiling.admit.mockImplementationOnce(() => {
+      localPersonAuthorized.mockReturnValue(false);
+      return { status: "admitted", reservedTokens: 0, reservations: [] };
+    });
+    await expect(service.send(input, signal)).rejects.toMatchObject({
+      failure: { category: "unauthorized" },
+    });
+    expect(ordinary.read(thread.id).turns).toEqual([]);
     expect(spendCeiling.abandon).toHaveBeenCalledOnce();
     expect(spendCeiling.settle).not.toHaveBeenCalled();
     expect(started).not.toHaveBeenCalled();
@@ -420,6 +771,38 @@ describe("Tools off Chat", () => {
     expect(recordUsage).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
+
+  it.each(["ledger", "spend"])(
+    "withholds replies after a %s failure and releases capacity",
+    async (failed) => {
+      const { service, ordinary, fetch, capacityScheduler, recordUsage, spendCeiling } =
+        await fixture();
+      const thread = service.create(creation);
+      const terminal = vi.spyOn(capacityScheduler, "recordTerminal");
+      const input = message(thread);
+      const failure = failed === "ledger" ? recordUsage : spendCeiling.settle;
+      failure.mockImplementationOnce(() => {
+        throw new Error("Private accounting failure");
+      });
+      await expect(service.send(input, signal)).rejects.toMatchObject({
+        failure: { category: "unavailable", message: "Usage accounting is unavailable." },
+      });
+      expect(terminal).toHaveBeenCalledOnce();
+      expect(spendCeiling.settle).toHaveBeenCalledOnce();
+      expect(spendCeiling.abandon).toHaveBeenCalledTimes(failed === "spend" ? 1 : 0);
+      const view = ordinary.read(thread.id);
+      expect(view.contents.map(({ body }) => body)).toEqual(["Hello"]);
+      expect(view.turns[0]?.attempts[0]).toMatchObject({
+        outcome: "failed",
+        responseRefs: [],
+        usage: { inputTokens: 4, outputTokens: 2 },
+      });
+      await expect(service.send(message(view.thread), signal)).rejects.toMatchObject({
+        failure: { category: "unavailable" },
+      });
+      expect(fetch).toHaveBeenCalledOnce();
+    },
+  );
 
   it("revalidates the provider immediately before transport dispatch", async () => {
     const { service, fetch, persistence, spendCeiling } = await fixture();
