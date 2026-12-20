@@ -298,6 +298,12 @@ export function createFidoPasskeyCeremonies(options: {
     }
 
     const triedDeviceIds = new Set<string>();
+    let lastFailure:
+      | "permission-denied"
+      | "pin-blocked"
+      | "pin-auth-blocked"
+      | "no-credentials"
+      | undefined;
     let userAction: "cancel" | "use-touch-id" | undefined;
     let wakeDeviceLoop: (() => void) | undefined;
 
@@ -356,17 +362,26 @@ export function createFidoPasskeyCeremonies(options: {
           return refused(outcome.name);
         }
 
-        // Recoverable or device-specific failures keep the prompt open so the
-        // person can try another key, reinsert, or dismiss clearly.
+        // Mark this key tried and immediately try any other connected key before
+        // pausing on an error screen.
         triedDeviceIds.add(available.deviceId);
+        if (lastFailure === undefined || outcome.kind !== "no-credentials") {
+          lastFailure = outcome.kind;
+        }
+        const hasUntriedDevice = transportSession
+          .devices()
+          .some((device) => !triedDeviceIds.has(device.deviceId));
+        if (hasUntriedDevice) continue;
+
+        const failure = lastFailure ?? outcome.kind;
         const errorMessage =
-          outcome.kind === "permission-denied"
+          failure === "permission-denied"
             ? options.platform === "linux"
               ? "Octant cannot access your security key (/dev/hidraw permission denied). Install FIDO udev rules for your key and reconnect it."
               : "macOS denied access to your security key."
-            : outcome.kind === "pin-blocked"
+            : failure === "pin-blocked"
               ? "This security key's PIN is blocked. Reset the key or use another security key."
-              : outcome.kind === "pin-auth-blocked"
+              : failure === "pin-auth-blocked"
                 ? "Too many incorrect PIN attempts. Unplug and reinsert your security key to try again."
                 : "No matching passkey was found on this security key. Insert another security key or try again.";
 
@@ -374,7 +389,7 @@ export function createFidoPasskeyCeremonies(options: {
           kind: "error",
           rpId,
           message: errorMessage,
-          retryable: outcome.kind !== "pin-blocked",
+          retryable: failure !== "pin-blocked",
           allowTouchIdFallback: options.touchIdFallbackAvailable,
         });
 
@@ -385,6 +400,7 @@ export function createFidoPasskeyCeremonies(options: {
         if (next === "device-attached") continue;
         if (next === "retry") {
           triedDeviceIds.clear();
+          lastFailure = undefined;
           continue;
         }
         if (next === "use-touch-id") {
@@ -446,6 +462,7 @@ async function waitForDeviceOrPromptAction(
   signal: AbortSignal,
   registerWake: (wake: () => void) => void,
 ): Promise<"device-attached" | "retry" | "use-touch-id" | "cancel"> {
+  if (signal.aborted) return "cancel";
   const localAbort = new AbortController();
   const onSignal = () => localAbort.abort();
   signal.addEventListener("abort", onSignal, { once: true });
@@ -491,13 +508,19 @@ async function attemptSingleDevice<T>(
     signal: AbortSignal,
   ) => Promise<FidoCeremonyOutcome<T>>,
 ): Promise<SingleDeviceAttempt<T>> {
+  if (ceremonySignal.aborted) return { kind: "cancelled" };
   const opened = await transportSession.open(device.deviceId);
+  if (ceremonySignal.aborted) {
+    if (opened.status === "open") await opened.channel.close();
+    return { kind: "cancelled" };
+  }
   if (opened.status === "permission-denied") return { kind: "permission-denied" };
   if (opened.status === "unavailable") return { kind: "no-credentials" };
 
   const deviceAbort = new AbortController();
   const onCeremonyAbort = () => deviceAbort.abort();
-  ceremonySignal.addEventListener("abort", onCeremonyAbort, { once: true });
+  if (ceremonySignal.aborted) deviceAbort.abort();
+  else ceremonySignal.addEventListener("abort", onCeremonyAbort, { once: true });
 
   // While the key is waiting for touch or processing, listen for Cancel or
   // "Use Touch ID" on the prompt so the user can interrupt immediately.

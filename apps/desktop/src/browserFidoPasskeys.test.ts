@@ -452,4 +452,109 @@ describe("FIDO passkey ceremony orchestration", () => {
     });
     expect(decodeFidoPromptState({ kind: "enter-pin", rpId: 42 })).toBe(undefined);
   });
+
+  it("tries all other connected keys before showing an error when the first key fails or has no credential", async () => {
+    const prompt = fakePromptHarness();
+    const openedIds: Array<string> = [];
+    const transport: FidoHidTransportFactory = async () => ({
+      devices: () => [
+        { deviceId: "key-1", product: "First Key", vendorId: 0x1050, productId: 0x0407 },
+        { deviceId: "key-2", product: "Second Key", vendorId: 0x1050, productId: 0x0407 },
+      ],
+      onDeviceAttached: () => () => {},
+      onDeviceDetached: () => () => {},
+      open: async (deviceId) => {
+        openedIds.push(deviceId);
+        if (deviceId === "key-1") return { status: "unavailable", reason: "busy" };
+        return { status: "open", channel: makeMinimalPinKeyChannel("1357") };
+      },
+      close: async () => {},
+    });
+
+    const ceremonies = createFidoPasskeyCeremonies({
+      transport,
+      openPrompt: prompt.openPrompt,
+      platform: "darwin",
+      touchIdFallbackAvailable: false,
+    });
+
+    const pending = ceremonies.register(
+      {
+        challenge: new Uint8Array([1, 2, 3]),
+        rp: { id: "npmjs.com", name: "npm" },
+        user: { id: new Uint8Array([7]), name: "henrik", displayName: "Henrik" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+      },
+      {
+        origin: "https://www.npmjs.com",
+        parentWindow: undefined,
+        signal: new AbortController().signal,
+      },
+    );
+
+    await new Promise((r) => setTimeout(r, 25));
+    expect(openedIds).toEqual(["key-1", "key-2"]);
+    expect(prompt.states.some((s) => s.kind === "error")).toBe(false);
+    prompt.pushAction({ type: "submit-pin", pin: "1357" });
+
+    const answer = await pending;
+    expect(answer).toMatchObject({ status: "registered" });
+    expect(prompt.isClosed()).toBe(true);
+  });
+
+  it("closes a newly opened channel immediately without starting HID init if cancelled while open() is pending", async () => {
+    const prompt = fakePromptHarness();
+    let writeCalls = 0;
+    let closeCalls = 0;
+    let resolveOpen:
+      | ((res: { readonly status: "open"; readonly channel: CtapHidReportChannel }) => void)
+      | undefined;
+
+    const transport: FidoHidTransportFactory = async () => ({
+      devices: () => [
+        { deviceId: "key-1", product: "Slow Key", vendorId: 0x1050, productId: 0x0407 },
+      ],
+      onDeviceAttached: () => () => {},
+      onDeviceDetached: () => () => {},
+      open: () =>
+        new Promise((resolve) => {
+          resolveOpen = resolve;
+        }),
+      close: async () => {},
+    });
+
+    const ceremonies = createFidoPasskeyCeremonies({
+      transport,
+      openPrompt: prompt.openPrompt,
+      platform: "darwin",
+      touchIdFallbackAvailable: false,
+    });
+
+    const controller = new AbortController();
+    const pending = ceremonies.signIn(
+      { challenge: new Uint8Array([1]) },
+      { origin: "https://www.npmjs.com", parentWindow: undefined, signal: controller.signal },
+    );
+
+    await new Promise((r) => setTimeout(r, 15));
+    controller.abort();
+    resolveOpen?.({
+      status: "open",
+      channel: {
+        writeReport: async () => {
+          writeCalls += 1;
+        },
+        readReport: async () => new Uint8Array(64),
+        close: async () => {
+          closeCalls += 1;
+        },
+      },
+    });
+
+    expect(await pending).toEqual({ status: "refused", name: "AbortError" });
+    expect(writeCalls).toBe(0);
+    expect(closeCalls).toBe(1);
+    expect(prompt.isClosed()).toBe(true);
+  });
 });
