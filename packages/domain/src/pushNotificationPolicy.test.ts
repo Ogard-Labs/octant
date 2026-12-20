@@ -7,6 +7,7 @@ import {
 import { checkPushLabel } from "./pushLabelPolicy";
 import {
   LIVE_STATUS_LIMITS,
+  admitLiveStatusStart,
   admitLiveStatusUpdate,
   admitRemotePushByRate,
   automationNotificationKindForLifecycle,
@@ -14,7 +15,9 @@ import {
   buildPushAlert,
   isAutomationNotificationKindEnabled,
   isLiveStatusRowOutOfDate,
+  liveStatusIsActive,
   liveStatusStateFingerprint,
+  liveStatusSummary,
   recheckHubPushMessage,
   REMOTE_PUSH_RATE_LIMITS,
   remotePushRateBucket,
@@ -536,6 +539,34 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
       }),
     ).toMatchObject({ kind: "send", urgency: "normal" });
 
+    // A wait that stands is refreshed the same way, at normal priority and
+    // without spending the priority-10 budget.
+    const urgentFp = liveStatusStateFingerprint(urgentMsg.liveStatus);
+    const standingWait = {
+      liveStatus: urgentMsg.liveStatus,
+      previousFingerprint: urgentFp,
+      lastSentAtMs: startMs,
+      activityStartedAtMs: startMs,
+      highPrioritySentAtMs: [startMs],
+    };
+    expect(
+      admitLiveStatusUpdate({
+        ...standingWait,
+        nowMs: startMs + LIVE_STATUS_LIMITS.workingRefreshAfterMs - 1,
+      }),
+    ).toEqual({ kind: "skip", reason: "unchanged", highPriorityRecent: [startMs] });
+    expect(
+      admitLiveStatusUpdate({
+        ...standingWait,
+        nowMs: startMs + LIVE_STATUS_LIMITS.workingRefreshAfterMs,
+      }),
+    ).toEqual({
+      kind: "send",
+      urgency: "normal",
+      fingerprint: urgentFp,
+      highPriorityRecent: [startMs],
+    });
+
     // End activity at 7h 45m.
     expect(
       admitLiveStatusUpdate({
@@ -558,6 +589,63 @@ describe("buildLiveStatusPushMessage and hub re-check", () => {
     expect(
       isLiveStatusRowOutOfDate("failed", staleDeadline, startMs + LIVE_STATUS_LIMITS.staleAfterMs),
     ).toBe(false);
+  });
+
+  it("counts a running turn or a wait as something to show, and a failure or a finished run alone as nothing", () => {
+    const counts = { needsYou: 0, failed: 0, working: 0, done: 0 };
+    expect(liveStatusIsActive({ ...counts, working: 1 })).toBe(true);
+    expect(liveStatusIsActive({ ...counts, needsYou: 1 })).toBe(true);
+    expect(liveStatusIsActive({ ...counts, failed: 2, done: 5 })).toBe(false);
+    expect(liveStatusIsActive(counts)).toBe(false);
+  });
+
+  it("announces a started activity in closed words and counts", () => {
+    const counts = { needsYou: 0, failed: 0, working: 0, done: 0 };
+    expect(liveStatusSummary({ ...counts, needsYou: 2, working: 6, done: 1 })).toBe(
+      "2 waiting · 6 working",
+    );
+    expect(liveStatusSummary({ ...counts, needsYou: 1, failed: 2 })).toBe("3 need you");
+    expect(liveStatusSummary({ ...counts, failed: 1, working: 1 })).toBe("1 failed · 1 working");
+    expect(liveStatusSummary({ ...counts, done: 4 })).toBe("4 done");
+    expect(liveStatusSummary(counts)).toBe("Idle");
+  });
+
+  it("starts an activity at most once a minute and six times an hour, counting every attempt", () => {
+    const startMs = Date.parse("2026-11-28T12:00:00.000Z");
+    const first = admitLiveStatusStart({ recentStartsAtMs: [], nowMs: startMs });
+    expect(first).toEqual({ kind: "start", recentStartsAtMs: [startMs] });
+
+    // A second start inside the minute waits out the rest of it.
+    expect(
+      admitLiveStatusStart({ recentStartsAtMs: first.recentStartsAtMs, nowMs: startMs + 20_000 }),
+    ).toEqual({
+      kind: "defer",
+      retryAfterMs: LIVE_STATUS_LIMITS.startMinIntervalMs - 20_000,
+      recentStartsAtMs: [startMs],
+    });
+
+    // Six starts fill the hour; the seventh waits until the oldest leaves it.
+    let recent: ReadonlyArray<number> = [];
+    for (let index = 0; index < LIVE_STATUS_LIMITS.startMaxPerHour; index += 1) {
+      const admitted = admitLiveStatusStart({
+        recentStartsAtMs: recent,
+        nowMs: startMs + index * 5 * 60_000,
+      });
+      expect(admitted.kind).toBe("start");
+      recent = admitted.recentStartsAtMs;
+    }
+    const seventhAt = startMs + 40 * 60_000;
+    expect(admitLiveStatusStart({ recentStartsAtMs: recent, nowMs: seventhAt })).toEqual({
+      kind: "defer",
+      retryAfterMs: startMs + LIVE_STATUS_LIMITS.startWindowMs - seventhAt,
+      recentStartsAtMs: recent,
+    });
+    expect(
+      admitLiveStatusStart({
+        recentStartsAtMs: recent,
+        nowMs: startMs + LIVE_STATUS_LIMITS.startWindowMs,
+      }),
+    ).toMatchObject({ kind: "start" });
   });
 });
 

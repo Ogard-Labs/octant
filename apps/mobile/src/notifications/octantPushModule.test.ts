@@ -159,6 +159,150 @@ describe("the phone's notification port over the native module", () => {
   });
 });
 
+describe("a Live Activity a computer starts by push", () => {
+  it("says a computer can start one only where the module says so", () => {
+    const supported = (module: OctantPushNativeModule | null) =>
+      createNativeNotificationPermissionPort(module, { platform: "ios" }).liveStatusStartSupported;
+    expect(supported(native({ isLiveStatusStartSupported: () => true }))).toBe(true);
+    expect(supported(native({ isLiveStatusStartSupported: () => false }))).toBe(false);
+    expect(supported(native({ isLiveStatusStartSupported: () => "yes" }))).toBe(false);
+    expect(
+      supported(
+        native({
+          isLiveStatusStartSupported: () => {
+            throw new Error("native failure");
+          },
+        }),
+      ),
+    ).toBe(false);
+    // An older module has no such function, and some builds have no module.
+    expect(supported(native())).toBe(false);
+    expect(supported(null)).toBe(false);
+  });
+
+  it("hands over the start token, and nothing the host would not take", async () => {
+    const token = "b".repeat(64);
+    const port = createNativeNotificationPermissionPort(
+      native({ isLiveStatusStartSupported: () => true, liveStatusStartToken: async () => token }),
+      { platform: "ios" },
+    );
+    expect(await port.getLiveStatusStartToken?.()).toBe(token);
+
+    for (const answer of ["", " token", "t".repeat(4_097), null, undefined, 7]) {
+      const refused = createNativeNotificationPermissionPort(
+        native({
+          isLiveStatusStartSupported: () => true,
+          liveStatusStartToken: async () => answer,
+        }),
+        { platform: "ios" },
+      );
+      expect(await refused.getLiveStatusStartToken?.()).toBeUndefined();
+    }
+    const failing = createNativeNotificationPermissionPort(
+      native({
+        isLiveStatusStartSupported: () => true,
+        liveStatusStartToken: async () => {
+          throw new Error("native failure");
+        },
+      }),
+      { platform: "ios" },
+    );
+    expect(await failing.getLiveStatusStartToken?.()).toBeUndefined();
+
+    // Where a computer cannot start the card the module is not asked for a token.
+    const liveStatusStartToken = vi.fn(async () => token);
+    const unsupported = createNativeNotificationPermissionPort(
+      native({ isLiveStatusStartSupported: () => false, liveStatusStartToken }),
+      { platform: "ios" },
+    );
+    expect(await unsupported.getLiveStatusStartToken?.()).toBeUndefined();
+    expect(liveStatusStartToken).not.toHaveBeenCalled();
+  });
+
+  it("passes on each new start token until unsubscribed", () => {
+    const listeners = new Map<string, (payload: unknown) => void>();
+    const remove = vi.fn();
+    const addListener = vi.fn((eventName: string, listener: (payload: unknown) => void) => {
+      listeners.set(eventName, listener);
+      return { remove };
+    });
+    const port = createNativeNotificationPermissionPort(
+      native({ isLiveStatusStartSupported: () => true, addListener }),
+      { platform: "ios" },
+    );
+    const heard: string[] = [];
+    const unsubscribe = port.subscribeLiveStatusStartToken?.((token) => heard.push(token));
+
+    const announce = listeners.get("onLiveStatusStartToken");
+    announce?.({ token: "start-token-1" });
+    for (const payload of [{ token: " padded" }, { token: "" }, { token: 7 }, {}, null, "token"]) {
+      announce?.(payload);
+    }
+    announce?.({ token: "start-token-2" });
+    expect(heard).toEqual(["start-token-1", "start-token-2"]);
+
+    unsubscribe?.();
+    expect(remove).toHaveBeenCalledTimes(1);
+
+    // Nothing is subscribed where a computer cannot start the card.
+    const unsupported = createNativeNotificationPermissionPort(native({ addListener }), {
+      platform: "ios",
+    });
+    addListener.mockClear();
+    unsupported.subscribeLiveStatusStartToken?.(() => undefined)();
+    expect(addListener).not.toHaveBeenCalled();
+  });
+
+  it("reads the tokens of the cards the phone started itself, by computer", async () => {
+    const tokensOf = async (answer: () => Promise<unknown>) => [
+      ...((await createNativeNotificationPermissionPort(
+        native({ liveStatusActivityTokens: answer }),
+        { platform: "ios" },
+      ).getLiveStatusActivityTokens?.()) ?? []),
+    ];
+    expect(
+      await tokensOf(async () => ({
+        "host-a": "activity-token-a",
+        "host-b": " padded",
+        "host-c": 7,
+        "": "activity-token-d",
+      })),
+    ).toEqual([["host-a", "activity-token-a"]]);
+    // No answer, or one in the wrong shape, reads as no card of the phone's own.
+    expect(await tokensOf(async () => null)).toEqual([]);
+    expect(await tokensOf(async () => "tokens")).toEqual([]);
+    expect(
+      await tokensOf(async () => {
+        throw new Error("native failure");
+      }),
+    ).toEqual([]);
+    const older = createNativeNotificationPermissionPort(native(), { platform: "ios" });
+    expect([...((await older.getLiveStatusActivityTokens?.()) ?? [])]).toEqual([]);
+  });
+
+  it("writes the followed computers and reports a write that failed", async () => {
+    const setLiveStatusHosts = vi.fn(async (_hostIds: ReadonlyArray<string>) => true as unknown);
+    const port = createNativeNotificationPermissionPort(native({ setLiveStatusHosts }), {
+      platform: "ios",
+    });
+    expect(await port.setLiveStatusHosts?.(["host-a", "host-b"])).toBe(true);
+    expect(setLiveStatusHosts).toHaveBeenCalledWith(["host-a", "host-b"]);
+
+    for (const answer of [false, undefined, null, "true", 1]) {
+      setLiveStatusHosts.mockResolvedValueOnce(answer);
+      expect(await port.setLiveStatusHosts?.(["host-a"])).toBe(false);
+    }
+    setLiveStatusHosts.mockRejectedValueOnce(new Error("native failure"));
+    expect(await port.setLiveStatusHosts?.(["host-a"])).toBe(false);
+
+    // A module without the list keeps no card a computer started, so there is nothing to write.
+    const older = createNativeNotificationPermissionPort(native(), { platform: "android" });
+    expect(await older.setLiveStatusHosts?.(["host-a"])).toBe(true);
+    const none = createNativeNotificationPermissionPort(null, { platform: "android" });
+    expect(await none.setLiveStatusHosts?.(["host-a"])).toBe(true);
+  });
+});
+
 describe("why the phone reports push unavailable", () => {
   it("passes the module's reason through and reads anything else as unknown", () => {
     const reasonOf = (answer: unknown, support = false) =>

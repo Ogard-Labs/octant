@@ -71,6 +71,15 @@ private fun checkLiveProgress() {
   check(parser.openLink(steps, deadline - 1) == "octant://hosts/Home/threads/work/one")
   check(parser.openLink(status, deadline - 1) == "octant://hosts/Home/threads/work/one?focus=card")
   check(parser.compactSummary(status, deadline - 1) == null)
+
+  // The app posts a notification for running or waiting work. Rested work
+  // only updates one that is showing.
+  val failed = checkNotNull(parser.parseJson(payload.replace("\"needsYou\":1,\"failed\":0", "\"needsYou\":0,\"failed\":1")))
+  check(parser.appMayPost(status, showing = false))
+  check(parser.appMayPost(multi, showing = false))
+  check(!parser.appMayPost(ended.copy(counts = ended.counts.copy(needsYou = 0, done = 1)), showing = false))
+  check(!parser.appMayPost(failed, showing = false))
+  check(parser.appMayPost(failed, showing = true))
 }
 
 private fun checkWidgetSnapshot() {

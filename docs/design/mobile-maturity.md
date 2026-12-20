@@ -23,7 +23,9 @@ host-side secret checking, opt-in thread names, camera/file capture, voice
 input through the host, phone Inbox recent notifications (`GET /api/remote/auth/push-deliveries`
 backed by rebuildable `push_delivery_recent`), per-computer Live Activities
 (iOS) and ongoing notifications / promoted Live Updates (Android) via
-`PUT`/`DELETE /api/remote/auth/live-status-token`, the Agent Activity widget
+`PUT`/`DELETE /api/remote/auth/live-status-token`, a Live Activity the computer
+starts by push while Octant is closed (iOS 18 and later; see
+[Live status start](#live-status-start)), the Agent Activity widget
 on iOS (`OctantStatusWidgetExtension`, backup-excluded App Group
 `Library/Caches`) and Android (app-private cache), the opt-in iOS Usage widget in the same extension (off by
 default, decided 2026-12-14; see [M8](#maintainer-decisions)), and Home Screen quick actions (**New chat** and **Inbox** on
@@ -483,10 +485,10 @@ These rules hold for every phase and are not reopened by any slice:
 |-|
 | iOS distribution | Internal TestFlight through EAS (`apps/mobile/eas.json`, `.github/workflows/mobile-testflight.yml`); every build enables App Groups for the share extension's own group (`group.app.octant.mobile.share`), and the App ID enables no other optional capability until a build is made with push on (`OCTANT_MOBILE_PUSH=1`), as [Phone rules](#phone-rules) describes |
 | Android | Package `app.octant.mobile`, built by the `android-internal` EAS profile (signed APK, internal distribution, keystore in EAS) from the manually dispatched `.github/workflows/mobile-android-internal.yml`; no backup, no overlay or location permission. Uses Material 3 DayNight (`Theme.Material3.DayNight.NoActionBar`), edge-to-edge drawing, predictive back (`enableOnBackInvokedCallback="true"` via `plugins/withOctantAndroidMaterial.ts`), Material 3 top app bars, bottom sheets, menus (`@expo/ui/community/menu`), segmented controls and filter chips (`@expo/ui/jetpack-compose`), system font scaling, and explicit light/dark tab bar glyph tints (`PlaceTabs.native.tsx`). The app's own text and its bar titles are drawn in DM Sans at weights 400, 500, 600 and 700, bundled as one family by the font plugin (`app.config.ts`) and named by the app's `Text` and `TextInput` (`src/ui/Text.tsx`); iOS keeps its system font, and controls Android draws itself (menus, segmented controls, chips, alerts) keep the system's (maintainer decision, 2026-11-30). The in-tree `octant-device-protection` module sets the secure window and reports key storage; `octant-native-ui` opens cached preview files through a private `OctantFilePreviewProvider` (`FileProvider`) and handles hardware keyboard shortcuts; pinned TLS (`modules/octant-pinned-tls/android`) is exercised on a JVM against a real listener by the server pairing smoke test, which CI's server job requires. CI resolves the Expo configuration for each release profile. No EAS build or device acceptance yet |
-| Push contracts | `packages/contracts/src/remotePushNotifications.ts`: v2 registration (`version: 2`, platform, direct platform token, per-kind preferences and opt-in `threadTitles`), `RemotePushStatusV1` availability (`GET /api/remote/auth/push-token`), `PushAlertV2` and `LiveStatusV1` message shapes, `host.push-sender-changed@1`, and the journaled delivery receipt |
+| Push contracts | `packages/contracts/src/remotePushNotifications.ts`: v2 registration (`version: 2`, platform, direct platform token, per-kind preferences and opt-in `threadTitles`), `RemotePushStatusV1` availability (`GET /api/remote/auth/push-token`, with `liveStatus: false` from a host that sends a phone its alerts and follows no live status for it), `PushAlertV2` and `LiveStatusV1` message shapes, the live-status registration (`activityToken`, `pushToStartToken`, Android `channelId`) and its receipt's `delivery` answer (`starts`, `updates` or `none`), `host.push-sender-changed@1`, and the journaled delivery receipt |
 | Push policy | `packages/domain/src/pushLabelPolicy.ts` and `packages/domain/src/pushNotificationPolicy.ts` enforce the single branded `CheckedPushMessageV2` builder under [decision M2](#maintainer-decisions) (closed status words and computer label; thread/project/automation names only for a phone that opted in; every free-text field checked against secret patterns and exact held host secrets, failing closed to a generic placeholder if the check cannot run), deduplication keys, per-device rate limit, and urgency |
-| Push on the host | `GET`/`PUT`/`DELETE /api/remote/auth/push-token`, `GET /api/remote/auth/push-deliveries` (64 KiB cap, no query params, principal-scoped, rebuildable `push_delivery_recent` projection bounded to 7 days and 100 entries excluding `destination-gone`, cleared when a thread is purged), and `PUT`/`DELETE /api/remote/auth/live-status-token` (`remoteHttpAuthentication.ts`, agent grants refused) store v2 alert and per-computer live-status registrations per `{hostId, deviceId}` in owner-only `remote/push-registrations.json` (`apps/server/src/remote/pushNotificationTokenStore.ts`), clearing legacy v1 records on upgrade and dropping every token on revoke or sign-out (sending a best-effort Live Activity `end` first). Any host sends directly to APNs (alerts and `liveactivity` push type on `<bundleId>.push-type.liveactivity`) and FCM (alerts and data-only live status with no `collapse_key`) (`apps/server/src/push/directPushSenders.ts`, `pushSenderService.ts`, `pushSenderRoutes.ts`, `remote/push-sender-setting.json`, off by default) via Settings › Notifications › Phone notifications; ordinary threads (`threadNotificationDeliveryService.ts`), live status (`liveStatusDeliveryService.ts`: skips unchanged state, priority 10 at once max 12/hr for urgent, priority 5 max every 30s for working/done, 10m stale refreshed at 8m while working, end at 7h 45m), and Automation runs (`automationNotificationDeliveryService.ts`, delivering to all standing phones and journaling `remote.push-delivery-recorded@1` for runs with a `threadId`) check every free-text field against `heldSecretValues.ts` before sending. Spokes whose hub grant ticks Push hand checked v2 messages to their hub (`hub/pushService.ts`), which re-checks every free-text field before sending directly with its own credentials |
-| Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with per-kind toggles (approvals, waiting, failures, completions, new devices), **Show thread names** and per-computer **Live status** off by default (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium/large, Lock Screen rectangular, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android Home Screen widget (`OctantStatusWidget.kt`), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`, scheduling a stale-deadline redraw at `staleAt`), and Home Screen quick actions (**New chat** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`). Standby relay failover endpoints and per-host own-device key rotation and sign-out live under each computer's page (`RelayChoicePanel.tsx`, `DeviceRevokePanel.tsx`) |
+| Push on the host | `GET`/`PUT`/`DELETE /api/remote/auth/push-token`, `GET /api/remote/auth/push-deliveries` (64 KiB cap, no query params, principal-scoped, rebuildable `push_delivery_recent` projection bounded to 7 days and 100 entries excluding `destination-gone`, cleared when a thread is purged), and `PUT`/`DELETE /api/remote/auth/live-status-token` (`remoteHttpAuthentication.ts`, agent grants refused) store v2 alert and per-computer live-status registrations per `{hostId, deviceId}` in owner-only `remote/push-registrations.json` (`apps/server/src/remote/pushNotificationTokenStore.ts`), each live-status registration with the host's own notes (the Apple broadcast channel it made for that phone's card and whether it starts the card), clearing legacy v1 records on upgrade and dropping every token on revoke or sign-out (with a best-effort Live Activity `end` to a card the phone drew, and an `end` on the channel of a card the host started, repeated until Apple takes it, before that channel is deleted). Any host sends directly to APNs (alerts, the `liveactivity` push type on `<bundleId>.push-type.liveactivity`, and broadcasts on a channel it made for a card it starts) and FCM (alerts and data-only live status with no `collapse_key`) (`apps/server/src/push/directPushSenders.ts`, `pushSenderService.ts`, `pushSenderRoutes.ts`, `remote/push-sender-setting.json`, off by default) via Settings › Notifications › Phone notifications; ordinary threads (`threadNotificationDeliveryService.ts`), live status (`liveStatusDeliveryService.ts`: skips unchanged state, priority 10 at once max 12/hr for urgent, priority 5 max every 30s for working/done, 10m stale refreshed at 8m while working or waiting, end 15m after work rests and at 7h 45m, start by push at most once a minute and six an hour), and Automation runs (`automationNotificationDeliveryService.ts`, delivering to all standing phones and journaling `remote.push-delivery-recorded@1` for runs with a `threadId`) check every free-text field against `heldSecretValues.ts` before sending. Spokes whose hub grant ticks Push hand checked v2 messages to their hub (`hub/pushService.ts`), which re-checks every free-text field before sending directly with its own credentials |
+| Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with per-kind toggles (approvals, waiting, failures, completions, new devices), **Show thread names** off by default and per-computer **Live status** on by default wherever the computer can send to the phone (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`, `useLiveStatusSync.ts`; see [Live status start](#live-status-start)); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium/large, Lock Screen rectangular, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android Home Screen widget (`OctantStatusWidget.kt`), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`, scheduling a stale-deadline redraw at `staleAt`), and Home Screen quick actions (**New chat** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`). Standby relay failover endpoints and per-host own-device key rotation and sign-out live under each computer's page (`RelayChoicePanel.tsx`, `DeviceRevokePanel.tsx`) |
 | Capture | Chat, Work, and Code threads attach a camera photo, a library image, an explicit clipboard image paste ("Paste image" in `AttachSourceSheet.tsx`, never peeking in the background), or a document-picker file (`apps/mobile/src/inbox/thread/pickAttachment.ts`, `useThreadAttachments.ts`) through each mode's own attachment route (`packages/client-runtime/src/mobileAttachmentClient.ts`), offered only for media the thread's model takes. Every mode accepts a file of any type from a paired device within the 10 MiB bound (`remoteRoutePolicy.ts`), and the host removes image metadata from every paired image upload before a route sees it (`apps/server/src/attachments/imageMetadataRemoval.ts`, applied in `authenticatedProductRoutes.ts`). A picture sent with a message shows as a picture under it in all three modes and opens larger on a tap (`SentAttachments.tsx`), from a smaller picture its computer makes (`apps/server/src/image/attachmentPicture.ts`); any other file shows its name. The camera and photo-library permission strings name both uses; the physical-device camera pass is a maintainer gate |
 | Share into Octant | Text, links, images, and files shared from other apps on iOS (`OctantShareExtension` share extension in `apps/mobile/modules/octant-share/share-extension/`, App Group `group.app.octant.mobile.share` only, no Keychain group, saves and says `"Saved. Open Octant to send."`) and Android (`ShareReceiverActivity` with `SEND` / `SEND_MULTIPLE` intent filters and no extra permission, opening bare `octant://share`) are staged locally and validated by strict `ShareManifestV1`, UUID folder, non-symlink regular-file checks, matching sizes, and byte-level MIME recheck (`apps/mobile/src/share/`). `SendToSheet.tsx` opens behind `AppVaultGate` over `MobileSessionContext`, lists paired computers (disabling stale, unreachable, and restricted ones with the reason), offers New chat (creating the thread only on Send), open threads, and the `ShareDestination` union (`new-chat \| thread \| bot`), populates the composer without auto-sending or marking text typed, uploads via `useThreadAttachments.ts` and the existing mode attachment routes, and cleans up after sending, on Discard, after one day, and when the last computer is removed. Physical-device share passes on iPhone and Android are maintainer gates |
 | Voice | The listener forwards `/api/speech/status`, `/api/speech/transcriptions` and `/api/speech/synthesis` to a paired device; `speechRoutes.ts` holds each device to its own budgets and bounds, and serves read-aloud only to a device the host's own person paired at Full (maintainer decision, 2026-12-13), as [Voice](#voice) describes. The phone composers draw a microphone only while the host reports transcription `ready` (`apps/mobile/src/voice/`), recording through `expo-audio`; `app.config.ts` names the one microphone use. An agent reply offers Read aloud while the host reports synthesis `ready` (`apps/mobile/src/voice/readAloud.ts`, `expoReadAloudPlayer.ts`, `synthesizeMobileReply`) |
@@ -762,6 +764,14 @@ updates. A notification never approves, merges or replies by itself.
   `pairing-abandoned`. Legacy v1 records carrying `notificationPublicKey` are
   cleared automatically on upgrade (`destination-gone`), and new v1
   registrations are refused with 400.
+- The live-status record (device id, platform, the phone's own activity token,
+  its push-to-start token, the Android channel, thread names) is kept in the
+  same file under the same rules, with the host's own notes on it: the Apple
+  broadcast channel it made for that phone's card, whether it starts the card,
+  and when it started the one that is showing. A channel the host let go of is
+  kept there too, with its host id and when its card started, at most 256 of
+  them, until its card is ended and the channel deleted. See
+  [Live status start](#live-status-start).
 - The host's push sender switch and APNs environment live in
   `remote/push-sender-setting.json` (owner-only `0600`, written atomically;
   migrates any legacy `hub.directPush` setting on first load). Apple and Google
@@ -879,6 +889,15 @@ accepts no other type.
     `apns-topic: <bundleId>.push-type.liveactivity`, `aps.content-state`
     carrying `{ name: "AgentActivity", props: { ... } }` with `stale-date` and
     `timestamp`.
+  - **APNs Live Activity start (iOS 18 and later):** the same push type and
+    topic, sent to the phone's push-to-start token with `aps.event: "start"`,
+    `attributes-type: "AgentActivityAttributes"`, `attributes: { hostId }`, the
+    first `content-state`, an `alert` of the computer label and the closed
+    summary words, `input-push-channel` naming the broadcast channel the card
+    then follows, and `apns-expiration` at that state's `stale-date`, so Apple
+    holds a start for a phone out of reach no longer than the ten minutes its
+    state is current. Updates and the end go to
+    `POST /4/broadcasts/apps/<bundleId>` with `apns-channel-id` and no topic.
   - **FCM alerts:** data-only message with string fields `v: "2"`, `kind`,
     `hostId`, optional `threadId`/`mode`, `title`, `body`, `collapse_key`, and
     Android priority (`high` / `normal`).
@@ -891,7 +910,12 @@ accepts no other type.
   Only show elapsed time for a current turn with a known start. Hide it
   on terminal and stale rows. No plan text, tool arguments or private
   messages enter the progress fields. Older rows still show their state.
-  Compact live surfaces summarize the computer's attention and work totals
+  The compact Island shows the Octant mark and, beside it, one state: the
+  most pressing wait, else running work, else finished results, with a count
+  only when more than one thread shares it. The minimal Island shows that
+  state's glyph alone. Both use the Island's own ink. The ring for running
+  work stands still, since a Live Activity cannot animate on its own. Other
+  compact live surfaces summarize the computer's attention and work totals
   across simultaneous tasks. Prefer approvals, input, failures, running
   work and then finished results when opening a thread. Fresh waits can
   focus a card. Stale taps only open the thread. The Lock Screen and
@@ -900,6 +924,114 @@ accepts no other type.
 - **Collapse id.** 22 unpadded base64url characters, the first 16 bytes of
   HMAC-SHA256 over the thread id (run id for an Automation run without a thread,
   or wait id for a held move) under a random 32-byte key kept per registration.
+
+### Live status start
+
+- **Default.** Live status follows a computer when the person turned it on,
+  and, while they have made no choice, wherever that computer can send to the
+  phone's platform and the phone can show it: a build with push, and on
+  Android with Octant's notifications allowed. The **Live status** switch
+  stores the person's own on or off. **Turn off for this computer** stores
+  off, because no choice would mean on again, and marks that off as going
+  with the notifications. **Turn on for this computer** takes back only a
+  marked off; an off chosen with the switch stays. A computer that signs the
+  phone out takes its **Show thread names** consent and an on with it, and
+  leaves an off the person chose, so live status does not come back on when
+  the pairing returns. A computer the phone does not follow is told to drop
+  its registration once a connection. A computer that sends the phone its
+  alerts and follows no live status for it says so in its status answer
+  (`liveStatus: false`), and the phone treats it as one that cannot send.
+- **Who starts the card.** An iPhone on iOS 18 or later hands a followed
+  computer its push-to-start token. A computer that holds its own Apple key
+  then makes an Apple broadcast channel for that phone's card and answers the
+  registration with `starts`. It answers `updates` when it can only update a
+  card the phone drew, and `none` when it cannot send. Where the answer is
+  `starts`, or has not arrived yet, the phone draws no card of its own, so
+  one card shows. Everywhere else the phone draws the card while Octant is
+  open, as before. An answer that comes back over a connection the computer
+  no longer has is not kept: the phone registers again over the one that
+  replaced it.
+- **Lifecycle.** The computer starts the card with one push to the start
+  token while something is working or waiting, then updates and ends it on
+  the channel, with Octant open or closed. A card the phone drew earlier and
+  still reports is updated until it ends; the next one starts by push. A
+  card is ended 15 minutes after work was first seen resting and replaced at
+  7 hours 45 minutes. Starts are limited to one a minute and six an hour for
+  each phone, and every attempt counts, so a refusal is not repeated against
+  Apple's own budget.
+- **Names hidden out of reach.** A computer told to show thread names on the
+  cards it starts goes on doing so until it answers a registration without
+  them; in reach, it redraws the card at once. When the person hides them
+  while the computer's list is not current, the phone stops following that
+  computer on the system side until it answers, which ends its cards and any
+  it starts meanwhile. Hidden names come first: the card the computer kept on
+  its channel does not come back, and its next card starts as usual. The
+  phone knows what it told a computer only while Octant runs, as with a card
+  it draws itself.
+- **A card the phone draws.** The Live Activity and the Android ongoing
+  notification the phone posts itself follow the computer's rule, so the two
+  never disagree: a card starts only for work that is running or waiting,
+  never for a finished or failed run alone, and goes 15 minutes after that
+  work rested. One that was ended, by the computer or by the person, is not
+  drawn again until work is running or waiting.
+- **One channel a card.** Each card the computer starts follows a channel
+  made for it and used for no other, so an `end` Apple still holds can never
+  reach a later card. The channel is kept beside the registration: owner
+  only, never journaled, and part of no answer to a client. One made when the
+  phone registered stays with the registration until a card starts on it.
+  When a card ends, when its registration goes (clear, revoke, sign-out, a
+  change of platform), or when the phone stops asking the computer to start
+  its cards while one is up, the computer lets that card's channel go: it
+  sends the card's `end` on it, keeps the channel while the card can still be
+  on a phone, so one that was out of reach still gets the `end` Apple holds,
+  and then deletes it. That is eight hours and ten minutes after the start
+  was sent: Apple holds a start for the ten minutes its state is current, and
+  iOS ends a Live Activity itself eight hours after it started. An `end` that
+  goes out within eleven minutes of the start is sent once more when they are
+  over, since the start may still have been on its way and a card that starts
+  after its `end` never hears it. A start Apple never answered may have put a
+  card up all the same, so its channel is let go like one that carried a
+  card, and the next try starts on a new one. So is a channel that takes no
+  more updates, because Apple no longer knows it or it was made for another
+  app or environment than the computer now sends with. An `end` and a
+  deletion go where the channel was made, whatever **Development build** now
+  says, so a card from before that changed is still ended. A channel let go
+  with no card started on it, and one Apple reports gone, is deleted at once.
+  An `end` or a deletion Apple did not take is repeated ten minutes later on
+  the computer's own clock, and after a restart from what the file holds. A
+  refusal also ends that round, and the other channels are asked for a minute
+  later, so an Apple that cannot be reached is asked one thing at a time and
+  no card's update or phone's registration waits behind them. Each round
+  starts with the channel due longest, so channels Apple keeps refusing take
+  their turns and hold back none let go after them.
+- **Told to stop sending.** Turning Phone notifications off, or closing the
+  audience, takes back each card the computer started: its `end` and its
+  channel's deletion still go out, with sending otherwise off and for any
+  audience. The switch does so at once. An audience closes with a restart,
+  and the computer takes its cards back as it comes up. A computer whose
+  Apple key is only not at hand, as it is for a moment after it starts,
+  keeps its cards on record and takes nothing back.
+- **A computer the phone no longer follows.** The phone keeps the computers
+  it follows where the app reads them at launch, and ends any card for
+  another computer, whoever started it, each time it runs. The system runs
+  the app when a push starts a card, so a computer that was out of reach when
+  it was removed cannot leave one standing.
+- **Limits.** Start by push needs the direct sender on the computer itself.
+  It is never handed to a hub, whose key is another computer's, and live
+  status is closed during the [local recipient pilot](#local-recipient-pilot):
+  the status answer says so, a registration is refused with 403, and a phone
+  that was refused asks again only over a new connection or when the app
+  comes forward. An older computer, an iPhone before iOS 18 and a build
+  without push keep the card the phone draws. A computer set to the wrong
+  Apple environment for the build (`apns-wrong-environment`) has every start
+  refused, as its alerts are, and the phone it told it would start the card
+  draws none, so no card shows until **Development build** is set right; a
+  test notification names that fix.
+- **Maintainer gates.** Enable the Broadcast capability for the App ID, then
+  confirm on a physical iPhone that a card starts with Octant closed, follows
+  the work, ends 15 minutes after it rests, and starts again for new work;
+  and on an Android phone that the ongoing notification follows the same
+  start and end.
 
 ### When the host sends
 
@@ -974,7 +1106,9 @@ is selected.
 - **Fixed outbound origins.** The host reads no URL from either credential file
   and follows no redirects. Outbound requests go only to `api.push.apple.com`
   (or `api.sandbox.push.apple.com`), `oauth2.googleapis.com`, and
-  `fcm.googleapis.com`, with a 10-second timeout.
+  `fcm.googleapis.com`, and, to make and delete the channel of a Live Activity
+  the computer starts, `api-manage-broadcast.push.apple.com:2196` (or
+  `api-manage-broadcast.sandbox.push.apple.com:2195`), with a 10-second timeout.
 - **Through a hub.** A spoke whose hub grant ticks Push hands checked v2
   messages (`HubPushHandoffV2`: `{ version: 2, platform, token, message }`) to
   its hub over the signed hub link. The hub repeats the host-side secret check
@@ -998,7 +1132,11 @@ grant. APNs and FCM still receive the token, host ID, fixed kind and transport
 metadata. Checked pilot alerts use **Octant** and **Open Octant to see the update.**
 The reserved safety placeholder still applies when the secret check cannot run.
 They carry no thread ID or mode, so taps use the paired computer or a fixed
-list. Live status and both directions of forwarding are blocked. A delegated
+list. Live status and both directions of forwarding are blocked. A Live
+Activity the host started before the audience closed is still ended and its
+channel deleted, as [Live status start](#live-status-start) describes: both
+calls take the host's own sending back, and the `end` carries the computer
+label and no thread, count or name. A delegated
 token cannot prove a local pairing. Ordinary alerts also use generic text by
 default, retaining their route and allowing checked labels only with thread
 names explicitly enabled.
@@ -1454,8 +1592,8 @@ its T2, T7, and T9 residuals are closed by Phase C.
 |-|
 | P1 | Apple, Google, or a forwarding hub read what a thread is about | By default notifications carry only closed status words, counts, IDs, and computer label (no prompts, transcripts, diffs, paths, tool input, or private addresses); thread/project/automation names are opt-in per phone ("Show thread names", off by default); every free-text field is checked on the host (and re-checked on a forwarding hub) against secret patterns and exact held host secrets, failing closed to a generic placeholder when the check cannot run |
 | P2 | Lock-screen bystander reads thread detail | Default text is closed status word and computer label; thread/project/automation names opt-in per phone; host-side secret check + display text stripping as guards |
-| P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push); phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows (the Agent Activity rows and, when the Usage widget is on, that computer's usage rows), and marks the computer forgotten so the keyless iOS extension hides late alerts behind a generic placeholder and Android drops them |
-| P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s) bound bursts |
+| P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push), and the card the host started ended on its broadcast channel, which is then deleted at Apple once that card can be on no phone, both retried until taken; a computer that was out of reach when the phone removed it may still start a card, which the phone ends the moment the app runs because it follows that computer no longer; phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows (the Agent Activity rows and, when the Usage widget is on, that computer's usage rows), and marks the computer forgotten so the keyless iOS extension hides late alerts behind a generic placeholder and Android drops them |
+| P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s, a start by push at most once a minute and six an hour) bound bursts; a broadcast channel id sends nothing without the same Apple key |
 | P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Snooze picker, Activity dashboard, Inbox, Usage page, or New chat composer behind the ordinary biometric/passcode vault and authenticated session gate |
 | P7 | Photo reveals location or device identity to providers | Host strips image metadata for every paired-device upload; phone requests no location |
 | P8 | Microphone or camera used without the person knowing | Explicit, visible acts only; foreground only; 60-second clip cap; audio not persisted on phone or host; read-aloud plays only on an explicit tap, in the foreground |
@@ -1535,7 +1673,7 @@ implement and verify it in a Linux container without accounts or hardware.
 | 3 | Camera and file capture | Phone attaches camera photo, library image, or file where the thread accepts it; host strips image metadata for paired uploads; permission copy names both camera uses | Host metadata-strip tests; client-runtime tests; rendered phone QA; device pass for camera | Container for code; physical device for acceptance |
 | 4 | Voice input through the host | Paired device transcribes within bounds and budget only while `ready`; audio persisted nowhere; draft receives transcript; mic hidden otherwise | Route admission and negatives (window-only paths stay refused), budget tests; device pass | M5; container for host; physical device for acceptance |
 | 5 | Android internal builds | Manual workflow builds a signed internal APK from `main`; secure-window, key storage, biometric, and pinned TLS adapters work; device pass recorded | Expo config validation in CI; Android device acceptance pass | M3; maintainer `EXPO_TOKEN` and protected environment; Android device |
-| 6 | Phone push adapters | Enable flow registers v2 alert and live-status tokens directly per host; keyless iOS extension, Live Activity widget, and Android receiver validate and display direct payloads; deep link lands on the thread; revoke clears delivered notifications and live status | Mobile unit tests; device pass on iOS and Android with direct APNs/FCM credentials | M1; Apple push capability, Firebase project; devices |
+| 6 | Phone push adapters | Enable flow registers v2 alert and live-status tokens directly per host, and an iPhone on iOS 18 or later its push-to-start token; keyless iOS extension, Live Activity widget, and Android receiver validate and display direct payloads; deep link lands on the thread; revoke clears delivered notifications and live status | Mobile unit tests; device pass on iOS and Android with direct APNs/FCM credentials | M1; Apple push capability, Firebase project; devices |
 | 7 | Direct host push sender and hub handoff | Any host sends directly to APNs/FCM using credentials in Settings › Notifications › Phone notifications; spokes hand checked v2 messages to their hub when Push is granted, re-checked before send | Direct sender and hub push handoff tests against fake APNs/FCM; live delivery | M1; person's Apple `.p8` / Firebase credentials |
 | 8 | Store readiness without submission | Offline demo, privacy disclosures and data-safety answers drafted, listing copy reviewed, screenshot protection on both platforms | Rendered QA of demo; doc review | M6; container for demo; release-boundary change landed |
 | 9 | Store submission | Listings live on both stores for the same client | Store review outcome; post-install device pass | M4, M6; maintainer accounts, legal sign-off, submission |

@@ -10,6 +10,7 @@ import { genericPushAlert } from "@octant/domain/push-notification-policy";
 import { permitsPush, type PushAudience } from "../push/pushAudience";
 import type { HubPushDeliveryOutcome, HubPushHandoffV2 } from "@octant/contracts";
 import type {
+  LiveActivityChannelTransport,
   PushDeliverySendResult,
   PushDeliveryTransport,
 } from "../automation/pushDeliveryTransport";
@@ -57,7 +58,41 @@ export function createHubPushDeliveryTransport(
   options: HubPushDeliveryTransportOptions,
 ): PushDeliveryTransport {
   const { audience } = options;
+  const withdrawn = {
+    kind: "failed",
+    retryable: false,
+    category: "destination-without-standing",
+  } as const;
+  const closed = { kind: "failed", retryable: false, category: "provider-unavailable" } as const;
+  const directChannels = options.direct.liveActivityChannels;
+  // Live status is closed to a pilot, and a channel never goes through a hub:
+  // it is a standing send right to one phone's card, made and ended by the
+  // computer whose work the card shows. Under a closed audience nothing is
+  // made, started or updated, and what an open one left behind is still taken
+  // back: a card is ended and its channel deleted.
+  const open = () => audience.mode === "on";
+  const liveActivityChannels: LiveActivityChannelTransport | undefined =
+    directChannels === undefined
+      ? undefined
+      : {
+          available: () => open() && directChannels.available(),
+          stopped: () => !open() || directChannels.stopped(),
+          create: async () => (open() ? directChannels.create() : closed),
+          remove: directChannels.remove,
+          end: directChannels.end,
+          async start(input) {
+            if (!open() || !permitsPush(audience, input.destination.deviceId)) return closed;
+            if (input.current?.() === false) return withdrawn;
+            return directChannels.start(input);
+          },
+          async broadcast(input) {
+            if (!open()) return closed;
+            if (input.current?.() === false) return withdrawn;
+            return directChannels.broadcast(input);
+          },
+        };
   return {
+    ...(liveActivityChannels === undefined ? {} : { liveActivityChannels }),
     providerDelivery: () => {
       if (audience.mode === "off" || audience.mode === "invalid") return "unavailable";
       return audience.mode === "on" && options.handoff()?.granted() === true
@@ -76,11 +111,6 @@ export function createHubPushDeliveryTransport(
       const input = redact ? { ...request, message: genericPushAlert(message, pilot) } : request;
       // A delegated handoff carries a token, never a verifiable local device id.
       const port = pilot ? undefined : options.handoff();
-      const withdrawn = {
-        kind: "failed",
-        retryable: false,
-        category: "destination-without-standing",
-      } as const;
       if (input.current?.() === false) return withdrawn;
       if (port === undefined || !port.granted()) return options.direct.send(input);
       const handed = await port.hand(

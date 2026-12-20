@@ -12,6 +12,14 @@ import type {
 export interface OctantPushNativeModule {
   readonly isSupported: () => unknown;
   readonly isLiveStatusSupported?: () => unknown;
+  /** Whether a computer can start this phone's Live Activity by push; an older module has no such function. */
+  readonly isLiveStatusStartSupported?: () => unknown;
+  /** The token a computer starts the Live Activity with, or nothing when the system gave none. */
+  readonly liveStatusStartToken?: () => Promise<unknown>;
+  /** The push token of each Live Activity the phone started itself, keyed by computer. */
+  readonly liveStatusActivityTokens?: () => Promise<unknown>;
+  /** Writes the computers whose live status is followed and ends every other card. */
+  readonly setLiveStatusHosts?: (hostIds: ReadonlyArray<string>) => Promise<unknown>;
   /** Why `isSupported` is false; an older module has no such function. */
   readonly unavailableReason?: () => unknown;
   /** Answers `granted`, `denied`, or `undetermined`. */
@@ -39,6 +47,16 @@ export interface OctantPushNativeModule {
 
 /** The same bound the host puts on a registered token (`RemotePushToken`). */
 const PLATFORM_TOKEN_MAX_BYTES = 4_096;
+
+/** A token the module answered, or nothing when the answer is not one the host would take. */
+function platformToken(answer: unknown): string | undefined {
+  return typeof answer === "string" &&
+    answer.trim() === answer &&
+    answer.length > 0 &&
+    new TextEncoder().encode(answer).byteLength <= PLATFORM_TOKEN_MAX_BYTES
+    ? answer
+    : undefined;
+}
 
 function permissionStatus(answer: unknown): NotificationPermissionStatus | undefined {
   return answer === "granted" || answer === "denied" || answer === "undetermined"
@@ -90,11 +108,20 @@ export function createNativeNotificationPermissionPort(
       return false;
     }
   })();
+  const liveStatusStartSupported = (() => {
+    if (native === null || native.isLiveStatusStartSupported === undefined) return false;
+    try {
+      return native.isLiveStatusStartSupported() === true;
+    } catch {
+      return false;
+    }
+  })();
 
   return {
     available,
     ...(available ? {} : { unavailableReason: unavailableReason() }),
     liveStatusSupported,
+    liveStatusStartSupported,
     platform: options.platform,
     async getStatus() {
       if (native === null || !available) return "undetermined";
@@ -119,13 +146,7 @@ export function createNativeNotificationPermissionPort(
     async getDevicePushToken() {
       if (native === null || !available) return undefined;
       try {
-        const token = await native.devicePushToken();
-        return typeof token === "string" &&
-          token.trim() === token &&
-          token.length > 0 &&
-          new TextEncoder().encode(token).byteLength <= PLATFORM_TOKEN_MAX_BYTES
-          ? token
-          : undefined;
+        return platformToken(await native.devicePushToken());
       } catch {
         return undefined;
       }
@@ -194,21 +215,61 @@ export function createNativeNotificationPermissionPort(
           if (typeof payload !== "object" || payload === null) return;
           const record = payload as Record<string, unknown>;
           const hostId = record.hostId;
-          const token = record.token;
-          if (
-            typeof hostId === "string" &&
-            hostId.length > 0 &&
-            typeof token === "string" &&
-            token.trim() === token &&
-            token.length > 0 &&
-            new TextEncoder().encode(token).byteLength <= PLATFORM_TOKEN_MAX_BYTES
-          ) {
+          const token = platformToken(record.token);
+          if (typeof hostId === "string" && hostId.length > 0 && token !== undefined) {
             listener({ hostId, token });
           }
         });
         return () => sub.remove();
       } catch {
         return () => undefined;
+      }
+    },
+    async getLiveStatusStartToken() {
+      if (native === null || !liveStatusStartSupported) return undefined;
+      if (native.liveStatusStartToken === undefined) return undefined;
+      try {
+        return platformToken(await native.liveStatusStartToken());
+      } catch {
+        return undefined;
+      }
+    },
+    subscribeLiveStatusStartToken(listener) {
+      if (native === null || !liveStatusStartSupported) return () => undefined;
+      if (native.addListener === undefined) return () => undefined;
+      try {
+        const sub = native.addListener("onLiveStatusStartToken", (payload) => {
+          if (typeof payload !== "object" || payload === null) return;
+          const token = platformToken((payload as Record<string, unknown>).token);
+          if (token !== undefined) listener(token);
+        });
+        return () => sub.remove();
+      } catch {
+        return () => undefined;
+      }
+    },
+    async getLiveStatusActivityTokens() {
+      const tokens = new Map<string, string>();
+      if (native === null || native.liveStatusActivityTokens === undefined) return tokens;
+      try {
+        const answer = await native.liveStatusActivityTokens();
+        if (typeof answer !== "object" || answer === null) return tokens;
+        for (const [hostId, value] of Object.entries(answer)) {
+          const token = platformToken(value);
+          if (hostId.length > 0 && token !== undefined) tokens.set(hostId, token);
+        }
+      } catch {
+        // No answer reads as no activity of the phone's own.
+      }
+      return tokens;
+    },
+    async setLiveStatusHosts(hostIds) {
+      // A module without the list keeps no cards a computer started.
+      if (native === null || native.setLiveStatusHosts === undefined) return true;
+      try {
+        return (await native.setLiveStatusHosts([...hostIds])) === true;
+      } catch {
+        return false;
       }
     },
   };

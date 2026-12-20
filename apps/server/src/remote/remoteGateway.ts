@@ -259,6 +259,10 @@ export interface RemoteGatewayServices {
     readonly hostId: StableHostId;
     readonly deviceId: string;
   }) => void;
+  /** Answers, and settles, who starts a phone's live status once it has registered. */
+  readonly resolveLiveStatusDelivery?: RemoteHttpAuthenticationOptions["resolveLiveStatusDelivery"];
+  /** Called when an iPhone stops reporting the activity it started itself. */
+  readonly onLiveStatusActivityTokenDropped?: RemoteHttpAuthenticationOptions["onLiveStatusActivityTokenDropped"];
   /**
    * Opening dev servers from a paired device. Absent, the proxy session route
    * and every proxy route answer unavailable.
@@ -1116,6 +1120,12 @@ function assembleServices(
     ...(options.onLiveStatusTokenChanged === undefined
       ? {}
       : { onLiveStatusTokenChanged: options.onLiveStatusTokenChanged }),
+    ...(options.resolveLiveStatusDelivery === undefined
+      ? {}
+      : { resolveLiveStatusDelivery: options.resolveLiveStatusDelivery }),
+    ...(options.onLiveStatusActivityTokenDropped === undefined
+      ? {}
+      : { onLiveStatusActivityTokenDropped: options.onLiveStatusActivityTokenDropped }),
     requestRegistry: registry as RemoteRequestRegistryPort,
     sessionRevalidation,
     sessionNow: now,

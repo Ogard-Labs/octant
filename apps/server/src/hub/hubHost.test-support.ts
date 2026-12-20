@@ -726,6 +726,13 @@ export async function startHubTestHost(input: {
       directSent.push(sendInput);
       return { outcome: "accepted" as const };
     },
+    // No hub test starts a Live Activity: the channel half answers as a host with no Apple key.
+    liveActivityChannels: {
+      create: async () => ({ outcome: "unavailable" as const }),
+      remove: async () => "unavailable" as const,
+      start: async () => ({ outcome: "unavailable" as const }),
+      broadcast: async () => ({ outcome: "unavailable" as const }),
+    },
   };
   const push = new PushService({
     state,

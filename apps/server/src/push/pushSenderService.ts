@@ -156,6 +156,11 @@ export class PushSenderService {
     return this.#storedPlatforms.ios || this.#storedPlatforms.android;
   }
 
+  /** The same best-known presence for one platform's credential. */
+  hasCredentialSync(platform: RemotePushPlatform): boolean {
+    return this.#storedPlatforms[platform];
+  }
+
   async status(): Promise<HubDirectPushStatus> {
     await this.refreshCredentialPresence();
     return {

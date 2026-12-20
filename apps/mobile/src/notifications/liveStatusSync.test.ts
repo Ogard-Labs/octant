@@ -195,6 +195,30 @@ describe("liveStatusSync & preferences", () => {
     });
 
     expect(namesOff.hasActiveTurn).toBe(true);
+    // The computer's rule: work that is running or waiting keeps a card, and a
+    // finished or failed run alone starts none.
+    const turnOf = (...threadIds: ReadonlyArray<string>) =>
+      buildMobileLiveStatusPayload({
+        hostId: hostA,
+        computerName: "Studio Mac",
+        rows: rows.filter((row) => threadIds.includes(row.threadId)),
+        projectName: () => "Octant",
+        threadTitles: false,
+        sequence: 1,
+        nowMs,
+      });
+    expect(turnOf("t-work-1").hasActiveTurn).toBe(true);
+    expect(turnOf("t-approve").hasActiveTurn).toBe(true);
+    expect(turnOf("t-input").hasActiveTurn).toBe(true);
+    expect(turnOf("t-fail").hasActiveTurn).toBe(false);
+    expect(turnOf("t-fail").payload.counts).toEqual({
+      needsYou: 0,
+      failed: 1,
+      working: 0,
+      done: 0,
+    });
+    expect(turnOf("t-done", "t-fail").hasActiveTurn).toBe(false);
+    expect(turnOf().hasActiveTurn).toBe(false);
     expect(namesOff.payload.counts).toEqual({ needsYou: 2, failed: 1, working: 2, done: 1 });
     expect(namesOff.payload.rows.map((entry) => entry.threadId)).toEqual([
       "t-approve",
@@ -311,6 +335,37 @@ describe("liveStatusSync & preferences", () => {
     expect(endLiveStatus).toHaveBeenCalledWith(hostA);
     expect(removeWidgetHost).toHaveBeenCalledWith(hostA);
     expect(forgetHost).toHaveBeenCalledWith(hostA);
+    // A removed computer's choices are forgotten with it.
+    await expect(livePrefs.get(hostA)).resolves.toEqual({ hostId: hostA, threadTitles: false });
+    await expect(livePrefs.list()).resolves.toEqual([]);
+
+    // One that stays paired has live status turned off: with no choice left
+    // it would be on again wherever the computer can send to this phone. The
+    // off is marked as going with the notifications.
+    await livePrefs.set(hostA, { liveStatus: true, threadTitles: true });
+    await forgetPhoneNotificationsForHost({
+      hostId: hostA,
+      permission,
+      book,
+      liveStatusPreferences: livePrefs,
+      liveStatusChoice: "off",
+    });
+    await expect(livePrefs.get(hostA)).resolves.toEqual({
+      hostId: hostA,
+      liveStatus: false,
+      offWithNotifications: true,
+      threadTitles: false,
+    });
+
+    // An off the person chose with the switch stays theirs.
+    await livePrefs.set(hostA, { liveStatus: false, threadTitles: true });
+    await forgetPhoneNotificationsForHost({
+      hostId: hostA,
+      permission,
+      book,
+      liveStatusPreferences: livePrefs,
+      liveStatusChoice: "off",
+    });
     await expect(livePrefs.get(hostA)).resolves.toEqual({
       hostId: hostA,
       liveStatus: false,

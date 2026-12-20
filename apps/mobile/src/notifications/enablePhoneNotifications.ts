@@ -370,6 +370,13 @@ interface ForgetPhoneNotificationsInput {
   readonly permission: MobileNotificationPermissionPort;
   readonly book: PushRegistrationBook;
   readonly liveStatusPreferences?: LiveStatusPreferencesStore | undefined;
+  /**
+   * What becomes of the live status and thread name choices. A computer that
+   * is removed has them forgotten. One that stays paired has live status
+   * turned off: with no choice it would be on again wherever the computer can
+   * send to this phone.
+   */
+  readonly liveStatusChoice?: "forget" | "off";
   readonly transport?: MobileRemoteTransport | undefined;
   /** An unpaired or obsolete computer cannot acknowledge a future retry. */
   readonly retryOnReconnect?: boolean;
@@ -379,6 +386,27 @@ interface ForgetPhoneNotificationsInput {
 export async function forgetPhoneNotificationsForHost(input: ForgetPhoneNotificationsInput) {
   input.book.lifecycle.cancel(input.hostId);
   return input.book.lifecycle.run(input.hostId, () => clearNotifications(input), IN_FLIGHT_WAIT_MS);
+}
+
+/**
+ * Turns live status off along with a computer's notifications, since with no
+ * choice it would be on again wherever the computer can send. An off the
+ * person chose with the switch stays theirs; any other is marked as going
+ * with the notifications, so turning them on again gives back only that.
+ */
+async function turnLiveStatusOffWithNotifications(
+  preferences: LiveStatusPreferencesStore | undefined,
+  hostId: string,
+): Promise<void> {
+  if (preferences === undefined) return;
+  const current = await preferences.get(hostId);
+  const chosenOff = current.liveStatus === false && current.offWithNotifications !== true;
+  await preferences.set(
+    hostId,
+    chosenOff
+      ? { threadTitles: false }
+      : { liveStatus: false, offWithNotifications: true, threadTitles: false },
+  );
 }
 
 // Called only within the per-computer lifecycle, including on reconnect.
@@ -414,7 +442,11 @@ async function clearNotifications(input: ForgetPhoneNotificationsInput) {
   } catch {
     localCleared = false;
   }
-  await input.liveStatusPreferences?.remove(input.hostId).catch(() => undefined);
+  await (
+    input.liveStatusChoice === "off"
+      ? turnLiveStatusOffWithNotifications(input.liveStatusPreferences, input.hostId)
+      : input.liveStatusPreferences?.remove(input.hostId)
+  )?.catch(() => undefined);
   if (localCleared && (clearedOnComputer || input.retryOnReconnect === false)) {
     await input.book.remove(input.hostId);
   } else {
