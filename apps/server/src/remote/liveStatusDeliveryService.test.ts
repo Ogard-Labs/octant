@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -25,6 +25,7 @@ import {
 } from "./liveStatusDeliveryService";
 import {
   createPushNotificationTokenStore,
+  PUSH_REGISTRATIONS_FILE,
   type PushNotificationTokenStore,
 } from "./pushNotificationTokenStore";
 
@@ -50,6 +51,8 @@ function makeStore() {
   const dir = mkdtempSync(join(tmpdir(), "octant-live-status-test-"));
   return {
     store: openStore(dir),
+    /** The file the store keeps, for a test that sets up what a host finds in it. */
+    file: join(dir, PUSH_REGISTRATIONS_FILE),
     /** The same file read again, as a restarted host reads it. */
     reopen: () => openStore(dir),
     cleanup: () => rmSync(dir, { recursive: true, force: true }),
@@ -596,6 +599,7 @@ describe("a Live Activity the computer starts by push", () => {
     };
     return {
       store: files.store,
+      file: files.file,
       reopen: files.reopen,
       service: services[0]!,
       serve: (registrations: PushNotificationTokenStore) => {
@@ -910,27 +914,65 @@ describe("a Live Activity the computer starts by push", () => {
       await host.register();
       await host.change(working(1));
       host.world.broadcast = () => ({ kind: "channel-gone" });
+      host.world.end = () => ({ kind: "channel-gone" });
       await vi.advanceTimersByTimeAsync(30_000);
       await host.change(working(2));
-      // The card that followed it cannot be reached; both are forgotten, and
-      // the lost channel is deleted at Apple in the same round.
-      expect(host.calls).toEqual(["create", start(), update(), "remove channel-1"]);
+      // The card that followed it cannot be reached; both are forgotten. The
+      // card's end is still offered, and the channel Apple reports gone is
+      // deleted in the same round.
+      expect(host.calls).toEqual(["create", start(), update(), end(), "remove channel-1"]);
       expect(host.record()?.broadcastChannel).toBeUndefined();
       expect(host.record()?.remoteActivityStartedAt).toBeUndefined();
       expect(host.store.listRetiredLiveStatusChannels()).toEqual([]);
 
       // The new card waits for the start limit: one a minute.
       host.world.broadcast = undefined;
+      host.world.end = undefined;
       await vi.advanceTimersByTimeAsync(29_000);
       await host.settle();
-      expect(host.calls).toHaveLength(4);
+      expect(host.calls).toHaveLength(5);
       await vi.advanceTimersByTimeAsync(1_000);
       await host.settle();
-      expect(host.calls.slice(4)).toEqual(["create", start(2)]);
+      expect(host.calls.slice(5)).toEqual(["create", start(2)]);
       expect(host.record()).toMatchObject({
         broadcastChannel: channelNamed(2),
         remoteActivityStartedAt: new Date(startMs + 60_000).toISOString(),
       });
+    } finally {
+      host.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it("still ends a card whose channel takes no more updates, where the channel was made", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(startMs);
+    const host = setup({ clock: Date.now });
+    const onFirst = () => host.calls.filter((call) => / channel-1( |$)/.test(call));
+    try {
+      await host.register();
+      await host.change(working(1));
+      // The channel takes no more updates, as when Development build changed
+      // under it, while Apple still takes the card's end where it was made.
+      host.world.broadcast = () => ({ kind: "channel-gone" });
+      await vi.advanceTimersByTimeAsync(30_000);
+      await host.change(working(2));
+      expect(host.calls).toEqual(["create", start(), update(), end()]);
+      expect(host.record()?.broadcastChannel).toBeUndefined();
+      expect(host.retired()).toEqual([retiredChannel(1, startMs)]);
+
+      // The next card starts on a channel of its own once the start limit allows.
+      host.world.broadcast = undefined;
+      await vi.advanceTimersByTimeAsync(30_000);
+      await host.settle();
+      expect(host.calls.slice(4)).toEqual(["create", start(2)]);
+
+      // The first card's end goes once more when its start can no longer be on
+      // its way, and its channel is kept while that card can be on a phone.
+      await vi.advanceTimersByTimeAsync(startReachMs - 60_000);
+      await host.settle();
+      expect(onFirst()).toEqual([start(), update(), end(), end()]);
+      expect(host.retired()).toEqual([retiredChannel(1, startMs)]);
     } finally {
       host.close();
       vi.useRealTimers();
@@ -1636,6 +1678,46 @@ describe("a Live Activity the computer starts by push", () => {
       expect(host.calls.slice(3)).toEqual(["remove channel-8"]);
       expect(host.retired()).toEqual([]);
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      host.close();
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes channels Apple keeps refusing in turn, so none let go after them waits for good", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(startMs);
+    const host = setup({ clock: Date.now });
+    try {
+      // Ten channels Apple will not delete, asked for one a minute, and one let
+      // go after them, as a host finds them in its file when it starts.
+      host.service.stop();
+      host.store.retireLiveStatusChannel({ channel: channelNamed(1), hostId: String(hostId) });
+      const saved = JSON.parse(readFileSync(host.file, "utf8")) as {
+        retiredLiveStatusChannels: Array<{ readonly channel: LiveActivityChannelRef }>;
+      };
+      const [first] = saved.retiredLiveStatusChannels;
+      saved.retiredLiveStatusChannels = Array.from({ length: 11 }, (_, index) => ({
+        ...first!,
+        channel: channelNamed(index + 1),
+      }));
+      writeFileSync(host.file, JSON.stringify(saved));
+      host.world.removable = false;
+      const restarted = host.serve(host.reopen());
+      restarted.refreshAll();
+      await host.settle(restarted);
+      for (let minute = 1; minute <= 10; minute += 1) {
+        await vi.advanceTimersByTimeAsync(60_000);
+        await host.settle(restarted);
+      }
+      // The eleventh has its turn before the first, refused ten minutes ago,
+      // comes round again.
+      expect(host.calls).toEqual(
+        Array.from({ length: 11 }, (_, index) => `remove channel-${index + 1}`),
+      );
+      await vi.advanceTimersByTimeAsync(60_000);
+      await host.settle(restarted);
+      expect(host.calls.slice(11)).toEqual(["remove channel-1"]);
     } finally {
       host.close();
       vi.useRealTimers();

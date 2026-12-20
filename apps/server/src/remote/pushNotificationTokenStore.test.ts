@@ -693,20 +693,33 @@ describe("live status registrations on the host", () => {
   });
 
   it("keeps the newest retired channels when more are owed a deletion than it holds", () => {
-    const { store } = registered();
-    for (let index = 0; index < 262; index += 1) {
-      store.noteLiveStatus({
-        hostId,
-        deviceId: phone,
-        broadcastChannel: { ...channel, id: `channel-${index}` },
-      });
-    }
-    const retired = store.listRetiredLiveStatusChannels();
+    const { store, open, dataDirectory } = registered();
+    const named = (id: string) => ({ ...channel, id });
+    store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: named("channel-a") });
+    store.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: named("channel-b") });
+    // A file already holding as many retired channels as the store keeps, as a
+    // long run of retirements leaves it.
+    const file = join(dataDirectory, PUSH_REGISTRATIONS_FILE);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as {
+      retiredLiveStatusChannels: Array<{ readonly channel: { readonly id: string } }>;
+    };
+    const [first] = saved.retiredLiveStatusChannels;
+    saved.retiredLiveStatusChannels = Array.from({ length: 256 }, (_, index) => ({
+      ...first!,
+      channel: { ...first!.channel, id: `channel-${index}` },
+    }));
+    writeFileSync(file, JSON.stringify(saved));
+    const reopened = open();
+    expect(reopened.listRetiredLiveStatusChannels()).toHaveLength(256);
+
+    reopened.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: named("channel-c") });
+    reopened.noteLiveStatus({ hostId, deviceId: phone, broadcastChannel: named("channel-d") });
+    const retired = reopened.listRetiredLiveStatusChannels();
     expect(retired).toHaveLength(256);
-    expect(retired.at(0)?.channel.id).toBe("channel-5");
-    expect(retired.at(-1)?.channel.id).toBe("channel-260");
-    expect(store.getLiveStatus({ hostId, deviceId: phone })?.broadcastChannel?.id).toBe(
-      "channel-261",
+    expect(retired.at(0)?.channel.id).toBe("channel-2");
+    expect(retired.slice(-2).map((entry) => entry.channel.id)).toEqual(["channel-b", "channel-c"]);
+    expect(reopened.getLiveStatus({ hostId, deviceId: phone })?.broadcastChannel?.id).toBe(
+      "channel-d",
     );
   });
 

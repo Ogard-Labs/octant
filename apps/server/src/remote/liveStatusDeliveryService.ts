@@ -711,17 +711,13 @@ export class LiveStatusDeliveryService {
           });
     if (!stillCurrent()) return;
     if (outcome === "channel-gone") {
-      // The card that followed the lost channel cannot be reached again. Forget
-      // both; the next refresh starts a new card on a new channel.
+      // The channel carries no more of this card: Apple no longer knows it, or
+      // it was made for another app or environment than this host sends with
+      // now. The card is let go with it. The channel is still sent the card's
+      // end where it was made, and deleted at once if Apple reports it gone;
+      // the next refresh starts a new card on a new channel.
       this.#clearTimers(state);
       state.live = false;
-      if (sentFor.broadcastChannel !== undefined) {
-        this.#channelEnds.set(channelKeyOf(sentFor.broadcastChannel), {
-          endedAtMs: nowMs,
-          gone: true,
-          notBeforeMs: 0,
-        });
-      }
       this.#registrations.noteLiveStatus({
         ...device,
         broadcastChannel: null,
@@ -1110,7 +1106,8 @@ export class LiveStatusDeliveryService {
    * the end for a phone that was out of reach, and deleting the channel sooner
    * would take the end away with it. Then, like a channel that never had a
    * card, it is deleted. What Apple did not take is asked again ten minutes
-   * on, and ends the pass, so the rest wait a minute and not behind it.
+   * on, and ends the pass, so the rest wait a minute and not behind it. Each
+   * pass starts with the channel due longest.
    */
   async #takeBackRetiredChannels(): Promise<void> {
     const channels = this.#transport.liveActivityChannels;
@@ -1125,7 +1122,13 @@ export class LiveStatusDeliveryService {
     const wakeBy = (atMs: number) => {
       wakeAtMs = Math.min(wakeAtMs ?? atMs, atMs);
     };
-    const owed = this.#registrations.listRetiredLiveStatusChannels();
+    // The channel due longest is asked first, so channels Apple keeps refusing
+    // take their turns and hold back none let go after them.
+    const dueAtMs = (retired: RetiredLiveStatusChannel) =>
+      this.#channelEnds.get(channelKeyOf(retired.channel))?.notBeforeMs ?? 0;
+    const owed = [...this.#registrations.listRetiredLiveStatusChannels()].sort(
+      (first, second) => dueAtMs(first) - dueAtMs(second),
+    );
     for (const [index, retired] of owed.entries()) {
       const step = await this.#takeBackRetiredChannel(channels, retired);
       if (step.nextAtMs !== undefined) wakeBy(step.nextAtMs);

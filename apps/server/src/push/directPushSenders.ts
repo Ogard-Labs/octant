@@ -479,6 +479,9 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     return failed(appleFailureReason(answer.status, answer.reason));
   };
 
+  /** Whether a stored channel id and bundle could have come from Apple, wherever it was made. */
+  const channelWellFormed = (channel: LiveActivityChannel): boolean =>
+    CHANNEL_ID_PATTERN.test(channel.id) && BUNDLE_ID_PATTERN.test(channel.bundleId);
   /** Whether a stored channel belongs to the app and environment this host sends with now. */
   const channelFits = (channel: LiveActivityChannel, credential: AppleCredential): boolean =>
     channel.environment === options.environment() &&
@@ -527,9 +530,7 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       const credential = await options.credentials.apple();
       if (credential === undefined) return "unavailable";
       // A stored id or bundle that could not have come from Apple names nothing to delete.
-      if (!CHANNEL_ID_PATTERN.test(channel.id) || !BUNDLE_ID_PATTERN.test(channel.bundleId)) {
-        return "removed";
-      }
+      if (!channelWellFormed(channel)) return "removed";
       const jwt = appleJwt(credential);
       if (jwt === undefined) return "failed";
       const answer = await appleRequest({
@@ -583,7 +584,14 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       }
       const credential = await options.credentials.apple();
       if (credential === undefined) return { outcome: "unavailable" };
-      if (!channelFits(channel, credential)) return { outcome: "channel-gone" };
+      // An end takes a card back, so like a deletion it goes where the channel
+      // was made, whatever this host sends with now. An update goes only on a
+      // channel of the app and environment this host sends with now.
+      const addressable =
+        message.liveStatus.event === "end"
+          ? channelWellFormed(channel)
+          : channelFits(channel, credential);
+      if (!addressable) return { outcome: "channel-gone" };
       const jwt = appleJwt(credential);
       if (jwt === undefined) return { outcome: "failed", reason: "apns-key-unreadable" };
       const built = buildApnsBroadcastRequest(jwt, channel, message.liveStatus);

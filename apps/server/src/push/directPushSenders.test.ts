@@ -701,7 +701,7 @@ describe("a Live Activity the computer starts by push", () => {
     expect(removed?.headers["apns-channel-id"]).toBe(channelId);
   });
 
-  it("uses and deletes a channel only where it was made", async () => {
+  it("uses a channel only where it was made, and ends its card and deletes it there", async () => {
     const { apple, sandbox, channels } = await harness(undefined, "development");
     expect(await channels.create()).toEqual({
       outcome: "created",
@@ -731,10 +731,24 @@ describe("a Live Activity the computer starts by push", () => {
     expect(apple.requests).toEqual([]);
     expect(sandbox.requests).toHaveLength(1);
 
-    // It is still deleted where it stands.
+    // A card on one is still ended, and the channel deleted, where it stands:
+    // taking a card back does not wait for the setting to change back.
+    expect(await channels.broadcast({ channel, message: liveStatusMessage("end") })).toEqual({
+      outcome: "accepted",
+    });
     expect(await channels.remove(channel)).toBe("removed");
-    expect(apple.requests.map((request) => request.method)).toEqual(["DELETE"]);
-    expect(sandbox.requests).toHaveLength(1);
+    expect(apple.requests.map((request) => [request.method, request.path])).toEqual([
+      ["POST", "/4/broadcasts/apps/app.octant.mobile"],
+      ["DELETE", "/1/apps/app.octant.mobile/channels"],
+    ]);
+    expect(apple.requests[0]?.headers["apns-channel-id"]).toBe(channelId);
+    const otherApp = { ...channel, environment: "development", bundleId: "app.other" } as const;
+    expect(
+      await channels.broadcast({ channel: otherApp, message: liveStatusMessage("end") }),
+    ).toEqual({ outcome: "accepted" });
+    expect(sandbox.requests.slice(1).map((request) => [request.method, request.path])).toEqual([
+      ["POST", "/4/broadcasts/apps/app.other"],
+    ]);
   });
 
   it("sends nothing for a message, token or channel that could not be what it claims", async () => {
@@ -755,6 +769,11 @@ describe("a Live Activity the computer starts by push", () => {
     ).toEqual({
       outcome: "channel-gone",
     });
+    for (const unaddressable of [forged, { ...channel, bundleId: "app/../../4/broadcasts" }]) {
+      expect(
+        await channels.broadcast({ channel: unaddressable, message: liveStatusMessage("end") }),
+      ).toEqual({ outcome: "channel-gone" });
+    }
     expect(await channels.remove(forged)).toBe("removed");
     expect(await channels.remove({ ...channel, bundleId: "app/../../3/device" })).toBe("removed");
     expect(apple.requests).toEqual([]);

@@ -978,13 +978,19 @@ accepts no other type.
   over, since the start may still have been on its way and a card that starts
   after its `end` never hears it. A start Apple never answered may have put a
   card up all the same, so its channel is let go like one that carried a
-  card, and the next try starts on a new one. A channel let go with no card
-  started on it, and one Apple reports gone, is deleted at once. An `end` or
-  a deletion Apple did not take is repeated ten minutes later on the
-  computer's own clock, and after a restart from what the file holds. A
+  card, and the next try starts on a new one. So is a channel that takes no
+  more updates, because Apple no longer knows it or it was made for another
+  app or environment than the computer now sends with. An `end` and a
+  deletion go where the channel was made, whatever **Development build** now
+  says, so a card from before that changed is still ended. A channel let go
+  with no card started on it, and one Apple reports gone, is deleted at once.
+  An `end` or a deletion Apple did not take is repeated ten minutes later on
+  the computer's own clock, and after a restart from what the file holds. A
   refusal also ends that round, and the other channels are asked for a minute
   later, so an Apple that cannot be reached is asked one thing at a time and
-  no card's update or phone's registration waits behind them.
+  no card's update or phone's registration waits behind them. Each round
+  starts with the channel due longest, so channels Apple keeps refusing take
+  their turns and hold back none let go after them.
 - **Told to stop sending.** Turning Phone notifications off, or closing the
   audience, takes back each card the computer started: its `end` and its
   channel's deletion still go out, with sending otherwise off and for any
