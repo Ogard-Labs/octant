@@ -10,11 +10,12 @@ import { createContext, useContext } from "react";
  * Which properties a sidebar thread row carries, chosen separately for each
  * sidebar view.
  *
- * The Projects tree and the Activity feed answer different questions — where a
- * thread lives versus what happened lately — so a person reading one of them
+ * The Project tree and the list answer different questions — where a
+ * thread lives versus what needs a look — so a person reading one of them
  * wants a different amount on each row. One shared choice would make quieting
- * the Activity feed also strip the Project tree, which is why the stored
- * choice is keyed by view rather than by mode or by saved Project view.
+ * the list also strip the Project tree, which is why the stored choice is
+ * keyed by view rather than by mode or by saved Project view. The list's key
+ * is `activity`, the word it was first saved under.
  *
  * The host-backed shell settings own the choice; this module only names the
  * views, their supported properties, the context that carries the resolved
@@ -80,7 +81,7 @@ export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
  * 3-line arrangement.
  */
 type PresentedRowLayout = SidebarRowLayout & {
-  /** The default row in Status or Activity, drawn at the feed's type and insets. */
+  /** The list's default row, drawn at the list's own type and insets. */
   readonly activityFeed?: boolean;
   /**
    * The row stands in Status or Activity, shelves included, where it names

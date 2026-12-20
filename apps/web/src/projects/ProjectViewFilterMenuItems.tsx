@@ -215,9 +215,9 @@ export function ProjectViewFilterMenuItems(props: {
                   value={props.filters.grouping}
                 />
               ) : (
-                // Only the Project tree groups its Projects. Shown By status or
-                // as the feed, a checked "Project" said one thing about the list
-                // while Show threads as said another.
+                // Only the Project tree groups its Projects. Shown as the
+                // list, a checked "Project" said one thing about it while Show
+                // threads as said another.
                 <OctantMenuActionItem
                   aria-describedby={`${groupById}-reason`}
                   aria-labelledby={`${groupById}-label`}

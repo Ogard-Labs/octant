@@ -1677,7 +1677,7 @@ describe("environment presentation contracts", () => {
     const { sidebarRowProperties: _omit, ...withoutRowProperties } = settings;
 
     // A store that never chose decodes to each view's defaults: the Project
-    // tree shows no Project name, and the Activity feed shows no branch or pull
+    // tree shows no Project name, and the list shows no branch or pull
     // request but does carry the short age.
     expect(decodeShellSettings(withoutRowProperties).sidebarRowProperties).toEqual({
       projects: {

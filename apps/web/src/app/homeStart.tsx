@@ -410,10 +410,10 @@ function buildHomeBoardSources(
     else actions.selectCodeThread(threadId);
   };
   // Running work opens the board: Chat has no board, so
-  // its running threads lead the Activity feed instead.
+  // it opens the list, whose foot holds the running threads.
   const openRunning = () => {
     if (activeMode === "chat" || !threadBoardAvailable) {
-      actions.openSidebarList("activity");
+      actions.openSidebarList("working");
       return;
     }
     actions.closeWorkspaceReaders();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ACTIVITY_VIEW_STORAGE_KEY,
-  buildSidebarActivityView,
+  buildSidebarFolderView,
   filterSidebarActivityView,
   flattenSidebarStatusView,
   matchesSidebarSearch,
@@ -44,10 +44,9 @@ function thread(
   return overrides;
 }
 
-describe("buildSidebarActivityView", () => {
-  it("lifts a thread waiting on an approval above the days, even with no unread mark", () => {
-    const view = buildSidebarActivityView({
-      now: new Date("2026-08-14T12:00:00.000Z"),
+describe("buildSidebarFolderView", () => {
+  it("lifts a thread waiting on an approval above the rest, even with no unread mark", () => {
+    const view = buildSidebarFolderView({
       projects: [{ id: projectId, name: "Octant" }],
       threads: [
         thread({ threadId: "new", title: "New", updatedAt: "2026-08-14T10:00:00.000Z" }),
@@ -63,10 +62,8 @@ describe("buildSidebarActivityView", () => {
     expect(view.groups[0]).toMatchObject({ id: "priority", threads: [{ threadId: "asks" }] });
   });
 
-  it("puts unread and follow-up threads in Priority, then groups the rest by recency", () => {
-    const now = new Date("2026-08-14T15:00:00.000Z");
-    const view = buildSidebarActivityView({
-      now,
+  it("puts unread and follow-up threads in Priority, then lists the rest newest first", () => {
+    const view = buildSidebarFolderView({
       projects: [{ id: projectId, name: "octant" }],
       threads: [
         thread({
@@ -97,7 +94,7 @@ describe("buildSidebarActivityView", () => {
       ],
     });
 
-    expect(view.groups.map((group) => group.id)).toEqual(["priority", "yesterday", "wednesday"]);
+    expect(view.groups.map((group) => group.id)).toEqual(["priority", "threads"]);
     expect(view.groups[0]).toMatchObject({
       id: "priority",
       label: "Priority",
@@ -115,19 +112,13 @@ describe("buildSidebarActivityView", () => {
       ],
     });
     expect(view.groups[1]).toMatchObject({
-      id: "yesterday",
-      label: "Yesterday",
+      id: "threads",
+      label: "Threads",
       threads: [
         expect.objectContaining({
           projectName: "No Project",
           threadId: "yesterday",
         }),
-      ],
-    });
-    expect(view.groups[2]).toMatchObject({
-      id: "wednesday",
-      label: "Wednesday",
-      threads: [
         expect.objectContaining({
           projectName: "octant",
           threadId: "wednesday",
@@ -137,8 +128,7 @@ describe("buildSidebarActivityView", () => {
   });
 
   it("uses the mode's unfiled label for threads without a Project", () => {
-    const view = buildSidebarActivityView({
-      now: new Date("2026-08-14T15:00:00.000Z"),
+    const view = buildSidebarFolderView({
       projects: [],
       unfiledLabel: "Recents",
       threads: [
@@ -146,42 +136,20 @@ describe("buildSidebarActivityView", () => {
       ],
     });
     expect(view.groups[0]).toMatchObject({
-      label: "Yesterday",
+      label: "Threads",
       threads: [expect.objectContaining({ projectName: "Recents", threadId: "rootless" })],
     });
   });
 
-  it("keeps weekday buckets on calendar days across a spring-forward gap", () => {
-    const now = new Date(2026, 2, 9, 15, 0, 0);
-    const saturday = new Date(2026, 2, 7, 18, 0, 0);
-    const view = buildSidebarActivityView({
-      now,
-      projects: [],
-      threads: [
-        thread({
-          threadId: "saturday",
-          title: "Saturday notes",
-          updatedAt: saturday.toISOString(),
-        }),
-      ],
-    });
-    expect(view.groups.map((group) => group.id)).toEqual(["saturday"]);
-    expect(view.groups[0]).toMatchObject({
-      label: "Saturday",
-      threads: [expect.objectContaining({ threadId: "saturday" })],
-    });
-  });
-
-  it("omits empty recency groups and labels undated threads separately", () => {
-    const view = buildSidebarActivityView({
-      now: new Date("2026-08-14T15:00:00.000Z"),
+  it("leaves out the groups that hold nothing and lists an undated thread with the rest", () => {
+    const view = buildSidebarFolderView({
       projects: [],
       threads: [thread({ threadId: "undated", title: "Loose chat" })],
     });
 
-    expect(view.groups.map((group) => group.id)).toEqual(["earlier"]);
+    expect(view.groups.map((group) => group.id)).toEqual(["threads"]);
     expect(view.groups[0]).toMatchObject({
-      label: "Earlier",
+      label: "Threads",
       threads: [
         expect.objectContaining({
           projectName: "No Project",
@@ -190,12 +158,43 @@ describe("buildSidebarActivityView", () => {
       ],
     });
   });
+
+  it("files the pins first, then what needs the person, then the rest, and lists a running thread at the foot", () => {
+    const view = buildSidebarFolderView({
+      projects: [{ id: projectId, name: "Octant" }],
+      threads: [
+        thread({ threadId: "idle", title: "Idle", updatedAt: "2026-08-14T10:00:00.000Z" }),
+        thread({ threadId: "running", title: "Running", activity: "working" }),
+        thread({
+          threadId: "asks",
+          title: "Asks",
+          activity: "attention",
+          awaitingKind: "approval",
+        }),
+        thread({ threadId: "pinned", title: "Pinned", pinned: true }),
+        thread({
+          threadId: "pinned-running",
+          title: "Pinned and running",
+          pinned: true,
+          activity: "working",
+        }),
+      ],
+    });
+    expect(
+      view.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
+    ).toEqual([
+      ["Pinned", ["pinned", "pinned-running"]],
+      ["Priority", ["asks"]],
+      ["Threads", ["idle"]],
+    ]);
+    expect(view.groups.map((group) => group.id)).toEqual(["pinned", "priority", "threads"]);
+    // A pinned thread keeps its place while its turn runs; any other stands at the foot.
+    expect(view.working.map((row) => row.threadId)).toEqual(["running"]);
+  });
 });
 
 describe("filterSidebarActivityView", () => {
-  const now = new Date("2026-08-14T15:00:00.000Z");
-  const view = buildSidebarActivityView({
-    now,
+  const view = buildSidebarFolderView({
     projects: [{ id: projectId, name: "octant" }],
     threads: [
       thread({
@@ -247,8 +246,7 @@ describe("filterSidebarActivityView", () => {
     ).toEqual(["pinned", "today"]);
     expect(
       filterSidebarActivityView(
-        buildSidebarActivityView({
-          now,
+        buildSidebarFolderView({
           projects: [],
           unfiledLabel: "Recents",
           threads: [
@@ -278,16 +276,17 @@ describe("activity view preference", () => {
   it("opens on Status and round-trips each arrangement", () => {
     const storage = memoryStorage();
     expect(readThreadArrangement(storage)).toBe("status");
-    writeThreadArrangement("activity", storage);
-    expect(storage.getItem(`${ACTIVITY_VIEW_STORAGE_KEY}.chat`)).toBe("on");
-    expect(readThreadArrangement(storage)).toBe("activity");
     writeThreadArrangement("projects", storage);
+    expect(storage.getItem(`${ACTIVITY_VIEW_STORAGE_KEY}.chat`)).toBe("off");
     expect(readThreadArrangement(storage)).toBe("projects");
+    writeThreadArrangement("folders", storage);
+    expect(readThreadArrangement(storage)).toBe("folders");
     writeThreadArrangement("status", storage);
+    expect(storage.getItem(`${ACTIVITY_VIEW_STORAGE_KEY}.chat`)).toBe("status");
     expect(readThreadArrangement(storage)).toBe("status");
   });
 
-  it("keeps a feed or tree chosen before Status existed", () => {
+  it("keeps a tree chosen before Status existed, and opens the list where the feed was chosen", () => {
     expect(
       readThreadArrangement(
         memoryStorage({ [`${ACTIVITY_VIEW_STORAGE_KEY}.code`]: "off" }),
@@ -295,33 +294,38 @@ describe("activity view preference", () => {
         "code",
       ),
     ).toBe("projects");
+    // "on" was the feed, which is gone: the mode opens on the list.
     expect(
       readThreadArrangement(
         memoryStorage({ [`${ACTIVITY_VIEW_STORAGE_KEY}.code`]: "on" }),
         globalThis,
         "code",
       ),
-    ).toBe("activity");
+    ).toBe("status");
+    // So does a feed chosen before each mode kept its own arrangement.
+    const beforeModes = memoryStorage({ [ACTIVITY_VIEW_STORAGE_KEY]: "on" });
+    expect(readThreadArrangement(beforeModes, globalThis, "work")).toBe("status");
+    expect(beforeModes.getItem(`${ACTIVITY_VIEW_STORAGE_KEY}.work`)).toBe("on");
   });
 
   it("keeps Chat, Work, and Code arrangements independent", () => {
     const storage = memoryStorage();
-    writeThreadArrangement("activity", storage, globalThis, "chat");
-    expect(readThreadArrangement(storage, globalThis, "chat")).toBe("activity");
+    writeThreadArrangement("projects", storage, globalThis, "chat");
+    expect(readThreadArrangement(storage, globalThis, "chat")).toBe("projects");
     expect(readThreadArrangement(storage, globalThis, "code")).toBe("status");
-    writeThreadArrangement("projects", storage, globalThis, "code");
-    expect(readThreadArrangement(storage, globalThis, "chat")).toBe("activity");
-    expect(readThreadArrangement(storage, globalThis, "code")).toBe("projects");
+    writeThreadArrangement("folders", storage, globalThis, "code");
+    expect(readThreadArrangement(storage, globalThis, "chat")).toBe("projects");
+    expect(readThreadArrangement(storage, globalThis, "code")).toBe("folders");
   });
 
   it("copies a pre-mode preference into each mode once", () => {
-    const storage = memoryStorage({ [ACTIVITY_VIEW_STORAGE_KEY]: "on" });
-    expect(readThreadArrangement(storage, globalThis, "work")).toBe("activity");
-    expect(storage.getItem(ACTIVITY_VIEW_STORAGE_KEY)).toBeNull();
-    expect(storage.getItem(`${ACTIVITY_VIEW_STORAGE_KEY}.chat`)).toBe("on");
-    writeThreadArrangement("projects", storage, globalThis, "work");
-    expect(readThreadArrangement(storage, globalThis, "chat")).toBe("activity");
+    const storage = memoryStorage({ [ACTIVITY_VIEW_STORAGE_KEY]: "off" });
     expect(readThreadArrangement(storage, globalThis, "work")).toBe("projects");
+    expect(storage.getItem(ACTIVITY_VIEW_STORAGE_KEY)).toBeNull();
+    expect(storage.getItem(`${ACTIVITY_VIEW_STORAGE_KEY}.chat`)).toBe("off");
+    writeThreadArrangement("status", storage, globalThis, "work");
+    expect(readThreadArrangement(storage, globalThis, "chat")).toBe("projects");
+    expect(readThreadArrangement(storage, globalThis, "work")).toBe("status");
   });
 
   it("falls back to Status for a corrupt value", () => {
@@ -344,14 +348,13 @@ describe("activity view preference", () => {
       },
     };
     expect(readThreadArrangement(undefined, storageHolder)).toBe("status");
-    expect(() => writeThreadArrangement("activity", undefined, storageHolder)).not.toThrow();
+    expect(() => writeThreadArrangement("projects", undefined, storageHolder)).not.toThrow();
     expect(readThreadArrangement(throwingStorage)).toBe("status");
-    expect(() => writeThreadArrangement("activity", throwingStorage)).not.toThrow();
+    expect(() => writeThreadArrangement("projects", throwingStorage)).not.toThrow();
   });
 
   it("keeps a pinned thread at the top, above attention and recency", () => {
-    const view = buildSidebarActivityView({
-      now: new Date("2026-08-14T12:00:00.000Z"),
+    const view = buildSidebarFolderView({
       projects: [{ id: "project-one", name: "Octant" }],
       threads: [
         {
@@ -425,13 +428,11 @@ describe("buildSidebarStatusView", () => {
     expect(view.working.map((row) => row.threadId)).toEqual(["working"]);
     const flat = flattenSidebarStatusView(view);
     expect(flat.working.map((row) => row.threadId)).toEqual(["working", "watching"]);
-    expect(flat.groups[0]?.threads.map((row) => row.threadId)).toEqual([
-      "asks",
-      "pinned",
-      "idle-new",
-      "idle-old",
-      "review",
-      "watched-unread",
+    expect(
+      flat.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
+    ).toEqual([
+      ["Pinned", ["pinned"]],
+      ["Threads", ["asks", "idle-new", "idle-old", "review", "watched-unread"]],
     ]);
   });
 
@@ -453,5 +454,99 @@ describe("buildSidebarStatusView", () => {
       view.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
     ).toEqual([["Pinned", ["coordinator"]]]);
     expect(view.working[0]?.coordinatorTitle).toBe("Backlog");
+  });
+});
+
+describe("flattenSidebarStatusView", () => {
+  it("heads the list with the pinned threads and coordinators, then what waits on the person, then the rest newest first", () => {
+    const flat = flattenSidebarStatusView(
+      buildSidebarStatusView({
+        projects: [{ id: projectId, name: "Octant" }],
+        threads: [
+          thread({
+            threadId: "idle-new",
+            title: "Idle new",
+            updatedAt: "2026-08-14T10:00:00.000Z",
+          }),
+          // It moved longest ago and still leads the unpinned rows.
+          thread({
+            threadId: "asks",
+            title: "Asks",
+            activity: "attention",
+            awaitingKind: "approval",
+            updatedAt: "2026-08-01T10:00:00.000Z",
+          }),
+          thread({
+            threadId: "finished",
+            title: "Finished",
+            unread: true,
+            updatedAt: "2026-08-12T10:00:00.000Z",
+          }),
+          // A pin keeps its place, whatever the thread needs.
+          thread({
+            threadId: "pinned-asks",
+            title: "Pinned and asking",
+            pinned: true,
+            activity: "attention",
+            awaitingKind: "approval",
+            updatedAt: "2026-08-02T10:00:00.000Z",
+          }),
+          thread({
+            threadId: "coordinator",
+            title: "Backlog",
+            coordinator: true,
+            updatedAt: "2026-08-13T10:00:00.000Z",
+          }),
+        ],
+      }),
+    );
+    expect(
+      flat.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
+    ).toEqual([
+      ["Pinned", ["coordinator", "pinned-asks"]],
+      ["Threads", ["asks", "idle-new", "finished"]],
+    ]);
+    // A folded heading is remembered under these ids.
+    expect(flat.groups.map((group) => group.id)).toEqual(["pinned", "threads"]);
+  });
+
+  it("is one run of threads, with no group for pins, when nothing is pinned", () => {
+    const flat = flattenSidebarStatusView(
+      buildSidebarStatusView({
+        projects: [{ id: projectId, name: "Octant" }],
+        threads: [
+          thread({ threadId: "idle", title: "Idle", updatedAt: "2026-08-14T10:00:00.000Z" }),
+          thread({
+            threadId: "asks",
+            title: "Asks",
+            activity: "attention",
+            awaitingKind: "approval",
+            updatedAt: "2026-08-01T10:00:00.000Z",
+          }),
+        ],
+      }),
+    );
+    expect(
+      flat.groups.map((group) => [group.label, group.threads.map((row) => row.threadId)]),
+    ).toEqual([["Threads", ["asks", "idle"]]]);
+    expect(flat.groups.map((group) => group.id)).toEqual(["threads"]);
+  });
+
+  it("leaves out the group that holds nothing", () => {
+    const pinnedOnly = flattenSidebarStatusView(
+      buildSidebarStatusView({
+        projects: [],
+        threads: [thread({ threadId: "pinned", title: "Pinned", pinned: true })],
+      }),
+    );
+    expect(pinnedOnly.groups.map((group) => group.id)).toEqual(["pinned"]);
+    const runningOnly = flattenSidebarStatusView(
+      buildSidebarStatusView({
+        projects: [],
+        threads: [thread({ threadId: "running", title: "Running", activity: "working" })],
+      }),
+    );
+    expect(runningOnly.groups).toEqual([]);
+    expect(runningOnly.working.map((row) => row.threadId)).toEqual(["running"]);
   });
 });
