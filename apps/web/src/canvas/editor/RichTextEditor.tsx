@@ -194,7 +194,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
       command("h3", "Subheading", toggleHeading(3)),
       command("bullet", "Bulleted list", toggleList(schema.nodes.bullet_list)),
       command("ordered", "Numbered list", toggleList(schema.nodes.ordered_list)),
-      command("task", "Task list", toggleList(schema.nodes.bullet_list, true)),
+      command("checklist", "Checklist", toggleList(schema.nodes.bullet_list, true)),
       command("quote", "Quote", wrapInQuote),
       command("code", "Code", toggleCodeBlock()),
       command("table", "Table in the text", insertTable),
@@ -242,7 +242,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
           history(),
           ...richTextKeymaps(),
           richTextInputRules(),
-          dropCursor({ class: "rich-text-editor__drop" }),
+          dropCursor({ class: "rich-text-editor__drop", color: false }),
           gapCursor(),
         ],
       }),
@@ -459,7 +459,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
           state !== undefined && inList(state, schema.nodes.ordered_list),
         )}
         {tool(
-          "Task",
+          "Checklist",
           <ListChecks aria-hidden="true" size={16} />,
           toggleList(schema.nodes.bullet_list, true),
         )}

@@ -7464,24 +7464,9 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   }
 }
 
-/* Copying a block out: a ghost action, and for a moment a word in muted ink
-   saying whether the copy happened. Under a chart's readings the actions sit
-   in a row above the tables. */
-
-.canvas-copy {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-}
-
-.canvas-copy__status {
-  color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.canvas-copy__status:empty {
-  display: none;
-}
+/* Copying a block out: a ghost action whose name says, for a moment, whether
+   the copy happened. Under a chart's readings the actions sit in a row above
+   the tables. */
 
 .canvas-block__chart-copy {
   display: flex;

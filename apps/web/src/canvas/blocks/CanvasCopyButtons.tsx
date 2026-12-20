@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { canvasReadingsMarkdown, copyCanvasText, copySvgAsPng } from "../canvasCopyOut";
 
@@ -6,40 +6,39 @@ type Outcome = "copied" | "failed" | undefined;
 
 const SAID: Readonly<Record<Exclude<Outcome, undefined>, string>> = {
   copied: "Copied",
-  failed: "This window offers no clipboard",
+  failed: "Not copied",
 };
 
-/** A small copy action that says, for a moment, whether the copy happened. */
+/**
+ * A small copy action that says, for a moment, in its own name, whether the
+ * copy happened, as the app's other copy buttons do. It keeps no live region:
+ * one under every chart and table stayed exposed beside an open dialog.
+ */
 function CopyButton({
   label,
   copy,
 }: {
-  readonly label: ReactNode;
+  readonly label: string;
   readonly copy: () => Promise<boolean>;
 }) {
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
   return (
-    <span className="canvas-copy">
-      <OctantButton
-        onClick={() => {
-          void copy().then((copied) => {
-            setOutcome(copied ? "copied" : "failed");
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => setOutcome(undefined), 2_000);
-          });
-        }}
-        size="sm"
-        type="button"
-        variant="ghost"
-      >
-        {label}
-      </OctantButton>
-      <span aria-live="polite" className="canvas-copy__status">
-        {outcome === undefined ? "" : SAID[outcome]}
-      </span>
-    </span>
+    <OctantButton
+      onClick={() => {
+        void copy().then((copied) => {
+          setOutcome(copied ? "copied" : "failed");
+          clearTimeout(timer.current);
+          timer.current = setTimeout(() => setOutcome(undefined), 2_000);
+        });
+      }}
+      size="sm"
+      type="button"
+      variant="ghost"
+    >
+      {outcome === undefined ? label : SAID[outcome]}
+    </OctantButton>
   );
 }
 

@@ -132,8 +132,9 @@
   text-decoration-color: var(--oct-border);
 }
 
+/* Where a dragged piece lands: a bar in the accent, drawn as a fill. */
 .rich-text-editor__drop {
-  color: var(--oct-accent);
+  background-color: var(--oct-accent);
 }
 
 .rich-text-editor__content .ProseMirror-gapcursor {
