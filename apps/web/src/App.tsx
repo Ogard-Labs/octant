@@ -596,7 +596,7 @@ import {
 } from "./projects/serverProjectEntries";
 import { providerSetupProps } from "./providers/providerSettingsViewProps";
 import { useProviderController } from "./providers/useProviderController";
-import { ToolsOffStartContext, toolsOffGroups } from "./composer/ToolsOffDraft";
+import { ToolsOffStartContext, toolsOffGroups } from "./composer/toolsOffStart";
 import { ModelToolVerificationContext } from "./providers/ModelToolVerificationContext";
 import { BenchmarkAdviceContext } from "./usage/benchmarks/BenchmarkAdviceContext";
 import { useDiscoveryController } from "./providers/useDiscoveryController";
@@ -8333,9 +8333,10 @@ function LaunchedShell(
       markCodeThreadDone: codeController.markThreadDone,
       reopenCodeThread: codeController.reopenThread,
       resetNewTaskDraft,
-      retryActiveModeThreads,
       retryChat: () => void chatController.retry(),
+      retryCode: () => void codeController.retry(),
       retryProjects: () => projectController.retry(),
+      retryWork: () => void workNavigation.refresh(),
       revealBrowserActivity: controller.revealBrowserActivity,
       runWorkRestCommand,
       searchEveryThread,
@@ -9742,7 +9743,7 @@ function LaunchedShell(
       ...(chatController.errorMessage === undefined
         ? {}
         : { errorMessage: chatController.errorMessage }),
-      onRetry: () => void chatController.retry(),
+      onRetry: actions.retryChat,
       onSelectThread: selectChatThread,
       threads: markedChatNavigation,
       // The same handler as the sidebar row, so the host decides and Undo is offered.
@@ -9754,7 +9755,7 @@ function LaunchedShell(
       ...(codeController.errorMessage === undefined
         ? {}
         : { errorMessage: codeController.errorMessage }),
-      onRetry: () => void codeController.retry(),
+      onRetry: actions.retryCode,
       onSelectThread: selectCodeThread,
       threads: codeProjectThreads,
     },
@@ -9763,7 +9764,7 @@ function LaunchedShell(
       ...(workNavigation.errorMessage === undefined
         ? {}
         : { errorMessage: workNavigation.errorMessage }),
-      onRetry: () => void workNavigation.refresh(),
+      onRetry: actions.retryWork,
       onSelectThread: selectWorkThread,
       threads: workProjectThreads,
       // The same handler as the sidebar row, so the host decides and Undo is offered.
@@ -10667,9 +10668,6 @@ function LaunchedShell(
   function renameCodeThread(threadId: string, title: string): void {
     void codeController.renameThread(decodeCodeThreadId(threadId), title);
   }
-  function retryActiveModeThreads(): void {
-    projectThreadsAccess.onRetry?.();
-  }
 
   function openInbox() {
     closeWorkspaceReaders();
@@ -11075,7 +11073,7 @@ function LaunchedShell(
       ) {
         setDraftError(
           chatController.lastExecuteError.current ??
-            "This host could not start a Tools off conversation.",
+            "This computer could not start a thread with tools off.",
         );
         return false;
       }
@@ -12793,8 +12791,6 @@ function LaunchedShell(
                   whatsNew={whatsNew}
                   codeErrorMessage={codeController.errorMessage}
                   workErrorMessage={workNavigation.errorMessage}
-                  onRetryCode={() => void codeController.retry()}
-                  onRetryWork={() => void workNavigation.refresh()}
                   threadExportClient={threadExportClient}
                   threadHandOffClient={threadHandOffClient}
                   personMemoryClient={launchedClients.personMemoryClient}

@@ -169,7 +169,9 @@ export interface SidebarContainerProps {
     | "requestMoveToProject"
     | "requestPromoteScratchProject"
     | "retryChat"
+    | "retryCode"
     | "retryProjects"
+    | "retryWork"
     | "runWorkRestCommand"
     | "searchEveryThread"
     | "searchThreads"
@@ -219,8 +221,6 @@ export interface SidebarContainerProps {
   readonly codeStatus: CodeControllerStatus;
   readonly codeErrorMessage?: string | undefined;
   readonly workErrorMessage?: string | undefined;
-  readonly onRetryCode: () => void;
-  readonly onRetryWork: () => void;
   readonly contextHealthByProject: ReadonlyMap<ProjectId, ContextHealth>;
   readonly environmentSelection: EnvironmentSelection;
   /** Code threads on the person's other computers, each opened there. */
@@ -927,7 +927,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onOpenNavigator={openNavigator}
         onOpenSettings={(deepLink) => void openSettings(deepLink)}
         {...(props.zenEnabled ? { onOpenZen: () => void enterZen() } : {})}
-        onRetryChat={() => void retryChat()}
+        onRetryChat={retryChat}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
         todosCount={todosCount}
@@ -1084,7 +1084,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                             source="Code"
                             status={codeStatus === "disconnected" ? "unavailable" : "loading"}
                             errorMessage={props.codeErrorMessage}
-                            onRetry={props.onRetryCode}
+                            onRetry={actions.retryCode}
                           />
                         )}
                         {!workEnabled || workStatus === "ready" ? null : (
@@ -1092,7 +1092,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                             source="Work"
                             status={workStatus}
                             errorMessage={props.workErrorMessage}
-                            onRetry={props.onRetryWork}
+                            onRetry={actions.retryWork}
                           />
                         )}
                       </>

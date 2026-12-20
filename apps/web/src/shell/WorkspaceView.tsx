@@ -164,11 +164,15 @@ import type { UsageQueryFilter } from "@octant/contracts/usage-rpc";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import type { PlanClient } from "@octant/client-runtime/plan-client";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
-import { SideChatWorkspaceTab } from "../chat/SideChatWorkspaceTab";
 
 // A subagent's tab draws a whole transcript; it loads with the first one opened.
 const SubagentThread = lazy(() =>
   import("../agents/SubagentThread").then((module) => ({ default: module.SubagentThread })),
+);
+const SideChatWorkspaceTab = lazy(() =>
+  import("../chat/SideChatWorkspaceTab").then((module) => ({
+    default: module.SideChatWorkspaceTab,
+  })),
 );
 // The cards that ask stand in a thread view's stack, which loads with that
 // view, so they load with it rather than with the window.
@@ -3391,18 +3395,20 @@ function renderNonCodeTab(
   }
   if (tab.kind === "side-chat") {
     return (
-      <SideChatWorkspaceTab
-        key={tab.id}
-        chatClient={props.chatClient}
-        chatReadCursorStore={props.chatReadCursorStore}
-        providerController={props.providerController}
-        tab={tab}
-        {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
-        {...(props.projectWindowCapability === undefined
-          ? {}
-          : { windowCapability: props.projectWindowCapability })}
-        {...(props.onOpenSideChat === undefined ? {} : { onSidecarOpened: props.onOpenSideChat })}
-      />
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+        <SideChatWorkspaceTab
+          key={tab.id}
+          chatClient={props.chatClient}
+          chatReadCursorStore={props.chatReadCursorStore}
+          providerController={props.providerController}
+          tab={tab}
+          {...(props.projectServerUrl === undefined ? {} : { serverUrl: props.projectServerUrl })}
+          {...(props.projectWindowCapability === undefined
+            ? {}
+            : { windowCapability: props.projectWindowCapability })}
+          {...(props.onOpenSideChat === undefined ? {} : { onSidecarOpened: props.onOpenSideChat })}
+        />
+      </Suspense>
     );
   }
   if (tab.kind === "project") {

@@ -7,6 +7,7 @@ import {
 import {
   decodeLayoutNodeId,
   decodePaneId,
+  decodeWorkspaceTab,
   decodeWorkspaceTabId,
   type WorkspaceTab,
 } from "@octant/contracts/shell";
@@ -3283,6 +3284,23 @@ describe("WorkspaceView Work thread tab", () => {
 });
 
 describe("WorkspaceView Chat surfaces", () => {
+  it("loads a Side Chat tab without opening an ordinary thread when access is unavailable", async () => {
+    const tab = decodeWorkspaceTab({
+      id: ids.tab,
+      kind: "side-chat",
+      mode: "code",
+      title: "Side Chat about Composition",
+      sourceThreadId: ids.thread,
+    });
+    const { projectWindowCapability: _capability, ...props } = propsFor(tab);
+    render(<WorkspaceView {...props} />);
+    await act(() => vi.dynamicImportSettled());
+
+    expect(await screen.findByText("Side Chat is not available on this computer.")).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Code thread" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Chat workspace" })).not.toBeInTheDocument();
+  });
+
   it("mounts Chat quick start in the existing Project workspace tab", async () => {
     const project = {
       id: "00000000-0000-4000-8000-000000000912",

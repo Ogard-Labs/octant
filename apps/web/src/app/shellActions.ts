@@ -337,9 +337,10 @@ export type ShellActions = {
     paneId?: PaneId,
     outcome?: "keep" | "sent" | "discarded",
   ) => KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>;
-  readonly retryActiveModeThreads: () => void;
   readonly retryChat: () => void;
+  readonly retryCode: () => void;
   readonly retryProjects: () => void;
+  readonly retryWork: () => void;
   readonly revealBrowserActivity: ShellController["revealBrowserActivity"];
   readonly runWorkRestCommand: (
     threadId: string,

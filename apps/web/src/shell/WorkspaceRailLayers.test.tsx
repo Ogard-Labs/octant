@@ -479,6 +479,7 @@ describe("WorkspaceRailLayers", () => {
   });
 
   it("does not offer a Board in Chat", async () => {
+    const user = userEvent.setup();
     render(
       <App
         chatClient={chats()}
@@ -491,7 +492,10 @@ describe("WorkspaceRailLayers", () => {
       />,
     );
 
-    expect(await screen.findByRole("group", { name: "Workspace mode" })).toBeVisible();
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
+    expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Thread board" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pull requests" })).not.toBeInTheDocument();

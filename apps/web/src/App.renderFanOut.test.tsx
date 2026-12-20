@@ -319,13 +319,14 @@ function layOutSidebar() {
 }
 
 /**
- * Renders the shell over a Code host that lists `LISTED_THREADS` threads, with
- * the first one open, and returns the client whose navigation answer the test
- * changes between reads.
+ * Renders the shell with `LISTED_THREADS` rows across Code and Chat, with the
+ * first Code thread open, and returns the client whose navigation answer the
+ * test changes between reads.
  */
 async function renderOverListedThreads() {
   const base = codes();
-  const rows = await codeThreadRows(base, LISTED_THREADS);
+  // The shared list also includes the one thread from chats().
+  const rows = await codeThreadRows(base, LISTED_THREADS - 1);
   const listed = rows();
   let answer = listed.slice(0, 1);
   const api: CodeClient = {

@@ -17,7 +17,7 @@ import {
   NewTaskDraftScopeContext,
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
-import { ToolsOffStartContext, toolsOffGroups } from "../composer/ToolsOffDraft";
+import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
 import { modelPickerGroups } from "../visualCheck/fixtures";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
