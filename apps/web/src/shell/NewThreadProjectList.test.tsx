@@ -46,6 +46,12 @@ function optionNames(): ReadonlyArray<string> {
 }
 
 describe("NewThreadProjectList", () => {
+  it("puts No project first when no Project is current and keeps the first folder on Mod+1", () => {
+    const { onPick } = renderList({currentProjectId: undefined});
+    expect(optionNames()).toEqual(["No project", "site", "octant", "notes"]);
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "1", metaKey: true, ctrlKey: true });
+    expect(onPick).toHaveBeenCalledWith(PROJECTS[0]?.id);
+  });
   it("lists the current Project first, then No project, then the rest, each with its computer and folder", async () => {
     renderList();
     expect(optionNames()).toEqual(["octant", "No project", "site", "notes"]);

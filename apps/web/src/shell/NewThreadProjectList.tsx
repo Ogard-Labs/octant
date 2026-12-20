@@ -92,18 +92,16 @@ export function newThreadProjectRows(input: {
     .filter((project) => !isCurrent(project))
     .filter((project) => matches(project.name) || matches(project.folder))
     .map((project): Row => ({ kind: "project", project }));
-  const orderedProjects = [...currentProjects, ...otherProjects];
   const noProject: ReadonlyArray<Row> =
     input.offersNoProject && matches(NO_PROJECT_LABEL) ? [{ kind: "no-project" }] : [];
   const addProject: ReadonlyArray<Row> =
     input.offersAddProject === true && (query === "" || matches("add project"))
       ? [{ kind: "add-project" }]
       : [];
-  const [firstProject, ...restProjects] = orderedProjects;
   return [
-    ...(firstProject === undefined ? [] : [firstProject]),
+    ...currentProjects,
     ...noProject,
-    ...restProjects,
+    ...otherProjects,
     ...addProject,
   ];
 }

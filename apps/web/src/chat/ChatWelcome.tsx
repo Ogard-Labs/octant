@@ -49,7 +49,6 @@ import { WelcomeHeading } from "../composer/WelcomeHeading";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { appendTranscript } from "../voice/appendTranscript";
 import { NewThreadFoot, type NewThreadFootProps } from "../shell/NewThreadFoot";
-import { WorkKindSwitch } from "../shell/WorkKindSwitch";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
 import { useNewTaskComposerStash } from "../composer/useNewTaskComposerStash";
 import { MAX_CHAT_TURN_ATTACHMENTS } from "@octant/contracts/chat";
@@ -408,7 +407,6 @@ export function ChatWelcome(props: ChatWelcomeProps) {
             ]}
             startContext={
               <ComposerStartTray
-                kind={<WorkKindSwitch />}
                 environment={
                   <HostSelector
                     presentation="environment"

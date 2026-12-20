@@ -821,15 +821,9 @@ export interface DrawnThread {
   readonly projectId?: string | undefined;
 }
 
-/**
- * The thread a keyboard step opens, and the mode it opens in. Chat and Work
- * share one sidebar list in which each row keeps its own kind, so a row of the
- * other kind opens in its own mode, as a click on it does; Code draws only Code
- * threads.
- */
+/** Keyboard navigation uses the row's own route, just like a click. */
 export function drawnThreadToOpen(
   lists: {
-    readonly activeMode: OctantMode;
     readonly chat: ReadonlyArray<DrawnThread>;
     readonly work: ReadonlyArray<DrawnThread>;
     readonly code: ReadonlyArray<DrawnThread>;
@@ -843,13 +837,11 @@ export function drawnThreadToOpen(
       readonly projectId?: string;
     }
   | undefined {
-  const sources: ReadonlyArray<readonly [OctantMode, ReadonlyArray<DrawnThread>]> =
-    lists.activeMode === "code"
-      ? [["code", lists.code]]
-      : [
-          ["chat", lists.chat],
-          ["work", lists.work],
-        ];
+  const sources = [
+    ["chat", lists.chat],
+    ["work", lists.work],
+    ["code", lists.code],
+  ] as const;
   for (const [mode, threads] of sources) {
     const thread = threads.find((candidate) => String(candidate.threadId) === threadId);
     if (thread === undefined) continue;

@@ -170,7 +170,7 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
   { id: "new-thread", label: "Start a new thread", area: "Shell", defaultChord: "Mod+N" },
   {
     id: "new-coordinator",
-    label: "Start a new Code coordinator",
+    label: "Start a new coordinator",
     area: "Shell",
     defaultChord: "Mod+Alt+C",
   },

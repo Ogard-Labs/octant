@@ -827,12 +827,12 @@ describe("opening a drawn row from the keyboard", () => {
   };
 
   it("opens a Chat row from Work and a Work row from Chat in the row's own mode", () => {
-    expect(drawnThreadToOpen({ activeMode: "work", ...lists }, "chat-1")).toEqual({
+    expect(drawnThreadToOpen(lists, "chat-1")).toEqual({
       threadId: "chat-1",
       title: "Chat one",
       mode: "chat",
     });
-    expect(drawnThreadToOpen({ activeMode: "chat", ...lists }, "work-1")).toEqual({
+    expect(drawnThreadToOpen(lists, "work-1")).toEqual({
       threadId: "work-1",
       title: "Work one",
       mode: "work",
@@ -840,13 +840,13 @@ describe("opening a drawn row from the keyboard", () => {
     });
   });
 
-  it("opens only Code rows in Code, where the sidebar draws no Chat or Work row", () => {
-    expect(drawnThreadToOpen({ activeMode: "code", ...lists }, "code-1")).toEqual({
+  it("opens a Code row from the same list as existing conversations", () => {
+    expect(drawnThreadToOpen(lists, "code-1")).toEqual({
       threadId: "code-1",
       title: "Code one",
       mode: "code",
       projectId: "project-c",
     });
-    expect(drawnThreadToOpen({ activeMode: "code", ...lists }, "chat-1")).toBeUndefined();
+    expect(drawnThreadToOpen(lists, "missing")).toBeUndefined();
   });
 });

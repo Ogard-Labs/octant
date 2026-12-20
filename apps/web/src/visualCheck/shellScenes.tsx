@@ -409,7 +409,6 @@ const DESTINATIONS = {
 };
 
 const CHROME_ACTIONS = {
-  handleSelectVisibleMode: noop,
   openThreadSearch: noop,
   recoverZen: async () => undefined,
   startNewCoordinator: noop,

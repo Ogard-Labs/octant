@@ -900,6 +900,10 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           mode === "chat" ? { unfiled: true } : undefined,
                         ).then((accepted) => {
                           if (accepted) {
+                            if (mode === "code") {
+                              setDraftPermissionPersistence(undefined);
+                              setPendingDraftBranch(undefined);
+                            }
                             setDraftProjectSelection(({ [mode]: _drop, ...rest }) => rest);
                           }
                         });
@@ -1339,6 +1343,11 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         : { defaultFolder: settings.defaultFolder })}
                       workScratchFolders={
                         hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID)
+                      }
+                      codeScratchFolders={
+                        hostPlatform !== "win32" && String(createHostId) === String(LOCAL_HOST_ID) &&
+                        codeController.bootstrap !== undefined &&
+                        !codeController.bootstrap.settings.requireGitRepository
                       }
                       codeDefaultFolderThreads={
                         codeController.bootstrap?.settings.requireGitRepository !== true

@@ -913,6 +913,7 @@ export interface WorkspaceViewProps {
   ) => Promise<ProjectId | undefined>;
   readonly defaultFolder?: string;
   readonly workScratchFolders?: boolean;
+  readonly codeScratchFolders?: boolean;
   readonly codeDefaultFolderThreads?: boolean;
   readonly onRequestPromoteScratchProject?: (request: {
     readonly projectId: ProjectId;
@@ -2827,6 +2828,7 @@ function renderNonCodeTab(
           {...(props.workScratchFolders === undefined
             ? {}
             : { workScratchFolders: props.workScratchFolders })}
+          {...(props.codeScratchFolders === true ? { codeScratchFolders: true } : {})}
           {...(props.codeDefaultFolderThreads === undefined
             ? {}
             : { codeDefaultFolderThreads: props.codeDefaultFolderThreads })}
