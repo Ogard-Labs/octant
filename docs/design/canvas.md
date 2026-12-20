@@ -629,7 +629,14 @@ library stays on this host, and a Canvas made from it holds its own copy.
   "From <skill>:" and its summary, and creating from one reads it from the
   skill at that moment: one no longer offered is refused with "That template
   is no longer offered on this host." A Canvas made from one holds its own
-  copy, as one from the person's templates does.
+  copy, as one from the person's templates does. It carries no
+  outside-content mark and records no marked writer, as a Canvas started from
+  a skill's recipe does not: only a skill the person installed, trusted, and
+  turned on offers one, and text from such a skill does not mark a thread
+  ([Extensions and skills](extensions.md#extensions-and-skills)). Distrusting
+  or removing the skill later marks nothing either, because the Canvas holds
+  a copy made while the person trusted it; a template the person saved from a
+  marked Canvas is a different case and keeps its mark.
 
 ### Making a look or a template with an agent
 
