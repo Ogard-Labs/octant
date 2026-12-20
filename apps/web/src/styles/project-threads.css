@@ -1522,12 +1522,11 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
   text-align: right;
 }
 
-/* The notice's words are the shared notice's: its title the primary ink at
-   the title's weight, its reason the secondary ink. No notice carries amber;
-   the mark beside the words says the tone. */
+/* The notice's words are the shared notice's: its title the primary ink, at
+   the weight emphasis has everywhere, and its reason the secondary ink. No
+   notice carries amber; the mark beside the words says the tone. */
 .project-overview__warning strong {
   font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
 }
 
 .project-overview__warning p {
