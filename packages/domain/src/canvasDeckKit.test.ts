@@ -200,8 +200,73 @@ describe("deck slides", () => {
         block({ blockId: "why", kind: "rich-text", text: "Because — the cache — is rebuilt." }),
       ),
     ).toBe(2 + 4 + 5);
-    expect(canvasDeckSlideWords({ title: "Growth" }, chart("line"))).toBe(1);
+    // The slide's title, then the chart's: its title, series, and categories.
+    expect(canvasDeckSlideWords({ title: "Growth" }, chart("line"))).toBe(1 + 1 + 2 + 1);
     expect(CANVAS_DECK_SLIDE_WORD_BUDGET).toBe(60);
+  });
+
+  it("counts the text a typed slide's block draws, not only its title", () => {
+    const table = block({
+      blockId: "plans",
+      kind: "table",
+      columns: [
+        { id: "plan", label: "Plan" },
+        { id: "price", label: "Monthly price" },
+      ],
+      rows: [
+        ["Starter", 9],
+        ["Team plan", 29],
+      ],
+    });
+    expect(canvasDeckSlideWords({}, table)).toBe(3 + 2 + 3);
+    // Node, edge, and group labels; ids are not text.
+    expect(canvasDeckSlideWords({}, diagram)).toBe(4 + 2);
+    expect(
+      canvasDeckSlideWords(
+        { title: "Revenue" },
+        block({
+          blockId: "arr",
+          kind: "metric",
+          label: "Annual revenue",
+          value: 12,
+          unit: "million",
+          caption: "Up from six last year.",
+        }),
+      ),
+    ).toBe(1 + 2 + 1 + 1 + 5);
+    expect(
+      canvasDeckSlideWords(
+        {},
+        block({
+          blockId: "steps",
+          kind: "swimlane",
+          lanes: [{ laneId: "ops", label: "Operations", kind: "team" }],
+          steps: [{ stepId: "ship", laneId: "ops", label: "Ship the build" }],
+          connections: [],
+        }),
+      ),
+    ).toBe(1 + 3);
+    // An image's alt text is read aloud, not seen.
+    expect(
+      canvasDeckSlideWords(
+        {},
+        block({
+          blockId: "team",
+          kind: "image",
+          sourceId: "photo",
+          alt: "Six people at a long table",
+          caption: "The launch team",
+        }),
+      ),
+    ).toBe(3);
+    // A slide that read as empty before now carries its block's words.
+    const crowded = block({
+      blockId: "everything",
+      kind: "table",
+      columns: [{ id: "note", label: "Note" }],
+      rows: Array.from({ length: 12 }, () => ["Six words in every single cell"]),
+    });
+    expect(canvasDeckSlideWords({}, crowded)).toBeGreaterThan(CANVAS_DECK_SLIDE_WORD_BUDGET);
   });
 
   it("pairs each slide with the block it shows", () => {

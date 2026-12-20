@@ -1,4 +1,5 @@
 import {
+  canvasTableRowCells,
   canvasTableRowId,
   type CanvasBlock,
   type CanvasDeckBlock,
@@ -393,8 +394,106 @@ export function canvasDeckSlideWords(
     return words(text);
   }
   const own = words(`${slide.title ?? ""} ${slide.takeaway ?? ""}`);
-  if (block.kind === "rich-text") return own + words(block.text);
-  return own;
+  return own + words(slideBlockText(block).join(" "));
+}
+
+type Shown = string | number | boolean | null | undefined;
+
+/**
+ * The text a typed slide's block draws for its reader: a table's headings and
+ * cells, a chart's titles and series, a diagram's labels, a metric's label,
+ * value, and caption, and so on. Ids, tones, and an image's alt text, which
+ * is read aloud rather than seen, are not counted.
+ */
+function slideBlockText(block: CanvasBlock): ReadonlyArray<Shown> {
+  switch (block.kind) {
+    case "rich-text":
+      return [block.text];
+    case "metric":
+      return [block.label, block.value, block.unit, block.caption];
+    case "progress":
+      return [block.label, block.detail];
+    case "status":
+      return [block.label, block.value];
+    case "table":
+      return [
+        ...block.columns.map((column) => column.label),
+        ...block.rows.flatMap((row) => canvasTableRowCells(row)),
+      ];
+    case "chart":
+      return [
+        block.title,
+        block.subtitle,
+        block.unit,
+        ...block.series.flatMap((series) => [
+          series.label,
+          ...series.points.map((point) => point.note),
+        ]),
+        // A category is drawn once on its axis, however many series it holds.
+        ...new Set(
+          block.series.flatMap((series) =>
+            series.points.flatMap((point) => (typeof point.x === "string" ? [point.x] : [])),
+          ),
+        ),
+        ...(block.referenceLines ?? []).map((line) => line.label),
+      ];
+    case "diagram":
+      return [
+        ...block.nodes.flatMap((node) => [node.label, node.detail]),
+        ...block.edges.map((edge) => edge.label),
+        ...(block.groups ?? []).map((group) => group.label),
+      ];
+    case "sequence":
+      return [
+        ...block.participants.map((participant) => participant.label),
+        ...block.messages.map((message) => message.label),
+        ...(block.notes ?? []).map((note) => note.text),
+      ];
+    case "state":
+      return [
+        ...block.states.map((state) => state.label),
+        ...block.transitions.map((transition) => transition.label),
+      ];
+    case "er":
+      return [
+        ...block.entities.flatMap((entity) => [
+          entity.label,
+          ...entity.attributes.flatMap((attribute) => [attribute.name, attribute.type]),
+        ]),
+        ...block.relationships.map((relationship) => relationship.label),
+      ];
+    case "swimlane":
+      return [
+        ...block.lanes.map((lane) => lane.label),
+        ...block.steps.map((step) => step.label),
+        ...block.connections.map((connection) => connection.label),
+      ];
+    case "mindmap":
+      return block.nodes.map((node) => node.label);
+    case "mockup":
+      return [block.title, ...block.nodes.flatMap((node) => [node.label, node.value])];
+    case "plan":
+      return [
+        block.title,
+        ...block.phases.map((phase) => phase.title),
+        ...block.tasks.map((task) => task.title),
+      ];
+    case "map":
+      return [
+        block.title,
+        block.subtitle,
+        ...block.markers.map((marker) => marker.label),
+        ...(block.routes ?? []).map((route) => route.label),
+      ];
+    case "image":
+      return [block.title, block.caption];
+    case "math":
+      return block.layout === "display"
+        ? [block.caption]
+        : block.runs.map((run) => ("text" in run ? run.text : undefined));
+    default:
+      return [];
+  }
 }
 
 /** A deck's slides in order, each with the block it shows, skipping any that name nothing. */
