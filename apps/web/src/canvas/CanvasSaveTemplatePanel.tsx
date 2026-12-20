@@ -5,6 +5,7 @@ import type { CanvasTemplateOmission } from "@octant/contracts/canvas-library";
 import { canvasTemplateContents } from "@octant/domain/canvas-library-policy";
 import { useId, useMemo, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
 
 export interface CanvasSaveTemplatePanelProps {
@@ -118,22 +119,22 @@ export function CanvasSaveTemplatePanel(props: CanvasSaveTemplatePanelProps) {
           {saving.message}
         </p>
       ) : null}
-      <div className="octant-dialog__actions canvas-create__actions">
+      <OctantDialogFooter className="canvas-create__actions">
         {saving.kind === "saved" ? (
-          <OctantButton onClick={props.onClose} size="sm" type="button">
+          <OctantButton onClick={props.onClose} type="button">
             Done
           </OctantButton>
         ) : (
           <>
-            <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">
+            <OctantButton onClick={props.onClose} type="button" variant="outline">
               Cancel
             </OctantButton>
-            <OctantButton disabled={saving.kind === "saving"} size="sm" type="submit">
+            <OctantButton disabled={saving.kind === "saving"} type="submit">
               Save template
             </OctantButton>
           </>
         )}
-      </div>
+      </OctantDialogFooter>
     </form>
   );
 }

@@ -5,6 +5,7 @@ import { ModelPicker } from "../providers/ModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
@@ -158,20 +159,14 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
             {refusal}
           </OctantAlert>
         )}
-        <div className="octant-dialog__actions canvas-create__actions">
-          <OctantButton
-            disabled={busy}
-            onClick={props.onClose}
-            size="sm"
-            type="button"
-            variant="outline"
-          >
+        <OctantDialogFooter className="canvas-create__actions">
+          <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
             Cancel
           </OctantButton>
-          <OctantButton disabled={busy || selection === undefined} size="sm" type="submit">
+          <OctantButton disabled={busy || selection === undefined} type="submit">
             Start
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </form>
     </OctantDialog>
   );

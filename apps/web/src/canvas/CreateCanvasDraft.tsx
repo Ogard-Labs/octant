@@ -218,7 +218,6 @@ export function CreateCanvasDraft({
                     setStartFrom(BLANK);
                     void onRemoveLibraryTemplate(libraryTemplate);
                   }}
-                  size="sm"
                   type="button"
                   variant="ghost"
                 >
