@@ -3664,7 +3664,9 @@ the pointer on the rail's Home face past the tooltip's delay. The shell scenes
 (`shellScenes.tsx`) mount the app's own shell over fixed data, one for each state
 the window takes: the sidebar open with a thread, Environment and a tool; the
 sidebar hidden beside the rail, on a Mac window with its window buttons' room and
-on a host without them; hidden with no rail; open with no rail; a destination
+on a host without them; hidden with no rail; open with no rail, and that
+window again with Environment pinned (its column on the pane's own line, where
+the unpinned card stands clear of the pane's edges); a destination
 page (Inbox, with assigned work in separate tabs), and
 that page again scrolled under Glass with the sidebar hidden, where a pinned header's
 fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
