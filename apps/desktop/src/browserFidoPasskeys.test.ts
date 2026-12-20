@@ -28,6 +28,44 @@ import {
 import { CTAP2_CMD, CTAP2_STATUS } from "./fidoCtap2";
 import type { FidoHidDeviceInfo, FidoHidTransportFactory } from "./fidoHidTransport";
 
+function makeU2fOnlyKeyChannel(): CtapHidReportChannel {
+  const cid = 0x05060708;
+  const out: Array<Uint8Array> = [];
+  const waiters: Array<(pkt: Uint8Array) => void> = [];
+  return {
+    writeReport: async (pkt) => {
+      const view = new DataView(pkt.buffer, pkt.byteOffset, pkt.byteLength);
+      const c = view.getUint32(0, false);
+      const cmd = pkt[4] ?? 0;
+      if (cmd === CTAPHID_CMD.init && c === CTAPHID_BROADCAST_CID) {
+        const res = new Uint8Array(17);
+        res.set(pkt.subarray(7, 15), 0);
+        new DataView(res.buffer).setUint32(8, cid, false);
+        res[12] = 2;
+        res[16] = 0; // No CBOR capability (CTAP1/U2F-only).
+        for (const replyPkt of frameCtapHidMessage(CTAPHID_BROADCAST_CID, CTAPHID_CMD.init, res)) {
+          const w = waiters.shift();
+          if (w !== undefined) w(replyPkt);
+          else out.push(replyPkt);
+        }
+      }
+    },
+    readReport: async (signal) => {
+      const next = out.shift();
+      if (next !== undefined) return next;
+      return await new Promise<Uint8Array>((resolve, reject) => {
+        const onAbort = () => reject(new Error("aborted"));
+        signal?.addEventListener("abort", onAbort, { once: true });
+        waiters.push((pkt) => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(pkt);
+        });
+      });
+    },
+    close: async () => {},
+  };
+}
+
 function makeMinimalPinKeyChannel(pin: string): CtapHidReportChannel {
   const cid = 0x0a0b0c0d;
   const ecdh = createECDH("prime256v1");
@@ -555,6 +593,102 @@ describe("FIDO passkey ceremony orchestration", () => {
     expect(await pending).toEqual({ status: "refused", name: "AbortError" });
     expect(writeCalls).toBe(0);
     expect(closeCalls).toBe(1);
+    expect(prompt.isClosed()).toBe(true);
+  });
+
+  it("skips a U2F-only key on residentKey registration and completes on a second connected FIDO2 key", async () => {
+    const prompt = fakePromptHarness();
+    const openedIds: Array<string> = [];
+    const transport: FidoHidTransportFactory = async () => ({
+      devices: () => [
+        { deviceId: "u2f-1", product: "Legacy U2F Key", vendorId: 0x1050, productId: 0x0120 },
+        { deviceId: "fido2-2", product: "YubiKey 5C", vendorId: 0x1050, productId: 0x0407 },
+      ],
+      onDeviceAttached: () => () => {},
+      onDeviceDetached: () => () => {},
+      open: async (deviceId) => {
+        openedIds.push(deviceId);
+        return {
+          status: "open",
+          channel:
+            deviceId === "u2f-1" ? makeU2fOnlyKeyChannel() : makeMinimalPinKeyChannel("2468"),
+        };
+      },
+      close: async () => {},
+    });
+
+    const ceremonies = createFidoPasskeyCeremonies({
+      transport,
+      openPrompt: prompt.openPrompt,
+      platform: "darwin",
+      touchIdFallbackAvailable: false,
+    });
+
+    const pending = ceremonies.register(
+      {
+        challenge: new Uint8Array([1, 2, 3]),
+        rp: { id: "npmjs.com", name: "npm" },
+        user: { id: new Uint8Array([7]), name: "henrik", displayName: "Henrik" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+      },
+      {
+        origin: "https://www.npmjs.com",
+        parentWindow: undefined,
+        signal: new AbortController().signal,
+      },
+    );
+
+    await new Promise((r) => setTimeout(r, 25));
+    expect(openedIds).toEqual(["u2f-1", "fido2-2"]);
+    expect(prompt.states.some((s) => s.kind === "error")).toBe(false);
+    prompt.pushAction({ type: "submit-pin", pin: "2468" });
+
+    const answer = await pending;
+    expect(answer).toMatchObject({ status: "registered" });
+    expect(prompt.isClosed()).toBe(true);
+  });
+
+  it("shows a retryable unsupported-key prompt when only an incompatible key is connected and refuses with NotSupportedError on cancel", async () => {
+    const prompt = fakePromptHarness();
+    const transport: FidoHidTransportFactory = async () => ({
+      devices: () => [
+        { deviceId: "u2f-1", product: "Legacy U2F Key", vendorId: 0x1050, productId: 0x0120 },
+      ],
+      onDeviceAttached: () => () => {},
+      onDeviceDetached: () => () => {},
+      open: async () => ({ status: "open", channel: makeU2fOnlyKeyChannel() }),
+      close: async () => {},
+    });
+
+    const ceremonies = createFidoPasskeyCeremonies({
+      transport,
+      openPrompt: prompt.openPrompt,
+      platform: "linux",
+      touchIdFallbackAvailable: false,
+    });
+
+    const pending = ceremonies.register(
+      {
+        challenge: new Uint8Array([1, 2, 3]),
+        rp: { id: "npmjs.com", name: "npm" },
+        user: { id: new Uint8Array([7]), name: "henrik" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: { residentKey: "required" },
+      },
+      {
+        origin: "https://www.npmjs.com",
+        parentWindow: undefined,
+        signal: new AbortController().signal,
+      },
+    );
+
+    await new Promise((r) => setTimeout(r, 25));
+    const errorState = prompt.states.find((s) => s.kind === "error");
+    expect(errorState).toMatchObject({ kind: "error", retryable: true });
+    prompt.pushAction({ type: "cancel" });
+
+    expect(await pending).toEqual({ status: "refused", name: "NotSupportedError" });
     expect(prompt.isClosed()).toBe(true);
   });
 });

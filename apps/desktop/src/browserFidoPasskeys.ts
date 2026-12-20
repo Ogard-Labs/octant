@@ -302,8 +302,10 @@ export function createFidoPasskeyCeremonies(options: {
       | "permission-denied"
       | "pin-blocked"
       | "pin-auth-blocked"
+      | "not-supported"
       | "no-credentials"
       | undefined;
+    let allFailuresNotSupported = true;
     let userAction: "cancel" | "use-touch-id" | undefined;
     let wakeDeviceLoop: (() => void) | undefined;
 
@@ -365,6 +367,7 @@ export function createFidoPasskeyCeremonies(options: {
         // Mark this key tried and immediately try any other connected key before
         // pausing on an error screen.
         triedDeviceIds.add(available.deviceId);
+        if (outcome.kind !== "not-supported") allFailuresNotSupported = false;
         if (lastFailure === undefined || outcome.kind !== "no-credentials") {
           lastFailure = outcome.kind;
         }
@@ -383,7 +386,9 @@ export function createFidoPasskeyCeremonies(options: {
               ? "This security key's PIN is blocked. Reset the key or use another security key."
               : failure === "pin-auth-blocked"
                 ? "Too many incorrect PIN attempts. Unplug and reinsert your security key to try again."
-                : "No matching passkey was found on this security key. Insert another security key or try again.";
+                : failure === "not-supported"
+                  ? "This security key does not support the requested passkey options. Insert another security key or try again."
+                  : "No matching passkey was found on this security key. Insert another security key or try again.";
 
         prompt.update({
           kind: "error",
@@ -401,6 +406,7 @@ export function createFidoPasskeyCeremonies(options: {
         if (next === "retry") {
           triedDeviceIds.clear();
           lastFailure = undefined;
+          allFailuresNotSupported = true;
           continue;
         }
         if (next === "use-touch-id") {
@@ -412,7 +418,12 @@ export function createFidoPasskeyCeremonies(options: {
       }
 
       if (userAction === "use-touch-id") return { status: "fallback-to-browser" };
-      return refused(context.signal.aborted ? "AbortError" : "NotAllowedError");
+      if (context.signal.aborted) return refused("AbortError");
+      return refused(
+        lastFailure === "not-supported" && allFailuresNotSupported
+          ? "NotSupportedError"
+          : "NotAllowedError",
+      );
     } finally {
       detachOnAttach();
       detachOnRemove();
@@ -490,6 +501,7 @@ type SingleDeviceAttempt<T> =
   | { readonly kind: "permission-denied" }
   | { readonly kind: "pin-blocked" }
   | { readonly kind: "pin-auth-blocked" }
+  | { readonly kind: "not-supported" }
   | { readonly kind: "use-touch-id" }
   | { readonly kind: "cancelled" }
   | { readonly kind: "error"; readonly name: BrowserPasskeyErrorName };
@@ -659,6 +671,7 @@ async function attemptSingleDevice<T>(
     if (result.status === "pin-blocked") return { kind: "pin-blocked" };
     if (result.status === "pin-auth-blocked") return { kind: "pin-auth-blocked" };
     if (result.status === "cancelled") return { kind: "cancelled" };
+    if (result.name === "NotSupportedError") return { kind: "not-supported" };
     return { kind: "error", name: result.name };
   } catch {
     if (cancelledByUser === "use-touch-id") return { kind: "use-touch-id" };

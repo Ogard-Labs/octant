@@ -593,7 +593,8 @@ async function acquirePinUvAuth(
     }
   }
 
-  if (!pinSet) return { status: "error", name: "NotAllowedError" };
+  // Neither built-in UV nor ClientPIN is supported on this authenticator.
+  if (!pinSet) return { status: "error", name: "NotSupportedError" };
 
   // 3. Prompt for existing PIN with retry feedback until verified, blocked, or cancelled.
   let retriesRemaining = await getPinRetries(session, protocol, signal);
