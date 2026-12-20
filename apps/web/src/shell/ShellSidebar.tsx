@@ -4,7 +4,6 @@ import type { FederatedHostState } from "@octant/client-runtime";
 import { EnvironmentFilter } from "./EnvironmentFilter";
 import type { SettingsDeepLink } from "@octant/contracts";
 import type { ShellSettings, WindowWorkspace } from "@octant/contracts/shell";
-import { enabledModes } from "@octant/domain/mode-policy";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import type { ResolvedSidebarBackground } from "@octant/theme/backgrounds";
 import { NewThreadButton } from "./NewThreadButton";
@@ -30,8 +29,6 @@ import {
 } from "./contributionRegistry";
 import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
 import { IconButton } from "./IconButton";
-import { ModeSwitcher } from "./ModeSwitcher";
-import { visibleModes, type VisibleMode } from "./workKind";
 import { SidebarBackgroundLayer, type BackgroundFetcher } from "./SidebarBackgroundLayer";
 import {
   SidebarSearchField,
@@ -116,11 +113,6 @@ export interface ShellSidebarProps {
   readonly onRetryChat?: () => void;
   readonly settings: ShellSettings;
   readonly workspace: WindowWorkspace;
-  /**
-   * Chooses Work or Code from the switch that heads the sidebar, above search.
-   * Absent, or with one choice to offer, the head draws no switch.
-   */
-  readonly onSelectMode?: (mode: VisibleMode) => void;
   readonly onNewCoordinator?: () => void;
   readonly projectSection: ReactNode;
   /** The all-Projects collection shown as a second left sidebar. */
@@ -232,7 +224,6 @@ export function ShellSidebar(props: ShellSidebarProps) {
     }
   }, [searching]);
   const activeMode = props.workspace.activeMode;
-  const modes = enabledModes(props.settings);
   const chatReady = activeMode === "chat" && props.chatNavigation !== undefined;
   const codeReady = activeMode === "code" && props.codeNavigation !== undefined;
   const workReady = activeMode === "work" && props.workNavigation !== undefined;
@@ -243,7 +234,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
   const chatStatusMessage =
-    activeMode !== "chat"
+    !props.settings.chatEnabled
       ? undefined
       : (props.chatErrorMessage ??
         (props.chatStatus === "loading"
@@ -313,14 +304,10 @@ export function ShellSidebar(props: ShellSidebarProps) {
   });
   // New thread is the button in the sidebar's head and nowhere else in the
   // list: a row under it said the same thing with the same icon (maintainer,
-  // 2026-12-03). Inbox and Board are rows, or rail places, with a neutral
-  // count; the stored switch for the tiles that once stood above the list is
-  // not read (maintainer decision, 2026-12-07).
+  // 2026-12-03). Inbox and Board are rows or rail places. The stored switch
+  // for the former tiles is ignored (maintainer decision, 2026-12-07).
   const newThreadId = destinationLayout.rows.find((id) => NEW_THREAD_DESTINATIONS.has(id));
   const newThread = newThreadId === undefined ? undefined : navigationActions[newThreadId];
-  const newThreadLabel =
-    newThreadId === undefined ? undefined : sidebarNavigationDescriptor(newThreadId).label;
-  const switchChoiceCount = visibleModes(modes).length;
   const destinationRows = destinationLayout.rows.filter((id) => !NEW_THREAD_DESTINATIONS.has(id));
   const secondaryActions = destinationLayout.menu.flatMap((descriptor) => {
     const action = navigationActions[descriptor.id];
@@ -492,13 +479,12 @@ export function ShellSidebar(props: ShellSidebarProps) {
               />
             )}
             {(() => {
-              const showModeRow = props.onSelectMode !== undefined && switchChoiceCount >= 2;
               const create =
-                newThread === undefined || newThreadLabel === undefined ? null : (
+                newThread === undefined ? null : (
                   <NewThreadButton
-                    label={newThreadLabel}
+                    label="New thread"
                     navigationId={newThreadId}
-                    onNewCoordinator={codeReady ? props.onNewCoordinator : undefined}
+                    onNewCoordinator={props.onNewCoordinator}
                     onNewThread={newThread}
                     presentation="toolbar"
                   />
@@ -562,21 +548,9 @@ export function ShellSidebar(props: ShellSidebarProps) {
               );
               return (
                 <div className="sidebar__head">
-                  {showModeRow ? (
-                    <div className="sidebar__head-mode">
-                      <ModeSwitcher
-                        activeMode={activeMode}
-                        modes={modes}
-                        onSelectMode={(mode) => {
-                          if (mode !== "chat") props.onSelectMode?.(mode);
-                        }}
-                        presentation={props.settings.modeSwitcherPresentation}
-                      />
-                      {primaryActions}
-                    </div>
-                  ) : create !== null ||
-                    search?.query === "" ||
-                    (props.home !== undefined && besideRail === null) ? (
+                  {create !== null ||
+                  search?.query === "" ||
+                  (props.home !== undefined && besideRail === null) ? (
                     <div className="sidebar__head-mode">{primaryActions}</div>
                   ) : null}
                   {searchVisible && search !== undefined ? (

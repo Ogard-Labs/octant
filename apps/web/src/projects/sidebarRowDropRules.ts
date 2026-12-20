@@ -47,6 +47,7 @@ export function sidebarRowDropAction(input: {
     case "completed":
       return row.shelf === "completed" ? null : "settle";
     case "snoozed":
+    case "blocked":
       return null;
     case "list":
       if (row.shelf === "completed") return "reopen";
@@ -133,6 +134,7 @@ export function measureSidebarRowDropZones(root: ParentNode = document): Readonl
       zone !== "snoozed" &&
       zone !== "completed" &&
       zone !== "list" &&
+      zone !== "blocked" &&
       zone !== "unfiled-folder" &&
       !(zone !== undefined && zone.startsWith("folder:") && zone.length > "folder:".length)
     ) {

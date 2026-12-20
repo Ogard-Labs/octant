@@ -6,21 +6,22 @@ import { ProjectThreadList, type ProjectThreadListProps } from "./ProjectThreadL
 import type { ServerCodeProject } from "./serverProjectEntries";
 
 /**
- * The Code or Work sidebar's Projects on the person's servers, under the local ones.
+ * The Code and Work Projects on the person's servers, under the local ones.
  * Each says where it is (`alias:folder`) and lists its threads. Choosing a
  * Project opens a new thread's composer in it, which is what binds the window
  * to it; the host refuses every command a server Project does not take.
  */
 export function ServerProjectsSidebarGroup(props: {
   readonly projects: ReadonlyArray<ServerCodeProject>;
-  /** The mode's threads in this window; only those in a listed Project appear here. */
+  /** Server threads in this window; only those in a listed Project appear here. */
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly activeProjectId?: ProjectId;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly actions?: ProjectThreadListProps["actions"];
   readonly onOpenProject: (projectId: ProjectId) => void;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: ProjectThreadListProps["onSelectThread"];
+  readonly onRenameThread?: ProjectThreadListProps["onRenameThread"];
 }) {
   if (props.projects.length === 0) return null;
   return (
@@ -84,6 +85,9 @@ export function ServerProjectsSidebarGroup(props: {
                 {...(props.openThreadIds === undefined
                   ? {}
                   : { openThreadIds: props.openThreadIds })}
+                {...(props.onRenameThread === undefined
+                  ? {}
+                  : { onRenameThread: props.onRenameThread })}
                 label={`Threads in ${project.name}`}
                 onSelectThread={props.onSelectThread}
                 projectNameForThread={() => project.name}

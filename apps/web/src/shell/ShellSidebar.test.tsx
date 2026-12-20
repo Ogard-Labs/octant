@@ -406,7 +406,7 @@ describe("ShellSidebar", () => {
         />,
       );
 
-      // Given no way to choose a mode, the list's head draws no switch.
+      expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
       expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
       const head = container.querySelector<HTMLElement>(".sidebar__head");
       const projects = screen.getByRole("navigation", { name: "Projects" });
@@ -436,7 +436,6 @@ describe("ShellSidebar", () => {
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
-        onSelectMode={vi.fn()}
         onNewCoordinator={onNewCoordinator}
         threadSearch={{
           query: "",
@@ -499,7 +498,6 @@ describe("ShellSidebar", () => {
   it("omits disabled modes instead of rendering unavailable controls", () => {
     render(
       <ShellSidebar
-        onSelectMode={vi.fn()}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -518,7 +516,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "Work" })).not.toBeInTheDocument();
   });
 
-  it("keeps New chat available while Chat is reconnecting or unauthorized", () => {
+  it("keeps New thread available while Chat is reconnecting or unauthorized", () => {
     const onNewChat = vi.fn();
     render(
       <ShellSidebar
@@ -534,7 +532,7 @@ describe("ShellSidebar", () => {
       />,
     );
 
-    expect(bandButton("New chat")).toBeVisible();
+    expect(bandButton("New thread")).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("Chat request is unauthorized.");
   });
 
@@ -561,13 +559,11 @@ describe("ShellSidebar", () => {
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 
-  it("heads the list in Work as in Code: the mode switch, then Search and New chat in the same row, and the list's view control in the next", () => {
+  it("keeps Search and New thread together above the shared list controls", () => {
     window.localStorage.clear();
     const newChat = vi.fn();
-    const selectMode = vi.fn();
     const { container } = render(
       <ShellSidebar
-        onSelectMode={selectMode}
         chatNavigation={{ actions: { "new-chat": newChat } }}
         onAddFolder={vi.fn()}
         onOpenNavigator={vi.fn()}
@@ -600,18 +596,18 @@ describe("ShellSidebar", () => {
 
     const chrome = container.querySelector(".sidebar__head");
     const searchToggle = screen.getByRole("button", { name: "Search threads" });
-    const create = bandButton("New chat");
+    const create = bandButton("New thread");
     expect(chrome).toContainElement(searchToggle);
     expect(chrome).toContainElement(create);
     expect(searchToggle).toHaveTextContent("Search");
     expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
-    // Clicking the Search toggle expands the inline search row directly under the mode row.
+    // Clicking the Search toggle expands the inline search row directly under the actions.
     fireEvent.click(searchToggle);
     const search = screen.getByRole("combobox", { name: "Search threads" });
     expect(chrome).toContainElement(search);
     expect(container.querySelector(".sidebar-search__icon")).toHaveAttribute("width", "16");
-    // The header's button is the list's one New chat control: no row repeats it.
-    expect(screen.getAllByRole("button", { name: "New chat" })).toHaveLength(1);
+    // The header's button is the list's one New thread control: no row repeats it.
+    expect(screen.getAllByRole("button", { name: "New thread" })).toHaveLength(1);
     fireEvent.click(create);
     expect(newChat).toHaveBeenCalledOnce();
     // With no Project views to filter, the arrangement choice sits behind its
@@ -623,18 +619,12 @@ describe("ShellSidebar", () => {
     expect(container.querySelectorAll(".sidebar__head-row")).toHaveLength(2);
     expect(first).toContainElement(search);
     expect(second).toContainElement(listView);
-    // One row holds the mode switch, Search and New chat, where Code holds
-    // its switch, Search and New thread: no row of its own for New chat.
-    const modeSwitch = screen.getByRole("group", { name: "Workspace mode" });
-    const modeRow = container.querySelector(".sidebar__head-mode");
-    expect(modeRow).toContainElement(modeSwitch);
-    expect(modeRow).toContainElement(screen.getByRole("button", { name: "Close search" }));
-    expect(modeRow).toContainElement(create);
-    expect(chrome?.firstElementChild).toBe(modeRow);
-    expect(first).not.toContainElement(modeSwitch);
-    expect(second).not.toContainElement(modeSwitch);
-    fireEvent.click(within(modeSwitch).getByRole("button", { name: "Code" }));
-    expect(selectMode).toHaveBeenCalledWith("code");
+    const actions = container.querySelector(".sidebar__head-mode");
+    expect(actions).toContainElement(screen.getByRole("button", { name: "Close search" }));
+    expect(actions).toContainElement(create);
+    expect(chrome?.firstElementChild).toBe(actions);
+    expect(screen.queryByRole("group", { name: "Workspace mode" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
   });
 
   it("offers no Projects/Activity switch before there is a Project or thread to arrange", () => {
@@ -727,6 +717,24 @@ describe("ShellSidebar", () => {
       await user.click(screen.getByRole("button", { name: "Search threads" }));
       return screen.getByRole("combobox", { name: "Search threads" });
     }
+
+    it("applies the coordinator filter to message hits using the full row identity", async () => {
+      const search = vi.fn(async () => ({
+        hits: [BUDGET_HIT, { ...BUDGET_HIT, mode: "code" as const, title: "Build lead" }],
+        truncated: false,
+      }));
+      render(
+        <SearchingSidebar
+          listedKeys={new Map([[`code:${BUDGET_HIT.threadId}`, true]])}
+          search={search}
+          threads={[]}
+        />,
+      );
+      const field = await openSearchField(userEvent.setup());
+      fireEvent.change(field, { target: { value: "plan" } });
+      expect(await screen.findByRole("option", { name: /Build lead/ })).toBeVisible();
+      expect(screen.queryByRole("option", { name: /Budget review/ })).toBeNull();
+    });
 
     it("narrows by title at once and adds message matches after a pause", async () => {
       const search = vi.fn(async () => ({ hits: [BUDGET_HIT], truncated: false }));
@@ -964,7 +972,7 @@ describe("ShellSidebar", () => {
       expect(view()).toBeVisible();
     });
 
-    it("lets Tab pass the collapsed search toggle cleanly to New chat and the list's view control", async () => {
+    it("lets Tab pass the collapsed search toggle cleanly to New thread and the list's view control", async () => {
       const user = userEvent.setup();
       render(
         <SearchingSidebar projectSection={headSection()} search={vi.fn(async () => NO_HITS)} />,
@@ -976,7 +984,7 @@ describe("ShellSidebar", () => {
       expect(screen.queryByRole("combobox", { name: "Search threads" })).not.toBeInTheDocument();
       expect(view).toBeVisible();
       await user.tab();
-      expect(bandButton("New chat")).toHaveFocus();
+      expect(bandButton("New thread")).toHaveFocus();
       await user.tab();
       expect(view).toHaveFocus();
     });
@@ -1371,7 +1379,7 @@ describe("ShellSidebar", () => {
     expect(screen.queryByRole("button", { name: "More destinations" })).not.toBeInTheDocument();
   });
 
-  it("collapses to an icon rail that keeps the places, counts, and Projects in reach, and draws no mode switch it was not given", async () => {
+  it("collapses to an icon rail that keeps the places, counts, and Projects in reach, and has no mode switch", async () => {
     const user = userEvent.setup();
     const openProject = vi.fn();
     const actions = {
@@ -1398,7 +1406,6 @@ describe("ShellSidebar", () => {
 
     const rail = screen.getByRole("complementary", { name: "Octant sidebar, collapsed" });
     expect(screen.queryByRole("complementary", { name: "Octant sidebar" })).toBeNull();
-    // The rail leaves the mode switch to the window's row.
     expect(within(rail).queryByRole("group", { name: "Workspace mode" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
     // The rail lists places: the Board stands for Running, To review and
@@ -1794,6 +1801,7 @@ function SearchingSidebar(props: {
   /** False draws the sidebar without its search, as if it were taken away. */
   readonly searchShown?: boolean;
   readonly threads?: ReadonlyArray<ThreadSearchThread>;
+  readonly listedKeys?: ReadonlyMap<string, unknown>;
 }) {
   const [query, setQuery] = useState("");
   const listing = useSidebarSearchListing({
@@ -1801,6 +1809,7 @@ function SearchingSidebar(props: {
     query,
     onQueryChange: setQuery,
     threads: props.threads ?? LISTED,
+    ...(props.listedKeys === undefined ? {} : { listedKeys: props.listedKeys }),
     projects: [{ id: RELEASE_PROJECT_ID, name: "Release" }],
     delayMs: 20,
   });

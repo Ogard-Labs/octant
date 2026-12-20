@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   resolveSidebarRowDropZone,
   sidebarRowDropAction,
+  sidebarRowDropDestination,
   visibleSidebarRowDropRect,
 } from "./sidebarRowDropRules";
 
@@ -31,6 +32,19 @@ describe("a thread row dropped within the sidebar", () => {
   it("wakes a snoozed thread dragged out of Snoozed and never snoozes by a drop", () => {
     expect(sidebarRowDropAction({ row: { shelf: "snoozed" }, zone: "list" })).toBe("wake");
     expect(sidebarRowDropAction({ row: {}, zone: "snoozed" })).toBe(null);
+  });
+
+  it("does not unpin a row when it lands on a folder of another kind", () => {
+    expect(
+      sidebarRowDropDestination({
+        point: { x: 20, y: 120 },
+        row: { pinned: true, fromPinned: true },
+        zones: [
+          { zone: "list", rect: rect(0, 600) },
+          { zone: "blocked", rect: rect(80, 80) },
+        ],
+      }),
+    ).toBeNull();
   });
 
   it("takes the shelf under the pointer over the list around it", () => {

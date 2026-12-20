@@ -56,6 +56,12 @@ import {
   THREAD_ROW_MENU_INLINE_PULL_REQUESTS,
   threadRowPullRequestDestinations,
 } from "./threadRowPullRequests";
+import {
+  mergeThreadRowActions,
+  selectThreadFromRow,
+  type SelectSidebarThread,
+  type ThreadListActions,
+} from "./mergeThreadRowActions";
 import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
 import { threadRowFileDrop } from "./sidebarRowDrop";
 import { LazyPartBoundary } from "../shell/windowNotice";
@@ -119,7 +125,8 @@ import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
 export type ProjectThreadListStatus = "loading" | "ready" | "unavailable";
 
 export interface ProjectThreadStatusProps {
-  readonly errorMessage?: string;
+  readonly source?: "Code" | "Work";
+  readonly errorMessage?: string | undefined;
   readonly onRetry?: () => void;
   readonly status: Exclude<ProjectThreadListStatus, "ready">;
 }
@@ -131,14 +138,19 @@ export interface ProjectThreadStatusProps {
 export function ProjectThreadStatus(props: ProjectThreadStatusProps) {
   return props.status === "loading" ? (
     <p className="project-nav__status" role="status">
-      Loading threads…
+      {props.source === undefined ? "Loading threads…" : `Loading ${props.source} threads…`}
     </p>
   ) : (
     <div aria-label="Thread list status" className="project-nav__status" role="status">
-      <span>{props.errorMessage ?? "Threads are unavailable."}</span>
+      <span>
+        {props.errorMessage ??
+          (props.source === undefined
+            ? "Threads are unavailable."
+            : `${props.source} threads are unavailable.`)}
+      </span>
       {props.onRetry === undefined ? null : (
         <OctantButton onClick={props.onRetry} type="button" variant="ghost">
-          Retry threads
+          {props.source === undefined ? "Retry threads" : `Retry ${props.source} threads`}
         </OctantButton>
       )}
     </div>
@@ -514,24 +526,13 @@ export function hasInlineActions(actions: ThreadRowActions | undefined): boolean
   );
 }
 
-function selectionIdFor(
-  threadId: string,
-  threads: ReadonlyArray<ChatThreadNavigationItem>,
-): string {
-  const id = String(threadId);
-  for (const thread of threads) {
-    if (String(thread.threadId) === id) return thread.navigationId ?? thread.threadId;
-  }
-  return id;
-}
-
 /**
  * Fork mark on a thread row. It sits beside the status dot as its own control
  * so activating it cannot be mistaken for selecting the row, and so a nested
  * button never lands inside the row's own button.
  */
 function ThreadLineagePopover(props: {
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   readonly thread: ChatThreadNavigationItem;
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
 }) {
@@ -539,7 +540,8 @@ function ThreadLineagePopover(props: {
   const ancestors = threadAncestorChain(props.thread.threadId, props.threads);
   const descendants = threadDirectDescendants(props.thread.threadId, props.threads);
   const select = (threadId: string) => {
-    props.onSelectThread(selectionIdFor(threadId, props.threads));
+    const row = props.threads.find((thread) => thread.threadId === threadId);
+    if (row !== undefined) selectThreadFromRow(row, props.onSelectThread);
     setOpen(false);
   };
   return (
@@ -611,13 +613,13 @@ function ThreadLineagePopover(props: {
 
 export interface ProjectThreadRowsProps {
   /** What the row offers on right-click. Absent leaves the rows without a menu. */
-  readonly actions?: ThreadRowActions;
+  readonly actions?: ThreadListActions;
   readonly activeThreadId?: string;
   /** Every thread this window has open, so a split view marks all of them. */
   readonly openThreadIds?: ReadonlyArray<string>;
   /** Absent when the host cannot accept a rename, which hides the affordance. */
   readonly onRenameThread?: (threadId: string, title: string) => void;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   /** Resolves the Project name for the thread; used only by the hover info card. */
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
   /**
@@ -690,7 +692,7 @@ interface ProjectThreadRowProps {
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly onCancelRename: () => void;
   readonly onRenameThread?: (threadId: string, title: string) => void;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
@@ -698,7 +700,8 @@ interface ProjectThreadRowProps {
 }
 
 const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowProps) {
-  const drag = useContext(SidebarThreadDragContext);
+  const dragTargets = useContext(SidebarThreadDragContext);
+  const drag = props.thread.toolsOff === true ? null : dragTargets;
   const tabs = useContext(SidebarThreadTabsContext);
   const followUpParent = useContext(FollowUpLineageContext).get(props.thread.threadId);
   const nestedUnderParent =
@@ -729,8 +732,8 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const onSelect = useCallback(() => {
     if (drag?.consumeThreadClickSuppression(rowId) === true) return;
     tabs?.openAsPreview(props.thread.threadId);
-    props.onSelectThread(rowId);
-  }, [drag, props.onSelectThread, props.thread.threadId, rowId, tabs]);
+    selectThreadFromRow(props.thread, props.onSelectThread);
+  }, [drag, props.onSelectThread, props.thread, rowId, tabs]);
   const onRename = useCallback(
     (title: string) => {
       props.onCancelRename();
@@ -743,6 +746,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       if (drag === null) return;
       drag.beginThreadDrag(event, {
         rowId,
+        ...(props.thread.mode === undefined ? {} : { mode: props.thread.mode }),
         threadId: props.thread.threadId,
         title: props.thread.title,
         ...(props.thread.projectId === undefined ? {} : { projectId: props.thread.projectId }),
@@ -862,6 +866,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       data-pinned={props.thread.pinned === true ? "true" : undefined}
       data-shelf={props.thread.shelf}
       data-thread-id={props.thread.threadId}
+      data-thread-mode={props.thread.mode}
       data-unread={
         props.thread.unread === undefined ? undefined : props.thread.unread ? "true" : "false"
       }
@@ -870,9 +875,11 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       {...threadRowFileDrop(
         () => {
           tabs?.openAsPreview(props.thread.threadId);
-          props.onSelectThread(rowId);
+          selectThreadFromRow(props.thread, props.onSelectThread);
         },
-        drag === null ? undefined : (files) => drag.offerFiles(props.thread.threadId, files),
+        drag === null
+          ? undefined
+          : (files) => drag.offerFiles(props.thread.threadId, files, props.thread.mode),
       )}
       {...(drag === null
         ? {}
@@ -989,7 +996,7 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   const onCancelRename = useCallback(() => {
     setRenamingThreadId(undefined);
   }, []);
-  const actions = useMemo<ThreadRowActions>(
+  const actions = useMemo<ThreadListActions>(
     () => ({
       ...props.actions,
       ...(renameable ? { onStartRenameThread } : {}),
@@ -1029,10 +1036,14 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
   };
   const threadRow = (thread: ChatThreadNavigationItem) => (
     <ProjectThreadRow
-      actions={actions}
+      actions={mergeThreadRowActions(thread, actions)}
       {...(props.activeThreadId === undefined ? {} : { activeThreadId: props.activeThreadId })}
       {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
-      isRenaming={renameable && (thread.navigationId ?? thread.threadId) === renamingThreadId}
+      isRenaming={
+        renameable &&
+        thread.toolsOff !== true &&
+        (thread.navigationId ?? thread.threadId) === renamingThreadId
+      }
       onCancelRename={onCancelRename}
       {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
       onSelectThread={props.onSelectThread}
@@ -1384,7 +1395,7 @@ export function ThreadRowContextMenu(props: {
 export interface ProjectThreadListProps {
   /** Rows shown before the list folds behind Show more; absent shows every row. */
   readonly collapsedLimit?: number;
-  readonly actions?: ThreadRowActions;
+  readonly actions?: ThreadListActions;
   readonly activeThreadId?: string;
   /** Every thread this window has open, so a split view marks all of them. */
   readonly openThreadIds?: ReadonlyArray<string>;
@@ -1412,7 +1423,7 @@ export interface ProjectThreadListProps {
    */
   readonly label?: string;
   readonly onRetry?: () => void;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   /** Resolves the Project name for the thread; used only by the hover info card. */
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
   readonly status?: ProjectThreadListStatus;
@@ -1529,11 +1540,11 @@ export function ProjectThreadList(props: ProjectThreadListProps) {
  * hides a request. The window remembers each fold for the session.
  */
 function CoordinatorThreadSection(props: {
-  readonly actions?: ThreadRowActions;
+  readonly actions?: ThreadListActions;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly onRenameThread?: (threadId: string, title: string) => void;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly onSelectThread: SelectSidebarThread;
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
   readonly groups: ReadonlyArray<CoordinatorThreadGroup>;
   /** Re-attaches each listed thread's nested follow-up children, depth first. */

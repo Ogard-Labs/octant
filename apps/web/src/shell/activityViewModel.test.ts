@@ -275,6 +275,18 @@ describe("filterSidebarActivityView", () => {
 });
 
 describe("activity view preference", () => {
+  it("keeps one arrangement across thread kinds without overwriting earlier choices", () => {
+    const storage = memoryStorage();
+    writeThreadArrangement("projects", storage, globalThis, "code");
+    expect(readThreadArrangement(storage, globalThis, "all")).toBe("projects");
+    writeThreadArrangement("activity", storage, globalThis, "work");
+    expect(readThreadArrangement(storage, globalThis, "all")).toBe("activity");
+    writeThreadArrangement("status", storage, globalThis, "all");
+    expect(readThreadArrangement(storage, globalThis, "all")).toBe("status");
+    expect(readThreadArrangement(storage, globalThis, "work")).toBe("activity");
+    expect(readThreadArrangement(storage, globalThis, "code")).toBe("projects");
+  });
+
   it("opens on Status and round-trips each arrangement", () => {
     const storage = memoryStorage();
     expect(readThreadArrangement(storage)).toBe("status");
