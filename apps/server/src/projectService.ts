@@ -380,6 +380,7 @@ export class ProjectService implements ProjectServiceApi {
           const summary = toSummary(project);
           if (
             project.type !== "code" ||
+            project.origin === "scratch" ||
             project.lifecycle !== "active" ||
             this.#observeCodeProjectRepository === undefined
           ) {
@@ -761,20 +762,29 @@ export class ProjectService implements ProjectServiceApi {
         });
       }
 
-      if (command.kind === "ensure-default-project") {
-        const type = command.projectType;
-        this.#assertModeEnabled(type);
-        // Work always may; Code only while it does not need a Git repository,
-        // because the default folder is a plain folder.
+      if (current?.type === "code" && current.origin === "scratch") {
+        // Check before spending a picker receipt. A thread may have its own
+        // grants, but only promotion can turn this binding into a shared one.
         if (
-          type === "code" &&
-          this.#persistence.readCodeSettings?.()?.settings.requireGitRepository === true
+          command.kind === "add-project-extra-folder" ||
+          command.kind === "relink-project" ||
+          (command.kind === "change-project-cross-project-thread-reads" &&
+            command.crossProjectThreadReads === "enabled") ||
+          (command.kind === "change-code-project-delegated-code" &&
+            command.delegatedCode !== undefined)
         ) {
           throw new ProjectServiceError({
             category: "unsupported",
-            message: "Code needs a Git repository, so it cannot start without a Project.",
+            message: "Turn this thread's folder into a Project before sharing or changing it.",
           });
         }
+        // A second create at the current version cannot substitute a binding.
+        if ("hostId" in command) this.#assertExpectedVersion(current, 0);
+      }
+
+      if (command.kind === "ensure-default-project") {
+        const type = command.projectType;
+        this.#assertPlainFolderAllowed(type);
         // The one folder Octant creates on its own: the mode's subfolder of
         // the default folder. The default folder itself was judged against
         // the home boundary when it was set.
@@ -822,7 +832,11 @@ export class ProjectService implements ProjectServiceApi {
         kind = "default-project-ensured";
         eventName = "project.created@1";
       } else if (command.kind === "create-scratch-project") {
-        this.#assertModeEnabled("work");
+        const type = command.projectType ?? "work";
+        // A matching nonzero version must never let a create replace another
+        // Project's binding. Check again after asynchronous folder operations.
+        this.#assertExpectedVersion(current, 0);
+        this.#assertPlainFolderAllowed(type);
         if (this.#scratchFolders === undefined) {
           throw new ProjectServiceError({
             category: "unsupported",
@@ -839,9 +853,14 @@ export class ProjectService implements ProjectServiceApi {
         if (prepared.status === "refused") {
           throw new ProjectServiceError({ category: "unavailable", message: prepared.message });
         }
-        // A home folder kept in Git puts every scratch folder inside that
-        // repository. That protects no hard line, so only Strict refuses it;
-        // otherwise the thread starts and the person is told.
+        // Git would resolve the enclosing checkout, outside the private root.
+        // Code cannot use that subdirectory as a plain-folder checkout.
+        if (prepared.insideGitRepository && type === "code") {
+          throw new ProjectServiceError({
+            category: "unsupported",
+            message: "Code needs a scratch folder outside an existing Git repository.",
+          });
+        }
         if (prepared.insideGitRepository && this.#resolveWorkStrictDefault()) {
           throw new ProjectServiceError({
             category: "unsupported",
@@ -849,6 +868,8 @@ export class ProjectService implements ProjectServiceApi {
               "Scratch folders would sit inside a Git repository, which Strict does not allow.",
           });
         }
+        this.#assertExpectedVersion(this.#persistence.readProject(command.projectId), 0);
+        this.#assertPlainFolderAllowed(type);
         const made = await this.#scratchFolders.make(prepared.root, {
           projectId: String(command.projectId),
           title: command.title,
@@ -858,7 +879,7 @@ export class ProjectService implements ProjectServiceApi {
         }
         let binding;
         try {
-          binding = await this.#roots.validate("work", made.path);
+          binding = await this.#roots.validate(type, made.path);
         } catch {
           throw new ProjectServiceError({
             category: "unavailable",
@@ -871,11 +892,13 @@ export class ProjectService implements ProjectServiceApi {
             message: "The thread's folder is not available.",
           });
         }
+        this.#assertExpectedVersion(this.#persistence.readProject(command.projectId), 0);
+        this.#assertPlainFolderAllowed(type);
         const sameLane = this.#persistence
-          .readProjects({ type: "work", lifecycle: "active" })
+          .readProjects({ type, lifecycle: "active" })
           .filter((candidate) => !candidate.pinned);
         project = createProject({
-          type: "work",
+          type,
           id: command.projectId,
           name: command.title,
           rank: rankBetween(sameLane.at(-1)?.rank, undefined),
@@ -996,11 +1019,11 @@ export class ProjectService implements ProjectServiceApi {
         }
         if (command.kind === "promote-scratch-project") {
           project = promoteScratchProject(current, command.name, timestamp);
-          if (command.initializeGit === true && project.type === "work") {
-            // Git runs only in the folder the Project is bound to: a root
-            // since replaced by a link resolves elsewhere and is refused.
-            const root = project.binding.canonicalRoot;
-            const still = await this.#roots.validate("work", root).then(
+          // A root replaced by a link must never become an ordinary Project
+          // or receive a Git initialization through the old binding.
+          const root = project.binding.canonicalRoot;
+          if (project.type === "code" || command.initializeGit === true) {
+            const still = await this.#roots.validate(project.type, root).then(
               (binding) => binding.canonicalRoot === root,
               () => false,
             );
@@ -1010,6 +1033,10 @@ export class ProjectService implements ProjectServiceApi {
                 message: "The Project's folder is not available.",
               });
             }
+            this.#assertExpectedVersion(this.#persistence.readProject(project.id), current.version);
+            this.#assertModeEnabled(project.type);
+          }
+          if (command.initializeGit === true) {
             const initialized = await this.#initializeGitRepository(root);
             if (initialized.status === "failed") {
               throw new ProjectServiceError({
@@ -1528,6 +1555,19 @@ export class ProjectService implements ProjectServiceApi {
       throw new ProjectServiceError({
         category: "invalid",
         message: "Project memory entry ID is already in use.",
+      });
+    }
+  }
+
+  #assertPlainFolderAllowed(type: BoundProject["type"]): void {
+    this.#assertModeEnabled(type);
+    if (
+      type === "code" &&
+      this.#persistence.readCodeSettings?.()?.settings.requireGitRepository === true
+    ) {
+      throw new ProjectServiceError({
+        category: "unsupported",
+        message: "Code needs a Git repository, so it cannot start without a Project.",
       });
     }
   }

@@ -1456,7 +1456,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         name: project.name,
         type: project.type,
         lifecycle: project.lifecycle,
-        ...(project.type === "work" && project.origin !== undefined
+        ...(project.type !== "chat" && project.origin !== undefined
           ? { origin: project.origin }
           : {}),
       })),

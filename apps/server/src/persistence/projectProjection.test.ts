@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  decodeCodeThread,
   decodeMemoryEntryId,
   decodeProject,
   decodeProjectId,
@@ -11,6 +12,9 @@ import {
 } from "@octant/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 import { chosenAutoReviewer, defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
+import { promoteScratchProject } from "@octant/domain";
+import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
+import { readCodeThread } from "./codeProjection";
 import { Journal } from "./journal";
 import { applyMigrations, MIGRATIONS } from "./migrations";
 import {
@@ -631,6 +635,93 @@ describe("ProjectProjection", () => {
       rebuildProjection({ connection, journal, projection, clock: () => now });
       expect(readProject(connection, scratchId)).toEqual(promoted);
       expect(readProject(connection, ids.work)).toEqual(defaultFolder);
+    }
+    connection.close();
+  });
+
+  it("replays a Code promotion twice without rewriting its thread, authority or binding history", () => {
+    const connection = openConnection();
+    const runtime = createPhase1RuntimeRegistries();
+    const journal = new Journal({
+      connection,
+      registry: runtime.events,
+      projections: runtime.projections,
+      clock: () => now,
+    });
+    const scratch = decodeProject({
+      ...work,
+      type: "code",
+      origin: "scratch",
+      codeAccessPersistence: "current-session",
+      crossProjectThreadReads: "disabled",
+    });
+    if (scratch.type !== "code") throw new Error("Expected a Code Project");
+    const bindingRevisionId = scratch.bindingHistory[0].revisionId;
+    const thread = decodeCodeThread({
+      id: crypto.randomUUID(),
+      projectId: scratch.id,
+      bindingRevisionId,
+      ...plainFolderCheckoutIdentity({
+        projectId: scratch.id,
+        bindingRevisionId,
+        canonicalRoot: scratch.binding.canonicalRoot,
+      }),
+      title: "Prototype",
+      lifecycle: "active",
+      providerInstanceId: crypto.randomUUID(),
+      modelId: "model-a",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "prototype",
+        remoteName: "origin",
+        proposedBaseRepository: "local",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: now,
+      },
+      version: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const event = (eventName: string, payload: unknown) => ({
+      eventId: crypto.randomUUID(),
+      eventName,
+      eventVersion: 1,
+      actor,
+      correlationId: ids.correlation,
+      occurredAt: now,
+      payload,
+    });
+    const aggregate = { aggregateType: "project", aggregateId: scratch.id };
+    journal.append({
+      aggregate,
+      expectedVersion: 0,
+      events: [event("project.created@1", { project: scratch })],
+    });
+    journal.append({
+      aggregate: { aggregateType: "code-thread", aggregateId: thread.id },
+      expectedVersion: 0,
+      events: [event("code.thread-created@1", { kind: "thread-created", thread })],
+    });
+    expect(readProject(connection, scratch.id)).toEqual(scratch);
+    const promoted = promoteScratchProject(scratch, "App", scratch.updatedAt);
+    journal.append({
+      aggregate,
+      expectedVersion: 1,
+      events: [event("project.scratch-promoted@1", { project: promoted })],
+    });
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (const name of ["projects", "code"]) {
+        const projection = runtime.projections.get(name);
+        if (projection === undefined) throw new Error(`Expected the ${name} projection`);
+        projection.reset(connection);
+        rebuildProjection({ connection, journal, projection, clock: () => now });
+      }
+      expect(readProject(connection, scratch.id)).toEqual(promoted);
+      expect(promoted.bindingHistory).toEqual(scratch.bindingHistory);
+      expect(readCodeThread(connection, thread.id)).toEqual(thread);
+      expect(journal.headSequence()).toBe(3);
     }
     connection.close();
   });

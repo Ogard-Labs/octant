@@ -745,6 +745,14 @@ describe("Project routes", () => {
         hostId: "local",
         title: "Plan the trip",
       },
+      {
+        kind: "create-scratch-project",
+        projectId,
+        expectedVersion: 0,
+        hostId: "local",
+        title: "Prototype",
+        projectType: "code",
+      },
       { kind: "promote-scratch-project", projectId, expectedVersion: 1, name: "Trip" },
     ];
     const remotePrincipal = (overrides: {
@@ -811,7 +819,54 @@ describe("Project routes", () => {
       });
       expect((await route(local))?.status).toBe(200);
     }
-    expect(executeProject).toHaveBeenCalledTimes(4);
+    expect(executeProject).toHaveBeenCalledTimes(commands.length * 2);
+  });
+
+  it("keeps scratch bindings in bootstrap for thread history but out of Project search", async () => {
+    const normal = { ...project(), type: "code", origin: "default-folder" };
+    const active = [
+      normal,
+      { id: "work-scratch", type: "work", origin: "scratch" },
+      { id: "code-scratch", type: "code", origin: "scratch" },
+    ];
+    const route = routeFixture({
+      bootstrap: async () => ({ active, archived: [], availability: [], memory: [] }),
+      search: async () => active,
+    });
+    const read = async (path: string) => {
+      const result = await route(
+        new Request(`http://127.0.0.1/api/projects/${path}`, {
+          headers: { "x-octant-window-capability": capability },
+        }),
+      );
+      return result?.json();
+    };
+    expect(await read("bootstrap")).toMatchObject({ active });
+    expect(await read("search?q=")).toEqual([normal]);
+  });
+
+  it("refuses a restricted device clearing Strict even on a hidden Code scratch Project", async () => {
+    const executeProject = vi.fn();
+    const route = routeFixture({
+      executeProject,
+      search: async () => [{ id: projectId, type: "code", origin: "scratch", defaultStrict: true }],
+    });
+    const request = new Request("http://127.0.0.1/api/projects/commands", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+      body: JSON.stringify({
+        kind: "change-code-project-permission-mode",
+        projectId,
+        expectedVersion: 1,
+        permissionMode: "ask-first",
+      }),
+    });
+    bindPrincipalRouteContext(request, {
+      principal: { kind: "remote-device", admittedBy: "hub-roster" } as never,
+      scopeId: windowId,
+    });
+    expect((await route(request))?.status).toBe(403);
+    expect(executeProject).not.toHaveBeenCalled();
   });
 
   it("rejects missing, forged, and expired capabilities", async () => {

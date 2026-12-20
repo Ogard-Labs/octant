@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { decodeProjectId } from "@octant/contracts";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import { createActiveWorkProjects } from "./activeWorkProjects";
+import { activeWorkProject } from "./activeWorkRow";
 
 type Stored = Pick<ProjectSummary, "id" | "type" | "name" | "lifecycle">;
 const stored = (id: string, type: Stored["type"], name: string, lifecycle: Stored["lifecycle"]) =>
@@ -11,6 +12,12 @@ const p2 = "00000000-0000-4000-8000-0000000000f2";
 const reports = stored(p1, "work", "Reports", "active");
 const parser = stored(p2, "code", "Parser", "active");
 const old = stored("00000000-0000-4000-8000-0000000000f3", "code", "Old", "archived");
+
+it("keeps a private thread's folder out of Active work Project labels", () => {
+  for (const project of [reports, parser]) {
+    expect(activeWorkProject({ ...project, origin: "scratch" } as ProjectSummary)).toEqual({});
+  }
+});
 
 it("names Projects from what is stored, and asks for repositories at most once a minute", async () => {
   let now = 0;

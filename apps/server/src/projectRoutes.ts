@@ -219,7 +219,10 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       if (isSearch)
         return response(
           (await dependencies.service.search(url.searchParams.get("q") ?? "")).filter(
-            (project) => !outsideAct(project),
+            // Bootstrap and internal policy reads still need the binding.
+            // Project suggestions must never offer another thread's folder.
+            (project) =>
+              !outsideAct(project) && (project.type === "chat" || project.origin !== "scratch"),
           ),
           200,
           origin,

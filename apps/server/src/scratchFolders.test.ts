@@ -205,6 +205,24 @@ describe.runIf(process.platform !== "win32")("scratch folder cleanup", () => {
     expect(readdirSync(folder)).toEqual(["notes.md"]);
   });
 
+  it("never treats a Code scratch Project as idle based on an empty Work history", async () => {
+    const folder = folderWithWork();
+    const code = decodeProject({
+      ...workProject(otherProjectId, folder),
+      type: "code",
+      codeAccessPersistence: "current-session",
+    });
+    const { service, archive, walk } = cleanup(workProject(projectId, base, { promoted: true }), {
+      inactivityDays: 30,
+      threads: [],
+      others: [code],
+    });
+    expect(await service.pass()).toEqual([]);
+    expect(walk).not.toHaveBeenCalled();
+    expect(archive).not.toHaveBeenCalled();
+    expect(readdirSync(folder)).toEqual(["notes.md"]);
+  });
+
   it("never removes a folder holding a Git repository at any depth", async () => {
     const folder = folderWithWork();
     mkdirSync(join(folder, "a", "b", "c", "d", "e", "f", ".git"), { recursive: true });
