@@ -37,12 +37,15 @@
 }
 /* The sent bubble's measure, padding and type, without its fill: a dashed
    edge says the message has not gone yet. A message with nothing more to say
-   is as tall as its text. */
+   is as tall as its text. In a list under about 520px the bubble also leaves
+   the room its four tools take beside it (four 24px buttons and their 4px
+   gap, then 4px clear of the list's edge): the list scrolls, so tools past
+   its leading edge were cut off. */
 .thread-message-queue__bubble {
   position: relative;
   display: grid;
   gap: var(--oct-space-1);
-  max-width: min(80%, 620px);
+  max-width: min(80%, 620px, 100% - 4 * var(--oct-space-6) - 2 * var(--oct-space-1));
   padding: var(--oct-space-3) var(--oct-space-4);
   border: 1px dashed var(--oct-hairline-strong);
   border-radius: var(--oct-radius-md);

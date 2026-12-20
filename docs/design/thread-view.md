@@ -2162,8 +2162,9 @@ free (Chat, Work and Code); a message with neither has no such row and is as
 tall as its text. Move up, Move down (for multiple messages), Edit and Remove
 are icon buttons with labels and tooltips, one group beside the bubble's first
 line, outside it at its leading edge, shown on hover and keyboard focus over
-room kept for them and always shown on touch. Their accessible names include
-the message's position. Inside the bubble they gave a one-line message a second
+room kept for them and always shown on touch. In a narrow list the bubble
+gives up that room (about 100px), so the group is never cut off by the list's
+edge. Their accessible names include the message's position. Inside the bubble they gave a one-line message a second
 line, 68px tall; under it they read as controls of the next message. Edit turns
 the bubble into a field in place with **Save message** and **Cancel edit**.
 
