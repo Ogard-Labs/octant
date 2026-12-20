@@ -22,8 +22,8 @@ import { useCanvasStill } from "./canvasStill";
  * glyph soup. The source is also offered as plain text under View source, and
  * a formula KaTeX refuses is shown as its source with a plain note instead of
  * KaTeX's coloured error text, which would not survive a dark theme or forced
- * colours. A still formula (a slide) is the drawing alone, with no source to
- * open and no region to focus.
+ * colours. A still formula (a slide) is the drawing alone, a named group with
+ * no source to open and no region to focus.
  */
 export function MathBlock({ block }: { readonly block: CanvasMathBlock }) {
   return block.layout === "display" ? <DisplayMath block={block} /> : <InlineMath block={block} />;
@@ -38,7 +38,7 @@ function DisplayMath({ block }: { readonly block: CanvasMathDisplayBlock }) {
       <div
         aria-label={block.caption ?? "Formula"}
         className="canvas-block__math-display"
-        {...(still ? {} : { role: "region", tabIndex: 0 })}
+        {...(still ? { role: "group" } : { role: "region", tabIndex: 0 })}
       >
         <Formula display source={block.source} />
       </div>

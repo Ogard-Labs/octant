@@ -14,6 +14,8 @@ import {
   supportFlowBlock,
 } from "@octant/domain";
 import { describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { MarkdownFileActionsContext } from "../../markdown/markdownLinkActions";
 import { canvasFixture } from "../test-fixtures";
 import { DeckPrintSlides } from "./DeckPrintSlides";
 import { useSize } from "./DesignBlock";
@@ -339,10 +341,23 @@ const typedBlocks = [
     ...base,
     blockId: "words",
     kind: "rich-text",
-    text: "Why now\n\n| Region | Volume |\n| --- | --- |\n| North | 182 |",
+    text: [
+      "Why now: see `src/app/routes.ts:7`.",
+      "| Region | Volume |\n| --- | --- |\n| North | 182 |",
+      "```ts\nconst launch = 182;\n```",
+    ].join("\n\n"),
   }),
   decodeCanvasBlock({ ...base, blockId: "arr", kind: "metric", label: "Revenue", value: 12 }),
 ];
+
+/** A surface that opens a file a text names, as the dock does. */
+function OpensFiles(props: { readonly children: ReactNode }) {
+  return (
+    <MarkdownFileActionsContext value={{ openCitedFile: () => undefined }}>
+      {props.children}
+    </MarkdownFileActionsContext>
+  );
+}
 
 function typedDeck(layout?: "headline" | "split" | "full-bleed"): CanvasDeckBlock {
   const decoded = decodeCanvasBlock({
@@ -371,13 +386,15 @@ describe("a typed slide's block", () => {
       const block = typedBlocks[index];
       if (block === undefined) throw new Error("expected the slide's block");
       const { container, unmount } = render(
-        <DeckSlideView
-          count={deck.slides.length}
-          deck={deck}
-          entry={{ slide, block }}
-          position={index + 1}
-          width={width}
-        />,
+        <OpensFiles>
+          <DeckSlideView
+            count={deck.slides.length}
+            deck={deck}
+            entry={{ slide, block }}
+            position={index + 1}
+            width={width}
+          />
+        </OpensFiles>,
       );
       const sheet = container.querySelector(`[data-kind="${block.kind}"]`);
       expect(sheet, block.kind).not.toBeNull();
@@ -414,13 +431,34 @@ describe("a typed slide's block", () => {
       const block = typedBlocks[index];
       if (slide === undefined || block === undefined) throw new Error("expected a slide");
       return render(
-        <DeckSlideView count={1} deck={deck} entry={{ slide, block }} position={1} width={1280} />,
+        <OpensFiles>
+          <DeckSlideView count={1} deck={deck} entry={{ slide, block }} position={1} width={1280} />
+        </OpensFiles>,
       ).container;
     };
     expect(drawn("regions").textContent).toContain("South");
-    expect(drawn("trend").querySelector(".chart-legend")?.textContent).toContain("North");
+    const trend = drawn("trend");
+    expect(trend.querySelector(".chart-legend")?.textContent).toContain("North");
+    // A screen reader still reads the chart's values, with nothing to open.
+    const readings = trend.querySelector(".sr-only table");
+    expect(readings?.textContent).toContain("South");
+    expect(readings?.textContent).toContain("4");
+    expect(trend.querySelector("[role='img']")).toHaveAttribute(
+      "aria-label",
+      "line chart with 2 series. Its values follow.",
+    );
     expect(drawn("kyoto").querySelector(".canvas-map__stops")?.textContent).toContain(
       "Kiyomizu-dera",
+    );
+    // The code is drawn with its language and no copy control, and the path is plain code.
+    const words = drawn("words");
+    expect(words.querySelector(".code-block__language")).toHaveTextContent("ts");
+    expect(words.querySelector(".code-block__pre")).toHaveTextContent("const launch = 182;");
+    expect(words.querySelector("code")).toHaveTextContent("src/app/routes.ts:7");
+    // A formula keeps its name on a group.
+    expect(drawn("bayes").querySelector(".canvas-block__math-display")).toHaveAttribute(
+      "role",
+      "group",
     );
   });
 });

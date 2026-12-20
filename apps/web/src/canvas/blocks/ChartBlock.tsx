@@ -95,7 +95,8 @@ function markInteraction(
 
 export function ChartBlock({ block }: { readonly block: CanvasChartBlock }) {
   // A still chart (a slide) draws every series with a plain key: no mark
-  // takes focus, no key hides a series, and no data table is disclosed.
+  // takes focus, no key hides a series, and its data table is read to a
+  // screen reader rather than disclosed.
   const still = useCanvasStill();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
   const [anchor, setAnchor] = useState<ChartTooltipAnchor | undefined>(undefined);
@@ -160,7 +161,7 @@ export function ChartBlock({ block }: { readonly block: CanvasChartBlock }) {
           )
         }
       />
-      {still ? null : <ChartData block={block} />}
+      <ChartData block={block} still={still} />
     </figure>
   );
 }
@@ -1363,20 +1364,37 @@ function ChartLegend({
   );
 }
 
-function ChartData({ block }: { readonly block: CanvasChartBlock }) {
+/**
+ * The chart's values as tables, behind a disclosure. A still chart (a slide)
+ * has no disclosure to open, so the tables are there for a screen reader
+ * only, and take no focus.
+ */
+function ChartData({
+  block,
+  still,
+}: {
+  readonly block: CanvasChartBlock;
+  readonly still: boolean;
+}) {
+  const tables = (
+    <>
+      {block.chartType === "pie" || block.chartType === "donut" ? (
+        <SliceTable block={block} />
+      ) : block.chartType === "funnel" ? (
+        <StageTable block={block} />
+      ) : block.chartType === "sankey" ? (
+        <FlowTable block={block} />
+      ) : (
+        <SeriesTable block={block} />
+      )}
+      <ReferenceLineTable block={block} />
+    </>
+  );
+  if (still) return <div className="sr-only">{tables}</div>;
   return (
     <OctantCollapsible className="canvas-block__chart-data" summary="View chart data">
       <div aria-label="Chart data" className="canvas-block__chart-table" role="region" tabIndex={0}>
-        {block.chartType === "pie" || block.chartType === "donut" ? (
-          <SliceTable block={block} />
-        ) : block.chartType === "funnel" ? (
-          <StageTable block={block} />
-        ) : block.chartType === "sankey" ? (
-          <FlowTable block={block} />
-        ) : (
-          <SeriesTable block={block} />
-        )}
-        <ReferenceLineTable block={block} />
+        {tables}
       </div>
     </OctantCollapsible>
   );
@@ -1662,12 +1680,12 @@ function formatShare(value: number, total: number): string {
 }
 
 /**
- * The chart's name for a screen reader. A still chart (a slide) discloses no
- * data table, so its name points to none.
+ * The chart's name for a screen reader. A still chart (a slide) has no data
+ * disclosure to open: its table follows the chart.
  */
 function chartLabel(block: CanvasChartBlock, still: boolean): string {
   const shape = chartShape(block);
-  return still ? shape : `${shape} Open chart data for the values.`;
+  return `${shape} ${still ? "Its values follow." : "Open chart data for the values."}`;
 }
 
 function chartShape(block: CanvasChartBlock): string {

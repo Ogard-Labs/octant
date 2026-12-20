@@ -89,11 +89,9 @@ describe("deck", () => {
     expect(within(player).getByText("Open with the search.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Next slide" }));
     expect(within(player).getByText("2 / 2")).toBeInTheDocument();
-    // The second slide is the data block, drawn as itself and still: its
-    // name points to no data table, since a slide discloses none.
-    expect(
-      within(player).getByRole("img", { name: "line chart with 1 series." }),
-    ).toBeInTheDocument();
+    // The second slide is the data block, drawn as itself and still: a
+    // screen reader reads its series and values, with no disclosure to open.
+    expect(within(player).getByText("Signups")).toBeInTheDocument();
     expect(within(player).queryByText("View chart data")).toBeNull();
   });
 });

@@ -1410,9 +1410,12 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   grouping, columns, or sorting; a chart no legend toggles or data
   disclosure, and its marks take no focus; a board no zoom; a map no zoom,
   tiles, pins, or stops to select; a plan no view switch; math no source to
-  open; and no figure, region, or wide table takes focus. Scaled to a
-  thumbnail a control's padding falls below a pixel, and on a slide nobody
-  reaches it to use it. The document keeps every control on the block itself.
+  open; text no copy control on its code and no file to open from a path;
+  and no figure, region, or wide table takes focus. Scaled to a thumbnail a
+  control's padding falls below a pixel, and on a slide nobody reaches it to
+  use it. What a control disclosed stays readable: a chart's values are
+  there for a screen reader, after a name that says they follow. The
+  document keeps every control on the block itself.
 - **Builds.** A slide may list up to 12 builds, each an `anchor` and an
   optional `entrance` (`appear`, the default, `fade`, `rise`, `scale`, or
   `wipe`). An anchor is a `data-octant-id` in the design slide's frame, a node

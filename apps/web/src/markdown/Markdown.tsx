@@ -82,8 +82,9 @@ export interface MarkdownProps {
    */
   readonly onToggleTaskCheckbox?: (taskIndex: number) => void;
   /**
-   * Draws the text as a picture of itself, as a slide does: a table keeps no
-   * scroll stop for the keyboard.
+   * Draws the text as a picture of itself, as a slide does: a code block has
+   * no copy control, a path in code or a link opens no file, and a table
+   * keeps no scroll stop for the keyboard.
    */
   readonly still?: boolean;
 }
@@ -250,16 +251,7 @@ function Prose(props: { readonly children: ReactNode }) {
 const components: Components = {
   // A fenced block always arrives wrapped in `pre`, which is how it is told
   // apart from an inline span without guessing from the class or a newline.
-  pre: ({ children }) => {
-    const fence = Children.toArray(children).find(isValidElement);
-    const fenceProps = (fence?.props ?? {}) as {
-      readonly className?: string;
-      readonly children?: ReactNode;
-    };
-    const language = /language-([^\s]+)/.exec(fenceProps.className ?? "")?.[1];
-    const code = collectText(fenceProps.children).replace(/\n$/, "");
-    return <CodeBlock code={code} {...(language === undefined ? {} : { language })} />;
-  },
+  pre: ({ children }) => <MarkdownPre>{children}</MarkdownPre>,
   code: ({ children }) => <MarkdownCode>{children}</MarkdownCode>,
   // An image is named, never fetched. `![](https://…)` in model output or in an
   // agent-written document would otherwise reach that host the moment the text
@@ -355,6 +347,19 @@ const components: Components = {
   ),
 };
 
+/** A fenced block, drawn with its copy control unless the text is still. */
+function MarkdownPre(props: { readonly children?: ReactNode }) {
+  const still = useContext(StillText);
+  const fence = Children.toArray(props.children).find(isValidElement);
+  const fenceProps = (fence?.props ?? {}) as {
+    readonly className?: string;
+    readonly children?: ReactNode;
+  };
+  const language = /language-([^\s]+)/.exec(fenceProps.className ?? "")?.[1];
+  const code = collectText(fenceProps.children).replace(/\n$/, "");
+  return <CodeBlock code={code} still={still} {...(language === undefined ? {} : { language })} />;
+}
+
 /** A wide table scrolls in its own wrap, which the keyboard can reach unless the text is still. */
 function MarkdownTable(props: { readonly children?: ReactNode }) {
   const still = useContext(StillText);
@@ -435,8 +440,9 @@ function isHttpUrl(href: string): boolean {
  */
 function MarkdownFileLink(props: { readonly href: string; readonly children: ReactNode }) {
   const actions = useContext(MarkdownFileActionsContext);
+  const still = useContext(StillText);
   const file = citedFileFromHref(props.href);
-  if (actions === undefined || file === undefined) return <>{props.children}</>;
+  if (actions === undefined || file === undefined || still) return <>{props.children}</>;
   return (
     <CitedFileButton file={file} onOpen={actions.openCitedFile}>
       {props.children}
@@ -444,10 +450,15 @@ function MarkdownFileLink(props: { readonly href: string; readonly children: Rea
   );
 }
 
-/** Inline code; a span that reads as a file path opens that file where the surface can. */
+/**
+ * Inline code; a span that reads as a file path opens that file where the
+ * surface can, unless the text is still.
+ */
 function MarkdownCode(props: { readonly children?: ReactNode }) {
   const actions = useContext(MarkdownFileActionsContext);
-  const file = actions === undefined ? undefined : citedFileFromCode(collectText(props.children));
+  const still = useContext(StillText);
+  const file =
+    actions === undefined || still ? undefined : citedFileFromCode(collectText(props.children));
   if (actions === undefined || file === undefined) return <code>{props.children}</code>;
   return (
     <CitedFileButton file={file} onOpen={actions.openCitedFile}>
