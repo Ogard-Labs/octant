@@ -7,7 +7,7 @@ import {
   DirectoryIssuerClientId,
   DirectoryResourceScope,
 } from "@octant/contracts";
-import { ollamaAddressReach } from "@octant/domain";
+import { isEndpointLoopbackHostname, ollamaAddressReach } from "@octant/domain";
 import { Schema } from "effect";
 import {
   isDirectoryGuid,
@@ -121,7 +121,9 @@ export function addressProblem(
     }
     return undefined;
   }
-  if (url.protocol === "http:" && ollamaAddressReach(url.hostname) !== "loopback") {
+  // The host's own test of "this computer": a narrower one here refused
+  // 127.0.0.2 and a name under .localhost, which the host adds.
+  if (url.protocol === "http:" && !isEndpointLoopbackHostname(url.hostname)) {
     return "Use HTTPS. HTTP works only for this computer.";
   }
   return undefined;

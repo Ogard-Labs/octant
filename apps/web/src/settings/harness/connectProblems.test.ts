@@ -41,6 +41,13 @@ describe("what an endpoint's Connect step says is wrong", () => {
       "Leave out sign-in details and anything after ? or #.",
     );
     expect(addressProblem("openai-compatible", "http://127.0.0.1:8080/v1")).toBeUndefined();
+    // Every address the host counts as this computer, not only the common one.
+    expect(addressProblem("openai-compatible", "http://127.0.0.2:8080/v1")).toBeUndefined();
+    expect(addressProblem("openai-compatible", "http://models.localhost:8080/v1")).toBeUndefined();
+    expect(addressProblem("anthropic-compatible", "http://[::1]:8080")).toBeUndefined();
+    expect(addressProblem("openai-compatible", "http://192.168.1.20:8080/v1")).toBe(
+      "Use HTTPS. HTTP works only for this computer.",
+    );
     expect(addressProblem("ollama", "http://192.168.1.20:11434")).toBeUndefined();
     expect(addressProblem("ollama", "http://127.0.0.1:11434/api")).toBe(
       "Enter the address without a path.",
