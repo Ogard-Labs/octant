@@ -311,9 +311,9 @@ even where a remembered approval would cover the command otherwise. Network egre
 Guarded and Reviewed follow the Project's egress rules, so a host those
 rules do not allow is refused; at Full access the network is open.
 
-Chat's missing filesystem and shell authority is withheld, and by rule, not
-only in today's build: a Chat session is acquired on its per-thread scratch
-directory, and nothing a provider asks for in Chat is anyone's to approve, so
+Chat always withholds filesystem and shell authority. An ordinary Chat
+session starts in its per-thread scratch directory. Nothing a provider
+asks for in Chat is anyone's to approve, so
 every approval request is declined at the agent. A provider sandbox that only
 blocks writes is not enough, because reads never escalate. Pi starts with no
 built-in tools. OpenCode and ACP agents launch confined with process exec and
@@ -336,6 +336,42 @@ servers, plugins, and apps stay as the person's Codex config has them. A server 
 which Chat's no-filesystem rule does not cover, and the switch says so. Octant-managed tools (research,
 Canvas) are unaffected; they run on the host, not in the provider's
 environment.
+
+### Tools off for a folderless conversation
+
+The host has an internal service for an explicit **Tools off** choice at
+creation. It stores `toolsOff: true` on the existing Chat thread, with no
+Project, and keeps that choice and the provider and model fixed on replay.
+Absence preserves ordinary Chat. This adds no thread kind or composer mode
+and leaves Work, Code, Plan, Navigator and Side Chat unchanged.
+
+The hard boundary, even with Strict off, is the person's decision to send
+text without granting any tool or execution authority. The service accepts
+only the local person's plain text. It checks the enabled account and a
+current, verified, discovered text model in the host catalogue before
+reading conversation text, reserving capacity or spend, or contacting the
+endpoint. The only supported transport is the built-in Ollama chat protocol
+at `http://127.0.0.1:11434`, with a simple tagged model name excluding cloud
+tags. The host trusts the selected local service to serve the model. A
+loopback address alone cannot prove where that service computes an answer.
+
+Each request carries the current message and completed text exchanges from
+the same conversation. The service never probes a provider, acquires
+scratch, loads memory or hooks, offers built-in or native tools, or passes
+credentials, attachments, connectors, browser, shell, files or delegation
+to a runtime. It opens no provider session and buffers the response until
+validated. An unexpected tool request fails the turn without exposing any
+of the reply. A repeated submission returns the stored turn. Ordinary Chat
+commands, retries, resume, automatic restart, moves, forks and fallback
+cannot continue the conversation. Use a new thread for a different choice.
+
+**Host integration remains closed.** Neither creation nor sending is a
+public command. Before exposure, use a distinct request an older host will
+reject, bind it to the authenticated person, connect usage accounting and
+enforce the restriction in independent paths that can act on a thread ID.
+These include child admission, the queue and routines, external tools,
+hooks, context and background work. An older client omitting the choice on
+a later request must never restore ordinary authority.
 
 ## Integrations in Work
 

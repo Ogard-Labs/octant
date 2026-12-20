@@ -588,6 +588,8 @@ export type ChatThreadBranchOrigin = typeof ChatThreadBranchOrigin.Type;
 
 export const ChatThread = Schema.Struct({
   id: ChatThreadId,
+  /** Creation-only. A missing field preserves ordinary Chat authority. */
+  toolsOff: Schema.optional(Schema.Literal(true)),
   projectId: Schema.optional(ProjectId),
   title: NonEmptyTrimmedString,
   lifecycle: Schema.Literals(["active", "archived", "deleting", "deleted"]),
@@ -658,7 +660,25 @@ export const ChatThread = Schema.Struct({
   updatedAt: UtcTimestamp,
 })
 
-  .check(Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id));
+  .check(
+    Schema.makeFilter((thread) => thread.branchedFrom?.threadId !== thread.id),
+    Schema.makeFilter(
+      (thread) =>
+        thread.toolsOff === undefined ||
+        (thread.projectId === undefined &&
+          thread.branchedFrom === undefined &&
+          thread.researchEnabled === false &&
+          thread.researchRouting === "automatic" &&
+          thread.offeredExtensionIds === undefined &&
+          thread.modelOptionValues === undefined &&
+          thread.multiModelPool === undefined &&
+          thread.handoffWarning === undefined &&
+          thread.usageResume === undefined &&
+          thread.usageLimitHandoff === undefined &&
+          thread.releasedStopId === undefined &&
+          thread.restartContinuationOff === true),
+    ),
+  );
 export type ChatThread = typeof ChatThread.Type;
 
 /**
@@ -706,6 +726,27 @@ const ChatThreadCommandFields = {
 } as const;
 
 const PromptText = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(1_000_000));
+
+// Host-only inputs. Neither is a ChatCommand. In particular, a caller cannot
+// request the restriction by adding an ignorable option to ordinary creation.
+export const decodeToolsOffChatCreation = Schema.decodeUnknownSync(
+  Schema.Struct({
+    toolsOff: Schema.Literal(true),
+    title: NonEmptyTrimmedString,
+    providerInstanceId: ProviderInstanceId,
+    modelId: ProviderModelId,
+  }),
+  STRICT_DECODE_OPTIONS,
+);
+
+export const decodeToolsOffChatMessage = Schema.decodeUnknownSync(
+  Schema.Struct({
+    ...ChatThreadCommandFields,
+    submissionId: ChatSubmissionId,
+    prompt: PromptText,
+  }),
+  STRICT_DECODE_OPTIONS,
+);
 
 export const CreateChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("create-chat-thread"),

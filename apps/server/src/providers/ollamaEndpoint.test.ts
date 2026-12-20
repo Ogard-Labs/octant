@@ -24,6 +24,42 @@ function ndjson(values: readonly unknown[]) {
 }
 
 describe("Ollama native endpoint", () => {
+  it("keeps text-only requests free of tools and refuses unexpected streamed fields", async () => {
+    const fetch = vi.fn<OllamaFetch>();
+    const endpoint = makeOllamaEndpoint({ baseUrl: "http://127.0.0.1:11434", fetch });
+    const input = {
+      modelId: "local:latest",
+      history: [{ role: "user", text: "Hello" }],
+      textOnly: true,
+    } as const;
+    for (const extra of [
+      { tools: [] },
+      { system: "Instructions" },
+      { onEvent: vi.fn() },
+      { history: [{ ...input.history[0], attachments: [] }] },
+      { history: [{ ...input.history[0], toolResults: [] }] },
+    ]) {
+      await expect(sendOllamaChat(endpoint, { ...input, ...extra })).rejects.toMatchObject({
+        category: "invalid-configuration",
+      });
+    }
+    expect(fetch).not.toHaveBeenCalled();
+    const partial = {
+      model: input.modelId,
+      message: { role: "assistant", content: "Partial" },
+      done: false,
+    };
+    for (const extra of [
+      { model: "other:latest" },
+      { tool_calls: [] },
+      { message: { ...partial.message, thinking: "private" } },
+      { message: { ...partial.message, tool_calls: [] } },
+    ]) {
+      fetch.mockResolvedValueOnce(ndjson([partial, { ...partial, done: true, ...extra }]));
+      await expect(sendOllamaChat(endpoint, input)).rejects.toMatchObject({ category: "protocol" });
+    }
+  });
+
   it("accepts the native API on loopback or a private network over HTTP, or anywhere over HTTPS", () => {
     expect(makeOllamaEndpoint({ baseUrl: "http://[::1]:11434/" }).baseUrl).toBe(
       "http://[::1]:11434",

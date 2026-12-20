@@ -33,6 +33,8 @@ import {
   MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH,
   MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
   decodeChatThreadId,
+  decodeToolsOffChatCreation,
+  decodeToolsOffChatMessage,
 } from "./chat";
 import { MAX_THREAD_MENTIONS_PER_TURN } from "./threadMention";
 
@@ -154,6 +156,64 @@ describe("chat contracts", () => {
     expect(thread.researchRouting).toBe("automatic");
     expect(() => decodeChatThread({ ...thread, extra: true })).toThrow();
     expect(() => decodeChatThread({ ...thread, lifecycle: "unknown" })).toThrow();
+  });
+
+  it("keeps Tools off creation and text inputs separate from ordinary Chat commands", () => {
+    const { providerInstanceId, modelId, title } = threadFixture;
+    const creation = { providerInstanceId, modelId, title, toolsOff: true };
+    expect(decodeToolsOffChatCreation(creation)).toEqual(creation);
+    for (const extra of [
+      { toolsOff: undefined },
+      { toolsOff: false },
+      { projectId: ids.project },
+      { issueContext: {} },
+      { threadId: ids.thread },
+      { kind: "create-chat-thread" },
+    ]) {
+      expect(() => decodeToolsOffChatCreation({ ...creation, ...extra })).toThrow();
+    }
+    const text = {
+      threadId: ids.thread,
+      expectedVersion: 1,
+      submissionId: ids.turn,
+      prompt: "Hello",
+    };
+    expect(decodeToolsOffChatMessage(text)).toEqual(text);
+    for (const extra of [
+      { toolsOff: false },
+      { submissionId: undefined },
+      { attachmentIds: [ids.attachment] },
+      { extensionSelections: [extensionSelection] },
+      { previewSelections: [] },
+      { canvasSelections: [] },
+      { threadMentionIds: [ids.thread] },
+      { sideChatReturns: [] },
+      { toolCatalogHandoff: true },
+      { modelId },
+    ]) {
+      expect(() => decodeToolsOffChatMessage({ ...text, ...extra })).toThrow();
+    }
+    expect(() => decodeChatCommand({ kind: "create-chat-thread", title, toolsOff: true })).toThrow();
+    expect(() => decodeChatCommand({ kind: "send-chat-turn", ...text, toolsOff: false })).toThrow();
+    expect(() => decodeChatCommand(creation)).toThrow();
+    expect(() => decodeChatCommand(text)).toThrow();
+  });
+
+  it("refuses a restricted thread snapshot that carries broader authority", () => {
+    const restricted = { ...threadFixture, toolsOff: true, restartContinuationOff: true };
+    expect(decodeChatThread(restricted)).toEqual(restricted);
+    expect(decodeChatThread(threadFixture)).not.toHaveProperty("toolsOff");
+    for (const extra of [
+      { toolsOff: false },
+      { restartContinuationOff: undefined },
+      { researchEnabled: true },
+      { researchRouting: "provider-native" },
+      { offeredExtensionIds: [extensionSelection.extensionId] },
+      { projectId: ids.project },
+      { modelOptionValues: { effort: "low" } },
+    ]) {
+      expect(() => decodeChatThread({ ...restricted, ...extra })).toThrow();
+    }
   });
 
   it("decodes a normalized historical attachment handoff warning without provider payloads", () => {

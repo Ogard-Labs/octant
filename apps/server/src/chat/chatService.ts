@@ -823,6 +823,38 @@ interface PreparedChatContent {
   };
 }
 
+export function prepareChatContent(
+  contentId: string,
+  threadId: ChatThreadId,
+  role: PreparedChatContent["input"]["role"],
+  body: string,
+): PreparedChatContent {
+  const digest = createHash("sha256").update(body).digest("hex");
+  const byteLength = new TextEncoder().encode(body).byteLength;
+  const validated = decodeChatContentBody({
+    contentId,
+    role,
+    body,
+    digest,
+    byteLength,
+  });
+  return {
+    reference: {
+      contentId: validated.contentId,
+      digest: validated.digest,
+      byteLength: validated.byteLength,
+    },
+    input: {
+      contentId: String(validated.contentId),
+      threadId: String(threadId),
+      role: validated.role,
+      body: validated.body,
+      digest: validated.digest,
+      byteLength: validated.byteLength,
+    },
+  };
+}
+
 export interface ChatServiceOptions {
   /** Gives each turn the thread's durable folder for runtime scratch. */
   readonly runtimeScratch?: Pick<ThreadRuntimeScratch, "forLaunch">;
@@ -1332,6 +1364,17 @@ function withChatThreadHeadVersion(
 ): ChatThread {
   const version = readAggregateVersion(persistence.connection, "chat-thread", thread.id);
   return { ...thread, version };
+}
+
+// The ordinary execution pipeline can probe runtimes, acquire scratch and
+// resolve tools even for plain text. A restricted thread never enters it.
+function assertOrdinaryChat(thread: ChatThread | undefined): void {
+  if (thread?.toolsOff === true) {
+    throw new ChatServiceError({
+      category: "unauthorized",
+      message: "This action is unavailable with Tools off.",
+    });
+  }
 }
 
 const CHAT_COMPLETE_REFUSALS = {
@@ -2177,7 +2220,7 @@ export class ChatService {
         return undefined;
       }
     })();
-    if (thread === undefined || thread.lifecycle !== "active") return false;
+    if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff === true) return false;
     return thread.projectId === undefined || this.#isActiveChatProject(thread.projectId);
   }
 
@@ -2381,6 +2424,9 @@ export class ChatService {
         return await this.#threadWork.execute(input);
       }
       const command = decodeChatCommand(input);
+      if ("threadId" in command && command.threadId !== undefined) {
+        assertOrdinaryChat(this.#persistence.readChatThread(command.threadId));
+      }
       if (
         command.kind === "send-chat-turn" ||
         command.kind === "retry-chat-turn" ||
@@ -2559,7 +2605,7 @@ export class ChatService {
     threadId: ChatThreadId,
     attachmentId: ChatAttachmentId,
   ): Promise<{ readonly bytes: Uint8Array; readonly metadata: ChatAttachment }> {
-    this.#assertReadableThread(threadId);
+    assertOrdinaryChat(assertReadableChatThread(this.#persistence, threadId));
     const row = this.#persistence.connection
       .prepare("SELECT attachment_json FROM chat_attachment_projection WHERE attachment_id = ?")
       .get(attachmentId) as { readonly attachment_json: string } | undefined;
@@ -2793,7 +2839,8 @@ export class ChatService {
    */
   restartContinuationReadiness(cut: ChatAttemptCutOffByRestart): RestartContinuationReadiness {
     const thread = this.#persistence.readChatThread(cut.threadId);
-    if (thread === undefined || thread.lifecycle !== "active") return { kind: "settled" };
+    if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff === true)
+      return { kind: "settled" };
     const view = this.#persistence.readChatThreadView(cut.threadId);
     const tail = activeChatTurns(view?.turns ?? []).at(-1);
     const attempt = tail?.attempts.at(-1);
@@ -2896,6 +2943,7 @@ export class ChatService {
         continue;
       }
       if (view === undefined) continue;
+      const toolsOff = view.thread.toolsOff === true;
       let version = readAggregateVersion(this.#persistence.connection, "chat-thread", thread.id);
       const reapAttempt = (attempt: ChatAttempt): void => {
         const disposition = reapsStaleProviderSession({
@@ -2921,6 +2969,7 @@ export class ChatService {
         });
         version = readAggregateVersion(this.#persistence.connection, "chat-thread", thread.id);
         reaped += 1;
+        if (toolsOff) return;
         if (disposition.resumable) resumable += 1;
         cutOff.push({ threadId: thread.id, turnId: attempt.turnId, attemptId: attempt.id });
       };
@@ -6391,6 +6440,7 @@ export class ChatService {
      */
     freshContext = false,
   ): Promise<PreparedChatTurn> {
+    assertOrdinaryChat(requestedThread);
     const settings = this.#requireChatSettings();
     // Every send, retry, resume and delivery is prepared here, before its
     // turn or attempt is journaled: the provider it was routed to (a pool's
@@ -9539,31 +9589,7 @@ export class ChatService {
     role: "user" | "assistant" | "research" | "snippet",
     body: string,
   ): PreparedChatContent {
-    const contentId = this.#uuid();
-    const digest = createHash("sha256").update(body).digest("hex");
-    const byteLength = new TextEncoder().encode(body).byteLength;
-    const validated = decodeChatContentBody({
-      contentId,
-      role,
-      body,
-      digest,
-      byteLength,
-    });
-    return {
-      reference: {
-        contentId: validated.contentId,
-        digest: validated.digest,
-        byteLength: validated.byteLength,
-      },
-      input: {
-        contentId: String(validated.contentId),
-        threadId: String(threadId),
-        role: validated.role,
-        body: validated.body,
-        digest: validated.digest,
-        byteLength: validated.byteLength,
-      },
-    };
+    return prepareChatContent(this.#uuid(), threadId, role, body);
   }
 
   #writePreparedContent(connection: SqliteConnection, content: PreparedChatContent): void {
@@ -9856,6 +9882,7 @@ export class ChatService {
 
   #requireActiveThread(threadId: ChatThreadId): ChatThread {
     const thread = this.#persistence.readChatThread(threadId);
+    assertOrdinaryChat(thread);
     if (thread === undefined || thread.lifecycle === "deleted") {
       throw new ChatServiceError({
         category: "invalid",
@@ -9904,6 +9931,7 @@ export class ChatService {
    * them so the stored plan can say which ones it already carries.
    */
   sessionCompactionConversation(threadId: ChatThreadId): ReadonlyArray<SessionConversationMessage> {
+    assertOrdinaryChat(this.#persistence.readChatThread(threadId));
     const view = this.#persistence.readChatThreadView(threadId);
     if (view === undefined) return [];
     return this.#buildCompactionConversation(view);
@@ -9919,6 +9947,7 @@ export class ChatService {
     threadId: ChatThreadId,
   ): Promise<ReadonlyArray<SessionConversationMessage>> {
     const thread = this.#persistence.readChatThread(threadId);
+    assertOrdinaryChat(thread);
     const view = this.#persistence.readChatThreadView(threadId);
     if (thread === undefined || view === undefined) return [];
     const attachedTextsByTurnId = await this.#priorTurnAttachedTexts(thread, view, {
@@ -9973,7 +10002,8 @@ export class ChatService {
   }
 
   /** The thread's scratch folder, where its provider sessions start. */
-  scratchRoot(threadId: ChatThreadId): Promise<string> {
+  async scratchRoot(threadId: ChatThreadId): Promise<string> {
+    assertOrdinaryChat(this.#persistence.readChatThread(threadId));
     return this.#scratchStore.acquire(threadId);
   }
 
@@ -10036,6 +10066,7 @@ export class ChatService {
   settleInactiveThread(threadId: ChatThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
     const thread = this.#persistence.readChatThread(threadId);
     if (thread === undefined) return { status: "skipped", reason: "not-found" };
+    if (thread.toolsOff === true) return { status: "skipped", reason: "tools-off" };
     if (
       !inactiveSettleDue({
         lifecycle: thread.lifecycle,
@@ -10193,6 +10224,7 @@ export class ChatService {
   idleForMove(threadId: string): boolean {
     this.#assertChatEnabled();
     return (
+      this.#persistence.readChatThread(decodeChatThreadId(threadId))?.toolsOff !== true &&
       !this.#hiddenThreadIds().has(threadId) &&
       !this.#threadAdmissions.has(threadId) &&
       !this.#startingTurns.has(threadId)

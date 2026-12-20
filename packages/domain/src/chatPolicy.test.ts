@@ -5,6 +5,7 @@ import {
   decodeChatTurnId,
   decodeChatAttemptId,
   decodeChatContentId,
+  decodeChatSubmissionId,
   decodeChatAttachmentId,
   type ChatThread,
   type ChatAttempt,
@@ -28,6 +29,7 @@ import {
   answerChatTurnQuestion,
   archiveChatThread,
   beginChatTurn,
+  beginToolsOffChatTurn,
   changeChatProvider,
   changeChatResearch,
   chatTurnsRemovedByRewind,
@@ -117,6 +119,48 @@ function makeAttempt(
 }
 
 describe("chat thread lifecycle", () => {
+  it("keeps restricted turns out of provider changes, retries, resume and ordinary Chat", () => {
+    const thread = makeThread({ toolsOff: true, restartContinuationOff: true });
+    const input = {
+      turnId: ids.turn,
+      attemptId: ids.attempt,
+      providerSessionId: ids.session,
+      contextManifestId: ids.context,
+      userMessageRef,
+      submissionId: decodeChatSubmissionId(ids.turn),
+      sequence: 1,
+      expectedVersion: thread.version,
+      createdAt: now,
+      attachmentIds: [ids.attachment],
+      resumeCursor: ids.resumeCursor,
+    };
+    expect(() => beginChatTurn(thread, input)).toThrow(ChatPolicyRejected);
+    expect(() => beginToolsOffChatTurn(makeThread(), input)).toThrow(ChatPolicyRejected);
+    const turn = beginToolsOffChatTurn(thread, input);
+    expect(turn.attachmentIds).toEqual([]);
+    expect(turn.attempts[0]).not.toHaveProperty("resumeCursor");
+    const change = { expectedVersion: thread.version, updatedAt: later };
+    expect(() =>
+      changeChatProvider(thread, {
+        ...change,
+        providerInstanceId: ids.newProvider,
+        modelId: ids.newModel,
+      }),
+    ).toThrow(ChatPolicyRejected);
+    expect(() =>
+      changeChatResearch(thread, { ...change, researchEnabled: true, researchRouting: "automatic" }),
+    ).toThrow(ChatPolicyRejected);
+    const attempt = makeAttempt("interrupted", { resumeCursor: ids.resumeCursor });
+    const retry = {
+      ...input,
+      newAttemptId: ids.newAttempt,
+      newProviderSessionId: ids.newSession,
+      newContextManifestId: ids.newContext,
+    };
+    expect(() => retryChatTurn(thread, attempt, retry)).toThrow(ChatPolicyRejected);
+    expect(() => resumeChatTurn(thread, attempt, retry)).toThrow(ChatPolicyRejected);
+  });
+
   it("creates an immutable active thread with version 1", () => {
     const thread = createChatThread({
       id: ids.thread,

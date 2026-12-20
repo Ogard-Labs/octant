@@ -29,6 +29,7 @@ import type {
 } from "@octant/contracts/providers";
 
 export type ChatPolicyRejectionCode =
+  | "tools-off"
   | "stale-version"
   | "thread-not-active"
   | "thread-not-archived"
@@ -62,6 +63,12 @@ function nextVersion(version: AggregateVersion): AggregateVersion {
 function assertActive(thread: ChatThread): void {
   if (thread.lifecycle !== "active") {
     reject("thread-not-active", `Thread is ${thread.lifecycle}`);
+  }
+}
+
+function assertOrdinaryChat(thread: ChatThread): void {
+  if (thread.toolsOff === true) {
+    reject("tools-off", "This action is unavailable with Tools off.");
   }
 }
 
@@ -201,6 +208,7 @@ function resolveModelOptionValues(
 }
 
 export function changeChatProvider(thread: ChatThread, input: ChangeChatProviderInput): ChatThread {
+  assertOrdinaryChat(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -228,6 +236,7 @@ export interface ChangeChatResearchInput {
 }
 
 export function changeChatResearch(thread: ChatThread, input: ChangeChatResearchInput): ChatThread {
+  assertOrdinaryChat(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -277,6 +286,40 @@ export interface BeginChatTurnInput {
 }
 
 export function beginChatTurn(thread: ChatThread, input: BeginChatTurnInput): ChatTurn {
+  assertOrdinaryChat(thread);
+  return buildChatTurn(thread, input);
+}
+
+/** Copy only text and fresh journal identities into a restricted turn. */
+export function beginToolsOffChatTurn(
+  thread: ChatThread,
+  input: Pick<
+    BeginChatTurnInput,
+    | "turnId"
+    | "attemptId"
+    | "providerSessionId"
+    | "contextManifestId"
+    | "userMessageRef"
+    | "sequence"
+    | "expectedVersion"
+    | "createdAt"
+  > & { readonly submissionId: NonNullable<ChatTurn["submissionId"]> },
+): ChatTurn {
+  if (thread.toolsOff !== true) reject("tools-off", "Tools off must be chosen at creation.");
+  return buildChatTurn(thread, {
+    turnId: input.turnId,
+    attemptId: input.attemptId,
+    providerSessionId: input.providerSessionId,
+    contextManifestId: input.contextManifestId,
+    userMessageRef: input.userMessageRef,
+    submissionId: input.submissionId,
+    sequence: input.sequence,
+    expectedVersion: input.expectedVersion,
+    createdAt: input.createdAt,
+  });
+}
+
+function buildChatTurn(thread: ChatThread, input: BeginChatTurnInput): ChatTurn {
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -515,6 +558,7 @@ export function retryChatTurn(
   attempt: ChatAttempt,
   input: RetryChatTurnInput,
 ): ChatAttempt {
+  assertOrdinaryChat(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 
@@ -582,6 +626,7 @@ export function resumeChatTurn(
   attempt: ChatAttempt,
   input: ResumeChatTurnInput,
 ): ChatAttempt {
+  assertOrdinaryChat(thread);
   assertActive(thread);
   assertExpectedVersion(thread, input.expectedVersion);
 

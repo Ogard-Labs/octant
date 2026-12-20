@@ -1590,6 +1590,7 @@ describe("Chat mutations from a hub-introduced device", () => {
       await writeFile(join(base, "docs", "token.secret"), "SECRET");
 
       let strict = false;
+      let toolsOff = false;
       const otherWindowId = decodeWindowId("00000000-0000-4000-8000-000000000899");
       const otherCapability = `${"B".repeat(42)}A`;
       const store = new WindowAuthorityStore();
@@ -1602,7 +1603,7 @@ describe("Chat mutations from a hub-introduced device", () => {
           search: vi.fn(),
           searchTranscript: vi.fn(),
           read: vi.fn(() => ({
-            thread: threadFixture,
+            thread: toolsOff ? { ...threadFixture, toolsOff: true } : threadFixture,
             turns: [],
             lastSequence: 0,
             contents: [],
@@ -1632,6 +1633,10 @@ describe("Chat mutations from a hub-introduced device", () => {
         });
         return route(reqModifier === undefined ? req : reqModifier(req));
       };
+
+      toolsOff = true;
+      expect((await postCited("~/docs/notes.md"))?.status).toBe(403);
+      toolsOff = false;
 
       // Relative paths are refused because Chat has no bound Project folder.
       const relative = await postCited("docs/notes.md");

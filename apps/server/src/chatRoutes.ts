@@ -666,7 +666,13 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           );
         }
         // Verify the thread exists before touching any host path.
-        dependencies.service.read(citedInput.threadId);
+        if (dependencies.service.read(citedInput.threadId).thread.toolsOff === true) {
+          return failureResponse(
+            { category: "unauthorized", message: "Opening files is unavailable with Tools off." },
+            403,
+            origin,
+          );
+        }
         const principalContext = authenticateRoutePrincipal({
           request,
           store: dependencies.windowAuthorityStore,

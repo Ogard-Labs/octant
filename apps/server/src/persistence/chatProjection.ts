@@ -328,7 +328,7 @@ export class ChatProjection implements Projection {
     assertEnvelope(event.aggregateType === "chat-thread");
     const thread = decodeProjection(() => decodeChatThreadCreated(event.payload).thread);
     assertEnvelope(String(thread.id) === String(event.aggregateId));
-    this.#upsertThread(connection, thread, event.aggregateVersion, event.globalSequence);
+    this.#upsertThread(connection, thread, event.aggregateVersion, event.globalSequence, true);
     upsertSearch(connection).run(
       thread.id,
       CHAT_PROJECTION_SCHEMA_VERSION,
@@ -840,7 +840,21 @@ export class ChatProjection implements Projection {
     thread: ChatThread,
     aggregateVersion: number,
     lastSequence: number,
+    creating = false,
   ): void {
+    // An update or a rewind carries a whole thread snapshot. Even an older
+    // writer which omits the restriction must never turn it back into Chat
+    // with tools. The same rule applies on replay and to a repeated create.
+    const prior = readStoredThread(connection, thread.id);
+    if (prior !== undefined) {
+      assertEnvelope(
+        prior.toolsOff === thread.toolsOff &&
+          (prior.toolsOff !== true ||
+            (prior.providerInstanceId === thread.providerInstanceId && prior.modelId === thread.modelId)),
+      );
+    } else if (thread.toolsOff === true) {
+      assertEnvelope(creating && aggregateVersion === 1 && thread.version === 1);
+    }
     upsertThread(connection).run(
       thread.id,
       thread.projectId ?? null,
@@ -2011,6 +2025,11 @@ export function readPendingChatPurges(
 }
 
 function readRawThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
+  const thread = readStoredThread(connection, threadId);
+  return thread === undefined ? undefined : hydrateThreadUsageResume(connection, thread);
+}
+
+function readStoredThread(connection: SqliteConnection, threadId: string): ChatThread | undefined {
   const row = connection
     .prepare(`
       SELECT thread_id, aggregate_version, schema_version, thread_json
@@ -2019,7 +2038,7 @@ function readRawThread(connection: SqliteConnection, threadId: string): ChatThre
     `)
     .get(threadId) as ChatThreadJsonRow | undefined;
   if (row === undefined) return undefined;
-  return hydrateThreadUsageResume(connection, decodeKeptChatThreadRow(connection, row));
+  return decodeKeptChatThreadRow(connection, row);
 }
 
 interface ChatThreadJsonRow {
