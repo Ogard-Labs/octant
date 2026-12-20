@@ -15,8 +15,15 @@ import {
   CanvasVersionId,
 } from "./canvasIdentity";
 import { CanvasActionBlock } from "./canvasActionBlock";
+import {
+  CanvasPresentation,
+  CanvasSourceManifest,
+  CanvasSourceManifestEntry,
+  CanvasSourceVersion,
+} from "./canvasCardFields";
 
 export * from "./canvasBrand";
+export * from "./canvasCardFields";
 export * from "./canvasIdentity";
 import { CanvasDesignBrand, canvasBrandUsesLookFields } from "./canvasBrand";
 import { ChatThreadId } from "./chat";
@@ -73,7 +80,6 @@ export const CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS = 16;
 export const CANVAS_MAX_FLOW_SCENARIOS = 12;
 export const CANVAS_MAX_DIRECTIONS = 16;
 export const CANVAS_MAX_PAYLOAD_BYTES = 1024 * 1024;
-export const CANVAS_MAX_SOURCE_ENTRIES = 128;
 export const CANVAS_MAX_TABLE_COLUMNS = 64;
 export const CANVAS_MAX_CHART_POINTS = 2_048;
 export const CANVAS_MAX_TIMELINE_ITEMS = 512;
@@ -542,11 +548,6 @@ const FiniteNumber = Schema.Number.check(
 const CanvasText = boundedText(CANVAS_MAX_TEXT_LENGTH);
 const CanvasNonEmptyText = boundedNonEmptyText(CANVAS_MAX_TEXT_LENGTH);
 const CanvasLabel = boundedNonEmptyText(512);
-const CanvasDisplayName = boundedNonEmptyText(256).check(
-  Schema.makeFilter((value) => !/[\\/]/.test(value), {
-    message: "Canvas display names must not contain path separators.",
-  }),
-);
 const CanvasUrl = Schema.String.check(
   Schema.isMaxLength(2_048),
   Schema.makeFilter(
@@ -565,20 +566,10 @@ const CanvasUrl = Schema.String.check(
     { message: "Canvas links must be credential-free http(s) URLs." },
   ),
 );
-const CanvasOpaqueRef = Schema.Trimmed.pipe(
-  Schema.check(
-    Schema.isNonEmpty(),
-    Schema.isMaxLength(256),
-    Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
-    Schema.makeFilter((value) => !value.toLowerCase().startsWith("file:"), {
-      message: "Canvas source references must be opaque tokens, not file URLs.",
-    }),
-  ),
-  Schema.brand("CanvasOpaqueRef"),
-);
-export type CanvasOpaqueRef = typeof CanvasOpaqueRef.Type;
 
-// ── Provenance and source manifest ──────────────────────────────────────────
+// ── Provenance ──────────────────────────────────────────────────────────────
+//
+// The source manifest a definition carries lives in `canvasCardFields.ts`.
 
 const CanvasProvenanceCommon = {
   hostId: HostId,
@@ -611,40 +602,6 @@ export const CanvasProvenance = Schema.Union([
   }),
 ]);
 export type CanvasProvenance = typeof CanvasProvenance.Type;
-
-export const CanvasSourceKind = Schema.Literals([
-  "attachment",
-  "file",
-  "artifact",
-  "preview",
-  "browser",
-  "evidence",
-  "image",
-  "thread",
-]);
-export type CanvasSourceKind = typeof CanvasSourceKind.Type;
-
-export const CanvasSourceVersion = Schema.Struct({
-  contentSha256: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
-  observedAt: UtcTimestamp,
-});
-export type CanvasSourceVersion = typeof CanvasSourceVersion.Type;
-
-export const CanvasSourceManifestEntry = Schema.Struct({
-  sourceId: CanvasSourceId,
-  kind: CanvasSourceKind,
-  hostId: HostId,
-  projectId: ProjectId,
-  opaqueRef: CanvasOpaqueRef,
-  displayName: CanvasDisplayName,
-  sourceVersion: Schema.optional(CanvasSourceVersion),
-});
-export type CanvasSourceManifestEntry = typeof CanvasSourceManifestEntry.Type;
-
-export const CanvasSourceManifest = Schema.Array(CanvasSourceManifestEntry).check(
-  Schema.isMaxLength(CANVAS_MAX_SOURCE_ENTRIES),
-);
-export type CanvasSourceManifest = typeof CanvasSourceManifest.Type;
 
 // ── First-party block catalog ───────────────────────────────────────────────
 
@@ -4162,17 +4119,6 @@ export const CanvasBlock = Schema.Union([
   CanvasMapBlock,
 ]);
 export type CanvasBlock = typeof CanvasBlock.Type;
-
-// Where the author asked the originating thread to show a Canvas. `inline`
-// asks for the document in the conversation; `sidebar` shows a card that opens
-// it beside the thread. On a definition this is the request as asked, not
-// where the thread shows it: a Canvas asked for inline that holds a block the
-// thread does not draw is a sidebar Canvas, so a reader places it by the
-// effective value (the thread reference card's `presentation`), never by this
-// field alone. Either way the Canvas is one journaled object: the hint never
-// copies it.
-export const CanvasPresentation = Schema.Literals(["inline", "sidebar"]);
-export type CanvasPresentation = typeof CanvasPresentation.Type;
 
 /**
  * The loose shape the version gates read: enough of a definition to ask

@@ -1,13 +1,8 @@
 import { Schema } from "effect";
 import { PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { AgentRunAuthority } from "./agentRun";
-import {
-  CanvasId,
-  CanvasLibraryTemplateId,
-  CanvasPresentation,
-  CanvasSourceManifest,
-  CanvasVersionId,
-} from "./canvas";
+import { CanvasPresentation, CanvasSourceManifest } from "./canvasCardFields";
+import { CanvasId, CanvasLibraryTemplateId, CanvasVersionId } from "./canvasIdentity";
 import { ChatThreadId } from "./chat";
 import { CodeCheckoutId, CodeRepositoryId, CodeThreadId } from "./code";
 import { WorkThreadId } from "./workThreads";

@@ -6,7 +6,8 @@ import { build } from "vite";
 /**
  * The initial renderer budget lives in `scripts/initial-renderer-budget.json`.
  * `--check` fails when a change grows the main entry, the initial CSS or the
- * initial gzip graph past it. The sizes are exact bytes with no margin for
+ * initial gzip graph past it, or brings a module kept off the first load
+ * ({@link KEPT_OFF_FIRST_LOAD}) into it. The sizes are exact bytes with no margin for
  * measurement noise: the
  * same source measured identically on an Apple M5 Max and a Linux runner with
  * Bun 1.4.4. The budget is a fixed ceiling: a change that shrinks the graph
@@ -24,6 +25,26 @@ export interface BudgetOverrun {
   readonly measure: keyof InitialRendererSizes;
   readonly measured: number;
   readonly budget: number;
+}
+
+/**
+ * Modules the window never loads at start-up, as paths from the repository
+ * root; each loads with the views that use it. The Canvas contract holds every
+ * block and definition schema, so a start-up path that reached it would make
+ * every new Canvas field cost first-load bytes (maintainer decision,
+ * 2026-12-20). Start-up code reaches it by type only, or through a module that
+ * loads lazily. Rolldown keeps a module whole, so one start-up use of any of
+ * its schemas brings every schema a lazy view uses from it.
+ */
+export const KEPT_OFF_FIRST_LOAD: ReadonlyArray<string> = ["packages/contracts/src/canvas.ts"];
+
+/** The kept-off modules among the ids of modules that render code in the first load. */
+export function keptOffModulesInFirstLoad(
+  moduleIds: Iterable<string>,
+  keptOff: ReadonlyArray<string> = KEPT_OFF_FIRST_LOAD,
+): ReadonlyArray<string> {
+  const ids = [...moduleIds].map((id) => id.replaceAll("\\", "/"));
+  return keptOff.filter((path) => ids.some((id) => id === path || id.endsWith(`/${path}`)));
 }
 
 const MEASURES: ReadonlyArray<keyof InitialRendererSizes> = [
@@ -76,6 +97,7 @@ async function measure(root: string) {
         readonly javascriptBytes: number;
         readonly chunks: number;
         readonly sourcesByRenderedBytes: ReadonlyArray<readonly [string, number]>;
+        readonly initialModuleIds: ReadonlyArray<string>;
       })
     | undefined;
   await build({
@@ -98,6 +120,7 @@ async function measure(root: string) {
           const visited = new Set<string>();
           const cssFiles = new Set<string>();
           const initialSources = new Map<string, number>();
+          const initialModuleIds = new Set<string>();
           let javascriptBytes = 0;
           let gzipBytes = 0;
           const visit = (file: string) => {
@@ -111,6 +134,7 @@ async function measure(root: string) {
             for (const dependency of chunk.imports) visit(dependency);
             for (const [id, module] of Object.entries(chunk.modules)) {
               if (module.renderedLength === 0) continue;
+              initialModuleIds.add(id);
               const source = id.match(/\/apps\/web\/src\/([^/]+)/)?.[1];
               const workspace = id.match(/\/packages\/([^/]+)\/src\//)?.[1];
               const dependency = id.match(/\/node_modules\/((?:@[^/]+\/)?[^/]+)(?:\/|$)/)?.[1];
@@ -137,6 +161,7 @@ async function measure(root: string) {
             gzipBytes,
             chunks: visited.size,
             sourcesByRenderedBytes: [...initialSources].sort(([, a], [, b]) => b - a),
+            initialModuleIds: [...initialModuleIds],
           };
         },
       },
@@ -148,11 +173,18 @@ async function measure(root: string) {
 
 async function main() {
   const repository = resolve(import.meta.dirname, "..");
-  const report = await measure(resolve(repository, "apps/web"));
+  const { initialModuleIds, ...report } = await measure(resolve(repository, "apps/web"));
+  const keptOffInFirstLoad = keptOffModulesInFirstLoad(initialModuleIds);
   if (!process.argv.includes("--check")) {
-    console.log(JSON.stringify(report, null, 2));
+    console.log(JSON.stringify({ ...report, keptOffInFirstLoad }, null, 2));
     return;
   }
+  for (const path of keptOffInFirstLoad) {
+    console.error(
+      `${path} is in the first load, but it loads with the views that use it. Reach it from start-up code by type only, or through a module that loads lazily.`,
+    );
+  }
+  if (keptOffInFirstLoad.length > 0) process.exitCode = 1;
   const read = readBudget(JSON.parse(await readFile(resolve(repository, BUDGET_PATH), "utf8")));
   if (read.status === "refused") {
     console.error(read.message);

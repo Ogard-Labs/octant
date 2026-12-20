@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { compareWithBudget, readBudget } from "./benchmark-initial-renderer";
+import {
+  compareWithBudget,
+  KEPT_OFF_FIRST_LOAD,
+  keptOffModulesInFirstLoad,
+  readBudget,
+} from "./benchmark-initial-renderer";
 
 const BUDGET = { mainEntryBytes: 1_000, cssBytes: 500, gzipBytes: 800 };
 
@@ -23,5 +28,33 @@ describe("initial renderer budget", () => {
       message: "scripts/initial-renderer-budget.json has no whole-byte gzipBytes.",
     });
     expect(readBudget(BUDGET)).toEqual({ status: "read", budget: BUDGET });
+  });
+});
+
+describe("modules kept off the first load", () => {
+  it("keeps the Canvas contract off the first load", () => {
+    expect(KEPT_OFF_FIRST_LOAD).toContain("packages/contracts/src/canvas.ts");
+  });
+
+  it("names the Canvas contract when the first load renders it", () => {
+    expect(
+      keptOffModulesInFirstLoad([
+        "/checkout/apps/web/src/main.tsx",
+        "/checkout/packages/contracts/src/canvas.ts",
+      ]),
+    ).toEqual(["packages/contracts/src/canvas.ts"]);
+    expect(
+      keptOffModulesInFirstLoad(["C:\\checkout\\packages\\contracts\\src\\canvas.ts"]),
+    ).toEqual(["packages/contracts/src/canvas.ts"]);
+  });
+
+  it("passes a first load that holds only the small Canvas contracts", () => {
+    expect(
+      keptOffModulesInFirstLoad([
+        "/checkout/packages/contracts/src/canvasCards.ts",
+        "/checkout/packages/contracts/src/canvasIdentity.ts",
+        "/checkout/packages/contracts/src/canvas.tsx",
+      ]),
+    ).toEqual([]);
   });
 });

@@ -187,9 +187,10 @@ jobs:
           # The same, with the push capability on, so its config plugin runs.
           OCTANT_MOBILE_PUSH=1 EAS_BUILD_PROFILE=production bunx expo config --type introspect --json >/dev/null
       - run: bun run build --filter=!@octant/desktop --filter=!@octant/scripts
-      # Fails a change that grows the renderer's first load past the byte budget
-      # in scripts/initial-renderer-budget.json: main entry, initial CSS and
-      # initial gzip. A shrink should lower the recorded budget.
+      # Fails a change that grows the renderer's first load past the fixed
+      # ceiling in scripts/initial-renderer-budget.json (main entry, initial CSS
+      # and initial gzip), or that brings the Canvas contract into the first
+      # load. A shrink leaves the ceiling as it is: the room stays shared.
       - run: bun run renderer:check
 
   # The macOS and Windows jobs that `checks` does not need also skip on a stack
