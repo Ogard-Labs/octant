@@ -1,5 +1,4 @@
 import {
-  CANVAS_INLINE_REFERENCE_HREF,
   canvasTableRowCells,
   type CanvasBlock,
   type CanvasDefinition,
@@ -8,6 +7,7 @@ import {
   type CanvasFigureNumbering,
   type CanvasPageSetup,
 } from "@octant/contracts/canvas";
+import { CANVAS_INLINE_REFERENCE_HREF } from "@octant/contracts/canvas-inline-reference";
 import {
   canvasReadingOrder,
   type CanvasPlacedReadingItem,

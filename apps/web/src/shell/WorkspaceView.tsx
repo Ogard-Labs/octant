@@ -97,7 +97,7 @@ import type { DesktopRecipe, DesktopRecipeKeyChange } from "@octant/contracts/de
 import type { PreviewClient } from "@octant/client-runtime/preview-client";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
-import type { CanvasInventoryEntry, ImageGenerationProfileView } from "@octant/contracts";
+import type { ImageGenerationProfileView } from "@octant/contracts";
 import type { CanvasDesignBrand, CanvasId } from "@octant/contracts/canvas";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import type { CanvasOpenRequest } from "../canvas/references/useCanvasInlineReferences";
@@ -805,10 +805,9 @@ export interface WorkspaceViewProps {
   readonly serviceOfferClient?: ServiceOfferClient;
   /** Every image profile, custom image sources included, computed once by the shell. */
   readonly imageGenerationProfiles?: ReadonlyArray<ImageGenerationProfileView>;
-  readonly onOpenCanvas?: (entry: CanvasInventoryEntry) => void;
+  /** Opens a Canvas in a tab: one from a Project's inventory, or one a document names. */
+  readonly onOpenCanvas?: (request: CanvasOpenRequest) => void;
   readonly onOpenCanvasReference?: (card: CanvasThreadReferenceCard) => void;
-  /** Opens a Canvas a document names, in a tab. */
-  readonly onOpenCanvasTab?: (request: CanvasOpenRequest) => void;
   /** Opens the dock's Canvas tool on this Canvas, beside the thread that wrote it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
   readonly onCanvasReferencesObserved?: (
@@ -3296,7 +3295,7 @@ function renderNonCodeTab(
           {...(props.onStartPlanTask === undefined
             ? {}
             : { onStartPlanTask: props.onStartPlanTask })}
-          {...(props.onOpenCanvasTab === undefined ? {} : { onOpenCanvas: props.onOpenCanvasTab })}
+          {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
         />
       </Suspense>
     );

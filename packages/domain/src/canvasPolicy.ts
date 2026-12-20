@@ -206,6 +206,7 @@ export type CanvasPolicyRejectionCode =
   | "chart-log-scale-refused"
   | "spreadsheet-range-rule-refused"
   | "spreadsheet-tools-version-refused"
+  | "finished-document-version-refused"
   | "funnel-stages-budget-exceeded"
   | "funnel-negative-value"
   | "funnel-not-narrowing"
@@ -3058,6 +3059,27 @@ function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
 }
 
 /**
+ * A document setup and a figure caption need Canvas schema version 36. The
+ * policy refuses them under an older declared version, as it does a sheet's
+ * tools, so the contracts the window loads at start-up do not grow.
+ */
+function validateFinishedDocumentVersion(definition: CanvasDefinition): void {
+  if (definition.schemaVersion >= CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
+  const block = definition.blocks.find(
+    (candidate) => "figure" in candidate && candidate.figure !== undefined,
+  );
+  if (definition.document === undefined && block === undefined) return;
+  const what =
+    block === undefined
+      ? "Canvas document setup"
+      : `Canvas block ${block.blockId}: a figure caption`;
+  reject(
+    "finished-document-version-refused",
+    `${what} requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
+  );
+}
+
+/**
  * A dashboard's filters and a chart's small multiples need Canvas schema
  * version 39. The policy refuses them under an older declared version, as it
  * does a sheet's tools, so the contracts the window loads at start-up do not
@@ -3091,6 +3113,7 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   }
 
   const definition = decodeDefinitionOrReject(input);
+  validateFinishedDocumentVersion(definition);
   validateSpreadsheetSheetTools(definition);
   validateDashboardToolsVersion(definition);
   const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");

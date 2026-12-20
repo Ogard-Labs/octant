@@ -18,7 +18,6 @@ import { CanvasActionBlock } from "./canvasActionBlock";
 
 export * from "./canvasBrand";
 export * from "./canvasIdentity";
-export * from "./canvasInlineReference";
 import { CanvasDesignBrand, canvasBrandUsesLookFields } from "./canvasBrand";
 import { ChatThreadId } from "./chat";
 import { CodeThreadId } from "./code";
@@ -346,7 +345,9 @@ export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
 // its document setup (a header under the title, a contents list, and a page
 // setup) and a figure caption on the blocks that may be numbered. Text that
 // links to a block by `#block-<blockId>` must name a block of the document
-// from this version on.
+// from this version on. The domain policy, not the table of decode floors
+// below, refuses a setup or a caption under an older declared version, as it
+// does each later version's fields: this contract loads with the window.
 export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 36;
 // Version 37 lets a document's prose name a Canvas or a thread inline, as a
 // Markdown link to `octant:canvas/<canvasId>` or `octant:thread/<threadId>`.
@@ -4250,7 +4251,6 @@ interface CanvasVersionGateInput {
   readonly schemaVersion: number;
   readonly presentation?: unknown;
   readonly designSystem?: unknown;
-  readonly document?: unknown;
   readonly directions?: unknown;
   readonly provenance: unknown;
   readonly blocks: ReadonlyArray<Record<string, unknown>>;
@@ -4469,18 +4469,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: canvasUsesLookFields,
     requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
   },
-  {
-    since: CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
-    carries: canvasUsesFinishedDocumentFields,
-    requirement: `A document setup or a figure caption requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
-  },
 ];
-
-/** Whether a document carries a document setup or a numbered figure, from schema version 36. */
-export function canvasUsesFinishedDocumentFields(definition: CanvasVersionGateInput): boolean {
-  if (definition.document !== undefined) return true;
-  return definition.blocks.some((block) => block.figure !== undefined);
-}
 
 /** Whether a document's design system or any design's brand uses the look fields of schema version 35. */
 export function canvasUsesLookFields(definition: CanvasVersionGateInput): boolean {

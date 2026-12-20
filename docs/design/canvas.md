@@ -345,11 +345,13 @@ a metric's `target`, and an image block's `keptImage`, `browserCaptureId`,
 `title`, and `badge`, and at version 34 (share version 21) the `map` block
 (see [Map block](#map-block)), and at version 35 (share version 22) a brand
 that names its `color-scheme` or one of Octant's bundled faces (see
-[Looks](#looks)), and at version 36 (share version 23) a document's
-`document` setup and a block's `figure` (see
-[Finished documents](#finished-documents)), so a document that declares an
-earlier version and carries one is refused as a declared future version.
-Version 37 lets text name a Canvas or a thread inline (see
+[Looks](#looks)), so a document that declares an earlier version and carries
+one is refused as a declared future version. Version 36 (share version 23)
+adds a document's `document` setup and a block's `figure` (see
+[Finished documents](#finished-documents)); the host's policy, not the
+decode, refuses them in a document that declares an earlier version
+(`finished-document-version-refused`), as it does each later version's
+fields, because every Canvas contract loads with the window. Version 37 lets text name a Canvas or a thread inline (see
 [The document editor and inline references](#the-document-editor-and-inline-references));
 it adds no field, and a share writes each reference as its name, so shares
 stay at version 23 with blocks up to Canvas version 36. Version 38 adds a

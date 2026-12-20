@@ -3361,6 +3361,32 @@ describe("cross-references in a finished document", () => {
     });
     expect(definition.blocks).toHaveLength(1);
   });
+
+  it("refuses a document setup or a figure caption under a version before 36", () => {
+    const plain = {
+      blockId: "growth",
+      schemaVersion: 35,
+      kind: "chart",
+      chartType: "line",
+      series: chart.series,
+    };
+    const at = (schemaVersion: number, fields: Readonly<Record<string, unknown>>) => ({
+      ...baseDefinition,
+      schemaVersion,
+      blocks: [plain],
+      ...fields,
+    });
+    const setup = { document: { subtitle: "What changed" } };
+    const captioned = { blocks: [{ ...chart, schemaVersion: 35 }] };
+    for (const fields of [setup, captioned]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(at(35, fields)),
+        "finished-document-version-refused",
+      );
+      expect(() => validateCanvasDefinition(at(36, fields))).not.toThrow();
+    }
+    expect(() => validateCanvasDefinition(at(35, {}))).not.toThrow();
+  });
 });
 
 describe("tabs and columns layout groups", () => {

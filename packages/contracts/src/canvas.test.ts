@@ -57,7 +57,6 @@ import {
   CANVAS_PRESENTATION_SCHEMA_VERSION,
   CANVAS_LOOKS_SCHEMA_VERSION,
   CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
-  CANVAS_INLINE_REFERENCE_HREF,
   CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
@@ -89,6 +88,7 @@ import {
   canvasTableRowCells,
   canvasTableRowId,
 } from "./canvas";
+import { CANVAS_INLINE_REFERENCE_HREF } from "./canvasInlineReference";
 
 const ids = {
   canvas: "11111111-1111-4111-8111-111111111111",
@@ -2453,17 +2453,17 @@ describe("tabs and columns layout groups", () => {
       expect(decoded.blocks[0]).toEqual(chart);
     });
 
-    it("refuses a document setup or a figure under an older version", () => {
-      expect(() =>
-        decodeCanvasDefinition({ ...definition, schemaVersion: 35, document: setup, blocks: [] }),
-      ).toThrow(/36/);
-      expect(() =>
-        decodeCanvasDefinition({
-          ...definition,
-          schemaVersion: 35,
-          blocks: [{ ...chart, schemaVersion: 35 }],
-        }),
-      ).toThrow(/36/);
+    it("leaves refusing them under an older version to the domain policy, so the decode carries them", () => {
+      // canvasPolicy.test.ts refuses both under version 35; the decode floor
+      // table does not hold them, because every contract loads with the app.
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 35,
+        document: setup,
+        blocks: [{ ...chart, schemaVersion: 35 }],
+      });
+      expect(decoded.document).toEqual(setup);
+      expect(decoded.blocks).toHaveLength(1);
     });
 
     it("refuses a date that is not a calendar date and a figure on a block that cannot be one", () => {

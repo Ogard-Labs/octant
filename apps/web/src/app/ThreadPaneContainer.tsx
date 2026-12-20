@@ -1229,7 +1229,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                           noteHandedOffDocument("chat", threadId, outcome.canvasId);
                         }
                       }}
-                      onOpenCanvasTab={(request) => void openCanvas(request)}
                       onOpenCanvas={(entry) =>
                         void openCanvas({
                           mode: entry.mode,
