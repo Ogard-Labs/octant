@@ -1,10 +1,14 @@
 import { useId, useState } from "react";
+import "../styles/project-folder-fields.css";
 import "../styles/worktree-launch.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { branchNameProblem } from "./branchNameProblem";
 
 /** What the host answered for one move, as this dialog shows it. */
 export type MoveToWorktreeAnswer =
@@ -23,18 +27,30 @@ export interface MoveToWorktreeDialogProps {
  * The host copies the uncommitted changes and leaves the source as it was, so
  * the dialog says so before and after: the move is never silent, and nothing
  * is discarded here. The branch name is optional; the host names one when it
- * is left empty.
+ * is left empty. A name Git would refuse is said under the field and holds
+ * Move back, rather than going to the host to be refused there.
  */
 export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
   const titleId = useId();
   const descriptionId = useId();
   const branchId = useId();
+  const errorId = useId();
+  const reasonId = useId();
   const [branch, setBranch] = useState("");
+  const [left, setLeft] = useState(false);
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState<MoveToWorktreeAnswer>();
+  const problem = branchNameProblem(branch.trim());
+  // A name that only stops short ("feature/") is said wrong once the person
+  // leaves the field; one Git can never take is said at once.
+  const shownProblem = problem !== undefined && (left || !problem.unfinished) ? problem : undefined;
 
   async function move(): Promise<void> {
     if (busy) return;
+    if (problem !== undefined) {
+      setLeft(true);
+      return;
+    }
     setBusy(true);
     try {
       const trimmed = branch.trim();
@@ -59,9 +75,7 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
       open
       popupId="move-to-worktree-dialog"
     >
-      <div className="project-dialog__header">
-        <h1 id={titleId}>Move to a new worktree</h1>
-      </div>
+      <OctantDialogHeader title="Move to a new worktree" titleId={titleId} />
       {moved === undefined ? (
         <>
           {/* The decision in two lines; the rest waits under What happens, so
@@ -80,17 +94,25 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
               current session ends; the next message continues this conversation.
             </p>
           </OctantCollapsible>
-          <label className="project-dialog__field" htmlFor={branchId}>
-            Branch (optional)
+          <div className="move-to-worktree__field">
+            <label className="project-dialog__field-label" htmlFor={branchId}>
+              Branch (optional)
+            </label>
             <OctantInput
+              aria-describedby={shownProblem === undefined ? undefined : errorId}
+              aria-invalid={shownProblem === undefined ? undefined : true}
               disabled={busy}
               id={branchId}
+              onBlur={() => setLeft(true)}
               onChange={(event) => setBranch(event.target.value)}
               placeholder="Named for you when left empty"
               type="text"
               value={branch}
             />
-          </label>
+            {shownProblem === undefined ? null : (
+              <OctantFieldError id={errorId}>{shownProblem.message}</OctantFieldError>
+            )}
+          </div>
           {answer?.status === "refused" ? (
             <OctantAlert tone="danger">{answer.message}</OctantAlert>
           ) : null}
@@ -101,16 +123,29 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
           them, and Octant does not remove them there.
         </p>
       )}
-      <div className="project-dialog__actions">
+      <OctantDialogFooter
+        reason={
+          moved === undefined && shownProblem !== undefined
+            ? "Fix the branch name to move."
+            : undefined
+        }
+        reasonId={reasonId}
+      >
         <OctantButton disabled={busy} onClick={props.onClose} type="button" variant="outline">
           {moved === undefined ? "Cancel" : "Close"}
         </OctantButton>
         {moved === undefined ? (
-          <OctantButton disabled={busy} onClick={() => void move()} type="button" variant="solid">
+          <OctantButton
+            aria-describedby={shownProblem === undefined ? undefined : reasonId}
+            disabled={busy || shownProblem !== undefined}
+            onClick={() => void move()}
+            type="button"
+            variant="solid"
+          >
             Move
           </OctantButton>
         ) : null}
-      </div>
+      </OctantDialogFooter>
     </OctantDialog>
   );
 }

@@ -496,6 +496,43 @@ describe("InboxView", () => {
     expect(onStartThread).toHaveBeenCalledOnce();
   });
 
+  it("makes the assigned rows the focus stops, moved between with the arrow keys", async () => {
+    const item = (number: number, title: string) => ({
+      category: "issue" as const,
+      owner: "octant",
+      name: "octant",
+      number,
+      title,
+      author: "octocat",
+      updatedAt: "2026-08-28T10:00:00.000Z",
+      url: `https://github.com/octant/octant/issues/${String(number)}`,
+    });
+    render(
+      <InboxView
+        attentionItems={[]}
+        loadAssignedGithubWork={vi.fn(async () => ({
+          kind: "assigned-work" as const,
+          page: {
+            items: [item(7, "Fix inbox"), item(8, "Trim the list")],
+            freshness: { status: "fresh" as const },
+          },
+        }))}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("tab", { name: /GitHub/ }));
+    const first = await screen.findByRole("link", { name: /Fix inbox/ });
+    // The panel is no stop of its own: a ring round the whole list said nothing.
+    expect(first.closest("[role=tabpanel]")).toHaveAttribute("tabindex", "-1");
+    first.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("link", { name: /Trim the list/ })).toHaveFocus();
+    await user.keyboard("{ArrowUp}");
+    expect(first).toHaveFocus();
+  });
+
   it("announces unseen GitHub and Linear rows to assistive technology", async () => {
     document.head.insertAdjacentHTML("beforeend", `<style>${stylesheet}</style>`);
 

@@ -207,6 +207,41 @@ describe("usage thread rows", () => {
     expect(show).toHaveAttribute("aria-expanded", "false");
   });
 
+  it("says a note every turn shares once, under the turns, not under each", () => {
+    const unmeasured = (endedAt: string) =>
+      decodeTurnMetricsRecord({
+        threadId: THREAD,
+        mode: "code",
+        providerInstanceId: PROVIDER,
+        modelId: "gpt-5.6-luna",
+        stopReason: "end-of-turn",
+        usage: { inputTokens: 1_000, outputTokens: 100 },
+        metrics: { precision: "unavailable", wallMs: 2_000 },
+        startedAt: "2026-10-06T10:00:00.000Z",
+        endedAt,
+      });
+    const turns = [unmeasured("2026-10-06T10:00:02.000Z"), unmeasured("2026-10-06T10:05:02.000Z")];
+    const summary = decodeTurnMetricsSummary({
+      turns,
+      turnCount: 2,
+      usage: { inputTokens: 2_000, outputTokens: 200 },
+      metrics: {
+        turns: 2,
+        measuredTurns: 0,
+        precision: "unavailable",
+        decodeOutputTokens: 0,
+        decodeMs: 0,
+        toolMs: 0,
+        timeToFirstTokenTotalMs: 0,
+      },
+    });
+    const note = turnDetail(turns[0] ?? unmeasured("2026-10-06T10:00:02.000Z")).notes[0] ?? "";
+    expect(note).toMatch(/not measured/);
+    render(<UsageThreadMetrics scopedToThread summary={summary} />);
+    fireEvent.click(screen.getByRole("button", { name: "Show turns" }));
+    expect(screen.getAllByText(note)).toHaveLength(1);
+  });
+
   it("reads thread figures from the usage query on the usage page", async () => {
     const summary = composerFixture();
     const query = vi.fn(async () => queryResponse(summary));

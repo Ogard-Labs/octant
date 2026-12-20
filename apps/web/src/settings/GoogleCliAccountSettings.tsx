@@ -273,6 +273,7 @@ export function GoogleCliAccountSettings({
             spellCheck={false}
             maxLength={256}
             disabled={busy || linkedStore === undefined}
+            placeholder="name@….iam.gserviceaccount.com"
             value={fields.email}
             onChange={(event) => setDraft({ ...fields, email: event.target.value })}
           />

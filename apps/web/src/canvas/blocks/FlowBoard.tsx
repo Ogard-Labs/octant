@@ -16,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -100,6 +101,8 @@ export interface FlowBoardProps {
 
 /** Room under a screen for its label, in board pixels. */
 const FLOW_SCREEN_LABEL_ALLOWANCE = 28;
+/** Room above an edge's line for its label, in board pixels. */
+const FLOW_EDGE_LABEL_ALLOWANCE = 20;
 
 export function FlowBoard(props: FlowBoardProps) {
   const [overrides, setOverrides] = useState<ReadonlyMap<string, { x: number; y: number }>>(
@@ -157,9 +160,23 @@ export function FlowBoard(props: FlowBoardProps) {
   const [pending, setPending] = useState(false);
   const dragRef = useRef<Drag | undefined>(undefined);
   const svgRef = useRef<SVGSVGElement>(null);
+  const drawn = useDrawnExtent(svgRef, committedLayout);
   const viewWidth = committedLayout.width + FIT_MARGIN * 2;
-  const viewHeight = committedLayout.height + FIT_MARGIN * 2;
-  const viewBox = `${viewport.x} ${viewport.y} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
+  const fullHeight = committedLayout.height + FIT_MARGIN * 2;
+  // Fit frames what is drawn rather than the layout's boxes: a phone screen's
+  // box is a whole phone tall while its mockup is as tall as its content, so
+  // the board stood about 200px empty above and below the cards.
+  const drawnTop = drawn?.top ?? 0;
+  const viewHeight = drawn === undefined ? fullHeight : drawn.bottom - drawn.top + FIT_MARGIN * 2;
+  const viewBox = `${viewport.x} ${viewport.y + drawnTop} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
+  // The box keeps the scale a 16:9 box drew the whole layout at, and is only
+  // as tall as the drawn screens need.
+  const boardStyle =
+    drawn === undefined
+      ? undefined
+      : ({
+          "--canvas-flow-crop-ratio": `${String(Math.max(viewWidth, (fullHeight * 16) / 9))} / ${String(viewHeight)}`,
+        } as CSSProperties);
   const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
   const editable = props.layoutRuntime !== undefined && !pending;
 
@@ -339,7 +356,7 @@ export function FlowBoard(props: FlowBoardProps) {
           <OctantButton
             onClick={() => setPlaying(String(props.block.screens[0]?.screenId ?? ""))}
             ref={playButton}
-            size="sm"
+            title="Play the flow from its first screen"
             type="button"
             variant="ghost"
           >
@@ -356,6 +373,7 @@ export function FlowBoard(props: FlowBoardProps) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         ref={svgRef}
+        style={boardStyle}
         viewBox={viewBox}
       >
         <defs>
@@ -408,6 +426,7 @@ export function FlowBoard(props: FlowBoardProps) {
             <div
               aria-label={`${screen.label} screen`}
               className="canvas-flow-board__screen"
+              data-screen-id={screen.screenId}
               data-source={screen.source}
               onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
               onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
@@ -502,6 +521,72 @@ export function FlowBoard(props: FlowBoardProps) {
       </OctantDialogPresence>
     </div>
   );
+}
+
+/**
+ * How far the board's drawing reaches up and down, in board units: the drawn
+ * frames, labels and callouts of each screen at its committed place, and the
+ * edges with their labels. Measured, because a mockup is as tall as its
+ * content; undefined until measured (a test DOM never is), or when the
+ * drawing fills the layout's boxes anyway.
+ */
+function useDrawnExtent(
+  svgRef: RefObject<SVGSVGElement | null>,
+  layout: ReturnType<typeof layoutCanvasFlow>,
+): { readonly top: number; readonly bottom: number } | undefined {
+  const [extent, setExtent] = useState<{ readonly top: number; readonly bottom: number }>();
+  useLayoutEffect(() => {
+    const svg = svgRef.current;
+    if (svg === null) return undefined;
+    const measure = () => {
+      let top = Number.POSITIVE_INFINITY;
+      let bottom = Number.NEGATIVE_INFINITY;
+      const nodes = new Map(
+        Array.from(svg.querySelectorAll<HTMLElement>("[data-screen-id]")).map((node) => [
+          node.dataset.screenId,
+          node,
+        ]),
+      );
+      for (const screen of layout.screens) {
+        const node = nodes.get(screen.screenId);
+        if (node === undefined) continue;
+        const box = node.getBoundingClientRect();
+        const scale = box.height / node.offsetHeight;
+        if (!Number.isFinite(scale) || scale <= 0) return;
+        for (const part of Array.from(node.children)) {
+          const drawnPart = part.getBoundingClientRect();
+          if (drawnPart.height === 0) continue;
+          top = Math.min(top, screen.y + (drawnPart.top - box.top) / scale);
+          bottom = Math.max(bottom, screen.y + (drawnPart.bottom - box.top) / scale);
+        }
+      }
+      // An edge's label stands above its line.
+      for (const edge of layout.edges) {
+        for (const point of edge.points) {
+          top = Math.min(top, point.y - FLOW_EDGE_LABEL_ALLOWANCE);
+          bottom = Math.max(bottom, point.y);
+        }
+      }
+      const next =
+        Number.isFinite(top) && Number.isFinite(bottom) && bottom - top < layout.height - 1
+          ? {
+              top: Math.floor(Math.max(0, top)),
+              bottom: Math.ceil(Math.min(layout.height, bottom)),
+            }
+          : undefined;
+      setExtent((current) =>
+        current?.top === next?.top && current?.bottom === next?.bottom ? current : next,
+      );
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    for (const node of Array.from(svg.querySelectorAll(".canvas-flow-board__screen > *"))) {
+      observer.observe(node);
+    }
+    return () => observer.disconnect();
+  }, [svgRef, layout]);
+  return extent;
 }
 
 /** The frame a mockup without variants names; a validated block always holds one. */

@@ -48,7 +48,11 @@ describe("the Agents panel's network access row", () => {
     await user.click(row);
     const dialog = await screen.findByRole("dialog", { name: "Network access" });
     expect(await within(dialog).findByText("cdn0.example.com")).toBeVisible();
-    await user.click(within(dialog).getByRole("button", { name: "Done" }));
+    // The one answer stands in the shared footer, as the solid answer.
+    const done = within(dialog).getByRole("button", { name: "Done" });
+    expect(done.closest(".octant-dialog__actions")).not.toBeNull();
+    expect(done).toHaveAttribute("data-variant", "solid");
+    await user.click(done);
     expect(screen.queryByRole("dialog", { name: "Network access" })).toBeNull();
   });
 

@@ -21,20 +21,20 @@ export function BoardZoomControls(props: {
 }) {
   return (
     <span aria-label="Board controls" className="canvas-board__zoom-group" role="group">
-      <OctantIconButton label="Zoom out" onClick={props.onZoomOut} size="icon-sm" type="button">
+      <OctantIconButton label="Zoom out" onClick={props.onZoomOut} type="button">
         <Minus aria-hidden="true" size={16} />
       </OctantIconButton>
       <span aria-live="polite" className="canvas-board__zoom">
         {`${String(Math.round(props.zoom * 100))}%`}
       </span>
-      <OctantIconButton label="Zoom in" onClick={props.onZoomIn} size="icon-sm" type="button">
+      <OctantIconButton label="Zoom in" onClick={props.onZoomIn} type="button">
         <Plus aria-hidden="true" size={16} />
       </OctantIconButton>
       <span aria-hidden="true" className="canvas-board__zoom-divider" />
       <OctantButton
         aria-label="Fit board"
         onClick={props.onFit}
-        size="sm"
+        title="Fit board"
         type="button"
         variant="ghost"
       >

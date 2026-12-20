@@ -155,6 +155,8 @@ export function OpenCodeManagedUpdate(props: {
             {outside.map((instance) => {
               const agreed = consented.has(String(instance.id));
               const managedPath = missing ? undefined : tool.executablePath;
+              // The switch changes which OpenCode the provider runs, so it
+              // waits for the person's agreement: the box, then the button.
               return (
                 <SettingRow
                   key={String(instance.id)}
@@ -176,6 +178,7 @@ export function OpenCodeManagedUpdate(props: {
                       }}
                     />
                     <OctantButton
+                      aria-label={`Use Octant's copy for ${instance.displayName}`}
                       type="button"
                       size="sm"
                       variant="secondary"

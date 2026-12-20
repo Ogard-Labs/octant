@@ -34,6 +34,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface CanvasCommentsPanelProps {
@@ -556,26 +557,26 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
 
   return (
     <section aria-label="Canvas comments" className="canvas-comments">
-      <div aria-label="Show comments" className="canvas-comments__filters" role="group">
+      <OctantToggleGroup<CommentFilter>
+        aria-label="Show comments"
+        className="canvas-comments__filters"
+        onValueChange={(value) => {
+          const selected = value[0];
+          if (selected !== undefined) setFilter(selected);
+        }}
+        value={[filter]}
+      >
         {FILTERS.map((option) => (
-          <OctantButton
-            aria-pressed={filter === option.id}
-            key={option.id}
-            onClick={() => setFilter(option.id)}
-            size="sm"
-            type="button"
-            variant={filter === option.id ? "secondary" : "ghost"}
-          >
+          <OctantToggleGroupItem key={option.id} value={option.id}>
             {option.label}
-          </OctantButton>
+          </OctantToggleGroupItem>
         ))}
-      </div>
+      </OctantToggleGroup>
       {props.onAddressComments === undefined || toAddress.length < 2 ? null : (
         <div className="canvas-comments__thread-actions">
           <OctantButton
             disabled={working}
             onClick={() => void addressComments(toAddress)}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -822,7 +823,6 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           <OctantButton
             className="canvas-comments__submit"
             disabled={working || body.trim() === ""}
-            size="sm"
             type="submit"
           >
             Comment

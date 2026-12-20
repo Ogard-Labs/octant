@@ -313,7 +313,7 @@ describe("AgentsCenter", () => {
     expect(screen.getByRole("group", { name: "Mode" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Reset filters" })).not.toBeInTheDocument();
     await user.click(await screen.findByRole("menuitemradio", { name: "History" }));
-    expect(await screen.findByText("No agent runs match these filters")).toBeInTheDocument();
+    expect(await screen.findByText("No agent runs match.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeVisible();
     await user.click(screen.getByRole("menuitemradio", { name: "Work" }));
     expect(screen.getByRole("button", { name: "Filter, 2 active" })).toBeVisible();
@@ -399,6 +399,43 @@ describe("AgentsCenter", () => {
     expect(row).toHaveAccessibleDescription(/Chat · No Project/);
   });
 
+  it("says a search matched nothing in one line with Clear search as its way back", async () => {
+    const user = userEvent.setup();
+    render(<AgentsCenter client={createClient()} />);
+    expect(await screen.findByText(summary.task)).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox"), "zzqx");
+    expect(await screen.findByText("No agent runs match.")).toBeInTheDocument();
+    const clear = screen.getByRole("button", { name: "Clear search" });
+    expect(clear).toHaveAttribute("data-variant", "link");
+    expect(screen.getByRole("searchbox")).toBeVisible();
+
+    await user.click(clear);
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(await screen.findByText(summary.task)).toBeInTheDocument();
+  });
+
+  it("stays a search with no match until the whole list is back", async () => {
+    const user = userEvent.setup();
+    // A host that narrows by the search itself, so its answer has no rows.
+    const center = vi.fn(async (query: { readonly search?: string }) => ({
+      items: query.search === undefined || query.search === "" ? [summary] : [],
+    }));
+    render(<AgentsCenter client={createClient({ center })} />);
+    expect(await screen.findByText(summary.task)).toBeInTheDocument();
+
+    await user.type(screen.getByRole("searchbox"), "zzqx");
+    await user.click(await screen.findByRole("button", { name: "Clear search" }));
+
+    // The rows on screen still answer the search for a moment: the bar and
+    // the no-match line stay, and the page does not say there are no agents.
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+    expect(screen.getByText("No agent runs match.")).toBeVisible();
+    expect(screen.queryByText(/Agents appear here/)).toBeNull();
+    expect(await screen.findByText(summary.task)).toBeInTheDocument();
+    expect(screen.queryByText("No agent runs match.")).toBeNull();
+  });
+
   it("keeps the rows on screen while a changed filter is in flight", async () => {
     const user = userEvent.setup();
     let settleSecond: ((value: { readonly items: readonly [] }) => void) | undefined;
@@ -424,7 +461,7 @@ describe("AgentsCenter", () => {
     expect(screen.getByRole("list", { name: "Agent runs" })).toHaveAttribute("aria-busy", "true");
 
     settleSecond?.({ items: [] });
-    expect(await screen.findByText("No agent runs match these filters")).toBeInTheDocument();
+    expect(await screen.findByText("No agent runs match.")).toBeInTheDocument();
   });
 
   it("confirms stopping a live run and does nothing when the answer is keep running", async () => {

@@ -638,6 +638,9 @@ function systemdUnit(invocation: ServiceInvocation, desktop: boolean): string {
     ...Object.entries(invocation.environment).map(
       ([key, value]) => `Environment=${systemdQuote(`${key}=${value}`)}`,
     ),
+    // The CLI supervisor forwards SIGTERM. Sending it to the child twice
+    // can interrupt a clean stop and report exit 143.
+    ...(desktop ? [] : ["KillMode=mixed"]),
     "Restart=on-failure",
     "RestartSec=1s",
     "",

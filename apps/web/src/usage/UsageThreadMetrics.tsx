@@ -100,6 +100,9 @@ function ThreadRows(props: {
   const headingId = useId();
   const panelId = useId();
   const kind = `${props.row.mode}-thread`;
+  // A note every turn carries ("Speed was not measured…") is said once, under
+  // the turns, instead of under each of them.
+  const sharedNotes = props.open ? notesOfEveryTurn(props.row.turns) : [];
   return (
     <>
       <tr className="usage-thread-metrics__summary">
@@ -147,7 +150,16 @@ function ThreadRows(props: {
           <td colSpan={props.columns.length + 2}>
             <div className="usage-thread-metrics__drill" id={panelId}>
               {[...props.row.turns].reverse().map((turn, index) => (
-                <TurnDrill key={`${turn.threadId}-${turn.endedAt}-${String(index)}`} turn={turn} />
+                <TurnDrill
+                  key={`${turn.threadId}-${turn.endedAt}-${String(index)}`}
+                  shared={sharedNotes}
+                  turn={turn}
+                />
+              ))}
+              {sharedNotes.map((note) => (
+                <p className="usage-thread-metrics__note" key={note}>
+                  {note}
+                </p>
               ))}
             </div>
           </td>
@@ -157,7 +169,17 @@ function ThreadRows(props: {
   );
 }
 
-function TurnDrill(props: { readonly turn: TurnMetricsRecord }) {
+function notesOfEveryTurn(turns: ReadonlyArray<TurnMetricsRecord>): ReadonlyArray<string> {
+  if (turns.length < 2) return [];
+  const [first, ...rest] = turns.map((turn) => turnDetail(turn).notes);
+  return (first ?? []).filter((note) => rest.every((notes) => notes.includes(note)));
+}
+
+function TurnDrill(props: {
+  readonly turn: TurnMetricsRecord;
+  /** Notes said once for the whole list, left out here. */
+  readonly shared: ReadonlyArray<string>;
+}) {
   const detail = turnDetail(props.turn);
   const when = formatDateTime(
     props.turn.endedAt,
@@ -178,11 +200,13 @@ function TurnDrill(props: { readonly turn: TurnMetricsRecord }) {
         <DetailList rows={detail.timing} title="Timing" />
         {detail.cost === undefined ? null : <DetailList rows={[detail.cost]} title="Cost" />}
       </div>
-      {detail.notes.map((note) => (
-        <p className="usage-thread-metrics__note" key={note}>
-          {note}
-        </p>
-      ))}
+      {detail.notes
+        .filter((note) => !props.shared.includes(note))
+        .map((note) => (
+          <p className="usage-thread-metrics__note" key={note}>
+            {note}
+          </p>
+        ))}
     </section>
   );
 }

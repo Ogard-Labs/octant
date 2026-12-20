@@ -170,17 +170,51 @@ describe("SettingsSearchResults", () => {
     expect(options[0]).toHaveAttribute("aria-selected", "true");
   });
 
-  it("shows a no-results recovery message when the query matches nothing", () => {
+  it("says no setting matches as one line with the way back when the query matches nothing", async () => {
+    const onEscape = vi.fn();
     render(
       <SettingsSearchResults
         query="zzz"
         results={[]}
         sectionLabels={SECTION_LABELS}
         onSelect={vi.fn()}
+        onEscape={onEscape}
       />,
     );
     const status = screen.getByRole("status");
-    expect(status).toHaveTextContent(/no settings match/i);
+    expect(status).toHaveTextContent("No settings match. Clear search");
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(onEscape).toHaveBeenCalledOnce();
+  });
+
+  it("marks each word the query matched whole, in the name and in the page it is on", () => {
+    const { container } = render(
+      <SettingsSearchResults
+        query="sid appear"
+        results={RESULTS.slice(0, 1)}
+        sectionLabels={SECTION_LABELS}
+        onSelect={vi.fn()}
+      />,
+    );
+    const marks = [...container.querySelectorAll("mark")].map((mark) => mark.textContent);
+    expect(marks).toEqual(["Sidebar", "Appearance"]);
+  });
+
+  it("names the page a row is on, and adds no note to a page's own result", () => {
+    render(
+      <SettingsSearchResults
+        query="sidebar"
+        results={RESULTS}
+        sectionLabels={SECTION_LABELS}
+        onSelect={vi.fn()}
+      />,
+    );
+    const options = screen.getAllByRole("option");
+    expect(options[0]?.querySelector(".settings-search-results__section")).toHaveTextContent(
+      "in Appearance",
+    );
+    expect(options[2]?.querySelector(".settings-search-results__section")).toBeNull();
+    expect(options[2]).toHaveAccessibleName(/Providers & Models, page/);
   });
 
   it("resets the active option when the result set changes", () => {

@@ -9,6 +9,7 @@ import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
 import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -433,10 +434,13 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               </OctantButton>
             </span>
           </SettingRow>
+          {/* Who receives them is the group's last row in the shared notice,
+              as Automation notifications ends its group: a grey box under the
+              group was a second notice look on the page. */}
+          <OctantAlert layout="row" role="status">
+            {status.audienceSummary}
+          </OctantAlert>
         </div>
-        <p className="settings-section-line" role="status">
-          {status.audienceSummary}
-        </p>
         <SettingsFormDialog
           description="The .p8 key from your Apple Developer account. It goes to this computer's credential store and is never shown again."
           onClose={() => setKeyForm(undefined)}
@@ -446,6 +450,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           problem={
             problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
           }
+          reason="Fill in all four fields."
           restoreFocus={appleOpener}
           submitDisabled={
             appleDraft.keyId.trim() === "" ||
@@ -516,6 +521,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           problem={
             problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
           }
+          reason="Paste the service account's JSON."
           restoreFocus={googleOpener}
           submitDisabled={googleDraft.trim() === ""}
           submitLabel={status.android ? "Replace service account" : "Store service account"}

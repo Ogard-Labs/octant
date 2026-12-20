@@ -184,7 +184,7 @@ describe("Linear issue browser", () => {
       }),
     });
     await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
-    expect(await screen.findByRole("heading", { name: "Issue unavailable" })).toBeVisible();
+    expect(await screen.findByText("Issue unavailable")).toBeVisible();
     expect(screen.getByText("Linear did not answer. Try again in a few minutes.")).toBeVisible();
 
     failing = false;
@@ -192,6 +192,61 @@ describe("Linear issue browser", () => {
     expect(await screen.findByText("Read-only description.")).toBeVisible();
     expect(getIssue).toHaveBeenCalledTimes(2);
     expect(getIssue).toHaveBeenLastCalledWith({ id: row.id });
+  });
+
+  it("closes the reader when a refresh no longer lists the issue it holds", async () => {
+    const user = userEvent.setup();
+    let rows: ReadonlyArray<LinearIssueRow> = [row];
+    renderBrowser({ listIssues: vi.fn(async () => ({ rows: [...rows], hasNextPage: false })) });
+    await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
+    expect(await screen.findByText("Read-only description.")).toBeVisible();
+
+    rows = [];
+    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    expect(await screen.findByText("No issues in this workspace")).toBeVisible();
+    expect(screen.queryByRole("article", { name: "ENG-12" })).not.toBeInTheDocument();
+  });
+
+  it("says a failure once when the list and the issue being opened both fail", async () => {
+    const user = userEvent.setup();
+    let failing = false;
+    const fail = () => {
+      throw new Error("Linear did not answer. Try again in a few minutes.");
+    };
+    const { listIssues, getIssue } = renderBrowser({
+      listIssues: vi.fn(async () => (failing ? fail() : page)),
+      getIssue: vi.fn(async () => (failing ? fail() : detail)),
+    });
+    await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
+    expect(await screen.findByText("Read-only description.")).toBeVisible();
+
+    failing = true;
+    await user.click(screen.getByRole("button", { name: "Refresh issues" }));
+    expect(await screen.findByRole("alert", { name: "Issues unavailable" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /ENG-12/ }));
+    expect(await screen.findByText("Issue unavailable")).toBeVisible();
+    expect(screen.queryByRole("alert", { name: "Issues unavailable" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Retry" })).toHaveLength(1);
+
+    failing = false;
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Read-only description.")).toBeVisible();
+    expect(listIssues).toHaveBeenCalledTimes(3);
+    expect(getIssue).toHaveBeenCalledTimes(3);
+  });
+
+  it("draws a state in one colour in the list and the reader", async () => {
+    const user = userEvent.setup();
+    renderBrowser();
+    await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
+    const article = await screen.findByRole("article", { name: "ENG-12" });
+    const listChip = within(screen.getByRole("list", { name: "Linear issues" })).getByText(
+      "In Progress",
+    );
+    expect(within(article).getByText("In Progress")).toHaveAttribute(
+      "data-tone",
+      listChip.getAttribute("data-tone"),
+    );
   });
 
   it("names what each filter narrows while it narrows nothing", async () => {

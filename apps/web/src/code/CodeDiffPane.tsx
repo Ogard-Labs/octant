@@ -771,10 +771,15 @@ function AvailableDiff(
           {totals === undefined ? null : (
             <>
               {" · "}
-              <span className="code-diff-pane__file-additions">
+              {/* A zero is not a change: it keeps the line's muted ink. */}
+              <span
+                className={totals.additions === 0 ? undefined : "code-diff-pane__file-additions"}
+              >
                 +{totals.additions.toLocaleString("en")}
               </span>{" "}
-              <span className="code-diff-pane__file-deletions">
+              <span
+                className={totals.deletions === 0 ? undefined : "code-diff-pane__file-deletions"}
+              >
                 −{totals.deletions.toLocaleString("en")}
               </span>
             </>

@@ -188,7 +188,6 @@ export function HomePage(props: HomePageProps) {
                         setLayout(homeBoardLayout(reset));
                         change(reset);
                       }}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -199,19 +198,13 @@ export function HomePage(props: HomePageProps) {
                     aria-expanded={galleryOpen}
                     onClick={() => (galleryOpen ? closeGallery() : setGalleryOpen(true))}
                     ref={addRef}
-                    size="sm"
                     type="button"
                     variant="outline"
                   >
                     <Plus aria-hidden="true" size={16} />
                     Add a widget
                   </OctantButton>
-                  <OctantButton
-                    onClick={() => switchArranging(false)}
-                    ref={doneRef}
-                    size="sm"
-                    type="button"
-                  >
+                  <OctantButton onClick={() => switchArranging(false)} ref={doneRef} type="button">
                     Done
                   </OctantButton>
                 </>

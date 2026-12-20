@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
@@ -31,6 +31,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
+import { DEFAULT_BWRAP_PATH } from "../process/linuxConfinement";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import type { EgressProxyEndpoint } from "../process/threadEgressPolicy";
 import { prepareCodexLaunch } from "../providers/codexProcess";
@@ -1189,15 +1190,42 @@ describe.skipIf(process.platform !== "darwin")("a wrapped runtime under Seatbelt
   });
 });
 
+// Strict starts a second Bubblewrap inside the forwarder. Some Linux hosts
+// allow the first user namespace but deny the second. Probe that prerequisite
+// separately so a failure of the actual proxy launch always fails the test.
+function nestedNamespaceDenied(): boolean {
+  const mounts = ["--ro-bind", "/", "/", "--proc", "/proc", "--"];
+  const probe = spawnSync(
+    DEFAULT_BWRAP_PATH,
+    [
+      "--unshare-all",
+      ...mounts,
+      DEFAULT_BWRAP_PATH,
+      "--unshare-user",
+      "--unshare-pid",
+      ...mounts,
+      "/bin/true",
+    ],
+    { encoding: "utf8", timeout: 3000 },
+  );
+  return probe.status === 1 && probe.stderr.includes("No permissions to create a new namespace");
+}
+
+const linuxIsolationRequired = process.env.OCTANT_REQUIRE_LINUX_ISOLATION === "1";
+const testBubblewrap = linuxIsolationRequired || existsSync(DEFAULT_BWRAP_PATH);
+
 // Real Bubblewrap around a runtime launch: the capsule's private network has
 // only loopback, so its forwarder is the one way out. `curl` stands in for
 // the runtime. Every server listens on this machine's loopback.
-describe.runIf(process.platform === "linux" && existsSync("/usr/bin/bwrap"))(
+describe.runIf(process.platform === "linux" && testBubblewrap)(
   "a wrapped runtime under Bubblewrap",
   () => {
-    it.each([false, true])(
+    it.for([false, true])(
       "reaches only permitted services through the native proxy with an explicit Strict policy: %s",
-      async (strict) => {
+      async (strict, context) => {
+        if (strict && !linuxIsolationRequired && nestedNamespaceDenied()) {
+          context.skip("Strict needs permission to create a nested Bubblewrap user namespace");
+        }
         const answer = (body: string) =>
           createHttpServer((_request, response) => {
             response.writeHead(200, { "content-type": "text/plain" });

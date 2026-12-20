@@ -81,27 +81,41 @@ export function DeviceToolbar(props: {
   const switchable =
     props.onSelectDevice !== undefined &&
     props.devices.filter((device) => device.state !== "unavailable").length >= 2;
+  // With no device chosen the title is the tool's own name, which the tab
+  // above already says: the strip then holds the state alone ("Not set up").
+  const named = switchable || props.title !== props.label;
   const items: DockBarItem[] = [
-    switchable
-      ? {
-          kind: "choice",
-          id: "device",
-          label: "Switch device",
-          compact: true,
-          options: props.devices
-            .filter((device) => device.state !== "unavailable")
-            .map((device) => ({
-              id: device.id,
-              label: device.name,
-              description: [device.os, deviceStateWord(device.state)].filter(Boolean).join(" · "),
-            })),
-          value: props.currentId ?? "",
-          onChange: (id) => props.onSelectDevice?.(id),
-        }
-      : // The separator keeps the name and its state apart: the bar's gap
-        // alone read "Android emulator Not set up" as one phrase. The state
-        // folds last, so the name never stands alone with a trailing dot.
-        { kind: "text", id: "device", text: `${props.title} ·`, dot: props.dot },
+    ...(named
+      ? [
+          switchable
+            ? ({
+                kind: "choice",
+                id: "device",
+                label: "Switch device",
+                compact: true,
+                options: props.devices
+                  .filter((device) => device.state !== "unavailable")
+                  .map((device) => ({
+                    id: device.id,
+                    label: device.name,
+                    description: [device.os, deviceStateWord(device.state)]
+                      .filter(Boolean)
+                      .join(" · "),
+                  })),
+                value: props.currentId ?? "",
+                onChange: (id: string) => props.onSelectDevice?.(id),
+              } satisfies DockBarItem)
+            : // The separator keeps the name and its state apart: the bar's gap
+              // alone read "Android emulator Not set up" as one phrase. The state
+              // folds last, so the name never stands alone with a trailing dot.
+              ({
+                kind: "text",
+                id: "device",
+                text: `${props.title} ·`,
+                dot: props.dot,
+              } satisfies DockBarItem),
+        ]
+      : []),
     {
       kind: "text",
       id: "state",
@@ -110,7 +124,7 @@ export function DeviceToolbar(props: {
       // The device's live state is the tool's must-read cue: it folds last,
       // and into the More menu's first row with its badge.
       cue: true,
-      ...(switchable ? { dot: props.dot } : {}),
+      ...(switchable || !named ? { dot: props.dot } : {}),
     },
   ];
   if (props.viewOnly !== undefined) {

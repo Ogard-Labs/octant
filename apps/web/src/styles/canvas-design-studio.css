@@ -664,3 +664,13 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
     -webkit-backdrop-filter: none;
   }
 }
+
+/* At 960px and under the side panel is a sheet over the thread. Beside the
+   artboard it left a strip of the conversation cut mid-word, so the sheet that
+   holds the studio takes the stage's whole width: the conversation or the
+   canvas, switched with the sheet's Close and the side panel button. */
+.workspace-layer > .right-utility-dock[data-sheet="true"]:has(.design-studio--inline) {
+  width: 100%;
+  border-left: 0;
+  border-radius: 0;
+}

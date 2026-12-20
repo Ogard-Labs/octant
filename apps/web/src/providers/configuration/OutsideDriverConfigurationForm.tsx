@@ -242,7 +242,6 @@ function OutsideDriverFormCore(props: OutsideDriverFormCoreProps) {
             resetFromSaved();
             setOpen(true);
           }}
-          size="sm"
           type="button"
           variant="secondary"
         >
@@ -557,7 +556,6 @@ function OutsideDriverFormCore(props: OutsideDriverFormCoreProps) {
         <OctantButton
           aria-label={`Save connection for ${name}`}
           disabled={props.disabled}
-          size="sm"
           type="submit"
           variant="secondary"
         >

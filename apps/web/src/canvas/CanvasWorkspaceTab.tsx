@@ -10,8 +10,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { CanvasDesignSystemPanel } from "./CanvasDesignSystemPanel";
-import { CanvasSaveTemplatePanel } from "./CanvasSaveTemplatePanel";
+import {
+  CANVAS_LOOK_DESCRIPTION_ID,
+  CANVAS_LOOK_TITLE_ID,
+  CanvasDesignSystemPanel,
+} from "./CanvasDesignSystemPanel";
+import {
+  CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID,
+  CANVAS_SAVE_TEMPLATE_TITLE_ID,
+  CanvasSaveTemplatePanel,
+} from "./CanvasSaveTemplatePanel";
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -79,9 +87,9 @@ import {
 } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
 import { CanvasToolRail } from "./CanvasToolRail";
@@ -115,7 +123,12 @@ import {
   deriveCanvasRefreshRecipe,
   type CanvasRefreshRequestBase,
 } from "./CanvasRefreshPanel";
-import { CanvasVersionHistoryPanel, ReviseCanvasDraft } from "./CanvasRevisionPanel";
+import {
+  CANVAS_REFINE_DESCRIPTION_ID,
+  CANVAS_REFINE_TITLE_ID,
+  CanvasVersionHistoryPanel,
+  ReviseCanvasDraft,
+} from "./CanvasRevisionPanel";
 import { useCanvasEditSession } from "./useCanvasEditSession";
 import {
   CANVAS_PREVIEW_VIEWPORT_PRESETS,
@@ -2705,7 +2718,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         </span>
       ) : null}
       {network.allowed === true ? (
-        <OctantButton onClick={() => setDialog("network")} size="sm" type="button" variant="ghost">
+        <OctantButton onClick={() => setDialog("network")} type="button" variant="ghost">
           <Globe aria-hidden="true" size={16} />
           Network on
         </OctantButton>
@@ -2714,7 +2727,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         <OctantButton
           aria-expanded={outlineOpen}
           onClick={() => setOutlineOpen((open) => !open)}
-          size="sm"
           type="button"
           variant={outlineOpen ? "secondary" : "ghost"}
         >
@@ -2738,7 +2750,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <OctantButton
             disabled={!editSession.canUndo}
             onClick={editSession.undo}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -2747,7 +2758,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <OctantButton
             disabled={!editSession.canRedo}
             onClick={editSession.redo}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -2757,7 +2767,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             <OctantButton
               disabled={editSession.saving}
               onClick={() => void editSession.flush()}
-              size="sm"
               type="button"
               variant="secondary"
             >
@@ -2768,44 +2777,39 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ) : null}
       {kindTools}
       <span className="canvas-workspace-tab__spacer" />
+      {/* Comments and Share show their words, so they carry no tooltip that
+          repeats them; a held Share says why in its own title. */}
       {commentsAvailable && !foldsTools ? (
-        <OctantTooltip label="Comments" side="bottom">
-          <OctantButton
-            aria-expanded={commentsOpen}
-            aria-label={
-              openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
-            }
-            onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
-            size="sm"
-            type="button"
-            variant={commentsOpen ? "secondary" : "ghost"}
-          >
-            <MessageSquare aria-hidden="true" size={16} />
-            <span className="canvas-workspace-tab__tool-word">Comments</span>
-            {openThreads.length === 0 ? null : (
-              <span className="canvas-workspace-tab__count">{openThreads.length}</span>
-            )}
-          </OctantButton>
-        </OctantTooltip>
+        <OctantButton
+          aria-expanded={commentsOpen}
+          aria-label={
+            openThreads.length === 0 ? "Comments" : `Comments, ${String(openThreads.length)} open`
+          }
+          onClick={() => (commentsOpen ? closeComments() : openCommentsOn(undefined))}
+          type="button"
+          variant={commentsOpen ? "secondary" : "ghost"}
+        >
+          <MessageSquare aria-hidden="true" size={16} />
+          <span className="canvas-workspace-tab__tool-word">Comments</span>
+          {openThreads.length === 0 ? null : (
+            <span className="canvas-workspace-tab__count">{openThreads.length}</span>
+          )}
+        </OctantButton>
       ) : null}
       {shareItem === undefined || foldsTools ? null : (
-        // A held Share says why in its own title, so only the ready one has the chip.
-        <OctantTooltip disabled={shareItem.description !== undefined} label="Share" side="bottom">
-          <OctantButton
-            disabled={shareItem.disabled === true}
-            onClick={() => {
-              setExportTargetId(undefined);
-              setDialog("share");
-            }}
-            size="sm"
-            title={shareItem.description}
-            type="button"
-            variant="ghost"
-          >
-            <Share2 aria-hidden="true" size={16} />
-            <span className="canvas-workspace-tab__tool-word">Share</span>
-          </OctantButton>
-        </OctantTooltip>
+        <OctantButton
+          disabled={shareItem.disabled === true}
+          onClick={() => {
+            setExportTargetId(undefined);
+            setDialog("share");
+          }}
+          title={shareItem.description}
+          type="button"
+          variant="ghost"
+        >
+          <Share2 aria-hidden="true" size={16} />
+          <span className="canvas-workspace-tab__tool-word">Share</span>
+        </OctantButton>
       )}
       {overflowItems.length === 0 && tabActions.length === 0 ? null : (
         <OctantMenu
@@ -3181,10 +3185,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </div>
       <OctantDialogPresence>
         {dialog === "refine" ? (
-          <OctantDialog label="Refine canvas" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            describedBy={CANVAS_REFINE_DESCRIPTION_ID}
+            label="Refine canvas"
+            labelledBy={CANVAS_REFINE_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {reviseBase !== null && reviseBase.mode === "chat" ? (
               <ReviseCanvasDraft
                 expectedSequence={expectedSequence}
+                onCancel={() => setDialog(undefined)}
                 requestBase={reviseBase}
                 onRevise={handleRevise}
               />
@@ -3194,14 +3205,32 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "network" ? (
-          <OctantDialog label="Canvas network" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            label="Canvas network"
+            labelledBy="canvas-network-title"
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            {/* No answers to give: the switch is the dialog, so the close mark ends it. */}
+            <OctantDialogHeader
+              onClose={() => setDialog(undefined)}
+              title="Canvas network"
+              titleId="canvas-network-title"
+            />
             <CanvasNetworkPanel network={network} />
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "design-system" ? (
-          <OctantDialog label="Look" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            className="canvas-look-dialog"
+            describedBy={CANVAS_LOOK_DESCRIPTION_ID}
+            label="Look"
+            labelledBy={CANVAS_LOOK_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {props.client === undefined || definition === undefined ? null : (
               <CanvasDesignSystemPanel
                 canvasId={props.tab.canvasId}
@@ -3209,6 +3238,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 current={definition.designSystem}
                 expectedSequence={expectedSequence}
                 hasProject={definition.provenance.projectId !== null}
+                onClose={() => setDialog(undefined)}
                 {...(canvasGenerator === undefined
                   ? {}
                   : {
@@ -3231,7 +3261,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "save-template" ? (
-          <OctantDialog label="Save as template" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            describedBy={CANVAS_SAVE_TEMPLATE_DESCRIPTION_ID}
+            label="Save as template"
+            labelledBy={CANVAS_SAVE_TEMPLATE_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {props.client === undefined || definition === undefined ? null : (
               <CanvasSaveTemplatePanel
                 canvasId={props.tab.canvasId}
@@ -3245,7 +3281,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {dialog === "refresh" ? (
-          <OctantDialog label="Refresh canvas" onClose={() => setDialog(undefined)} open>
+          <OctantDialog
+            describedBy="canvas-refresh-description"
+            label="Refresh canvas"
+            labelledBy="canvas-refresh-title"
+            onClose={() => setDialog(undefined)}
+            open
+          >
             {refreshRecipe !== undefined && refreshBase !== undefined ? (
               <CanvasRefreshPanel
                 recipe={refreshRecipe}
@@ -3263,6 +3305,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <OctantDialog
             className="canvas-workspace-tab__share-dialog"
             label="Share canvas"
+            labelledBy="canvas-share-title"
+            // The panel's sentence describes the dialog only while the panel
+            // stands.
+            {...(shares !== undefined && selectedVersionId !== undefined
+              ? { describedBy: "canvas-share-description" }
+              : {})}
             onClose={() => setDialog(undefined)}
             open
           >
@@ -3280,7 +3328,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   ? {}
                   : { resolveDesignPage: props.client.sharedDesignPageUrl })}
               />
-            ) : null}
+            ) : (
+              // With only the public links drawn the panel's title is not
+              // there, so the dialog draws it: the name it is called by is
+              // one a person can see.
+              <h2 className="canvas-share__title" id="canvas-share-title">
+                Share
+              </h2>
+            )}
             {props.client?.publicShares !== undefined ? (
               <CanvasPublicLinksSection
                 canvasId={props.tab.canvasId}
@@ -3321,6 +3376,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 folder={exportFolder}
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
+                onClose={() => setDialog(undefined)}
                 onDecide={props.client.decideExport}
                 {...(props.client.dismissExportNotice === undefined
                   ? {}
@@ -3334,7 +3390,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       </OctantDialogPresence>
       <OctantDialogPresence>
         {compare !== undefined ? (
-          <OctantDialog label="Compare versions" onClose={() => setCompare(undefined)} open>
+          <OctantDialog
+            label="Compare versions"
+            labelledBy="canvas-compare-title"
+            onClose={() => setCompare(undefined)}
+            open
+          >
+            <OctantDialogHeader
+              onClose={() => setCompare(undefined)}
+              title="Compare versions"
+              titleId="canvas-compare-title"
+            />
             {compare?.kind === "ready" ? (
               <CanvasVersionCompare
                 earlier={compare.earlier}

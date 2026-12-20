@@ -17,6 +17,14 @@ function field(value: unknown, key: string): unknown {
   return (value as Record<string, unknown>)[key];
 }
 
+/**
+ * What the door is for, as the section's line above its switch: a switch that
+ * opens this computer to the internet says so before it is turned on, and the
+ * closed section was one row with nothing else saying what it was for.
+ */
+export const PUBLIC_ENTRANCE_INTRO =
+  "One door from the internet to this computer, for visitor links, webhooks and your devices while away.";
+
 export function readPublicEntrance(value: unknown): PublicEntranceView | undefined {
   const enabled = field(value, "enabled");
   const funnel = field(value, "funnel");
@@ -69,13 +77,13 @@ export function HubPublicEntranceSection(props: {
       ? "hub-public-entrance"
       : props.focusedSetting;
   return (
-    <SettingsSection title="Public entrance">
+    <SettingsSection description={PUBLIC_ENTRANCE_INTRO} title="Public entrance">
       <div className="setgroup">
         <SettingRow
-          description="One narrow door to the internet for visitor links, webhooks and your devices away."
+          description="It answers only those, never pairing or administration."
           focused={focusedSetting === "hub-public-entrance"}
           label="Open the public entrance"
-          more="It answers only those routes, never pairing, administration, or anything between your computers. Visitor links, webhooks, and the device relay each stay off until you turn them on. Pausing remote access closes it. Off by default."
+          more="Nor anything between your computers. Visitor links, webhooks, and the device relay each stay off until you turn them on. Pausing remote access closes it. Off by default."
           scope="host"
           settingId="hub-public-entrance"
         >

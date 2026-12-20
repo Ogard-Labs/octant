@@ -632,12 +632,15 @@ svg :focus-visible {
 }
 
 /* A container that takes focus only to hold the keyboard shows no edge of its
-   own; the item inside it that the user is on shows one. A text field shows
+   own; the item inside it that the user is on shows one. A menu's row is lit
+   by the fill alone, as under the pointer: the keys and the pointer move one
+   highlight, and a ring on the keyboard's row drew one row two ways. A text field shows
    its caret and its own edge stepped up instead (the input edge in
    components.css), however focus arrived: New to-do opened by keys drew the
    2px edge round its field while New plan, opened by the pointer, only
    stepped its edge, two focus looks for one field. */
 .oct-field:is(input, textarea):focus-visible,
+.oct-menu-option:focus-visible,
 .octant-menu__positioner:focus-visible,
 .octant-dialog__popup:focus-visible,
 .octant-sheet__popup:focus-visible,
@@ -2537,10 +2540,12 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   max-width: calc(100vw - 2 * var(--oct-rail-w));
   pointer-events: none;
 }
-/* components.css draws the float; over a thread's text it is opaque. */
+/* components.css draws the float; over a thread's text it is opaque. As wide
+   as its words, up to the stack's: a two-word notice filled 420px. */
 .toast {
   --octant-float-glass: var(--octant-float);
   pointer-events: auto;
+  justify-self: center;
   display: flex;
   align-items: flex-start;
   gap: var(--oct-space-2);
@@ -2565,9 +2570,16 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .toast[data-tone="danger"] .toast__icon {
   color: var(--oct-danger-fg);
 }
+/* The title's line holds one action at its end; the words span both. */
 .toast__content {
   flex: 1;
   min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--oct-space-2);
+}
+.toast__content > :not(.toast-title) {
+  grid-column: 1 / -1;
 }
 /* The button is a 24px box that ends on the toast's own 12px padding, in the
    corner the content's last column and first line make. */
@@ -2592,19 +2604,14 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
   white-space: pre-wrap;
 }
 .toast .toast__action {
-  /* Inline, not a 24px inline-flex box: that made the line holding the action
-     taller than every other line of the message. */
-  display: inline;
-  min-height: 0;
-  height: auto;
-  gap: var(--oct-space-1);
-  padding: 0;
-  margin-inline-start: var(--oct-space-1);
-  font: inherit;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-  white-space: normal;
-  vertical-align: baseline;
+  grid-area: 1 / 2;
+  max-width: 12rem;
+}
+.toast__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
 }
 
 /* ─── breadcrumb ────────────────────────────────────────────────────── */
@@ -2724,16 +2731,6 @@ html[data-octant-reduced-motion="true"] .octant-status-dot[data-live="true"] {
 .palette-item[aria-selected="true"] {
   background: var(--oct-fg-soft);
   color: var(--oct-fg);
-}
-.palette-foot {
-  display: flex;
-  gap: var(--oct-space-4);
-  padding: var(--oct-space-2) var(--oct-space-4);
-  border-top: 1px solid var(--oct-border);
-  background: var(--oct-surface-warm);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
 }
 
 /* ══════════════════════════════════════════════════════════════════════
@@ -4799,10 +4796,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* Every composer, on a start screen or under a thread, in Chat, Work, and
    Code, has this one prompt: the same insets and the transcript's own type,
    so a message reads the same in the box as in the bubble it becomes. The
-   empty prompt is one line everywhere and grows as the person types: one line
-   and 12px above and under it is the 44px box. At two lines a start screen's
-   box was a card with a field's worth of empty room, and under a thread the
-   50px box held 6px more above the words than under them. */
+   empty prompt keeps room for two lines everywhere (its 4px and 8px insets
+   counted in) and grows past them as the person types: one line read as a
+   field too small to write in. */
 .composer-input {
   /* The prompt's line in whole pixels (to the nearest even one), so the box and
      the 28px controls centred in it land on whole pixels at any transcript
@@ -4814,7 +4810,7 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   );
   display: block;
   width: 100%;
-  min-height: calc(var(--oct-composer-line) + var(--oct-space-2));
+  min-height: calc(2 * var(--oct-composer-line) + var(--oct-space-3));
   max-height: 180px;
   padding: var(--oct-space-1) var(--oct-space-2) var(--oct-space-2);
   border: 0;
@@ -4861,7 +4857,7 @@ octant-composer-input.composer-input[data-empty="true"]::before {
   white-space: nowrap;
 }
 octant-composer-input.composer-input[data-suggested="true"][data-empty="true"]::before {
-  inset-inline-end: 56px;
+  content: none;
 }
 octant-composer-input.composer-input[disabled] {
   cursor: default;
@@ -5295,12 +5291,17 @@ html[data-octant-reduced-motion="true"] .composer-field__actions button[data-var
   text-align: left;
   border-radius: var(--oct-radius-sm);
 }
-.composer-row .composer-model-picker__trigger {
+/* Work's Project chooser stands in this row: it wears the fill the tray's
+   chooser does (surface.css), never bare beside a filled model pill. */
+.composer-row .composer-model-picker__trigger,
+.composer-row .composer-folder-selector__trigger {
   background: color-mix(in oklab, var(--oct-fg) 4.5%, transparent);
   color: var(--oct-fg);
 }
 .composer-row .composer-model-picker__trigger:hover:not(:disabled),
-.composer-row .composer-model-picker__trigger[aria-expanded="true"] {
+.composer-row .composer-model-picker__trigger[aria-expanded="true"],
+.composer-row .composer-folder-selector__trigger:hover:not(:disabled),
+.composer-row .composer-folder-selector__trigger[aria-expanded="true"] {
   background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
 }
 
@@ -5626,32 +5627,51 @@ html[data-octant-reduced-motion="true"] .callout {
     animation: none;
   }
 }
-/* While the empty composer shows the reply's suggested next message, a quiet
-   key cap at its top-right says that Tab takes it. The prompt keeps clear of
-   the cap. */
-.thread-composer__surface:has(.composer-input[data-suggested="true"]) {
+/* The empty prompt's offer of the reply's suggested next message: the mark,
+   the message on one line cut at its end, and 8px after its last word the key
+   that takes it, which drops its words before the message gives up half its
+   room. */
+.composer-field__prompt:has(.composer-suggestion) {
   position: relative;
 }
-.thread-composer__surface
-  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"]) {
-  padding-inline-end: 56px;
-}
-.thread-composer__surface:has(
-  .composer-input[data-suggested="true"]:is(:placeholder-shown, [data-empty="true"])
-)::after {
+.composer-suggestion {
   position: absolute;
-  top: 12px;
-  /* Clear of the prompt's trailing edge on the top row (controls sit below). */
-  right: var(--oct-space-3);
-  padding: 1px var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
-  color: var(--oct-meta);
-  content: "Tab";
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-2xs);
-  line-height: 18px;
+  top: var(--oct-space-1);
+  inset-inline: var(--oct-space-2);
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  height: var(--oct-composer-line);
+  color: var(--octant-text-secondary);
+  font-family: var(--oct-font-transcript);
+  font-size: var(--oct-transcript-font-size);
+  line-height: var(--oct-composer-line);
+  container-type: inline-size;
   pointer-events: none;
+}
+.composer-suggestion__mark {
+  flex: none;
+  color: var(--octant-text-muted);
+}
+.composer-suggestion__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.composer-suggestion__hint {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  font-family: var(--oct-font-body);
+  font-size: var(--oct-text-detail);
+  pointer-events: auto;
+}
+@container (width < 320px) {
+  .composer-suggestion__to {
+    display: none;
+  }
 }
 .thread-composer__context {
   display: flex;

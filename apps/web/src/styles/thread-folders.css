@@ -210,7 +210,7 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 20px;
+  padding: var(--oct-space-4);
   background: var(--octant-float);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-lg);
@@ -222,17 +222,21 @@
   gap: 4px;
 }
 
+/* The dialog title role and the detail role under it, as every dialog's
+   title block draws them: a step smaller, these three titles read as a label. */
 .thread-folder-dialog__title {
   margin: 0;
-  font-size: var(--oct-text-base);
-  font-weight: 600;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-lg);
+  font-weight: var(--oct-weight-strong);
+  line-height: 1.35;
 }
 
 .thread-folder-dialog__description {
   margin: 0;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+  line-height: 1.45;
 }
 
 .thread-folder-dialog__form {

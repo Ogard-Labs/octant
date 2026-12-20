@@ -143,6 +143,20 @@ describe("composer / menu", () => {
     await user.click(screen.getByRole("option", { name: /\/review/ }));
     expect(message).toHaveValue("/review ");
   });
+
+  it("says no commands match a word none of them start with", async () => {
+    const user = userEvent.setup();
+    render(
+      <OctantCommandProvider commands={COMMANDS}>
+        <Harness resolve={vi.fn(async () => true)} provider={provider} />
+      </OctantCommandProvider>,
+    );
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "/zzq");
+    expect(screen.getByText("No commands match. Leaving this as ordinary text.")).toHaveAttribute(
+      "role",
+      "status",
+    );
+  });
 });
 
 describe("composer @ menu", () => {

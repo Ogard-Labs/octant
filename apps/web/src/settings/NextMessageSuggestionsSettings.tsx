@@ -67,6 +67,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
       </SettingRow>
       {MODE_ROWS.map((row) => (
         <SettingRow
+          dependent={setting.enabled ? "active" : "inactive"}
           description={setting.enabled ? undefined : "Turn on suggestions first."}
           focused={props.focusedSetting === row.settingId}
           key={row.mode}

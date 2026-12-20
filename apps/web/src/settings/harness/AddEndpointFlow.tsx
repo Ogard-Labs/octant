@@ -33,18 +33,9 @@ import {
   bedrockConfigurationFrom,
   directoryGuid,
   gatewayDirectoryFrom,
-  isDirectoryGuid,
-  isGatewayDirectory,
   parseManualModelIds,
 } from "../../providers/configuration/configurationValues";
-import {
-  DIRECTORY_IDS_PROBLEM,
-  GATEWAY_DIRECTORY_PROBLEM,
-} from "../../providers/configuration/HttpConfigurationForms";
-import {
-  BEDROCK_FIELDS_PROBLEM,
-  bedrockSignInCommand,
-} from "../../providers/configuration/BedrockConfigurationForms";
+import { bedrockSignInCommand } from "../../providers/configuration/BedrockConfigurationForms";
 import { BedrockMantleGuide } from "../../providers/configuration/ProviderCreateForm";
 import type { ProviderSettingsViewProps } from "../../providers/ProviderSettingsView";
 import type {
@@ -55,6 +46,7 @@ import type {
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
+import { OctantFieldError } from "../../ui/base/OctantField";
 import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
@@ -77,6 +69,36 @@ import { VoiceTip, type VoiceLinks } from "./VoiceTip";
 import { NEEDS_KEY_LABEL, type EndpointStatus, type ModelEndpointInstance } from "./endpointStatus";
 import type { EndpointDetailFocus } from "./ModelEndpointDetail";
 import { EndpointState } from "./ModelEndpointRow";
+import {
+  bedrockProblems,
+  connectProblems,
+  type BedrockField,
+  type ConnectField,
+} from "./connectProblems";
+import { useFieldErrors } from "./useFieldErrors";
+
+/** The Connect step's fields in the order they stand, so the first wrong one takes focus. */
+const CONNECT_FIELDS: ReadonlyArray<ConnectField> = [
+  "name",
+  "url",
+  "tenantId",
+  "clientId",
+  "issuer",
+  "gatewayClientId",
+  "scope",
+  "key",
+  "deployments",
+];
+
+const BEDROCK_FIELDS: ReadonlyArray<BedrockField> = [
+  "name",
+  "region",
+  "startUrl",
+  "ssoRegion",
+  "accountId",
+  "roleName",
+  "manualModelIds",
+];
 
 /** The endpoint Add endpoint made, as the page last saw it. */
 export interface AddedEndpoint {
@@ -435,10 +457,17 @@ function ConnectStep(props: ConnectStepProps) {
   const [foundrySignIn, setFoundrySignIn] = useState<"api-key" | "directory-oauth">("api-key");
   // An organization's own gateway signs in with a key or at its own issuer.
   const [gatewaySignIn, setGatewaySignIn] = useState<"api-key" | "directory-oauth">("api-key");
-  const [problem, setProblem] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const credentialInput = useRef<HTMLInputElement>(null);
   const ids = useId();
+  // The key and the organization's ids stay in their fields (the form reads
+  // them when it is sent); the step keeps only whether the key is filled and
+  // the ids' text, so it can say under each field what is wrong.
+  const [keyFilled, setKeyFilled] = useState(false);
+  const [entered, setEntered] = useState<Readonly<Record<string, string>>>({});
+  const errors = useFieldErrors<ConnectField>(
+    preset !== undefined || presentation.defaultName !== undefined ? ["name"] : [],
+  );
   const added = props.added;
   const hasAdded = added !== undefined;
   const { headingRef } = props;
@@ -517,48 +546,77 @@ function ConnectStep(props: ConnectStepProps) {
   const takesKey =
     presentation.key !== "none" && !noKey && !organizationSignIn && !gatewayOrganization;
   const azureSuggested = props.kind === "openai-compatible" && looksLikeAzureFoundry(url);
+  const problems = connectProblems({
+    kind: props.kind,
+    name,
+    url,
+    keyRequired: keysHere && takesKey && presentation.key === "required",
+    keyFilled,
+    ...(organizationSignIn
+      ? {
+          directoryIds: {
+            tenantId: entered["tenantId"] ?? "",
+            clientId: entered["clientId"] ?? "",
+          },
+        }
+      : {}),
+    ...(gatewayOrganization
+      ? {
+          gatewayDirectory: {
+            issuer: entered["issuer"] ?? "",
+            clientId: entered["gatewayClientId"] ?? "",
+            scope: entered["scope"] ?? "",
+          },
+        }
+      : {}),
+    // Azure lists base models, not deployments, so the host needs at least
+    // one deployment name before it can add the endpoint.
+    ...(props.kind === "azure-foundry" ? { deployments: deployments.length } : {}),
+  });
+  const fieldId = (field: ConnectField) => `${ids}-${field}-input`;
+  const errorId = (field: ConnectField) => `${ids}-${field}-error`;
+  const shown = (field: ConnectField) => errors.shown(field, problems[field]);
+  // The field's own wiring: typing marks it, leaving it may show its line,
+  // and the line is named beside the hint that describes the field.
+  const wire = (field: ConnectField, hintId?: string) => {
+    const problem = shown(field);
+    const describedBy = [hintId, problem === undefined ? undefined : errorId(field)]
+      .filter((entry) => entry !== undefined)
+      .join(" ");
+    return {
+      id: fieldId(field),
+      onBlur: () => errors.leave(field),
+      ...(problem === undefined ? {} : { "aria-invalid": true as const }),
+      ...(describedBy === "" ? {} : { "aria-describedby": describedBy }),
+    };
+  };
+  const errorLine = (field: ConnectField) => {
+    const problem = shown(field);
+    return problem === undefined ? null : (
+      <OctantFieldError id={errorId(field)}>{problem}</OctantFieldError>
+    );
+  };
+  const enter = (field: ConnectField) => (event: { readonly currentTarget: HTMLInputElement }) => {
+    const value = event.currentTarget.value;
+    errors.type(field);
+    setEntered((current) => ({ ...current, [field]: value }));
+  };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = name.trim();
     const trimmedUrl = url.trim();
-    if (trimmedName.length === 0) return setProblem("Give it a name.");
-    if (trimmedUrl.length === 0) return setProblem("Enter its address.");
+    const first = CONNECT_FIELDS.find((field) => problems[field] !== undefined);
+    if (first !== undefined) {
+      errors.submit(first === "deployments" ? `${ids}-deployments` : fieldId(first));
+      return;
+    }
     const credential =
       keysHere && takesKey ? credentialFrom(credentialInput.current) : EMPTY_CREDENTIAL;
     const form = event.currentTarget;
     const tenantId = directoryGuid(new FormData(form).get("tenantId"));
     const clientId = directoryGuid(new FormData(form).get("clientId"));
-    if (organizationSignIn && !(isDirectoryGuid(tenantId) && isDirectoryGuid(clientId))) {
-      return setProblem(DIRECTORY_IDS_PROBLEM);
-    }
     const gatewayDirectory = gatewayDirectoryFrom(new FormData(form));
-    if (gatewayOrganization && !isGatewayDirectory(gatewayDirectory)) {
-      return setProblem(GATEWAY_DIRECTORY_PROBLEM);
-    }
-    if (
-      props.kind === "azure-foundry" &&
-      !organizationSignIn &&
-      keysHere &&
-      credential.value.length === 0
-    ) {
-      return setProblem("Enter the Azure AI Foundry API key.");
-    }
-    if (
-      props.kind !== "azure-foundry" &&
-      keysHere &&
-      takesKey &&
-      presentation.key === "required" &&
-      credential.value.length === 0
-    ) {
-      return setProblem(`Enter the ${preset?.displayName ?? trimmedName} API key.`);
-    }
-    // Azure lists base models, not deployments, so the host needs at least
-    // one deployment name before it can add the endpoint.
-    if (props.kind === "azure-foundry" && deployments.length === 0) {
-      return setProblem("Name at least one deployment.");
-    }
-    setProblem(undefined);
     setSubmitting(true);
     let operation: Promise<boolean>;
     if (props.kind === "ollama") {
@@ -657,33 +715,37 @@ function ConnectStep(props: ConnectStepProps) {
         </StepHeading>
       )}
       <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-name-input`}>Name</label>
+        <label htmlFor={fieldId("name")}>Name</label>
         <OctantInput
-          aria-describedby={`${ids}-name`}
-          className="settings-view__text-input"
-          id={`${ids}-name-input`}
+          {...wire("name", `${ids}-name`)}
           name="displayName"
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            errors.type("name");
+          }}
           value={name}
         />
+        {errorLine("name")}
         <span className="endpoint-flow__hint" id={`${ids}-name`}>
           How it appears in the model picker.
         </span>
       </div>
       <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-url-input`}>{presentation.urlLabel}</label>
+        <label htmlFor={fieldId("url")}>{presentation.urlLabel}</label>
         <OctantInput
-          aria-describedby={`${ids}-url`}
-          className="settings-view__text-input"
-          id={`${ids}-url-input`}
+          {...wire("url", `${ids}-url`)}
           inputMode="url"
           name="baseUrl"
-          onChange={(event) => setUrl(event.currentTarget.value)}
+          onChange={(event) => {
+            setUrl(event.currentTarget.value);
+            errors.type("url");
+          }}
           placeholder={presentation.urlPlaceholder}
           spellCheck={false}
           type="url"
           value={url}
         />
+        {errorLine("url")}
         <span className="endpoint-flow__hint" id={`${ids}-url`}>
           {organizationSignIn
             ? "Ends in /openai/v1/, on openai.azure.com, services.ai.azure.com, or cognitiveservices.azure.com."
@@ -769,43 +831,44 @@ function ConnectStep(props: ConnectStepProps) {
       {gatewayOrganization ? (
         <>
           <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-issuer-input`}>Issuer</label>
+            <label htmlFor={fieldId("issuer")}>Issuer</label>
             <OctantInput
-              aria-describedby={`${ids}-issuer`}
+              {...wire("issuer", `${ids}-issuer`)}
               autoComplete="off"
-              className="settings-view__text-input"
-              id={`${ids}-issuer-input`}
               inputMode="url"
               name="issuer"
+              onChange={enter("issuer")}
               placeholder="https://login.example.com/oauth2/default"
               spellCheck={false}
             />
+            {errorLine("issuer")}
             <span className="endpoint-flow__hint" id={`${ids}-issuer`}>
               Exactly as your organization's sign-in tokens name it. It can't be changed once the
               endpoint is added.
             </span>
           </div>
           <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-gateway-client-input`}>Client ID</label>
+            <label htmlFor={fieldId("gatewayClientId")}>Client ID</label>
             <OctantInput
+              {...wire("gatewayClientId")}
               autoComplete="off"
-              className="settings-view__text-input"
-              id={`${ids}-gateway-client-input`}
               name="clientId"
+              onChange={enter("gatewayClientId")}
               spellCheck={false}
             />
+            {errorLine("gatewayClientId")}
           </div>
           <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-scope-input`}>Scope</label>
+            <label htmlFor={fieldId("scope")}>Scope</label>
             <OctantInput
-              aria-describedby={`${ids}-scope`}
+              {...wire("scope", `${ids}-scope`)}
               autoComplete="off"
-              className="settings-view__text-input"
-              id={`${ids}-scope-input`}
               name="scope"
+              onChange={enter("scope")}
               placeholder="gateway.models"
               spellCheck={false}
             />
+            {errorLine("scope")}
             <span className="endpoint-flow__hint" id={`${ids}-scope`}>
               The client ID of the public app your organization registered for Octant, and the one
               scope the gateway requires.
@@ -815,27 +878,28 @@ function ConnectStep(props: ConnectStepProps) {
       ) : organizationSignIn ? (
         <>
           <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-tenant-input`}>Directory (tenant) ID</label>
+            <label htmlFor={fieldId("tenantId")}>Directory (tenant) ID</label>
             <OctantInput
+              {...wire("tenantId")}
               autoComplete="off"
-              className="settings-view__text-input"
-              id={`${ids}-tenant-input`}
               name="tenantId"
+              onChange={enter("tenantId")}
               placeholder="00000000-0000-0000-0000-000000000000"
               spellCheck={false}
             />
+            {errorLine("tenantId")}
           </div>
           <div className="endpoint-flow__field">
-            <label htmlFor={`${ids}-client-input`}>Application (client) ID</label>
+            <label htmlFor={fieldId("clientId")}>Application (client) ID</label>
             <OctantInput
-              aria-describedby={`${ids}-client`}
+              {...wire("clientId", `${ids}-client`)}
               autoComplete="off"
-              className="settings-view__text-input"
-              id={`${ids}-client-input`}
               name="clientId"
+              onChange={enter("clientId")}
               placeholder="00000000-0000-0000-0000-000000000000"
               spellCheck={false}
             />
+            {errorLine("clientId")}
             <span className="endpoint-flow__hint" id={`${ids}-client`}>
               Both are on the app registration's overview in Microsoft Entra ID.
             </span>
@@ -843,17 +907,20 @@ function ConnectStep(props: ConnectStepProps) {
         </>
       ) : presentation.key === "none" || noKey ? null : keysHere ? (
         <div className="endpoint-flow__field">
-          <label htmlFor={`${ids}-key-input`}>API key</label>
+          <label htmlFor={fieldId("key")}>API key</label>
           <OctantInput
-            aria-describedby={`${ids}-key`}
+            {...wire("key", `${ids}-key`)}
             autoComplete="new-password"
-            className="settings-view__text-input"
-            id={`${ids}-key-input`}
             name="credential"
+            onChange={(event) => {
+              setKeyFilled(event.currentTarget.value.length > 0);
+              errors.type("key");
+            }}
             ref={credentialInput}
             spellCheck={false}
             type="password"
           />
+          {errorLine("key")}
           <span className="endpoint-flow__hint" id={`${ids}-key`}>
             {preset !== undefined ? (
               <>
@@ -893,7 +960,14 @@ function ConnectStep(props: ConnectStepProps) {
         </div>
       )}
       {props.kind === "azure-foundry" ? (
-        <DeploymentChips deployments={deployments} onChange={setDeployments} />
+        <DeploymentChips
+          deployments={deployments}
+          error={shown("deployments")}
+          inputId={`${ids}-deployments`}
+          onChange={setDeployments}
+          onLeave={() => errors.leave("deployments")}
+          onType={() => errors.type("deployments")}
+        />
       ) : null}
       {props.kind === "ollama" ? null : (
         <SettingsDisclosure title="Advanced" variant="inline">
@@ -943,7 +1017,6 @@ function ConnectStep(props: ConnectStepProps) {
                   <span>Anthropic API version</span>
                   <OctantInput
                     aria-label="Anthropic API version"
-                    className="settings-view__text-input"
                     onChange={(event) => setProtocolVersion(event.currentTarget.value)}
                     value={protocolVersion}
                   />
@@ -975,11 +1048,6 @@ function ConnectStep(props: ConnectStepProps) {
           <BedrockMantleGuide />
         </SettingsDisclosure>
       ) : null}
-      {problem === undefined ? null : (
-        <OctantAlert className="provider-settings__alert" tone="warning">
-          {problem}
-        </OctantAlert>
-      )}
       <FlowActions>
         <OctantButton onClick={props.onBack} type="button" variant="outline">
           Back
@@ -1004,16 +1072,56 @@ function BedrockConnectForm(props: ConnectStepProps) {
   const presentation = endpointKindPresentation("amazon-bedrock");
   const computer = thisComputerName(useHostPlatform());
   const [name, setName] = useState(presentation.defaultName ?? "");
-  const [problem, setProblem] = useState<string>();
   const [submitting, setSubmitting] = useState(false);
   const ids = useId();
+  // The fields stay uncontrolled (the form reads them when it is sent); their
+  // text is kept too, so each can say under itself what is wrong.
+  const [entered, setEntered] = useState<Readonly<Record<string, string>>>({});
+  const errors = useFieldErrors<BedrockField>(["name"]);
+  const problems = bedrockProblems({
+    name,
+    region: entered["region"] ?? "",
+    startUrl: entered["startUrl"] ?? "",
+    ssoRegion: entered["ssoRegion"] ?? "",
+    accountId: entered["accountId"] ?? "",
+    roleName: entered["roleName"] ?? "",
+    manualModelIds: entered["manualModelIds"] ?? "",
+  });
+  const fieldId = (field: BedrockField) => `${ids}-${field}-input`;
+  const errorId = (field: BedrockField) => `${ids}-${field}-error`;
+  const wire = (field: BedrockField) => {
+    const problem = errors.shown(field, problems[field]);
+    return {
+      "aria-describedby": [`${ids}-${field}`, problem === undefined ? undefined : errorId(field)]
+        .filter((entry) => entry !== undefined)
+        .join(" "),
+      id: fieldId(field),
+      onBlur: () => errors.leave(field),
+      ...(problem === undefined ? {} : { "aria-invalid": true as const }),
+    };
+  };
+  const errorLine = (field: BedrockField) => {
+    const problem = errors.shown(field, problems[field]);
+    return problem === undefined ? null : (
+      <OctantFieldError id={errorId(field)}>{problem}</OctantFieldError>
+    );
+  };
+  const enter =
+    (field: BedrockField) =>
+    (event: { readonly currentTarget: HTMLInputElement | HTMLTextAreaElement }) => {
+      const value = event.currentTarget.value;
+      errors.type(field);
+      setEntered((current) => ({ ...current, [field]: value }));
+    };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmedName = name.trim();
-    if (trimmedName.length === 0) return setProblem("Give it a name.");
+    const first = BEDROCK_FIELDS.find((field) => problems[field] !== undefined);
     const configuration = bedrockConfigurationFrom(new FormData(event.currentTarget));
-    if (configuration === undefined) return setProblem(BEDROCK_FIELDS_PROBLEM);
-    setProblem(undefined);
+    if (first !== undefined || configuration === undefined) {
+      errors.submit(fieldId(first ?? "region"));
+      return;
+    }
     setSubmitting(true);
     void props
       .onCreateAmazonBedrock(trimmedName, configuration)
@@ -1021,23 +1129,23 @@ function BedrockConnectForm(props: ConnectStepProps) {
   };
   const field = (
     label: string,
-    fieldName: string,
+    fieldName: Exclude<BedrockField, "name" | "manualModelIds">,
     hint: string,
     placeholder: string,
     inputMode?: "url" | "numeric",
   ) => (
     <div className="endpoint-flow__field">
-      <label htmlFor={`${ids}-${fieldName}-input`}>{label}</label>
+      <label htmlFor={fieldId(fieldName)}>{label}</label>
       <OctantInput
-        aria-describedby={`${ids}-${fieldName}`}
+        {...wire(fieldName)}
         autoComplete="off"
-        className="settings-view__text-input"
-        id={`${ids}-${fieldName}-input`}
         {...(inputMode === undefined ? {} : { inputMode })}
         name={fieldName}
+        onChange={enter(fieldName)}
         placeholder={placeholder}
         spellCheck={false}
       />
+      {errorLine(fieldName)}
       <span className="endpoint-flow__hint" id={`${ids}-${fieldName}`}>
         {hint}
       </span>
@@ -1055,15 +1163,17 @@ function BedrockConnectForm(props: ConnectStepProps) {
         <KindMark kind="amazon-bedrock" /> {presentation.title}
       </StepHeading>
       <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-name-input`}>Name</label>
+        <label htmlFor={fieldId("name")}>Name</label>
         <OctantInput
-          aria-describedby={`${ids}-name`}
-          className="settings-view__text-input"
-          id={`${ids}-name-input`}
+          {...wire("name")}
           name="displayName"
-          onChange={(event) => setName(event.currentTarget.value)}
+          onChange={(event) => {
+            setName(event.currentTarget.value);
+            errors.type("name");
+          }}
           value={name}
         />
+        {errorLine("name")}
         <span className="endpoint-flow__hint" id={`${ids}-name`}>
           How it appears in the model picker, and the name you sign in with.
         </span>
@@ -1095,17 +1205,17 @@ function BedrockConnectForm(props: ConnectStepProps) {
         "BedrockUser",
       )}
       <div className="endpoint-flow__field">
-        <label htmlFor={`${ids}-models-input`}>Model IDs</label>
+        <label htmlFor={fieldId("manualModelIds")}>Model IDs</label>
         <OctantTextarea
-          aria-describedby={`${ids}-models`}
-          className="settings-view__text-input"
-          id={`${ids}-models-input`}
+          {...wire("manualModelIds")}
           name="manualModelIds"
+          onChange={enter("manualModelIds")}
           placeholder="anthropic.claude-sonnet-4-20250514-v1:0"
           rows={2}
           spellCheck={false}
         />
-        <span className="endpoint-flow__hint" id={`${ids}-models`}>
+        {errorLine("manualModelIds")}
+        <span className="endpoint-flow__hint" id={`${ids}-manualModelIds`}>
           Bedrock doesn't list the models a role may use, so name each one, separated by commas or
           new lines. The first is listed first in the model picker.
         </span>
@@ -1115,11 +1225,6 @@ function BedrockConnectForm(props: ConnectStepProps) {
         <code>{bedrockSignInCommand(name.trim() || "<name>")}</code>; Settings never shows the
         sign-in code.
       </p>
-      {problem === undefined ? null : (
-        <OctantAlert className="provider-settings__alert" tone="warning">
-          {problem}
-        </OctantAlert>
-      )}
       <FlowActions>
         <OctantButton onClick={props.onBack} type="button" variant="outline">
           Back
@@ -1200,6 +1305,11 @@ async function saveModelIds(
 function DeploymentChips(props: {
   readonly deployments: ReadonlyArray<ProviderModelId>;
   readonly onChange: (deployments: ReadonlyArray<ProviderModelId>) => void;
+  readonly inputId?: string;
+  /** What is wrong with the list, drawn under its field. */
+  readonly error?: string | undefined;
+  readonly onType?: () => void;
+  readonly onLeave?: () => void;
 }) {
   const [draft, setDraft] = useState("");
   const ids = useId();
@@ -1212,7 +1322,7 @@ function DeploymentChips(props: {
   };
   return (
     <div className="endpoint-flow__field">
-      <label htmlFor={`${ids}-input`}>Deployments</label>
+      <label htmlFor={props.inputId ?? `${ids}-input`}>Deployments</label>
       {props.deployments.length === 0 ? null : (
         <ul aria-label="Deployments" className="endpoint-chips">
           {props.deployments.map((deployment) => (
@@ -1237,12 +1347,18 @@ function DeploymentChips(props: {
       )}
       <div className="endpoint-flow__add-row">
         <OctantInput
-          aria-describedby={`${ids}-hint`}
+          aria-describedby={props.error === undefined ? `${ids}-hint` : `${ids}-hint ${ids}-error`}
+          {...(props.error === undefined ? {} : { "aria-invalid": true as const })}
           aria-label="Deployment name"
-          className="settings-view__text-input"
-          id={`${ids}-input`}
-          onBlur={addDraft}
-          onChange={(event) => setDraft(event.currentTarget.value)}
+          id={props.inputId ?? `${ids}-input`}
+          onBlur={() => {
+            addDraft();
+            props.onLeave?.();
+          }}
+          onChange={(event) => {
+            setDraft(event.currentTarget.value);
+            props.onType?.();
+          }}
           onKeyDown={(event) => {
             if (event.key === "Enter" || event.key === ",") {
               event.preventDefault();
@@ -1263,6 +1379,9 @@ function DeploymentChips(props: {
           Add deployment
         </OctantButton>
       </div>
+      {props.error === undefined ? null : (
+        <OctantFieldError id={`${ids}-error`}>{props.error}</OctantFieldError>
+      )}
       <span className="endpoint-flow__hint" id={`${ids}-hint`}>
         The names you gave your deployments in Azure, not the base model names. Press Enter after
         each.

@@ -34,6 +34,12 @@ describe("saving a Canvas as a template", () => {
     expect(screen.getByRole("list", { name: "Left out of the template" })).toHaveTextContent(
       "Board minutes (cited source)",
     );
+    // What a template keeps is the title's line, above the name it asks for.
+    const title = screen.getByRole("heading", { level: 2, name: "Save as template" });
+    expect(title).toHaveClass("octant-dialog__title");
+    expect(title.closest(".octant-dialog__header")).toHaveTextContent(
+      "A template keeps this Canvas's blocks, slide designs, and look",
+    );
   });
 
   it("says why the host refused, and keeps the form open", async () => {

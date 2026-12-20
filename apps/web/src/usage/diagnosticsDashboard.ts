@@ -254,41 +254,49 @@ export function diagnosticsDashboard(
   const turnsOverTime =
     buckets.length === 0
       ? undefined
-      : chart("turns-over-time", "stacked-bar", `How turns ended, by ${span}`, undefined, [
-          series(
-            "finished",
-            "Finished",
-            buckets.map((bucket) => ({
-              x: tick(bucket.key),
-              y: bucket.finished,
-            })),
-          ),
-          // Finished, Stopped and Failed keep this order: the dashboard's
-          // stylesheet colours them success, quiet ink and danger by position.
-          series(
-            "stopped",
-            "Stopped",
-            buckets.map((bucket) => ({ x: tick(bucket.key), y: bucket.cancelled })),
-          ),
-          series(
-            "failed",
-            "Failed",
-            buckets.map((bucket) => ({ x: tick(bucket.key), y: bucket.failed })),
-          ),
-          // Turns still waiting for an answer are neither finished nor failed.
-          buckets.some(
-            (bucket) => bucket.turns > bucket.finished + bucket.failed + bucket.cancelled,
-          )
-            ? series(
-                "other",
-                "Still waiting",
-                buckets.map((bucket) => ({
-                  x: tick(bucket.key),
-                  y: bucket.turns - bucket.finished - bucket.failed - bucket.cancelled,
-                })),
-              )
-            : undefined,
-        ]);
+      : // The section above is "How turns ended"; the chart names what it
+        // stacks, as its neighbour names its share, rather than repeat it.
+        chart(
+          "turns-over-time",
+          "stacked-bar",
+          `Finished, stopped and failed, by ${span}`,
+          undefined,
+          [
+            series(
+              "finished",
+              "Finished",
+              buckets.map((bucket) => ({
+                x: tick(bucket.key),
+                y: bucket.finished,
+              })),
+            ),
+            // Finished, Stopped and Failed keep this order: the dashboard's
+            // stylesheet colours them success, quiet ink and danger by position.
+            series(
+              "stopped",
+              "Stopped",
+              buckets.map((bucket) => ({ x: tick(bucket.key), y: bucket.cancelled })),
+            ),
+            series(
+              "failed",
+              "Failed",
+              buckets.map((bucket) => ({ x: tick(bucket.key), y: bucket.failed })),
+            ),
+            // Turns still waiting for an answer are neither finished nor failed.
+            buckets.some(
+              (bucket) => bucket.turns > bucket.finished + bucket.failed + bucket.cancelled,
+            )
+              ? series(
+                  "other",
+                  "Still waiting",
+                  buckets.map((bucket) => ({
+                    x: tick(bucket.key),
+                    y: bucket.turns - bucket.finished - bucket.failed - bucket.cancelled,
+                  })),
+                )
+              : undefined,
+          ],
+        );
   const troubledShareOverTime =
     buckets.length === 0
       ? undefined

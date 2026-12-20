@@ -193,7 +193,6 @@ import {
   type SettingsNativeCapabilities,
   type SettingsSectionEntry,
   filterSectionsForNavigator,
-  sectionsNamedByQuery,
   findSection,
   findSetting,
   isSettingAvailable,
@@ -401,7 +400,7 @@ export interface SettingsViewProps {
   /** Settings › Permissions › Safe networks; absent where the host has no such route. */
   readonly safeNetworksClient?: SafeNetworksClient;
   readonly secretStoresClient?: SecretStoresClient;
-  /** Settings › Permissions › Servers; absent off this computer. */
+  /** Settings › Permissions › Your servers; absent off this computer. */
   readonly shieldServersClient?: ShieldServersClient;
   /** Settings › Skills & Extensions › Claude and Codex; absent off this computer. */
   readonly providerToolingClient?: ProviderToolingClient;
@@ -727,7 +726,6 @@ export function SettingsView(props: SettingsViewProps) {
         route.openSection(sectionId);
         setNavigationOpen(false);
       }}
-      leading={sectionsNamedByQuery(navSections, props.search).map((section) => section.id)}
       sections={navItems}
     />
   );
@@ -912,7 +910,11 @@ export function SettingsView(props: SettingsViewProps) {
                 results={searchResults}
                 sectionLabels={SECTION_LABELS}
                 onSelect={handleSearchSelect}
-                onEscape={() => props.onSearchChange("")}
+                // The way back leaves the person in the field, to type again.
+                onEscape={() => {
+                  props.onSearchChange("");
+                  searchInput.current?.focus();
+                }}
               />
             ) : (
               <SettingsOutlineRegistration.Provider value={registerSection}>
@@ -1298,6 +1300,7 @@ function ActiveSectionContent({
             settings={props.settings.voice}
           />
           <ImageGenerationSettingsView
+            focusedSetting={focusedSetting}
             onSettingsChange={props.onSettingsChange}
             onOpenModelEndpoints={openModelEndpoints}
             {...(props.providerController?.snapshot === undefined
@@ -2255,27 +2258,41 @@ function ActiveSectionContent({
         </div>
       );
     case "data":
-    case "todos":
+    case "todos": {
+      const hostControlClient = props.hostControlClient;
       return (
         <div className="settings-section-stack" id="settings-data">
-          <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
-          {props.hostControlClient !== undefined ? (
-            <HostDataSettingsSection
-              client={props.hostControlClient}
-              threads={privacyThreadsFromSettings(props)}
-              {...(focusedSetting === undefined ? {} : { focusedSetting })}
+          {hostControlClient !== undefined ? (
+            // The data folder's rows lead Your data's group and its notice
+            // follows the group; the section is drawn while the folder loads.
+            <DataFolderSettings
+              bridge={props.hostBridge}
+              focusedSetting={focusedSetting}
+              frame={({ rows, notice }) => (
+                <HostDataSettingsSection
+                  client={hostControlClient}
+                  dataFolder={rows}
+                  dataFolderNotice={notice}
+                  threads={privacyThreadsFromSettings(props)}
+                  {...(focusedSetting === undefined ? {} : { focusedSetting })}
+                />
+              )}
             />
           ) : (
-            <section aria-label="Data & storage">
-              <p>
-                Backup, recovery, and retention controls are available on the computer running
-                Octant only.
-              </p>
-            </section>
+            <>
+              <DataFolderSettings bridge={props.hostBridge} focusedSetting={focusedSetting} />
+              <section aria-label="Data & storage">
+                <p>
+                  Backup, recovery, and retention controls are available on the computer running
+                  Octant only.
+                </p>
+              </section>
+            </>
           )}
           <TodoListHostSettings focusedSetting={focusedSetting} />
         </div>
       );
+    }
     case "browser":
       return (
         <div className="settings-section-stack" id="settings-browser">
@@ -3147,6 +3164,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
           {SETTLE_RULE_ROWS.map((rule) => (
             <SettingRow
+              dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
               description={rule.description}
               {...("more" in rule ? { more: rule.more } : {})}
               focused={focusedSetting === settingId(rule.settingId)}
@@ -3171,6 +3189,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
             </SettingRow>
           ))}
           <SettingRow
+            dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
             description="Settles a thread that has had no activity for this long."
             more="A queued follow-up, a wake-up or an automation that waits on the thread keeps it open. Settled threads are archived by the setting below."
             focused={focusedSetting === settingId("put-away-when-inactive")}
@@ -3418,7 +3437,10 @@ function KeybindingsSection({ focusedSetting }: Pick<SectionProps, "focusedSetti
       {/* The page title names the shortcuts already: the search is the first
           group's row, then each area is a group of its own and a link in the
           page's "On this page" row. */}
-      <KeybindingSettings focused={focusedSetting === settingId("keybindings")} />
+      <KeybindingSettings
+        focused={focusedSetting === settingId("keybindings")}
+        jsonFocused={focusedSetting === settingId("keybindings.json")}
+      />
       <SettingsSection title="Typing in the composer">
         <div className="setgroup">
           <ComposerSendKeySettings focused={focusedSetting === settingId("send-key")} />
@@ -3711,7 +3733,7 @@ function AppearanceSection({
           )}
         </div>
         {theme === undefined || !isAvailable("app-background") ? (
-          <SettingsSection title="Source">
+          <SettingsSection title="What is drawn">
             <SettingsState kind="empty">
               The background cannot be changed in this window.
             </SettingsState>
@@ -4095,34 +4117,22 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
       <SettingsSection title="Background">
         <div className="setgroup">
           {isAvailable("sidebar-background") ? (
-            <SettingRow
-              description="A preset gradient behind the sidebar, or none."
-              more="Adjust the overlay color and opacity for readability."
+            <SidebarBackgroundSettings
               focused={focusedSetting === settingId("sidebar-background")}
-              label="Sidebar background"
-              scope="app"
-              settingId="sidebar-background"
-            >
-              <SidebarBackgroundSettings
-                suspended={sidebarDecorationSuspended}
-                background={
-                  props.themeController?.draft?.sidebarBackground ??
-                  props.settings.sidebarBackground
+              suspended={sidebarDecorationSuspended}
+              background={
+                props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground
+              }
+              onSettingsChange={(patch) => {
+                if (patch.sidebarBackground !== undefined && props.themeController !== undefined) {
+                  void props.themeController.applyPatch({
+                    sidebarBackground: patch.sidebarBackground,
+                  });
+                } else {
+                  props.onSettingsChange(patch);
                 }
-                onSettingsChange={(patch) => {
-                  if (
-                    patch.sidebarBackground !== undefined &&
-                    props.themeController !== undefined
-                  ) {
-                    void props.themeController.applyPatch({
-                      sidebarBackground: patch.sidebarBackground,
-                    });
-                  } else {
-                    props.onSettingsChange(patch);
-                  }
-                }}
-              />
-            </SettingRow>
+              }}
+            />
           ) : null}
         </div>
       </SettingsSection>
@@ -4340,39 +4350,44 @@ function MaintenanceSection({
   return (
     <SettingsSection id="settings-maintenance" title="Maintenance">
       <div className="setgroup">
+        {/* Each row names what it resets and its button says only Reset:
+            "Reset active mode layout" on the row and again on its button
+            said it twice. The spoken name keeps the whole phrase. */}
         <SettingRow
-          description="Resets this mode's panes, sidebar, and dock to defaults."
+          description="Puts this mode's panes, sidebar and dock back to their defaults."
           more="Threads and data are kept."
           focused={focusedSetting === settingId("reset-layout")}
-          label="Reset active mode layout"
+          label="This mode's layout"
           scope="app"
           settingId="reset-layout"
         >
           <OctantButton
+            aria-label="Reset this mode's layout"
             className="settings-view__action"
             onClick={props.onResetLayout}
             type="button"
             variant="secondary"
           >
-            Reset active mode layout
+            Reset
           </OctantButton>
         </SettingRow>
         {resetBoundsAvailable ? (
           <SettingRow
-            description="Moves and resizes the window to its default size."
+            description="Puts the window back at its default size and place."
             more="Your data is kept."
             focused={focusedSetting === settingId("reset-window-bounds")}
-            label="Reset native window bounds"
+            label="Window size and position"
             scope="app"
             settingId="reset-window-bounds"
           >
             <OctantButton
+              aria-label="Reset window size and position"
               className="settings-view__action"
               onClick={props.onResetNativeBounds}
               type="button"
               variant="secondary"
             >
-              Reset native window bounds
+              Reset
             </OctantButton>
           </SettingRow>
         ) : null}
@@ -4440,6 +4455,7 @@ function DiagnosticsReportsSection({
 }
 
 interface SidebarBackgroundSettingsProps {
+  readonly focused: boolean;
   readonly suspended: boolean;
   readonly background: SidebarBackground;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
@@ -4453,6 +4469,7 @@ interface SidebarBackgroundSettingsProps {
  * reads as None here until another choice replaces it.
  */
 function SidebarBackgroundSettings({
+  focused,
   suspended,
   background,
   onSettingsChange,
@@ -4461,16 +4478,21 @@ function SidebarBackgroundSettings({
     onSettingsChange({ sidebarBackground: next });
   };
 
+  // One row per part, each with its own label in the row's type: under one
+  // row's control they were 13px captions beside 14px row labels.
   return (
-    <div className="settings-view__setting">
-      {suspended ? (
-        <p className="settings-view__hint">
-          The workspace background sits behind everything, including the sidebar. Set it to show
-          behind the start screens only to use these saved settings.
-        </p>
-      ) : null}
-      <label className="settings-view__field">
-        <span>Background type</span>
+    <>
+      <SettingRow
+        description={
+          suspended
+            ? "The workspace background sits behind everything, including the sidebar. Set it to show behind the start screens only to use these saved settings."
+            : "A preset gradient behind the sidebar, or none."
+        }
+        focused={focused}
+        label="Sidebar background"
+        scope="app"
+        settingId="sidebar-background"
+      >
         <OctantSelectField
           aria-label="Sidebar background type"
           disabled={suspended}
@@ -4507,10 +4529,9 @@ function SidebarBackgroundSettings({
           ]}
           value={background.kind === "preset" ? "preset" : "none"}
         />
-      </label>
+      </SettingRow>
       {background.kind === "preset" ? (
-        <div className="settings-view__field" aria-label="Sidebar background presets">
-          <span>Preset</span>
+        <SettingRow label="Preset" scope="app" settingId="sidebar-background-preset">
           <OctantRadioGroup
             aria-label="Sidebar background presets"
             className="settings-view__preset-grid"
@@ -4545,10 +4566,14 @@ function SidebarBackgroundSettings({
               );
             })}
           </OctantRadioGroup>
-        </div>
+        </SettingRow>
       ) : null}
-      <label className="settings-view__field">
-        <span>Overlay color</span>
+      <SettingRow
+        description="Laid over the background so the sidebar's text stays readable."
+        label="Overlay color"
+        scope="app"
+        settingId="sidebar-background-overlay-color"
+      >
         <OctantInput
           aria-label="Sidebar overlay color"
           disabled={suspended}
@@ -4562,9 +4587,12 @@ function SidebarBackgroundSettings({
           type="color"
           value={background.overlayColor}
         />
-      </label>
-      <label className="settings-view__field">
-        <span>Overlay opacity</span>
+      </SettingRow>
+      <SettingRow
+        label="Overlay opacity"
+        scope="app"
+        settingId="sidebar-background-overlay-opacity"
+      >
         <SliderField
           aria-label="Sidebar overlay opacity"
           disabled={suspended}
@@ -4581,8 +4609,8 @@ function SidebarBackgroundSettings({
           step={1}
           value={background.overlayOpacity}
         />
-      </label>
-    </div>
+      </SettingRow>
+    </>
   );
 }
 

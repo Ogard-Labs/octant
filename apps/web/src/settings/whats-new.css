@@ -7,10 +7,10 @@
   gap: var(--oct-space-3);
 }
 
-.whats-new__version {
-  margin: 0;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
+/* The version hangs 4px under the title, then 16px to the list: with every
+   gap 12px the notes read as five loose lines. */
+.whats-new__dialog > .octant-dialog__header {
+  margin-bottom: var(--oct-space-1);
 }
 
 .whats-new__body {
@@ -21,22 +21,29 @@
   font-family: var(--oct-font-body);
   font-size: var(--oct-text-detail);
   line-height: 1.45;
-  white-space: pre-line;
 }
 
-.whats-new__body > p,
+.whats-new__body > :is(p, ul),
+.whats-new__note,
 .whats-new__empty {
   margin: 0;
 }
 
-/* The notes' first line is their headline, as on the sidebar card. */
-.whats-new__body > p:first-child {
-  color: var(--octant-text-primary);
-  font-weight: var(--oct-weight-strong);
+.whats-new__body > ul {
+  display: grid;
+  gap: var(--oct-space-1);
+  padding-inline-start: var(--oct-space-5);
+  list-style: disc;
 }
 
+/* How the notes arrive is about the dialog, not the release: a footnote. */
+.whats-new__note,
 .whats-new__empty {
   color: var(--octant-text-secondary);
+}
+
+.whats-new__note {
+  font-size: var(--oct-text-xs);
 }
 
 /* The grid's gap already stands between the notes and Close, so the footer

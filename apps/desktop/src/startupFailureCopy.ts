@@ -2,14 +2,23 @@ import { homedir } from "node:os";
 import { HostRuntimePathError } from "@octant/host-runtime/paths";
 
 /**
+ * Where a path stands under the home folder ("" for the home folder itself),
+ * or undefined where it is elsewhere or the platform has no `~`.
+ */
+function homeRelative(path: string, platform: NodeJS.Platform, home: string): string | undefined {
+  if (platform === "win32" || home === "" || home === "/") return undefined;
+  const base = home.endsWith("/") ? home.slice(0, -1) : home;
+  if (path === base) return "";
+  return path.startsWith(`${base}/`) ? path.slice(base.length + 1) : undefined;
+}
+
+/**
  * A path in the running text, written from `~` where it is in the home folder:
- * the whole absolute path filled the window's first lines. The manual fix keeps
- * the whole path, since that is what is typed.
+ * the whole absolute path filled the window's first lines.
  */
 function readablePath(path: string, platform: NodeJS.Platform, home: string): string {
-  if (platform === "win32" || home === "" || home === "/") return path;
-  const base = home.endsWith("/") ? home.slice(0, -1) : home;
-  return path === base || path.startsWith(`${base}/`) ? `~${path.slice(base.length)}` : path;
+  const relative = homeRelative(path, platform, home);
+  return relative === undefined ? path : relative === "" ? "~" : `~/${relative}`;
 }
 
 /**
@@ -76,14 +85,28 @@ export interface StartupFailureByHand {
 const shellQuoted = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 
 /**
- * The manual fix for a refusal that has one, which the window folds under its
- * buttons; undefined where the message already says what to do.
+ * The manual fix for a refusal that has one, which the window folds above its
+ * buttons; undefined where the message already says what to do. The command
+ * writes the folder from `~` as the message does (the `~/` left outside the
+ * quotes, so the shell still expands it): one folder written two ways a few
+ * lines apart read as two folders.
  */
-export function desktopStartupFailureByHand(error: unknown): StartupFailureByHand | undefined {
+export function desktopStartupFailureByHand(
+  error: unknown,
+  platform: NodeJS.Platform = process.platform,
+  home: string = homedir(),
+): StartupFailureByHand | undefined {
   if (!(error instanceof HostRuntimePathError)) return undefined;
   if (error.code !== "unsafe-mode" || error.path === undefined) return undefined;
+  const relative = homeRelative(error.path, platform, home);
+  const folder =
+    relative === undefined
+      ? shellQuoted(error.path)
+      : relative === ""
+        ? "~"
+        : `~/${shellQuoted(relative)}`;
   return {
     text: "Run this in Terminal, then open Octant again:",
-    command: `chmod 700 ${shellQuoted(error.path)}`,
+    command: `chmod 700 ${folder}`,
   };
 }

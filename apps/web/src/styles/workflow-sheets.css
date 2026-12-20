@@ -10,7 +10,10 @@
    scrolls past that, so the foot sits under the last section rather than a
    band of empty sheet lower. A narrow window keeps the sheet filling it. */
 @media (min-width: 961px) {
+  /* A review reads as one column of sentences, so the sheet stays about
+     880px wide instead of the 1280px Settings takes. */
   .octant-sheet__popup.workflow-sheet {
+    width: min(880px, 100%);
     height: auto;
     max-height: min(1000px, 100%);
   }
@@ -108,12 +111,23 @@
   white-space: pre;
 }
 
+/* The tints of the shared diff (unified-diff.css), at one strength for both
+   sides: the soft danger and success tokens are mixed differently, so in dark
+   the removed block read clearly stronger than the added one. */
 .workflow-sheet__code--removed {
-  background: var(--oct-danger-soft);
+  background: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
 }
 
 .workflow-sheet__code--added {
-  background: var(--oct-success-soft);
+  background: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
+}
+
+:root[data-octant-theme-mode="dark"] .workflow-sheet__code--removed {
+  background: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
+}
+
+:root[data-octant-theme-mode="dark"] .workflow-sheet__code--added {
+  background: color-mix(in oklab, var(--oct-success-fg) 20%, transparent);
 }
 
 /* A − or + in a gutter before every changed line, so old and new differ in
@@ -143,7 +157,9 @@
 
 .workflow-sheet__pickers {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  /* The level and each model stack, one field to a row, at a width a
+     model's name fits. */
+  grid-template-columns: minmax(0, 24rem);
   gap: var(--oct-space-3);
 }
 

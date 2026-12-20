@@ -619,11 +619,12 @@ function PinToHomeButton(props: {
       className="canvas-block__pin-home"
       data-pinned={props.pinned ? "true" : "false"}
       onClick={props.onPin}
+      size="icon"
       title={props.pinned ? "Pinned to Home" : "Pin to Home"}
       type="button"
-      variant="bare"
+      variant="ghost"
     >
-      <Pin aria-hidden="true" size={12} />
+      <Pin aria-hidden="true" size={16} />
       <span className="sr-only">{props.pinned ? "Pinned to Home" : "Pin to Home"}</span>
     </OctantButton>
   );
@@ -644,10 +645,11 @@ function CommentMarker(props: {
       className="canvas-block__comment-marker"
       data-has-comments={props.count === 0 ? "false" : "true"}
       onClick={props.onOpen}
+      size={props.count === 0 ? "icon" : "default"}
       type="button"
-      variant="bare"
+      variant="ghost"
     >
-      <MessageSquare aria-hidden="true" size={12} />
+      <MessageSquare aria-hidden="true" size={16} />
       {props.count === 0 ? null : <span>{props.count}</span>}
     </OctantButton>
   );

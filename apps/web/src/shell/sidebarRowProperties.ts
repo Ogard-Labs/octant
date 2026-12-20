@@ -80,9 +80,13 @@ export function useSidebarRowProperties(): SidebarRowPropertyVisibility {
  * 3-line arrangement.
  */
 type PresentedRowLayout = SidebarRowLayout & {
+  /** The default row in Status or Activity, drawn at the feed's type and insets. */
   readonly activityFeed?: boolean;
-  /** Every listed thread is in one Project, so naming it tells no rows apart. */
-  readonly oneProject?: boolean;
+  /**
+   * The row stands in Status or Activity, shelves included, where it names
+   * its computer whatever else is listed (`sidebarRowShowsComputer`).
+   */
+  readonly feed?: boolean;
 };
 
 export const SidebarRowLayoutContext = createContext<PresentedRowLayout | undefined>(undefined);

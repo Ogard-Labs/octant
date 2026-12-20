@@ -437,7 +437,6 @@ export function LinearConnectionSettings({
             : "Issues for your Projects."
       }
       id="settings-linear"
-      logo="linear"
       name="Linear"
     >
       <SettingsSection description="Linear accounts connected on this computer." title="Accounts">
@@ -996,7 +995,6 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
           : remediationText(snapshot.remediation)
       }
       id="settings-linear"
-      logo="linear"
       name="Linear"
     >
       <SettingsSection

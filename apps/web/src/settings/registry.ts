@@ -330,9 +330,10 @@ function matchRank(
  * Sections to render in the persistent left navigator.
  *
  * Empty query returns all available sections. A non-empty query returns the
- * pages the search results name, so the rail and the results never disagree:
- * a page whose own name answers the query first, then the rest in navigation
- * order.
+ * pages the search results name, so the rail and the results never disagree,
+ * in navigation order: the rail stays the map it always is, while the results
+ * lead with a page the query names. Moving that page's group first put Data &
+ * devices above Safety, the reverse of the rail a person knows.
  */
 export function filterSectionsForNavigator(
   availableSections: ReadonlyArray<SettingsSectionEntry>,
@@ -344,23 +345,7 @@ export function filterSectionsForNavigator(
   const found = new Set(
     searchSettings(availableSections, capabilities, query).map((result) => result.sectionId),
   );
-  const terms = queryTerms(normalized);
-  const listed = availableSections.filter((section) => found.has(section.id));
-  return [
-    ...listed.filter((section) => namesPage(section, terms)),
-    ...listed.filter((section) => !namesPage(section, terms)),
-  ];
-}
-
-/** The pages whose own name holds every word of the query as typed. */
-export function sectionsNamedByQuery(
-  availableSections: ReadonlyArray<SettingsSectionEntry>,
-  query: string,
-): ReadonlyArray<SettingsSectionEntry> {
-  const normalized = normalizeSettingsQuery(query);
-  if (normalized === "") return [];
-  const terms = queryTerms(normalized);
-  return availableSections.filter((section) => namesPage(section, terms));
+  return availableSections.filter((section) => found.has(section.id));
 }
 
 /** Whether the page's own name holds every word as typed ("browser", "diagnos"). */

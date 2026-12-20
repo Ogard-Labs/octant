@@ -18,6 +18,7 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
   SettingRow,
   SettingsAddField,
+  SettingsEmptyRow,
   SettingsCompactRow,
   SettingsSection,
   SettingsState,
@@ -288,146 +289,147 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
         description="A query goes to the first backend that may receive it, and moves to the next only when one does not answer."
         title="Web search backends"
       >
-        {draft.backends.length === 0 ? (
-          <SettingsState kind="empty">
-            No search backends. Octant offers no web search of its own.
-          </SettingsState>
-        ) : null}
+        {/* No backend yet is the group's first row, over Add backend: as a
+            group of its own it stood as a second box under one heading. */}
         <div className="setgroup">
-          {draft.backends.length === 0
-            ? null
-            : draft.backends.map((entry, index) => {
-                const id = String(entry.id);
-                const offer = WEB_SEARCH_BACKEND_OFFERS[entry.kind];
-                const saved = savedIds.has(id);
-                const entryDirty = !saved;
-                // Two entries can share a kind (two SearXNG instances), so each
-                // control names its entry by position as well as by vendor.
-                const entryName = `${index + 1}. ${offer.label}`;
-                return (
-                  <SettingsCompactRow
-                    detail={
-                      <div className="web-search-settings__detail">
-                        {entry.address === undefined ? null : <p>Address: {entry.address}</p>}
-                        {entry.kind === "searxng" ? <p>{SEARXNG_WARNING}</p> : null}
-                        <label className="web-search-settings__statement">
-                          <OctantCheckbox
-                            checked={entry.statesZdr}
-                            disabled={busy || !offer.zdr.offered}
-                            onChange={() => updateEntry(id, { statesZdr: !entry.statesZdr })}
+          {draft.backends.length === 0 ? (
+            <SettingsEmptyRow>
+              No search backends. Octant offers no web search of its own.
+            </SettingsEmptyRow>
+          ) : (
+            draft.backends.map((entry, index) => {
+              const id = String(entry.id);
+              const offer = WEB_SEARCH_BACKEND_OFFERS[entry.kind];
+              const saved = savedIds.has(id);
+              const entryDirty = !saved;
+              // Two entries can share a kind (two SearXNG instances), so each
+              // control names its entry by position as well as by vendor.
+              const entryName = `${index + 1}. ${offer.label}`;
+              return (
+                <SettingsCompactRow
+                  detail={
+                    <div className="web-search-settings__detail">
+                      {entry.address === undefined ? null : <p>Address: {entry.address}</p>}
+                      {entry.kind === "searxng" ? <p>{SEARXNG_WARNING}</p> : null}
+                      <label className="web-search-settings__statement">
+                        <OctantCheckbox
+                          checked={entry.statesZdr}
+                          disabled={busy || !offer.zdr.offered}
+                          onChange={() => updateEntry(id, { statesZdr: !entry.statesZdr })}
+                        />
+                        <span>
+                          This vendor keeps no record of my queries
+                          {offer.zdr.offered
+                            ? ` (${offer.zdr.terms})`
+                            : ` — not offered: ${offer.zdr.terms}`}
+                        </span>
+                      </label>
+                      <label className="web-search-settings__statement">
+                        <OctantCheckbox
+                          checked={entry.statesEuProcessing}
+                          disabled={busy || !offer.euProcessing.offered}
+                          onChange={() =>
+                            updateEntry(id, { statesEuProcessing: !entry.statesEuProcessing })
+                          }
+                        />
+                        <span>
+                          This vendor processes my queries only in the EU or UK
+                          {offer.euProcessing.offered
+                            ? ` (${offer.euProcessing.terms})`
+                            : ` — not offered: ${offer.euProcessing.terms}`}
+                        </span>
+                      </label>
+                      <p className="web-search-settings__source">
+                        Terms checked {offer.checkedOn} at {offer.source}
+                      </p>
+                      {offer.takesKey ? (
+                        <div className="web-search-settings__key">
+                          <OctantInput
+                            aria-label={`${entryName} API key`}
+                            autoComplete="off"
+                            disabled={busy || entryDirty}
+                            onChange={(event) => {
+                              const value = event.currentTarget.value;
+                              setKeys((current) => ({ ...current, [id]: value }));
+                            }}
+                            placeholder={entryDirty ? "Saving…" : "API key"}
+                            type="password"
+                            value={keys[id] ?? ""}
                           />
-                          <span>
-                            This vendor keeps no record of my queries
-                            {offer.zdr.offered
-                              ? ` (${offer.zdr.terms})`
-                              : ` — not offered: ${offer.zdr.terms}`}
-                          </span>
-                        </label>
-                        <label className="web-search-settings__statement">
-                          <OctantCheckbox
-                            checked={entry.statesEuProcessing}
-                            disabled={busy || !offer.euProcessing.offered}
-                            onChange={() =>
-                              updateEntry(id, { statesEuProcessing: !entry.statesEuProcessing })
-                            }
-                          />
-                          <span>
-                            This vendor processes my queries only in the EU or UK
-                            {offer.euProcessing.offered
-                              ? ` (${offer.euProcessing.terms})`
-                              : ` — not offered: ${offer.euProcessing.terms}`}
-                          </span>
-                        </label>
-                        <p className="web-search-settings__source">
-                          Terms checked {offer.checkedOn} at {offer.source}
-                        </p>
-                        {offer.takesKey ? (
-                          <div className="web-search-settings__key">
-                            <OctantInput
-                              aria-label={`${entryName} API key`}
-                              autoComplete="off"
-                              disabled={busy || entryDirty}
-                              onChange={(event) => {
-                                const value = event.currentTarget.value;
-                                setKeys((current) => ({ ...current, [id]: value }));
-                              }}
-                              placeholder={entryDirty ? "Saving…" : "API key"}
-                              type="password"
-                              value={keys[id] ?? ""}
-                            />
-                            <OctantButton
-                              disabled={busy || entryDirty || (keys[id] ?? "").trim() === ""}
-                              onClick={() => void saveKey(entry, false)}
-                              size="sm"
-                              type="button"
-                              variant="secondary"
-                            >
-                              Save key
-                            </OctantButton>
-                            <OctantButton
-                              disabled={busy || entryDirty}
-                              onClick={() => void saveKey(entry, true)}
-                              size="sm"
-                              type="button"
-                              variant="ghost"
-                            >
-                              Remove key
-                            </OctantButton>
-                          </div>
-                        ) : null}
-                        <div className="web-search-settings__actions">
                           <OctantButton
-                            aria-label={`Move ${entryName} up`}
-                            disabled={busy || index === 0}
-                            onClick={() => move(index, -1)}
+                            disabled={busy || entryDirty || (keys[id] ?? "").trim() === ""}
+                            onClick={() => void saveKey(entry, false)}
                             size="sm"
                             type="button"
-                            variant="ghost"
+                            variant="secondary"
                           >
-                            Move up
+                            Save key
                           </OctantButton>
                           <OctantButton
-                            aria-label={`Move ${entryName} down`}
-                            disabled={busy || index === draft.backends.length - 1}
-                            onClick={() => move(index, 1)}
+                            disabled={busy || entryDirty}
+                            onClick={() => void saveKey(entry, true)}
                             size="sm"
                             type="button"
                             variant="ghost"
                           >
-                            Move down
-                          </OctantButton>
-                          <OctantButton
-                            aria-label={`Remove ${entryName}`}
-                            disabled={busy}
-                            onClick={() =>
-                              replace({
-                                ...draft,
-                                backends: draft.backends.filter((other) => String(other.id) !== id),
-                              })
-                            }
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                          >
-                            Remove
+                            Remove key
                           </OctantButton>
                         </div>
+                      ) : null}
+                      <div className="web-search-settings__actions">
+                        <OctantButton
+                          aria-label={`Move ${entryName} up`}
+                          disabled={busy || index === 0}
+                          onClick={() => move(index, -1)}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Move up
+                        </OctantButton>
+                        <OctantButton
+                          aria-label={`Move ${entryName} down`}
+                          disabled={busy || index === draft.backends.length - 1}
+                          onClick={() => move(index, 1)}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Move down
+                        </OctantButton>
+                        <OctantButton
+                          aria-label={`Remove ${entryName}`}
+                          disabled={busy}
+                          onClick={() =>
+                            replace({
+                              ...draft,
+                              backends: draft.backends.filter((other) => String(other.id) !== id),
+                            })
+                          }
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Remove
+                        </OctantButton>
                       </div>
-                    }
-                    key={id}
-                    label={entryName}
-                    meta={stateText(states.get(id), entryDirty)}
-                    metaWraps
-                  >
-                    <OctantSwitch
-                      checked={entry.enabled}
-                      disabled={busy}
-                      label={`Use ${offer.label}`}
-                      onCheckedChange={(enabled) => updateEntry(id, { enabled })}
-                    />
-                  </SettingsCompactRow>
-                );
-              })}
+                    </div>
+                  }
+                  key={id}
+                  label={entryName}
+                  meta={stateText(states.get(id), entryDirty)}
+                  metaWraps
+                >
+                  <OctantSwitch
+                    checked={entry.enabled}
+                    disabled={busy}
+                    label={`Use ${offer.label}`}
+                    onCheckedChange={(enabled) => updateEntry(id, { enabled })}
+                  />
+                </SettingsCompactRow>
+              );
+            })
+          )}
           {/* The row's sentence stays at two lines beside the form; what a
               SearXNG instance does with a query needs the card's width, so
               it is a line of the group under the row. */}

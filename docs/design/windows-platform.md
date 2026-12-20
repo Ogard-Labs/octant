@@ -17,10 +17,13 @@ every non-macOS platform, so a Windows feed builds on it and is not trusted
 before the path has been exercised on a real image. Windows x64 QA packaging uses a matching native build host and emits a portable
 ZIP through `OCTANT_PACKAGE_TARGET=win32-x64`. The hosted Windows job rebuilds
 native dependencies and verifies them inside the packaged Electron runtime.
-For pull requests in its path filter, the job skips packaging only when the
-verified merge diff contains solely TypeScript unit tests under workspace
-source directories or web baseline PNGs. Visual check fixtures, native probes,
-tooling, uncertain diffs and manual runs keep the package checks.
+Ready pull requests exercise the package on desktop, Windows, host runtime,
+native, server launch and process handling, web startup, build and public
+assets, packaging, the bundled license, toolchain or dependency changes.
+Ordinary renderer and server feature edits, unit tests and baseline
+pictures alone skip the package. Uncertain diffs in
+the workflow always build. A weekly run on `main` covers interactions across
+the full tree. Manual runs retain the installer-only option.
 The archive builds the existing native Windows owner and credential helper
 from source and includes only `resources/native/octant-windows-host-owner.node`
 and `resources/native/octant-credential-helper.exe`. The build uses the locked
@@ -347,7 +350,7 @@ refuse by name on Windows.
   unexpectedly until the next `octant server start` or sign-in, where launchd
   and systemd restart it, and a process the host started whose parent already
   exited is outside the tree `taskkill /T` ends.
-- **Evidence.** The `Windows CLI service lifecycle` workflow builds the native
+- **Evidence.** The `cli` job of **Windows native** builds the native
   binding and credential helper beside the checkout and drives the real CLI
   on `windows-2025`, under the owner reader's restricted token whose default
   owner is the user (the runner's elevated token is refused by the profile
@@ -464,6 +467,14 @@ refuse by name on Windows.
   Signing runs only in a release run with the Azure federation configured.
 
 ## Native Windows owner, profile, and credential storage
+
+**Windows native** selects the CLI, host owner, credential and confinement
+checks independently by changed path. A manual run can choose one suite or
+all four. The confinement suite runs both the native fixture and the launcher.
+The host owner suite covers foreground startup, SQLite, backup and restore.
+The credential checks exercise the helper, stores and broker directly.
+Changes to the desktop entry point alone exercise startup and the packaged
+credential helper in **Windows desktop package**.
 
 The Windows owned-control prerequisite is an original in-process Node-API
 binding, not a separate owner daemon. Only a host-selected scope UUID reaches

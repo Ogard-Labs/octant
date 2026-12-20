@@ -48,7 +48,12 @@ describe("CanvasGeneratorDialog", () => {
         onStart={onStart}
       />,
     );
-    expect(screen.getByRole("dialog", { name: "New look" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "New look" });
+    // The dialog is named by a title a person can see, with what it does under it.
+    expect(screen.getByRole("heading", { level: 2, name: "New look" })).toHaveClass(
+      "octant-dialog__title",
+    );
+    expect(dialog).toHaveAccessibleDescription(/An agent makes it in a new Chat thread/);
     const model = screen.getByRole("button", { name: "Model that makes it" });
     expect(model).toHaveTextContent("first");
     await userEvent.click(model);

@@ -332,7 +332,9 @@ export function CompactionSettings(props: CompactionSettingsProps) {
           </SettingRow>
         </div>
       </SettingsSection>
-      <SettingsSection title="Near a usage limit">
+      {/* Two single-row sections each repeated its row's name as its heading;
+          one section holds both rules. */}
+      <SettingsSection title="Other rules">
         <div className="setgroup">
           <SettingRow
             description="Compacts a thread once a provider's 5-hour or weekly limit is this full, so another provider can take over."
@@ -350,10 +352,6 @@ export function CompactionSettings(props: CompactionSettingsProps) {
               value={idOf(settings.autoCompactLimitPercent)}
             />
           </SettingRow>
-        </div>
-      </SettingsSection>
-      <SettingsSection title="Background compaction">
-        <div className="setgroup">
           <SettingRow
             description="Prepares a compaction's summary ahead, so the thread is not held while it compacts."
             more="A summary prepared for a thread that never compacts still spends tokens."
@@ -457,37 +455,34 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
               }
               title={instance.displayName}
             >
-              <div className="compaction-account">
-                {rules.map((rule) => {
-                  const controlId = `account-compaction-${String(instance.id)}-${rule.key}`;
-                  const choices = rule.choices(props.settings, own);
-                  const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
-                  const options = [
-                    { id: USE_DEFAULT, label: `Use default (${defaultLabel})` },
-                    ...choices,
-                  ];
-                  const value = rule.read(own) ?? USE_DEFAULT;
-                  return (
-                    <div className="compaction-account__rule" key={rule.key}>
-                      <label htmlFor={controlId}>{rule.label}</label>
-                      {/* Every select of the group starts at one edge, at the
-                          wider control's width, which holds the longest
-                          choice whole; the tooltip keeps a longer one. */}
-                      <span className="contents" title={labelOf(options, value)}>
-                        <OctantSelectField
-                          aria-label={`${rule.label} for ${instance.displayName}`}
-                          id={controlId}
-                          onValueChange={(id) =>
-                            save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
-                          }
-                          options={options}
-                          value={value}
-                        />
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+              {rules.map((rule) => {
+                const choices = rule.choices(props.settings, own);
+                const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
+                const options = [{ id: USE_DEFAULT, label: "Use default" }, ...choices];
+                const value = rule.read(own) ?? USE_DEFAULT;
+                // The fold's rows are the group's rows, one step in under the
+                // account's name, with the select at the page's 180px; the
+                // default each follows is said in the row, so the choice
+                // fits the select whole.
+                return (
+                  <SettingRow
+                    description={`Default: ${defaultLabel}.`}
+                    key={rule.key}
+                    label={rule.label}
+                    scope="host"
+                    settingId={`account-compaction-${String(instance.id)}-${rule.key}`}
+                  >
+                    <OctantSelectField
+                      aria-label={`${rule.label} for ${instance.displayName}`}
+                      onValueChange={(id) =>
+                        save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
+                      }
+                      options={options}
+                      value={value}
+                    />
+                  </SettingRow>
+                );
+              })}
             </SettingsFold>
           );
         })}

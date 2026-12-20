@@ -19,7 +19,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { SettingRow, SettingsDisclosure, SettingsSection } from "./primitives";
+import { SettingRow, SettingsDisclosure, SettingsFold, SettingsSection } from "./primitives";
 import { SliderField } from "./SliderField";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { usePluginGrounds } from "../theme/pluginGrounds";
@@ -181,8 +181,9 @@ const EFFECTS = [
 ] as const satisfies ReadonlyArray<{ id: AppBackgroundEffect; label: string }>;
 
 /**
- * Settings › Background as two open sections of shared setting rows: Source
- * (what is drawn, the built-in catalog and the photo) and Look (where it shows
+ * Settings › Background as two open sections of shared setting rows: What is
+ * drawn (the Source row, the built-in catalog and the photo; a heading named
+ * like its first row only repeated it) and Look (where it shows
  * and how it is drawn). Each control places a label and one-line description
  * on the left and its control on the right, and the built-in catalog is the
  * one compound block, spanning the column under its own quiet grouped headings.
@@ -425,7 +426,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
 
   return (
     <>
-      <SettingsSection className="settings-app-background" title="Source">
+      <SettingsSection className="settings-app-background" title="What is drawn">
         <div className="setgroup">
           <SettingRow
             description="What sits behind Octant: a built-in picture, your photo, ASCII, pixels, flowing color, or none."
@@ -471,82 +472,88 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               />
             </SettingRow>
           ) : null}
-        </div>
-        {showBuiltin ? (
-          <details
-            className="settings-app-background__catalog"
-            onToggle={(event) => setCatalogOpen(event.currentTarget.open)}
-            open={catalogOpen}
-          >
-            {/* Twenty pictures in four groups were the tallest thing in
-              Settings, open on every visit. The current one stands for the
-              set until the person asks to change it. */}
-            <summary className="settings-app-background__catalog-summary">
-              {selectedPreset === undefined ? null : (
-                <img
-                  alt=""
-                  className="settings-app-background__catalog-current"
-                  src={"stillSrc" in selectedPreset ? selectedPreset.stillSrc : selectedPreset.src}
-                />
-              )}
-              <span className="settings-app-background__catalog-title">
-                {selectedPreset === undefined
-                  ? "Built-in backgrounds"
-                  : presetName(selectedPreset.title)}
-              </span>
-              <span className="settings-app-background__catalog-action">
-                {catalogOpen ? "Done" : "Change"}
-              </span>
-            </summary>
-            {CATALOG_GROUPS.map((group) => {
-              const presets = ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group);
-              return (
-                <div className="settings-app-background__group" key={group}>
-                  <h3 className="settings-app-background__group-title">{GROUP_TITLES[group]}</h3>
-                  <OctantRadioGroup
-                    aria-label={`${GROUP_TITLES[group]} built-in backgrounds`}
-                    className="settings-app-background__preset-grid"
-                    onValueChange={(next) => {
-                      const preset = presets.find((candidate) => candidate.id === next);
-                      if (preset !== undefined) pickBuiltin(preset.id);
-                    }}
-                    value={selectedPresetId ?? ""}
-                  >
-                    {presets.map((preset) => (
-                      <OctantRadioGroupItem
-                        aria-label={preset.title}
-                        className="settings-app-background__preset"
-                        key={preset.id}
-                        value={preset.id}
-                        variant="ghost"
-                      >
-                        <img
-                          alt={`${preset.title} preview`}
-                          className="settings-app-background__preset-thumb"
-                          loading="lazy"
-                          src={"stillSrc" in preset ? preset.stillSrc : preset.src}
-                        />
-                        <span className="settings-app-background__preset-name">
-                          {presetName(preset.title)}
-                        </span>
-                        {/* The caption keeps its line even when the preset does
-                          not move, so every tile in the grid is one height. */}
-                        <span aria-hidden="true" className="settings-app-background__preset-motion">
-                          {preset.motion === "animated" ? "Animated" : ""}
-                        </span>
-                        {selectedPresetId === preset.id ? (
-                          <span aria-hidden="true" className="settings-app-background__preset-mark">
-                            <Check size={12} weight="fill" />
+          {showBuiltin ? (
+            // Twenty pictures in five groups were the tallest thing in
+            // Settings, open on every visit. They fold into the group's last
+            // row, which names the picture in use until the person opens it.
+            <SettingsFold
+              className="settings-app-background__catalog"
+              onOpenChange={setCatalogOpen}
+              open={catalogOpen}
+              state={
+                selectedPreset === undefined ? undefined : (
+                  <span className="settings-app-background__catalog-current">
+                    <img
+                      alt=""
+                      src={
+                        "stillSrc" in selectedPreset ? selectedPreset.stillSrc : selectedPreset.src
+                      }
+                    />
+                    {presetName(selectedPreset.title)}
+                  </span>
+                )
+              }
+              title="Built-in backgrounds"
+            >
+              {CATALOG_GROUPS.map((group) => {
+                const presets = ZEN_BUILTIN_BACKGROUNDS.filter((preset) => preset.group === group);
+                return (
+                  <div className="settings-app-background__group" key={group}>
+                    <h3 className="settings-app-background__group-title">{GROUP_TITLES[group]}</h3>
+                    <OctantRadioGroup
+                      aria-label={`${GROUP_TITLES[group]} built-in backgrounds`}
+                      className="settings-app-background__preset-grid"
+                      onValueChange={(next) => {
+                        const preset = presets.find((candidate) => candidate.id === next);
+                        if (preset !== undefined) pickBuiltin(preset.id);
+                      }}
+                      value={selectedPresetId ?? ""}
+                    >
+                      {presets.map((preset) => (
+                        <OctantRadioGroupItem
+                          aria-label={preset.title}
+                          className="settings-app-background__preset"
+                          key={preset.id}
+                          value={preset.id}
+                          variant="bare"
+                        >
+                          <img
+                            alt={`${preset.title} preview`}
+                            className="settings-app-background__preset-thumb"
+                            loading="lazy"
+                            src={"stillSrc" in preset ? preset.stillSrc : preset.src}
+                          />
+                          <span className="settings-app-background__preset-name">
+                            {presetName(preset.title)}
                           </span>
-                        ) : null}
-                      </OctantRadioGroupItem>
-                    ))}
-                  </OctantRadioGroup>
-                </div>
-              );
-            })}
-          </details>
-        ) : null}
+                          {/* A tile takes the room its picture and name need. An
+                            empty caption line under every still tile stretched
+                            the chosen tile's ground far below its name. */}
+                          {preset.motion === "animated" ? (
+                            <span
+                              aria-hidden="true"
+                              className="settings-app-background__preset-motion"
+                            >
+                              Animated
+                            </span>
+                          ) : null}
+                          {selectedPresetId === preset.id ? (
+                            <span
+                              aria-hidden="true"
+                              className="settings-app-background__preset-mark"
+                            >
+                              <Check size={12} weight="fill" />
+                            </span>
+                          ) : null}
+                        </OctantRadioGroupItem>
+                      ))}
+                    </OctantRadioGroup>
+                  </div>
+                );
+              })}
+            </SettingsFold>
+          ) : null}
+        </div>
         {showPhoto ? (
           <div className="setgroup">
             <SettingRow
@@ -660,7 +667,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
         )}
       </SettingsSection>
       {/* Where the background shows and how it is drawn are one heading of
-          their own: under Source they read as more of the source. */}
+          their own: under What is drawn they read as more of the source. */}
       {showDials ? (
         <SettingsSection className="settings-app-background" title="Look">
           <div className="setgroup">
@@ -756,7 +763,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                 <SliderField
                   aria-label="Colors"
                   className="settings-view__range"
-                  format={(value) => String(value)}
+                  format={(value) => `${String(value)} shades`}
                   max={16}
                   min={2}
                   onChange={(event) =>

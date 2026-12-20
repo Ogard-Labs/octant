@@ -185,6 +185,7 @@ import { useVisibleRefresh } from "../polling/useVisibleRefresh";
 import { useComposerCompactionSend } from "../context/composerContextMeterScope";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import {
   ThreadConnectionLostContext,
@@ -1933,7 +1934,8 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
               {props.canvasClient === undefined || !canvasPanelOpen ? null : (
                 <OctantDialog
                   className="chat-workspace__canvas-dialog"
-                  label="Canvas"
+                  label="New Canvas"
+                  labelledBy={`${canvasPanelId}-title`}
                   onClose={() => setCanvasPanelOpen(false)}
                   open
                 >
@@ -1942,7 +1944,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                     className="chat-workspace__canvas"
                     id={canvasPanelId}
                   >
-                    <h2 className="octant-dialog__title">New Canvas</h2>
+                    <OctantDialogHeader title="New Canvas" titleId={`${canvasPanelId}-title`} />
                     {readOnly ? null : (
                       <CanvasCreatePanel
                         client={props.canvasClient}

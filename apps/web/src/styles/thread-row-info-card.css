@@ -39,6 +39,13 @@
     :is(.thread-row-info-card__prs, .sidebar-request, a, button, input, textarea, select) {
     pointer-events: auto;
   }
+
+  /* Under its row the title has the card's whole width and the age a line of
+     its own: beside "1d ago" a 212px card left the title 141px, four lines. */
+  .octant-preview-card[data-side="bottom"] .thread-row-info-card__header {
+    flex-direction: column;
+    gap: 2px;
+  }
 }
 
 /* A card left open while the window crossed the narrow line steps aside

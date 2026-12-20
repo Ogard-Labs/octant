@@ -19,7 +19,9 @@
 }
 
 .projects-workspace--detail-only > .project-overview[data-project-type] {
-  --project-overview-card-fill: color-mix(in oklab, var(--oct-fg) 2%, var(--oct-bg));
+  /* The card fill, one step lighter than the ground in light and dark alike:
+     a mix toward the page's own ground stood darker than the pane in dark. */
+  --project-overview-card-fill: var(--octant-card);
   --project-overview-side: 344px;
   --project-overview-gap: var(--oct-space-6);
 
@@ -31,10 +33,26 @@
   gap: 0;
 }
 
-html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
-  .shell--material-translucent:not(.shell--app-backdrop)
-  .project-overview[data-project-type] {
-  --project-overview-card-fill: var(--octant-card);
+/* In dark a card here is the in-page card's fill, a step lighter than the
+   page, and an outline button rests on it, as on To-dos: the card token is
+   mixed from the darker window colour and stood below the page, a hole in
+   it. Light keeps its fill. */
+:root[data-octant-theme-mode="dark"] .project-overview[data-project-type] {
+  --project-overview-card-fill: var(--octant-card-surface);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
+/* Inside one of those cards an outline button rests on the card's own colour
+   behind a border one shade from it (#28282d on #282827), so Repository's
+   Add folder read as bare text. There it takes the hairline every card on
+   the page is edged with, and so does the danger button, which shares the
+   outline's ground and edge. Increased contrast already gives the button a
+   stronger border than the hairline, and keeps it. */
+:root[data-octant-theme-mode="dark"]:not([data-octant-increased-contrast="true"])
+  .project-overview[data-project-type]
+  :is(.project-overview__context, .octant-card)
+  [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
+  border-color: var(--oct-hairline);
 }
 
 /* The wrappers the components still render add no box: their children are the
@@ -306,8 +324,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding-block-end: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
 .project-overview[data-project-type] .project-overview__availability {
@@ -464,6 +480,19 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* Rules mark where a section starts, under its label, and stand between rows.
+   The last row of a list, the card's title row and Memory's filter row drew a
+   line of their own too: eight rules on one page with one thread. */
+.project-overview[data-project-type]
+  :is(
+    .code-project-overview__threads > li:last-child,
+    .project-overview-inspector:last-child,
+    .project-memory-inspector__toolbar,
+    .memory-section + .memory-section
+  ) {
+  border-block: 0;
+}
+
 .project-overview[data-project-type]
   :is(
     .code-project-overview__threads > li + li,
@@ -546,9 +575,25 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* The title is a button with a 1px edge of its own; its text stands on the
-   column's edge with the labels above and below. */
+   column's edge with the labels above and below. The row below takes the
+   hover wash, so the title's own pill reads no fill. */
 .project-overview[data-project-type] .code-project-thread__title {
+  --oct-fill-4: transparent;
   margin-inline-start: -1px;
+}
+
+/* The row under the pointer takes the hover wash across the column, reaching
+   12px past the text as a setting row's does; the title's own pill lit only
+   its words. */
+.project-overview[data-project-type] .code-project-thread__row {
+  margin-inline: calc(-1 * var(--oct-space-3));
+  padding-inline-start: var(--oct-space-3);
+  padding-inline-end: calc(var(--oct-space-8) + var(--oct-space-3));
+  border-radius: var(--oct-radius-md);
+}
+
+.project-overview[data-project-type] .code-project-thread:hover .code-project-thread__row {
+  background: var(--oct-wash-hover);
 }
 
 .code-project-thread__tags {

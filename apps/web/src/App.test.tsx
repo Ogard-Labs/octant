@@ -266,11 +266,12 @@ beforeAll(async () => {
   await Promise.all([
     import("./app/ReaderPagesContainer"),
     import("./app/SettingsContainer"),
+    import("./onboarding/FirstRunOnboarding"),
     import("./shell/SettingsView"),
     import("./shell/ThreadSearchOverlay"),
     import("./work/WorkThreadWorkspace"),
   ]);
-  // Five cold chunks on a busy runner can near the 10 s hook default.
+  // Cold chunks on a busy runner can near the 10 s hook default.
 }, 30_000);
 
 afterEach(() => {
@@ -8013,7 +8014,7 @@ describe("App", () => {
 
     await openSettingsFromSidebar(user);
     fireEvent.click(await screen.findByRole("button", { name: "This computer" }));
-    await user.click(await screen.findByRole("button", { name: "Reset native window bounds" }));
+    await user.click(await screen.findByRole("button", { name: "Reset window size and position" }));
     expect(hostBridge.resetBounds).toHaveBeenCalledOnce();
     // The shell stays mounted under the page with live regions of its own,
     // so the announcement is looked for inside Settings.
@@ -8021,7 +8022,7 @@ describe("App", () => {
     await waitFor(() =>
       expect(
         [...settings.querySelectorAll('[aria-live="polite"]')].some((region) =>
-          region.textContent?.includes("Native window bounds reset."),
+          region.textContent?.includes("Window size and position reset."),
         ),
       ).toBe(true),
     );

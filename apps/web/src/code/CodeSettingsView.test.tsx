@@ -132,21 +132,18 @@ describe("CodeSettingsView", () => {
     expect(update.mock.lastCall?.[0]).not.toHaveProperty("coordinatorStarting");
   });
 
-  it("saves where workers are listed from two checkboxes, both off by default", async () => {
+  it("saves where workers are listed from one select, nowhere else by default", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(<CodeSettingsView onUpdate={update} settings={settings as never} />);
     const user = userEvent.setup();
-    const group = screen.getByRole("group", { name: "Show workers" });
-    const sidebar = within(group).getByRole("checkbox", { name: "In the sidebar" });
-    const board = within(group).getByRole("checkbox", { name: "On the board" });
-    expect(sidebar).not.toBeChecked();
-    expect(board).not.toBeChecked();
+    const listing = screen.getByRole("combobox", { name: "Show workers" });
+    expect(listing).toHaveTextContent("Nowhere else");
 
-    await user.click(sidebar);
+    await chooseSelectFieldOption(user, listing, "In the sidebar");
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({ coordinatorWorkerListing: { sidebar: true, board: false } }),
     );
-    await user.click(board);
+    await chooseSelectFieldOption(user, listing, "Sidebar and board");
     expect(update).toHaveBeenLastCalledWith(
       expect.objectContaining({ coordinatorWorkerListing: { sidebar: true, board: true } }),
     );

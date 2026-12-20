@@ -112,7 +112,7 @@ checks never change registry/configuration or journal state.
 ## Terms
 
 - **Registered server.** A server in the person's Octant Shield registry
-  (Settings › Permissions › Servers): a host alias from their SSH config and a user
+  (Settings › Permissions › Your servers): a host alias from their SSH config and a user
   ([Octant Shield](shield.md#octant-shield-1)).
 - **Server Project.** A Code Project whose folder is an absolute path on one
   registered server. It has no folder on this host.
@@ -740,7 +740,7 @@ Octant's window on their own computer. This placement is available in Code Proje
   window's access withholds the result; no local folder is tried instead. The
   binding, registry and window authority are checked again after the remote
   read. Paired-device callers are refused.
-- **Views.** Settings › Permissions › Servers binds one with **Project kind: Work**.
+- **Views.** Settings › Permissions › Your servers binds one with **Project kind: Work**.
   The Work sidebar lists it under **On your servers** with its threads; the
   Work composer offers it, with only Octant Harness models choosable and no
   issue or terminal session to start from; and its thread view names its
@@ -1154,7 +1154,7 @@ service stays out of scope
   While a machine's last reported state is `suspended`, a turn in its Project
   is refused before it launches, and every call, terminal and preview stream
   to its server is refused before ssh starts, with "This machine is suspended;
-  resume it first in Settings › Permissions › Servers." instead of failing as
+  resume it first in Settings › Permissions › Your servers." instead of failing as
   an unreachable server. Opening that server Project (a new draft, an existing
   Code or Work thread, a thread's Terminal/Git/Files/Tests tab, or Project
   tools) at a local window or a person-paired device sends
@@ -1165,14 +1165,14 @@ service stays out of scope
   concurrent opens of the same Project (and an in-flight Settings resume)
   share one provider call, and agents, routines, and restricted or read-only
   devices are refused `needs-person`. The Project's row in Settings ›
-  Permissions › Servers also says so and offers Resume there.
+  Permissions › Your servers also says so and offers Resume there.
 - **Reported cost only.** A target may report the provider's own hourly
   cost (`costPerHour`: the amount as the provider wrote it, an ISO 4217
   currency, and the provider record it came from), with creation or any
   later answer. The host journals it with the answer and shows it as
   reported, with its source and when it was read; it never estimates,
   converts or totals a cost, and shows none when the provider reports none.
-- **Screen.** Settings › Permissions › Servers lists the machines (state,
+- **Screen.** Settings › Permissions › Your servers lists the machines (state,
   target, when the provider last answered, reported cost, endpoint and
   whether its key is pinned) with Refresh, Suspend, Resume, Bind Project and
   Destroy, Destroy asking the host's one-time confirmation in a dialog, and
@@ -1233,7 +1233,7 @@ cannot stand in for the person's answer.
 ## Person-operated dev-server previews
 
 A local person can open **Dev server preview** under a bound Project in Settings
-› Permissions › Servers. Choose the port of an already running HTTP dev server on
+› Permissions › Your servers. Choose the port of an already running HTTP dev server on
 that server's literal `127.0.0.1`, and a local port, or `0` to choose a free one.
 The effective local URL and remote port are visible. Where a paired Octant
 host already owns the dev server, use its existing paired-host preview. An SSH
@@ -1307,7 +1307,7 @@ restored on restart. Opening a new preview requires another person action.
 ## Person-operated port forwards
 
 A local person can open **Forward a port** under a bound Project in Settings ›
-Permissions › Servers, beside the dev-server preview, and type a port on that
+Permissions › Your servers, beside the dev-server preview, and type a port on that
 server's literal `127.0.0.1`, such as `5432` for a database. The forward carries
 raw TCP to this computer's `127.0.0.1`, on the same port number when this
 computer has it free and another free port otherwise, so a database client, a
@@ -1360,7 +1360,7 @@ Octant connects with this host's own `ssh`, the person's SSH config, and their
 agent: keys stay with the host, nothing is forwarded, an unknown host key is
 refused, and a call that cannot reach the server fails with nothing run on
 this host instead. Built: the catalog, the connection, and the folder check
-at binding (Settings › Permissions › Servers); Code threads there, which run only
+at binding (Settings › Permissions › Your servers); Code threads there, which run only
 on the Octant Harness, with file tools, commands, and Git on the server under
 the same levels, approvals, and journal as a local Project; thread
 terminals that are logins on the server; the Git tab, whose Git runs on

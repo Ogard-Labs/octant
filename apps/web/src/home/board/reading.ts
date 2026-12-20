@@ -49,6 +49,11 @@ export interface HomeBoardRow {
   readonly meta: ReadonlyArray<HomeListFact>;
   /** The row's moment, for the facts line's tooltip; the age is already in `meta`. */
   readonly at?: string;
+  /**
+   * The last fact is the row's age and stays whole while the facts before it
+   * give way, for a row whose chip narrows its line.
+   */
+  readonly wholeAge?: true;
   /** One chip at the row's end: where it stands, such as "Failing" or "Waiting on your review". */
   readonly chip?: string;
   /** Absent for a row the host cannot open from here. */

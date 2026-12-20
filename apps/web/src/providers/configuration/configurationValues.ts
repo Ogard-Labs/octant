@@ -147,7 +147,7 @@ export function bedrockConfigurationFrom(
 }
 
 /** A portal address without the trailing `/`, `#`, or `#/` a browser's address bar adds. */
-function portalAddress(value: string): string {
+export function portalAddress(value: string): string {
   let address = value;
   for (const suffix of ["#/", "#", "/"]) {
     if (address.endsWith(suffix)) address = address.slice(0, -suffix.length);

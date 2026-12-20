@@ -214,7 +214,7 @@ describe("RemoteAccessSettingsSection", () => {
     });
     render(<RemoteAccessSettingsSection bridge={host} />);
 
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("switch", { name: "Pause remote access" })).not.toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await choosePastedCertificate(user);
@@ -231,7 +231,7 @@ describe("RemoteAccessSettingsSection", () => {
     const host = bridge(off);
     render(<RemoteAccessSettingsSection bridge={host} />);
 
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Certificate" })).toHaveTextContent(
       "Made by Octant",
     );
@@ -268,7 +268,7 @@ describe("RemoteAccessSettingsSection", () => {
     const host = bridge(off);
     render(<RemoteAccessSettingsSection bridge={host} />);
 
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "-----BEGIN CERTIFICATE-----");
@@ -326,7 +326,7 @@ describe("RemoteAccessSettingsSection", () => {
     const host = bridge(off);
     render(<RemoteAccessSettingsSection bridge={host} />);
 
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), hostname);
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "certificate");
@@ -400,7 +400,7 @@ describe("RemoteAccessSettingsSection", () => {
       ],
     });
     render(<RemoteAccessSettingsSection bridge={host} />);
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await user.click(screen.getByRole("button", { name: "Enable listener…" }));
     const confirm = screen.getByRole("dialog", { name: "Enable remote listener?" });
@@ -448,7 +448,7 @@ describe("RemoteAccessSettingsSection", () => {
     const host = bridge(off, { enablePrivateListener: vi.fn(() => promise) });
     render(<RemoteAccessSettingsSection bridge={host} />);
 
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
     await choosePastedCertificate(user);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "certificate");
@@ -570,9 +570,16 @@ describe("RemoteAccessSettingsSection", () => {
     const user = userEvent.setup();
     render(<RemoteAccessSettingsSection bridge={bridge(off)} />);
 
-    await screen.findByText("The remote listener is off");
-    await user.type(screen.getByLabelText("Hostname"), "127.0.0.1");
+    await screen.findByText(/^The remote listener is off\./);
+    const hostname = screen.getByLabelText("Hostname");
+    await user.type(hostname, "127.0.0.1");
+    // Still typing: nothing is said yet.
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(hostname).not.toHaveAttribute("aria-invalid");
     await choosePastedCertificate(user);
+    // Left: the reason stands under the field it is about.
+    expect(hostname).toHaveAttribute("aria-invalid", "true");
+    expect(hostname).toHaveAccessibleDescription(/loopback address/i);
     await user.type(screen.getByLabelText("Certificate (PEM)"), "c");
     await user.type(screen.getByLabelText("Private key (PEM)"), "k");
     expect(screen.getByRole("alert")).toHaveTextContent(/loopback address/i);
@@ -582,6 +589,11 @@ describe("RemoteAccessSettingsSection", () => {
     await user.type(screen.getByLabelText("Hostname"), "example.com");
     expect(screen.getByRole("alert")).toHaveTextContent(/public addresses/i);
     expect(screen.getByRole("button", { name: "Enable listener…" })).toBeDisabled();
+
+    await user.clear(screen.getByLabelText("Hostname"));
+    await user.type(screen.getByLabelText("Hostname"), "192.168.1.20");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByLabelText("Hostname")).not.toHaveAttribute("aria-invalid");
   });
 
   it("mints a pairing link on the listening origin, approves a claim, and revokes a device", async () => {
@@ -820,7 +832,7 @@ describe("RemoteAccessSettingsSection", () => {
 
   it("does not offer pairing while the listener is off", async () => {
     render(<RemoteAccessSettingsSection bridge={bridge(off)} />);
-    expect(await screen.findByText("The remote listener is off")).toBeInTheDocument();
+    expect(await screen.findByText(/^The remote listener is off\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing link" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Create pairing code" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Disable listener" })).not.toBeInTheDocument();

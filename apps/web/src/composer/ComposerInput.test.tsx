@@ -106,6 +106,51 @@ function Controlled(props: { readonly value: string; readonly typedScope?: strin
 }
 
 describe("ComposerInput", () => {
+  it("draws an offered message after a suggestion mark, with the key that takes it, which a click takes too", async () => {
+    const accept = vi.fn();
+    function Offered(props: { readonly position?: string }) {
+      const [value, setValue] = useState("");
+      return (
+        <ComposerInput
+          aria-label="Message"
+          onChange={(event) => setValue(event.currentTarget.value)}
+          placeholder="Run the tests again"
+          suggestion={{
+            text: "Run the tests again",
+            ...(props.position === undefined ? {} : { position: props.position }),
+            description: "Suggested message. Tab to accept.",
+            accept: () => {
+              accept();
+              setValue("Run the tests again");
+            },
+          }}
+          value={value}
+        />
+      );
+    }
+    const { container, rerender } = render(<Offered />);
+    const line = container.querySelector(".composer-suggestion");
+    expect(line).toHaveAttribute("aria-hidden", "true");
+    expect(line?.querySelector("svg")).not.toBeNull();
+    expect(line).toHaveTextContent("Run the tests againTabto accept");
+    const hint = container.querySelector<HTMLElement>(".composer-suggestion__hint");
+    expect(hint).not.toHaveAttribute("tabindex");
+    rerender(<Offered position="1/3" />);
+    expect(hint).toHaveTextContent("1/3Tabto accept");
+    expect(container.querySelector(".composer-suggestion__text")).toHaveTextContent(
+      /^Run the tests again$/,
+    );
+    await userEvent.click(hint as HTMLElement);
+    expect(accept).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
+    expect(container.querySelector(".composer-suggestion")).toBeNull();
+  });
+
+  it("draws no suggestion line for an ordinary placeholder", () => {
+    const { container } = render(<Prompt />);
+    expect(container.querySelector(".composer-suggestion")).toBeNull();
+  });
+
   it("takes typing and reports the value and caret a text field would", async () => {
     const onValue = vi.fn();
     render(<Prompt onValue={onValue} />);

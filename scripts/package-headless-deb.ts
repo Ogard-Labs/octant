@@ -201,6 +201,7 @@ export async function buildHeadlessDeb(
       "ExecStart=/opt/octant-headless/current/bin/octant server run",
       "Environment=OCTANT_INSTALL_ROOT=/opt/octant-headless",
       "Environment=OCTANT_ARTIFACT_ROOT=/opt/octant-headless/current",
+      "KillMode=mixed",
       "Restart=on-failure",
       "RestartSec=1s",
       "",

@@ -437,6 +437,36 @@ function SidePanelTab(props: {
       );
     }
   }
+  const select = (
+    <OctantButton
+      aria-selected={props.selected}
+      className="content-tab__select border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent data-active:bg-transparent data-active:text-inherit window-no-drag"
+      data-panel-tab={entry.id}
+      onClick={props.onSelect}
+      onKeyDown={onKeyDown}
+      role="tab"
+      size="sm"
+      tabIndex={props.roving ? 0 : -1}
+      {...(props.face === "icon" ? {} : { title: entry.label })}
+      type="button"
+      variant="ghost"
+    >
+      {props.draggable && props.face !== "icon" ? (
+        <i aria-hidden="true" className="content-tab__glyph">
+          <span className="content-tab__icon">{entry.icon}</span>
+          <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
+        </i>
+      ) : (
+        entry.icon
+      )}
+      <span className={props.face === "icon" ? "content-tab__label sr-only" : "content-tab__label"}>
+        {entry.label}
+      </span>
+      {entry.busy === undefined ? null : (
+        <span aria-label={entry.busy} className="content-tab__busy" role="img" />
+      )}
+    </OctantButton>
+  );
   return (
     <OctantContextMenuRoot>
       <OctantContextMenuTrigger
@@ -461,36 +491,14 @@ function SidePanelTab(props: {
         render={<span />}
         role="presentation"
       >
-        <OctantButton
-          aria-selected={props.selected}
-          className="content-tab__select border-0 bg-transparent text-inherit hover:bg-transparent active:bg-transparent focus-visible:bg-transparent aria-expanded:bg-transparent data-active:bg-transparent data-active:text-inherit window-no-drag"
-          data-panel-tab={entry.id}
-          onClick={props.onSelect}
-          onKeyDown={onKeyDown}
-          role="tab"
-          size="sm"
-          tabIndex={props.roving ? 0 : -1}
-          title={entry.label}
-          type="button"
-          variant="ghost"
-        >
-          {props.draggable ? (
-            <i aria-hidden="true" className="content-tab__glyph">
-              <span className="content-tab__icon">{entry.icon}</span>
-              <GripVertical aria-hidden="true" className="content-tab__grip" size={16} />
-            </i>
-          ) : (
-            entry.icon
-          )}
-          <span
-            className={props.face === "icon" ? "content-tab__label sr-only" : "content-tab__label"}
-          >
-            {entry.label}
-          </span>
-          {entry.busy === undefined ? null : (
-            <span aria-label={entry.busy} className="content-tab__busy" role="img" />
-          )}
-        </OctantButton>
+        {/* An icon tab keeps its icon under the pointer and names its tool in
+            the shared tooltip: a grip in the icon's place left the tab saying
+            nothing about which tool it was. It still drags from anywhere. The
+            wrapper stays on a named tab too, switched off, so an arrow key that
+            turns a tab from icon to name keeps the same button and its focus. */}
+        <OctantTooltip disabled={props.face !== "icon"} label={entry.label}>
+          {select}
+        </OctantTooltip>
         {props.closable ? (
           <OctantIconButton
             className="content-tab__close text-muted-foreground window-no-drag"

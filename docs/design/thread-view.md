@@ -46,8 +46,9 @@ A turn the person stopped reads "You stopped this turn" in the meta ink, with
 no icon and no colour: a stop is the person's own choice, and a red cross with
 "Cancelled" read as a fault. Code drops the host's stop sentence ("Code turn
 was cancelled.") from the reply under it, so the stop is said once. A tool call
-the stop ended reads "stopped" with a quiet circle, stays closed, and never
-counts as a failed call.
+the stop ended reads "Stopped" in the meta ink where its mark would stand
+(after its timing, "· stopped"), stays closed, and never counts as a failed
+call.
 
 ## Strict notice
 
@@ -406,20 +407,25 @@ then mono one step below the reply on the application ground, in the Files edito
 colours: the block draws plain, and colours once the editor's engine has
 loaded, which it does on the first fenced block with a language and never with
 the window; a language the editor does not know, or an engine that fails to
-load, stays plain. A block narrower than 680px wraps its long lines instead
+load, stays plain. A block narrower than 480px wraps its long lines instead
 of scrolling sideways: beside a side panel the column cut the first line
-mid-word behind a sideways bar. Tool summaries have 4px above and 12px below the group.
+mid-word behind a sideways bar. A wider block scrolls sideways inside its box
+and keeps the code's shape (wrapping under 680px broke a 900px window's code
+into lines its author never wrote). Tool summaries have 4px above and 12px below the group.
 Their interface type scales independently of the transcript. Tool rows are
 28px each, the name at the meta size and the state at the right as a 16px
 mark (spinner, check, cross), indented together and parted by their height
 alone. While a card above the composer holds the turn on the person, an
 unfinished call shows the clock mark with no running clock, and a Code turn
-with no reply yet reads "Needs you" in the meta ink where it reads
-"Thinking…"; a spinner and a ticking timer said the call was running while it
-waited for the answer. "Needs you" is the one name for that state, as the
+with no reply yet shows no "Thinking…" line; a spinner and a ticking timer said
+the call was running while it waited for the answer, and a "Needs you" line
+there said a third time what the title's chip and the card already say. Only
+a person who cannot answer the card (a read-only view) reads "Needs you" there. "Needs you" is the one name for that state, as the
 thread title's chip says it (2026-12-18: "Waiting for you" under the call
 beside "Needs you" in the title read as two states). A call that failed or was stopped still names what it
-ran ("bash ls -la"), as it did while running. Rows have no line between them
+ran ("bash ls -la"), as it did while running. A stopped call ends in "Stopped" in
+the meta ink, or "· stopped" after its time when it has one, and no mark: a
+square at the row's end read as a Stop control. Rows have no line between them
 (a hairline under every row made a turn's
 steps read as a table); at
 the default Reply detail (below) a settled turn folds consecutive successful
@@ -1406,8 +1412,12 @@ Start-screen composers ask in plain words ("Ask anything…"); a thread's
 follow-up composer says "Reply…" in Chat, Work, and Code, and shows no rotating
 tip. When the latest reply predicted the person's next message, or suggested a
 next message for this thread ("Next step here"), the empty follow-up composer
-shows it in place of "Reply…", with a quiet Tab key cap at its top-right, and a
-bare Tab or Right Arrow puts it in the draft without sending. Taking a "Next
+shows it in place of "Reply…", led by the suggestion mark and followed by a hint
+that says what the key does ("Tab to accept", with "1/3" before it when there
+are several; maintainer decision, 2026-12-20, because grey words in an empty
+field read as a placeholder unless something says they are an offer), and a
+bare Tab or Right Arrow, or a click on the hint, puts it in the draft without
+sending. The prompt's description says the same as the hint. Taking a "Next
 step here" suggestion marks it used. Escape hides the placeholder for this
 reply in the current pane and leaves the action cards alone. The prediction
 leads when there are both, because it is written as the person would type it.
@@ -1867,24 +1877,30 @@ the rows (Up from the first row returns to the search field), and Enter
 chooses. Long lists initially show five models, extending through the chosen
 model if necessary. A sticky **Show 6 more models** action reports the actual
 number remaining. Activating it focuses the first new model and scrolls only
-as far as necessary to expose it. Searching shows every match. The bottom edge
+as far as necessary to expose it. Searching shows every match; a search with
+text has a 24px **Clear search** × in the meta ink at the field's end (the
+field's own × drew the only accent blue over the composer), and a search with
+no match reads "No models match." with a link button **Clear search**. The bottom edge
 of an expanded list fades over the last 12px while more rows remain below.
 
 The popup is at most 456px wide and 352px tall. A short catalogue sizes
 to the longest unfiltered provider list plus its settings. At the default
 size, three models take 174px, or 224px with effort. A list past five models,
-grouped catalogues, runtime notes and benchmark advice use the full frame,
-with the single-model exceptions below. Each extra setting takes another
+grouped catalogues, a provider's unavailable note and benchmark advice use the
+full frame, with the single-model exceptions below. The endpoint models' note
+and their group's name add their own room to a short list instead (given the
+full frame, three endpoint models stood over 120px of nothing). Each extra setting takes another
 row until the frame reaches its height limit.
 A single model without benchmark advice is as tall as its rows, with or
 without a runtime note, up to the full frame: a fixed floor left blank space
 under the model and down the rail whenever the note was shorter than the floor
 allowed for. Long notes scroll within half the pane to leave the model
-reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window. The list and the
+reachable. A larger catalogue that filters down to one match keeps its frame. Both dimensions yield to the window, and the popup keeps at least 8px from the edge it meets. The list and the
 rail scroll independently. Searching and browsing providers keep the same
 frame. Selecting a model can change the space its settings need.
-The popup opens 4px above its trigger
-on follow-up composers and below on start screens. Both align to the trigger's
+The popup opens 8px above the composer's top edge
+on follow-up composers (measured from the trigger, it covered the composer's
+top and the prompt's placeholder) and 4px below its trigger on start screens. Both align to the trigger's
 leading edge, shifting to fit the window. An outside press dismisses the picker
 and returns focus to its trigger. It cannot also activate a control behind it,
 even when part of a pending request remains visible. On opening or changing models, a
@@ -1912,7 +1928,8 @@ set of tiers is a row and menu like the rest. The composer's trigger reads
 level in the meta ink, on one line, the name truncating first; a model with no
 reasoning levels reads its name alone, and a picker that cannot set options
 (Settings, a role's model) names only a level someone chose. The mode menu and
-the other composer-row menus open above their button and never over it.
+the other composer-row menus and popovers open 8px above the composer's top
+edge and never over the composer.
 Choosing a model keeps the menu open, since the
 reasoning level beneath is often the next choice. Explicit model and reasoning choices are remembered
 locally for new threads; model settings are keyed by provider/model and restored only
@@ -1940,8 +1957,8 @@ current mode's label and a subtle chevron (`Auto`, `Ask first`, `Accept edits`,
 the danger ink (or the strong ink when sandboxed). Its name and tooltip say the
 mode and what it does, and that a wider mode applies from the next message
 while a running turn keeps a narrower one. Its menu is a compact 332px float
-opening above the button at the foot of a thread (aligned to the trigger's
-start) and below it on a start screen (aligned to the trigger's end), never
+opening 8px above the composer's top edge at the foot of a thread (aligned to
+the trigger's start) and below it on a start screen (aligned to the trigger's end), never
 wider than the composer. The menu reads, from the top
 ([DESIGN.md: Menus](../../DESIGN.md#menus)):
 
@@ -1949,8 +1966,8 @@ wider than the composer. The menu reads, from the top
   order, each with a leading semantic icon (a bolt in the danger ink on **Full
   access**), bolded title (with a quiet **Recommended** pill badge on **Auto**
   when supported), wrapped description beneath, subtle active fill, and a
-  trailing check on the chosen one: **Auto** ("The provider's reviewer approves
-  each action." or "Octant Shield approves, and asks when unsure."), **Ask
+  trailing check on the chosen one: **Auto** ("The provider's own reviewer
+  approves" or "Octant Shield approves, asks if unsure"), **Ask
   first** ("Asks before commands and edits"), **Accept edits** ("Edits freely,
   asks before commands"), **Plan** ("Read-only: no commands or edits") and
   **Full access** ("No sandbox or prompts, still recorded"). A mode the thread
@@ -1962,9 +1979,11 @@ wider than the composer. The menu reads, from the top
   requested.
 - Under a rule, **Strict** as a switch row (**Legacy sandbox** for a retained
   legacy choice), with one line saying where the thread's value comes from, as
-  the host reports it: "Set for this thread", "From this Project", "From
-  Settings" or "Off by default", and "On from your next message" or "Off from
-  your next message" while a running turn keeps the value it started with.
+  the host reports it: "Set for this thread", "From this Project" or "From
+  Settings", and "On from your next message" or "Off from your next message"
+  while a running turn keeps the value it started with. Where nothing set it,
+  the row has no line: the switch shows off, and "Off by default" under it said
+  so a second time.
   Until the host has said, the line reads "Octant's own limits on top of the
   provider's." A refusal (a provider that cannot run under Strict, a Windows
   case phase 1 does not admit) takes the line instead, and the switch cannot be
@@ -1995,14 +2014,17 @@ and from 80% used or exhausted it turns danger red. A thread whose window no
 one named shows the full faint track alone, never an arc: an account quota's
 share drawn there read as a spinner, so the quota keeps the ring's alert dot,
 its accessible name and its rows in the popover (2026-12-18). That popover is
-headed **Context and usage**, what the ring is, and gives **In context now**
+headed **Context and usage**, what the ring is, at the 14px medium title of the
+other popovers, and gives **In context now**
 when reported and **Used by this thread**. It
-opens an opaque 320px popover: a header with the used and
+opens an opaque 320px popover, 8px above the composer's top edge: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
 provider's limits as a name, a reset countdown or weekday, the share left, and a thin
 bar each, and a footer action to the fuller surface (the context inspector, or
-Usage for a provider the host does not plan). If all buckets and the quota
+Usage for a provider the host does not plan). The footer's rows (that action,
+**Compact session** and **Turn details**) are one group under one rule: 28px
+ghost rows, each with a trailing chevron, since each opens something further. If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
 Until a window size or an account reading has arrived at all, the popover is
@@ -2119,8 +2141,12 @@ While a turn runs, its composer keeps a send action that says what it will do
 and Code, by this client's **While a turn runs** setting; maintainer decision,
 2026-12-13 for Chat)
 and shows a
-**Stop turn** control beside it; that control stays disabled until the host has
-admitted the turn. The idle action
+**Stop turn** control; that control stays disabled until the host has
+admitted the turn. While nothing is written, Stop stands in Send's place
+in Send's filled look; once something is written, Send is back at the row's end
+(held, and named for what it will do, when the queue cannot take it yet) and
+Stop is a quiet control beside it (a filled stop beside a resting send read
+as two main buttons). The idle action
 sends normally when there are no pending messages or queue holds.
 
 Accepted messages stand above the composer in Chat, Work and Code, on the
@@ -2129,16 +2155,18 @@ written (maintainer request, 2026-11-30: inside the box, three queued
 messages and their controls made it a panel five rows tall with the prompt as
 its last line). Each waiting message is drawn where it will be sent: a
 person's bubble at the trailing edge, at the sent bubble's measure and type,
-with a dashed edge and no fill while it waits, and always shown. Under each
-bubble, at its trailing edge, one quiet row says what the message waits on
-and holds its controls. Chat, Work and Code offer **Send now** with the send arrow
-when the queue is free. Edit, Move up, Move down and Remove are icon buttons
-with labels and tooltips. Edit and Remove sit together inside the bubble, at
-its trailing edge under the text, and their accessible names include its
-position (outside it, they read as controls of the message above). For multiple
-messages the move controls appear on
-hover and keyboard focus, and stay visible on touch. Edit turns the bubble
-into a field in place with **Save message** and **Cancel edit**.
+with a dashed edge and no fill while it waits, and always shown. Inside each
+bubble, under the text at its trailing edge, one quiet row says what the
+message waits on and offers **Send now** with the send arrow when the queue is
+free (Chat, Work and Code); a message with neither has no such row and is as
+tall as its text. Move up, Move down (for multiple messages), Edit and Remove
+are icon buttons with labels and tooltips, one group beside the bubble's first
+line, outside it at its leading edge, shown on hover and keyboard focus over
+room kept for them and always shown on touch. In a narrow list the bubble
+gives up that room (about 100px), so the group is never cut off by the list's
+edge. Their accessible names include the message's position. Inside the bubble they gave a one-line message a second
+line, 68px tall; under it they read as controls of the next message. Edit turns
+the bubble into a field in place with **Save message** and **Cancel edit**.
 
 The count precedes the bubbles and ends at their trailing edge, so the line
 and the messages under it share one edge. While a card that asks stands above
@@ -2153,8 +2181,8 @@ which left 56px between a stopped turn's time and the messages it held. A held q
 then the host's reason and recovery instructions beside **Resume queue**.
 A queue held because the person stopped the turn is not a fault: one quiet
 line in the meta ink reads "1 message waiting", then "Nothing is sent until
-you resume.", beside one outline **Resume**, with no danger colour, and the
-transcript's "You stopped this turn" says why.
+you resume.", beside one outline **Resume** at the 28px of every answer, with
+no danger colour, and the transcript's "You stopped this turn" says why.
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the

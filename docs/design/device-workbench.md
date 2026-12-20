@@ -548,7 +548,9 @@ action, and the reason when a check or activation fails. A release that fails
 verification or does not start keeps the previous managed copy. Update never
 replaces a binary outside that managed location. Choosing Octant's copy
 switches the provider's configured path to the managed executable; it does
-not overwrite an OpenCode the person installed elsewhere.
+not overwrite an OpenCode the person installed elsewhere. The switch waits for
+the person's agreement: a checkbox in the row unlocks the button, which is
+named for the provider it changes.
 
 ## Streaming attach and fallbacks
 

@@ -52,12 +52,10 @@ struct Observation: Codable {
     let nativeText: String?
 }
 
-// An icon-only control has no text for the OCR pass to read; its accessible
-// name is the button's description. This finds the owned process's buttons
-// whose description equals the label and keeps those whose centre lies inside
-// the owned window, so the caller applies the same uniqueness, window and
-// hit-owner checks it applies to an OCR target. The tree walk is bounded.
-func describedButtons(_ pid: pid_t, _ bounds: CGRect, _ description: String) -> [TextTarget] {
+// Icon buttons and switches have no visible text at the click point. Match
+// their accessible names in the owned window, then apply the same uniqueness
+// and hit-owner checks as for an OCR target.
+func describedControls(_ pid: pid_t, _ bounds: CGRect, _ description: String) -> [TextTarget] {
     let root = AXUIElementCreateApplication(pid)
     _ = AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     func text(_ node: AXUIElement, _ attribute: String) -> String? {
@@ -71,12 +69,9 @@ func describedButtons(_ pid: pid_t, _ bounds: CGRect, _ description: String) -> 
     while !queue.isEmpty && visited < 6000 {
         let (node, depth) = queue.removeFirst()
         visited += 1
-        // A control that opens a menu is exposed as a pop-up or menu button,
-        // and some roles carry the accessible name as the title. The first
-        // version matched plain buttons by description only and could not
-        // find a menu's trigger.
         let role = text(node, kAXRoleAttribute as String)
-        if role == kAXButtonRole || role == kAXPopUpButtonRole || role == kAXMenuButtonRole,
+        if role == kAXButtonRole || role == kAXPopUpButtonRole || role == kAXMenuButtonRole ||
+           role == kAXMenuItemRole || role == kAXCheckBoxRole || role == "AXSwitch",
            text(node, kAXDescriptionAttribute as String) == description
             || text(node, kAXTitleAttribute as String) == description {
             var position: CFTypeRef?
@@ -123,7 +118,7 @@ _ = controllerApplication.setActivationPolicy(.prohibited)
 guard let application = NSRunningApplication(processIdentifier: pid), !application.isTerminated else {
     refuse("The owned application is no longer running.")
 }
-if mode == "choose-native-menu-item" || mode == "click" || mode == "hover" || mode == "click-described" || mode == "fill" || mode == "fill-private" || mode == "toggle-before-field" || mode == "focus-before-text" || mode == "scroll-top" || mode == "scroll-bottom" || mode == "enter" || mode == "end" || mode == "escape" || mode == "settings" {
+if mode == "click" || mode == "hover" || mode == "click-described" || mode == "fill" || mode == "fill-private" || mode == "scroll-top" || mode == "scroll-bottom" || mode == "enter" || mode == "end" || mode == "escape" || mode == "settings" {
     guard CGPreflightPostEventAccess() else { refuse("Native event delivery is unavailable; no permission was requested.") }
     _ = application.activate(options: [.activateIgnoringOtherApps])
 }
@@ -131,9 +126,8 @@ let owned = window(pid)
 guard owned.bounds.integral == owned.bounds else { refuse("The owned window does not have integral capture bounds.") }
 let capture = Process()
 capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-// A native menu is a separate WindowServer surface. Capture only the owned
-// primary window's current rectangle so its menu is visible too; clicks still
-// revalidate the primary window and the actual frontmost owner at the target.
+// Capture the primary window's rectangle. Clicks revalidate the window and
+// the actual frontmost owner at the target.
 let rectangle = [owned.bounds.minX, owned.bounds.minY, owned.bounds.width, owned.bounds.height].map { String(Int($0)) }.joined(separator: ",")
 capture.arguments = ["-x", "-R", rectangle, imagePath]
 do { try capture.run(); capture.waitUntilExit() }
@@ -164,7 +158,7 @@ let targets = (request.results ?? []).compactMap { result -> TextTarget? in
 var clicked = false
 var pointerProof: String?
 var nativeText: String?
-if mode == "read-text" || mode == "choose-native-menu-item" || mode == "click" || mode == "hover" || mode == "click-described" || mode == "fill" || mode == "fill-private" || mode == "toggle-before-field" || mode == "focus-before-text" || mode == "scroll-top" || mode == "scroll-bottom" {
+if mode == "read-text" || mode == "click" || mode == "hover" || mode == "click-described" || mode == "fill" || mode == "fill-private" || mode == "scroll-top" || mode == "scroll-bottom" {
     guard !expected.isEmpty else { refuse("Supply a nonempty observed text target.") }
     let rowContext = mode == "click" && CommandLine.arguments.count == 6 ? CommandLine.arguments[5] : nil
     let observedRows = (request.results ?? []).filter { result in
@@ -189,7 +183,7 @@ if mode == "read-text" || mode == "choose-native-menu-item" || mode == "click" |
         refuse("Native accessibility is not already trusted; no permission was requested.")
     }
     let matches = mode == "click-described"
-        ? describedButtons(pid, owned.bounds, expected)
+        ? describedControls(pid, owned.bounds, expected)
         : (exactMatches.isEmpty ? partialMatches : exactMatches)
     guard matches.count == 1, let match = matches.first else { refuse("The current owned image has no unique exact text target: " + expected) }
     let current = window(pid)
@@ -265,28 +259,6 @@ if mode == "read-text" || mode == "choose-native-menu-item" || mode == "click" |
         }
         nativeText = text
         pointerProof = "owned-native-static-text-read"
-    } else if mode == "choose-native-menu-item" {
-        guard CommandLine.arguments.count == 6, AXIsProcessTrusted() else {
-            refuse("Native menu accessibility is not already trusted; no permission was requested.")
-        }
-        var element: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &element) == .success,
-              let element else { refuse("The exact native menu element is unavailable.") }
-        var owner: pid_t = 0
-        var role: CFTypeRef?
-        var title: CFTypeRef?
-        guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
-              AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role) == .success,
-              role as? String == kAXMenuItemRole,
-              AXUIElementCopyAttributeValue(element, kAXTitleAttribute as CFString, &title) == .success,
-              title as? String == CommandLine.arguments[5] else {
-            refuse("The observed target is not the exact owned native menu item.")
-        }
-        guard AXUIElementPerformAction(element, kAXPressAction as CFString) == .success else {
-            refuse("The exact owned native menu action was refused.")
-        }
-        pointerProof = "owned-native-menu-item-press"
-        clicked = true
     } else if mode == "hover" {
         // Only moves the pointer: resting it on owned content closes a hover
         // card a previous click left open over the text the next stage reads.
@@ -311,21 +283,6 @@ if mode == "read-text" || mode == "choose-native-menu-item" || mode == "click" |
             scroll.location = point
             scroll.post(tap: .cghidEventTap)
             usleep(100_000)
-        }
-    } else if mode == "toggle-before-field" || mode == "focus-before-text" {
-        guard let previousDown = CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true),
-              let previousUp = CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: false),
-              let spaceDown = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: true),
-              let spaceUp = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: false) else { refuse("Native keyboard input is unavailable.") }
-        previousDown.flags = .maskShift
-        previousUp.flags = .maskShift
-        previousDown.postToPid(pid)
-        previousUp.postToPid(pid)
-        if mode == "toggle-before-field" {
-            spaceDown.flags = []
-            spaceUp.flags = []
-            spaceDown.postToPid(pid)
-            spaceUp.postToPid(pid)
         }
     } else if mode == "fill" || mode == "fill-private" {
         guard CommandLine.arguments.count == 6 else { refuse("Supply the fixture field value.") }

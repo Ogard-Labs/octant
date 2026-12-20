@@ -18,11 +18,16 @@
   gap: var(--oct-space-3);
 }
 
+/* A field's label is the shared field label (OctantFieldLabel, 15/500 in the
+   reading ink): grey at 400 it read apart from every other dialog's labels. */
 .thread-plan__field {
   display: grid;
   gap: var(--oct-space-1);
-  color: var(--oct-muted);
   font-size: var(--oct-text-sm);
+}
+
+.thread-plan__field > span {
+  font-weight: var(--oct-weight-medium);
 }
 
 /* Actions end the sheet at its trailing edge, Cancel before the default action,
@@ -33,6 +38,7 @@
   gap: var(--oct-space-2);
 }
 
+/* The sheet's footer stands 16px under the steps, as every dialog's does. */
 .thread-plan-proposal .thread-plan__actions {
   margin-top: var(--oct-space-1);
 }

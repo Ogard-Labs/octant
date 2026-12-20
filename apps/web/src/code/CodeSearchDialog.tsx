@@ -1,3 +1,4 @@
+import "./code-search-dialog.css";
 import { CodeWorkspaceReplace } from "./CodeWorkspaceReplace";
 import { CODE_SEARCH_OPEN_EVENT } from "./codeSearchRequest";
 import { createCodeClient } from "@octant/client-runtime/code-client";
@@ -263,7 +264,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
     <OctantDialogPresence>
       {scope === undefined ? null : (
         <OctantDialog
-          className="command-palette"
+          className="command-palette code-search-dialog"
           initialFocus={inputRef}
           label={label}
           onClose={close}
@@ -357,7 +358,9 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
                       : String(match.path)}
                   </span>
                   {match.scope === "content" ? (
-                    <span className="command-palette__result-detail">{match.preview}</span>
+                    <span className="command-palette__result-detail" title={match.preview}>
+                      {match.preview}
+                    </span>
                   ) : null}
                   <span
                     aria-hidden={index !== active}

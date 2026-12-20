@@ -216,22 +216,29 @@ function VitalsView(props: {
         used={latest.memory.usedBytes}
         value={`${formatBytes(latest.memory.usedBytes)} / ${formatBytes(latest.memory.totalBytes)}`}
       />
-      {latest.network === undefined ? null : (
-        <VitalsTile
-          label="Network"
-          max={peak([...series.netIn, ...series.netOut])}
-          series={[series.netIn, series.netOut]}
-          value={`↓${formatRate(latest.network.inBytesPerSecond)} ↑${formatRate(latest.network.outBytesPerSecond)}`}
-        />
-      )}
-      {latest.diskIo === undefined ? null : (
-        <VitalsTile
-          label="Disk I/O"
-          max={peak([...series.diskIn, ...series.diskOut])}
-          series={[series.diskIn, series.diskOut]}
-          value={`R ${formatRate(latest.diskIo.inBytesPerSecond)} W ${formatRate(latest.diskIo.outBytesPerSecond)}`}
-        />
-      )}
+      {/* A rate needs two samples, so the host reports none on the first.
+          The rows stand from the first draw with a dash: arriving five
+          seconds in, they pushed Disk space and GPU 90px down. */}
+      <VitalsTile
+        label="Network"
+        max={peak([...series.netIn, ...series.netOut])}
+        series={[series.netIn, series.netOut]}
+        value={
+          latest.network === undefined
+            ? undefined
+            : `↓${formatRate(latest.network.inBytesPerSecond)} ↑${formatRate(latest.network.outBytesPerSecond)}`
+        }
+      />
+      <VitalsTile
+        label="Disk I/O"
+        max={peak([...series.diskIn, ...series.diskOut])}
+        series={[series.diskIn, series.diskOut]}
+        value={
+          latest.diskIo === undefined
+            ? undefined
+            : `R ${formatRate(latest.diskIo.inBytesPerSecond)} W ${formatRate(latest.diskIo.outBytesPerSecond)}`
+        }
+      />
       {latest.disk === undefined ? null : (
         <VitalsMeter
           label="Disk space"
@@ -311,40 +318,43 @@ function VitalsMeter(props: {
 
 function VitalsTile(props: {
   readonly label: string;
-  readonly value: string;
+  /** Absent until the host has two samples to measure a rate between. */
+  readonly value: string | undefined;
   readonly max: number;
   readonly series: ReadonlyArray<ReadonlyArray<number>>;
 }) {
   const width = 240;
-  const height = 36;
-  // A line needs two samples. With one, the chart was an empty box under the
-  // figure for the first five seconds, and on every change of host.
+  const height = 20;
+  // A line needs two samples. Until then the row keeps the line's place over
+  // its baseline, so the row never grows when the line arrives.
   const drawn = props.series.some((values) => values.length > 1);
   return (
-    <div className="vitals__row">
+    <div className="vitals__row" data-rate="true">
       <div className="vitals__head">
         <span>{props.label}</span>
-        <span>{props.value}</span>
+        <span>{props.value ?? "—"}</span>
       </div>
-      {drawn ? (
-        <svg
-          aria-hidden="true"
-          className="vitals__chart"
-          preserveAspectRatio="none"
-          viewBox={`0 0 ${width} ${height}`}
-        >
-          {props.series.map((values, index) => (
-            <polyline
-              className="vitals__line"
-              data-series={index}
-              fill="none"
-              key={index}
-              points={sparklinePoints(values, props.max, width, height)}
-              vectorEffect="non-scaling-stroke"
-            />
-          ))}
-        </svg>
-      ) : null}
+      <div className="vitals__history">
+        {drawn ? (
+          <svg
+            aria-hidden="true"
+            className="vitals__chart"
+            preserveAspectRatio="none"
+            viewBox={`0 0 ${width} ${height}`}
+          >
+            {props.series.map((values, index) => (
+              <polyline
+                className="vitals__line"
+                data-series={index}
+                fill="none"
+                key={index}
+                points={sparklinePoints(values, props.max, width, height)}
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
+        ) : null}
+      </div>
     </div>
   );
 }

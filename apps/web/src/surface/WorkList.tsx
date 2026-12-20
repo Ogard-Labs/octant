@@ -58,6 +58,11 @@ export interface WorkListRowProps {
    * leaves out is not a pointer-only fact.
    */
   readonly tooltip?: ReactNode;
+  /**
+   * Where the tooltip opens: above the row by default. In the side panel it
+   * opens beside the panel, where above the first row it covered the search.
+   */
+  readonly tooltipSide?: "top" | "left";
   readonly selected: boolean;
   /** How the shell marks the row it has open. */
   readonly selection: "pressed" | "current";
@@ -129,7 +134,7 @@ export const WorkListRow = memo(function WorkListRow(props: WorkListRowProps) {
   return props.tooltip === undefined ? (
     button
   ) : (
-    <OctantTooltip label={props.tooltip} side="top">
+    <OctantTooltip label={props.tooltip} side={props.tooltipSide ?? "top"}>
       {button}
     </OctantTooltip>
   );

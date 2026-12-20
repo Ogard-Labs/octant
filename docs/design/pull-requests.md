@@ -1545,19 +1545,24 @@ CI or reviewers should be woken, not left polling; maintainer request,
   **Create pull request**, whose request is linked to the thread, beside Close. From the Pull requests list, a row offers the same controls
   and a choice of repairing thread when several are linked. Until that
   choice is made the dialog already shows the rules and a held-back Start
-  babysitting, with one line leading its footer that names the missing
+  babysitting, with the shared footer's one line that names the missing
   choice ("Choose a thread first."), beside the buttons so the dialog keeps
-  one height once the thread is chosen. The bulk dialog's line has a row of
-  its own above the buttons and always holds a sentence: "Choose the thread
-  that repairs each pull request." while a ticked row has no thread, "Tick a
-  pull request to babysit it." while none is ticked, otherwise
-  "Each thread repairs its pull request until it is ready to merge." (from a
+  one height once the thread is chosen. Both Babysit dialogs are forms
+  560px wide, take the shared title block and footer, and open with focus on
+  Cancel. The bulk dialog says what starting does under its title, "Each
+  thread repairs its pull request until it is ready to merge." (from a
   thread's own `/babysit`, where that one thread repairs them all, "This
-  thread repairs each pull request until it is ready to merge."); an
-  unticked row keeps its thread field, held back, so ticking, unticking and
-  choosing never change the dialog's height. A title with no line under it
-  (a dialog opened from a thread's own `/babysit`) keeps 12px above its first
-  field or row, and **Babysit multiple…** stands 8px under the chooser.
+  thread repairs each pull request until it is ready to merge."), and its
+  footer's line says only why the start waits: "Choose a repairing thread."
+  while a ticked row has no thread, "Tick a pull request first." while none
+  is ticked. The two dialogs once said the reason in two places, one in a
+  row of its own above the buttons and one beside them; a reason in one
+  place reads as one rule. An unticked row keeps its thread field, held
+  back, and a request with one linked thread names it ("Repaired in “…”") in
+  the field's place and at its height, so ticking, unticking and choosing
+  never change the dialog's height and every row stands the same: a row
+  with nothing there read as missing its field. **Babysit multiple…** stands
+  8px under the chooser.
   In the bulk dialog a row's thread field, and the word on how its start
   went, begin on the pull request's title, past the checkbox, and the field
   stands 4px under the title, half the 8px between two pull requests: at the

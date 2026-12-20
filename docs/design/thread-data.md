@@ -563,7 +563,7 @@
   newest turn on screen in the state the host holds records the moved
   activity as read: what moved it was not a turn (a terminal's output, a Git
   or review read, all journaled on the thread), and left unread it would send
-  the open thread's row back to Ready for review for work the person did
+  the open thread's row back to Finished for work the person did
   themselves. A turn on screen in an older state keeps its mark. Asking for a
   thread's shell before one was started moves no activity at all, because the
   host journals nothing for that lookup. This costs one light read

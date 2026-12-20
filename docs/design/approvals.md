@@ -1388,7 +1388,7 @@ settings sandbox on|off [--work]`. Only a window on this host or a device
   proposed worker from the paired browser and phone, as the coordinator asked
   for it; Canvas HTML import, whose request names its Project in its workspace
   scope; Full access and extension install; and server policy parity across
-  Settings › Permissions › Servers (including displaying an `octant-key`
+  Settings › Permissions › Your servers (including displaying an `octant-key`
   public key, journaled as that device), Settings › Code › Worktrees and Xcode
   cleanup, local leftover server confirmation and stop, billed desktop spend
   cap, recipe machine listing, and disposable desktop preview grants, routine

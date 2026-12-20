@@ -40,7 +40,6 @@ export function PiConfigurationForm(props: {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Pi settings for ${props.instance.displayName}`}
         >
           Save
@@ -87,7 +86,6 @@ export function OhMyPiConfigurationForm(props: {
           disabled={props.disabled}
           type="submit"
           variant="secondary"
-          size="sm"
           aria-label={`Save Oh My Pi settings for ${props.instance.displayName}`}
         >
           Save
