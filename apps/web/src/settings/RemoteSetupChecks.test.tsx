@@ -87,8 +87,14 @@ describe("read-only guided setup checks", () => {
     expect(screen.queryByText("Stopped")).toBeNull();
     expect(screen.queryByText(/The read-only SSH check completed/)).toBeNull();
     expect(check).toHaveBeenCalledTimes(1);
+    // The word's element stands on, emptied, so the next state is a change
+    // to a live region that is already there and is read aloud.
+    const phase = document.querySelector(".remote-setup__phase");
+    expect(phase).toHaveAttribute("aria-live", "polite");
+    expect(phase).toBeEmptyDOMElement();
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(screen.getByText("Reconnecting…")).toBeVisible();
+    expect(document.querySelector(".remote-setup__phase")).toBe(phase);
     await act(async () => finish?.({ status: "connected", reason: "ready", folder: "/srv/app" }));
     expect(await screen.findByText(/The read-only SSH check completed/)).toBeVisible();
   });

@@ -352,12 +352,12 @@ export function RemoteSetupChecks(props: {
               says it: a chip of the same 7% fill beside the button read as a
               second, dimmed button. Once a check has answered, the answer
               under the row says it, so the word gives way: "Stopped" beside
-              the button and again in the answer said one thing twice. */}
-          {answer.length > 0 && !busy ? null : (
-            <span aria-busy={busy} aria-live="polite" className="oct-meta">
-              {phaseWord}
-            </span>
-          )}
+              the button and again in the answer said one thing twice. The
+              element stays, emptied, so the next "Checking…" is a change
+              to a live region that already stands and is read aloud. */}
+          <span aria-busy={busy} aria-live="polite" className="oct-meta remote-setup__phase">
+            {answer.length > 0 && !busy ? null : phaseWord}
+          </span>
           {busy ? (
             <OctantButton
               size="sm"

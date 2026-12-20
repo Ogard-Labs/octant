@@ -5265,6 +5265,12 @@ html[data-octant-increased-contrast="true"]
   justify-items: start;
 }
 
+/* The checks' state word, emptied once the answer says it. Out of the flow
+   then, so it leaves no gap before the button. */
+.remote-setup__phase:empty {
+  position: absolute;
+}
+
 .remote-setup__steps {
   display: grid;
   gap: var(--oct-space-2);
