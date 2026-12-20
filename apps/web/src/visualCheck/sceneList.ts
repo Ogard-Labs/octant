@@ -409,7 +409,14 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // it (in the list's place at 760): rows whose long titles wrap, the named
   // filters, and a description, a table and comments in the reading column.
   { id: "linear-issues", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
-  { id: "issues-page", narrow: true, open: ".work-list__row", waitFor: ".pr-detail__title" },
+  {
+    id: "issues-page",
+    narrow: true,
+    open: ".work-list__row",
+    // The description's code takes the editor's colours once its engine
+    // loads, after the title it is drawn with.
+    waitFor: ".pr-detail__prose .code-block__pre .mtk1",
+  },
   // The Git pane holding one file in each state it names, with the commit
   // message field and its two buttons.
   { id: "git-pane", narrow: true },
