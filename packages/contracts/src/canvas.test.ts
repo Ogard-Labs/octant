@@ -2414,7 +2414,7 @@ describe("tabs and columns layout groups", () => {
     ]) {
       expect(decodeCanvasDefinition(document(block, 37)).blocks[0]).toMatchObject(block);
       expect(() => decodeCanvasDefinition(document(block, 36))).toThrow(
-        "A running design's brand or kit libraries require Canvas schema version 37.",
+        "Running brands and kit libraries require Canvas schema version 37.",
       );
     }
     expect(() => decodeCanvasDefinition(document({ ...running, libraries: [] }, 37))).toThrow();

@@ -4525,12 +4525,12 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_DECK_KIT_SCHEMA_VERSION,
     carries: (definition) =>
       definition.blocks.some((block) => canvasBlockUsesDeckKit(block, definition.blocks)),
-    requirement: `A deck's transition, header, or footer, a slide's title, takeaway, layout, or builds, a slide showing a diagram, image, math, map, plan, or rich text, an image's focus or aspect, and a video's poster moment require Canvas schema version ${String(CANVAS_DECK_KIT_SCHEMA_VERSION)}.`,
+    requirement: `The deck kit requires Canvas schema version ${String(CANVAS_DECK_KIT_SCHEMA_VERSION)}.`,
   },
   {
     since: CANVAS_RUNNING_KIT_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesRunningKit),
-    requirement: `A running design's brand or kit libraries require Canvas schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
+    requirement: `Running brands and kit libraries require Canvas schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
   },
 ];
 

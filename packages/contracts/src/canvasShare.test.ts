@@ -818,7 +818,7 @@ describe("Canvas share contracts", () => {
     for (const block of [branded, kitted]) {
       expect(() =>
         decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [block] }),
-      ).toThrow("A running design's brand or kit libraries require Canvas share version 24.");
+      ).toThrow("Running brands and kit libraries require Canvas share version 24.");
     }
     // A static design's brand keeps its earlier floor.
     const { runsScript: _runsScript, ...still } = branded;

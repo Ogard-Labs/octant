@@ -222,13 +222,13 @@ export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
 // link moves between slides by its links without motion. A video's poster
 // moment stays too, with the video bytes it names.
 export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
-export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `A slide's title, takeaway, or layout, a deck's header or footer, a slide showing a diagram, image, math, map, plan, or rich text, and an image's focus or aspect require Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
 // Version 24 accompanies Canvas schema version 37: a shared running design
 // carries its brand, which a running frame on the share is drawn in, and the
 // kit libraries it names. The public share service does not hold the kit, so
 // it says such a design cannot run there rather than running it without.
 export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
-export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `A running design's brand or kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
 export const CANVAS_SHARE_SCHEMA_VERSION = 24 as const;
 // The newest Canvas block version a share at this version names.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 37 as const;
