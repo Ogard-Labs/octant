@@ -1701,6 +1701,26 @@ describe("BrowserWorkspace", () => {
       expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
     });
 
+    it("keeps the host's words when it answers a failed screenshot with the page", async () => {
+      const takeCapture = vi.fn(
+        async () =>
+          ({
+            status: "failed",
+            threadId,
+            context,
+            observation: observation(),
+            failure: { category: "failed", message: "The browser action failed." },
+            evidence: [],
+          }) as any,
+      );
+      render(<BrowserWorkspace client={withContext(takeCapture)} tab={tab} />);
+      await chooseMoreAction("Screenshot");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("The browser action failed.");
+      expect(alert).not.toHaveTextContent("Nothing answered");
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    });
+
     it("records from the keyboard alone, through More > Record and Shift+Enter on Screenshot", async () => {
       const takeCapture = vi.fn(
         async () =>
@@ -2594,6 +2614,65 @@ describe("BrowserWorkspace", () => {
     expect(await screen.findByText("Agent recovered page", {}, { timeout: 2_000 })).toBeVisible();
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(screen.getByText("Browser running")).toBeVisible();
+  });
+
+  it("says a page did not load when an address fails over a page already drawn", async () => {
+    const browser = client();
+    const drawn = {
+      contextId: context.contextId,
+      actionId: context.actionId,
+      correlationId: context.correlationId,
+      authority,
+      url: "https://example.com/start",
+      title: "Example",
+      contentHash: "a".repeat(64),
+      extractedText: "A bounded view of the current page.",
+      revision: 8,
+      screenshotDataUrl: "data:image/png;base64,AQID",
+      observedAt: "2026-07-27T20:01:00.000Z",
+      stale: false,
+    };
+    // The host answers a load that failed with the page as it stands: the
+    // earlier page is still in the answer, beside the failure.
+    vi.mocked(browser.act)
+      .mockResolvedValueOnce({
+        status: "running",
+        threadId,
+        context,
+        observation: drawn,
+        evidence: [],
+      } as any)
+      .mockResolvedValueOnce({
+        status: "failed",
+        threadId,
+        context,
+        observation: drawn,
+        failure: { category: "failed", message: "The browser action failed." },
+        evidence: [],
+      } as any);
+    render(
+      <BrowserWorkspace
+        client={browser}
+        tab={{
+          kind: "browser",
+          id: "90000000-0000-4000-8000-000000000024" as any,
+          mode: "work",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+    enterAddress("https://example.com");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    await screen.findByText("Browser running");
+    fireEvent.submit(screen.getByRole("textbox", { name: "Browser URL" }).closest("form")!);
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Nothing answered at example.com.");
+    expect(alert).not.toHaveTextContent("The browser action failed.");
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeVisible();
+    expect(vi.mocked(browser.act)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "navigate" }),
+    );
   });
 
   it("refuses element selection in an embedded native-client presentation", async () => {

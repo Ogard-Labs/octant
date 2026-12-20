@@ -1014,7 +1014,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             localFailureRevision.current = undefined;
           }
           setStatus(next.status);
-          setMessage(snapshotFailureNotice(next.failure, next.observation !== undefined));
+          setMessage(snapshotFailureNotice(next.failure, next.observation === undefined));
         }
       } catch (error) {
         if (!active || controller.signal.aborted) return;
@@ -1229,7 +1229,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             target: targetUrl,
           });
           if (!sameActionScope(generation)) return;
-          update(navigated);
+          update(navigated, true);
         }
       }
     } catch (error) {
@@ -1290,7 +1290,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         ...(kind === "navigate" ? { target: input.target ?? normalizeBrowserUrl(url) } : {}),
       });
       if (!sameActionScope(generation)) return;
-      update(next);
+      update(next, kind === "navigate");
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
@@ -1566,7 +1566,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     }
   }
 
-  function update(next: BrowserAutomationSnapshot): void {
+  /**
+   * Take the host's answer to an action as the pane's state. `load` says the
+   * action was going to an address. The host answers an action that failed
+   * with the page as it stands, so after a load that failed the earlier page
+   * is still drawn and only the action tells the two apart.
+   */
+  function update(next: BrowserAutomationSnapshot, load = false): void {
     localFailure.current = next.failure !== undefined;
     currentSnapshotRevision.current = snapshotRevision(next);
     currentObservationRevision.current = next.observation?.revision;
@@ -1575,7 +1581,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     unchangedPolls.current = 0;
     setSnapshot(next);
     setStatus(next.status);
-    setMessage(snapshotFailureNotice(next.failure, next.observation !== undefined));
+    setMessage(snapshotFailureNotice(next.failure, load || next.observation === undefined));
     if (next.context?.state !== "active" || next.waitingForPerson === undefined) {
       setPairedLease(undefined);
     }
@@ -3484,13 +3490,16 @@ function startNote(ownPage: boolean): string {
  */
 function snapshotFailureNotice(
   failure: BrowserAutomationSnapshot["failure"] | undefined,
-  pageDrawn: boolean,
+  /**
+   * Whether a failure here is a page that did not load: the action was going
+   * to an address, or no page is drawn yet. A read does not say which action
+   * failed, so over a drawn page the host's own words stand.
+   */
+  load: boolean,
 ): string | undefined {
   if (failure === undefined) return undefined;
   if (failure.category === "context-expired") return expiredPageNotice(failure.message);
-  // A read does not say which action failed. With no page drawn yet the
-  // failure is the load; with one, the host's own words stand.
-  if (failure.category === "failed" && !pageDrawn) return PAGE_DID_NOT_LOAD;
+  if (failure.category === "failed" && load) return PAGE_DID_NOT_LOAD;
   if (failure.category !== "policy-denied" || failure.reason !== "origin-not-approved") {
     return failure.message;
   }
