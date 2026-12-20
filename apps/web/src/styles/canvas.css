@@ -4282,7 +4282,9 @@
 
 /* Share holds its panel and this computer's public links, or its title and
    the links alone. Either way it is one column at the panel's own gap, so
-   the links' line stands off the line above it as every other one does. */
+   the links' line stands off the line above it as every other one does.
+   Export wears this class for its width and holds one panel, which a column
+   lays out as a block does. */
 .octant-dialog__popup.canvas-workspace-tab__share-dialog {
   display: flex;
   flex-direction: column;
