@@ -491,4 +491,5 @@
   width: 100%;
   min-width: 0;
   gap: var(--oct-space-2);
+  text-align: start;
 }
