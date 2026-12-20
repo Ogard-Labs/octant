@@ -952,7 +952,12 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    expect(screen.getByText(/Stale Project snapshot/i)).toBeInTheDocument();
+    // The notice carries its tone in the shared notice's mark, not in a colour
+    // of its words, and stays a status: nothing in it is urgent.
+    const notice = screen.getByText(/Stale Project snapshot/i).closest(".callout");
+    expect(notice).toHaveAttribute("data-tone", "warning");
+    expect(notice).toHaveAttribute("role", "status");
+    expect(notice?.querySelector("svg")).not.toBeNull();
     expect(screen.getByText(/Stale snapshot · read-only/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /relink/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "More Project actions" })).not.toBeInTheDocument();

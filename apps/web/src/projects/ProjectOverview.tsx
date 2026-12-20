@@ -477,12 +477,14 @@ export function ProjectOverview(props: ProjectOverviewProps) {
     <section className="projects-workspace--detail-only">
       <section className="project-overview" data-project-type={props.project.type}>
         {connectionStale ? (
-          <div className="project-overview__warning" role="status">
+          // The shared notice, so its mark says the tone: the words alone, in
+          // the page's own inks, read as a second title above the name.
+          <OctantAlert className="project-overview__warning" role="status" tone="warning">
             <div className="project-overview__warning-copy">
               <strong>Stale Project snapshot</strong>
               <p>Mutations are disabled until the remote session reconnects.</p>
             </div>
-          </div>
+          </OctantAlert>
         ) : null}
         <header className="project-overview__toolbar">
           <div className="project-overview__identity">
