@@ -70,16 +70,21 @@ const catalog = decodeProviderCatalogSnapshot({
 const signal = new AbortController().signal;
 
 function message(thread: ChatThread, prompt = "Hello") {
-  return { threadId: thread.id, submissionId: randomUUID(), expectedVersion: thread.version, prompt };
+  return {
+    threadId: thread.id,
+    submissionId: randomUUID(),
+    expectedVersion: thread.version,
+    prompt,
+  };
 }
 
-function reply(extra: Record<string, unknown> = {}) {
+function reply(extra: Record<string, unknown> = {}, doneReason = "stop") {
   return new Response(
     JSON.stringify({
       model: creation.modelId,
       message: { role: "assistant", content: "Text reply", ...extra },
       done: true,
-      done_reason: "stop",
+      done_reason: doneReason,
       prompt_eval_count: 4,
       eval_count: 2,
     }) + "\n",
@@ -153,6 +158,7 @@ async function fixture(directory?: string) {
   });
   return {
     service,
+    capacityScheduler,
     ordinary,
     persistence,
     fetch,
@@ -169,23 +175,37 @@ describe("Tools off Chat", () => {
   it("sends only this thread's completed text across restart and projection rebuild", async () => {
     const first = await fixture();
     const thread = first.service.create(creation);
-    expect(thread).toMatchObject({ toolsOff: true, restartContinuationOff: true, researchEnabled: false });
+    expect(thread).toMatchObject({
+      toolsOff: true,
+      restartContinuationOff: true,
+      researchEnabled: false,
+    });
     expect(thread.projectId).toBeUndefined();
     expect(thread.offeredExtensionIds).toBeUndefined();
     const input = message(thread);
     const turn = await first.service.send(input, signal);
-    expect(turn.attempts[0]).toMatchObject({ outcome: "completed", usage: { inputTokens: 4, outputTokens: 2 } });
+    expect(turn.attempts[0]).toMatchObject({
+      outcome: "completed",
+      usage: { inputTokens: 4, outputTokens: 2 },
+    });
     expect(turn.attempts[0]).not.toHaveProperty("resumeCursor");
     expect(await first.service.send(input, signal)).toEqual(turn);
-    await expect(first.service.send({ ...input, prompt: "Different" }, signal)).rejects.toMatchObject({
+    await expect(
+      first.service.send({ ...input, prompt: "Different" }, signal),
+    ).rejects.toMatchObject({
       failure: { category: "invalid" },
     });
     expect(first.fetch).toHaveBeenCalledTimes(1);
-    expect(first.fetch).toHaveBeenCalledWith(baseUrl + "/api/chat", expect.objectContaining({
-      redirect: "manual",
-      method: "POST",
-    }));
-    expect(first.spendCeiling.settle).toHaveBeenCalledWith(expect.objectContaining({ observedTokens: 6 }));
+    expect(first.fetch).toHaveBeenCalledWith(
+      baseUrl + "/api/chat",
+      expect.objectContaining({
+        redirect: "manual",
+        method: "POST",
+      }),
+    );
+    expect(first.spendCeiling.settle).toHaveBeenCalledWith(
+      expect.objectContaining({ observedTokens: 6 }),
+    );
     expect(first.recordUsage).toHaveBeenCalledOnce();
     expect(first.forbidden).not.toHaveBeenCalled();
     await first.close();
@@ -199,8 +219,9 @@ describe("Tools off Chat", () => {
     });
     const restored = second.ordinary.read(thread.id).thread;
     expect(restored.toolsOff).toBe(true);
-    await expect(second.ordinary.execute({ kind: "send-chat-turn", ...message(restored) }))
-      .rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    await expect(
+      second.ordinary.execute({ kind: "send-chat-turn", ...message(restored) }),
+    ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
     const next = await second.service.send(message(restored, "Again"), signal);
     expect(next.attempts[0]?.providerSessionId).not.toBe(turn.attempts[0]?.providerSessionId);
     expect(next.attempts[0]?.outcome).toBe("completed");
@@ -238,7 +259,9 @@ describe("Tools off Chat", () => {
     ]) {
       persistence.readProviderInstance.mockReturnValue(unavailable);
       expect(() => service.create(creation)).toThrow(/verified local text/);
-      await expect(service.send(input, signal)).rejects.toMatchObject({ failure: { category: "unsupported" } });
+      await expect(service.send(input, signal)).rejects.toMatchObject({
+        failure: { category: "unsupported" },
+      });
     }
     persistence.readProviderInstance.mockReturnValue(instance);
     for (const unavailable of [
@@ -252,7 +275,9 @@ describe("Tools off Chat", () => {
     ]) {
       persistence.readProviderCatalog.mockReturnValue(unavailable);
       expect(() => service.create(creation)).toThrow(/verified local text/);
-      await expect(service.send(input, signal)).rejects.toMatchObject({ failure: { category: "unsupported" } });
+      await expect(service.send(input, signal)).rejects.toMatchObject({
+        failure: { category: "unsupported" },
+      });
     }
     expect(persistence.readChatThreadView).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
@@ -273,21 +298,44 @@ describe("Tools off Chat", () => {
       { kind: "resume-chat-turn", ...attempt },
       { kind: "deliver-chat-agent-result", ...target, runId: randomUUID() },
       { kind: "branch-chat-thread", ...target, turnId: attempt.turnId, title: "Branch" },
-      { kind: "change-chat-provider", ...target, providerInstanceId: randomUUID(), modelId: "native" },
+      {
+        kind: "change-chat-provider",
+        ...target,
+        providerInstanceId: randomUUID(),
+        modelId: "native",
+      },
       { kind: "move-chat-thread-account", ...target, providerInstanceId: randomUUID() },
       { kind: "set-chat-thread-usage-limit-handoff", ...target, providerInstanceId: randomUUID() },
       { kind: "select-chat-multi-model-pool", ...target },
       { kind: "set-chat-thread-restart-continuation", ...target, continueAfterRestart: true },
-      { kind: "change-chat-research", ...target, researchEnabled: true, researchRouting: "automatic" },
-      { kind: "open-chat-follow-up", ...target, reason: "More", origin: "manual", triggerSequence: 1 },
+      {
+        kind: "change-chat-research",
+        ...target,
+        researchEnabled: true,
+        researchRouting: "automatic",
+      },
+      {
+        kind: "open-chat-follow-up",
+        ...target,
+        reason: "More",
+        origin: "manual",
+        triggerSequence: 1,
+      },
       { kind: "move-chat-thread", ...target, projectId: randomUUID() },
     ]) {
-      await expect(ordinary.execute(command)).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      await expect(ordinary.execute(command)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
     }
-    await expect(ordinary.uploadAttachment({
-      threadId: thread.id, attachmentId, displayName: "note.txt", mediaType: "text/plain",
-      bytes: new Uint8Array([1]),
-    })).rejects.toThrow(/Tools off/);
+    await expect(
+      ordinary.uploadAttachment({
+        threadId: thread.id,
+        attachmentId,
+        displayName: "note.txt",
+        mediaType: "text/plain",
+        bytes: new Uint8Array([1]),
+      }),
+    ).rejects.toThrow(/Tools off/);
     await expect(ordinary.readAttachment(thread.id, attachmentId)).rejects.toThrow(/Tools off/);
     await expect(ordinary.discardAttachment(thread.id, attachmentId)).rejects.toThrow(/Tools off/);
     await expect(ordinary.scratchRoot(thread.id)).rejects.toThrow(/Tools off/);
@@ -299,7 +347,9 @@ describe("Tools off Chat", () => {
     });
     const windowId = decodeWindowId(randomUUID());
     expect(await directory.listOpenable(windowId)).toEqual([]);
-    expect(await directory.readTranscript(windowId, decodeMentionableThreadId(thread.id))).toBeUndefined();
+    expect(
+      await directory.readTranscript(windowId, decodeMentionableThreadId(thread.id)),
+    ).toBeUndefined();
     expect(ordinary.read(thread.id).turns).toEqual([]);
     expect(existsSync(join(dataDirectory, "scratch", thread.id))).toBe(false);
     expect(forbidden).not.toHaveBeenCalled();
@@ -325,14 +375,26 @@ describe("Tools off Chat", () => {
     }
     localPersonAuthorized.mockReturnValue(false);
     expect(() => service.create(creation)).toThrow(/unavailable/);
-    await expect(service.send(input, signal)).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+    await expect(service.send(input, signal)).rejects.toMatchObject({
+      failure: { category: "unauthorized" },
+    });
     expect(persistence.readChatThreadView).not.toHaveBeenCalled();
     expect(spendCeiling.admit).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("honours spend refusal and abandons an admitted request if authority is withdrawn", async () => {
-    const { service, ordinary, fetch, spendCeiling, recordUsage, localPersonAuthorized } = await fixture();
+    const {
+      service,
+      ordinary,
+      fetch,
+      spendCeiling,
+      recordUsage,
+      localPersonAuthorized,
+      capacityScheduler,
+    } = await fixture();
+    const released = vi.spyOn(capacityScheduler, "releaseUnstarted");
+    const started = vi.spyOn(capacityScheduler, "markRunning");
     const thread = service.create(creation);
     const input = message(thread);
     spendCeiling.admit.mockReturnValueOnce({
@@ -353,6 +415,8 @@ describe("Tools off Chat", () => {
     expect(refused.attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [] });
     expect(spendCeiling.abandon).toHaveBeenCalledOnce();
     expect(spendCeiling.settle).not.toHaveBeenCalled();
+    expect(started).not.toHaveBeenCalled();
+    expect(released).toHaveBeenCalledTimes(2);
     expect(recordUsage).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -380,9 +444,13 @@ describe("Tools off Chat", () => {
     const [turn] = ordinary.read(thread.id).turns;
     const attempt = turn?.attempts[0];
     if (turn === undefined || attempt === undefined) throw new Error("Missing in-flight attempt.");
-    expect(ordinary.restartContinuationReadiness({
-      threadId: thread.id, turnId: turn.id, attemptId: attempt.id,
-    })).toEqual({ kind: "settled" });
+    expect(
+      ordinary.restartContinuationReadiness({
+        threadId: thread.id,
+        turnId: turn.id,
+        attemptId: attempt.id,
+      }),
+    ).toEqual({ kind: "settled" });
     expect(await ordinary.reapStaleProviderSessions({ staleAfterMs: 0 })).toEqual({
       reaped: 1,
       resumable: 0,
@@ -396,11 +464,26 @@ describe("Tools off Chat", () => {
     expect(forbidden).not.toHaveBeenCalled();
   });
 
+  it("settles reported token usage even when a truncated response cannot be published", async () => {
+    const { service, fetch, recordUsage, spendCeiling } = await fixture();
+    const thread = service.create(creation);
+    fetch.mockResolvedValueOnce(reply({}, "length"));
+    const turn = await service.send(message(thread), signal);
+    const usage = { inputTokens: 4, outputTokens: 2 };
+    expect(turn.attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [], usage });
+    expect(recordUsage).toHaveBeenCalledWith(expect.anything(), expect.objectContaining(usage));
+    expect(spendCeiling.settle).toHaveBeenCalledWith(
+      expect.objectContaining({ observedTokens: 6 }),
+    );
+  });
+
   it("discards an entire reply containing a tool request and never resubmits it", async () => {
     const { service, ordinary, fetch, recordUsage, forbidden } = await fixture();
     const thread = service.create(creation);
     const input = message(thread);
-    fetch.mockResolvedValueOnce(reply({ tool_calls: [{ function: { name: "shell", arguments: {} } }] }));
+    fetch.mockResolvedValueOnce(
+      reply({ tool_calls: [{ function: { name: "shell", arguments: {} } }] }),
+    );
     const turn = await service.send(input, signal);
     expect(turn.attempts[0]).toMatchObject({ outcome: "failed", responseRefs: [] });
     expect(await service.send(input, signal)).toEqual(turn);

@@ -611,6 +611,13 @@ function normalizeFrame(
   if (!frame.done) return;
   const inputTokens = nonNegativeInteger(frame.prompt_eval_count);
   const outputTokens = nonNegativeInteger(frame.eval_count);
+  if (
+    input.textOnly &&
+    ((frame.prompt_eval_count !== undefined && inputTokens === undefined) ||
+      (frame.eval_count !== undefined && outputTokens === undefined) ||
+      !Number.isSafeInteger((inputTokens ?? 0) + (outputTokens ?? 0)))
+  )
+    throw failure("protocol", "Ollama returned invalid token usage.");
   if ((inputTokens === undefined) !== (outputTokens === undefined)) {
     throw failure("protocol", "Ollama returned invalid token usage.");
   }

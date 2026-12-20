@@ -148,7 +148,11 @@ describe("chat thread lifecycle", () => {
       }),
     ).toThrow(ChatPolicyRejected);
     expect(() =>
-      changeChatResearch(thread, { ...change, researchEnabled: true, researchRouting: "automatic" }),
+      changeChatResearch(thread, {
+        ...change,
+        researchEnabled: true,
+        researchRouting: "automatic",
+      }),
     ).toThrow(ChatPolicyRejected);
     const attempt = makeAttempt("interrupted", { resumeCursor: ids.resumeCursor });
     const retry = {

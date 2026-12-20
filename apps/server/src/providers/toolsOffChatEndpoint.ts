@@ -102,7 +102,8 @@ export function toolsOffChatEndpoint(input: {
           answer.text.trim().length === 0 ||
           answer.text.length > 1_000_000
         ) {
-          return undefined;
+          // The reply is unusable, but the endpoint may have counted tokens.
+          return { text: undefined, usage: answer.usage };
         }
         return { text: answer.text, usage: answer.usage };
       };

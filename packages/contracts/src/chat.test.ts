@@ -193,7 +193,9 @@ describe("chat contracts", () => {
     ]) {
       expect(() => decodeToolsOffChatMessage({ ...text, ...extra })).toThrow();
     }
-    expect(() => decodeChatCommand({ kind: "create-chat-thread", title, toolsOff: true })).toThrow();
+    expect(() =>
+      decodeChatCommand({ kind: "create-chat-thread", title, toolsOff: true }),
+    ).toThrow();
     expect(() => decodeChatCommand({ kind: "send-chat-turn", ...text, toolsOff: false })).toThrow();
     expect(() => decodeChatCommand(creation)).toThrow();
     expect(() => decodeChatCommand(text)).toThrow();

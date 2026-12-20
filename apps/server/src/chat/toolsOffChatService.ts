@@ -151,7 +151,7 @@ export class ToolsOffChatService {
     if (first === undefined) throw new Error("A new Chat turn requires an attempt.");
     const attempt = transitionChatAttempt(first, { outcome: "streaming", updatedAt: createdAt });
     const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
-    const release = this.#reserve(thread, endpoint.contextWindow);
+    const reservation = this.#reserve(thread, endpoint.contextWindow);
     let outcome: "cancelled" | "interrupted" | "completed" = "cancelled";
     let usage: ChatAttempt["usage"];
     try {
@@ -177,9 +177,9 @@ export class ToolsOffChatService {
         { beforeEvents: (connection) => writeChatContent(connection, user.input) },
       );
       // Recheck at dispatch, after admission and the journal's listeners.
-      let response: Awaited<ReturnType<typeof send>>;
+      let text: string | undefined;
       try {
-        response = await send(signal, () => {
+        const response = await send(signal, () => {
           this.#authorize(threadId);
           const latest = this.#activeThread(threadId);
           const current = this.#endpoint(latest);
@@ -194,19 +194,23 @@ export class ToolsOffChatService {
           ) {
             refuse("stale", "This conversation changed before sending.");
           }
+          reservation.start();
           outcome = "interrupted";
         });
-        usage = response?.usage;
-        if (!signal.aborted && response !== undefined) outcome = "completed";
+        usage = response.usage;
+        if (!signal.aborted && response.text !== undefined) {
+          text = response.text;
+          outcome = "completed";
+        }
       } catch {
         // An invalid frame may contain private data or a tool request. Never
         // publish it, retry it, or continue the response on a different path.
-        response = undefined;
+        text = undefined;
       }
       const assistant =
-        signal.aborted || response === undefined
+        signal.aborted || text === undefined
           ? undefined
-          : prepareChatContent(uuid(), threadId, "assistant", response.text);
+          : prepareChatContent(uuid(), threadId, "assistant", text);
       const settled = decodeChatAttempt({
         ...transitionChatAttempt(attempt, {
           outcome: signal.aborted ? "cancelled" : assistant === undefined ? "failed" : "completed",
@@ -222,7 +226,9 @@ export class ToolsOffChatService {
         {
           aggregate,
           expectedVersion: version + 2,
-          events: [this.#event("chat.attempt-updated@1", { kind: "attempt-updated", attempt: settled })],
+          events: [
+            this.#event("chat.attempt-updated@1", { kind: "attempt-updated", attempt: settled }),
+          ],
         },
         {
           beforeEvents: (connection) => {
@@ -232,7 +238,7 @@ export class ToolsOffChatService {
       );
       return { ...turn, attempts: [settled] };
     } finally {
-      release(outcome, usage);
+      reservation.release(outcome, usage);
     }
   }
 
@@ -314,7 +320,6 @@ export class ToolsOffChatService {
       return refuse("waiting", "This provider is busy.");
     }
     try {
-      scheduler.markRunning(reservationId);
       const admission = spendCeiling.admit({
         reservationId: spendId,
         threadType: "chat-thread",
@@ -324,23 +329,30 @@ export class ToolsOffChatService {
       });
       if (admission.status === "refused") refuse("unavailable", admission.refusal.message);
     } catch (error) {
-      scheduler.recordTerminal({ reservationId, outcome: "cancelled" });
+      scheduler.releaseUnstarted(reservationId);
       throw error;
     }
-    return (outcome: "cancelled" | "interrupted" | "completed", usage: ChatAttempt["usage"]) => {
+    const release = (
+      outcome: "cancelled" | "interrupted" | "completed",
+      usage: ChatAttempt["usage"],
+    ) => {
+      if (outcome === "cancelled") {
+        try {
+          spendCeiling.abandon({ reservationId: spendId });
+        } finally {
+          scheduler.releaseUnstarted(reservationId);
+        }
+        return;
+      }
       const tokens = usage === undefined ? undefined : usage.inputTokens + usage.outputTokens;
       try {
-        if (outcome === "cancelled") {
-          spendCeiling.abandon({ reservationId: spendId });
-        } else {
-          try {
-            recordUsage(thread, usage);
-          } finally {
-            spendCeiling.settle({
-              reservationId: spendId,
-              ...(tokens === undefined ? {} : { observedTokens: tokens }),
-            });
-          }
+        try {
+          recordUsage(thread, usage);
+        } finally {
+          spendCeiling.settle({
+            reservationId: spendId,
+            ...(tokens === undefined ? {} : { observedTokens: tokens }),
+          });
         }
       } finally {
         scheduler.recordTerminal({
@@ -350,6 +362,7 @@ export class ToolsOffChatService {
         });
       }
     };
+    return { start: () => scheduler.markRunning(reservationId), release };
   }
 
   #event(eventName: string, payload: unknown) {
@@ -384,12 +397,29 @@ function readText(
 
 // A newly introduced source of context must opt in explicitly.
 const TEXT_TURN_FIELDS = new Set([
-  "id", "threadId", "submissionId", "sequence", "userMessageRef", "attachmentIds", "attempts",
+  "id",
+  "threadId",
+  "submissionId",
+  "sequence",
+  "userMessageRef",
+  "attachmentIds",
+  "attempts",
   "createdAt",
 ]);
 const TEXT_ATTEMPT_FIELDS = new Set([
-  "id", "threadId", "turnId", "providerInstanceId", "providerSessionId", "modelId",
-  "contextManifestId", "outcome", "responseRefs", "citationIds", "usage", "failure", "createdAt",
+  "id",
+  "threadId",
+  "turnId",
+  "providerInstanceId",
+  "providerSessionId",
+  "modelId",
+  "contextManifestId",
+  "outcome",
+  "responseRefs",
+  "citationIds",
+  "usage",
+  "failure",
+  "createdAt",
   "updatedAt",
 ]);
 
@@ -422,7 +452,11 @@ function history(view: ChatThreadView): ReadonlyArray<ToolsOffMessage> {
     ) {
       return refuse("invalid", "Only plain text turns can be continued with Tools off.");
     }
-    if (attempt.outcome === "failed" || attempt.outcome === "cancelled" || attempt.outcome === "interrupted") {
+    if (
+      attempt.outcome === "failed" ||
+      attempt.outcome === "cancelled" ||
+      attempt.outcome === "interrupted"
+    ) {
       continue;
     }
     if (attempt.outcome !== "completed") return refuse("waiting", "A reply is still in progress.");

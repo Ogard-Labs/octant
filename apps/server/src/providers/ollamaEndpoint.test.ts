@@ -52,6 +52,8 @@ describe("Ollama native endpoint", () => {
     for (const extra of [
       { model: "other:latest" },
       { tool_calls: [] },
+      { prompt_eval_count: Number.MAX_SAFE_INTEGER, eval_count: 1 },
+      { prompt_eval_count: -1, eval_count: -1 },
       { message: { ...partial.message, thinking: "private" } },
       { message: { ...partial.message, tool_calls: [] } },
     ]) {

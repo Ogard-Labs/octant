@@ -2220,7 +2220,8 @@ export class ChatService {
         return undefined;
       }
     })();
-    if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff === true) return false;
+    if (thread === undefined || thread.lifecycle !== "active" || thread.toolsOff === true)
+      return false;
     return thread.projectId === undefined || this.#isActiveChatProject(thread.projectId);
   }
 
