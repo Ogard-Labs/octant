@@ -5,6 +5,7 @@ import { NativeHarnessEgressCard } from "../harness/NativeHarnessEgressCard";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { ChevronRight } from "../ui/icons";
 import "../agents/agent-hierarchy.css";
 import "../harness/native-harness.css";
@@ -122,11 +123,12 @@ export function AgentsNetworkAccess(props: {
         restoreFocus={row}
       >
         <NativeHarnessEgressCard client={client} threadId={threadId} />
-        <div className="agents-network-access__answers">
-          <OctantButton onClick={() => setOpen(false)} type="button" variant="outline">
+        {/* Every rule is kept as it is made, so the one answer is Done. */}
+        <OctantDialogFooter>
+          <OctantButton onClick={() => setOpen(false)} type="button" variant="solid">
             Done
           </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </OctantDialog>
     </>
   );

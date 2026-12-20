@@ -90,6 +90,7 @@ import { ThreadUsagePanel } from "../usage/ThreadUsagePanel";
 import { ThreadPullRequestReviewerSection } from "../code/PullRequestReviewerSettings";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { SwitchBranchDialog } from "./SwitchBranchDialog";
 import type { MoveToWorktreeAnswer } from "./MoveToWorktreeDialog";
@@ -1212,9 +1213,15 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
       {prReviewSettingsOpen && props.pullRequestReviewClient !== undefined ? (
         <OctantDialog
           label="Pull request review settings"
+          labelledBy="thread-pull-request-review-title"
           onClose={() => setPrReviewSettingsOpen(false)}
           open
         >
+          <OctantDialogHeader
+            onClose={() => setPrReviewSettingsOpen(false)}
+            title="Pull request review settings"
+            titleId="thread-pull-request-review-title"
+          />
           <ThreadPullRequestReviewerSection
             client={props.pullRequestReviewClient}
             providerSnapshot={props.providerSnapshot}
@@ -1229,6 +1236,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             <ShipPanel
               allowConfiguration
               client={props.shipClient}
+              onCloseDialog={() => setDeliveryOpen(false)}
               threadId={String(props.tab.threadId)}
             />
           </Suspense>
