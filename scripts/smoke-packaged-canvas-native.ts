@@ -467,6 +467,9 @@ const timer = setInterval(() => {
       snapshot.texts.some((row) => row.text.toLowerCase().includes(value.toLowerCase()));
     const hasExactText = (snapshot: typeof Snapshot.Type, value: string) =>
       snapshot.texts.some((row) => row.text.trim().toLowerCase() === value.toLowerCase());
+    // Vision reads the welcome heading as two consecutive rows on a wide window.
+    const hasWelcomeTitle = (snapshot: typeof Snapshot.Type) =>
+      /\bWelcome to\s+Octant\b/i.test(snapshot.texts.map((row) => row.text).join(" "));
     const hasOwnedCardAccount = (snapshot: typeof Snapshot.Type) => {
       const account = `Posts as ${new URL(ownService.publicUrl).host}`;
       return snapshot.texts.some(
@@ -600,7 +603,10 @@ const timer = setInterval(() => {
         { timeoutMs: 5000 },
       );
     try {
-      await observeUntil("primary-window", (snapshot) => hasText(snapshot, "Welcome to Octant"));
+      await observeUntil(
+        "primary-window",
+        (snapshot) => hasWelcomeTitle(snapshot) && hasExactText(snapshot, "Skip setup"),
+      );
     } finally {
       // Reported whether or not the window arrived: a launch that never left
       // "Connecting to Chat" is the case that needs the phases most.
@@ -630,7 +636,10 @@ const timer = setInterval(() => {
     );
     await observeUntil(
       "after-skip",
-      (snapshot) => snapshot.texts.length > 0 && !hasText(snapshot, "Welcome to Octant"),
+      (snapshot) =>
+        snapshot.texts.length > 0 &&
+        !hasWelcomeTitle(snapshot) &&
+        !hasExactText(snapshot, "Skip setup"),
     );
     await runBoundedCommand(
       nativeControllerPath,
