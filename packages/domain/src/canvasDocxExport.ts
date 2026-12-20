@@ -18,6 +18,7 @@ import {
 } from "./canvasDocumentPolicy";
 import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
+import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
 
 function escapeXml(value: string): string {
   return value
@@ -332,19 +333,26 @@ function renderOwnBlockXml(
       const nodes: string[] = [];
       if (block.title !== undefined) nodes.push(paragraphXml(block.title, links, "Heading2"));
       for (const sheet of block.sheets) {
+        // The totals row the grid draws under the sheet, as plain values.
+        const totals = spreadsheetTotalsRowValues(sheet);
         nodes.push(paragraphXml(sheet.name, links, "Heading3"));
         nodes.push(
           tableXml(
             sheet.columns.map((c) => c.label),
-            sheet.rows.map((row) =>
-              row.cells.map((cell) => {
-                if (cell === null) return "";
-                if (typeof cell === "object" && "formula" in cell) {
-                  return String(cell.error ?? cell.cached ?? cell.formula);
-                }
-                return String(cell);
-              }),
-            ),
+            [
+              ...sheet.rows.map((row) =>
+                row.cells.map((cell) => {
+                  if (cell === null) return "";
+                  if (typeof cell === "object" && "formula" in cell) {
+                    return String(cell.error ?? cell.cached ?? cell.formula);
+                  }
+                  return String(cell);
+                }),
+              ),
+              ...(totals === undefined
+                ? []
+                : [totals.map((value) => (value === null ? "" : String(value)))]),
+            ],
           ),
         );
       }

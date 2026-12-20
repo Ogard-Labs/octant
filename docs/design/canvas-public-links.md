@@ -197,7 +197,12 @@ uses:
 - a Canvas or a thread the text names inline, as its name alone
   ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
   No `octant:` address or id leaves, and a block of Canvas version 37 leaves
-  as version 36, so the share version stays 23.
+  as version 36, so the share version stays 23;
+- a sheet's totals, as a last row of values with the total's word in the
+  first column without one ([Working a sheet](canvas.md#working-a-sheet)). A
+  column's validation, banding, and data bars are the grid's tools and stay
+  on the host, so a sheet of Canvas version 38 also leaves as version 36 and
+  the share version stays 23.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

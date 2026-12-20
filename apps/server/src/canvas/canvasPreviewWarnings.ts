@@ -21,6 +21,10 @@ import {
   canvasDocumentChecks,
   type CanvasDocumentCheck,
 } from "@octant/domain/canvas-document-policy";
+import {
+  canvasSheetChecks,
+  type CanvasSheetCheck,
+} from "@octant/domain/canvas-spreadsheet-sheet-tools";
 import type { CanvasPreviewDesignReading } from "./canvasPreviewFrames";
 
 /**
@@ -142,7 +146,12 @@ export type CanvasPreviewWarning =
    * heading level, a paragraph past its budget, a table wider than the page,
    * an image without a description, a footnote call with no note.
    */
-  | CanvasDocumentCheck;
+  | CanvasDocumentCheck
+  /**
+   * What a reader of a sheet would trip over: formula errors, by count and
+   * cell, and a column named only by its letter or a placeholder.
+   */
+  | CanvasSheetCheck;
 
 /**
  * What the browser measured in the drawn design frames, as warnings, in the
@@ -255,6 +264,7 @@ export function canvasPreviewWarnings(
     warnings.push(...blockWarnings(block, width === undefined ? input : { ...input, width }));
   }
   warnings.push(...canvasDocumentChecks(input.definition));
+  warnings.push(...canvasSheetChecks(input.definition.blocks));
   return warnings;
 }
 

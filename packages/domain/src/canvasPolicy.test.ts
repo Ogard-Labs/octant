@@ -1586,6 +1586,87 @@ describe("design frames", () => {
     );
   });
 
+  it("refuses a sheet's range rule with no bound or a minimum above its maximum", () => {
+    const withRule = (validation: Readonly<Record<string, unknown>>) => ({
+      ...baseDefinition,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blocks: [
+        {
+          blockId: "costs",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "spreadsheet",
+          title: "Costs",
+          sheets: [
+            {
+              sheetId: "plan",
+              name: "Plan",
+              columns: [{ id: "cost", label: "Cost", type: "number", validation }],
+              rows: [{ id: "r1", cells: [120] }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(() =>
+      validateCanvasDefinition(withRule({ kind: "range", minimum: 0, maximum: 100 })),
+    ).not.toThrow();
+    expect(() => validateCanvasDefinition(withRule({ kind: "range", maximum: 100 }))).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(withRule({ kind: "range" })),
+      "spreadsheet-range-rule-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(withRule({ kind: "range", minimum: 5, maximum: 1 })),
+      "spreadsheet-range-rule-refused",
+    );
+  });
+
+  it("refuses a sheet's validation, total, banding, or data bars under a version before 38", () => {
+    const sheet = (
+      schemaVersion: number,
+      extra: Readonly<Record<string, unknown>>,
+      column = {},
+    ) => ({
+      ...baseDefinition,
+      schemaVersion,
+      blocks: [
+        {
+          blockId: "costs",
+          schemaVersion: 37,
+          kind: "spreadsheet",
+          title: "Costs",
+          sheets: [
+            {
+              sheetId: "plan",
+              name: "Plan",
+              columns: [{ id: "cost", label: "Cost", type: "number", ...column }],
+              rows: [{ id: "r1", cells: [120] }],
+              ...extra,
+            },
+          ],
+        },
+      ],
+    });
+    for (const [extra, column] of [
+      [{ banded: false }, {}],
+      [{ dataBars: [{ ruleId: "bars", range: "A1:A1" }] }, {}],
+      [{}, { validation: { kind: "range", minimum: 0 } }],
+      [{}, { total: "count" }],
+    ] as const) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(sheet(37, extra, column)),
+        "spreadsheet-tools-version-refused",
+      );
+      expect(() => validateCanvasDefinition(sheet(38, extra, column))).not.toThrow();
+    }
+    // Text that names a field is text.
+    expect(() =>
+      validateCanvasDefinition(
+        sheet(37, { rows: [{ id: "r1", cells: ['{"total": 3, "banded":true}'] }] }),
+      ),
+    ).not.toThrow();
+  });
+
   it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and keeps kept copies out of designs", () => {
     const shown = (
       picture: Readonly<Record<string, unknown>>,

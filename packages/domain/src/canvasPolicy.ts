@@ -7,6 +7,7 @@ import {
   canvasCarriesNoLaterFloor,
   CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_BAR_LIST_ROWS,
@@ -201,6 +202,8 @@ export type CanvasPolicyRejectionCode =
   | "math-paragraph-budget-exceeded"
   | "chart-label-budget-exceeded"
   | "chart-log-scale-refused"
+  | "spreadsheet-range-rule-refused"
+  | "spreadsheet-tools-version-refused"
   | "funnel-stages-budget-exceeded"
   | "funnel-negative-value"
   | "funnel-not-narrowing"
@@ -2964,6 +2967,50 @@ function enforceBudgets(usage: CanvasBudgetUsage): void {
  * cycles, accessors, prototype pollution, and hostile depth fail closed even
  * when a caller has bypassed TypeScript types.
  */
+/**
+ * A sheet's tools (a column's validation or total, banding, and data bars)
+ * need Canvas schema version 38, and a column's range rule names a minimum, a
+ * maximum, or both, with its minimum not above its maximum. The policy checks
+ * both rather than the decode, because every Canvas contract loads with the
+ * app and a check here costs the start-up nothing; the host refuses such a
+ * sheet before it is written.
+ */
+function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
+  const older = definition.schemaVersion < CANVAS_SHEET_TOOLS_SCHEMA_VERSION;
+  for (const block of definition.blocks) {
+    if (block.kind !== "spreadsheet") continue;
+    for (const sheet of block.sheets) {
+      if (
+        older &&
+        (sheet.banded !== undefined ||
+          sheet.dataBars !== undefined ||
+          sheet.columns.some(
+            (column) => column.validation !== undefined || column.total !== undefined,
+          ))
+      ) {
+        reject(
+          "spreadsheet-tools-version-refused",
+          `Canvas spreadsheet ${block.blockId}: sheet validation, totals, banding, and data bars require Canvas schema version ${String(CANVAS_SHEET_TOOLS_SCHEMA_VERSION)}.`,
+        );
+      }
+      for (const column of sheet.columns) {
+        const rule = column.validation;
+        if (rule?.kind !== "range") continue;
+        const { minimum, maximum } = rule;
+        if (
+          (minimum === undefined && maximum === undefined) ||
+          (minimum !== undefined && maximum !== undefined && minimum > maximum)
+        ) {
+          reject(
+            "spreadsheet-range-rule-refused",
+            `Canvas spreadsheet ${block.blockId}: column ${column.label} on sheet ${sheet.name} has a range rule with no bound or a minimum above its maximum.`,
+          );
+        }
+      }
+    }
+  }
+}
+
 export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const rawInspection = inspectCanvasPayload(input);
   if (rawInspection.maxDepth > CANVAS_MAX_DEPTH) {
@@ -2977,6 +3024,7 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   }
 
   const definition = decodeDefinitionOrReject(input);
+  validateSpreadsheetSheetTools(definition);
   const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
   const normalizedBlocks = hasSpreadsheet
     ? definition.blocks.map((block) =>

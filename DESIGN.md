@@ -854,6 +854,18 @@ interface size.
   and `@` menus are the composer's typeahead float under the caret. A
   Canvas or a thread named in text is an inline reference
   ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).
+- **A sheet** reads like the Canvas's tables: the header row on the Canvas
+  ground over a rule, each column's letter in meta ink before its name, row
+  numbers in meta mono, and figures on the right edge in tabular numerals. The
+  selection is the accent at 12% over the ground and the active cell an accent
+  frame, with the shared focus edge over it under the keyboard. A band is the
+  foreground at 3% over the ground. The totals row is strong over a firmer rule
+  and stays at the foot of the grid. A data bar sits behind its value at 35%,
+  in the fourth of the sequential scale's five steps, or the diverging scale's
+  first for a negative value. A value outside its column's rule takes a 3px edge in
+  the warning tone at its leading side and keeps its own text. Under forced
+  colours each mark is drawn in system colours
+  ([Canvas](docs/design/canvas.md#working-a-sheet)).
 - A title is never the size and weight of the text it heads. A fact in a list
   is its name in muted ink and its value in primary ink.
 

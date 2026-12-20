@@ -71,6 +71,8 @@ export const CANVAS_MAX_SPREADSHEET_ROWS = 1_000;
 export const CANVAS_MAX_SPREADSHEET_CELLS = 10_000;
 export const CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH = 512;
 export const CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS = 16;
+export const CANVAS_MAX_SPREADSHEET_VALIDATION_VALUES = 64;
+export const CANVAS_MAX_SPREADSHEET_DATA_BARS = 8;
 export const CANVAS_MAX_FLOW_SCENARIOS = 12;
 export const CANVAS_MAX_DIRECTIONS = 16;
 export const CANVAS_MAX_PAYLOAD_BYTES = 1024 * 1024;
@@ -354,6 +356,14 @@ export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 36;
 // cross-reference, this is a rule about text, so it is the policy's to check
 // from this version on, not a decode floor an earlier document could fail.
 export const CANVAS_INLINE_REFERENCES_SCHEMA_VERSION = 37;
+// Version 38 gives a sheet the tools of a working grid: a column may hold a
+// validation rule (a list of allowed values, or a range a number keeps) and a
+// total drawn under its last row (sum, average, count, minimum, or maximum),
+// and a sheet may band its rows and draw data bars over a numeric range. The
+// domain policy, not this table of decode floors, refuses them under an older
+// declared version: every Canvas contract loads with the app, and the host
+// checks a document before it writes it.
+export const CANVAS_SHEET_TOOLS_SCHEMA_VERSION = 38;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -1560,18 +1570,23 @@ export const CanvasHeatmapCell = Schema.Struct({
 });
 export type CanvasHeatmapCell = typeof CanvasHeatmapCell.Type;
 
-/** A calendar date as `YYYY-MM-DD`; a rolled-over value such as 2026-02-30 fails. */
-export const CanvasHeatmapDate = Schema.String.check(
+/**
+ * A calendar date as `YYYY-MM-DD`; a rolled-over value such as 2026-02-30
+ * fails. A heatmap's days and a document's date share it.
+ */
+export const CanvasCalendarDate = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
   Schema.makeFilter(
     (value) => {
       const parsed = new Date(`${value}T00:00:00.000Z`);
       return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
     },
-    { message: "A heatmap date must be a real calendar date." },
+    { message: "A date must be a real calendar date." },
   ),
 );
-export type CanvasHeatmapDate = typeof CanvasHeatmapDate.Type;
+export type CanvasCalendarDate = typeof CanvasCalendarDate.Type;
+export const CanvasHeatmapDate = CanvasCalendarDate;
+export type CanvasHeatmapDate = CanvasCalendarDate;
 
 export const CanvasHeatmapDay = Schema.Struct({
   date: CanvasHeatmapDate,
@@ -3828,6 +3843,30 @@ export const CanvasSpreadsheetCurrencyCode = Schema.Literals([
 ]);
 export type CanvasSpreadsheetCurrencyCode = typeof CanvasSpreadsheetCurrencyCode.Type;
 
+/**
+ * A column's validation rule: a list of the values a cell may hold (a cell is
+ * then picked from the list), or a range a number keeps, open at either end.
+ * The policy refuses a range with no bound or a minimum above its maximum.
+ */
+export const CanvasSpreadsheetValidation = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("list"),
+    values: Schema.NonEmptyArray(CanvasLabel).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_VALIDATION_VALUES),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("range"),
+    minimum: Schema.optional(FiniteNumber),
+    maximum: Schema.optional(FiniteNumber),
+  }),
+]);
+export type CanvasSpreadsheetValidation = typeof CanvasSpreadsheetValidation.Type;
+
+/** What a column's total reads: count counts every cell that holds a value. */
+export const CanvasSpreadsheetTotal = Schema.Literals(["sum", "average", "count", "min", "max"]);
+export type CanvasSpreadsheetTotal = typeof CanvasSpreadsheetTotal.Type;
+
 export const CanvasSpreadsheetColumn = Schema.Struct({
   id: boundedToken("CanvasTableColumnId"),
   label: CanvasLabel,
@@ -3835,6 +3874,10 @@ export const CanvasSpreadsheetColumn = Schema.Struct({
   format: Schema.optional(CanvasNumberFormat),
   currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
   widthPx: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 48, maximum: 480 }))),
+  /** A rule a value in the column keeps; a value outside it is marked, never refused. */
+  validation: Schema.optional(CanvasSpreadsheetValidation),
+  /** What the totals row reads under the column. */
+  total: Schema.optional(CanvasSpreadsheetTotal),
 });
 export type CanvasSpreadsheetColumn = typeof CanvasSpreadsheetColumn.Type;
 
@@ -3867,6 +3910,13 @@ export const CanvasSpreadsheetConditionalFormat = Schema.Struct({
 });
 export type CanvasSpreadsheetConditionalFormat = typeof CanvasSpreadsheetConditionalFormat.Type;
 
+/** In-cell bars over a numeric range of the sheet, such as `C1:C12`, on one scale. */
+export const CanvasSpreadsheetDataBars = Schema.Struct({
+  ruleId: CanvasSpreadsheetConditionalFormat.fields.ruleId,
+  range: CanvasSpreadsheetConditionalFormat.fields.range,
+});
+export type CanvasSpreadsheetDataBars = typeof CanvasSpreadsheetDataBars.Type;
+
 export const CanvasSpreadsheetSheet = Schema.Struct({
   sheetId: boundedToken("CanvasSpreadsheetSheetId"),
   name: boundedNonEmptyText(40),
@@ -3879,6 +3929,13 @@ export const CanvasSpreadsheetSheet = Schema.Struct({
   conditionalFormats: Schema.optional(
     Schema.Array(CanvasSpreadsheetConditionalFormat).check(
       Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS),
+    ),
+  ),
+  /** Whether every other row is drawn on the band, so a wide row is easy to follow. */
+  banded: Schema.optional(Schema.Boolean),
+  dataBars: Schema.optional(
+    Schema.Array(CanvasSpreadsheetDataBars).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_DATA_BARS),
     ),
   ),
 });
@@ -4401,7 +4458,7 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
   {
     since: CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
     carries: canvasUsesFinishedDocumentFields,
-    requirement: `A document setup (subtitle, byline, date, status, contents, or page setup) or a figure caption requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
+    requirement: `A document setup or a figure caption requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
   },
 ];
 
@@ -4598,18 +4655,7 @@ export const CanvasDocumentSetup = Schema.Struct({
    * A calendar date, `YYYY-MM-DD`, drawn as day, month name, and year; a
    * rolled-over value such as 2026-02-30 fails.
    */
-  date: Schema.optional(
-    Schema.String.check(
-      Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
-      Schema.makeFilter(
-        (value) => {
-          const parsed = new Date(`${value}T00:00:00.000Z`);
-          return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-        },
-        { message: "A document date must be a real calendar date." },
-      ),
-    ),
-  ),
+  date: Schema.optional(CanvasCalendarDate),
   status: Schema.optional(CanvasDocumentStatus),
   /** Begin the document with a contents list of its headings. */
   contents: Schema.optional(Schema.Literal(true)),

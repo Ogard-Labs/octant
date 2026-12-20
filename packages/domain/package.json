@@ -71,6 +71,7 @@
     "./canvas-sankey-layout": "./src/canvasSankeyLayout.ts",
     "./canvas-dashboard-layout": "./src/canvasDashboardLayout.ts",
     "./canvas-document-policy": "./src/canvasDocumentPolicy.ts",
+    "./canvas-spreadsheet-sheet-tools": "./src/canvasSpreadsheetSheetTools.ts",
     "./canvas-flow-layout": "./src/canvasFlowLayout.ts",
     "./canvas-flow-site": "./src/canvasFlowSite.ts",
     "./canvas-mockup-html": "./src/canvasMockupHtml.ts",
@@ -194,6 +195,7 @@
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@formulajs/formulajs": "4.6.1",
     "@octant/contracts": "workspace:*",
     "@octant/theme": "workspace:*"
   },

@@ -62,6 +62,7 @@ import {
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
+  CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
   CANVAS_TABLE_ROW_ID_SCHEMA_VERSION,
   CANVAS_LAYOUT_GROUPS_SCHEMA_VERSION,
   CANVAS_TREEMAP_SCHEMA_VERSION,
@@ -2390,7 +2391,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(36);
     expect(CANVAS_INLINE_REFERENCES_SCHEMA_VERSION).toBe(37);
-    expect(CANVAS_SCHEMA_VERSION).toBe(37);
+    expect(CANVAS_SHEET_TOOLS_SCHEMA_VERSION).toBe(38);
+    expect(CANVAS_SCHEMA_VERSION).toBe(38);
   });
 
   it("recognises an inline reference to a Canvas or a thread, and nothing else", () => {
@@ -2493,6 +2495,104 @@ describe("tabs and columns layout groups", () => {
             },
           ],
         }),
+      ).toThrow();
+    });
+  });
+
+  describe("sheet tools at version 38", () => {
+    const budget = (schemaVersion: number, sheet: Record<string, unknown> = {}) => ({
+      blockId: "budget",
+      schemaVersion,
+      kind: "spreadsheet" as const,
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "costs",
+          name: "Costs",
+          columns: [
+            {
+              id: "team",
+              label: "Team",
+              type: "text" as const,
+              validation: { kind: "list" as const, values: ["Design", "Platform"] },
+            },
+            {
+              id: "cost",
+              label: "Cost",
+              type: "number" as const,
+              validation: { kind: "range" as const, minimum: 0 },
+              total: "sum" as const,
+            },
+          ],
+          rows: [{ id: "r1", cells: ["Design", 120] }],
+          banded: true,
+          dataBars: [{ ruleId: "cost-bars", range: "B1:B1" }],
+          ...sheet,
+        },
+      ],
+    });
+
+    it("carries a column's validation and total and a sheet's banding and data bars", () => {
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 38,
+        blocks: [budget(38)],
+      });
+      expect(decoded.blocks[0]).toEqual(budget(38));
+    });
+
+    it("leaves refusing them under an older version to the domain policy, so the decode carries them", () => {
+      // canvasPolicy.test.ts refuses each of them under version 37; the decode
+      // floor table does not hold them, because every contract loads with the app.
+      const decoded = decodeCanvasDefinition({
+        ...definition,
+        schemaVersion: 37,
+        blocks: [budget(37)],
+      });
+      expect(decoded.blocks).toHaveLength(1);
+    });
+
+    it("refuses an empty list, a list past the cap, too many bars, and an unknown total", () => {
+      const withRule = (validation: unknown) => ({
+        ...budget(38),
+        sheets: [
+          {
+            sheetId: "costs",
+            name: "Costs",
+            columns: [{ id: "cost", label: "Cost", type: "number" as const, validation }],
+            rows: [],
+          },
+        ],
+      });
+      const decode = (block: unknown) =>
+        decodeCanvasDefinition({ ...definition, schemaVersion: 38, blocks: [block] });
+      // A range's bounds are the policy's to check (canvasPolicy.test.ts).
+      expect(() => decode(withRule({ kind: "list", values: [] }))).toThrow();
+      expect(() =>
+        decode(
+          withRule({
+            kind: "list",
+            values: Array.from({ length: 65 }, (_, index) => `Value ${String(index)}`),
+          }),
+        ),
+      ).toThrow();
+      expect(decode(withRule({ kind: "range", maximum: 10 })).blocks).toHaveLength(1);
+      expect(() =>
+        decode(
+          budget(38, {
+            dataBars: Array.from({ length: 9 }, (_, index) => ({
+              ruleId: `bars-${String(index)}`,
+              range: "B1:B1",
+            })),
+          }),
+        ),
+      ).toThrow();
+      expect(() =>
+        decode(
+          budget(38, {
+            columns: [{ id: "cost", label: "Cost", type: "number" as const, total: "median" }],
+          }),
+        ),
       ).toThrow();
     });
   });

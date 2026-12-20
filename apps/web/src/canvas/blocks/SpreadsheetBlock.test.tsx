@@ -4,6 +4,8 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasSpreadsheetBlock,
   type CanvasBlock,
+  type CanvasSpreadsheetBlock,
+  type CanvasSpreadsheetSheet,
 } from "@octant/contracts/canvas";
 import { SpreadsheetBlock } from "./SpreadsheetBlock";
 
@@ -114,5 +116,157 @@ describe("SpreadsheetBlock", () => {
       expect(updated.sheets[0]?.rows[0]?.cells[0]).toBe("Alpha");
       expect(updated.sheets[0]?.rows[1]?.cells[0]).toBeNull();
     }
+  });
+
+  describe("sheet tools", () => {
+    function ledger() {
+      return decodeCanvasSpreadsheetBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId: "ledger",
+        kind: "spreadsheet",
+        title: "Ledger",
+        sheets: [
+          {
+            sheetId: "costs",
+            name: "Costs",
+            columns: [
+              {
+                id: "team",
+                label: "Team",
+                type: "text",
+                validation: { kind: "list", values: ["Design", "Platform"] },
+              },
+              {
+                id: "cost",
+                label: "Cost",
+                type: "number",
+                total: "sum",
+                validation: { kind: "range", minimum: 0 },
+              },
+            ],
+            rows: [
+              { id: "r1", cells: ["Design", 100] },
+              { id: "r2", cells: ["Sales", 300] },
+              { id: "r3", cells: ["Platform", -50] },
+              { id: "r4", cells: ["Design", null] },
+            ],
+            banded: true,
+            dataBars: [{ ruleId: "bars", range: "B1:B3" }],
+          },
+        ],
+      });
+    }
+
+    function editing(block: CanvasSpreadsheetBlock) {
+      const updates: CanvasBlock[] = [];
+      const view = render(
+        <SpreadsheetBlock
+          block={block}
+          editRuntime={{
+            onUpdateBlock: (next) => {
+              updates.push(next);
+            },
+          }}
+        />,
+      );
+      const cell = (address: string) => {
+        const found = view.container.querySelector<HTMLTableCellElement>(
+          `[data-cell="${address}"]`,
+        );
+        if (found === null) throw new Error(`expected ${address}`);
+        return found;
+      };
+      const lastSheet = (): CanvasSpreadsheetSheet => {
+        const last = updates[updates.length - 1];
+        if (last?.kind !== "spreadsheet") throw new Error("expected a spreadsheet update");
+        return last.sheets[0];
+      };
+      return { ...view, updates, cell, lastSheet };
+    }
+
+    it("draws the totals row, banding, data bars, and marks a value outside its column's rule", () => {
+      const { cell, container } = editing(ledger());
+      const totals = container.querySelector(".canvas-spreadsheet__totals");
+      expect(totals?.textContent).toContain("Total");
+      expect(totals?.textContent).toContain("350");
+      const bodyRows = container.querySelectorAll("tbody tr");
+      expect(bodyRows[1]?.classList.contains("canvas-spreadsheet__row--band")).toBe(true);
+      expect(bodyRows[0]?.classList.contains("canvas-spreadsheet__row--band")).toBe(false);
+      expect(container.querySelectorAll(".canvas-spreadsheet__bar-fill")).toHaveLength(3);
+      expect(cell("B3").querySelector("[data-negative]")).not.toBeNull();
+      expect(cell("A2").getAttribute("aria-invalid")).toBe("true");
+      expect(cell("A2").title).toBe("Not in the list: Design, Platform");
+      expect(cell("B3").title).toBe("Below 0");
+      expect(cell("A1").getAttribute("aria-invalid")).toBeNull();
+      expect(cell("B4").getAttribute("aria-invalid")).toBeNull();
+    });
+
+    it("extends a selection with Shift and the arrows and clears the whole range", () => {
+      const { cell, getByLabelText, lastSheet } = editing(ledger());
+      cell("A1").focus();
+      fireEvent.keyDown(cell("A1"), { key: "ArrowDown", shiftKey: true });
+      expect(document.activeElement).toBe(cell("A2"));
+      fireEvent.keyDown(cell("A2"), { key: "ArrowRight", shiftKey: true });
+      expect(getByLabelText("Selected cells").textContent).toBe("A1:B2");
+      expect(cell("B1").getAttribute("aria-selected")).toBe("true");
+
+      fireEvent.keyDown(cell("B2"), { key: "Delete" });
+      expect(lastSheet().rows.map((row) => row.cells)).toEqual([
+        [null, null],
+        [null, null],
+        ["Platform", -50],
+        ["Design", null],
+      ]);
+    });
+
+    it("fills down from the keyboard, and continues a series from the fill handle", () => {
+      const first = editing(ledger());
+      fireEvent.click(first.cell("B1"));
+      fireEvent.click(first.cell("B3"), { shiftKey: true });
+      fireEvent.keyDown(first.cell("B3"), { key: "d", ctrlKey: true });
+      expect(first.lastSheet().rows.map((row) => row.cells[1])).toEqual([100, 100, 100, null]);
+      first.unmount();
+
+      const second = editing(ledger());
+      fireEvent.click(second.cell("B1"));
+      fireEvent.click(second.cell("B2"), { shiftKey: true });
+      const handle = second.getByTestId("canvas-spreadsheet-fill-handle");
+      fireEvent.pointerDown(handle, { button: 0, pointerId: 1 });
+      fireEvent.pointerEnter(second.cell("B4"));
+      fireEvent.pointerUp(window, { pointerId: 1 });
+      expect(second.lastSheet().rows.map((row) => row.cells[1])).toEqual([100, 300, 500, 700]);
+    });
+
+    it("copies a range as tab-separated text and pastes a block where the selection starts", () => {
+      const { cell, getByRole, lastSheet } = editing(ledger());
+      fireEvent.click(cell("A1"));
+      fireEvent.click(cell("B2"), { shiftKey: true });
+      let copied = "";
+      fireEvent.copy(getByRole("grid"), {
+        clipboardData: {
+          setData: (_type: string, text: string) => {
+            copied = text;
+          },
+        },
+      });
+      expect(copied).toBe("Design\t100\nSales\t300");
+
+      fireEvent.click(cell("A3"));
+      fireEvent.paste(getByRole("grid"), {
+        clipboardData: { getData: () => "Platform\t1\nDesign\t=B3*2\n" },
+      });
+      const rows = lastSheet().rows.map((row) => row.cells);
+      expect(rows[2]).toEqual(["Platform", 1]);
+      expect(rows[3]?.[0]).toBe("Design");
+      expect(rows[3]?.[1]).toMatchObject({ formula: "=B3*2", cached: 2 });
+    });
+
+    it("resizes a column from the keyboard and keeps its width", () => {
+      const { getByRole, lastSheet } = editing(ledger());
+      const separator = getByRole("separator", { name: "Resize column B" });
+      expect(separator.getAttribute("aria-valuenow")).toBe("120");
+      fireEvent.keyDown(separator, { key: "ArrowRight", shiftKey: true });
+      expect(lastSheet().columns[1]?.widthPx).toBe(152);
+    });
   });
 });

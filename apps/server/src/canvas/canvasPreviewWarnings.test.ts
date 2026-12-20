@@ -461,4 +461,41 @@ describe("canvasPreviewWarnings", () => {
       { kind: "footnote-missing", blockId: "claim", label: "source" },
     ]);
   });
+
+  it("reports a sheet's formula errors and its columns without a header", () => {
+    const sheet = block({
+      blockId: "budget",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            { id: "c1", label: "Team", type: "text" },
+            { id: "c2", label: "B", type: "number" },
+            { id: "c3", label: "SKU", type: "text" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Design", { formula: "=1/0", error: "#DIV/0!" }, "A-1"] },
+            { id: "r2", cells: ["Platform", { formula: "=B1*2", error: "#DIV/0!" }, "A-2"] },
+          ],
+        },
+      ],
+    });
+    expect(warningsFor([sheet])).toEqual([
+      {
+        kind: "sheet-formula-errors",
+        blockId: "budget",
+        sheet: "Plan",
+        count: 2,
+        cells: [
+          { cell: "B1", error: "#DIV/0!" },
+          { cell: "B2", error: "#DIV/0!" },
+        ],
+      },
+      { kind: "sheet-column-without-header", blockId: "budget", sheet: "Plan", column: "B" },
+    ]);
+  });
 });

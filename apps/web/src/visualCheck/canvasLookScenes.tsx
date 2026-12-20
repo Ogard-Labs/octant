@@ -16,6 +16,7 @@ import {
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
   CANVAS_LOOK_PLANS_SCENE,
+  CANVAS_SHEET_TOOLS_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -297,6 +298,54 @@ function DocumentEditorScene() {
   );
 }
 
+/**
+ * A working sheet: a frozen first column, a date, currency, and percent
+ * column, banded rows, data bars that run both ways from zero, a value
+ * outside its column's list, and the totals row.
+ */
+const SHEET_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "budget",
+    kind: "spreadsheet",
+    title: "Quarter budget",
+    sheets: [
+      {
+        sheetId: "costs",
+        name: "Costs",
+        columns: [
+          {
+            id: "team",
+            label: "Team",
+            type: "text",
+            widthPx: 132,
+            validation: { kind: "list", values: ["Design", "Platform", "Support"] },
+          },
+          { id: "due", label: "Due", type: "date" },
+          {
+            id: "cost",
+            label: "Cost",
+            type: "currency",
+            currencyCode: "EUR",
+            total: "sum",
+            validation: { kind: "range", minimum: 0 },
+          },
+          { id: "change", label: "Change", type: "percent", total: "average" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Design", "2026-10-02", 18_400, 0.12] },
+          { id: "r2", cells: ["Platform", "2026-10-16", 42_250, -0.08] },
+          { id: "r3", cells: ["Sales", "2026-11-04", 9_800, 0.31] },
+          { id: "r4", cells: ["Support", "2026-11-20", { formula: "=C1*0.4" }, -0.15] },
+        ],
+        frozenColumns: 1,
+        banded: true,
+        dataBars: [{ ruleId: "change-bars", range: "D1:D4" }],
+      },
+    ],
+  },
+];
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -346,6 +395,14 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_DOCUMENT_EDITOR_SCENE,
     render: () => <DocumentEditorScene />,
     settled: drawn(".rich-text-editor__content table"),
+  },
+  {
+    id: CANVAS_SHEET_TOOLS_SCENE,
+    render: () => <CanvasLookPair blocks={SHEET_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__totals')();
+      await facesLoaded();
+    },
   },
   {
     id: CANVAS_LOOK_PLANS_SCENE,

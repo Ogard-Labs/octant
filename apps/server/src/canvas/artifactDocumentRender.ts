@@ -47,6 +47,7 @@ import {
   type CanvasMatrixCellLayout,
 } from "@octant/domain/canvas-comparison-matrix";
 import { canvasMathRenderOptions } from "@octant/domain/canvas-math-policy";
+import { spreadsheetTotalsRowValues } from "@octant/domain/canvas-spreadsheet-sheet-tools";
 import {
   canvasDocumentDateLabel,
   canvasDocumentOutline,
@@ -1409,23 +1410,30 @@ function piecesFor(
         pieces.push({ kind: "heading", level: 2, text: reading(block.title) });
       }
       for (const sheet of block.sheets) {
+        // The totals row the grid draws under the sheet, as plain values.
+        const totals = spreadsheetTotalsRowValues(sheet);
         pieces.push({ kind: "heading", level: 3, text: reading(sheet.name) });
         pieces.push({
           kind: "table",
           headers: sheet.columns.map((column) => reading(column.label)),
-          rows: sheet.rows.map((row) =>
-            row.cells.map((cell) => {
-              if (cell === null) return "";
-              if (typeof cell === "object" && "formula" in cell) {
-                if (cell.error !== undefined) return cell.error;
-                if (cell.cached !== undefined && cell.cached !== null) {
-                  return reading(String(cell.cached));
+          rows: [
+            ...sheet.rows.map((row) =>
+              row.cells.map((cell) => {
+                if (cell === null) return "";
+                if (typeof cell === "object" && "formula" in cell) {
+                  if (cell.error !== undefined) return cell.error;
+                  if (cell.cached !== undefined && cell.cached !== null) {
+                    return reading(String(cell.cached));
+                  }
+                  return reading(cell.formula);
                 }
-                return reading(cell.formula);
-              }
-              return reading(String(cell));
-            }),
-          ),
+                return reading(String(cell));
+              }),
+            ),
+            ...(totals === undefined
+              ? []
+              : [totals.map((value) => (value === null ? "" : reading(String(value))))]),
+          ],
         });
       }
       return pieces;

@@ -6781,3 +6781,330 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
 }
+
+/* ── Spreadsheet ─────────────────────────────────────────────────────────
+   A sheet reads like the Canvas's tables: the header row on the Canvas
+   ground with its rule under it, terse cells, figures on the right edge, and
+   the look's accent for the selection. A sheet's banding, totals row, and
+   in-cell data bars come from the sheet; its frozen rows stay under the
+   header and its frozen columns after the row numbers through a scroll. A
+   value outside its column's rule takes the warning tone at its leading edge
+   and keeps its own text. */
+
+.canvas-spreadsheet {
+  display: grid;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.canvas-spreadsheet__header,
+.canvas-spreadsheet__formula-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.canvas-spreadsheet__header {
+  justify-content: space-between;
+}
+
+.canvas-spreadsheet__actions,
+.canvas-spreadsheet__tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.canvas-spreadsheet__cell-ref {
+  flex: 0 0 auto;
+  min-width: 8ch;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+.canvas-spreadsheet__formula-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--oct-font-mono);
+}
+
+.canvas-spreadsheet__scroll {
+  max-height: 480px;
+  overflow: auto;
+  border-radius: var(--oct-radius-md);
+  box-shadow: inset 0 0 0 1px var(--oct-border);
+}
+
+.canvas-spreadsheet__grid {
+  width: max-content;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--oct-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-spreadsheet__grid[data-dragging] {
+  user-select: none;
+}
+
+.canvas-spreadsheet__row-number-col {
+  width: 44px;
+}
+
+.canvas-spreadsheet__grid th,
+.canvas-spreadsheet__grid td {
+  position: relative;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  /* A cell's states set these properties rather than the fill and edges
+     themselves, so a state never loses to this rule's specificity and
+     several states (a band, a tone, the selection, the active frame, an
+     invalid mark) combine on one cell. */
+  background: var(
+    --canvas-sheet-cell-fill,
+    var(--canvas-sheet-row-fill, var(--canvas-ground, var(--oct-surface)))
+  );
+  box-shadow:
+    inset 0 0 0 2px var(--canvas-sheet-frame, transparent),
+    inset 3px 0 0 var(--canvas-sheet-lead, transparent),
+    inset 0 1px 0 var(--canvas-sheet-edge-over, transparent),
+    inset -1px 0 0 var(--canvas-sheet-edge-end, var(--oct-border-soft)),
+    inset 0 -1px 0 var(--canvas-sheet-edge-under, var(--oct-border-soft));
+}
+
+.canvas-spreadsheet__grid thead,
+.canvas-spreadsheet__grid tfoot {
+  position: sticky;
+  z-index: var(--oct-z-sticky);
+}
+
+.canvas-spreadsheet__grid thead {
+  top: 0;
+}
+
+.canvas-spreadsheet__grid tfoot {
+  bottom: 0;
+}
+
+.canvas-spreadsheet__head-row th {
+  --canvas-sheet-edge-under: var(--oct-border);
+
+  font-family: var(--oct-font-body);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-spreadsheet__column--number,
+.canvas-spreadsheet__cell--number {
+  text-align: right;
+}
+
+.canvas-spreadsheet__column-letter {
+  margin-right: var(--oct-space-1);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  color: var(--oct-meta);
+}
+
+.canvas-spreadsheet__row-number,
+.canvas-spreadsheet__corner {
+  position: sticky;
+  left: 0;
+  z-index: var(--oct-z-base);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  color: var(--oct-meta);
+}
+
+.canvas-spreadsheet__grid .canvas-spreadsheet__row-number {
+  text-align: right;
+}
+
+.canvas-spreadsheet__grid [data-frozen] {
+  position: sticky;
+  z-index: var(--oct-z-base);
+}
+
+/* The last frozen column draws a firmer edge, so what scrolls under it reads
+   as passing behind. */
+.canvas-spreadsheet__grid [data-frozen]:has(+ :not([data-frozen])) {
+  --canvas-sheet-edge-end: var(--oct-border);
+}
+
+.canvas-spreadsheet__row--band {
+  --canvas-sheet-row-fill: color-mix(
+    in oklab,
+    var(--oct-fg) 3%,
+    var(--canvas-ground, var(--oct-surface))
+  );
+}
+
+.canvas-spreadsheet__cell {
+  cursor: cell;
+}
+
+/* The active cell is framed in the accent whether or not the grid holds the
+   keyboard; keyboard focus draws the shared focus edge over the frame. */
+.canvas-spreadsheet__cell--active {
+  --canvas-sheet-frame: var(--oct-accent);
+}
+
+.canvas-spreadsheet__cell--filling {
+  outline: 1px dashed var(--oct-accent);
+  outline-offset: -1px;
+}
+
+.canvas-spreadsheet__cell--error .canvas-spreadsheet__value {
+  color: var(--oct-danger-fg);
+}
+
+.canvas-spreadsheet__cell--invalid {
+  --canvas-sheet-lead: var(--octant-warning-text);
+}
+
+.canvas-spreadsheet__cell--accent {
+  --canvas-sheet-cell-fill: color-mix(
+    in oklab,
+    var(--oct-accent) 10%,
+    var(--canvas-ground, var(--oct-surface))
+  );
+}
+
+.canvas-spreadsheet__cell--success {
+  --canvas-sheet-cell-fill: color-mix(
+    in oklab,
+    var(--oct-success) 12%,
+    var(--canvas-ground, var(--oct-surface))
+  );
+}
+
+.canvas-spreadsheet__cell--warning {
+  --canvas-sheet-cell-fill: color-mix(
+    in oklab,
+    var(--octant-warning-text) 12%,
+    var(--canvas-ground, var(--oct-surface))
+  );
+}
+
+.canvas-spreadsheet__cell--danger {
+  --canvas-sheet-cell-fill: color-mix(
+    in oklab,
+    var(--oct-danger) 12%,
+    var(--canvas-ground, var(--oct-surface))
+  );
+}
+
+/* The selection comes after the tones, so a selected cell reads as selected. */
+.canvas-spreadsheet__cell--selected {
+  --canvas-sheet-cell-fill: color-mix(
+    in oklab,
+    var(--oct-accent) 12%,
+    var(--canvas-ground, var(--oct-surface))
+  );
+}
+
+.canvas-spreadsheet__badge {
+  margin-left: var(--oct-space-1);
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+/* A data bar sits behind the value it measures, so the number is still the
+   reading; the bar's colour comes inline from the shared scale roles. */
+.canvas-spreadsheet__bar {
+  position: absolute;
+  inset: var(--oct-space-1);
+  pointer-events: none;
+}
+
+.canvas-spreadsheet__bar-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 2px;
+  border-radius: 2px;
+  opacity: 0.35;
+}
+
+.canvas-spreadsheet__value {
+  position: relative;
+}
+
+.canvas-spreadsheet__fill-handle {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  height: 7px;
+  background: var(--oct-accent);
+  box-shadow: 0 0 0 1px var(--canvas-ground, var(--oct-surface));
+  cursor: crosshair;
+}
+
+.canvas-spreadsheet__resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+/* As every divider: the strong border under the pointer, the meta ink while
+   grabbed, and the shared focus edge under the keyboard. */
+.canvas-spreadsheet__resize:hover {
+  background: var(--octant-border-strong);
+}
+
+.canvas-spreadsheet__resize:active {
+  background: var(--oct-meta);
+}
+
+.canvas-spreadsheet__totals th,
+.canvas-spreadsheet__totals td {
+  --canvas-sheet-edge-over: var(--oct-border);
+
+  font-weight: var(--oct-weight-strong);
+}
+
+.canvas-spreadsheet__cell-input,
+.canvas-spreadsheet__list-editor {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+}
+
+.canvas-spreadsheet__tab--active {
+  font-weight: var(--oct-weight-medium);
+  box-shadow: inset 0 -2px 0 var(--oct-accent);
+}
+
+@media (forced-colors: active) {
+  .canvas-spreadsheet__bar-fill {
+    background: Highlight !important;
+  }
+
+  .canvas-spreadsheet__cell--selected {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+
+  .canvas-spreadsheet__cell--active,
+  .canvas-spreadsheet__fill-handle {
+    outline: 2px solid Highlight;
+  }
+
+  .canvas-spreadsheet__cell--invalid {
+    outline: 2px dashed CanvasText;
+    outline-offset: -2px;
+  }
+}

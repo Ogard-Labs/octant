@@ -1527,6 +1527,62 @@ describe("a public link's payload", () => {
     ]);
   });
 
+  it("leaves a sheet's rules, banding, and bars on the host and carries its totals as a row", () => {
+    const sheet = {
+      blockId: "budget",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            {
+              id: "team",
+              label: "Team",
+              type: "text" as const,
+              validation: { kind: "list" as const, values: ["Design", "Platform"] },
+            },
+            { id: "cost", label: "Cost", type: "number" as const, total: "sum" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["Design", 120] },
+            { id: "totals", cells: ["Platform", 80] },
+          ],
+          banded: true,
+          dataBars: [{ ruleId: "bars", range: "B1:B2" }],
+        },
+      ],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([sheet]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.blocks).toEqual([
+      {
+        ...sheet,
+        schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+        sheets: [
+          {
+            sheetId: "plan",
+            name: "Plan",
+            columns: [
+              { id: "team", label: "Team", type: "text" },
+              { id: "cost", label: "Cost", type: "number" },
+            ],
+            rows: [
+              { id: "r1", cells: ["Design", 120] },
+              { id: "totals", cells: ["Platform", 80] },
+              { id: "totals-2", cells: ["Total", 200] },
+            ],
+          },
+        ],
+      },
+    ]);
+  });
+
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {
     const look = {
       "color-scheme": "dark",

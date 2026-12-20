@@ -411,6 +411,8 @@ describe("createCanvasAgentTools", () => {
     ["metric", "target"],
     ["image", "keeps a copy"],
     ["image", "columns block"],
+    ["spreadsheet", "totals row"],
+    ["spreadsheet", "#NAME?"],
   ])(
     "answers the %s guidance from describe instead of every turn's description",
     async (kind, phrase) => {

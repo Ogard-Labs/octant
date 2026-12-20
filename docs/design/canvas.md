@@ -339,7 +339,10 @@ earlier version and carries one is refused as a declared future version.
 Version 37 lets text name a Canvas or a thread inline (see
 [The document editor and inline references](#the-document-editor-and-inline-references));
 it adds no field, and a share writes each reference as its name, so shares
-stay at version 23 with blocks up to Canvas version 36. A share keeps share
+stay at version 23 with blocks up to Canvas version 36. Version 38 adds a
+sheet column's `validation` and `total` and a sheet's `banded` and `dataBars`
+([Working a sheet](#working-a-sheet)); a share leaves them on the host and
+writes the totals as a row, so it stays at version 23 as well. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
 deterministic vector projection with stops and routes tables and no remote tile
@@ -750,7 +753,7 @@ and every export are unchanged.
   bold, italic, strikethrough, code, a link (`http` or `https` only), heading
   and subheading, lists, a task list, a quote, a code block, a table in the
   text with row and column tools, undo, redo, **Markdown**, and **Done**. The
-  common shortcuts and Markdown's own shorthand (`#`, `-`, `1.`, `>`, ```` ``` ````,
+  common shortcuts and Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `,
   `[ ]`, `**`, `*`, `~~`, and backticks) work as typed. Escape, Mod-Enter,
   Done, or leaving the block finishes. **Markdown** shows the block's Markdown
   in a text box, which is also what stands in while the editor's code loads
@@ -779,6 +782,86 @@ and every export are unchanged.
   is read outside any thread.
 - **The agent.** `describe` with `guide: "document"` teaches the link form;
   the first prompt does not grow.
+
+## Working a sheet
+
+A `spreadsheet` block is worked as a grid, and from Canvas schema version 38 a
+sheet carries the rules that make it a working sheet: a column's validation
+and total, banded rows, and data bars. The host's policy, not the decode,
+refuses them in a document that declares an earlier version
+(`spreadsheet-tools-version-refused`), as it refuses a range rule with no
+bound or a minimum above its maximum: every Canvas contract loads with the
+window, and the window's start-up has a fixed budget.
+
+- **Functions.** A formula may call 35 functions the host evaluates itself
+  and 101 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
+  Apache-2.0), plus nine older names for them, such as `STDEV` for
+  `STDEV.S`: mathematics, statistics with conditions (`SUMIFS`, `COUNTIFS`,
+  `AVERAGEIFS`, `MAXIFS`, `MINIFS`), logic and information, text, lookup,
+  finance (`PMT`, `NPV`, `IRR`, `RATE`), and calendar dates. An adopted
+  function is pure: it reads neither the clock, randomness, nor the host's
+  time zone, so `TODAY`, `NOW`, `RAND`, `RANDBETWEEN`, `NETWORKDAYS`,
+  `WORKDAY`, `DATEDIF`, and `YEARFRAC` are not adopted and read `#NAME?`.
+  Why: a Canvas reads the same on every computer and in every version. The
+  host keeps its parser, its step and depth caps, its error values, and its
+  cycle detection; an adopted function's arguments are checked first, joined
+  or repeated text is held to 512 characters, and a factorial past 170 is
+  refused before it is computed. The library loads with a sheet, never at
+  start-up.
+- **The grid.** A click, Shift with a click or the arrows, or a drag selects a
+  range, and Mod-A the sheet. Delete clears the range; Mod-D and Mod-R fill it
+  down or across from its first row or column; and the handle at its corner
+  drags a fill down or across, where two or more numbers that keep one step
+  continue the series and anything else repeats. Copy writes the range as
+  tab-separated text and Cut also clears it. Paste writes tab-separated text
+  as it reads from the range's first cell, adding rows past the last one up
+  to the sheet's limit, or one value into every selected cell. A formula
+  filled or pasted into a range moves its relative references as far as each
+  copy moved. Typing
+  replaces a cell's value; Enter or a double click edits it; the formula bar
+  shows and edits the active cell's raw value. A column is widened at its
+  header's edge, by dragging or with the arrow keys (8px a step, 32px with
+  Shift). Frozen rows stay under the header and frozen columns after the row
+  numbers.
+- **Validation.** A column's `validation` is a `list` of up to 64 values, which
+  a cell is then picked from, or a `range` a number keeps, open at either end.
+  A value outside its rule is marked and keeps its text, and its cell names the
+  rule; it is never refused. Why: an imported or agent-written value that
+  breaks a rule is still the person's data, and the mark is what to fix. The
+  rule itself is refused when a range names no bound or its minimum is above
+  its maximum (`spreadsheet-range-rule-refused`). The policy checks it rather
+  than the decode, because every Canvas contract loads when the app starts.
+- **Totals.** A column's `total` (`sum`, `average`, `count`, `min`, or `max`)
+  is drawn in a totals row that stays under the last row. Sum, average,
+  minimum, and maximum read the numbers; count reads every cell that holds a
+  value; an empty cell is not a zero. The first column without a total names
+  the row in the word for the first total ("Total", "Average"). The row is
+  drawn, not stored: a share, a Word file, HTML, and Markdown write it as a
+  last row of values, and an XLSX file writes it as formulas.
+- **Banding and data bars.** `banded` sets every other row on a faint band.
+  `dataBars` (up to 8) draws in-cell bars over a numeric range of the same
+  sheet, on one scale from the least value or zero to the greatest, so a
+  negative value runs back from the zero line in the diverging colour; a range
+  with no two different values draws none.
+- **XLSX.** An exported workbook carries the sheet as it is drawn: the header
+  row in bold over a rule, always frozen with the sheet's frozen rows and
+  columns, column widths, each column's number format (a date column's ISO
+  dates as date serials, percent, currency with its symbol, grouped and
+  compact numbers), the totals row as formulas with their cached values, list
+  and range validation (a list whose values hold a comma or quote is left
+  out, as Excel cannot write it), banding and data bars as conditional
+  formats, the look's colours, and newer functions under Excel's `_xlfn.`
+  prefix. Reopening the file gives back the same sheet, its totals row and
+  every one of these included, and an Excel file's date, percent, currency,
+  and number formats become column types. A styled cell with no value no
+  longer extends an imported sheet.
+- **Checks.** `preview` reports a sheet's formula errors, by count and cell,
+  and a column whose name is only its letter or a placeholder such as
+  "Column 3" or "Untitled". They are warnings.
+- **The agent.** `describe` with `blockKinds: ["spreadsheet"]` teaches the
+  functions, the totals row, validation, banding, data bars, and the checks;
+  the first prompt does not grow. The agent sets these fields with
+  `blockEdits`.
 
 ## Preview and placement in the thread
 
@@ -3289,6 +3372,17 @@ keeps an import from adding an unmarked channel to an agent's context.
   pseudocode, and print style in
   `apps/web/src/canvas/CanvasDocumentFinished.test.tsx`; and the visual
   check's `canvas-finished-document` scene.
+- Working a sheet: every adopted function against a fixed result, and the
+  functions left out, in `packages/domain/src/canvasSpreadsheetFunctions.test.ts`;
+  ranges, fills, validation, totals, data bars, and the checks in
+  `canvasSpreadsheetSheetTools.test.ts`; the workbook's parts in
+  `canvasSpreadsheetXlsxParts.test.ts` and a styled workbook reopened as the
+  sheet it was in `canvasSpreadsheetIo.test.ts`; the version-38 gate in
+  `packages/contracts/src/canvas.test.ts`; what a share carries in
+  `canvasSharePolicy.test.ts`; the warnings in `canvasPreviewWarnings.test.ts`;
+  the grid's selection, fills, clipboard, widths, and marks in
+  `apps/web/src/canvas/blocks/SpreadsheetBlock.test.tsx`; and the visual
+  check's `canvas-sheet-tools` scene.
 - HTML import: the tier, what is taken out, and each refusal in
   `packages/domain/src/canvasHtmlImport.test.ts`; the route, its refusals,
   the create scope check, and a script-bearing page served only under the
@@ -3359,7 +3453,7 @@ and `octant_canvas` keep their existing names for continuity.
   kit's on one Canvas, and the tone is a mark and never the edge.
 - **Multi-sheet formula spreadsheets and bounded IO.** `spreadsheet` blocks
   evaluate formulas deterministically in `packages/domain` without `eval` or
-  `Function` (29 whitelisted functions, cross-sheet references, 3-color cycle
+  `Function` (the functions in [Working a sheet](#working-a-sheet), cross-sheet references, 3-color cycle
   detection `#CYCLE!`, explicit `#REF!`/`#DIV/0!`/`#VALUE!`/`#NAME?`/`#N/A`/`#NUM!`
   errors, 50,000-step and 64-depth caps), drive live charts via `sourceSheet`,
   apply semantic conditional formatting tones with accessible badges, support

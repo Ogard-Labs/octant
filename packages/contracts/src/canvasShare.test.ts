@@ -764,6 +764,12 @@ describe("Canvas share contracts", () => {
       /^figure(?:$|\.)/.test(path) ||
       // Spreadsheet-bound charts resolve to inline static series before sharing.
       (kind === "chart" && /^sourceSheet(?:$|\[|\.)/.test(path)) ||
+      // A sheet's validation rules, banding, and data bars are the grid's
+      // tools and stay on the host; its totals leave as a last row of values.
+      (kind === "spreadsheet" &&
+        /^sheets\[\]\.(?:banded|dataBars|columns\[\]\.(?:validation|total))(?:$|\[|\.)/.test(
+          path,
+        )) ||
       // Interactive flow state-machine metadata degrades to static links in shares.
       (kind === "flow" &&
         /^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(

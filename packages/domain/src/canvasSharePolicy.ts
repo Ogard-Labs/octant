@@ -22,7 +22,9 @@ import {
   type CanvasStaticExportRequest,
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
+import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
 import {
+  CANVAS_MAX_SPREADSHEET_ROWS,
   canvasBrandScheme,
   canvasImageBlockAssets,
   decodeCanvasBlockId,
@@ -33,6 +35,10 @@ import {
   type CanvasDefinition,
   type CanvasRichTextBlock,
   type CanvasDesignAsset,
+  type CanvasSpreadsheetBlock,
+  type CanvasSpreadsheetColumn,
+  type CanvasSpreadsheetRow,
+  type CanvasSpreadsheetSheet,
   type CanvasVersion,
 } from "@octant/contracts/canvas";
 import type { UtcTimestamp } from "@octant/contracts/events";
@@ -344,6 +350,32 @@ function sharedBlockVersion(block: CanvasStaticExportBlock): CanvasStaticExportB
 }
 
 /**
+ * A sheet as a share carries it. Its validation, banding, and data bars are
+ * the grid's tools, which the share version predates, so they stay on the
+ * host; its totals leave as a last row of values, so a reader sees the sums
+ * the grid draws. A sheet already at its row limit leaves without them.
+ */
+function sharedSheet(sheet: CanvasSpreadsheetSheet): CanvasSpreadsheetSheet {
+  const { banded: _banded, dataBars: _dataBars, ...rest } = sheet;
+  const plain = ({ validation: _validation, total: _total, ...column }: CanvasSpreadsheetColumn) =>
+    column;
+  const [firstColumn, ...otherColumns] = rest.columns;
+  const totals = spreadsheetTotalsRowValues(sheet);
+  const rows =
+    totals === undefined || sheet.rows.length >= CANVAS_MAX_SPREADSHEET_ROWS
+      ? rest.rows
+      : [...rest.rows, { id: totalsRowId(rest.rows), cells: totals }];
+  return { ...rest, columns: [plain(firstColumn), ...otherColumns.map(plain)], rows };
+}
+
+function totalsRowId(rows: ReadonlyArray<CanvasSpreadsheetRow>): CanvasSpreadsheetRow["id"] {
+  const taken = new Set(rows.map((row) => String(row.id)));
+  let id = "totals";
+  for (let suffix = 2; taken.has(id); suffix += 1) id = `totals-${String(suffix)}`;
+  return id as CanvasSpreadsheetRow["id"];
+}
+
+/**
  * A design as it leaves: its frames, as written. The secret filter reads
  * values, and markup is not one, so only what a pattern can still recognise
  * anywhere in text is refused here: a token or key in a known shape. Host
@@ -465,8 +497,14 @@ function sanitizeBlock(
       return rest as CanvasStaticExportBlock;
     }
     case "spreadsheet": {
-      assertNoSecretShape(block, `block.${block.blockId}`);
-      return block as CanvasStaticExportBlock;
+      const [first, ...rest] = block.sheets;
+      const sheets: CanvasSpreadsheetBlock["sheets"] = [
+        sharedSheet(first),
+        ...rest.map(sharedSheet),
+      ];
+      const shared = { ...block, sheets };
+      assertNoSecretShape(shared, `block.${block.blockId}`);
+      return shared as CanvasStaticExportBlock;
     }
     case "flow": {
       const { scenarios: _scenarios, ...flowRest } = block;
