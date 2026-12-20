@@ -33,6 +33,7 @@ interface Seed {
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
+  readonly coordinator?: boolean;
 }
 
 /** Indexes 52 to 99 and 100 to 5,899 are settled. */
@@ -131,18 +132,28 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
           .map((seed) => ({ ...runtime(seed), id: seed.id, lastSequence: sequence(9) })),
     },
     work: {
+      listSearchableThreads: () => ofMode("work").map(thread),
       bootstrap: async () => ({
-        threads: ofMode("work").map(thread),
+        threads: ofMode("work")
+          .filter((seed) => seed.lifecycle !== "archived")
+          .map(thread),
         runtime: ofMode("work").map(runtime),
-        coordinatorThreadIds: [],
+        coordinatorThreadIds: ofMode("work")
+          .filter((seed) => seed.coordinator)
+          .map((seed) => seed.id),
       }),
     },
     code: {
+      listSearchableThreads: () => ofMode("code").map(thread),
       navigation: async () => ({
-        threads: ofMode("code").map(thread),
+        threads: ofMode("code")
+          .filter((seed) => seed.lifecycle !== "archived")
+          .map(thread),
         runtime: ofMode("code").map(runtime),
         activity: ofMode("code").map((seed) => ({ threadId: seed.id, lastSequence: sequence(7) })),
-        plannerThreadIds: [],
+        plannerThreadIds: ofMode("code")
+          .filter((seed) => seed.coordinator)
+          .map((seed) => seed.id),
       }),
       queryBoard: async () => {
         if (board === "fails") throw new Error("board unavailable");
@@ -315,7 +326,7 @@ describe("thread list", () => {
     expect(pages).toBe(Math.ceil((SETTLED - 300) / 300));
   });
 
-  it("keeps identical thread IDs and their read positions distinct across a tied page boundary", async () => {
+  it("keeps identities, read positions and coordinator filters across a tied page boundary", async () => {
     const newer: Seed[] = Array.from({ length: THREAD_LIST_SETTLED_NEWEST - 1 }, (_, index) => ({
       id: `newer-${index}`,
       mode: "work",
@@ -327,6 +338,7 @@ describe("thread list", () => {
       (mode): Seed => ({
         id: "same",
         mode,
+        coordinator: mode !== "chat",
         lifecycle: "active",
         updatedAt: iso(NOW - 61 * HOUR),
         completedAt: iso(NOW - 61 * HOUR),
@@ -351,8 +363,8 @@ describe("thread list", () => {
       const same = [...first.rows, ...rest.rows].filter((row) => row.threadId === "same");
       expect(same).toMatchObject([
         { mode: "chat", readThrough: 1 },
-        { mode: "work", readThrough: 2, markedUnread: true },
-        { mode: "code", readThrough: 3 },
+        { mode: "work", readThrough: 2, markedUnread: true, coordinator: true },
+        { mode: "code", readThrough: 3, coordinator: true },
       ]);
     }
   });
@@ -361,6 +373,7 @@ describe("thread list", () => {
     const handler = route(seedSixThousand());
     const archived = await read(await handler(localRequest("?shelf=archived")));
     expect(archived.rows).toHaveLength(100);
+    expect(new Set(archived.rows.map((row) => row.mode))).toEqual(new Set(MODES));
     expect(archived.rows.every((row) => row.lifecycle === "archived")).toBe(true);
     const codeOnly = await read(await handler(localRequest("?modes=code")));
     expect(codeOnly.rows.every((row) => row.mode === "code")).toBe(true);
