@@ -118,9 +118,9 @@ describe("drafting a routine from a plain-English request", () => {
   });
 
   it("reads every evening at 18:00 and lets a typed time win over the part of the day", () => {
-    expect(
-      draftRoutineFromRequest("Every evening, write a digest", context).trigger,
-    ).toMatchObject({ anchorAt: "2026-08-18T18:00:00.000Z", intervalMinutes: 1_440 });
+    expect(draftRoutineFromRequest("Every evening, write a digest", context).trigger).toMatchObject(
+      { anchorAt: "2026-08-18T18:00:00.000Z", intervalMinutes: 1_440 },
+    );
     expect(
       draftRoutineFromRequest("Every morning at 7:30, check the queue", context).trigger,
     ).toMatchObject({ anchorAt: "2026-08-19T07:30:00.000Z", intervalMinutes: 1_440 });
@@ -144,7 +144,9 @@ describe("drafting a routine from a plain-English request", () => {
     expect(
       draftRoutineFromRequest("Every day at 17:00, summarize the morning standup", context).trigger,
     ).toMatchObject({ anchorAt: "2026-08-18T17:00:00.000Z" });
-    expect(draftRoutineFromRequest("Summarize the morning standup", context).trigger).toBeUndefined();
+    expect(
+      draftRoutineFromRequest("Summarize the morning standup", context).trigger,
+    ).toBeUndefined();
   });
 
   it("asks for a schedule rather than guessing one it could not read", () => {

@@ -362,7 +362,10 @@ export function AcpAgentConfigurationForm(props: {
               name="googleCloudProject"
               onChange={(event) => {
                 // The line goes as soon as the value is there.
-                if (googleCloudProblem?.field === "project" && event.currentTarget.value.trim() !== "")
+                if (
+                  googleCloudProblem?.field === "project" &&
+                  event.currentTarget.value.trim() !== ""
+                )
                   setGoogleCloudProblem(undefined);
               }}
               required
@@ -394,7 +397,10 @@ export function AcpAgentConfigurationForm(props: {
               name="googleCloudLocation"
               onChange={(event) => {
                 // The line goes as soon as the value is there.
-                if (googleCloudProblem?.field === "location" && event.currentTarget.value.trim() !== "")
+                if (
+                  googleCloudProblem?.field === "location" &&
+                  event.currentTarget.value.trim() !== ""
+                )
                   setGoogleCloudProblem(undefined);
               }}
               placeholder="us-central1"

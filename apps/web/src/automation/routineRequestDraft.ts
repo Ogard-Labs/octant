@@ -188,7 +188,9 @@ function readClock(text: string): { readonly hour: number; readonly minute: numb
  * morning standup") stays the work's. The draft shows the time it read, so
  * the person sees it and changes it before anything is scheduled.
  */
-function readPartOfDay(text: string): { readonly hour: number; readonly minute: number } | undefined {
+function readPartOfDay(
+  text: string,
+): { readonly hour: number; readonly minute: number } | undefined {
   const match =
     /\b(?:every|tomorrow|today|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\s+(morning|evening)\b/i.exec(
       text,
