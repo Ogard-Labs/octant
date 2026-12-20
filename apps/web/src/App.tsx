@@ -487,6 +487,7 @@ import {
   threadSearchArchivedListingForStatus,
   threadSearchContentListingForStatus,
   threadSearchListingForStatus,
+  combinedThreadListing,
 } from "./shell/shellModeRouting";
 import type { ThreadSearchHit, ThreadSearchThread } from "./shell/threadSearchViewModel";
 import { useWorkPromotionController } from "./work/useWorkPromotionController";
@@ -606,11 +607,9 @@ import { useArchivedModeThreads } from "./app/useArchivedModeThreads";
 import { useThreadSearchShortcut } from "./shell/useThreadSearchShortcut";
 import {
   searchThreadsInScope,
-  threadSearchAnswer,
   useTranscriptSearch,
 } from "./shell/useTranscriptSearch";
 import type { ThreadSearchClient } from "@octant/client-runtime/thread-search-client";
-import type { ThreadSearchScope } from "./shell/threadSearchViewModel";
 import { createChatReadCursorStore, useChatController } from "./chat/useChatController";
 import { autoConfigureChatDefaults } from "./chat/autoConfigureChatDefaults";
 import { ShellFrame } from "./shell/ShellFrame";
@@ -2753,13 +2752,15 @@ function LaunchedShell(
     () => createChatReadCursorStore(undefined, threadReadSync),
     [threadReadSync],
   );
-  // The Chat bootstrap lists only active threads because it feeds the sidebar,
-  // so the Thread Search overlay's Archived group is filled from the host's own
-  // lifecycle-spanning Chat thread search instead.
+  const chatSearchEnabled = controller.settings?.chatEnabled === true;
+  const workSearchEnabled = controller.settings?.workEnabled === true;
+  const searchableModes = useMemo(() => enabledModes({
+    chatEnabled: chatSearchEnabled, workEnabled: workSearchEnabled,
+  }), [chatSearchEnabled, workSearchEnabled]);
   const archivedChatSearch = useArchivedChatThreadSearch({
     client: chatClient,
     query: searchQuery,
-    enabled: searchOpen && activeMode === "chat",
+    enabled: searchOpen && chatSearchEnabled,
   });
   // Code and Work lists leave archived threads out too, so the overlay's
   // Archived group reads the host's archive pages for the mode it searches.
@@ -2767,20 +2768,16 @@ function LaunchedShell(
   const archivedWorkReader = useMemo(() => archiveReaderOf(workThreadClient), [workThreadClient]);
   const archivedCodeSearch = useArchivedModeThreads(
     archivedCodeReader,
-    searchOpen && activeMode === "code",
+    searchOpen,
   );
   const archivedWorkSearch = useArchivedModeThreads(
     archivedWorkReader,
-    searchOpen && activeMode === "work",
+    searchOpen && workSearchEnabled,
   );
-  // Search reads every mode at once (or the one the overlay's filter names)
-  // through the host's search, which searches only the threads each mode
-  // lists for this window.
-  const [searchScope, setSearchScope] = useState<ThreadSearchScope>("all");
   const searchAcrossModes = useCallback(
-    async (query: string, signal: AbortSignal) =>
-      threadSearchAnswer(await threadSearchClient.search(query, searchScope, { signal })),
-    [searchScope, threadSearchClient],
+    (query: string, signal: AbortSignal) =>
+      searchThreadsInScope(threadSearchClient, {query, modes: searchableModes, signal}),
+    [searchableModes, threadSearchClient],
   );
   const transcriptSearch = useTranscriptSearch({
     search: searchAcrossModes,
@@ -9380,16 +9377,10 @@ function LaunchedShell(
       </main>
     );
   }
-  // Search is scoped to the current mode and reads the host bootstrap rather
-  // than the navigation lists, because navigation drops archived threads and the
-  // overlay must still surface them in their own labelled group. Work and Code
-  // bootstrap their archived threads too; Chat's bootstrap is active-only, so its
-  // archived rows come from the host's own lifecycle-spanning thread search and
-  // are merged in here — the search answer wins for a thread listed by both,
-  // because it is the later reading of that thread's lifecycle.
-  const threadSearchThreads: ReadonlyArray<ThreadSearchThread> =
-    activeMode === "chat"
-      ? [
+  // Only assemble the cross-Project list while the dialog is open. The
+  // archive reads take precedence over earlier bootstrap lifecycle data.
+  const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen ? [] : [
+    ...(chatSearchEnabled ? [
           ...new Map(
             [...(chatController.bootstrap?.threads ?? []), ...archivedChatSearch.threads].map(
               (thread) => [
@@ -9407,9 +9398,8 @@ function LaunchedShell(
               ],
             ),
           ).values(),
-        ]
-      : activeMode === "work"
-        ? [
+        ] : []),
+    ...(workSearchEnabled ? [
             ...new Map(
               [...(workNavigation.bootstrap?.threads ?? []), ...archivedWorkSearch.threads].map(
                 (thread) => [String(thread.id), thread],
@@ -9422,8 +9412,8 @@ function LaunchedShell(
             ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
             lifecycle: thread.lifecycle,
             updatedAt: thread.updatedAt,
-          }))
-        : [
+          })) : []),
+        ...[
             ...new Map(
               [...(codeController.bootstrap?.threads ?? []), ...archivedCodeSearch.threads].map(
                 (thread) => [String(thread.id), thread],
@@ -9448,27 +9438,22 @@ function LaunchedShell(
             lifecycle:
               thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
             updatedAt: thread.updatedAt,
-          }));
-  const threadSearchStatus =
-    activeMode === "chat"
-      ? chatController.status
-      : activeMode === "work"
-        ? workNavigation.status
-        : codeController.status;
-  const threadSearchListing = threadSearchListingForStatus(threadSearchStatus);
-  // `idle` means nothing was asked for yet, which is not an incomplete answer.
-  const threadSearchArchivedListing = threadSearchArchivedListingForStatus(
-    activeMode === "chat"
-      ? archivedChatSearch.status
-      : activeMode === "work"
-        ? archivedWorkSearch.status
-        : archivedCodeSearch.status,
-  );
+          })),
+    ];
+  const threadSearchListing = combinedThreadListing([
+    threadSearchListingForStatus(codeController.status),
+    ...(chatSearchEnabled ? [threadSearchListingForStatus(chatController.status)] : []),
+    ...(workSearchEnabled ? [threadSearchListingForStatus(workNavigation.status)] : []),
+  ]);
+  const threadSearchArchivedListing = combinedThreadListing([
+    threadSearchArchivedListingForStatus(archivedCodeSearch.status),
+    ...(chatSearchEnabled ? [threadSearchArchivedListingForStatus(archivedChatSearch.status)] : []),
+    ...(workSearchEnabled ? [threadSearchArchivedListingForStatus(archivedWorkSearch.status)] : []),
+  ]);
   const threadSearchContentListing = threadSearchContentListingForStatus(transcriptSearch.status);
-  const threadSearchProjects = listedProjects([
-    ...projectController.projects,
-    ...projectController.archivedProjects,
-  ]).map((project) => ({ id: String(project.id), name: project.name }));
+  const threadSearchProjects = listedProjects(
+    searchOpen ? projectController.allProjects.filter(project => enabledProjectTypes.has(project.type)) : []
+  ).map((project) => ({ id: String(project.id), name: project.name }));
 
   const activeSurface = searchOpen
     ? "Search threads"
@@ -12669,7 +12654,6 @@ function LaunchedShell(
           windowControls={
             <WindowControlsContainer
               actions={actions}
-              activeMode={activeMode}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               sidePanelOpen={dockColumnOpen}
@@ -13302,8 +13286,6 @@ function LaunchedShell(
             searchContentHits={transcriptSearch.hits}
             searchContentListing={threadSearchContentListing}
             searchContentTruncated={transcriptSearch.truncated}
-            searchScope={searchScope}
-            onSearchScopeChange={setSearchScope}
             onSearchQueryChange={setSearchQuery}
             onCloseSearch={closeThreadSearch}
             onNewSearchThread={() => {

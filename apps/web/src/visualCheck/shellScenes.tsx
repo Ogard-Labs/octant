@@ -742,7 +742,6 @@ function ShellWindowScene(props: {
           windowControls={
             <WindowControlsContainer
               actions={CHROME_ACTIONS}
-              activeMode="code"
               presentedSidebarCollapsed={sidebarHidden}
               setSidebarCollapsed={noop}
               sidePanelOpen={panelShown}
@@ -757,7 +756,6 @@ function ShellWindowScene(props: {
           onSidebarCollapsedChange={noop}
           sidebar={
             <ShellSidebar
-              onSelectMode={noop}
               onNewCoordinator={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
