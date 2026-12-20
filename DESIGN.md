@@ -1123,9 +1123,10 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
   deck's transition between slides (`fade` or `push`, in the direction
   Present moved). Each runs once per step over `--oct-motion-panel` on the
   standard curves, never the spring. The document's thumbnails and an export
-  draw each slide finished; a public link's deck keeps the transition but no
-  builds. Both Reduce motion switches cut them: a build shows at once and a
-  slide replaces the last.
+  draw each slide finished, and so does a public link's deck, which runs no
+  script and moves between slides with neither builds nor a transition. Both
+  Reduce motion switches cut them: a build shows at once and a slide replaces
+  the last.
 - **Pointer answers are instant.** Hover, focus and press change a fill, ink,
   border, shadow or underline in the same frame, with no `transition`: a
   fill that fades in over 150 to 200ms reads as a web page (seen 2026-11-16).

@@ -350,6 +350,7 @@ the operator's reverse proxy.
 | `GET /s/<id>`, `POST /s/<id>`      | password form for a protected link         | the viewer page, or 404 / 410 / 401 / 429 |
 | `POST /s/<id>/report`              | the viewer's report form (no script)       | a thank-you page                          |
 | `GET /s/<id>/look.css`             | the link's password grant when it has one  | the share's look as a stylesheet, or 404  |
+| `GET /s/<id>/slides.css`           | the link's password grant when it has one  | its design slides' own sizes, or 404      |
 | `GET /static/fonts/<file>`         | none                                       | one bundled face a look may name, or 404  |
 | `GET /f/<id>/<blockId>?t=<token>`  | user-content origin only                   | one design's frames                       |
 | `GET /f/fonts/<file>`              | user-content origin only                   | one bundled face, for a frame, or 404     |
@@ -389,8 +390,11 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   with Previous, All slides, and Next links; **Present** links to the first
   slide, and the stylesheet shows only the slide the address names
   (`:target`), scaled from 1920 by 1080 to the page's width. A design slide is
-  its frame in a static `sandbox=""` frame; a running design slide shows a
-  note in its place until interactive slides arrive. A typed slide is its
+  its frame in a static `sandbox=""` frame, laid out at the frame's own size
+  and fitted whole and centred on the slide, as Present draws it; the sizes
+  come from a stylesheet the share serves at `/s/<id>/slides.css` under the
+  page's own rules, since the viewer admits no style attribute. A running
+  design slide shows a note in its place until interactive slides arrive. A typed slide is its
   block in its layout with the deck's header and footer and its position.
   Every slide is drawn finished and there is no motion between slides. An
   image crops about its focus at its aspect, written as the viewer's own

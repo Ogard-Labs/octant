@@ -602,7 +602,9 @@ library stays on this host, and a Canvas made from it holds its own copy.
   version, keeps its blocks, its presentation, and its look. Before it saves,
   the dialog lists what stays behind. Anything that resolves only in its
   Project or thread is left out. A picture or video becomes a callout naming
-  it, a reference or citation becomes a callout that keeps its words, and an
+  it. A deck cannot show a callout, so a slide that showed one leaves the
+  deck and the dialog names it; a deck left with fewer than two slides becomes
+  a callout that keeps its title and place. A reference or citation becomes a callout that keeps its words, and an
   excerpt, plan, treemap, or list keeps its text without the Project source it
   cites. An action that opens a Project source, a thread, or a pull request
   becomes a callout that keeps its label, and one that attaches a selection
@@ -1242,8 +1244,10 @@ else "Slide N". The slides are pictures and their text cannot be edited:
 the format reads "PowerPoint (slide pictures, not editable)", the card says
 so, and the file's description does too. Editable text shapes are left out,
 because translating HTML and CSS into slide shapes would need a second
-layout engine. A Canvas with no deck refuses the form before anything is
-drawn. The folder destination offers it; an older host's journal skips an
+layout engine. A Canvas with no deck is not offered the form, and a
+destination that takes nothing else is listed as refused with the reason; a
+request for it anyway is refused before anything is drawn. The folder
+destination offers it; an older host's journal skips an
 export record it cannot read, as it skips any. A share carries the
 deck whole at share version 14 except its
 notes, which a shared deck walks without; from share version 23 it carries
@@ -1301,9 +1305,10 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   it moves on (the bar reads "Build 2 of 3"), and Previous takes a build back,
   then shows the slide before as it was left, finished. On a typed slide the
   host marks each built element still hidden, arriving, or shown. On a design
-  slide it writes the build rules after the author's stylesheet and sets the
-  step on the page's root (`data-octant-step`), so the frame still runs
-  nothing; a design slide with builds is drawn `allow-same-origin` for that,
+  slide it writes the build rules after the author's stylesheet and the
+  starting step on the page's root (`data-octant-step`) in the page itself, so
+  its first paint is never the finished slide, then sets each later step on
+  the live page, so the frame still runs nothing; a design slide with builds is drawn `allow-same-origin` for that,
   never with `allow-scripts`. The thumbnails, exports, and shares draw every
   slide finished.
 - **Transitions.** A deck may cross its slides with `transition` `none` (the
@@ -1320,8 +1325,11 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   elapsed clock, the next slide, and the slide's notes. The audience window is
   a blank page of the app's own (`about:blank`, named
   `octant-present-audience`) that the player draws into; it loads nothing and
-  holds no script of its own, takes the same keys, and closes with Present. On
-  desktop it opens full screen on a display the app is not on, or as a window
+  holds no script of its own, takes the same keys, and closes with Present.
+  It wears the app's styles and follows them while it is open, so a change of
+  theme or Reduce motion reaches it, and its slides are measured in its own
+  window. On desktop it carries the app window's frame and WebRTC guards and
+  opens full screen on a display the app is not on, or as a window
   when there is one display; the desktop app opens no other window from a
   page, and the audience window navigates nowhere and opens nothing. In a
   browser it is a pop-up the presenter moves to the other display; when the
@@ -1331,7 +1339,10 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   chosen for the content, numbers that say what they mean, builds only to
   pace a reveal, detail in notes), the slide kit, the builds, and a finished
   example the host admits. `preview` warns, and never refuses, when a slide
-  asks more than 60 words of its reader (`deck-slide-wordy`; notes never
+  asks more than 60 words of its reader (`deck-slide-wordy`: a design
+  frame's text, or a typed slide's title and takeaway with the text its block
+  draws, such as a table's headings and cells, a chart's titles, series, and
+  categories, and a diagram's labels; an image's alt text and the notes never
   count), when a diagram slide holds more than 12 nodes or 2 crossing lines
   (`deck-diagram-dense`), and, measured in a design slide's frame, when text
   falls under 32 px (24 px in a header, footer, or caption;
@@ -2894,9 +2905,18 @@ script, in kit order and before the design's markup, so its global is set
 before the author's script runs. three.js ships only as modules, so the kit
 joins its two pinned module files into one strict classic script that sets a
 frozen `THREE` and refuses files whose shape is not the pinned one. A library
-file that could end its element (`</script` or `<!--`) is refused. A library
-counts against the page's 8 MiB, loads nothing, and adds no API the page
-lacked, and every surface the host draws writes the same bytes. The public
+file that could end its element (`</script` or `<!--`) is refused. Each library
+is written in after a comment holding its licence notices, its own and those
+of the packages its file bundles (D3 bundles `delaunator`, ISC, and
+`robust-predicates`, the Unlicense), which the kit pins and copies beside the
+packaged server as it does the library; a notice that is missing or differs
+refuses the page as the library would, so an HTML export that holds a library
+holds its notices. A library loads nothing and adds no API the page lacked,
+and every surface the host draws writes the same bytes. The page stays within
+its 8 MiB: the host counts its markup and libraries first and gives its images
+only what they leave, drawing an image that does not fit as a placeholder, and
+a page whose markup and libraries alone pass the cap is refused whole, with a
+note that says so, rather than served cut short. The public
 share service holds no kit, so a public link draws a design that names a
 library as its title and a note that the link cannot run it, and serves no
 running frame for it. The
