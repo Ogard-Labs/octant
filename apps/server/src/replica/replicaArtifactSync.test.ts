@@ -2597,7 +2597,7 @@ describe("Canvas decision-form answers through the replica", () => {
     const shared: SharedStore = { kind: "folder", folder: scratch(homedir()) };
     const { studio, laptop } = await pair(shared);
     const question = decisionQuestion();
-    const fp = canvasChoiceQuestionFingerprint(question);
+    const fp = canvasChoiceQuestionFingerprint(question, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question });
     await studio.commit(v1);
     await laptop.sync.pull();
@@ -2650,7 +2650,7 @@ describe("Canvas decision-form answers through the replica", () => {
     const shared: SharedStore = { kind: "folder", folder: scratch(homedir()) };
     const { studio, laptop } = await pair(shared);
     const question = decisionQuestion();
-    const fp = canvasChoiceQuestionFingerprint(question);
+    const fp = canvasChoiceQuestionFingerprint(question, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question });
     await studio.commit(v1);
     await laptop.sync.pull();
@@ -2697,7 +2697,7 @@ describe("Canvas decision-form answers through the replica", () => {
     await joinThrough(laptop, studio);
 
     const question = decisionQuestion();
-    const fp = canvasChoiceQuestionFingerprint(question);
+    const fp = canvasChoiceQuestionFingerprint(question, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question });
     await studio.commit(v1);
     await laptop.sync.pull();
@@ -2774,7 +2774,7 @@ describe("Canvas decision-form answers through the replica", () => {
       { id: "monday", label: "Monday" },
       { id: "wednesday", label: "Wednesday" },
     ]);
-    const oldFp = canvasChoiceQuestionFingerprint(oldQuestion);
+    const oldFp = canvasChoiceQuestionFingerprint(oldQuestion, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question: oldQuestion });
     const v2 = decisionVersion({ versionId: ids.v2a, sequence: 2, question: newQuestion });
     await studio.commit(v1);
@@ -2814,7 +2814,7 @@ describe("Canvas decision-form answers through the replica", () => {
     const shared: SharedStore = { kind: "folder", folder: scratch(homedir()) };
     const { studio, laptop } = await pair(shared);
     const question = decisionQuestion();
-    const fp = canvasChoiceQuestionFingerprint(question);
+    const fp = canvasChoiceQuestionFingerprint(question, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question });
     await studio.commit(v1);
     await laptop.sync.pull();
@@ -2887,7 +2887,7 @@ describe("Canvas decision-form answers through the replica", () => {
     };
     const { studio, laptop } = await pair(shared);
     const question = decisionQuestion();
-    const fp = canvasChoiceQuestionFingerprint(question);
+    const fp = canvasChoiceQuestionFingerprint(question, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question });
     await studio.commit(v1);
     await laptop.sync.pull();
@@ -3014,7 +3014,7 @@ describe("Canvas decision-form answers through the replica", () => {
     await joinThrough(laptop, studio);
 
     const question = decisionQuestion();
-    const fp = canvasChoiceQuestionFingerprint(question);
+    const fp = canvasChoiceQuestionFingerprint(question, {});
     const v1 = decisionVersion({ versionId: ids.v1, sequence: 1, question });
     await studio.commit(v1);
     await laptop.sync.pull();
@@ -3108,7 +3108,7 @@ describe("Canvas decision-form answers through the replica", () => {
         kind: "set",
         blockId: "decisions",
         questionId: secretQuestion.id,
-        questionFingerprint: canvasChoiceQuestionFingerprint(secretQuestion),
+        questionFingerprint: canvasChoiceQuestionFingerprint(secretQuestion, {}),
         selectedOptionIds: ["/Users/alice/private/id_rsa"],
       },
     ]);

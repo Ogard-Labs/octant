@@ -218,10 +218,15 @@ export interface CanvasServiceDependencies {
    */
   readonly documentRecipes?: () => ReadonlyArray<CanvasDocumentRecipe>;
   /**
-   * One of the person's saved templates, by id, read from the host's library.
-   * Absent, no Canvas is made from a template.
+   * One of the person's saved templates, or one a trusted, enabled skill
+   * offers, by id, read on the host. Absent, no Canvas is made from a
+   * template.
    */
-  readonly libraryTemplate?: (templateId: string) => CanvasLibraryTemplate | undefined;
+  readonly libraryTemplate?: (
+    templateId: string,
+  ) =>
+    | Pick<CanvasLibraryTemplate, "blocks" | "presentation" | "designSystem" | "outsideContent">
+    | undefined;
   /**
    * Resolve a trusted skill contribution (layouts/presentation rules) for a
    * refresh recipe skill. A denied resolution fails the refresh closed; the
@@ -1392,7 +1397,7 @@ export class CanvasService {
         return {
           kind: "denied",
           denialCode: "invalid-template",
-          message: "That template is no longer in your library.",
+          message: "That template is no longer offered on this host.",
         };
       }
       starter = template.blocks;

@@ -339,6 +339,9 @@ export const CANVAS_MAP_SCHEMA_VERSION = 34;
 // system's) may name its `color-scheme` (`light` or `dark`) and name the faces
 // Octant bundles in its `font-*` tokens.
 export const CANVAS_LOOKS_SCHEMA_VERSION = 35;
+// Version 36 lets a choice block name the Canvas behind an option as a look
+// or a template the person can keep once they choose it (`candidates`).
+export const CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION = 36;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -3423,12 +3426,62 @@ export function canvasChoiceUsesDecisionForm(block: {
   );
 }
 
+/** The most options of one choice block that may stand for a look or a template. */
+export const CANVAS_MAX_CHOICE_CANDIDATES = 20;
+
+/**
+ * An option that stands for a look or a template an agent made in another
+ * Canvas. Once the person chooses that option, the form offers to keep the
+ * look that Canvas wears, or the Canvas as a template. The agent only names
+ * the Canvas: the host pins it, at its version then, with the person's
+ * answer, and keeping is the person's own act, from their window.
+ */
+export const CanvasChoiceCandidate = Schema.Struct({
+  questionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  optionId: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(64)),
+  canvasId: CanvasId,
+  keep: Schema.Literals(["look", "template"]),
+});
+export type CanvasChoiceCandidate = typeof CanvasChoiceCandidate.Type;
+
+/**
+ * Whether every candidate names one of the block's questions and one of that
+ * question's options, and no option stands for the same kind of thing twice.
+ */
+export function canvasChoiceCandidatesNameOptions(
+  questions: ReadonlyArray<{
+    readonly id: string;
+    readonly options: ReadonlyArray<{ readonly id: string }>;
+  }>,
+  candidates: ReadonlyArray<CanvasChoiceCandidate> | undefined,
+): boolean {
+  if (candidates === undefined) return true;
+  const keys = candidates.map(
+    (candidate) => `${candidate.questionId}\u0000${candidate.optionId}\u0000${candidate.keep}`,
+  );
+  if (new Set(keys).size !== keys.length) return false;
+  return candidates.every((candidate) =>
+    questions.some(
+      (question) =>
+        question.id === candidate.questionId &&
+        question.options.some((option) => option.id === candidate.optionId),
+    ),
+  );
+}
+
 export const CanvasChoiceBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("choice"),
   prompt: boundedNonEmptyText(CANVAS_MAX_CHOICE_PROMPT_LENGTH),
   questions: CanvasChoiceQuestions,
   sections: Schema.optional(Schema.Array(CanvasChoiceSection).check(Schema.isMinLength(1))),
+  /** Options that stand for a look or a template; from Canvas schema version 36. */
+  candidates: Schema.optional(
+    Schema.Array(CanvasChoiceCandidate).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_CHOICE_CANDIDATES),
+    ),
+  ),
 })
 
   .check(
@@ -3436,6 +3489,13 @@ export const CanvasChoiceBlock = Schema.Struct({
       (block) => canvasChoiceSectionsPlaceEveryQuestion(block.questions, block.sections),
       {
         message: "A choice block's sections must place every question exactly once.",
+      },
+    ),
+    Schema.makeFilter(
+      (block) => canvasChoiceCandidatesNameOptions(block.questions, block.candidates),
+      {
+        message:
+          "A choice block's candidates must each name one of its questions and one of that question's options, once for each kind.",
       },
     ),
   );
@@ -4339,6 +4399,12 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_LOOKS_SCHEMA_VERSION,
     carries: canvasUsesLookFields,
     requirement: `A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version ${String(CANVAS_LOOKS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION,
+    carries: (definition) =>
+      definition.blocks.some((block) => block.kind === "choice" && block.candidates !== undefined),
+    requirement: `A choice block's candidates require Canvas schema version ${String(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION)}.`,
   },
 ];
 

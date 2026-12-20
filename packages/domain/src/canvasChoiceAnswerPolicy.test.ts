@@ -1,13 +1,22 @@
-import { decodeCanvasBlock, type CanvasChoiceBlock } from "@octant/contracts/canvas";
+import {
+  decodeCanvasBlock,
+  decodeCanvasId,
+  decodeCanvasVersionId,
+  type CanvasChoiceBlock,
+} from "@octant/contracts/canvas";
 import { decodeCanvasActor } from "@octant/contracts";
+import { decodeCanvasChoiceAnswerEvent } from "@octant/contracts/canvas-choice-answer";
 import { describe, expect, it } from "vitest";
 import {
   EMPTY_CANVAS_CHOICE_ANSWER_STATE,
   admitCanvasChoiceAnswersRevision,
   applyCanvasChoiceAnswerEvent,
+  canvasChoiceAnswerWithoutKeeps,
+  canvasChoiceKeepsCarriedOver,
   canvasChoiceFormState,
   canvasChoiceQuestionFingerprint,
   canvasChoiceRecommendedSelection,
+  type CanvasChoiceAnswerState,
 } from "./canvasChoiceAnswerPolicy";
 
 const canvasId = "11111111-1111-4111-8111-111111111111";
@@ -60,7 +69,7 @@ const set = (overrides: Record<string, unknown> = {}) => ({
   kind: "set",
   blockId: "decisions",
   questionId: "who",
-  questionFingerprint: canvasChoiceQuestionFingerprint(who),
+  questionFingerprint: canvasChoiceQuestionFingerprint(who, block),
   selectedOptionIds: ["any"],
   ...overrides,
 });
@@ -80,7 +89,7 @@ describe("Canvas choice answers", () => {
         set(),
         set({
           questionId: "reach",
-          questionFingerprint: canvasChoiceQuestionFingerprint(reach),
+          questionFingerprint: canvasChoiceQuestionFingerprint(reach, block),
           selectedOptionIds: ["a", "b"],
           acceptedRecommendation: true,
         }),
@@ -132,7 +141,7 @@ describe("Canvas choice answers", () => {
         revise([
           set({
             questionId: "reach",
-            questionFingerprint: canvasChoiceQuestionFingerprint(reach),
+            questionFingerprint: canvasChoiceQuestionFingerprint(reach, block),
             selectedOptionIds: ["a"],
             note: "why",
           }),
@@ -142,9 +151,39 @@ describe("Canvas choice answers", () => {
   });
 
   it("applies none of a batch when one change is refused", () => {
-    expect(admit(revise([set(), set({ selectedOptionIds: ["nope"] })]))).toMatchObject({
-      kind: "rejected",
-    });
+    expect(
+      admit(
+        revise([
+          set(),
+          set({
+            questionId: "reach",
+            questionFingerprint: canvasChoiceQuestionFingerprint(reach, block),
+            selectedOptionIds: ["nope"],
+          }),
+        ]),
+      ),
+    ).toMatchObject({ kind: "rejected", code: "invalid-answer" });
+  });
+
+  it("refuses a command that changes one question twice, since each change reads the answers before it", () => {
+    for (const changes of [
+      [set(), set({ selectedOptionIds: ["owner"] })],
+      [
+        {
+          kind: "clear",
+          blockId: "decisions",
+          questionId: "who",
+          questionFingerprint: canvasChoiceQuestionFingerprint(who, block),
+        },
+        set({ selectedOptionIds: ["owner"] }),
+      ],
+    ]) {
+      expect(admit(revise(changes))).toEqual({
+        kind: "rejected",
+        code: "malformed-request",
+        message: "Canvas answers change names a question more than once.",
+      });
+    }
   });
 
   it("clears an answer", () => {
@@ -161,7 +200,7 @@ describe("Canvas choice answers", () => {
             kind: "clear",
             blockId: "decisions",
             questionId: "who",
-            questionFingerprint: canvasChoiceQuestionFingerprint(who),
+            questionFingerprint: canvasChoiceQuestionFingerprint(who, block),
           },
         ],
         1,
@@ -224,5 +263,260 @@ describe("Canvas choice answers", () => {
     expect(form.answered).toBe(0);
     expect(form.questions[0]?.stale?.questionId).toBe("who");
     expect(form.questions[2]?.skipped).toBe(true);
+  });
+});
+
+describe("what a chosen option stands for", () => {
+  const calm = decodeCanvasId("90000000-0000-4000-8000-0000000000c1");
+  const bold = decodeCanvasId("90000000-0000-4000-8000-0000000000b2");
+  const calmVersion = decodeCanvasVersionId("90000000-0000-4000-8000-0000000001c1");
+  const looks = decodeCanvasBlock({
+    blockId: "pick-look",
+    schemaVersion: 36,
+    kind: "choice",
+    prompt: "Which look?",
+    questions: [
+      {
+        id: "look",
+        prompt: "Which look?",
+        selection: "single",
+        options: [
+          { id: "calm", label: "Calm" },
+          { id: "bold", label: "Bold" },
+        ],
+      },
+    ],
+    candidates: [
+      { questionId: "look", optionId: "calm", canvasId: calm, keep: "look" },
+      { questionId: "look", optionId: "calm", canvasId: calm, keep: "template" },
+      { questionId: "look", optionId: "bold", canvasId: bold, keep: "look" },
+    ],
+  }) as CanvasChoiceBlock;
+  const [look] = looks.questions;
+  if (look === undefined) throw new Error("fixture");
+  const lookFingerprint = canvasChoiceQuestionFingerprint(look, looks);
+  // The same block after the agent points Calm at the Bold specimen.
+  const repointed = decodeCanvasBlock({
+    ...looks,
+    candidates: [{ questionId: "look", optionId: "calm", canvasId: bold, keep: "look" }],
+  }) as CanvasChoiceBlock;
+  const choose = (
+    optionId: string,
+    pinned: (id: string) => string | undefined,
+    state: CanvasChoiceAnswerState = EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+  ) =>
+    admitCanvasChoiceAnswersRevision(
+      revise(
+        [
+          {
+            kind: "set",
+            blockId: "pick-look",
+            questionId: "look",
+            questionFingerprint: lookFingerprint,
+            selectedOptionIds: [optionId],
+          },
+        ],
+        state.sequence,
+      ),
+      { blocks: [looks] },
+      state,
+      person,
+      at,
+      (id) => {
+        const versionId = pinned(String(id));
+        return versionId === undefined ? undefined : decodeCanvasVersionId(versionId);
+      },
+    );
+  const after = (
+    admission: ReturnType<typeof admitCanvasChoiceAnswersRevision>,
+    state: CanvasChoiceAnswerState = EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+  ) => {
+    if (admission.kind !== "accepted") throw new Error(admission.message);
+    return admission.events.reduce(applyCanvasChoiceAnswerEvent, state);
+  };
+
+  it("pins each chosen option's Canvas at the version it stands at as the answer is admitted", () => {
+    const admitted = choose("calm", (id) => (id === String(calm) ? calmVersion : undefined));
+    if (admitted.kind !== "accepted") throw new Error(admitted.message);
+    const [event] = admitted.events;
+    if (event?.kind !== "set") throw new Error("Not a set.");
+    expect(event.event.answer.keeps).toEqual([
+      { optionId: "calm", label: "Calm", canvasId: calm, versionId: calmVersion, keep: "look" },
+      { optionId: "calm", label: "Calm", canvasId: calm, versionId: calmVersion, keep: "template" },
+    ]);
+  });
+
+  it("pins nothing for an option whose Canvas has no version to pin, or with no lookup at all", () => {
+    const admitted = choose("bold", () => undefined);
+    if (admitted.kind !== "accepted") throw new Error(admitted.message);
+    expect(
+      admitted.events[0]?.kind === "set" && admitted.events[0].event.answer,
+    ).not.toHaveProperty("keeps");
+    const unpinned = admitCanvasChoiceAnswersRevision(
+      revise([
+        {
+          kind: "set",
+          blockId: "pick-look",
+          questionId: "look",
+          questionFingerprint: lookFingerprint,
+          selectedOptionIds: ["calm"],
+        },
+      ]),
+      { blocks: [looks] },
+      EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+      person,
+      at,
+    );
+    expect(unpinned.kind === "accepted" && unpinned.events[0]).not.toHaveProperty(
+      "event.answer.keeps",
+    );
+  });
+
+  it("refuses a request that names its own pin", () => {
+    expect(
+      admitCanvasChoiceAnswersRevision(
+        revise([
+          {
+            kind: "set",
+            blockId: "pick-look",
+            questionId: "look",
+            questionFingerprint: lookFingerprint,
+            selectedOptionIds: ["calm"],
+            keeps: [
+              {
+                optionId: "calm",
+                label: "Calm",
+                canvasId: bold,
+                versionId: calmVersion,
+                keep: "look",
+              },
+            ],
+          },
+        ]),
+        { blocks: [looks] },
+        EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+        person,
+        at,
+      ),
+    ).toMatchObject({ kind: "rejected", code: "malformed-request" });
+  });
+
+  it("keeps the pin when the same choice arrives again, and pins anew only an option chosen anew", () => {
+    const reworked = "90000000-0000-4000-8000-0000000002c1";
+    const first = after(choose("calm", () => calmVersion));
+    // The agent reworks the specimen, then the same answer arrives again: a
+    // retried send, or the form saved a second time.
+    const again = after(
+      choose("calm", () => reworked, first),
+      first,
+    );
+    expect(again.sequence).toBe(2);
+    expect(again.answers[0]?.keeps?.map((entry) => String(entry.versionId))).toEqual([
+      calmVersion,
+      calmVersion,
+    ]);
+    // Bold, then Calm again: Calm is chosen anew, so it is pinned anew.
+    const bolder = after(
+      choose("bold", () => reworked, again),
+      again,
+    );
+    const anew = after(
+      choose("calm", () => reworked, bolder),
+      bolder,
+    );
+    expect(anew.answers).toHaveLength(1);
+    expect(anew.answers[0]?.keeps?.map((entry) => String(entry.versionId))).toEqual([
+      reworked,
+      reworked,
+    ]);
+  });
+
+  it("reads a question with the candidates that name it, and every other question as it always read", () => {
+    // Fixed values from before candidates: an answer saved to a question no
+    // candidate names stays current.
+    expect(canvasChoiceQuestionFingerprint(who, {})).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(who, block)).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(who, looks)).toBe("16kdxtjii6d");
+    expect(canvasChoiceQuestionFingerprint(look, {})).toBe("1hmiz0sx670");
+    expect(canvasChoiceQuestionFingerprint(look, { candidates: [] })).toBe("1hmiz0sx670");
+    expect(lookFingerprint).not.toBe("1hmiz0sx670");
+    expect(canvasChoiceQuestionFingerprint(look, repointed)).not.toBe(lookFingerprint);
+    // An agent that only lists the candidates in another order changes nothing.
+    expect(
+      canvasChoiceQuestionFingerprint(look, {
+        candidates: [...(looks.candidates ?? [])].reverse(),
+      }),
+    ).toBe(lookFingerprint);
+  });
+
+  it("carries a pin over only for an option still chosen under the same reading of the question", () => {
+    const saved = after(choose("calm", () => calmVersion)).answers[0];
+    if (saved === undefined) throw new Error("Not saved.");
+    expect(canvasChoiceKeepsCarriedOver(saved, saved)).toEqual(saved.keeps);
+    expect(canvasChoiceKeepsCarriedOver(saved, { ...saved, selectedOptionIds: ["bold"] })).toEqual(
+      [],
+    );
+    expect(
+      canvasChoiceKeepsCarriedOver(saved, { ...saved, questionFingerprint: "another reading" }),
+    ).toEqual([]);
+    expect(canvasChoiceKeepsCarriedOver(undefined, saved)).toEqual([]);
+  });
+
+  it("refuses an answer drawn before an option was pointed at another Canvas, and reads a saved one as stale", () => {
+    const stale = admitCanvasChoiceAnswersRevision(
+      revise([
+        {
+          kind: "set",
+          blockId: "pick-look",
+          questionId: "look",
+          questionFingerprint: lookFingerprint,
+          selectedOptionIds: ["calm"],
+        },
+      ]),
+      { blocks: [repointed] },
+      EMPTY_CANVAS_CHOICE_ANSWER_STATE,
+      person,
+      at,
+      () => calmVersion,
+    );
+    expect(stale).toMatchObject({ kind: "rejected", code: "question-changed" });
+    const saved = after(choose("calm", () => calmVersion));
+    const form = canvasChoiceFormState(repointed, saved.answers);
+    expect(form.questions[0]?.answer).toBeUndefined();
+    expect(form.questions[0]?.stale?.questionId).toBe("look");
+    expect(canvasChoiceFormState(looks, saved.answers).questions[0]?.answer?.questionId).toBe(
+      "look",
+    );
+  });
+
+  it("carries an answer to another computer without what this host pinned", () => {
+    const event = decodeCanvasChoiceAnswerEvent({
+      kind: "set",
+      event: {
+        canvasId,
+        sequence: 1,
+        answer: {
+          blockId: "pick-look",
+          questionId: "look",
+          questionFingerprint: lookFingerprint,
+          selectedOptionIds: ["calm"],
+          keeps: [
+            {
+              optionId: "calm",
+              label: "Calm",
+              canvasId: calm,
+              versionId: calmVersion,
+              keep: "look",
+            },
+          ],
+          author: person,
+          answeredAt: at,
+        },
+      },
+    });
+    if (event.kind !== "set") throw new Error("Not a set.");
+    const carried = canvasChoiceAnswerWithoutKeeps(event.event.answer);
+    expect(carried).not.toHaveProperty("keeps");
+    expect(carried).toMatchObject({ questionId: "look", selectedOptionIds: ["calm"] });
   });
 });

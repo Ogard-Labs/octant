@@ -14,6 +14,7 @@ import {
   type CanvasActor,
   type CanvasChoiceAnswer,
   type CanvasChoiceAnswerEvent,
+  type CanvasChoiceAnswerKeep,
   type CanvasChoiceAnswersOutcome,
   type CanvasChoiceAnswersReviseResult,
   type CanvasId,
@@ -25,6 +26,8 @@ import {
   EMPTY_CANVAS_CHOICE_ANSWER_STATE,
   admitCanvasChoiceAnswersRevision,
   applyCanvasChoiceAnswerEvent,
+  canvasChoiceAnswerWithoutKeeps,
+  canvasChoiceKeepsCarriedOver,
   type CanvasChoiceAnswerState,
 } from "@octant/domain";
 import { Schema } from "effect";
@@ -160,6 +163,31 @@ export class CanvasChoiceAnswerService {
     return this.#stateFor(canvasId).answers;
   }
 
+  /**
+   * What the saved answer to one question pinned for one chosen option, for
+   * a caller that has already read the Canvas under the person's authority.
+   * Nothing when the option is not chosen now or nothing was pinned for it.
+   */
+  pinnedKeep(
+    canvasId: CanvasId,
+    chosen: {
+      readonly blockId: string;
+      readonly questionId: string;
+      readonly optionId: string;
+      readonly keep: CanvasChoiceAnswerKeep["keep"];
+    },
+  ): CanvasChoiceAnswerKeep | undefined {
+    const answer = this.#stateFor(canvasId).answers.find(
+      (entry) => String(entry.blockId) === chosen.blockId && entry.questionId === chosen.questionId,
+    );
+    if (answer === undefined || !answer.selectedOptionIds.includes(chosen.optionId)) {
+      return undefined;
+    }
+    return answer.keeps?.find(
+      (entry) => entry.optionId === chosen.optionId && entry.keep === chosen.keep,
+    );
+  }
+
   /** Admit and journal a person's changes to a form's answers. */
   revise(
     requestInput: unknown,
@@ -192,12 +220,22 @@ export class CanvasChoiceAnswerService {
       };
     }
     const state = this.#stateFor(canvasId);
+    // A chosen option is pinned to the version its Canvas stands at now, and
+    // only a Canvas of this form's own thread is pinned at all.
+    const threadId = String(entry.currentVersion.definition.provenance.threadId);
     const admitted = admitCanvasChoiceAnswersRevision(
       requestInput,
       entry.currentVersion.definition,
       state,
       this.#person,
       this.#now(),
+      (candidateId) => {
+        const candidate = this.#projection.getById(candidateId);
+        return candidate !== undefined &&
+          String(candidate.currentVersion.definition.provenance.threadId) === threadId
+          ? candidate.currentVersion.versionId
+          : undefined;
+      },
     );
     if (admitted.kind === "rejected") {
       return { kind: "denied", denialCode: admitted.code, message: admitted.message };
@@ -319,12 +357,18 @@ function replicaChoiceAnswerEvent(
       event: { canvasId: input.canvasId, blockId, questionId, clearedBy, clearedAt, sequence },
     });
   }
-  const { answer } = input.change;
+  // Keeps are pinned by the host that admitted the answer, to versions on
+  // that computer, so none are taken in. A choice that arrives unchanged, the
+  // same options under the same reading of the question, keeps the pin made
+  // here, as a local write of the same choice does.
+  const taken = canvasChoiceAnswerWithoutKeeps(input.change.answer);
   const held = state.answers.find(
     (entry) =>
-      String(entry.blockId) === String(answer.blockId) && entry.questionId === answer.questionId,
+      String(entry.blockId) === String(taken.blockId) && entry.questionId === taken.questionId,
   );
-  if (held !== undefined && sameSavedAnswer(held, answer)) return undefined;
+  if (held !== undefined && sameSavedAnswer(held, taken)) return undefined;
+  const keeps = canvasChoiceKeepsCarriedOver(held, taken);
+  const answer = keeps.length === 0 ? taken : { ...taken, keeps };
   return decodeCanvasChoiceAnswerEvent({
     kind: "set",
     event: { canvasId: input.canvasId, answer, sequence },
