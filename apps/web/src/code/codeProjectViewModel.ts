@@ -135,21 +135,26 @@ export function withSharedProjectViews(
   mode: ProjectViewMode,
   projects: ReadonlyArray<{ readonly id: string }>,
 ): CodeProjectViewState {
-  const views = local.views.filter((view) => !view.id.startsWith(SHARED_VIEW_PREFIX));
+  const views: CodeProjectView[] = [];
+  const presentations = new Map<string, CodeProjectView>();
+  for (const view of local.views) {
+    if (view.id.startsWith(SHARED_VIEW_PREFIX)) presentations.set(view.id, view);
+    else views.push(view);
+  }
+  // A mixed view can appear in both lists. Match membership against this
+  // list, but retain the host's complete set of Projects for editing.
+  let projectIds: ReadonlySet<string> | undefined;
   for (const filter of shared?.filters ?? []) {
     if (!filter.id || !filter.projectIds.length || filter.mode === "coordinators") continue;
-    if (
-      filter.mode === "all"
-        ? !projects.some((p) => filter.projectIds.includes(p.id))
-        : (filter.mode === "code") !== (mode === "code")
-    )
-      continue;
+    if (filter.mode === "all") {
+      const available = (projectIds ??= new Set(projects.map((project) => project.id)));
+      if (!filter.projectIds.some((id) => available.has(id))) continue;
+    } else if ((filter.mode === "code") !== (mode === "code")) continue;
     const id = SHARED_VIEW_PREFIX + filter.id;
-    const presentation = local.views.find((view) => view.id === id);
     views.push({
       icon: DEFAULT_CODE_PROJECT_VIEW_ICON,
       color: DEFAULT_CODE_PROJECT_VIEW_COLOR,
-      ...presentation,
+      ...presentations.get(id),
       id,
       name:
         filter.name.toLowerCase() === ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase()

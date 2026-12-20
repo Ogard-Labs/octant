@@ -3,6 +3,7 @@ import {
   ALL_CODE_PROJECTS_VIEW_ID,
   CODE_PROJECT_VIEW_ICONS,
   CODE_PROJECT_VIEWS_STORAGE_KEY,
+  SHARED_VIEW_PREFIX,
   WORK_PROJECT_VIEWS_STORAGE_KEY,
   createCodeProjectView,
   defaultProjectViewPreferences,
@@ -18,7 +19,9 @@ import {
   selectCodeProjectView,
   updateCodeProjectViewFilters,
   visibleCodeProjects,
+  withSharedProjectViews,
   writeCodeProjectViewState,
+  writeProjectViewPreferences,
   writeProjectViewState,
 } from "./codeProjectViewModel";
 
@@ -217,6 +220,61 @@ describe("codeProjectViewModel", () => {
     expect(storage.getItem(CODE_PROJECT_VIEWS_STORAGE_KEY)).toBeNull();
     expect(readProjectViewState("work", storage).activeViewId).toBe("view-work");
     expect(readProjectViewState("code", storage).activeViewId).toBe(ALL_CODE_PROJECTS_VIEW_ID);
+  });
+
+  it("restores colliding local views and a mixed phone view by source and ID", () => {
+    const storage = memoryStorage();
+    const filter = {
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Focus",
+      mode: "all" as const,
+      projectIds: [alpha.id, beta.id],
+    };
+    const shared = { hidden: { projects: [], activity: [] }, filters: [filter] };
+    const sharedId = SHARED_VIEW_PREFIX + filter.id;
+    const sources = [
+      { mode: "work", project: alpha, icon: "star", sorting: "alphabetical" },
+      { mode: "code", project: beta, icon: "terminal", sorting: "created" },
+    ] as const;
+    for (const { mode, project, icon, sorting } of sources) {
+      const local = createCodeProjectView(readProjectViewState(mode, storage), {
+        id: "view-main",
+        name: "Focus",
+        projectIds: [project.id],
+      });
+      const mixed = withSharedProjectViews(local, shared, mode, [project]);
+      expect(mixed.views.map((view) => view.id)).toEqual(["view-main", sharedId]);
+      const selected = createCodeProjectView(mixed, { ...filter, id: sharedId, icon });
+      writeProjectViewState(mode, selected, storage);
+      writeProjectViewPreferences(
+        mode,
+        {
+          filters: { ...defaultProjectViewPreferences().filters, sorting },
+        },
+        storage,
+      );
+    }
+
+    const renamed = { ...shared, filters: [{ ...filter, name: "Today" }] };
+    for (const { mode, project, icon, sorting } of sources) {
+      const local = readProjectViewState(mode, storage);
+      expect(local.views).toMatchObject([
+        { id: "view-main", name: "Focus", projectIds: [project.id] },
+        { id: sharedId, name: "Shared", projectIds: [], icon },
+      ]);
+      expect(readProjectViewPreferences(mode, storage).filters.sorting).toBe(sorting);
+      const restored = withSharedProjectViews(local, renamed, mode, [project]);
+      expect(restored.activeViewId).toBe(sharedId);
+      expect(restored.views[1]).toMatchObject({
+        name: "Today",
+        icon,
+        projectIds: filter.projectIds,
+      });
+      expect(visibleCodeProjects([project, { id: "other" }], restored)).toEqual([project]);
+      expect(withSharedProjectViews(local, renamed, mode, [{ id: "other" }]).views).toEqual([
+        local.views[0],
+      ]);
+    }
   });
 
   it("migrates filters and keeps All Projects preferences separate from saved views", () => {
