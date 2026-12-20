@@ -2347,7 +2347,9 @@ is costly to render mounts only while open.
   Open again; a page that did not load names its address and the likely reason,
   "Nothing answered at 127.0.0.1:9. Check the address, or that its server is
   running.", with Try again, where the host's "The browser action failed."
-  named nothing), never shown as the host wrote it.
+  named nothing), never shown as the host wrote it. Only a load is said that
+  way: a screenshot or a stop that fails on a page that did load keeps the
+  host's reason, since Try again loads the page anew and would lose it.
 - **A pane's state.** A tool pane (in the dock or the bottom panel) that has
   nothing to show, is unavailable or failed as a whole shows one state in its
   middle and nothing else: a 16px mark in the muted ink (never a warning

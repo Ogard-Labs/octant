@@ -1688,6 +1688,19 @@ describe("BrowserWorkspace", () => {
       });
     });
 
+    it("keeps the host's words when a screenshot fails on a page that did load", async () => {
+      const takeCapture = vi.fn(async () => {
+        throw new BrowserAutomationClientFailure("failed", "Storage write failed.");
+      });
+      render(<BrowserWorkspace client={withContext(takeCapture)} tab={tab} />);
+      await chooseMoreAction("Screenshot");
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent("Storage write failed.");
+      expect(alert).not.toHaveTextContent("Nothing answered");
+      // Try again loads the page anew, which a failed screenshot must not offer.
+      expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    });
+
     it("records from the keyboard alone, through More > Record and Shift+Enter on Screenshot", async () => {
       const takeCapture = vi.fn(
         async () =>
