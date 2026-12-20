@@ -3,6 +3,7 @@ import { access, readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
 import type {
+  CanvasBlockId,
   CanvasDefinition,
   CanvasDesignAssetResolution,
   CanvasDesignFontFaceResolution,
@@ -167,7 +168,7 @@ export interface CanvasExportPictureRequest {
          */
         readonly kind: "slides";
         readonly definition: CanvasDefinition;
-        readonly deckBlockId: string;
+        readonly deckBlockId: CanvasBlockId;
         /** The images and faces its slides show, resolved for the version being drawn. */
         readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
         /**
@@ -341,7 +342,7 @@ export function createPlaywrightCanvasPreviewRenderer(
     readonly designPages: ReadonlyArray<CanvasPreviewDesignPage>;
     readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined;
     /** Draws this deck's slides instead of the document. */
-    readonly deckBlockId?: string;
+    readonly deckBlockId?: CanvasBlockId;
   }): Promise<string | undefined> {
     let pageMarkup: string;
     try {
@@ -954,7 +955,7 @@ export function canvasPreviewPageWithInput(
     readonly designPages?: ReadonlyArray<{ readonly blockId: string; readonly path: string }>;
     readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
     /** The page draws this deck's slides instead of the document. */
-    readonly deckBlockId?: string;
+    readonly deckBlockId?: CanvasBlockId;
   },
 ): string | undefined {
   const headEnd = pageMarkup.indexOf("</head>");

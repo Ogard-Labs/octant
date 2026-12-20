@@ -2,6 +2,7 @@ import { act, render } from "@testing-library/react";
 import { createPortal } from "react-dom";
 import {
   decodeCanvasBlock,
+  decodeCanvasBlockId,
   decodeCanvasDefinition,
   type CanvasDeckBlock,
 } from "@octant/contracts/canvas";
@@ -139,7 +140,7 @@ describe("a deck drawn for its pictures and PDF", () => {
 
   it("draws every slide finished at 1920 by 1080, without its notes", () => {
     const { container } = render(
-      <DeckPrintSlides deckBlockId="deck" definition={definition} />,
+      <DeckPrintSlides deckBlockId={decodeCanvasBlockId("deck")} definition={definition} />,
     );
     const slides = container.querySelectorAll(".canvas-deck-print__slide");
     expect([...slides].map((slide) => slide.getAttribute("data-slide-id"))).toEqual(["one", "two"]);
@@ -163,7 +164,7 @@ describe("a deck drawn for its pictures and PDF", () => {
 
   it("draws a design slide same-origin with exact colour, so print keeps its ground", () => {
     const { container } = render(
-      <DeckPrintSlides deckBlockId="deck" definition={definition} />,
+      <DeckPrintSlides deckBlockId={decodeCanvasBlockId("deck")} definition={definition} />,
     );
     const frame = container.querySelector(".canvas-deck-print__slide iframe");
     if (frame === null) throw new Error("expected the slide's frame");
@@ -175,7 +176,7 @@ describe("a deck drawn for its pictures and PDF", () => {
 
   it("draws nothing for a deck the Canvas does not hold", () => {
     const { container } = render(
-      <DeckPrintSlides deckBlockId="gone" definition={definition} />,
+      <DeckPrintSlides deckBlockId={decodeCanvasBlockId("gone")} definition={definition} />,
     );
     expect(container.querySelector(".canvas-deck-print")).toBeNull();
   });

@@ -41,7 +41,7 @@ interface CanvasPreviewInput {
   readonly designAssets: DesignAssetRuntime;
   readonly designRun: DesignRunRuntime;
   readonly lookFonts: ReadonlyArray<CanvasDesignFontFaceResolution>;
-  readonly deckBlockId?: string;
+  readonly deckBlockId?: CanvasBlockId;
 }
 
 // The host resolved each design's images under the thread's authority before
@@ -149,7 +149,7 @@ function readInput(): CanvasPreviewReading {
     };
     const lookFonts = decodeLookFonts(record.lookFonts ?? []);
     const deckBlockId =
-      record.deckBlockId === undefined ? undefined : String(decodeBlockId(record.deckBlockId));
+      record.deckBlockId === undefined ? undefined : decodeBlockId(record.deckBlockId);
     return {
       kind: "ready",
       input: {

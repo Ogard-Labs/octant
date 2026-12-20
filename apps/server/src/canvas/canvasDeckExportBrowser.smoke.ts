@@ -16,7 +16,11 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
+  decodeCanvasDefinition,
+} from "@octant/contracts/canvas";
 import { buildCanvasDeckPptx } from "@octant/domain";
 import { createPlaywrightCanvasPreviewRenderer } from "./canvasPreviewRenderer";
 
@@ -125,7 +129,11 @@ if (!(await renderer.available())) {
   process.exit(2);
 }
 
-const subject = { kind: "slides" as const, definition, deckBlockId: "deck" };
+const subject = {
+  kind: "slides" as const,
+  definition,
+  deckBlockId: decodeCanvasBlockId("deck"),
+};
 const failures: string[] = [];
 
 const png = await renderer.renderPictures({ format: "png", theme: "light", subject });

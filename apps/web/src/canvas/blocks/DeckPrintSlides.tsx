@@ -1,5 +1,5 @@
 import "../../styles/canvas-deck-print.css";
-import type { CanvasDeckBlock, CanvasDefinition } from "@octant/contracts/canvas";
+import type { CanvasBlockId, CanvasDeckBlock, CanvasDefinition } from "@octant/contracts/canvas";
 import { CANVAS_DECK_SLIDE_SIZE, canvasDeckSlideBlocks } from "@octant/domain";
 import { canvasDesignSystemStyle, canvasLookScheme } from "../canvasDesignSystemStyle";
 import { CanvasLookContext } from "../canvasLookContext";
@@ -17,12 +17,12 @@ export const DECK_PRINT_SLIDE_SELECTOR = ".canvas-deck-print__slide";
  */
 export function DeckPrintSlides(props: {
   readonly definition: CanvasDefinition;
-  readonly deckBlockId: string;
+  readonly deckBlockId: CanvasBlockId;
   readonly designAssetRuntime?: DesignAssetRuntime;
 }) {
   const deck = props.definition.blocks.find(
     (block): block is CanvasDeckBlock =>
-      block.kind === "deck" && String(block.blockId) === props.deckBlockId,
+      block.kind === "deck" && block.blockId === props.deckBlockId,
   );
   if (deck === undefined) return null;
   const entries = canvasDeckSlideBlocks(deck, props.definition.blocks);

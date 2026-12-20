@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decodeCanvasDefinition } from "@octant/contracts/canvas";
+import { decodeCanvasBlockId, decodeCanvasDefinition } from "@octant/contracts/canvas";
 import {
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
@@ -108,7 +108,7 @@ describe("canvas preview page input", () => {
       definition,
       theme: "light",
       placement: "document",
-      deckBlockId: "review",
+      deckBlockId: decodeCanvasBlockId("review"),
     });
     if (page === undefined) throw new Error("The page was refused.");
     const start = page.indexOf('id="canvas-preview-data">') + 'id="canvas-preview-data">'.length;
@@ -327,7 +327,7 @@ describe("picture export of a design", () => {
         return await renderer.renderPictures({
           format,
           theme: "light",
-          subject: { kind: "slides", definition, deckBlockId: "review" },
+          subject: { kind: "slides", definition, deckBlockId: decodeCanvasBlockId("review") },
         });
       } finally {
         await rm(assets, { recursive: true, force: true });

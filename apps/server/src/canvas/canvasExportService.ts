@@ -34,6 +34,7 @@ import {
   type CanvasExportDelivery,
   type CanvasExportFrameTheme,
   type CanvasExportOfferList,
+  type CanvasExportTargetOffer,
   type CanvasExportPictureFormat,
   type CanvasExportRecorded,
   type CanvasExportNoticeDismissResult,
@@ -232,11 +233,14 @@ export class CanvasExportService {
       canvasId: document.canvasId,
       versionId: document.versionId,
       sequence: document.sequence,
-      targets: offerCanvasExportTargets(
-        this.#targets(canvasId).map((binding) => ({
-          contribution: binding.target.contribution,
-          facts: binding.facts,
-        })),
+      targets: offeredForDocument(
+        offerCanvasExportTargets(
+          this.#targets(canvasId).map((binding) => ({
+            contribution: binding.target.contribution,
+            facts: binding.facts,
+          })),
+        ),
+        presentsDeck(document),
       ),
       unconfirmed: (this.#unconfirmed.get(String(canvasId)) ?? [])
         .slice(-CANVAS_EXPORT_UNCONFIRMED_NOTICE_MAX)
@@ -922,7 +926,7 @@ export class CanvasExportService {
     // A PowerPoint file is a deck's slides alone; the designs it does not
     // place stay in the PNG and PDF forms.
     if (format === "pptx" && chosen.kind !== "slides") {
-      return refused("refused", "Only a deck exports to PowerPoint. This Canvas holds none.");
+      return refused("refused", NO_DECK_FOR_POWERPOINT);
     }
     const picked =
       format === "pptx" && chosen.kind === "slides"
@@ -1106,13 +1110,40 @@ function deckSlides(
 ): ReadonlyArray<{ readonly title: string; readonly design: boolean }> {
   const deck = subject.definition.blocks.find(
     (block): block is Extract<CanvasBlock, { kind: "deck" }> =>
-      block.kind === "deck" && String(block.blockId) === subject.deckBlockId,
+      block.kind === "deck" && block.blockId === subject.deckBlockId,
   );
   if (deck === undefined) return [];
   return canvasDeckSlideBlocks(deck, subject.definition.blocks).map((entry, index) => ({
     title: canvasDeckSlideTitle(entry, index + 1),
     design: entry.block.kind === "design",
   }));
+}
+
+const NO_DECK_FOR_POWERPOINT = "Only a deck exports to PowerPoint. This Canvas holds none.";
+
+/** Whether a picture export of this Canvas draws a deck's slides (`pictureSubject`). */
+function presentsDeck(document: CanvasExportDocument): boolean {
+  return (
+    document.definition !== undefined && document.blocks.some((block) => block.kind === "deck")
+  );
+}
+
+/**
+ * A PowerPoint file is a deck's slides alone, so a Canvas without a deck is
+ * not offered one. A destination that takes nothing else says why.
+ */
+function offeredForDocument(
+  targets: ReadonlyArray<CanvasExportTargetOffer>,
+  holdsDeck: boolean,
+): ReadonlyArray<CanvasExportTargetOffer> {
+  if (holdsDeck) return targets;
+  return targets.map((target): CanvasExportTargetOffer => {
+    if (!target.formats.includes("pptx")) return target;
+    const formats = target.formats.filter((format) => format !== "pptx");
+    return formats.length > 0 || target.status !== "ready"
+      ? { ...target, formats }
+      : { ...target, formats, status: "refused", message: NO_DECK_FOR_POWERPOINT };
+  });
 }
 
 /**
@@ -1178,7 +1209,7 @@ function pictureSubject(
       return {
         kind: "slides",
         definition,
-        deckBlockId: String(deck.blockId),
+        deckBlockId: deck.blockId,
         ...(loose.length === 0 ? {} : { frames: loose }),
       };
     }

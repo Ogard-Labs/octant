@@ -679,6 +679,12 @@ describe("canvas export service", () => {
       },
     );
 
+    expect(
+      service
+        .offers(canvasId)
+        ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID)
+        ?.formats,
+    ).toContain("pptx");
     const prepared = await service.prepare(pictureRequest("pptx"), true);
     if (prepared.kind !== "approval") throw new Error("expected an approval");
     // The slides are drawn as PNGs, without the design the deck does not place.
@@ -712,6 +718,12 @@ describe("canvas export service", () => {
       () => canvasExportTargetBindings(registration, canvasId),
       { doc: deck(), renderer: fakeRenderer(requests) },
     );
+    // Nor is one offered.
+    const formats = service
+      .offers(canvasId)
+      ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID)?.formats;
+    expect(formats).toContain("png");
+    expect(formats).not.toContain("pptx");
 
     const prepared = await service.prepare(pictureRequest("pptx"), true);
 
@@ -1767,7 +1779,8 @@ describe("canvas export service", () => {
       ?.targets.find((candidate) => String(candidate.targetId) === FOLDER_EXPORT_TARGET_ID);
 
     expect(offer?.status).toBe("not-connected");
-    expect(offer?.formats).toEqual(["markdown", "html", "png", "pdf", "pptx"]);
+    // PowerPoint is offered only for a Canvas that holds a deck.
+    expect(offer?.formats).toEqual(["markdown", "html", "png", "pdf"]);
     connection.close();
   });
 
