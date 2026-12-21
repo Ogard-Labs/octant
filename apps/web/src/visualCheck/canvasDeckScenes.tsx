@@ -1,5 +1,4 @@
 import {
-  CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   decodeCanvasDefinition,
@@ -20,6 +19,7 @@ import {
   CANVAS_DECK_RUNNING_SCENE,
   CANVAS_DECK_SLIDES_SCENE,
 } from "./canvasDeckSceneList";
+import { RUNNING_PAGE_HEARTBEAT } from "./runningPageStub";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -172,17 +172,12 @@ const ROUTES = decodeCanvasBlock({
   frames: [{ frameId: "map", title: "Map", html: ROUTES_PAGE }],
 });
 
-const HEARTBEAT = `const beat = () => parent.postMessage(${JSON.stringify({
-  channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
-  type: "heartbeat",
-})}, "*"); beat(); setInterval(beat, 1000);`;
-
 const routesRun: DesignRunRuntime = {
   start: async (_blockId, _frameId, frameTheme) => {
     if (ROUTES.kind !== "design") return { kind: "refused", reason: "No page." };
     const page = designDocument(ROUTES, frameTheme === undefined ? {} : { theme: frameTheme })
       .replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';")
-      .replace("</body>", `<script>${HEARTBEAT}</script></body>`);
+      .replace("</body>", `<script>${RUNNING_PAGE_HEARTBEAT}</script></body>`);
     return { kind: "ready", url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` };
   },
   contained: true,
