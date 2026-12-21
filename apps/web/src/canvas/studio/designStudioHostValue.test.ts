@@ -179,6 +179,86 @@ describe("Design Studio host", () => {
     expect(turn?.selections[1]).toMatchObject({ target: { elementId: "title" } });
   });
 
+  it("sends a picture of the marked frame drawn from the saved version, and drops it if the send fails", async () => {
+    const definition = canvas([design("a")]);
+    const discard = vi.fn(async () => undefined);
+    const stageMarksPictures = vi.fn(async () => ({
+      attachmentIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+      frameIds: ["home"],
+      discard,
+    }));
+    const settle = async () => ({ ok: true as const, versionId: savedVersionId, sequence: 5 });
+    const marks = [
+      {
+        markId: "m1",
+        frameId: "home",
+        kind: "arrow" as const,
+        points: [
+          { x: 10, y: 10 },
+          { x: 120, y: 40 },
+        ],
+        layerIds: ["title"],
+      },
+    ];
+    const sent = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const host = buildDesignStudioHost(
+      hostInput(definition, { send: sent, settle, stageMarksPictures }),
+    );
+    expect(await host.ask?.({ blockId: "a", prompt: "Move it", picks: [], marks })).toEqual({
+      status: "sent",
+    });
+    expect(stageMarksPictures).toHaveBeenCalledWith(
+      expect.objectContaining({ versionId: savedVersionId, marks }),
+    );
+    const turn = sent.mock.calls[0]?.[0];
+    expect(turn?.attachmentIds).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]);
+    expect(turn?.prompt).toContain('Attached: a picture of frame "Home / landing" (frameId home)');
+    expect(turn?.prompt).toContain("an arrow in");
+    expect(discard).not.toHaveBeenCalled();
+
+    const refused = buildDesignStudioHost(
+      hostInput(definition, {
+        send: async () => ({ status: "refused" as const, message: "Busy." }),
+        settle,
+        stageMarksPictures,
+      }),
+    );
+    expect(await refused.ask?.({ blockId: "a", prompt: "Move it", picks: [], marks })).toEqual({
+      status: "refused",
+      message: "Busy.",
+    });
+    expect(discard).toHaveBeenCalledOnce();
+  });
+
+  it("sends marks as text alone when no picture could be drawn", async () => {
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const host = buildDesignStudioHost(
+      hostInput(canvas([design("a")]), {
+        send,
+        stageMarksPictures: async () => undefined,
+      }),
+    );
+    await host.ask?.({
+      blockId: "a",
+      prompt: "Look here",
+      picks: [],
+      marks: [
+        {
+          markId: "m1",
+          frameId: "home",
+          kind: "note",
+          points: [{ x: 4, y: 4 }],
+          text: "Too loud",
+          layerIds: [],
+        },
+      ],
+    });
+    const turn = send.mock.calls[0]?.[0];
+    expect(turn?.attachmentIds).toBeUndefined();
+    expect(turn?.prompt).not.toContain("Attached:");
+    expect(turn?.prompt).toContain('"Too loud"');
+  });
+
   it("asks nothing when the changes could not be saved", async () => {
     const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
     const host = buildDesignStudioHost(

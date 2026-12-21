@@ -277,6 +277,31 @@ describe("enqueueCanvasCommentTurn", () => {
     expect(later?.requestId).not.toBe(first?.requestId);
   });
 
+  it("carries pictures already staged on the thread, and names none when there are none", async () => {
+    const execute = vi.fn(async (command) => ({
+      status: "applied" as const,
+      requestId: command.requestId,
+      snapshot: snapshot("work"),
+    }));
+    const client = { read: async () => snapshot("work"), execute };
+    const turn = {
+      attemptKey: "marks",
+      mode: "work" as const,
+      threadId,
+      prompt: "Move the title",
+      canvasSelection: selection,
+    };
+    await enqueueCanvasCommentTurn(client, {
+      ...turn,
+      attachmentIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+    });
+    await enqueueCanvasCommentTurn(client, { ...turn, attemptKey: "plain", attachmentIds: [] });
+    expect(execute.mock.calls[0]?.[0].payload.attachmentIds).toEqual([
+      "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    ]);
+    expect(execute.mock.calls[1]?.[0].payload).not.toHaveProperty("attachmentIds");
+  });
+
   it("carries the Canvas selection on a Work thread turn alongside the prompt", async () => {
     const execute = vi.fn(async (command) => ({
       status: "applied" as const,

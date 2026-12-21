@@ -50,6 +50,11 @@ export interface CanvasCommentAgentTurn {
    * picked in Design Studio. The turn carries at most the composer's own limit.
    */
   readonly moreSelections?: ReadonlyArray<CanvasSelectionWithoutId>;
+  /**
+   * Pictures already staged on the owning thread, such as Design Studio's
+   * picture of the person's marks; the host checks each belongs to the thread.
+   */
+  readonly attachmentIds?: ReadonlyArray<string>;
 }
 
 export type CanvasCommentAgentSendResult =
@@ -258,6 +263,7 @@ export async function enqueueCanvasCommentTurn(
       mode: turn.mode,
       prompt: turn.prompt,
       canvasSelections: [selectionEntry, ...moreEntries],
+      ...((turn.attachmentIds?.length ?? 0) === 0 ? {} : { attachmentIds: turn.attachmentIds }),
     },
   });
   let result: ThreadMessageQueueResult;

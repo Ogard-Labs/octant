@@ -646,8 +646,8 @@ clickable app and a handoff to code.
   can also draw marks (an arrow, a circle, a scribble, a short note) over a
   frame. The marks travel with the prompt as their shapes in frame pixels and
   as the anchors they cover, and they are never saved into the design (built).
-  Sending a picture of the marks too remains: a Canvas tab has no way yet to
-  attach an image to the owning thread's turn.
+  A picture of each marked frame with the marks drawn over it travels with
+  them, staged on the owning thread as its composer stages a picture (built).
 - **Explore directions in parallel.** **Explore** asks for two to five
   directions, each with its own short brief and its own provider and model from
   the new-thread picker. Each runs as its own thread and writes a named
@@ -876,8 +876,9 @@ that changes what people can do links a user guide PR.
     from a picture or page, page sections, icons and generated images in place,
     size presets, fragment links from the Prototype tab, the phone's QR code,
     Build in Code, and one PDF of chosen frames. No new dependency and no schema
-    change. A picture of the marks, dragging to connect and flow transitions,
-    sending to a paired phone, and PNGs of chosen frames remain.
+    change. A picture of the marks is built since, with no schema change.
+    Dragging to connect and flow transitions, sending to a paired phone, and
+    PNGs of chosen frames remain.
 12. **Design Studio, second part (built).** Components and instances at Canvas
     schema 43, and React prototypes with their pinned transform at Canvas
     schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the

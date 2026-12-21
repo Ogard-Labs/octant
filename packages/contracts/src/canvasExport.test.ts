@@ -275,6 +275,17 @@ describe("a Canvas HTML file", () => {
     expect(() => decodeCanvasHtmlFileRequest({ ...request, path: "/tmp/out.html" })).toThrow();
   });
 
+  it("names one frame for a frame picture, and only for one", () => {
+    const frame = { blockId: "screens", frameId: "checkout" };
+    const picture = { ...request, form: "frame-png", frame };
+    expect(decodeCanvasHtmlFileRequest(picture).frame).toEqual(frame);
+    expect(() => decodeCanvasHtmlFileRequest({ ...request, form: "frame-png" })).toThrow();
+    expect(() => decodeCanvasHtmlFileRequest({ ...request, frame })).toThrow();
+    expect(() =>
+      decodeCanvasHtmlFileRequest({ ...picture, frame: { ...frame, frameId: "../x" } }),
+    ).toThrow();
+  });
+
   it("names a bare file, and refuses a body past the file's cap", () => {
     expect(decodeCanvasHtmlFileResult(ready)).toEqual(ready);
     expect(() => decodeCanvasHtmlFileResult({ ...ready, fileName: "../Launch.html" })).toThrow();

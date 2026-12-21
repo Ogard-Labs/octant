@@ -791,6 +791,60 @@ export class CanvasExportService {
     return bindings.length === 1 ? bindings[0] : undefined;
   }
 
+  /**
+   * One frame of one design as a PNG, for the window that asked: drawn as
+   * Design Studio draws it, running nothing, even for a design that runs
+   * script, because that is the picture the person sees while they work.
+   * It goes to no destination, so nothing is approved or journaled; the
+   * caller has already run the same read check as opening the Canvas.
+   */
+  async framePicture(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: CanvasVersionId;
+    readonly blockId: string;
+    readonly frameId: string;
+    readonly frameTheme: CanvasExportFrameTheme | undefined;
+  }): Promise<
+    | { readonly kind: "picture"; readonly title: string; readonly bytes: Uint8Array }
+    | CanvasExportRefusal
+  > {
+    const loaded = this.#load(input.canvasId, input.versionId);
+    if (loaded === undefined || String(loaded.versionId) !== String(input.versionId)) {
+      return refused("unavailable", "Canvas is unavailable.");
+    }
+    const renderer = this.#renderer;
+    if (renderer === undefined || !(await renderer.available())) {
+      return refused("unavailable", "This host has no browser to draw pictures with.");
+    }
+    const source = loaded.blocks.find((block) => String(block.blockId) === input.blockId);
+    if (source?.kind !== "design" || source.size === "document") {
+      return refused("unavailable", "That design is no longer on the Canvas.");
+    }
+    const frame = source.frames.find((entry) => String(entry.frameId) === input.frameId);
+    if (frame === undefined)
+      return refused("unavailable", "That frame is no longer in the design.");
+    // Drawn still: a running design's markup with its script kept but never
+    // run, as Studio's Design draws it, one frame to a page.
+    const still = stillDesign(source);
+    const document: CanvasExportDocument = { ...loaded, blocks: [still] };
+    const frameTheme = canvasLookFrameTheme(loaded.definition?.designSystem) ?? input.frameTheme;
+    const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
+    const subject = chosenFramesSubject(document, frameTheme, designFonts, {
+      blockId: input.blockId,
+      frameIds: [input.frameId],
+    });
+    if (subject.kind === "refused") return subject;
+    const drawn = await renderer.renderPictures({
+      format: "png",
+      theme: frameTheme?.scheme ?? "light",
+      subject,
+    });
+    const bytes = drawn.kind === "rendered" ? drawn.files[0] : undefined;
+    if (bytes === undefined)
+      return refused("unavailable", "The browser could not draw this frame.");
+    return { kind: "picture", title: frame.title, bytes };
+  }
+
   async #deliver(
     target: CanvasExportTarget,
     output: CanvasExportRenderedOutput,
@@ -1277,6 +1331,71 @@ function pictureSubject(
         ),
       })),
   };
+}
+
+/** A design drawn still: its markup with any script kept but never run. */
+function stillDesign(block: CanvasDesignBlock): CanvasDesignBlock {
+  if (block.runsScript !== true) return block;
+  const {
+    runsScript: _runs,
+    libraries: _libraries,
+    motion: _motion,
+    data: _data,
+    ...still
+  } = block;
+  return still;
+}
+
+/**
+ * The chosen frames of one design, each on a sheet of its own size, in the
+ * order the design holds them. Only a design that runs no script has a page
+ * per frame; a running design is one program, so it is refused here.
+ */
+function chosenFramesSubject(
+  document: CanvasExportDocument,
+  frameTheme: CanvasExportFrameTheme | undefined,
+  designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
+  chosen: { readonly blockId: string; readonly frameIds: ReadonlyArray<string> },
+):
+  | Extract<CanvasExportPictureRequest["subject"], { readonly kind: "frames" }>
+  | CanvasExportRefusal {
+  const block = document.blocks.find((entry) => String(entry.blockId) === chosen.blockId);
+  if (block?.kind !== "design" || block.size === "document") {
+    return refused("malformed", "Only a design's frames can be chosen for a picture.");
+  }
+  if (block.runsScript === true) {
+    return refused(
+      "refused",
+      "A design that runs script is one running page; export it without choosing frames.",
+    );
+  }
+  const wanted = new Set(chosen.frameIds);
+  if (
+    wanted.size === 0 ||
+    [...wanted].some((frameId) => !block.frames.some((frame) => String(frame.frameId) === frameId))
+  ) {
+    return refused("malformed", "A chosen frame is not in that design.");
+  }
+  const pages = renderCanvasDesignExportFrames(
+    block,
+    frameTheme,
+    undefined,
+    designFonts?.get(String(block.blockId)),
+    canvasDesignPageData(block, document.blocks),
+  );
+  if (pages === undefined) {
+    return refused(
+      "malformed",
+      "A design in the workspace theme needs the theme the window draws it with.",
+    );
+  }
+  const frames: CanvasExportPictureFrame[] = [];
+  block.frames.forEach((frame, index) => {
+    const page = pages[index];
+    if (!wanted.has(String(frame.frameId)) || page?.width === undefined) return;
+    frames.push({ page: page.page, sandbox: page.sandbox, width: page.width, height: page.height });
+  });
+  return { kind: "frames", frames };
 }
 
 /**

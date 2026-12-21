@@ -3328,6 +3328,10 @@ function renderNonCodeTab(
                   serverUrl: props.projectServerUrl,
                   windowCapability: props.projectWindowCapability,
                 }),
+                threadServer: {
+                  serverUrl: props.projectServerUrl,
+                  windowCapability: props.projectWindowCapability,
+                },
               })}
           {...(props.onPinCanvasInFocusZone === undefined
             ? {}

@@ -23,6 +23,7 @@ export {
 import { personDecides } from "./hostAnswer";
 import { Schema } from "effect";
 import { CanvasFrameTheme, CanvasId, CanvasVersionId } from "./canvas";
+import { CanvasBlockId, CanvasDesignFrameId } from "./canvasIdentity";
 import { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
 import { CANVAS_SHARE_MAX_IMAGES, CanvasShareImage } from "./canvasShare";
 import { UtcTimestamp } from "./events";
@@ -644,15 +645,30 @@ export type CanvasExportPrepareResult = typeof CanvasExportPrepareResult.Type;
 export const CANVAS_HTML_FILE_MAX_BYTES = 7 * 1024 * 1024;
 export const CANVAS_HTML_FILE_IMAGES_MAX_BYTES = 4 * 1024 * 1024;
 
-/** What one HTML-file request takes: HTML document, mockup TSX handoff, Word `.docx`, CSV, or Excel `.xlsx`. */
+/**
+ * What one HTML-file request takes: HTML document, mockup TSX handoff, Word
+ * `.docx`, CSV, Excel `.xlsx`, or `frame-png`, one design frame as a PNG.
+ */
 export const CanvasHtmlFileForm = Schema.Literals([
   "document",
   "mockups-tsx",
   "docx",
   "csv",
   "xlsx",
+  "frame-png",
 ]);
 export type CanvasHtmlFileForm = typeof CanvasHtmlFileForm.Type;
+
+/**
+ * One frame of one design. A `frame-png` request names it, and the host draws
+ * that frame as Design Studio draws it, running nothing, for the window that
+ * asked: a picture to copy or to send with the person's own message.
+ */
+export const CanvasHtmlFileFrame = Schema.Struct({
+  blockId: CanvasBlockId,
+  frameId: CanvasDesignFrameId,
+});
+export type CanvasHtmlFileFrame = typeof CanvasHtmlFileFrame.Type;
 
 export const CanvasHtmlFileRequest = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
@@ -663,7 +679,13 @@ export const CanvasHtmlFileRequest = Schema.Struct({
   frameTheme: Schema.optional(CanvasExportFrameTheme),
   /** `mockups-tsx` returns each mockup's variants as dependency-free components. */
   form: Schema.optional(CanvasHtmlFileForm),
-});
+  /** The frame a `frame-png` request draws; no other form names one. */
+  frame: Schema.optional(CanvasHtmlFileFrame),
+}).check(
+  Schema.makeFilter((request) => (request.form === "frame-png") === (request.frame !== undefined), {
+    message: "Only a frame picture names a frame, and it always names one.",
+  }),
+);
 export type CanvasHtmlFileRequest = typeof CanvasHtmlFileRequest.Type;
 
 export const CanvasHtmlFileResult = Schema.Union([

@@ -14,6 +14,8 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { PickerGroup } from "@octant/domain";
 import type { CanvasSelectionWithoutId } from "../canvasCommentAgentTurn";
 import type { DesignStudioAgentOutcome, DesignStudioHost } from "./designStudioHost";
+import type { StudioMarksPictures } from "./studioMarksPicture";
+import type { StudioMark } from "./studioTypes";
 import {
   studioAskPrompt,
   studioBuildInCodePrompt,
@@ -33,6 +35,8 @@ export interface DesignStudioTurn {
   /** Names the send, so a retry of the same request is the same turn. */
   readonly attemptKey: string;
   readonly selections: ReadonlyArray<CanvasSelectionWithoutId>;
+  /** Pictures already staged on the owning thread, which the turn carries. */
+  readonly attachmentIds?: ReadonlyArray<string>;
 }
 
 /** A page of a Studio Canvas: every block is a design that is not a document. */
@@ -257,6 +261,16 @@ export interface DesignStudioHostInput {
       }
     | { readonly ok: false; readonly message: string }
   >;
+  /**
+   * Draws each marked frame of the version a turn names with the marks over
+   * it, and stages the pictures on the owning thread. Absent, or answering
+   * undefined, the marks travel as text alone.
+   */
+  readonly stageMarksPictures?: (request: {
+    readonly versionId: CanvasContextSelection["versionId"];
+    readonly block: CanvasDesignBlock;
+    readonly marks: ReadonlyArray<StudioMark>;
+  }) => Promise<StudioMarksPictures | undefined>;
   /** Opens a Code thread draft in the Canvas's Project; absent without one. */
   readonly startCodeThread?: (prompt: string) => void;
   readonly phoneLink?: string;
@@ -300,14 +314,25 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
     // Each turn is made against the version the agent will read: what the
     // person changed in Studio is saved first, and the prompt and its
     // selections name the version that save made.
+    type Head = {
+      readonly versionId: CanvasContextSelection["versionId"];
+      readonly sequence: number;
+    };
+    type Made = {
+      readonly prompt: string;
+      readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
+      /** Pictures staged for this turn, dropped again if it is not sent. */
+      readonly pictures?: StudioMarksPictures;
+    };
     const sendAbout = async (
       kind: string,
       blockId: string,
-      make: (canvas: StudioPromptCanvas) => {
-        readonly prompt: string;
-        readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
-      },
-      at?: { readonly versionId: CanvasContextSelection["versionId"]; readonly sequence: number },
+      make: (
+        canvas: StudioPromptCanvas,
+        head: Head,
+        block: CanvasDesignBlock,
+      ) => Made | Promise<Made>,
+      at?: Head,
     ): Promise<DesignStudioAgentOutcome> => {
       const block = blockOf(blockId);
       if (block === undefined) return missing;
@@ -317,10 +342,12 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
         if (!settled.ok) return { status: "refused", message: settled.message };
         head = settled;
       }
-      const made = make(
+      const made = await make(
         promptCanvas(input.definition, String(input.canvasId), head.sequence, block),
+        head,
+        block,
       );
-      return send({
+      const outcome = await send({
         prompt: made.prompt,
         attemptKey: [kind, String(input.canvasId), String(head.sequence), made.prompt].join("\n"),
         selections: designStudioTurnSelections({
@@ -331,18 +358,36 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
           block,
           targets: made.targets,
         }),
+        ...(made.pictures === undefined ? {} : { attachmentIds: made.pictures.attachmentIds }),
       });
+      if (outcome.status !== "sent") await made.pictures?.discard();
+      return outcome;
     };
+    const stageMarksPictures = input.stageMarksPictures;
     host.ask = (request) =>
-      sendAbout("studio-ask", request.blockId, (canvas) => ({
-        prompt: studioAskPrompt({
-          canvas,
-          prompt: request.prompt,
-          picks: request.picks,
-          marks: request.marks,
-        }),
-        targets: studioPickedLayers(request.picks, request.marks),
-      }));
+      sendAbout("studio-ask", request.blockId, async (canvas, head, block) => {
+        // The picture is drawn from the version the agent will read, which
+        // holds what the person just changed in Studio.
+        const pictures =
+          request.marks.length === 0 || stageMarksPictures === undefined
+            ? undefined
+            : await stageMarksPictures({
+                versionId: head.versionId,
+                block,
+                marks: request.marks,
+              }).catch(() => undefined);
+        return {
+          prompt: studioAskPrompt({
+            canvas,
+            prompt: request.prompt,
+            picks: request.picks,
+            marks: request.marks,
+            ...(pictures === undefined ? {} : { picturedFrameIds: pictures.frameIds }),
+          }),
+          targets: studioPickedLayers(request.picks, request.marks),
+          ...(pictures === undefined ? {} : { pictures }),
+        };
+      });
     host.critique = (request) =>
       sendAbout("studio-critique", request.blockId, (canvas) => ({
         prompt: studioCritiquePrompt({ canvas, frameIds: request.frameIds }),

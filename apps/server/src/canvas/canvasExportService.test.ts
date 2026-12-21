@@ -518,6 +518,81 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws one frame still for the window that asked, journaling nothing", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [
+          { frameId: "home", title: "Home", html: "<h1>Home</h1>" },
+          { frameId: "about", title: "About", html: "<h1>About</h1>" },
+        ],
+      },
+      {
+        blockId: "app",
+        schemaVersion: 26,
+        kind: "design",
+        title: "App",
+        size: "phone",
+        theme: "none",
+        runsScript: true,
+        frames: [{ frameId: "start", title: "Start", html: "<h1>Start</h1>" }],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const { service, eventStore, connection } = harness(undefined, {
+      doc,
+      renderer: fakeRenderer(requests),
+    });
+    const picture = await service.framePicture({
+      canvasId,
+      versionId,
+      blockId: "site",
+      frameId: "about",
+      frameTheme: undefined,
+    });
+    expect(picture).toMatchObject({ kind: "picture", title: "About" });
+    expect(requests[0]?.format).toBe("png");
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    expect(subject.frames).toHaveLength(1);
+    expect(subject.frames[0]).toMatchObject({ sandbox: "", width: 390, height: 844 });
+    expect(subject.frames[0]?.page).toContain("About");
+    expect(subject.frames[0]?.page).not.toContain("Home");
+    // A running design is drawn as Studio's Design draws it: still.
+    const still = await service.framePicture({
+      canvasId,
+      versionId,
+      blockId: "app",
+      frameId: "start",
+      frameTheme: undefined,
+    });
+    expect(still.kind).toBe("picture");
+    const running = requests[1]?.subject;
+    if (running?.kind !== "frames") throw new Error("expected a frames subject");
+    expect(running.frames[0]?.sandbox).toBe("");
+    expect(
+      await service.framePicture({
+        canvasId,
+        versionId,
+        blockId: "site",
+        frameId: "missing",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "refused", code: "unavailable" });
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
   it("draws a deck block as one picture per slide, a design slide showing its named frame", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const doc: CanvasExportDocument = {

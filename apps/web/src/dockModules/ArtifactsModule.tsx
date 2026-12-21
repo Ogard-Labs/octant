@@ -363,7 +363,10 @@ export default function ArtifactsModule(props: Props) {
               tab={tab}
               {...(serverUrl === undefined || windowCapability === undefined
                 ? {}
-                : { queueClient: createThreadMessageQueueClient({ serverUrl, windowCapability }) })}
+                : {
+                    queueClient: createThreadMessageQueueClient({ serverUrl, windowCapability }),
+                    threadServer: { serverUrl, windowCapability },
+                  })}
             />
           </Suspense>
         ) : (

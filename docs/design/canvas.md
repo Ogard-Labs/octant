@@ -4701,8 +4701,19 @@ agent co-editing cues without widening frame isolation.
   authority, naming the version the save made; the design and every picked
   frame or layer ride along as Canvas selections, at most 16. Marks are never
   saved into the design: they travel as their shapes in frame pixels and the
-  layers they cover. Critique asks for findings against a fixed rubric
-  (hierarchy, spacing, alignment, contrast, consistency with the look,
+  layers they cover, and, where the window can stage a picture on the owning
+  thread, as a picture of each marked frame (at most four) with the marks
+  drawn over it in the window's accent colour: the host draws the frame from
+  the version the save made with the HTML file's `frame-png` form, the window
+  draws the marks on it, and the picture is staged on the owning thread the
+  way that thread's composer stages one and named by the message's
+  `attachmentIds`, so the host checks it against the thread exactly as a
+  composer's picture. A frame the host cannot draw, or a window that cannot
+  stage a picture, leaves its marks as text alone, and a message that is not
+  sent drops the pictures it staged. The picture is a copy of what the person
+  saw for that one message, never part of the design. Critique asks for
+  findings against a fixed rubric (hierarchy, spacing, alignment, contrast,
+  consistency with the look,
   accessibility), at most 12, left as the agent's comments anchored to a block,
   a frame, or a layer through the Canvas tool's `comment` operation. Explore
   takes two to five named briefs, each on the thread's own routing or a
@@ -5070,7 +5081,14 @@ nothing leaves to anyone but the reader. The file carries its own
 that resolve under the version's provenance are written in as `data:` images
 within a per-file image budget, and the file has its own size cap so the answer
 fits the remote gateway. The owning rule is in
-[Canvas: HTML file](#design-block).
+[Canvas: HTML file](#design-block). Its `frame-png` form names one frame of
+one design (`frame: { blockId, frameId }`) and answers that frame as a PNG
+(`ready-binary`, `image/png`) the host's browser draws as Design Studio's
+Design draws it: one page per frame under the static frame policy, running
+nothing, so a running design's markup is drawn with its script kept but not
+run. It is the same read, for the same window, with the same nothing
+journaled; a picture past the 4 MiB image budget is refused as `too-large`,
+and a host with no browser to draw with refuses it as `unavailable`.
 
 The folder destination ships in-tree on that same port, so it is offered,
 approved, and journaled exactly as a plugin's contribution is. Its folder comes

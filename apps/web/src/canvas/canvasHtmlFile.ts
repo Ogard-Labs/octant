@@ -183,6 +183,22 @@ export function printHtmlInFrame(
   });
 }
 
+/**
+ * One design frame as a PNG the host drew for this window, as Studio draws
+ * it, or undefined when the host could not draw it. It is a read of the
+ * version named, like opening it, and goes nowhere but this window.
+ */
+export async function canvasFramePicture(
+  load: CanvasHtmlFileLoader,
+  request: Omit<CanvasHtmlFileRequest, "form" | "frame"> & {
+    readonly frame: NonNullable<CanvasHtmlFileRequest["frame"]>;
+  },
+): Promise<Blob | undefined> {
+  const result = await render(load, { ...request, form: "frame-png" });
+  if (result.kind !== "ready-binary" || result.mimeType !== "image/png") return undefined;
+  return new Blob([decodeBase64Bytes(result.base64)], { type: "image/png" });
+}
+
 async function render(
   load: CanvasHtmlFileLoader,
   request: CanvasHtmlFileRequest,

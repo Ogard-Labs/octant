@@ -37,6 +37,7 @@ import {
   type CanvasBlockId,
   type CanvasDefinition,
   type CanvasDesignAssetsOutcome,
+  type CanvasDesignBlock,
   type CanvasPlanTask,
   type CanvasPlanTaskStatus,
   type CanvasId,
@@ -161,12 +162,25 @@ import {
 } from "./references/useCanvasInlineReferences";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
+  designFrameDimensions,
   readWorkspaceFrameTheme,
   withWorkspaceFrameTheme,
   type DesignAssetRuntime,
   type DesignFontRuntime,
 } from "./blocks/designDocument";
-import { copyCanvasHtml, printCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
+import {
+  canvasFramePicture,
+  copyCanvasHtml,
+  printCanvasHtml,
+  saveCanvasHtmlFile,
+} from "./canvasHtmlFile";
+import { createCanvasTurnPictures } from "./canvasTurnPictures";
+import {
+  stageStudioMarksPictures,
+  studioMarksInk,
+  studioMarksPicture,
+} from "./studio/studioMarksPicture";
+import type { StudioMark } from "./studio/studioTypes";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
@@ -240,6 +254,13 @@ export interface CanvasWorkspaceTabProps {
    * authority, and the host refuses it when the person cannot reach the thread.
    */
   readonly queueClient?: ThreadMessageQueueClient;
+  /**
+   * Where the owning thread's composer stages pictures, reached with this
+   * window's capability. With it Design Studio sends a picture of the
+   * person's marks beside their description; without it the marks travel as
+   * text alone.
+   */
+  readonly threadServer?: { readonly serverUrl: string; readonly windowCapability: string };
   readonly tab: Extract<WorkspaceTab, { readonly kind: "canvas" }>;
   readonly onPinCanvasInFocusZone?: (request: {
     readonly canvasId: CanvasId;
@@ -1849,6 +1870,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     expectedSequence >= headSequence;
   const studioProjectId = props.tab.projectId;
   const onStartCodeTask = props.onStartPlanTask;
+  const threadServerUrl = props.threadServer?.serverUrl;
+  const threadServerCapability = props.threadServer?.windowCapability;
+  const turnPictures = useMemo(
+    () =>
+      threadServerUrl === undefined || threadServerCapability === undefined
+        ? undefined
+        : createCanvasTurnPictures({
+            serverUrl: threadServerUrl,
+            windowCapability: threadServerCapability,
+          }),
+    [threadServerCapability, threadServerUrl],
+  );
   const editStudio = editSession.edit;
   const flushStudio = editSession.flush;
   // The Project design system's component catalog, read once a Studio opens
@@ -1965,8 +1998,52 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 attemptKey: turn.attemptKey,
                 canvasSelection: first,
                 moreSelections: more,
+                ...(turn.attachmentIds === undefined ? {} : { attachmentIds: turn.attachmentIds }),
               });
             },
+            ...(turnPictures === undefined || htmlFile === undefined
+              ? {}
+              : {
+                  stageMarksPictures: (request: {
+                    readonly versionId: CanvasVersionId;
+                    readonly block: CanvasDesignBlock;
+                    readonly marks: ReadonlyArray<StudioMark>;
+                  }) => {
+                    const frameOf = (frameId: string) =>
+                      request.block.frames.find((frame) => String(frame.frameId) === frameId);
+                    const where = {
+                      mode: reviseBase.mode,
+                      threadId: String(reviseBase.originThreadId),
+                    };
+                    const ink = studioMarksInk();
+                    return stageStudioMarksPictures(
+                      {
+                        framePicture: (frameId) => {
+                          const frame = frameOf(frameId);
+                          return frame === undefined
+                            ? Promise.resolve(undefined)
+                            : canvasFramePicture(htmlFile, {
+                                schemaVersion: 1,
+                                kind: "canvas-html-file",
+                                canvasId: props.tab.canvasId,
+                                versionId: request.versionId,
+                                frame: { blockId: request.block.blockId, frameId: frame.frameId },
+                                frameTheme: readWorkspaceFrameTheme(document.documentElement),
+                              });
+                        },
+                        frameWidth: (frameId) =>
+                          designFrameDimensions(request.block, frameOf(frameId)).width,
+                        draw: (input) => studioMarksPicture({ ...input, colours: ink }),
+                        upload: (picture) => turnPictures.upload({ ...where, ...picture }),
+                        discard: (attachmentId) => turnPictures.discard({ ...where, attachmentId }),
+                      },
+                      {
+                        frameTitle: (frameId) => frameOf(frameId)?.title ?? "Frame",
+                        marks: request.marks,
+                      },
+                    );
+                  },
+                }),
             phoneLink: `octant://hosts/${encodeURIComponent(String(reviseBase.hostId))}/threads/${reviseBase.mode}/${encodeURIComponent(String(reviseBase.originThreadId))}`,
             ...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups }),
           }
@@ -1991,6 +2068,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     studioQueue,
     reviseBase,
     selectedVersionId,
+    htmlFile,
+    turnPictures,
     studioCanSend,
     studioEditable,
     studioPages,
