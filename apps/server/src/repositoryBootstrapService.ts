@@ -1,4 +1,4 @@
-import { execFile as nodeExecFile, spawn as nodeSpawn } from "node:child_process";
+import { spawn as nodeSpawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { constants as fsConstants, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import {
@@ -49,6 +49,7 @@ import {
   validateBootstrapRelativePath,
 } from "@octant/domain/repository-bootstrap-policy";
 import type { BindingReceiptStorePort } from "./bindingReceiptStore";
+import { gitGlobalExcludesArgs, listGitIgnoredEntries } from "./code/gitIgnoredEntries";
 import { runHostGit } from "./code/hostGitReads";
 import { secretGuardRefusal } from "./process/secretGuard";
 import type { ProjectRootPort } from "./projectRootPort";
@@ -455,36 +456,17 @@ export class RepositoryBootstrapService {
     const derived = deriveBootstrapCloneRemotes(originUrl);
     const repositoryName = defaultBootstrapFolderName(derived.repositoryName, project.name);
 
-    const excludesArgs = await this.#globalExcludesArgs(canonicalRoot, signal);
-    const ignoredRead = await runHostGit(
-      [
-        ...excludesArgs,
-        "-C",
-        canonicalRoot,
-        "ls-files",
-        "--others",
-        "--ignored",
-        "--exclude-standard",
-        "--directory",
-        "--no-empty-directory",
-        "-z",
-      ],
-      signal,
-    );
+    const excludesArgs = await gitGlobalExcludesArgs(canonicalRoot, signal, this.#env, this.#homeDir);
+    const ignoredRead = await listGitIgnoredEntries(canonicalRoot, excludesArgs, signal);
 
     const ignoredFiles: RepositoryBootstrapIgnoredFile[] = [];
     let truncated = false;
     let omittedCount = 0;
     let omittedOversizedCount = 0;
 
-    if (ignoredRead.exitCode === 0 && ignoredRead.stdout.length > 0) {
-      const entries = ignoredRead.stdout.split("\0").filter((entry) => entry.length > 0);
-      const rawFiles: string[] = [];
-      const rawDirs: string[] = [];
-      for (const entry of entries) {
-        if (entry.endsWith("/")) rawDirs.push(entry.slice(0, -1));
-        else rawFiles.push(entry);
-      }
+    if (ignoredRead.status === "listed") {
+      const rawFiles = [...ignoredRead.files];
+      const rawDirs = ignoredRead.directories.map((entry) => entry.slice(0, -1));
 
       // `git ls-files --directory` collapses untracked directories that hold
       // only ignored files (e.g. `apps/` when `apps/web/.env.local` exists in a
@@ -619,7 +601,7 @@ export class RepositoryBootstrapService {
     }
 
     // Confirm Git actually considers this path ignored in this repository.
-    const excludesArgs = await this.#globalExcludesArgs(canonicalRoot, signal);
+    const excludesArgs = await gitGlobalExcludesArgs(canonicalRoot, signal, this.#env, this.#homeDir);
     const ignoreCheck = await runHostGit(
       [...excludesArgs, "-C", canonicalRoot, "check-ignore", "-q", "--", checked.normalized],
       signal,
@@ -1428,82 +1410,6 @@ export class RepositoryBootstrapService {
         message: "Could not place copied file into destination.",
       };
     }
-  }
-
-  /**
-   * Resolves the user's effective global `core.excludesFile` without enabling
-   * arbitrary global Git configuration during repository reads, so files ignored
-   * only by the user's global excludes file remain discoverable and readable.
-   * Leaves repository-local `core.excludesFile` untouched when configured.
-   */
-  async #globalExcludesArgs(
-    canonicalRoot: string,
-    signal: AbortSignal,
-  ): Promise<ReadonlyArray<string>> {
-    // Respect a repository's own local/worktree `core.excludesFile` instead of
-    // overriding it with `-c` (which takes precedence over repository config).
-    const repoExcludes = await runHostGit(
-      ["-C", canonicalRoot, "config", "--get", "core.excludesFile"],
-      signal,
-    );
-    if (repoExcludes.exitCode === 0 && repoExcludes.stdout.trim() !== "") {
-      return [];
-    }
-
-    const env: NodeJS.ProcessEnv = {
-      GIT_TERMINAL_PROMPT: "0",
-      GIT_CONFIG_NOSYSTEM: "1",
-    };
-    for (const key of ["PATH", "HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL"] as const) {
-      const value = this.#env[key];
-      if (value !== undefined && value !== "") env[key] = value;
-    }
-
-    const configured = await new Promise<string | undefined>((resolve) => {
-      nodeExecFile(
-        "git",
-        [
-          "-C",
-          canonicalRoot,
-          "config",
-          "--global",
-          "--includes",
-          "--path",
-          "--get",
-          "core.excludesFile",
-        ],
-        {
-          encoding: "utf8",
-          env,
-          shell: false,
-          signal,
-          timeout: 3_000,
-          windowsHide: true,
-        },
-        (error, stdout) => {
-          if (error) {
-            resolve(undefined);
-            return;
-          }
-          const trimmed = stdout.trim();
-          resolve(trimmed === "" ? undefined : trimmed);
-        },
-      );
-    });
-    if (configured !== undefined) {
-      return ["-c", `core.excludesFile=${configured}`];
-    }
-
-    const xdgHome = this.#env.XDG_CONFIG_HOME;
-    const defaultGlobalIgnore =
-      xdgHome !== undefined && xdgHome !== ""
-        ? join(xdgHome, "git", "ignore")
-        : join(this.#homeDir, ".config", "git", "ignore");
-    const info = await lstat(defaultGlobalIgnore).catch(() => undefined);
-    if (info !== undefined && info.isFile()) {
-      return ["-c", `core.excludesFile=${defaultGlobalIgnore}`];
-    }
-    return [];
   }
 
   #requireCodeProject(

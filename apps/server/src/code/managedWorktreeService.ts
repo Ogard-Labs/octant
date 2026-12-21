@@ -30,6 +30,7 @@ import {
 import { forReceipt } from "./boundedGit";
 import { recognizedManagedWorktreeCheckoutId } from "./managedCodeThreadCreation";
 import { managedWorktreeHostScope } from "./managedWorktreeHostScope";
+import type { DependencyCloneInput } from "./worktreeDependencyClones";
 import type { RepositoryIdentityObservation } from "./repositoryIdentity";
 
 export type ManagedWorktreeRefObservation =
@@ -494,6 +495,7 @@ export type PullRequestMergedPredicate = (
 ) => Promise<boolean> | boolean;
 
 export interface ManagedWorktreeServiceOptions {
+  readonly cloneDependencies?: (input: DependencyCloneInput) => Promise<unknown>;
   readonly setupRecipe?: (projectId: ProjectId) => ProjectAction | undefined;
   readonly grants: ManagedRootGrantStore;
   readonly receipts: ManagedWorktreeReceiptPort;
@@ -538,12 +540,14 @@ export class ManagedWorktreeService {
   readonly #git: ManagedWorktreeGitPort;
   readonly #authority: ManagedWorktreeAuthorityPort;
   readonly #now: () => number;
+  readonly #cloneDependencies: ManagedWorktreeServiceOptions["cloneDependencies"];
   readonly #setupRecipe: ManagedWorktreeServiceOptions["setupRecipe"];
   readonly #isPullRequestMerged: PullRequestMergedPredicate | undefined;
   readonly #worktreeBaseDirectory: ManagedWorktreeServiceOptions["worktreeBaseDirectory"];
   readonly #homeDirectory: () => string;
 
   constructor(options: ManagedWorktreeServiceOptions) {
+    this.#cloneDependencies = options.cloneDependencies;
     this.#setupRecipe = options.setupRecipe;
     this.#grants = options.grants;
     this.#receipts = options.receipts;
@@ -677,6 +681,7 @@ export class ManagedWorktreeService {
     const confirmation = await this.#confirmCreatedWorktree(input, fresh.state, signal);
     if (confirmation !== "ready") return { status: confirmation, receipt };
 
+    await this.#cloneBeforeReady(input, receipt, signal);
     try {
       receipt = await this.#receipts.transition(receipt.receiptId, "ready");
     } catch {
@@ -892,6 +897,25 @@ export class ManagedWorktreeService {
     }
   }
 
+  async #cloneBeforeReady(
+    input: ManagedWorktreeCreationInput,
+    receipt: ManagedWorktreeReceipt,
+    signal: AbortSignal,
+  ): Promise<void> {
+    if (input.personalMove === true) return;
+    try {
+      await this.#cloneDependencies?.({
+        receiptId: receipt.receiptId,
+        projectId: input.projectId,
+        projectFolder: receipt.canonicalRepositoryPath,
+        worktreeRoot: receipt.canonicalWorktreePath,
+        signal,
+      });
+    } catch {
+      // Dependency cloning is optional. Git already confirmed the checkout.
+    }
+  }
+
   async #resumeCreation(
     input: ManagedWorktreeCreationInput,
     signal: AbortSignal,
@@ -985,6 +1009,7 @@ export class ManagedWorktreeService {
     if (receipt.state === "ready") {
       return { status: "ready", targetPath: receipt.canonicalWorktreePath, receipt };
     }
+    await this.#cloneBeforeReady(input, receipt, signal);
     try {
       receipt = await this.#receipts.transition(receipt.receiptId, "ready");
     } catch {

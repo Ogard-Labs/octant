@@ -852,6 +852,8 @@ const CodeWorktreePolicyFields = {
   location: Schema.optional(CodeWorktreeLocation),
   /** Whether new managed worktrees default to fetching and starting from remote. Absent is on. */
   startFromOrigin: Schema.optional(Schema.Boolean),
+  /** Clone installed dependencies into new worktrees. Absent is on unless overridden. */
+  cloneDependencies: Schema.optional(Schema.Boolean),
   /**
    * Seconds between background fetches of each active Code checkout's
    * delivery remote. Absent is 30; `0` turns background fetch off.
@@ -879,6 +881,8 @@ const CodeWorktreePolicyFields = {
 export const CodeWorktreeProjectOverride = Schema.Struct({
   location: Schema.optional(Schema.NullOr(CodeWorktreeLocation)),
   startFromOrigin: Schema.optional(Schema.Boolean),
+  /** Clone installed dependencies into new worktrees. Absent is on unless overridden. */
+  cloneDependencies: Schema.optional(Schema.Boolean),
   autoPullDefaultBranch: Schema.optional(Schema.Boolean),
   branchPrefix: Schema.optional(CodeBranchPrefix),
   branchNaming: Schema.optional(CodeWorktreeNaming),

@@ -100,6 +100,8 @@ import {
   observeManagedWorktreeExecutionIdentity,
 } from "../code/managedWorktreeNodePorts";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import { createCopyOnWriteClonePort } from "../code/copyOnWriteClone";
+import { WorktreeDependencyClones } from "../code/worktreeDependencyClones";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
@@ -2022,6 +2024,17 @@ export function wireProviders(deps: ProvidersDependencies) {
         () => false,
       ),
     );
+    const clones = new WorktreeDependencyClones({
+      port: createCopyOnWriteClonePort(),
+      clock: () => new Date().toISOString(),
+      choices: (projectId) => {
+        const settings = persistence.readCodeSettings()?.settings;
+        return {
+          dependencies: resolveWorktreeSettingsForProject(settings?.worktrees, projectId).cloneDependencies !== false,
+          envFiles: false,
+        };
+      },
+    });
     const worktreePreparation = new WorktreePreparationService({
       processRecovery: preparationRecovered ? "ready" : "uncertain",
       journal: persistence.journal,
@@ -2117,6 +2130,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         projectId,
       ).location;
     const managedWorktreeService = new ManagedWorktreeService({
+      cloneDependencies: (input) => clones.cloneInto(input),
       setupRecipe: setupRecipeForProject,
       grants: managedRootGrants,
       receipts: managedWorktreeReceipts,

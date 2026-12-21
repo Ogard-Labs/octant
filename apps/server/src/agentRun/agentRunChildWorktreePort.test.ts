@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import {
   decodeCodeCheckoutIdentity,
   decodeChildWorktreeSnapshotData,
+  decodeProjectAction,
   decodeProjectId,
   type ChildWorktreeSnapshotData,
   decodeProviderInstanceId,
@@ -19,7 +20,7 @@ import {
   observeManagedWorktreeExecutionIdentity,
 } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import { ManagedWorktreeService } from "../code/managedWorktreeService";
+import { ManagedWorktreeService, type ManagedWorktreeServiceOptions } from "../code/managedWorktreeService";
 import {
   createAgentRunChildWorktreePort,
   agentRunChildWorktreeLookup,
@@ -51,8 +52,9 @@ afterEach(async () => {
 async function fixture(
   options: Pick<
     Parameters<typeof createAgentRunChildWorktreePort>[0],
-    "sourceSnapshot" | "applySourceSnapshot" | "sourceSnapshotApplied"
+    "sourceSnapshot" | "applySourceSnapshot" | "sourceSnapshotApplied" | "prepareForExecution"
   > = {},
+  creation: Pick<ManagedWorktreeServiceOptions, "setupRecipe" | "cloneDependencies"> = {},
 ) {
   const root = await mkdtemp(join(tmpdir(), "octant-child-workspaces-"));
   directories.push(root);
@@ -79,6 +81,7 @@ async function fixture(
   if (observed.status !== "available") throw new Error("repository fixture unavailable");
   const managedReceipts = new ManagedWorktreeReceiptStore({ dataDirectory: join(root, "data") });
   const service = new ManagedWorktreeService({
+    ...creation,
     grants: new ManagedRootGrantStore(),
     receipts: managedReceipts,
     ...ports,
@@ -121,6 +124,50 @@ async function fixture(
 }
 
 describe("Code child workspace ownership", () => {
+  it("clones from the Project folder before running a child worktree's setup recipe", async () => {
+    const steps: string[] = [];
+    const f = await fixture(
+      {
+        prepareForExecution: async (receipt) => {
+          steps.push(`setup ${receipt.canonicalWorktreePath}`);
+          return undefined;
+        },
+      },
+      {
+        setupRecipe: () => decodeProjectAction({
+          id: requestId, name: "Prepare", command: "prepare", directory: ".", preparesWorktrees: true,
+        }),
+        cloneDependencies: async ({ projectFolder, worktreeRoot }) => {
+          steps.push(`clone ${projectFolder} into ${worktreeRoot}`);
+        },
+      },
+    );
+    const parentCheckoutRoot = join(await realpath(f.root), "parent");
+    await execFileAsync("git", ["-C", f.code.repositoryRoot, "worktree", "add", "-b", "parent", parentCheckoutRoot]);
+    const prepared = await f.workspace.prepare({
+      requestId,
+      windowId,
+      parent: { ...f.parent, checkoutRoot: parentCheckoutRoot },
+      code: { ...f.code, parentCheckoutRoot },
+    });
+    if (prepared.status !== "prepared" || prepared.workspace.kind !== "code-worktree")
+      throw new Error("expected child");
+    const receipt = await f.managedReceipts.load(String(prepared.workspace.worktreeReceiptId));
+    if (receipt === undefined) throw new Error("expected receipt");
+    const worktreeRoot = receipt.canonicalWorktreePath;
+    expect(await f.port.verifyExecution({
+      requestId,
+      parentThreadId,
+      repositoryId: f.code.repositoryId,
+      repositoryRoot: f.code.repositoryRoot,
+      parentCheckoutRoot,
+      worktreeRoot,
+      executionPolicy: "approval-gated",
+      signal,
+    })).toMatchObject({ status: "verified" });
+    expect(steps).toEqual([`clone ${f.code.repositoryRoot} into ${worktreeRoot}`, `setup ${worktreeRoot}`]);
+  });
+
   it("admits a selected snapshot only after its child copy is recorded complete", async () => {
     let seed: ChildWorktreeSnapshotData | undefined;
     const applied = new Set<string>();

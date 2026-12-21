@@ -249,6 +249,19 @@ describe("Code aggregate contracts", () => {
     ).toThrow();
   });
 
+  it("decodes settings saved before dependency cloning and the new Project choices", () => {
+    const settings = {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      version: 1,
+      updatedAt: now,
+    };
+    const project = "10000000-0000-4000-8000-000000000001";
+    const worktrees = { cloneDependencies: false, byProject: { [project]: { cloneDependencies: true } } };
+    expect(decodeCodeSettings(settings)).not.toHaveProperty("worktrees");
+    expect(decodeCodeSettings({ ...settings, worktrees })).toMatchObject({ worktrees });
+  });
+
   it("replays worktree settings stored before they existed, and refuses a prefix Git would reject", () => {
     const settings = {
       defaultExecutionPolicy: "approval-gated",
