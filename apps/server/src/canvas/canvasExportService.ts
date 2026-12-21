@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import {
   canvasImageBlockAssets,
   type CanvasBlock,
+  type CanvasBlockId,
   type CanvasDefinition,
   type CanvasDesignAssetResolution,
   type CanvasDesignBlock,
@@ -194,6 +195,16 @@ type PendingExport =
 const decodeApprovalId = Schema.decodeUnknownSync(CanvasExportApprovalId);
 const decodeRecordId = Schema.decodeUnknownSync(CanvasExportRecordId);
 
+/** A deck's slides drawn once for every reader who steps through them, or why not. */
+type DrawnSlides =
+  | { readonly kind: "drawn"; readonly pictures: ReadonlyArray<Uint8Array> }
+  | { readonly kind: "unavailable"; readonly message: string };
+
+/** How many decks' drawn slides the host keeps, so stepping through one draws it once. */
+const SLIDE_PICTURE_DECKS_KEPT = 3;
+
+const NO_SLIDE_BROWSER = "This computer has no browser to draw slides with.";
+
 function refused(code: CanvasExportRefusal["code"], message: string): CanvasExportRefusal {
   return { kind: "refused", code, message };
 }
@@ -212,6 +223,12 @@ export class CanvasExportService {
   readonly #pending = new Map<string, PendingExport>();
   /** Exports a restart cut off, per Canvas, oldest first; see `settleUnconfirmed`. */
   readonly #unconfirmed = new Map<string, CanvasExportRecorded[]>();
+  /**
+   * The decks whose slides were drawn most recently, newest last, each by
+   * version, deck, and frame theme: one drawing serves every slide a reader
+   * steps to, and a version never changes, so a drawing never goes stale.
+   */
+  readonly #slidePictures = new Map<string, Promise<DrawnSlides>>();
 
   constructor(options: CanvasExportServiceOptions) {
     this.#load = options.load;
@@ -913,6 +930,120 @@ export class CanvasExportService {
         };
       });
     return { ...subject, designAssets, designPages };
+  }
+
+  /**
+   * One slide of a deck as a PNG at 1920 by 1080, drawn as the PNG export
+   * draws it, for a reader the route has already checked: the phone shows a
+   * deck's slides as these pictures, and Copy as PNG copies one. Nothing is
+   * written anywhere and nothing is journaled. The deck is drawn whole once
+   * per version and frame theme and kept for the next slide a reader asks
+   * for; a host with no browser answers that it cannot draw.
+   */
+  async slidePicture(input: {
+    readonly canvasId: CanvasId;
+    readonly versionId: CanvasVersionId;
+    readonly deckBlockId: CanvasBlockId;
+    readonly slideId: string;
+    readonly frameTheme: CanvasExportFrameTheme | undefined;
+  }): Promise<
+    | { readonly kind: "drawn"; readonly png: Uint8Array; readonly position: number }
+    | { readonly kind: "unavailable"; readonly message: string }
+  > {
+    const document = this.#load(input.canvasId, input.versionId);
+    const definition = document?.definition;
+    if (
+      document === undefined ||
+      definition === undefined ||
+      String(document.versionId) !== String(input.versionId)
+    ) {
+      return { kind: "unavailable", message: "Canvas is unavailable. Reopen it from the Project." };
+    }
+    const deck = definition.blocks.find(
+      (block): block is Extract<CanvasBlock, { kind: "deck" }> =>
+        block.kind === "deck" && String(block.blockId) === String(input.deckBlockId),
+    );
+    const index =
+      deck === undefined
+        ? -1
+        : canvasDeckSlideBlocks(deck, definition.blocks).findIndex(
+            (entry) => String(entry.slide.slideId) === input.slideId,
+          );
+    if (deck === undefined || index < 0) {
+      return { kind: "unavailable", message: "That slide is not in this version of the deck." };
+    }
+    const renderer = this.#renderer;
+    if (renderer === undefined || !(await renderer.available())) {
+      return { kind: "unavailable", message: NO_SLIDE_BROWSER };
+    }
+    // A Canvas wearing a look draws in the look, whatever the reader's theme.
+    const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
+    const key = JSON.stringify([
+      String(document.canvasId),
+      String(document.versionId),
+      String(deck.blockId),
+      frameTheme ?? null,
+    ]);
+    let drawing = this.#slidePictures.get(key);
+    if (drawing === undefined) {
+      drawing = this.#drawDeckSlides(renderer, document, definition, deck.blockId, frameTheme);
+      while (this.#slidePictures.size >= SLIDE_PICTURE_DECKS_KEPT) {
+        const oldest = this.#slidePictures.keys().next().value;
+        if (oldest === undefined) break;
+        this.#slidePictures.delete(oldest);
+      }
+    } else {
+      this.#slidePictures.delete(key);
+    }
+    this.#slidePictures.set(key, drawing);
+    const drawn = await drawing;
+    if (drawn.kind !== "drawn") {
+      // A drawing that failed is tried again by the next reader who asks.
+      if (this.#slidePictures.get(key) === drawing) this.#slidePictures.delete(key);
+      return drawn;
+    }
+    const png = drawn.pictures[index];
+    return png === undefined
+      ? { kind: "unavailable", message: "The browser could not draw this slide." }
+      : { kind: "drawn", png, position: index + 1 };
+  }
+
+  /** Every slide of one deck as a PNG, in order, with the images and faces it shows. */
+  async #drawDeckSlides(
+    renderer: CanvasExportRenderer,
+    document: CanvasExportDocument,
+    definition: CanvasDefinition,
+    deckBlockId: CanvasBlockId,
+    frameTheme: CanvasExportFrameTheme | undefined,
+  ): Promise<DrawnSlides> {
+    try {
+      await loadCanvasJsxTransform(document.blocks);
+      const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
+      const imaged = await this.#withDocumentImages(
+        { kind: "slides", definition, deckBlockId },
+        document,
+        designFonts,
+      );
+      const lookFonts = await this.#resolveLookFonts(document);
+      const drawn = await renderer.renderPictures({
+        format: "png",
+        theme: frameTheme?.scheme ?? "light",
+        subject:
+          lookFonts.length === 0 || imaged.kind === "frames" ? imaged : { ...imaged, lookFonts },
+      });
+      if (drawn.kind === "rendered") return { kind: "drawn", pictures: drawn.files };
+      return {
+        kind: "unavailable",
+        message:
+          drawn.reason === "no-browser"
+            ? NO_SLIDE_BROWSER
+            : drawn.reason === "no-renderer"
+              ? "This build carries no Canvas renderer to draw slides with."
+              : "The browser could not draw this deck.",
+      };
+    } catch {
+      return { kind: "unavailable", message: "The browser could not draw this deck." };
+    }
   }
 
   async #renderPictures(

@@ -448,8 +448,11 @@ PowerPoint export and the deck PDF at one 16:9 page per slide, with
 selectable text where print keeps the slide as drawn
 ([Canvas: Deck blocks](canvas.md#deck-blocks)); the PowerPoint file holds
 the deck's slides alone, and the designs a deck does not place stay in the
-PNG and PDF forms. Still to come: interactive slides (phase 9) and decks on
-the phone, which draws them as before.
+PNG and PDF forms. The phone steps through a deck's slides as the pictures
+the computer draws of them, the PNG export's own, and shows a slide's words
+and block where the computer cannot draw
+([Canvas: Deck blocks](canvas.md#deck-blocks)). Still to come: interactive
+slides (phase 9).
 
 A deck already presents design frames, mockup variants, and data blocks
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). A beautiful deck also needs the
@@ -780,7 +783,7 @@ public share service without script ([Public links](#public-links)).
 | Feature                             | Canvas and Present   | Phone                                         | Share viewer                                  | Public link                       | HTML export                 | PDF and PNG                 | Word, Excel, PowerPoint              |
 | ----------------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | --------------------------- | ------------------------------------ |
 | Looks and dark scheme               | Yes                  | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes                         | Word and Excel styles; PPTX pictures |
-| Slide kit and typed slides          | Yes                  | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes                         | PPTX pictures                        |
+| Slide kit and typed slides          | Yes                  | Pictures the computer draws                   | Yes                                           | Yes, slides linked without script | Yes                         | Yes                         | PPTX pictures                        |
 | Builds and transitions              | Yes                  | Final state                                   | Builds; no transition                         | Builds by links; no transition    | Final state                 | Final state                 | Final state                          |
 | Interactive slides                  | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still                       | Still                                |
 | Editor engine                       | Yes                  | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged                   | Unchanged                            |
@@ -822,7 +825,8 @@ that changes what people can do links a user guide PR.
    with entrances (diagram nodes and edges included), transitions, presenter
    view, image focus, video posters, decks on the public link, and deck and
    diagram checks. No new dependency. Builds in the share viewer and on the
-   public link followed at share version 33. Decks on the phone remain
+   public link followed at share version 33, and decks on the phone, as the
+   pictures the computer draws, with no schema change
    ([Presentations](#presentations)).
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider

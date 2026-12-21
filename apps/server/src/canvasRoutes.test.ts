@@ -1307,11 +1307,17 @@ describe("canvas routes", () => {
       },
     ]);
     let active = projectId;
+    const slidePicture = vi.fn(async () => ({
+      kind: "drawn" as const,
+      png: Uint8Array.of(137, 80, 78, 71),
+      position: 2,
+    }));
     const route = createCanvasRouteHandler({
       canvasProjection: projection,
       canvasService,
       windowAuthorityStore: store,
       resolveDesignAssets,
+      canvasExportService: { slidePicture } as never,
       projects: {
         bootstrap: async () => ({
           active: [
@@ -1390,6 +1396,33 @@ describe("canvas routes", () => {
       { canvasId, versionId, marks: "labelled" },
     );
 
+    // One slide as a picture goes through the same read check, drawn by the
+    // host's browser and sent back to the window that asked.
+    const slide = { deckBlockId: "deck", slideId: "b" };
+    expect((await ask({ ...request, form: "slide-png", slide })).body).toMatchObject({
+      kind: "ready-binary",
+      versionId,
+      fileName: "Quarterly summary-slide-2.png",
+      mimeType: "image/png",
+      base64: "iVBORw==",
+    });
+    expect(slidePicture).toHaveBeenCalledWith({
+      canvasId,
+      versionId,
+      deckBlockId: "deck",
+      slideId: "b",
+      frameTheme: undefined,
+    });
+    // A slide is named with that form, and the form names a slide.
+    expect((await ask({ ...request, slide })).body).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+    expect((await ask({ ...request, form: "slide-png" })).body).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+
     // A request the contract does not admit is refused as a value.
     expect((await ask({ ...request, path: "/etc/hosts" })).body).toMatchObject({
       kind: "refused",
@@ -1398,9 +1431,15 @@ describe("canvas routes", () => {
 
     // A window looking at another Project is told nothing and resolves nothing.
     resolveDesignAssets.mockClear();
+    slidePicture.mockClear();
     active = otherProjectId;
     expect((await ask(request)).body).toMatchObject({ kind: "refused", code: "unauthorized" });
     expect(resolveDesignAssets).not.toHaveBeenCalled();
+    expect((await ask({ ...request, form: "slide-png", slide })).body).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
+    expect(slidePicture).not.toHaveBeenCalled();
 
     // A request without the window credential is refused before anything is read.
     const anonymous = await route(

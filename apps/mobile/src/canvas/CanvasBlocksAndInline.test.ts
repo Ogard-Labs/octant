@@ -13,6 +13,7 @@ import {
 import { canvasChoiceQuestionFingerprint } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
 import { CanvasDetailView } from "./CanvasDetailView";
+import { formatCanvasSnapshot } from "./canvasSnapshot";
 import { CanvasLibrarySheet } from "./CanvasLibrarySheet";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
 
@@ -710,5 +711,192 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
         title: "Pricing chart",
       },
     ]);
+  });
+
+  describe("a deck on the phone", () => {
+    const deckId = "20000000-0000-4000-8000-000000000260";
+    const deckVersion = () =>
+      decodeCanvasVersion({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        versionId,
+        canvasId,
+        sequence: 1,
+        createdAt: now,
+        createdBy: { kind: "local-user", actorId: "20000000-0000-4000-8000-000000000209" },
+        definition: {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          title: "Quarter in review",
+          sourceManifest: [],
+          provenance: {
+            hostId: "local",
+            mode: "chat",
+            projectId: null,
+            threadId: "20000000-0000-4000-8000-000000000208",
+            actor: { kind: "local-user", actorId: "20000000-0000-4000-8000-000000000209" },
+            providerInstanceId: "10000000-0000-4000-8000-000000000001",
+            modelId: "gpt-5",
+            createdAt: now,
+          },
+          blocks: [
+            {
+              blockId: "20000000-0000-4000-8000-000000000261",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "metric",
+              label: "Annual revenue",
+              value: 12,
+              unit: "M",
+            },
+            {
+              blockId: "20000000-0000-4000-8000-000000000262",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "status",
+              label: "Launch",
+              value: "On track",
+              tone: "success",
+            },
+            {
+              blockId: deckId,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "deck",
+              title: "Quarter in review",
+              footer: "Octant",
+              slides: [
+                {
+                  slideId: "revenue",
+                  blockId: "20000000-0000-4000-8000-000000000261",
+                  title: "Revenue doubled",
+                  takeaway: "Twelve million a year.",
+                  notes: "Pause here.",
+                },
+                { slideId: "launch", blockId: "20000000-0000-4000-8000-000000000262" },
+              ],
+            },
+          ],
+        },
+      });
+
+    function deckTransport(
+      answer: (slideId: string) => unknown,
+      asked: Array<Record<string, unknown>>,
+    ): MobileRemoteTransport {
+      return {
+        hostId: "20000000-0000-4000-8000-000000000200",
+        authenticatedFetch: async ({ path, body }) => {
+          if (path.startsWith("/api/canvas/get")) {
+            return Response.json({ kind: "ready", version: deckVersion() });
+          }
+          if (path.startsWith("/api/canvas/html-file")) {
+            const request = JSON.parse(String(body)) as Record<string, unknown>;
+            asked.push(request);
+            const slide = request.slide as { readonly slideId: string };
+            return Response.json(answer(slide.slideId));
+          }
+          if (path.startsWith("/api/canvas/public-shares")) {
+            return Response.json({ kind: "canvas-public-shares", shares: [] });
+          }
+          return Response.json({
+            kind: "artifact-library-listing",
+            entries: [],
+            projects: [],
+            tags: [],
+            matchCount: 0,
+            truncated: false,
+            generatedAt: now,
+          });
+        },
+      };
+    }
+
+    const detail = (transport: MobileRemoteTransport) =>
+      createElement(CanvasDetailView, {
+        actsAsHostPerson: true,
+        canvasId: String(canvasId),
+        onBack: () => undefined,
+        stale: false,
+        initialTitle: "Quarter in review",
+        transport,
+        watchingOnly: false,
+      });
+
+    it("shows each slide as the computer draws it, one at a time, stepped with Previous and Next", async () => {
+      const asked: Array<Record<string, unknown>> = [];
+      const container = await mount(
+        detail(
+          deckTransport(
+            (slideId) => ({
+              kind: "ready-binary",
+              canvasId,
+              versionId,
+              fileName: `Quarter in review-slide-${slideId === "revenue" ? "1" : "2"}.png`,
+              mimeType: "image/png",
+              base64: "iVBORw0KGgo=",
+            }),
+            asked,
+          ),
+        ),
+      );
+      const find = (id: string) =>
+        container.querySelector<HTMLElement>(`[data-testid="mobile-canvas-deck-${id}-${deckId}"]`);
+      expect(find("position")?.textContent).toBe("Slide 1 of 2");
+      expect(find("picture")).toBeTruthy();
+      expect(container.textContent).toContain("Revenue doubled");
+      // The phone asks for one slide, as a picture in its own scheme.
+      expect(asked).toHaveLength(1);
+      expect(asked[0]).toMatchObject({
+        kind: "canvas-html-file",
+        form: "slide-png",
+        slide: { deckBlockId: deckId, slideId: "revenue" },
+        frameTheme: { scheme: "light" },
+      });
+      // The notes stay on the computer.
+      expect(container.textContent).not.toContain("Pause here.");
+      expect(find("previous")?.getAttribute("aria-disabled")).toBe("true");
+      await act(async () => {
+        find("next")?.click();
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(find("position")?.textContent).toBe("Slide 2 of 2");
+      expect(asked.at(-1)).toMatchObject({ slide: { slideId: "launch" } });
+      await act(async () => {
+        find("previous")?.click();
+      });
+      expect(find("position")?.textContent).toBe("Slide 1 of 2");
+      // A slide already drawn is not asked for again.
+      expect(asked).toHaveLength(2);
+    });
+
+    it("shows a slide's words and its block when the computer cannot draw it", async () => {
+      const container = await mount(
+        detail(
+          deckTransport(
+            () => ({
+              kind: "refused",
+              code: "unavailable",
+              message: "This computer has no browser to draw slides with.",
+            }),
+            [],
+          ),
+        ),
+      );
+      const text =
+        container.querySelector(`[data-testid="mobile-canvas-deck-text-${deckId}"]`)?.textContent ??
+        "";
+      expect(text).toContain("Revenue doubled");
+      expect(text).toContain("Twelve million a year.");
+      expect(text).toContain("Annual revenue");
+      expect(text).toContain("12 M");
+      expect(text).toContain("Octant");
+      expect(text).toContain("This computer has no browser to draw slides with.");
+    });
+
+    it("copies a deck as its slides' names and takeaways, without the notes", () => {
+      const text = formatCanvasSnapshot(deckVersion());
+      expect(text).toContain(
+        "### Quarter in review (Deck · 2 slides)\n1. Revenue doubled — Twelve million a year.\n2. Slide 2",
+      );
+      expect(text).not.toContain("Pause here.");
+    });
   });
 });

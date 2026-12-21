@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
+  decodeCanvasBlockId,
   decodeCanvasId,
   decodeCanvasVersionId,
   type CanvasBlock,
@@ -627,6 +628,114 @@ describe("canvas export service", () => {
     expect(subject).not.toHaveProperty("designPages");
     expect(prepared.card.files).toHaveLength(2);
     expect(prepared.card.drawsDesignFrames).toBe(true);
+    connection.close();
+  });
+
+  it("draws a deck's slide as a PNG for a reader, the whole deck once for every slide", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "signups",
+        schemaVersion: 1,
+        kind: "metric",
+        label: "Weekly signups",
+        value: 1284,
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+      definition: deckDefinition(blocks),
+    };
+    const { service, eventStore, connection } = harness(undefined, {
+      doc,
+      renderer: fakeRenderer(requests),
+    });
+    const ask = (slideId: string, deckBlockId = "deck") =>
+      service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId(deckBlockId),
+        slideId,
+        frameTheme: undefined,
+      });
+    expect(await ask("b")).toEqual({
+      kind: "drawn",
+      png: Uint8Array.of(137, 80, 78, 71, 1),
+      position: 2,
+    });
+    expect(await ask("a")).toEqual({
+      kind: "drawn",
+      png: Uint8Array.of(137, 80, 78, 71, 0),
+      position: 1,
+    });
+    // One drawing of the version serves every slide a reader steps to.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      format: "png",
+      theme: "light",
+      subject: { kind: "slides", deckBlockId: "deck" },
+    });
+    // A slide or deck the version does not hold is answered, not drawn.
+    expect(await ask("missing")).toMatchObject({ kind: "unavailable" });
+    expect(await ask("a", "signups")).toMatchObject({ kind: "unavailable" });
+    expect(requests).toHaveLength(1);
+    // Drawing a slide is a read: nothing is held for approval or journaled.
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
+  it("answers that a host with no browser cannot draw a slide", async () => {
+    const blocks = [
+      { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: {
+        available: async () => false,
+        renderPictures: async () => {
+          throw new Error("A host with no browser draws nothing.");
+        },
+      },
+    });
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toEqual({
+      kind: "unavailable",
+      message: "This computer has no browser to draw slides with.",
+    });
     connection.close();
   });
 

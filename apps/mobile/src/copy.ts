@@ -820,6 +820,11 @@ export const MOBILE_COPY = {
   canvasesEmptyLibrary: "No Canvases on this computer yet.",
   canvasesLoading: "Loading Canvases…",
   canvasCopySnapshot: "Copy snapshot",
+  canvasDeckPrevious: "Previous",
+  canvasDeckNext: "Next",
+  canvasDeckEmpty: "This deck has no slides yet.",
+  canvasDeckPosition: (position: number, count: number) =>
+    `Slide ${String(position)} of ${String(count)}`,
   canvasSnapshotCopied: "Snapshot copied.",
   canvasSnapshotCopyFailed: "Could not copy snapshot.",
   canvasTagsTitle: "Tags",

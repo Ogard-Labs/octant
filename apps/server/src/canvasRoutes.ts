@@ -3685,6 +3685,40 @@ async function renderCanvasHtmlFileForReader(
     };
   }
   const definition = read.version.definition;
+  // One slide as a picture goes back to the reader that asked, as the other
+  // forms do: drawn in the host's browser as the PNG export draws it, under
+  // the read check above, naming no destination and journaling nothing.
+  if (input.form === "slide-png" && input.slide !== undefined) {
+    const exporter = dependencies.canvasExportService;
+    if (exporter === undefined) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message: "This computer cannot draw slides.",
+      };
+    }
+    const drawn = await exporter.slidePicture({
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      deckBlockId: input.slide.deckBlockId,
+      slideId: String(input.slide.slideId),
+      frameTheme: input.frameTheme,
+    });
+    if (drawn.kind !== "drawn") {
+      return { kind: "refused", code: "unavailable", message: drawn.message };
+    }
+    if (drawn.png.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+      return { kind: "refused", code: "too-large", message: "This slide's picture is too large." };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(definition.title)}-slide-${String(drawn.position)}.png`,
+      mimeType: "image/png",
+      base64: Buffer.from(drawn.png).toString("base64"),
+    };
+  }
   // The TSX handoff names no destination and journals nothing, exactly as the
   // document form: the file goes back to the window that asked, generated
   // from the share-filtered mockups as the HTML form is.

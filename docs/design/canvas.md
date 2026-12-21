@@ -1927,6 +1927,25 @@ the document's own numbers. Share versions 12 (flow), 13 (mockup library), and
 before a desktop release publishes them, as
 [Canvas public links](canvas-public-links.md#the-service) requires.
 
+**On the phone and as one picture.** The phone shows a deck as its slides,
+one at a time, with Previous and Next and the slide's place ("Slide 2 of
+5"). Each slide is the picture the computer draws of it: the reader file
+route (`POST /api/canvas/html-file`) answers its `slide-png` form, which
+names a deck of the version and one of its slides, with that slide as a
+1920 by 1080 PNG (`ready-binary`, `image/png`), drawn finished by the
+preview page as the PNG export draws it, in the Canvas's look or else in the
+reader's `frameTheme`. The form is a read under the same window
+authorization as the HTML file (a paired device's read grant included): it
+names no destination, holds no approval card, journals nothing, and goes
+back only to the reader. The host draws the deck whole once per version and
+frame theme and keeps the three decks drawn most recently, so stepping
+through a deck draws it once. A host with no browser, or one that cannot
+draw the deck, answers `unavailable` with the reason, and the phone then
+shows the slide's title, its block as the phone draws blocks, its takeaway,
+the deck's header and footer, and the reason. The presenter's notes stay on
+the computer, and the phone's Copy snapshot lists the deck's slides by name
+and takeaway, without them.
+
 ### Slides in a layout, builds, and the presenter view
 
 From Canvas schema version 37 a deck looks designed on every slide. An older
@@ -5077,7 +5096,10 @@ nothing leaves to anyone but the reader. The file carries its own
 that resolve under the version's provenance are written in as `data:` images
 within a per-file image budget, and the file has its own size cap so the answer
 fits the remote gateway. The owning rule is in
-[Canvas: HTML file](#design-block).
+[Canvas: HTML file](#design-block). Its `slide-png` form draws one deck slide
+as a PNG under the same authorization, in the host's browser with the
+network off as the PNG export draws it, and returns it the same way
+([Deck blocks](#deck-blocks)).
 
 The folder destination ships in-tree on that same port, so it is offered,
 approved, and journaled exactly as a plugin's contribution is. Its folder comes
