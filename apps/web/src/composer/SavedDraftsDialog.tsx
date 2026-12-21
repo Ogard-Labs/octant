@@ -160,11 +160,12 @@ export function SavedDraftsDialog(props: {
               onChange={(e) => setFilter(e.currentTarget.value)}
               onKeyDown={onDraftKeyDown}
             />
-            {/* The field's own clear, not the browser's blue one. */}
+            {/* The field's own clear, not the browser's blue one, named Clear
+                apart from the no-match line's Clear search. */}
             {filter === "" ? null : (
               <OctantIconButton
                 className="saved-drafts__clear"
-                label="Clear search"
+                label="Clear"
                 onClick={clearSearch}
                 size="icon-sm"
                 type="button"

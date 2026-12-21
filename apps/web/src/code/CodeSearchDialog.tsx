@@ -301,13 +301,9 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               ref={inputRef}
               value={query}
             />
+            {/* Named by its own word: the no-match line's link is Clear search. */}
             {query === "" ? null : (
-              <OctantButton
-                size="sm"
-                variant="ghost"
-                aria-label="Clear search"
-                onClick={clearQuery}
-              >
+              <OctantButton size="sm" variant="ghost" onClick={clearQuery}>
                 Clear
               </OctantButton>
             )}
