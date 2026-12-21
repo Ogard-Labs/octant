@@ -200,6 +200,23 @@ bootstrap carry the thread, and a Chat navigation row and a row of the
 `quietUpdate` only when the thread holds one. A host that predates it sends
 none, and a client then orders and ages the row by `updatedAt`.
 
+An Undo of a Settle is not activity either. The mode's Settle command
+(`complete-chat-thread`, `complete-work-thread`, `complete-code-thread`) writes
+`settledFrom: { at, activityAt }` beside the `updatedAt` it stamps, in the
+same shape, and every command that drops `completedAt` drops it too. The
+mode's reopen command (`reopen-chat-thread`, `reopen-work-thread`,
+`reopen-code-thread`) takes an optional `undoesSettle: true`, which a client
+sends only from the Undo of a Settle. The host's domain rule
+(`settleUndoActivityTime`) then writes `quietUpdate: { at, activityAt }` with
+the stamp it makes and `settledFrom.activityAt`, only while the thread is
+still settled at `settledFrom.at`, `updatedAt` still equals it and no turn or
+message has moved since; otherwise, and for a reopen without the field, it
+writes nothing and the reopen is activity. Both records are part of the
+whole-thread event, so a replay gives the same ages. Commands are decoded
+strictly, so a host that predates the field refuses a reopen that carries it;
+the desktop and the phone then send the plain reopen once. A client that
+predates the field sends none and gets a reopen that counts as activity.
+
 Restore is Archive's own command with `active`, so the host admits it exactly
 where it admits Archive, before anything is written: a window on this computer,
 a device the host's person paired, and an agent whose grant includes

@@ -113,4 +113,24 @@ export type ThreadQuietUpdate = typeof ThreadQuietUpdate.Type;
  */
 export const ThreadActivityFields = {
   quietUpdate: Schema.optional(ThreadQuietUpdate),
+  /**
+   * What a Settle leaves beside the `updatedAt` it stamps, in the same shape:
+   * `at` is that stamp and `activityAt` when the thread last moved before it.
+   * A Settle is activity, so lists read the stamp; this is what a reopen that
+   * undoes the Settle puts back (`undoesSettle`), while the thread is still
+   * settled at `at` and nothing has moved since. Set with `completedAt` and
+   * dropped with it. Absent from an older host and on a thread settled before.
+   */
+  settledFrom: Schema.optional(ThreadQuietUpdate),
+} as const;
+
+/**
+ * What a reopen command may say about itself. `undoesSettle` marks it as the
+ * Undo of the Settle just made: the host then leaves the thread's place and
+ * age as they were before that Settle, if nothing has happened to the thread
+ * since, and stamps `updatedAt` with a `quietUpdate` beside it. Absent, the
+ * reopen is the person's return and counts as activity.
+ */
+export const ThreadReopenFields = {
+  undoesSettle: Schema.optional(Schema.Literal(true)),
 } as const;

@@ -753,7 +753,7 @@ a **Pinned** heading and the rest follows, after the list's gap between
 groups and with no heading of its own
 ([Workspace](workspace.md#navigation-and-projects)): the
 rows that wait on the person first, then every other thread by activity,
-newest first, where a pin, a rename and a snooze are not activity
+newest first, where a pin, a rename, a snooze and the Undo of a Settle are not activity
 ([Workspace](workspace.md#thread-visibility-and-completion)). With nothing
 pinned there is no heading at all and the upper list is one run of rows. The
 **Pinned** heading shows its count and folds, and the window remembers the

@@ -1185,6 +1185,24 @@ Every read that lists a thread carries the record with it
 ([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)),
 and a host that predates it sends none, so its rows count from `updatedAt`.
 
+**An Undo of a Settle is not activity either** (maintainer decision,
+2026-12-21). Settle then Undo leaves the thread where it was before the
+Settle: the same place in every list and the same age on its row, on every
+client. An Undo only takes back a click, so the thread should not look as if
+it moved. The Settle itself still counts, so its row under Settled reads
+"now", and so do a deliberate Un-settle (the row's, the Settled shelf's or the
+thread's own), a wake and a message that brings the thread back: each is the
+person returning to it. The host knows an Undo because the reopen says so
+(`undoesSettle`), never from timing, and decides from its own record. A Settle
+records `settledFrom: { at, activityAt }` beside the `updatedAt` it stamps,
+in the shape of a quiet update, and a marked reopen writes that `activityAt`
+back as its `quietUpdate`, only while the thread is still settled at `at` and
+no turn or message has moved since. Otherwise, or without the mark, the
+reopen is activity. The Undo still stamps `updatedAt` and restarts the
+inactivity window, as every reopen does. A host that predates the mark
+refuses a reopen that carries it; the client then sends the plain reopen, so
+the Undo still brings the thread back, as activity.
+
 **One way to word a thread's age.** The sidebar row and its card, Home's Recent
 work and Pinned threads, Active work, the Board's cards, the dock's running
 threads and Zen word a thread's age with the row's short form (`now`, `5m`,
@@ -1470,7 +1488,8 @@ accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Mark
 done, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
 came from the row menu, a drag, the palette, the Archive page or an archived
 thread's notice. Undo is a new person command, never a rewrite: it sends
-the inverse command (Un-settle for a Settle or Mark done; Mark done again for a
+the inverse command (Un-settle for a Settle or Mark done, the one for a Settle
+marked as its Undo so the row keeps its place and age; Mark done again for a
 reopened thread that was marked Done; Wake for a snooze), and the host may
 refuse it like any other, its sentence then showing. Mark done on a thread that
 was already settled is undone by Reopen, then Settle, and then Pin if the

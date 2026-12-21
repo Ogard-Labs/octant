@@ -20,6 +20,8 @@ export interface ThreadSnoozeLike {
 export interface ThreadRestLike {
   readonly completedAt?: string | undefined;
   readonly settledBy?: string | undefined;
+  /** What the Settle recorded for its Undo; see {@link threadSettledFrom}. */
+  readonly settledFrom?: { readonly at: string; readonly activityAt: string } | undefined;
   readonly snooze?: ThreadSnoozeLike | undefined;
 }
 
@@ -227,8 +229,14 @@ export function finishedReportStillStands(input: {
  */
 export function restAfterReport<T extends ThreadRestLike>(
   thread: T,
-): Omit<T, "completedAt" | "settledBy" | "snooze"> & Pick<Partial<T>, "snooze"> {
-  const { completedAt: _completedAt, settledBy: _settledBy, snooze, ...rest } = thread;
+): Omit<T, "completedAt" | "settledBy" | "settledFrom" | "snooze"> & Pick<Partial<T>, "snooze"> {
+  const {
+    completedAt: _completedAt,
+    settledBy: _settledBy,
+    settledFrom: _settledFrom,
+    snooze,
+    ...rest
+  } = thread;
   return snooze === undefined || snooze.duringTurn === true ? rest : { ...rest, snooze };
 }
 
@@ -452,6 +460,53 @@ export function threadActivityTime<T extends string>(thread: {
   const quiet = thread.quietUpdate;
   if (quiet === undefined || quiet.at !== thread.updatedAt) return thread.updatedAt;
   return quiet.activityAt;
+}
+
+/**
+ * What a Settle keeps beside the update time it stamps: `at` is that stamp and
+ * `activityAt` the thread's activity time just before it. The Settle itself is
+ * activity, so lists read the stamp; this is only what an Undo of that Settle
+ * may put back.
+ */
+export function threadSettledFrom<T extends string>(
+  thread: {
+    readonly updatedAt: T;
+    readonly quietUpdate?: { readonly at: string; readonly activityAt: T } | undefined;
+  },
+  at: T,
+): { readonly at: T; readonly activityAt: T } {
+  return { at, activityAt: threadActivityTime(thread) };
+}
+
+/**
+ * The activity time a reopen puts back, or `undefined` when the reopen is
+ * activity of its own (maintainer decision, 2026-12-21). Only a reopen that
+ * says it undoes a Settle restores the time, and only while that Settle is the
+ * last thing that happened to the thread: it is still settled at the update
+ * time the Settle recorded, and no turn or message has moved since. A
+ * deliberate Un-settle, a reopen from a client that predates the marker, and
+ * an Undo after anything else touched the thread all count as activity.
+ */
+export function settleUndoActivityTime<T extends string>(
+  thread: {
+    readonly updatedAt: string;
+    readonly completedAt?: string | undefined;
+    readonly settledFrom?: { readonly at: string; readonly activityAt: T } | undefined;
+  },
+  input: {
+    readonly undoesSettle: boolean;
+    /** When a turn or message in the thread last moved, as the host reads it. */
+    readonly lastActivityAt?: string | undefined;
+  },
+): T | undefined {
+  const settle = thread.settledFrom;
+  if (!input.undoesSettle || settle === undefined) return undefined;
+  if (thread.completedAt !== settle.at || thread.updatedAt !== settle.at) return undefined;
+  if (input.lastActivityAt === undefined) return settle.activityAt;
+  const lastActivity = parseInstant(input.lastActivityAt);
+  const settledAt = parseInstant(settle.at);
+  if (lastActivity === undefined || settledAt === undefined) return undefined;
+  return lastActivity > settledAt ? undefined : settle.activityAt;
 }
 
 /** What settled a thread, as the settled notice and the phone row say it. */

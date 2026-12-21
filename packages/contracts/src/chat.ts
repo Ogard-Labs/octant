@@ -48,6 +48,7 @@ import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
 import {
   ThreadActivityFields,
+  ThreadReopenFields,
   ThreadRestFields,
   ThreadLimitedFields,
   ThreadTurnFailedFields,
@@ -771,6 +772,8 @@ export const SetChatThreadAutoSettleCommand = Schema.Struct({
 export const ReopenChatThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-chat-thread"),
   ...ChatThreadCommandFields,
+  /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
+  ...ThreadReopenFields,
 });
 /** Hide the thread until `until`; the host refuses a wake time that is not ahead. */
 export const SnoozeChatThreadCommand = Schema.Struct({
