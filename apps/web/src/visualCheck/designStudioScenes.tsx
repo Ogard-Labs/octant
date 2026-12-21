@@ -290,9 +290,6 @@ async function teaserStill(
   }
 }
 
-/** Stills the recording scene's host was asked for, and those not yet painted or given up on. */
-const stills = { asked: 0, pending: 0 };
-
 /**
  * The desktop app's prototype host, as much as the recording scene needs: it
  * opens the page, paints one still of it, and answers for it with a heartbeat
@@ -325,8 +322,6 @@ function installRecordingSceneHost(): void {
       readonly height: number;
       readonly scaleFactor: number;
     }) => {
-      stills.asked += 1;
-      stills.pending += 1;
       void teaserStill(width, height, scaleFactor).then((pixels) => {
         if (pixels !== undefined) {
           const frame = {
@@ -342,7 +337,6 @@ function installRecordingSceneHost(): void {
           };
           for (const listener of listeners) listener(frame);
         }
-        stills.pending -= 1;
       });
       const beat = () => {
         for (const listener of listeners) {
@@ -497,13 +491,7 @@ export const DESIGN_STUDIO_RENDERERS = [
       installRecordingSceneHost();
       return <CanvasDocument definition={teaser} designRunRuntime={desktopRun} />;
     },
-    settled: async () => {
-      await drawn('[data-testid="design-record"]')();
-      // A restart opens the page again, so the picture waits for every still.
-      const deadline = performance.now() + 10_000;
-      while ((stills.asked === 0 || stills.pending > 0) && performance.now() < deadline) {
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      }
-    },
+    // The surface once the host has painted the teaser's still on it.
+    settled: drawn('[data-canvas-design="teaser"] [data-loaded="true"]'),
   },
 ];

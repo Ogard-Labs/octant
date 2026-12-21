@@ -1967,6 +1967,10 @@ function RunningFrame({
     initialDocumentHeight(block, RUNNING_DESIGN_MIN_HEIGHT, RUNNING_DESIGN_MAX_HEIGHT),
   );
   const loads = useRef(0);
+  // Marked once the page has loaded: a frame's first load, or the first
+  // picture of it the prototype host paints.
+  const [loaded, setLoaded] = useState(false);
+  const painted = useCallback(() => setLoaded(true), []);
   const latestThemeRef = useRef<DesignFrameThemeValues | undefined>(liveTheme);
   latestThemeRef.current = liveTheme;
   const [stageRef, stage] = useSize();
@@ -1993,6 +1997,7 @@ function RunningFrame({
         onStop({ kind: "navigated" });
         return;
       }
+      setLoaded(true);
       const theme = latestThemeRef.current;
       const target = event.currentTarget.contentWindow;
       if (theme !== undefined && target !== null) {
@@ -2047,6 +2052,7 @@ function RunningFrame({
         onBridge={onBridge}
         onGone={onGone}
         onLeave={onLeave}
+        onPainted={painted}
         src={url}
         style={style}
         title={`${block.title}, running prototype`}
@@ -2068,7 +2074,7 @@ function RunningFrame({
   if (block.size === "document") {
     const width = Math.round(stage?.width ?? UNMEASURED_DOCUMENT_WIDTH);
     return (
-      <div ref={stageRef}>
+      <div data-loaded={loaded ? "true" : undefined} ref={stageRef}>
         {frame(
           onDesktopSurface ? { width: "100%", height } : { height },
           "canvas-design__document",
@@ -2087,7 +2093,7 @@ function RunningFrame({
           fitHeight ? stage.height / viewport.height : Infinity,
         );
   return (
-    <div className="canvas-design__stage" ref={stageRef}>
+    <div className="canvas-design__stage" data-loaded={loaded ? "true" : undefined} ref={stageRef}>
       <div
         className="canvas-design__preview"
         style={{ width: viewport.width * scale, height: viewport.height * scale }}

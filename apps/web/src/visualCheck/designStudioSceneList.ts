@@ -47,7 +47,7 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: DESIGN_STUDIO_RUN_SCENE,
     open: '[data-testid="design-studio-stage-run"]',
-    waitFor: '[data-testid="design-studio-run"] iframe',
+    waitFor: '[data-testid="design-studio-run"] [data-loaded="true"]',
   },
   { id: DESIGN_STUDIO_EXPLORE_SCENE, waitFor: '[role="dialog"]', narrow: true },
   { id: DESIGN_STUDIO_PHONE_SCENE, waitFor: '[data-testid="design-studio-phone-qr"]' },
