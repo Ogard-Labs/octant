@@ -39,7 +39,10 @@ export function canvasBlockLabel(block: CanvasDefinition["blocks"][number]): str
       return "Tabs";
     case "columns":
       return "Columns";
-    default:
-      return block.kind.replace("-", " ");
+    default: {
+      // A kind's name in sentence case, every hyphen a space: "Rich text".
+      const words = block.kind.replaceAll("-", " ");
+      return `${words.slice(0, 1).toUpperCase()}${words.slice(1)}`;
+    }
   }
 }

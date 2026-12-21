@@ -202,7 +202,7 @@ describe("canvas suggestion review", () => {
     expect(within(changes[3] as HTMLElement).getByText("Slide 2 · Next")).toBeInTheDocument();
     expect(screen.getByText("1 of 5 decided")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Accept: rich text" }));
+    await user.click(screen.getByRole("button", { name: "Accept: Rich text" }));
     expect(onDecide).toHaveBeenLastCalledWith(
       { kind: "change", changeId: "block:intro" },
       "accepted",

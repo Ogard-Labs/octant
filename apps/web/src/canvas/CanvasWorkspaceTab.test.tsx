@@ -1117,7 +1117,7 @@ describe("CanvasWorkspaceTab", () => {
       { timeout: 10_000 },
     );
     // The thread on a row that is gone still counts on its table's marker.
-    expect(screen.getByRole("button", { name: "2 open comments on table" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 open comments on Table" })).toBeInTheDocument();
     marker.focus();
     fireEvent.click(marker);
     const close = screen.getByRole("button", { name: "Close comments" });
