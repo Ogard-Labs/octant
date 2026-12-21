@@ -161,6 +161,50 @@ describe("continuing the same task elsewhere", () => {
     expect(await screen.findByText(/choose Open with draft/)).toBeVisible();
   });
 
+  it("sends a design alone, without the thread's draft", async () => {
+    const user = userEvent.setup();
+    const target = {
+      mode: "work" as const,
+      threadId: id,
+      canvas: { canvasId: id, blockId: "site" },
+    };
+    composerThreadDrafts.write("work", id, {
+      text: "Keep working",
+      caretIndex: 0,
+      stagedDropped: true,
+    });
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async (_url, init) => {
+      const command = JSON.parse(String(init?.body));
+      if (command.kind === "phones") return Response.json([{ deviceId: id, name: "Phone" }]);
+      if (command.kind === "offer") return Response.json({ status: "offered" });
+      return Response.json({ enabled: false });
+    });
+    render(
+      <ChoosePhone
+        port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+        location={target}
+        view="conversation"
+        onClose={vi.fn()}
+        onResume={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/Choose a phone to open this design/)).toBeVisible();
+    expect(screen.getByText(/The phone shows it from this computer/)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Include draft text" })).toBeNull();
+    // A design is a place on a Canvas, so there is no Project and view to remember.
+    expect(screen.queryByRole("checkbox", { name: /Remember Project and view/ })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Phone" }));
+    const offered = fetch.mock.calls
+      .map(([, init]) => JSON.parse(String(init?.body)))
+      .find((command) => command.kind === "offer");
+    expect(offered).toEqual({
+      kind: "offer",
+      deviceId: id,
+      target,
+    });
+    expect(await screen.findByText(/choose Open\./)).toBeVisible();
+  });
+
   it.each([false, true])(
     "accepts unsent text only into an empty composer (typed during offer: %s)",
     async (typed) => {

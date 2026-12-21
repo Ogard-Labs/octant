@@ -20,6 +20,11 @@ it("contacts only the selected thread's computer and reports a receipt only when
   expect(
     await requestDesktopContinuation(transport, "studio", { ...target, prompt: "draft" }),
   ).toBe("invalid");
+  // A design reaches a phone from a window; a phone never sends one back.
+  const canvas = { canvasId: target.threadId, blockId: "site" };
+  expect(await requestDesktopContinuation(transport, "studio", { ...target, canvas })).toBe(
+    "invalid",
+  );
   expect(authenticatedFetch).not.toHaveBeenCalled();
   expect(await requestDesktopContinuation(transport, "studio", target)).toBe("offered");
   expect(authenticatedFetch).toHaveBeenCalledWith({

@@ -8,7 +8,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { OctantToast } from "../ui/base/OctantToast";
 
-const labels = { thread: "Open thread", turn: "Open message", diff: "Open diff" };
+// A phone never sends a design; the label is here so every destination has one.
+const labels = {
+  thread: "Open thread",
+  turn: "Open message",
+  diff: "Open diff",
+  design: "Open design",
+};
 
 /** Only the window's own click navigates. Receiving a location never moves focus. */
 export function DesktopContinuationNotice(props: {

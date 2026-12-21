@@ -4170,36 +4170,53 @@
    transitions that start from the screen itself rather than a control. */
 
 .canvas-flow-player__body {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--oct-space-2);
   min-height: 60vh;
 }
 
 .canvas-flow-player__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
+/* The title keeps one line beside the controls, and ends in an ellipsis
+   before it would push them. */
 .canvas-flow-player__title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--oct-weight-medium);
+}
+
+/* The hint, or the scenario, takes its own line under the title and the
+   controls, so neither squeezes it. */
+.canvas-flow-player__under {
+  flex-basis: 100%;
+  order: 1;
 }
 
 .canvas-flow-player__hint {
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
-  margin-right: auto;
 }
 
 .canvas-flow-player__actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--oct-space-1);
 }
 
 .canvas-flow-player__stage {
   display: grid;
+  flex: 1 1 0;
+  min-height: 0;
   justify-content: center;
   align-content: center;
   justify-items: center;
@@ -4210,6 +4227,28 @@
 .canvas-flow-player__screen {
   display: grid;
   overflow: hidden;
+}
+
+/* A transition with motion moves to its screen the way a deck moves between
+   slides: the screen reached fades or pushes in. Back, Restart, and a cut
+   move at once, and under Reduce motion every move is a cut. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-flow-player__screen[data-transition="fade"] {
+    animation: canvas-deck-fade-in var(--oct-motion-panel) var(--oct-ease-standard) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-flow-player__screen[data-transition="push"] {
+    animation: canvas-flow-push-in var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+}
+
+@keyframes canvas-flow-push-in {
+  from {
+    opacity: 0;
+    translate: 24% 0;
+  }
 }
 
 .canvas-flow-player__links {

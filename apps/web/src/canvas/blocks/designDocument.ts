@@ -16,13 +16,18 @@ import {
 import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import { getDefaultToken } from "@octant/theme";
 import {
+  canvasEntranceStyles,
+  canvasEntranceWrap,
   DESIGN_FRAME_THEME_TOKEN_SOURCES,
   DESIGN_FRAME_THEME_TOKENS,
   designBrandStyleTags,
+  designFrameEntranceLinks,
+  designFrameEntrances,
   designDeclaredFamilies,
   designFrameTokenValueIsSafe,
   referencedBundledDesignFonts,
   renderWorkspaceThemeStyleTags,
+  type CanvasEntrances,
   type DesignFrameThemeValues,
 } from "@octant/domain";
 
@@ -338,6 +343,11 @@ export function designDocument(
      * on the live page.
      */
     readonly rootAttributes?: Readonly<Record<string, string | null | undefined>>;
+    /**
+     * Whether the person asked for reduced motion: a link with a transition
+     * then moves to its frame as a cut, as it does where the system asks.
+     */
+    readonly reducedMotion?: boolean;
   } = {},
 ): string {
   const isDocument = block.size === "document";
@@ -352,11 +362,26 @@ export function designDocument(
       ? String(singleShown.customSize.width)
       : String(CANVAS_DESIGN_VIEWPORT[block.size].width);
   const start = options.startFrameId ?? String(shown[0]?.frameId ?? "");
+  // A device page moves between its frames by `:target`, so a link with
+  // motion enters its frame with that motion: it names the frame's wrapper for
+  // that motion, and a link without one names the frame and cuts. A document
+  // shows every frame at once.
+  const entrances: CanvasEntrances =
+    isDocument || options.reducedMotion === true || shown.length < 2
+      ? new Map()
+      : designFrameEntrances(
+          shown.map((frame) => ({ frameId: String(frame.frameId), html: frame.html })),
+        );
+  const entranceStyles = canvasEntranceStyles(".octant-frame", entrances);
   const frames = shown
     .map((frame) => {
-      const id = escapeAttribute(String(frame.frameId));
-      const startMark = String(frame.frameId) === start ? " data-start" : "";
-      return `<div class="octant-frame" id="${id}"${startMark}>${withOwnAddress(withAssets(frame.html, options.assetUrls))}</div>`;
+      const frameId = String(frame.frameId);
+      const id = escapeAttribute(frameId);
+      const startMark = frameId === start ? " data-start" : "";
+      const markup = withOwnAddress(
+        withAssets(designFrameEntranceLinks(frame.html, entrances), options.assetUrls),
+      );
+      return `<div class="octant-frame" id="${id}"${startMark}>${canvasEntranceWrap(frameId, entrances.get(frameId), markup)}</div>`;
     })
     .join("");
   return [
@@ -365,6 +390,7 @@ export function designDocument(
     `<meta http-equiv="Content-Security-Policy" content="${FRAME_POLICY}">`,
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
+    entranceStyles === "" ? "" : `<style>${entranceStyles}</style>`,
     themeStyles(block, options.theme, isDocument),
     // The host refuses a stylesheet that closes its element; this keeps that
     // true for a document that reached the renderer some other way.

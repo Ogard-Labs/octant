@@ -1,7 +1,16 @@
 import "../../styles/canvas-flow-board.css";
-import type { CanvasBlock, CanvasFlowBlock, CanvasMockupBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_MAX_FLOW_EDGES,
+  CanvasFlowEdge,
+  type CanvasBlock,
+  type CanvasFlowBlock,
+  type CanvasFlowTransition,
+  type CanvasMockupBlock,
+} from "@octant/contracts/canvas";
 import {
   CANVAS_MOCKUP_DEVICE_NAME,
+  canvasFlowEdgeCaption,
+  canvasFlowTransitionName,
   canvasMockupCallouts,
   canvasMockupFrames,
   createFlowRuntimeState,
@@ -13,6 +22,7 @@ import {
 } from "@octant/domain";
 import type { CanvasFlowScreenSourceBlock } from "@octant/domain";
 import { layoutCanvasFlow } from "@octant/domain";
+import { Schema } from "effect";
 import {
   useCallback,
   useEffect,
@@ -26,7 +36,7 @@ import {
   type PointerEvent,
   type RefObject,
 } from "react";
-import { ChevronLeft, Play, RotateCcw, X } from "../../ui/icons";
+import { ChevronLeft, Link, Play, RotateCcw, X } from "../../ui/icons";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -37,8 +47,11 @@ import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import type { DesignAssetRuntime } from "./designDocument";
 import { DesignFrameView, FullscreenButton, useFullscreen, useSize } from "./DesignBlock";
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
-import { MockupFrame, type MockupHotspots } from "./MockupBlock";
+import { MockupFrame, type MockupFields, type MockupHotspots } from "./MockupBlock";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { useReducedMotion } from "./reducedMotion";
+import { DESIGN_RECORDING_MAX_SECONDS } from "../designRecording";
+import { TabRecordButton, TabRecordNote, useTabRecording } from "../TabRecordControls";
 
 /**
  * A flow block as a board: the screens it names, drawn at board scale and
@@ -104,6 +117,94 @@ export interface FlowBoardProps {
 const FLOW_SCREEN_LABEL_ALLOWANCE = 28;
 /** Room above an edge's line for its label, in board pixels. */
 const FLOW_EDGE_LABEL_ALLOWANCE = 20;
+/** A screen's link handle, in board pixels, standing just past its right side. */
+const FLOW_LINK_HANDLE = 20;
+/** Room around the handle for its pressed ring, and the gap it keeps from the screen and the line. */
+const FLOW_LINK_HANDLE_RING = 4;
+/** The band across a screen's middle that holds its Link here button. */
+const FLOW_LINK_TARGET_HEIGHT = 36;
+/** How far the pointer travels before a press on the handle becomes a drag. */
+const FLOW_LINK_DRAG_THRESHOLD = 4;
+
+const MOTION_CUT = "cut";
+const MOTION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly label: string }> = [
+  { id: MOTION_CUT, label: "Cut" },
+  { id: "fade", label: canvasFlowTransitionName("fade") },
+  { id: "push", label: canvasFlowTransitionName("push") },
+];
+
+const decodeFlowEdge = Schema.decodeUnknownSync(CanvasFlowEdge);
+
+type FlowLink =
+  | {
+      readonly kind: "added";
+      readonly edgeId: string;
+      readonly edges: ReadonlyArray<CanvasFlowEdge>;
+    }
+  | { readonly kind: "existing"; readonly edgeId: string }
+  | { readonly kind: "refused"; readonly message: string };
+
+/**
+ * A link from one screen to another as the board writes it: the flow's own
+ * plain link between them when it holds one, else a new edge named by the
+ * first free `link-<n>`. A hotspot's link is written where the hotspot lives,
+ * in its mockup or design frame, so the board adds only screen-level links.
+ */
+export function linkFlowScreens(block: CanvasFlowBlock, from: string, to: string): FlowLink {
+  if (from === to) return { kind: "refused", message: "A screen cannot link to itself." };
+  const existing = block.edges.find(
+    (edge) =>
+      String(edge.fromScreenId) === from &&
+      String(edge.toScreenId) === to &&
+      edge.fromNodeId === undefined,
+  );
+  if (existing !== undefined) return { kind: "existing", edgeId: String(existing.edgeId) };
+  if (block.edges.length >= CANVAS_MAX_FLOW_EDGES) {
+    return {
+      kind: "refused",
+      message: `This flow already holds ${String(CANVAS_MAX_FLOW_EDGES)} links.`,
+    };
+  }
+  const taken = new Set(block.edges.map((edge) => String(edge.edgeId)));
+  let count = 1;
+  while (taken.has(`link-${String(count)}`)) count += 1;
+  const edgeId = `link-${String(count)}`;
+  return {
+    kind: "added",
+    edgeId,
+    edges: [...block.edges, decodeFlowEdge({ edgeId, fromScreenId: from, toScreenId: to })],
+  };
+}
+
+/** The flow's edges with one link's motion chosen; a cut writes no transition. */
+export function retimeFlowEdge(
+  block: CanvasFlowBlock,
+  edgeId: string,
+  motion: string,
+): ReadonlyArray<CanvasFlowEdge> {
+  return block.edges.map((edge) => {
+    if (String(edge.edgeId) !== edgeId) return edge;
+    const { transition: _transition, ...rest } = edge;
+    return motion === "fade" || motion === "push" ? { ...rest, transition: motion } : rest;
+  });
+}
+
+/**
+ * Whether a key was pressed on the board itself: a select's list or Play's
+ * dialog is drawn in a portal, and its Esc closes it, not the board's state.
+ */
+function ownsKey(event: KeyboardEvent<HTMLElement>): boolean {
+  return event.target instanceof Node && event.currentTarget.contains(event.target);
+}
+
+/** The screen under a point, its own node or its Link here button. */
+function flowScreenAt(clientX: number, clientY: number): string | undefined {
+  if (typeof document.elementFromPoint !== "function") return undefined;
+  const target = document
+    .elementFromPoint(clientX, clientY)
+    ?.closest<HTMLElement>("[data-screen-id], [data-link-to]");
+  return target?.dataset.screenId ?? target?.dataset.linkTo;
+}
 
 export function FlowBoard(props: FlowBoardProps) {
   const [overrides, setOverrides] = useState<ReadonlyMap<string, { x: number; y: number }>>(
@@ -185,6 +286,60 @@ export function FlowBoard(props: FlowBoardProps) {
         } as CSSProperties);
   const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
   const editable = props.layoutRuntime !== undefined && !pending;
+  // Linking writes the flow's edges through the person's document revision,
+  // which the host refuses whole (a self link, a missing screen, a stale
+  // version) before anything is written; a surface without it reads only.
+  const reviseFlowEdges = props.layoutRuntime?.onReviseFlowEdges;
+  const canLink = reviseFlowEdges !== undefined;
+  const [choosingFrom, setChoosingFrom] = useState<string>();
+  const [linkLine, setLinkLine] = useState<{
+    readonly from: string;
+    readonly to?: { readonly x: number; readonly y: number };
+  }>();
+  const linkDragRef = useRef<
+    | {
+        readonly from: string;
+        readonly startClientX: number;
+        readonly startClientY: number;
+        moved: boolean;
+      }
+    | undefined
+  >(undefined);
+  const linkDragEndedRef = useRef(false);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string>();
+  const handleRefs = useRef(new Map<string, HTMLButtonElement>());
+  const edgeRefs = useRef(new Map<string, SVGGElement>());
+  const firstLinkTarget = useRef<HTMLButtonElement>(null);
+  const linkPanelRef = useRef<HTMLDivElement>(null);
+  const focusLinkPanel = useRef(false);
+  const linkingFrom = choosingFrom ?? linkLine?.from;
+  const linkSource = linkingFrom === undefined ? undefined : byId.get(linkingFrom);
+  const selectedRoute =
+    selectedEdgeId === undefined
+      ? undefined
+      : layout.edges.find((edge) => edge.edgeId === selectedEdgeId);
+  const selectedEdge =
+    selectedEdgeId === undefined
+      ? undefined
+      : props.block.edges.find((edge) => String(edge.edgeId) === selectedEdgeId);
+  const firstLinkTargetId =
+    choosingFrom === undefined
+      ? undefined
+      : layout.screens.find((screen) => screen.screenId !== choosingFrom)?.screenId;
+
+  // Choosing where a link goes starts on the first Link here, so the
+  // keyboard reaches every other screen from the handle it pressed.
+  useEffect(() => {
+    if (choosingFrom !== undefined) firstLinkTarget.current?.focus();
+  }, [choosingFrom]);
+
+  // A link just drawn opens its motion: the new edge arrives with the host's
+  // next version, and focus moves to it then.
+  useEffect(() => {
+    if (!focusLinkPanel.current || selectedEdge === undefined) return;
+    focusLinkPanel.current = false;
+    linkPanelRef.current?.focus();
+  }, [selectedEdge]);
 
   const scale = (): number => {
     const svg = svgRef.current;
@@ -243,6 +398,135 @@ export function FlowBoard(props: FlowBoardProps) {
     } finally {
       setPending(false);
     }
+  };
+
+  const reviseEdges = async (edges: ReadonlyArray<CanvasFlowEdge>): Promise<boolean> => {
+    if (reviseFlowEdges === undefined) return false;
+    setPending(true);
+    setMessage(undefined);
+    try {
+      const result = await reviseFlowEdges(props.block.blockId, edges);
+      if (result.kind === "accepted") return true;
+      setMessage(result.message);
+      return false;
+    } catch {
+      setMessage("The flow could not be saved on this computer.");
+      return false;
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const linkScreens = async (from: string, to: string) => {
+    setChoosingFrom(undefined);
+    setLinkLine(undefined);
+    const linked = linkFlowScreens(props.block, from, to);
+    if (linked.kind === "refused") {
+      setMessage(linked.message);
+      return;
+    }
+    focusLinkPanel.current = true;
+    if (linked.kind === "existing") {
+      setSelectedEdgeId(linked.edgeId);
+      return;
+    }
+    if (await reviseEdges(linked.edges)) setSelectedEdgeId(linked.edgeId);
+    else focusLinkPanel.current = false;
+  };
+
+  const chooseMotion = (edgeId: string, motion: string) => {
+    const edge = props.block.edges.find((candidate) => String(candidate.edgeId) === edgeId);
+    if (edge === undefined || (edge.transition ?? MOTION_CUT) === motion) return;
+    void reviseEdges(retimeFlowEdge(props.block, edgeId, motion));
+  };
+
+  const removeLink = async (edgeId: string, from: string) => {
+    const kept = props.block.edges.filter((edge) => String(edge.edgeId) !== edgeId);
+    if (!(await reviseEdges(kept))) return;
+    setSelectedEdgeId(undefined);
+    handleRefs.current.get(from)?.focus();
+  };
+
+  const toggleEdge = (edgeId: string) => {
+    setChoosingFrom(undefined);
+    setSelectedEdgeId((current) => (current === edgeId ? undefined : edgeId));
+  };
+
+  const onEdgeKeyDown = (event: KeyboardEvent<SVGGElement>, edgeId: string) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    toggleEdge(edgeId);
+  };
+
+  // The board's point under the pointer, so the line being drawn ends at it;
+  // a DOM that cannot map one (jsdom) draws no line and still links on drop.
+  const boardPoint = (clientX: number, clientY: number) => {
+    const svg = svgRef.current;
+    if (svg === null || typeof svg.getScreenCTM !== "function" || typeof DOMPoint !== "function") {
+      return undefined;
+    }
+    const matrix = svg.getScreenCTM();
+    if (matrix === null) return undefined;
+    const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+    return { x: point.x, y: point.y };
+  };
+
+  const onHandlePointerDown = (event: PointerEvent<HTMLButtonElement>, from: string) => {
+    // The handle draws a link; it never moves the screen or pans the board.
+    event.stopPropagation();
+    linkDragEndedRef.current = false;
+    if (!editable || !canLink || event.button !== 0) return;
+    capturePointer(event);
+    linkDragRef.current = {
+      from,
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      moved: false,
+    };
+  };
+
+  const onHandlePointerMove = (event: PointerEvent<HTMLButtonElement>) => {
+    const drag = linkDragRef.current;
+    if (drag === undefined) return;
+    const travelled = Math.hypot(
+      event.clientX - drag.startClientX,
+      event.clientY - drag.startClientY,
+    );
+    if (!drag.moved && travelled < FLOW_LINK_DRAG_THRESHOLD) return;
+    drag.moved = true;
+    const to = boardPoint(event.clientX, event.clientY);
+    setChoosingFrom(undefined);
+    setSelectedEdgeId(undefined);
+    setLinkLine(to === undefined ? { from: drag.from } : { from: drag.from, to });
+  };
+
+  const onHandlePointerUp = (event: PointerEvent<HTMLButtonElement>) => {
+    const drag = linkDragRef.current;
+    linkDragRef.current = undefined;
+    releasePointer(event);
+    if (drag === undefined || !drag.moved) return;
+    // The click that ends a drag is not a press of the handle.
+    linkDragEndedRef.current = true;
+    setLinkLine(undefined);
+    const to = flowScreenAt(event.clientX, event.clientY);
+    if (to === undefined || to === drag.from) return;
+    void linkScreens(drag.from, to);
+  };
+
+  const onHandlePointerCancel = (event: PointerEvent<HTMLButtonElement>) => {
+    linkDragRef.current = undefined;
+    releasePointer(event);
+    setLinkLine(undefined);
+  };
+
+  const onHandleClick = (event: { readonly detail: number }, from: string) => {
+    if (event.detail !== 0 && linkDragEndedRef.current) {
+      linkDragEndedRef.current = false;
+      return;
+    }
+    if (!editable) return;
+    setSelectedEdgeId(undefined);
+    setChoosingFrom((current) => (current === from ? undefined : from));
   };
 
   const onScreenPointerDown = (event: PointerEvent<Element>, screenId: string) => {
@@ -341,6 +625,26 @@ export function FlowBoard(props: FlowBoardProps) {
     } else if (event.key === "0") {
       event.preventDefault();
       fit();
+    } else if (event.key !== "Escape" || !ownsKey(event)) {
+      return;
+    } else if (choosingFrom !== undefined) {
+      // Esc ends a link being drawn and returns to the handle that began it.
+      event.preventDefault();
+      event.stopPropagation();
+      setChoosingFrom(undefined);
+      handleRefs.current.get(choosingFrom)?.focus();
+    } else if (linkLine !== undefined) {
+      // Esc drops a link being dragged; the release that follows links nothing.
+      event.preventDefault();
+      event.stopPropagation();
+      linkDragRef.current = undefined;
+      linkDragEndedRef.current = true;
+      setLinkLine(undefined);
+    } else if (selectedEdgeId !== undefined) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSelectedEdgeId(undefined);
+      edgeRefs.current.get(selectedEdgeId)?.focus();
     }
   };
 
@@ -349,6 +653,7 @@ export function FlowBoard(props: FlowBoardProps) {
       aria-label="Flow board"
       className="canvas-board canvas-flow-board"
       data-editable={editable ? "true" : "false"}
+      data-linking={linkSource === undefined ? undefined : "true"}
       onKeyDown={onBoardKeyDown}
       role="group"
     >
@@ -370,6 +675,11 @@ export function FlowBoard(props: FlowBoardProps) {
             Play
           </OctantButton>
         </BoardZoomControls>
+        {linkSource === undefined ? null : (
+          <p className="canvas-flow-board__link-hint" role="status">
+            {`Link ${linkSource.label} to a screen: drop it on one, or choose Link here. Esc cancels.`}
+          </p>
+        )}
       </div>
       {/* At its natural scale the board scrolls sideways in a narrow column
           rather than shrinking its screens until their words cannot be read. */}
@@ -408,77 +718,227 @@ export function FlowBoard(props: FlowBoardProps) {
               first === undefined || last === undefined ? 0 : first.x + (last.x - first.x) / 2;
             const labelY =
               first === undefined || last === undefined ? 0 : first.y + (last.y - first.y) / 2 - 6;
+            // A transition with motion names it after the label, so a still
+            // board says how Play moves there.
+            const caption = canvasFlowEdgeCaption(edge);
+            const points = edge.points.map((point) => `${point.x},${point.y}`).join(" ");
+            const selected = edge.edgeId === selectedEdgeId;
+            // Where the board can link, each link is a control: chosen, it
+            // offers the motion Play moves along it with.
             return (
-              <g key={edge.edgeId} data-edge-id={edge.edgeId}>
+              <g
+                aria-label={
+                  canLink
+                    ? `Link from ${edge.from.label} to ${edge.to.label}${edge.label === undefined ? "" : `: ${edge.label}`}`
+                    : undefined
+                }
+                aria-pressed={canLink ? selected : undefined}
+                className={canLink ? "canvas-flow-board__link" : undefined}
+                data-edge-id={edge.edgeId}
+                data-selected={selected ? "true" : undefined}
+                key={edge.edgeId}
+                onClick={canLink ? () => toggleEdge(edge.edgeId) : undefined}
+                onKeyDown={canLink ? (event) => onEdgeKeyDown(event, edge.edgeId) : undefined}
+                onPointerDown={canLink ? (event) => event.stopPropagation() : undefined}
+                ref={(node) => {
+                  if (node === null) edgeRefs.current.delete(edge.edgeId);
+                  else edgeRefs.current.set(edge.edgeId, node);
+                }}
+                role={canLink ? "button" : undefined}
+                tabIndex={canLink ? 0 : undefined}
+              >
+                {canLink ? (
+                  <polyline className="canvas-flow-board__link-hit" points={points} />
+                ) : null}
                 <polyline
                   className="canvas-block__diagram-edge canvas-flow-board__edge"
                   data-tone={edge.tone}
                   markerEnd={`url(#${markerScope}-arrow)`}
-                  points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
+                  points={points}
                 />
-                {edge.label === undefined ? null : (
-                  <text className="canvas-block__diagram-edge-label" x={labelX} y={labelY}>
-                    {edge.label}
+                {caption === undefined ? null : (
+                  <text
+                    className="canvas-block__diagram-edge-label"
+                    data-transition={edge.transition}
+                    x={labelX}
+                    y={labelY}
+                  >
+                    {caption}
                   </text>
                 )}
               </g>
             );
           })}
           {layout.screens.map((screen) => (
-            <foreignObject
-              height={screen.height + FLOW_SCREEN_LABEL_ALLOWANCE}
+            <g
+              className="canvas-flow-board__node"
+              data-link-candidate={
+                linkingFrom !== undefined && linkingFrom !== screen.screenId ? "true" : undefined
+              }
               key={screen.screenId}
-              width={screen.width}
-              x={screen.x}
-              y={screen.y}
             >
-              <div
-                aria-label={`${screen.label} screen`}
-                className="canvas-flow-board__screen"
-                data-screen-id={screen.screenId}
-                data-source={screen.source}
-                onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
-                onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
-                role={editable ? "button" : undefined}
-                // The layout's box sets where the edges join: its mid-height. A
-                // design frame fills the box; a mockup frame is as tall as its
-                // content and centred on that mid-height, so the arrow still
-                // meets its side without four fifths of an empty phone below.
-                style={{ "--canvas-flow-screen-h": `${String(screen.height)}px` } as CSSProperties}
-                tabIndex={editable ? 0 : undefined}
+              <foreignObject
+                height={screen.height + FLOW_SCREEN_LABEL_ALLOWANCE}
+                width={screen.width}
+                x={screen.x}
+                y={screen.y}
               >
-                {screen.source === "mockup" ? (
-                  <MockupScreen
-                    blockId={screen.blockId}
-                    blocks={props.blocks}
-                    {...(screen.variantId === undefined ? {} : { variantId: screen.variantId })}
-                  />
-                ) : (
-                  <DesignScreen
-                    {...(props.designAssetRuntime === undefined
-                      ? {}
-                      : { assetRuntime: props.designAssetRuntime })}
-                    blockId={screen.blockId}
-                    blocks={props.blocks}
-                    {...(screen.frameId === undefined ? {} : { frameId: screen.frameId })}
-                    height={screen.height}
-                    scale={screen.scale}
-                    width={screen.width}
-                  />
-                )}
-                {screenNamedInFrame(screen, props.blocks) ? null : (
-                  <span className="canvas-flow-board__screen-label">{screen.label}</span>
-                )}
-                {callouts.get(screen.screenId) === undefined ? null : (
-                  <span aria-hidden="true" className="canvas-flow-board__callout">
-                    {String(callouts.get(screen.screenId))}
-                  </span>
-                )}
-              </div>
-            </foreignObject>
+                <div
+                  aria-label={`${screen.label} screen`}
+                  className="canvas-flow-board__screen"
+                  data-screen-id={screen.screenId}
+                  data-source={screen.source}
+                  onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
+                  onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
+                  role={editable ? "button" : undefined}
+                  // The layout's box sets where the edges join: its mid-height. A
+                  // design frame fills the box; a mockup frame is as tall as its
+                  // content and centred on that mid-height, so the arrow still
+                  // meets its side without four fifths of an empty phone below.
+                  style={
+                    { "--canvas-flow-screen-h": `${String(screen.height)}px` } as CSSProperties
+                  }
+                  tabIndex={editable ? 0 : undefined}
+                >
+                  {screen.source === "mockup" ? (
+                    <MockupScreen
+                      blockId={screen.blockId}
+                      blocks={props.blocks}
+                      {...(screen.variantId === undefined ? {} : { variantId: screen.variantId })}
+                    />
+                  ) : (
+                    <DesignScreen
+                      {...(props.designAssetRuntime === undefined
+                        ? {}
+                        : { assetRuntime: props.designAssetRuntime })}
+                      blockId={screen.blockId}
+                      blocks={props.blocks}
+                      {...(screen.frameId === undefined ? {} : { frameId: screen.frameId })}
+                      height={screen.height}
+                      scale={screen.scale}
+                      width={screen.width}
+                    />
+                  )}
+                  {screenNamedInFrame(screen, props.blocks) ? null : (
+                    <span className="canvas-flow-board__screen-label">{screen.label}</span>
+                  )}
+                  {callouts.get(screen.screenId) === undefined ? null : (
+                    <span aria-hidden="true" className="canvas-flow-board__callout">
+                      {String(callouts.get(screen.screenId))}
+                    </span>
+                  )}
+                </div>
+              </foreignObject>
+              {!canLink ? null : (
+                // Past the screen's right side, just under the line its links
+                // leave along, never inside its node: the node is the control
+                // that moves it. On the line it covered the link's start and
+                // caption. Its box holds the pressed ring too, which a box the
+                // handle's own size clipped to a stray square.
+                <foreignObject
+                  height={FLOW_LINK_HANDLE + 2 * FLOW_LINK_HANDLE_RING}
+                  width={FLOW_LINK_HANDLE + 2 * FLOW_LINK_HANDLE_RING}
+                  // The handle 2px past the side, as the board's margin allows.
+                  x={screen.x + screen.width + 2 - FLOW_LINK_HANDLE_RING}
+                  y={screen.y + screen.height / 2}
+                >
+                  <OctantButton
+                    aria-label={`Link ${screen.label} to a screen`}
+                    aria-pressed={linkingFrom === screen.screenId}
+                    className="canvas-flow-board__link-handle"
+                    data-link-handle=""
+                    disabled={pending}
+                    onClick={(event) => onHandleClick(event, screen.screenId)}
+                    onPointerCancel={onHandlePointerCancel}
+                    onPointerDown={(event) => onHandlePointerDown(event, screen.screenId)}
+                    onPointerMove={onHandlePointerMove}
+                    onPointerUp={onHandlePointerUp}
+                    ref={(node) => {
+                      if (node === null) handleRefs.current.delete(screen.screenId);
+                      else handleRefs.current.set(screen.screenId, node);
+                    }}
+                    size="icon-sm"
+                    title="Drag to a screen, or press to choose one"
+                    type="button"
+                    variant="bare"
+                  >
+                    <Link aria-hidden="true" size={12} />
+                  </OctantButton>
+                </foreignObject>
+              )}
+              {choosingFrom === undefined || choosingFrom === screen.screenId ? null : (
+                <foreignObject
+                  height={FLOW_LINK_TARGET_HEIGHT}
+                  width={screen.width}
+                  x={screen.x}
+                  y={screen.y + screen.height / 2 - FLOW_LINK_TARGET_HEIGHT / 2}
+                >
+                  <div className="canvas-flow-board__link-target">
+                    <OctantButton
+                      aria-label={`Link ${linkSource?.label ?? ""} to ${screen.label}`}
+                      data-link-to={screen.screenId}
+                      disabled={pending}
+                      onClick={() => void linkScreens(choosingFrom, screen.screenId)}
+                      // A press here never starts a pan, which would take the click.
+                      onPointerDown={(event) => event.stopPropagation()}
+                      ref={screen.screenId === firstLinkTargetId ? firstLinkTarget : undefined}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Link here
+                    </OctantButton>
+                  </div>
+                </foreignObject>
+              )}
+            </g>
           ))}
+          {linkLine?.to === undefined || linkSource === undefined ? null : (
+            <line
+              className="canvas-flow-board__link-line"
+              markerEnd={`url(#${markerScope}-arrow)`}
+              x1={linkSource.x + linkSource.width}
+              x2={linkLine.to.x}
+              y1={linkSource.y + linkSource.height / 2}
+              y2={linkLine.to.y}
+            />
+          )}
         </svg>
       </div>
+      {selectedRoute === undefined || selectedEdge === undefined ? null : (
+        <div
+          aria-label={`Link from ${selectedRoute.from.label} to ${selectedRoute.to.label}`}
+          className="canvas-flow-board__link-panel"
+          data-testid="canvas-flow-link-panel"
+          ref={linkPanelRef}
+          role="group"
+          tabIndex={-1}
+        >
+          <span className="canvas-flow-board__link-name">
+            {`${selectedRoute.from.label} → ${selectedRoute.to.label}`}
+          </span>
+          <label className="canvas-flow-board__link-field">
+            <span>Moves in with</span>
+            <OctantSelectField
+              aria-label={`How Play moves to ${selectedRoute.to.label}`}
+              data-testid="canvas-flow-link-motion"
+              disabled={pending}
+              onValueChange={(motion) => chooseMotion(selectedRoute.edgeId, motion)}
+              options={MOTION_OPTIONS}
+              value={selectedEdge.transition ?? MOTION_CUT}
+            />
+          </label>
+          <OctantButton
+            disabled={pending}
+            onClick={() => void removeLink(selectedRoute.edgeId, selectedRoute.from.screenId)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Remove link
+          </OctantButton>
+        </div>
+      )}
       {(props.block.annotations ?? []).length === 0 ? null : (
         <ol className="canvas-flow-board__callouts" aria-label={`Callouts on ${props.block.title}`}>
           {(props.block.annotations ?? []).map((annotation, index) => (
@@ -505,7 +965,7 @@ export function FlowBoard(props: FlowBoardProps) {
         <ul>
           {layout.edges.map((edge) => (
             <li key={edge.edgeId}>
-              {`${edge.from.label} → ${edge.to.label}${edge.label === undefined ? "" : `: ${edge.label}`}${edge.hotspot === undefined ? "" : ` (via ${edge.hotspot.label})`}`}
+              {`${edge.from.label} → ${edge.to.label}${edge.label === undefined ? "" : `: ${edge.label}`}${edge.hotspot === undefined ? "" : ` (via ${edge.hotspot.label})`}${edge.transition === undefined ? "" : `, ${canvasFlowTransitionName(edge.transition)}`}`}
             </li>
           ))}
         </ul>
@@ -629,7 +1089,38 @@ function FlowPlayer(props: {
   }));
   const activeScreenId =
     runtime.pendingAsync?.loadingScreenId ?? runtime.overlayStack.at(-1) ?? runtime.currentScreenId;
+  // How the screen reached last moved in: the motion of the transition
+  // followed. Back, Restart, a scenario, and a dismissed overlay move at once.
+  const [motion, setMotion] = useState<CanvasFlowTransition | undefined>(undefined);
+  const reducedMotion = useReducedMotion();
+  const follow = useCallback(
+    (edgeId: string) => {
+      setMotion(block.edges.find((edge) => String(edge.edgeId) === edgeId)?.transition);
+      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
+    },
+    [block, blocks],
+  );
   const [stageRef, stage] = useSize();
+  // Play is recorded through the browser's capture of this tab, cropped to
+  // the stage, so the video holds the screens and nothing around them.
+  const stageElement = useRef<HTMLDivElement | null>(null);
+  const holdStage = useCallback(
+    (element: HTMLDivElement | null) => {
+      stageElement.current = element;
+      stageRef(element);
+    },
+    [stageRef],
+  );
+  const recorder = useTabRecording(block.title);
+  const recordPlay = () => {
+    void recorder
+      .capture()
+      .then((captured) =>
+        captured === undefined
+          ? undefined
+          : recorder.record(captured, stageElement.current, DESIGN_RECORDING_MAX_SECONDS),
+      );
+  };
   const fullscreen = useFullscreen<HTMLDivElement>();
   const sources = useMemo(() => flowScreenSources(block, blocks), [block, blocks]);
   const layout = useMemo(() => layoutCanvasFlow(block, sources), [block, sources]);
@@ -678,7 +1169,7 @@ function FlowPlayer(props: {
       const target = flowDesignHotspotTarget(attached?.location.hash ?? "");
       const edgeId = target === undefined ? undefined : declared.get(target);
       if (edgeId === undefined) return;
-      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
+      follow(edgeId);
     };
     const attach = (frame: HTMLIFrameElement) => {
       attached?.removeEventListener("hashchange", followAnchor);
@@ -695,14 +1186,9 @@ function FlowPlayer(props: {
       host.removeEventListener("load", onLoad, true);
       attached?.removeEventListener("hashchange", followAnchor);
     };
-  }, [activeScreenId, block, blocks, designHost, mockupBlock]);
+  }, [activeScreenId, block, designHost, follow, mockupBlock]);
 
-  const triggerEdge = useCallback(
-    (edgeId: string) => {
-      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
-    },
-    [block, blocks],
-  );
+  const triggerEdge = follow;
   const hotspots: MockupHotspots = useMemo(
     () =>
       new Map(
@@ -727,6 +1213,29 @@ function FlowPlayer(props: {
             node.validation !== undefined,
         );
   const validationList = Object.entries(runtime.validationErrors);
+  // A field or a select is filled in on the screen itself. Any other node a
+  // rule checks, and a field that is also a control, keeps an input below the
+  // bar, since the screen draws no box to type in there.
+  const typedOnScreen = (field: (typeof validatedFields)[number]) =>
+    (field.component === "form-field" || field.component === "select") &&
+    !hotspots.has(String(field.nodeId));
+  const fieldValue = (field: (typeof validatedFields)[number]) => {
+    const value = runtime.formValues[String(field.nodeId)] ?? field.value ?? "";
+    return typeof value === "string" ? value : String(value);
+  };
+  const fields: MockupFields = new Map(
+    validatedFields.filter(typedOnScreen).map((field) => {
+      const key = String(field.nodeId);
+      return [
+        key,
+        {
+          value: fieldValue(field),
+          onChange: (value: string) => setRuntime((prev) => setFlowFormValue(prev, key, value)),
+        },
+      ] as const;
+    }),
+  );
+  const fieldsBelowBar = validatedFields.filter((field) => !typedOnScreen(field));
 
   return (
     <OctantDialog
@@ -741,6 +1250,7 @@ function FlowPlayer(props: {
         onKeyDown={(event) => {
           if (event.key === "Escape" && runtime.overlayStack.length > 0) {
             event.stopPropagation();
+            setMotion(undefined);
             setRuntime((prev) => dismissCanvasFlowOverlay(prev));
           }
         }}
@@ -748,28 +1258,37 @@ function FlowPlayer(props: {
       >
         <header className="canvas-flow-player__bar">
           <span className="canvas-flow-player__title">{block.title}</span>
+          {/* On its own line under the title and the controls, so they never squeeze it. */}
           {(block.scenarios ?? []).length > 0 ? (
-            <OctantSelectField
-              aria-label="Prototype scenario"
-              onValueChange={(chosen) => {
-                setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
-              }}
-              options={[
-                { id: "", label: "Default scenario" },
-                ...(block.scenarios ?? []).map((scenario) => ({
-                  id: String(scenario.scenarioId),
-                  label: scenario.name,
-                })),
-              ]}
-              value={runtime.scenarioId ?? ""}
-            />
+            <div className="canvas-flow-player__under">
+              <OctantSelectField
+                aria-label="Prototype scenario"
+                onValueChange={(chosen) => {
+                  setMotion(undefined);
+                  setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
+                }}
+                options={[
+                  { id: "", label: "Default scenario" },
+                  ...(block.scenarios ?? []).map((scenario) => ({
+                    id: String(scenario.scenarioId),
+                    label: scenario.name,
+                  })),
+                ]}
+                value={runtime.scenarioId ?? ""}
+              />
+            </div>
           ) : (
-            <span className="canvas-flow-player__hint">Tap a control to move between screens</span>
+            <span className="canvas-flow-player__under canvas-flow-player__hint">
+              Tap a control to move between screens
+            </span>
           )}
           <div className="canvas-flow-player__actions">
             {runtime.overlayStack.length > 0 ? (
               <OctantButton
-                onClick={() => setRuntime((prev) => dismissCanvasFlowOverlay(prev))}
+                onClick={() => {
+                  setMotion(undefined);
+                  setRuntime((prev) => dismissCanvasFlowOverlay(prev));
+                }}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -780,7 +1299,8 @@ function FlowPlayer(props: {
             <OctantButton
               aria-label="Go back"
               disabled={runtime.history.length <= 1}
-              onClick={() =>
+              onClick={() => {
+                setMotion(undefined);
                 setRuntime((prev) => {
                   if (prev.history.length <= 1) return prev;
                   const nextHistory = prev.history.slice(0, -1);
@@ -792,8 +1312,8 @@ function FlowPlayer(props: {
                     history: nextHistory,
                     validationErrors: {},
                   };
-                })
-              }
+                });
+              }}
               size="icon-sm"
               type="button"
               variant="ghost"
@@ -801,14 +1321,15 @@ function FlowPlayer(props: {
               <ChevronLeft aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
-              onClick={() =>
+              onClick={() => {
+                setMotion(undefined);
                 setRuntime({
                   ...createFlowRuntimeState(block, runtime.scenarioId),
                   ...(runtime.scenarioId === undefined
                     ? { currentScreenId: props.startScreenId }
                     : {}),
-                })
-              }
+                });
+              }}
               size="sm"
               type="button"
               variant="ghost"
@@ -816,6 +1337,7 @@ function FlowPlayer(props: {
               <RotateCcw aria-hidden="true" size={16} />
               Restart
             </OctantButton>
+            <TabRecordButton onRecord={recordPlay} recorder={recorder} />
             <FullscreenButton fullscreen={fullscreen} />
             <OctantButton
               aria-label="Close"
@@ -828,6 +1350,7 @@ function FlowPlayer(props: {
             </OctantButton>
           </div>
         </header>
+        <TabRecordNote className="canvas-record__note" recorder={recorder} />
         {runtime.statusMessage === undefined ? null : (
           <div
             className="canvas-flow-player__status"
@@ -859,11 +1382,10 @@ function FlowPlayer(props: {
             ))}
           </OctantAlert>
         ) : null}
-        {validatedFields.length > 0 ? (
+        {fieldsBelowBar.length > 0 ? (
           <div className="canvas-flow-player__inputs" data-testid="canvas-flow-form-inputs">
-            {validatedFields.map((field) => {
+            {fieldsBelowBar.map((field) => {
               const key = String(field.nodeId);
-              const val = runtime.formValues[key] ?? field.value ?? "";
               return (
                 <label key={key}>
                   {field.label}
@@ -872,7 +1394,7 @@ function FlowPlayer(props: {
                     onChange={(event) =>
                       setRuntime((prev) => setFlowFormValue(prev, key, event.target.value))
                     }
-                    value={typeof val === "string" ? val : String(val)}
+                    value={fieldValue(field)}
                   />
                 </label>
               );
@@ -882,11 +1404,14 @@ function FlowPlayer(props: {
         <div
           className="canvas-flow-player__stage"
           data-overlay-depth={String(runtime.overlayStack.length)}
-          ref={stageRef}
+          ref={holdStage}
         >
           {box === undefined || screen === undefined ? null : (
             <div
               className="canvas-flow-player__screen"
+              data-transition={reducedMotion ? undefined : motion}
+              // Each screen is its own element, so the one reached moves in.
+              key={activeScreenId}
               style={{
                 width: (intrinsic?.width ?? 0) * scale,
                 height: (intrinsic?.height ?? 0) * scale,
@@ -932,6 +1457,7 @@ function FlowPlayer(props: {
                           (screen?.variantId === undefined ? "screen" : String(screen.variantId)),
                       ) ?? EMPTY_MOCKUP_FRAME
                     }
+                    fields={fields}
                     hotspots={hotspots}
                   />
                 </div>

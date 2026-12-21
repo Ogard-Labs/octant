@@ -374,7 +374,9 @@ version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 (share version 32) a picture on a whiteboard (see
 [Whiteboard block](#whiteboard-block)), and at version 52 (share version 34)
 a deck slide that shows a design that runs script (see
-[Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit) (share version 36, with no Canvas version of its own, carries a running frame's JSX as plain script for a public link), so a
+[Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit) (share version 36, with no Canvas version of its own, carries a running frame's JSX as plain script for a public link), and at
+version 54 a flow edge's `transition` (see [Flow blocks](#flow-blocks); a
+share drops it, as it drops a deck's, and needs no new share version), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1821,6 +1823,69 @@ blocks authored up to Canvas version 23; the flow holds references and typed
 values, so no new markup acknowledgement exists. The `app-flow` recipe starts
 from typed screens: a mockup slot and a flow slot that names them.
 
+**Transitions** (Canvas schema version 54). An edge may set `transition` to
+`fade` or `push`, the motion its target screen enters with; absent is a cut,
+and any other value is refused by the decoder, as a document declaring an
+earlier version that carries one is. The board writes the motion after the
+edge's label ("Search · Push") and the outline after the transition's line,
+so it reads in the picture and in text. Play moves to a screen with the
+motion of the edge it followed, from a hotspot, an anchor, or Go to, the way
+a deck moves between slides; Back, Restart, a scenario change, and dismissing
+an overlay move at once, and the system's Reduce motion or Octant's setting
+makes every move a cut. The exported site moves along each edge the way that
+edge says, with no script: an edge with motion links to the screen's anchor
+joined to the motion by `~` (`#oct-flow-<flow>~<screen>~push`), which no id
+holds, and the screen's content is wrapped once per motion that reaches it
+under that address, so following the link shows the screen and moves that
+wrapper in, while an edge without motion links to the screen itself and
+cuts. The entrances keep the same two reduced-motion guards, and the site
+clips its own section while a screen pushes in, so nothing beside it scrolls;
+the Markdown export names the motion at the end of the transition's line. The motion is presentation alone: it grants nothing,
+journals nothing beyond the edge, and a share drops it with the deck's
+transition, so a shared or public flow moves as cuts, the flow needs no
+share version of its own, and a share names a version 54 block as version 53.
+
+**Linking on the board.** Where the surface can edit the Canvas (the board
+can be dragged and the person's document revision is offered), each screen
+carries a link handle just past its right side, at the height its links
+leave from. It is hidden until the pointer is over its screen or the screen
+holds focus, stays while its Link here choice is open, and always shows on
+a device whose pointer cannot hover, such as a touch screen
+(`hover: none`). Dragged onto another screen and released, it
+writes a link from one to the other; pressed, or reached from the keyboard,
+it offers Link here on every other screen, focus moves to the first, and Esc
+ends the choice and returns to the handle. The board writes a screen-level
+edge named by the first free `link-<n>`, or chooses the flow's own plain
+link between the two screens rather than writing a second; a hotspot's link
+is written where the hotspot lives, in its mockup or design frame. Each link
+is a control: chosen with a click or Enter, it draws in the accent, and a row
+under the board names it and offers **Moves in with** Cut, Fade, or Push (a
+cut writes no `transition`) and Remove link; Esc lets it go. The write is the
+person's whole-document revision (`canvas-document-revise`), which the
+policy admits as any person's edit and refuses whole, before anything is
+journaled, for a link from a screen to itself, to a screen the flow does not
+hold, under an id the flow already uses, past 96 links, or on a stale
+sequence; the board says why and keeps the flow as it was, and a stale write
+reloads the Canvas first. Linking grants nothing a document edit does not: a
+paired browser offers it only where it already offers the person's document
+edits, and a shared snapshot or a public page draws the links as lines.
+
+A design frame's link carries its motion in its own markup:
+`data-octant-transition="fade"` or `"push"` on the `<a href="#frameId">`.
+Older readers ignore the attribute and cut, so it needs no Canvas version.
+The design's page in Play moves along each link the way that link says, the
+same way: a link with motion is pointed at the frame's anchor joined to the
+motion (`#cart~push`), where the page wraps the frame's content for that
+motion, and a link without one names the frame and cuts, so two links into
+one frame may move differently. The window still reads which frame is shown,
+since the address names an element inside it. The same guards apply; a frame
+drawn still, a document design, and a static export, which writes one page
+per frame, never move. The `link` layer edit writes the attribute
+(`transition`, or `null` for a cut, which removes it), and the host parses an
+agent's edit and refuses any other value before it writes anything. Design
+Studio's Prototype tab sets it and draws the link from the layer's handle
+(see [Design Studio](#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
+
 ## Deck blocks
 
 A `deck` block (Canvas schema version 25) presents the document's own blocks
@@ -2869,7 +2934,18 @@ offers none; a host with no browser draws none, and the button reads "Not
 copied".
 Each reads "Copied" for a moment, or "Not copied" where the window offers no
 clipboard, as the app's other copy buttons do; neither keeps a live region,
-which would stay exposed beside an open dialog.
+which would stay exposed beside an open dialog. Design Studio's **Hand off**
+offers **Copy as PNG** for the picked frame, or else the open one: the host
+draws it from the version on screen through the `frame-png` form of the Canvas
+HTML file read ([Canvas export destinations](#canvas-export-destinations)),
+still and at its own size, and the clipboard is handed the picture while it is
+drawn, so the copy stays inside the click that asked. Studio's notice says
+whether it was copied, and when the host refused the picture it gives the
+host's reason. Only a window on this computer is offered it, since the host
+draws the picture for no other reader: on a paired device Hand off neither
+lists nor names it. A document-size design grows with its content and has no
+frame of a fixed size, so the host draws it no picture and Hand off offers
+neither Copy as PNG nor Export for it.
 Nothing leaves the computer: the clipboard is the person's own.
 
 ## Verification
@@ -3583,11 +3659,18 @@ browser, under the preview's no-route switches and request interception. A
 Canvas that holds device-size or slide designs is drawn one frame to a sheet at
 the frame's own size: a PNG per frame, named `Title 1.png`, `Title 2.png` and so
 on (padded to the count), or one PDF with a page per frame at that size. A PDF
-holds each frame as a picture drawn at twice its size, because print mode drops
-backgrounds inside frames and flattens blur and large shadows; text in design
-frames is not selectable there. A design's page is served with a sandboxing
-policy, so it cannot be drawn same-origin for print as a deck's design slide
-is. A deck's slides are drawn as the deck section above describes. A
+prints a frame that runs no script as the page draws it, so its text stays
+selectable: the frame is written into its sheet same-origin, its colours exact
+ahead of the author's rules, and it still runs nothing, since its sandbox is
+`allow-same-origin` alone and neither its policy nor the sheet page's admits
+script (a frame written into the sheet page inherits that page's policy, so the
+page admits the inline images and faces a frame's own policy does). Where print
+would not keep a frame as drawn, by the check a deck's slides take
+(`readSlidesPrintAsDrawn`: a shadow, a backdrop blur, colours an author set to
+print otherwise, or more than 20,000 elements), and for a running frame, whose
+page is served with a sandboxing policy, the sheet holds the frame's picture
+drawn at twice its size instead. A deck's slides are drawn as the deck section
+above describes. A
 running design is drawn as a single sheet after the preview's settle wait. A
 Canvas with no such frames is drawn as the thread draws it: one PNG (cut off at
 a fixed height) or an A4 PDF laid on paper by what the Canvas shows. A document
@@ -3602,7 +3685,16 @@ page: it is laid out at the width inside a landscape page's margins and only
 shrunk, never enlarged, to fit, a dashboard on a landscape page and a diagram
 on a page turned to its own shape. Beside its data or a second diagram it
 flows instead, since the rows or drawings would be too small to read on one
-page. A set is placed like a
+page. A PNG or PDF export may be limited to chosen frames of one design: the
+prepare request names `frames` (the design's block and up to 96 of its frame
+ids, each once), and only those frames are drawn, in the design's order, one
+sheet each at its own size, with no deck and no other block beside them. A
+running design is one program, so choosing its frames is refused (`refused`),
+and so is a frame the design does not hold or `frames` on any other form
+(`malformed`). The card names the same `frames` beside `drawsDesignFrames`,
+and the export's intent and record journal them, so the record says which
+frames left. A host from before chosen frames cannot decode such a record and
+skips it on replay, as it skips any frame that no longer decodes. A set is placed like a
 single file: the card names which files of the set are already there, approving
 it replaces exactly those, and any other file already taken, including one that
 appeared after the card, is numbered.
@@ -3615,6 +3707,14 @@ synced folder (Google Drive, Dropbox, any client that watches a local folder)
 are the file-share path: Octant adds no cloud of its own. Pictures of design frames are as unreadable to the share filter as the
 markup, so their card sets `drawsDesignFrames` for the person to acknowledge,
 and a themed design needs the window's `frameTheme` as in HTML export.
+A picture of a design frame draws the declared images its frame names,
+resolved under the version's provenance, and the host resolves only those.
+Each page drawn has the HTML file's image budget of its own, 4 MiB of image
+bytes (`CANVAS_HTML_FILE_IMAGES_MAX_BYTES`), which the host counts as the
+5,592,408 characters of base64 those bytes take, data address included; every
+page of one export together has at most four pages' worth, 16 MiB (that
+budget × 4). An image past either draws the labelled placeholder, and the
+card says how many did (`imagesLeftOut`).
 The export approval card says when the document writes design markup
 (`writesDesignMarkup`), so approving it is the person's acknowledgement that
 markup leaves as written. In a destination's Markdown or HTML export a
@@ -4175,9 +4275,45 @@ five minutes end it, and the video is saved through the window's download as
 the file, or a line saying the window refused the save. A design with motion
 offers **Record video** instead, which runs it again from its start and records
 exactly its `seconds`. While it records, the status beside the controls reads
-**Recording** in the danger role. A browser draws a running prototype in a
-sandboxed frame whose pixels the window cannot read, so recording is not offered
-there; a person records in the desktop app.
+**Recording** in the danger role.
+
+**Recording Play, and a design run in a browser.** A browser draws a running
+prototype in a sandboxed frame whose pixels the window cannot read, and Play
+draws a flow or a design in the window itself, so these are recorded through
+the browser's own capture of this tab, once the person allows it. **Record**
+sits in Play's bar beside **Restart**, for a flow and for a design that is not
+slides, and beside a design run in a browser frame (**Record video** for an
+animation, which captures first, then runs it again from its start). It opens
+the browser's share prompt, asking for this tab first, as video alone, with no
+switching away; nothing is recorded until the person picks this tab. The
+capture must be one picture of a browser tab with no sound, and it is then
+limited to the player's stage, or to the running frame. With Element Capture,
+where the browser has it, only that element and what it draws are recorded,
+so nothing else on the page, and nothing Octant draws over the player, reaches
+the video. Where the browser has only Region Capture, the crop keeps the
+player's box, so what Octant draws over that box can appear too; while such a
+recording runs, Octant hides its own tooltips and notices. Either limit takes
+only on a capture of the tab that holds the player, so it is also the check
+that the person picked this tab. Picking a window, a screen, or another tab,
+or closing the prompt, lets the capture go at once and says plainly that
+nothing was recorded and why, and a player that closes while the limit is
+being applied records nothing. While it records, the player's bar shows
+**Recording**, with a live dot, beside **Stop recording**; that is the one
+mark in the desktop app, and a browser also shows its own sharing mark. The
+browser's **Stop sharing**, **Stop recording**, the end of the run, closing
+the player, or five minutes end it, and the video is saved as above. Only a
+browser with the share prompt, Element or Region Capture, and a recorder that
+writes MP4 or WebM offers it, which today means a Chromium-based one.
+Elsewhere there is no **Record**: a line under the
+player's bar says why in its place, "Recording is off: this browser can't
+limit a recording to the frame." (or can't record a tab, or records no video
+Octant can save). An off button read as one that was on. In the desktop app the window's own session
+answers the prompt without the system picker: it grants the asking app
+window's own page, as video, on the person's press, and refuses a frame inside
+the page, any other page, an ask without a press, and any ask for sound, with
+no stream. The boundary is the [threat model](../security/canvas-html-frames-threat-model.md)'s
+F1 and F26. Recording reads no new field, so it takes no Canvas or share
+version.
 
 **The Canvas's own data.** From Canvas schema version 47 (share version 28;
 `CANVAS_DESIGN_DATA_SCHEMA_VERSION` and
@@ -4887,11 +5023,43 @@ agent co-editing cues without widening frame isolation.
   **Prototype** links the selected layer to another frame with the `link`
   layer edit: an `<a>` takes the fragment `href`, any other layer is wrapped in
   a `data-octant-link` link that draws nothing of its own, a link inside
-  another link or a button is refused, and removing the link unwraps it. **Hand
+  another link or a button is refused, and removing the link unwraps it. Once
+  linked, **Moves in with** sets the motion Play enters the frame with (Cut,
+  Fade, or Push), written as the link's `data-octant-transition` (see
+  [Flow blocks](#flow-blocks)). While Prototype is open the selected layer
+  carries a link handle beyond its right edge: dragged to a frame and released,
+  it writes the same `link` edit; pressed or chosen with the keyboard, it rings
+  every other frame and gives each a **Link here** button, and Esc or a press
+  elsewhere ends the choice. A dashed line runs from the handle to the pointer,
+  the frame under it takes the accent, and each frame a link with motion
+  reaches names the motions on its caption ("Push in", or "Push or fade in"
+  when two of its links move differently). A running design links
+  frames in its own script, so it carries no handle. Studio links a layer to a
+  frame of its own design only; a flow's edges between screens are set by the
+  agent and drawn on the flow's board, because a design a flow places is drawn
+  by that flow and never opens in Studio. **Hand
   off** prints the chosen frames (or the open one) as one PDF, one frame to a
-  sheet at its own size, with no script; starts a Code thread draft in the
-  Canvas's Project with **Build in Code**; and shows **Open on phone**, a QR code
-  of the owning thread's `octant://hosts/…/threads/…` address for the phone app.
+  sheet at its own size, with no script; copies the picked or open frame with
+  **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open
+  one) alone, as PNGs or one PDF approved like any export, for a design that
+  runs no script and is not document-size, on the Canvas's current version;
+  starts a Code thread draft
+  in the Canvas's Project with **Build in Code**; shows **Open on phone**, a
+  QR code of the owning thread's `octant://hosts/…/threads/…` address for the
+  phone app; and offers **Continue on phone…**, which saves Studio's edits
+  and offers the design to a phone already paired with this computer, as
+  Continue on phone offers a thread
+  ([remote client authority](remote-client-authority.md)).
+  The offer names only the thread, the Canvas, and the design block. At offer
+  and at Open the host checks what the phone's own Canvas read checks: the
+  Canvas came from that thread and still holds that design, the thread is
+  still filed in the Canvas's Project, and that Project is active and of the
+  Canvas's mode, so an archived Project or one of another mode refuses both.
+  The phone opens the Canvas at that design, under the Canvas's title,
+  through its own Canvas read, running a running design through its own
+  single-use ticket. A phone
+  never sends a design back, and Studio offers it only for a Canvas on this
+  computer.
 - **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
   element of static markup, and the style properties an instance may set
   (`exposes`, up to 8). Elements marked `data-octant-slot` hold the text an
@@ -4929,8 +5097,30 @@ agent co-editing cues without widening frame isolation.
   authority, naming the version the save made; the design and every picked
   frame or layer ride along as Canvas selections, at most 16. Marks are never
   saved into the design: they travel as their shapes in frame pixels and the
-  layers they cover. Critique asks for findings against a fixed rubric
-  (hierarchy, spacing, alignment, contrast, consistency with the look,
+  layers they cover, and, where the window can stage a picture on the owning
+  thread, as a picture of each marked frame (at most four) with the marks
+  drawn over it in the window's accent colour: the host draws the frame from
+  the version the save made with the HTML file's `frame-png` form, the window
+  draws the marks on it, and the picture is staged on the owning thread the
+  way that thread's composer stages one and named by the message's
+  `attachmentIds`, so the host checks it against the thread exactly as a
+  composer's picture. A frame the host cannot draw, a window that cannot
+  stage a picture, or a thread whose model cannot read one while Sees images
+  cannot describe it leaves its marks as text alone. The window reads the
+  thread's model and asks the picker of the thread's own mode, wherever the
+  Canvas is open; a model the picker does not describe counts as one that
+  cannot read a picture, as the host counts it. A message the host refuses
+  drops the pictures it staged. One the host never answered is held under
+  its ask's id, which Studio names when the person presses Send and keeps for
+  every retry of the same words, picks and marks. The retry resends that
+  message as it was, with its pictures, the version it named and its queue
+  version, even after the head moved, so a host that took the first answers
+  the retry as a duplicate. Closing the ask or changing it lets the held
+  message go and drops any picture the host never took; a window holds at
+  most four. The picture is a copy of what the person saw for that one
+  message, never part of the design. Critique asks for
+  findings against a fixed rubric (hierarchy, spacing, alignment, contrast,
+  consistency with the look,
   accessibility), at most 12, left as the agent's comments anchored to a block,
   a frame, or a layer through the Canvas tool's `comment` operation. Explore
   takes two to five named briefs, each on the thread's own routing or a
@@ -5300,8 +5490,27 @@ nothing leaves to anyone but the reader. The file carries its own
 that resolve under the version's provenance are written in as `data:` images
 within a per-file image budget, and the file has its own size cap so the answer
 fits the remote gateway. The owning rule is in
-[Canvas: HTML file](#design-block). Its `slide-png` form draws one deck slide
-as a PNG under the same authorization, in the host's browser with the
+[Canvas: HTML file](#design-block). Its `frame-png` form names one frame of
+one design (`frame: { blockId, frameId }`) and answers that frame as a PNG
+(`ready-binary`, `image/png`) the host's browser draws as Design Studio's
+Design draws it: one page per frame under the static frame policy, running
+nothing, so a running design's markup is drawn with its script kept but not
+run. It is the same read, for the same window, with the same nothing
+journaled; a picture past the 4 MiB image budget is refused as `too-large`,
+and a host with no browser to draw with refuses it as `unavailable`. Each
+picture starts the host's browser, so the form is answered only to a window
+on this computer, and a paired device that may read the Canvas is refused it
+as `unauthorized` before anything is read or drawn (its client carries no
+call for the form, so it never offers what the host refuses). A
+document-size design has no frame of a fixed size, and its frame picture is
+refused as `unavailable` before anything is drawn. A frame picture takes its
+turn with every other picture the host draws, slides, exports, and shares'
+stills included ([Deck blocks](#deck-blocks)): one at a time, four more
+waiting, one past those answered `unavailable`, "This computer is drawing
+other pictures. Try again in a moment.", and one still drawing after two
+minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
+`unavailable`, "The browser took too long to draw this frame." Its
+`slide-png` form draws one deck slide as a PNG under the same authorization, in the host's browser with the
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 

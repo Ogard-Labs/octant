@@ -778,7 +778,10 @@ the model at another size.
   and the web adds no authority to it. A turn's start is journaled
   (`native-harness-turn-started`) and closed by its completed record or a
   `native-harness-turn-settled` frame, which every mode's turn path writes
-  however the turn ended. A person's pause drains: the running turn and the
+  however the turn ended. A Code turn a clean shutdown cut off before it
+  journaled its end writes neither: it stays open, as a crash leaves it, so
+  the next start reads the session the same way whenever the stop landed.
+  A person's pause drains: the running turn and the
   helpers it started finish, while the next turn, a new delegation, and the
   thread's goal loop are refused or paused. Replay keeps whatever status the
   journal last set — a completed turn never clears a pause. A session whose

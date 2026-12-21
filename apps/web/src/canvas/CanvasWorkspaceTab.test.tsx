@@ -403,6 +403,78 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => expect(client.get).toHaveBeenCalledTimes(2));
   });
 
+  it("writes a link drawn on a flow's board as the person's document revision", async () => {
+    const mockup = (blockId: string, title: string) =>
+      decodeCanvasBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId,
+        kind: "mockup",
+        device: "phone",
+        title,
+        nodes: [{ nodeId: "window", component: "window", label: title }],
+      });
+    const flowVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...readyVersion.version.definition,
+          blocks: [
+            mockup("search", "Search"),
+            mockup("results", "Results"),
+            decodeCanvasBlock({
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              blockId: "app-flow",
+              kind: "flow",
+              title: "Search flow",
+              screens: [
+                { screenId: "s1", blockId: "search" },
+                { screenId: "s2", blockId: "results" },
+              ],
+              edges: [],
+            }),
+          ],
+        },
+      },
+    };
+    const reviseDocument = vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async (request) => ({
+      kind: "accepted" as const,
+      canvasId: quarterlyCanvasId,
+      versionId: request.versionId,
+      sequence: quarterlyInventoryEntry.currentSequence + 1,
+    }));
+    const client = createCanvasClient(flowVersion, undefined, {
+      reviseDiagramLayout: vi.fn(),
+      reviseDocument,
+    });
+    const user = userEvent.setup();
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Link Search to a screen" }));
+    await user.click(screen.getByRole("button", { name: "Link Search to Results" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const command = reviseDocument.mock.calls[0]?.[0];
+    expect(command).toMatchObject({
+      kind: "canvas-document-revise",
+      canvasId: quarterlyCanvasId,
+      expectedSequence: quarterlyInventoryEntry.currentSequence,
+      // The person's edit, never the creating agent's provenance.
+      actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+    });
+    const written = command?.blocks.find((block) => block.kind === "flow");
+    expect(
+      written?.kind === "flow"
+        ? written.edges.map((edge) => [String(edge.fromScreenId), String(edge.toScreenId)])
+        : [],
+    ).toEqual([["s1", "s2"]]);
+    // Every other block is written as it was.
+    expect(command?.blocks.map((block) => String(block.blockId))).toEqual([
+      "search",
+      "results",
+      "app-flow",
+    ]);
+  });
+
   it("keeps a board read-only while an older version is selected", async () => {
     const reviseDiagramLayout = vi.fn();
     const olderVersionId = "45454545-4545-4545-8545-454545454545";
@@ -2654,6 +2726,89 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     } finally {
       URL.createObjectURL = origCreateObjectUrl;
       URL.revokeObjectURL = origRevokeObjectUrl;
+    }
+  });
+
+  it("offers Copy as PNG only where the client draws frame pictures, and says the host's reason for a refusal", async () => {
+    const studioVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Octant Studio</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const user = userEvent.setup();
+    // A paired browser's client carries the HTML file but no frame pictures,
+    // which the host draws for this computer's own windows alone.
+    const paired = createCanvasClient(studioVersion, undefined, {
+      htmlFile: vi.fn(),
+    } as Partial<CanvasClient>);
+    const first = render(<CanvasWorkspaceTab client={paired} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(await screen.findByRole("menuitem", { name: /^Print this frame/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /^Copy as PNG/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    first.unmount();
+
+    const refusal = "Pictures of a frame are drawn for this computer's own windows.";
+    const framePicture = vi.fn(async () => ({
+      kind: "refused" as const,
+      code: "unauthorized" as const,
+      message: refusal,
+    }));
+    const windowClient = createCanvasClient(studioVersion, undefined, {
+      htmlFile: vi.fn(),
+      framePicture,
+    } as unknown as Partial<CanvasClient>);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        write: async (items: ReadonlyArray<{ readonly data: Record<string, Promise<Blob>> }>) => {
+          for (const item of items) await Promise.all(Object.values(item.data));
+        },
+      },
+    });
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        constructor(readonly data: Record<string, Promise<Blob>>) {}
+      },
+    );
+    try {
+      render(<CanvasWorkspaceTab client={windowClient} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      await user.click(screen.getByRole("button", { name: "Hand off" }));
+      await user.click(await screen.findByRole("menuitem", { name: /^Copy as PNG/ }));
+      expect(await screen.findByText(refusal)).toBeTruthy();
+      expect(framePicture).toHaveBeenCalledWith(
+        expect.objectContaining({ frame: { blockId: "hero-bento", frameId: "frame-1" } }),
+      );
+      expect(screen.queryByText("Frame 1 could not be copied as a PNG.")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, "clipboard");
+      else Object.defineProperty(navigator, "clipboard", clipboard);
     }
   });
 

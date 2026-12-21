@@ -466,6 +466,13 @@ export const CANVAS_RUNNING_SLIDES_SCHEMA_VERSION = 52;
 // pinned and read from the host's own install as the kit's other libraries
 // are; its themes and plugins are not in the kit.
 export const CANVAS_REVEAL_KIT_SCHEMA_VERSION = 53;
+// Version 54 lets a flow's transition move to its screen with motion
+// (`transition` on an edge: fade or push), which Play draws as it follows the
+// edge and Reduce motion turns into a cut; absent is a cut. A design frame's
+// link names the same choice in its markup (`data-octant-transition` on the
+// link), which an older reader ignores and follows as a cut, so only the edge
+// field is gated.
+export const CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION = 54;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -3868,6 +3875,15 @@ export const CanvasFlowAsyncOutcome = Schema.Struct({
 });
 export type CanvasFlowAsyncOutcome = typeof CanvasFlowAsyncOutcome.Type;
 
+/**
+ * How Play moves to a transition's screen. Each is drawn as CSS keyframes over
+ * the motion tokens, the way a deck moves between slides, and under Reduce
+ * motion every transition is a cut. Absent is a cut.
+ */
+export const CANVAS_FLOW_TRANSITIONS = ["fade", "push"] as const;
+export const CanvasFlowTransition = Schema.Literals(CANVAS_FLOW_TRANSITIONS);
+export type CanvasFlowTransition = typeof CanvasFlowTransition.Type;
+
 export const CanvasFlowEdge = Schema.Struct({
   edgeId: CanvasEdgeId,
   fromScreenId: CanvasNodeId,
@@ -3878,6 +3894,7 @@ export const CanvasFlowEdge = Schema.Struct({
   action: Schema.optional(CanvasFlowEdgeAction),
   validateScreen: Schema.optional(Schema.Boolean),
   asyncOutcome: Schema.optional(CanvasFlowAsyncOutcome),
+  transition: Schema.optional(CanvasFlowTransition),
 });
 export type CanvasFlowEdge = typeof CanvasFlowEdge.Type;
 
@@ -3927,6 +3944,23 @@ export const CanvasFlowBlock = Schema.Struct({
   ),
 });
 export type CanvasFlowBlock = typeof CanvasFlowBlock.Type;
+
+/** Whether a flow moves to a screen with a transition, which schema version 52 introduced. */
+export function canvasFlowUsesTransitions(block: {
+  readonly kind?: unknown;
+  readonly edges?: unknown;
+}): boolean {
+  return (
+    block.kind === "flow" &&
+    Array.isArray(block.edges) &&
+    block.edges.some(
+      (edge: unknown) =>
+        typeof edge === "object" &&
+        edge !== null &&
+        (edge as { readonly transition?: unknown }).transition !== undefined,
+    )
+  );
+}
 
 /** Whether a flow carries callouts, which arrived at the annotations version. */
 export function canvasFlowUsesAnnotations(block: {
@@ -5591,6 +5625,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesRevealKit),
     requirement: `reveal.js in the kit requires Canvas schema version ${String(CANVAS_REVEAL_KIT_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasFlowUsesTransitions),
+    requirement: `A flow transition's motion requires Canvas schema version ${String(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION)}.`,
   },
 ];
 

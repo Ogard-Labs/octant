@@ -612,6 +612,22 @@ jobs:
         id: export_worker_bun
         timeout-minutes: 2
         run: bun run --cwd apps/server canvas:export:plugin:smoke
+      # In the runner's own Chrome: an exported hostile prototype reaches
+      # nothing, and a PDF of a design frame keeps its words as text.
+      - name: Exported frames in a real browser
+        if: fromJSON(needs.scope.outputs.macos).server
+        timeout-minutes: 3
+        run: bun run --cwd apps/server canvas:export:frame:browser:smoke
+      # In the runner's own Chrome, with its test switches answering the share
+      # prompt: Record captures this tab, limits it to the player (Element
+      # Capture where Chrome has it, the crop otherwise), and saves a video the
+      # player's size; when the prompt picks another tab, neither limit takes
+      # and nothing is recorded. It also runs when the renderer's recording
+      # alone changed.
+      - name: Recording a player through tab capture
+        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
+        timeout-minutes: 3
+        run: bun run smoke:tab-recording
       - name: Installed example through native export approval
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3

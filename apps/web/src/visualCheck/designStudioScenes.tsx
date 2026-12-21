@@ -6,30 +6,46 @@ import {
   type CanvasDesignBlock,
   type CanvasFrameTheme,
 } from "@octant/contracts/canvas";
-import { redrawDesignComponentInstances } from "@octant/domain";
+import { designFrameEntrances, redrawDesignComponentInstances } from "@octant/domain";
 import { useCallback, useState, type ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import { designDocument } from "../canvas/blocks/designDocument";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
+import type { TabCapturePort } from "../canvas/tabRecording";
+import { TabCaptureContext } from "../canvas/TabRecordControls";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { DesignArtboard } from "../canvas/studio/DesignArtboard";
+import { DesignArtboard, type StudioPrototypeConnect } from "../canvas/studio/DesignArtboard";
 import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
-import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
+import { StudioAssetsPanel, StudioPrototypePanel } from "../canvas/studio/StudioSidePanels";
+import { studioExportFrames } from "../canvas/studio/studioExportFrames";
 import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
+import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
+import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import ChoosePhone from "../continuity/ChoosePhone";
 import {
   DESIGN_RECORDING_SCENE,
   DESIGN_STUDIO_AGENT_MENU_SCENE,
+  DESIGN_STUDIO_EXPORT_FRAMES_SCENE,
+  DESIGN_STUDIO_HANDOFF_MENU_SCENE,
   DESIGN_STUDIO_ASK_SCENE,
   DESIGN_STUDIO_ASSETS_SCENE,
   DESIGN_STUDIO_COMPONENTS_SCENE,
+  DESIGN_STUDIO_CONNECT_SCENE,
   DESIGN_STUDIO_EXPLORE_SCENE,
   DESIGN_STUDIO_PHONE_SCENE,
   DESIGN_STUDIO_RESPONSIVE_SCENE,
   DESIGN_STUDIO_RUN_SCENE,
+  DESIGN_STUDIO_SEND_TO_PHONE_SCENE,
+  DESIGN_STUDIO_TRANSITION_SCENE,
+  FLOW_BOARD_LINK_MOTION_SCENE,
+  FLOW_BOARD_LINKING_SCENE,
+  FLOW_PLAY_RECORD_OFF_SCENE,
+  FLOW_PLAY_RECORD_SCENE,
 } from "./designStudioSceneList";
 import { modelPickerGroups } from "./fixtures";
 import { RUNNING_PAGE_HEARTBEAT } from "./runningPageStub";
@@ -91,7 +107,75 @@ const HOST: DesignStudioHost = {
   generateImage: sent,
   buildInCode: noop,
   phoneLink: "octant://hosts/studio/threads/work/00000000-0000-4000-8000-000000000901",
+  sendToPhone: noop,
+  exportFrames: noop,
+  copyFrame: async () => "Copied Landing as a PNG.",
 };
+
+/** Two phones paired with this computer, as the host lists them to a window. */
+const PAIRED_PHONES = {
+  baseUrl: "http://127.0.0.1",
+  windowCapability: "visual-check",
+  fetch: async () =>
+    Response.json([
+      { deviceId: "00000000-0000-4000-8000-000000000921", name: "Work phone" },
+      { deviceId: "00000000-0000-4000-8000-000000000922", name: "Tablet" },
+    ]),
+};
+
+/** A folder that takes pictures, and a destination that takes text alone. */
+const EXPORT_OFFERS = decodeCanvasExportOfferList({
+  schemaVersion: 1,
+  kind: "canvas-export-offers",
+  canvasId: "00000000-0000-4000-8000-000000000911",
+  versionId: "00000000-0000-4000-8000-000000000912",
+  sequence: 4,
+  targets: [
+    {
+      targetId: "folder-on-this-mac",
+      label: "A folder on this computer",
+      formats: ["markdown", "html", "png", "pdf"],
+      status: "ready",
+    },
+    { targetId: "gist", label: "GitHub gist", formats: ["markdown"], status: "ready" },
+  ],
+});
+
+/** The landing and pricing frames, as Studio hands them to Export. */
+const EXPORT_FRAMES = studioExportFrames(
+  decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Trip planner",
+    provenance: chatProvenance,
+    sourceManifest: [],
+    blocks: [block()],
+  }),
+  { blockId: "trip-site", frameIds: ["landing", "pricing"] },
+);
+
+/** Export as Studio opens it on two chosen frames. */
+function ExportFramesScene() {
+  return (
+    <OctantDialog
+      className="canvas-workspace-tab__share-dialog"
+      describedBy="canvas-export-description"
+      label="Export canvas"
+      labelledBy="canvas-export-title"
+      onClose={noop}
+      open
+    >
+      <CanvasExportPanel
+        {...(EXPORT_FRAMES === undefined ? {} : { frames: EXPORT_FRAMES })}
+        offers={EXPORT_OFFERS}
+        onClose={noop}
+        onDecide={async () => ({ kind: "denied", message: "Not exported." }) as never}
+        onPrepare={async () =>
+          ({ kind: "refused", code: "unavailable", message: "Not prepared." }) as never
+        }
+      />
+    </OctantDialog>
+  );
+}
 
 function StudioScene(props: { readonly block?: CanvasDesignBlock; readonly runView?: ReactNode }) {
   return (
@@ -187,6 +271,75 @@ function AskScene() {
               tool="mark"
             />
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Two frames small enough to sit side by side, as Prototype links between them. */
+const PROTOTYPE_SIZE = { width: 880, height: 560 } as const;
+/** Both frames and the gap the artboard keeps between them. */
+const PROTOTYPE_STAGE = { width: PROTOTYPE_SIZE.width * 2 + 48, height: PROTOTYPE_SIZE.height };
+
+function prototypeDesign(landing: string): CanvasDesignBlock {
+  return block({
+    frames: [
+      { frameId: "landing", title: "Landing", customSize: PROTOTYPE_SIZE, html: landing },
+      { frameId: "pricing", title: "Pricing", customSize: PROTOTYPE_SIZE, html: PRICING },
+    ],
+  });
+}
+
+/** The landing page's button, unlinked, as a link is drawn from it. */
+const CONNECT_DESIGN = prototypeDesign(LANDING.replace(' href="#pricing"', ""));
+/** The landing page's button linked to Pricing, which it pushes in. */
+const TRANSITION_DESIGN = prototypeDesign(
+  LANDING.replace('href="#pricing"', 'href="#pricing" data-octant-transition="push"'),
+);
+
+/**
+ * The artboard with Prototype open and the page's button selected: its link
+ * handle, and the motion each frame is entered with on its caption. A side
+ * panel, when given, stands beside it as Studio places it.
+ */
+function PrototypeScene(props: { readonly design: CanvasDesignBlock; readonly panel?: ReactNode }) {
+  const [view, setView] = useState(() => computeFitView(undefined, PROTOTYPE_STAGE));
+  const fit = useCallback(
+    (size: { readonly width: number; readonly height: number }) =>
+      setView(computeFitView(size, PROTOTYPE_STAGE)),
+    [],
+  );
+  const [prototype] = useState<StudioPrototypeConnect>(() => ({
+    entrances: designFrameEntrances(
+      props.design.frames.map((frame) => ({ frameId: String(frame.frameId), html: frame.html })),
+    ),
+    onLink: noop,
+  }));
+  return (
+    <div className="visual-check__tool">
+      <div className="design-studio design-studio--inline" data-testid="design-studio">
+        <div className="design-studio__workspace">
+          <div className="design-studio__center">
+            <DesignArtboard
+              assetUrls={NO_ASSET_URLS}
+              block={props.design}
+              onCommitInlineText={noop}
+              onHoverLayer={noop}
+              onInsertElementAt={noop}
+              onPanChange={noop}
+              onResizeLayer={noop}
+              onSelect={noop}
+              onViewportSize={fit}
+              onZoomChange={noop}
+              pan={view.pan}
+              prototype={prototype}
+              selection={{ frameId: "landing", layerId: "cta" }}
+              tool="select"
+              zoom={view.zoom}
+            />
+          </div>
+          {props.panel}
         </div>
       </div>
     </div>
@@ -434,8 +587,110 @@ const desktopRun: DesignRunRuntime = {
   runsOnOpen: true,
 };
 
+/**
+ * A trip app's three phone screens as a flow the person can link on its
+ * board: Search to Results through its button, Results to Trip by a plain
+ * link that pushes in.
+ */
+const linkFlow = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Trip app",
+  provenance: chatProvenance,
+  sourceManifest: [],
+  blocks: [
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "search",
+      kind: "mockup",
+      device: "phone",
+      title: "Search",
+      nodes: [
+        { nodeId: "window", component: "window", label: "Search" },
+        { nodeId: "where", parentId: "window", component: "form-field", label: "Where to?" },
+        { nodeId: "when", parentId: "window", component: "form-field", label: "When" },
+        { nodeId: "go", parentId: "window", component: "button", label: "Find trips" },
+      ],
+    },
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "results",
+      kind: "mockup",
+      device: "phone",
+      title: "Results",
+      nodes: [
+        { nodeId: "window", component: "window", label: "Results" },
+        { nodeId: "list", parentId: "window", component: "list", label: "Trips" },
+        { nodeId: "lisbon", parentId: "list", component: "list-row", label: "Lisbon, 4 nights" },
+        { nodeId: "porto", parentId: "list", component: "list-row", label: "Porto, 3 nights" },
+      ],
+    },
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "trip",
+      kind: "mockup",
+      device: "phone",
+      title: "Trip",
+      nodes: [
+        { nodeId: "window", component: "window", label: "Lisbon" },
+        { nodeId: "photo", parentId: "window", component: "image-placeholder", label: "Lisbon" },
+        { nodeId: "book", parentId: "window", component: "button", label: "Book" },
+      ],
+    },
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "trip-flow",
+      kind: "flow",
+      title: "Trip flow",
+      screens: [
+        { screenId: "search", blockId: "search" },
+        { screenId: "results", blockId: "results" },
+        { screenId: "trip", blockId: "trip" },
+      ],
+      edges: [
+        {
+          edgeId: "find",
+          fromScreenId: "search",
+          toScreenId: "results",
+          fromNodeId: "go",
+          label: "Find trips",
+        },
+        { edgeId: "open", fromScreenId: "results", toScreenId: "trip", transition: "push" },
+      ],
+    },
+  ],
+});
+
+/** The scenes' share prompt, which they never open: Record is not pressed. */
+const sceneSharePrompt = async (): Promise<MediaStream> => {
+  throw new DOMException("The scene records nothing.", "NotAllowedError");
+};
+
+/**
+ * A browser that can record just the player, so the picture does not hang on
+ * the checking browser's own capture.
+ */
+const sceneTabCapture: TabCapturePort = {
+  getDisplayMedia: sceneSharePrompt,
+  cropTo: async () => undefined,
+  isTypeSupported: () => true,
+};
+
+/** A browser that captures a tab but cannot limit it to the player. */
+const sceneTabCaptureWithoutCrop: TabCapturePort = {
+  getDisplayMedia: sceneSharePrompt,
+  isTypeSupported: () => true,
+};
+
+/** A host that writes nothing: the scenes stop at the choice the person makes. */
+const linkRuntime = {
+  onRevise: async () => ({ kind: "accepted" as const }),
+  onReviseFlowEdges: async () => ({ kind: "accepted" as const }),
+};
+
 /** The landing frame once its page has loaded and its layers were measured. */
 const LANDING_MEASURED = '[data-studio-frame="landing"] [data-measured="true"]';
+/** Both frames measured, and the selected button's link handle drawn from its box. */
+const PROTOTYPE_MEASURED = `body:has([data-studio-frame="pricing"] [data-measured="true"]):has(${LANDING_MEASURED} [data-testid="design-studio-connect-handle"])`;
 
 export const DESIGN_STUDIO_RENDERERS = [
   {
@@ -479,6 +734,74 @@ export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_PHONE_SCENE,
     render: () => <StudioPhoneDialog link={HOST.phoneLink ?? ""} onClose={noop} />,
+  },
+  {
+    id: DESIGN_STUDIO_HANDOFF_MENU_SCENE,
+    render: () => <StudioScene />,
+    settled: drawn(LANDING_MEASURED),
+  },
+  { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, render: () => <ExportFramesScene /> },
+  {
+    id: DESIGN_STUDIO_SEND_TO_PHONE_SCENE,
+    render: () => (
+      <ChoosePhone
+        location={{
+          mode: "work",
+          threadId: "00000000-0000-4000-8000-000000000901",
+          canvas: { canvasId: "00000000-0000-4000-8000-000000000911", blockId: "trip-site" },
+        }}
+        onClose={noop}
+        port={PAIRED_PHONES}
+        view="conversation"
+      />
+    ),
+  },
+  {
+    id: DESIGN_STUDIO_CONNECT_SCENE,
+    render: () => <PrototypeScene design={CONNECT_DESIGN} />,
+    settled: drawn(PROTOTYPE_MEASURED),
+  },
+  {
+    id: DESIGN_STUDIO_TRANSITION_SCENE,
+    render: () => (
+      <PrototypeScene
+        design={TRANSITION_DESIGN}
+        panel={
+          <StudioPrototypePanel
+            activeFrameId="landing"
+            block={TRANSITION_DESIGN}
+            onLink={noop}
+            onSelectLayer={noop}
+            selectedLayerId="cta"
+          />
+        }
+      />
+    ),
+    settled: drawn(PROTOTYPE_MEASURED),
+  },
+  {
+    id: FLOW_BOARD_LINKING_SCENE,
+    render: () => <CanvasDocument definition={linkFlow} layoutRuntime={linkRuntime} />,
+  },
+  {
+    id: FLOW_BOARD_LINK_MOTION_SCENE,
+    render: () => <CanvasDocument definition={linkFlow} layoutRuntime={linkRuntime} />,
+  },
+  {
+    id: FLOW_PLAY_RECORD_SCENE,
+    render: () => (
+      <TabCaptureContext.Provider value={() => sceneTabCapture}>
+        <CanvasDocument definition={linkFlow} />
+      </TabCaptureContext.Provider>
+    ),
+  },
+  {
+    id: FLOW_PLAY_RECORD_OFF_SCENE,
+    render: () => (
+      <TabCaptureContext.Provider value={() => sceneTabCaptureWithoutCrop}>
+        <CanvasDocument definition={linkFlow} />
+      </TabCaptureContext.Provider>
+    ),
   },
   {
     id: DESIGN_RECORDING_SCENE,

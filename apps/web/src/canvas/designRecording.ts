@@ -1,5 +1,5 @@
 /**
- * Recording a running prototype to a video file.
+ * Recording a running prototype, or Play, to a video file.
  *
  * The desktop app paints a running prototype's pixels onto a canvas of
  * Octant's own, so that canvas is the one picture of the page this window can
@@ -7,8 +7,9 @@
  * more than thirty frames a second; nothing is added to the bundle and no
  * muxer is needed. The video is saved on this computer and sent nowhere. A
  * browser draws a prototype in a sandboxed frame whose pixels this window
- * cannot read, which is the point of the sandbox, so recording is offered
- * only on the desktop surface.
+ * cannot read, which is the point of the sandbox; there, and for Play, the
+ * same recorder records the browser's own capture of this tab, which the
+ * person grants and which is cropped to the player (see `tabRecording.ts`).
  */
 
 /** A recording the person did not stop ends here, so a forgotten one stays small. */
@@ -64,15 +65,32 @@ export function startDesignRecording(
   canvas: HTMLCanvasElement,
   seconds: number,
 ): DesignRecording | undefined {
-  if (typeof MediaRecorder !== "function" || typeof canvas.captureStream !== "function") {
-    return undefined;
-  }
-  const format = designRecordingFormat((mimeType) => MediaRecorder.isTypeSupported(mimeType));
-  if (format === undefined) return undefined;
+  if (typeof canvas.captureStream !== "function") return undefined;
   let stream: MediaStream;
-  let recorder: MediaRecorder;
   try {
     stream = canvas.captureStream(FRAME_RATE);
+  } catch {
+    return undefined;
+  }
+  const recording = recordDesignStream(stream, seconds);
+  if (recording === undefined) for (const track of stream.getTracks()) track.stop();
+  return recording;
+}
+
+/**
+ * Records `stream` for `seconds`, or until stopped, and ends its tracks when
+ * the recording ends. Returns `undefined`, the tracks left to the caller, when
+ * the runtime records no format or refuses the stream.
+ */
+export function recordDesignStream(
+  stream: MediaStream,
+  seconds: number,
+): DesignRecording | undefined {
+  if (typeof MediaRecorder !== "function") return undefined;
+  const format = designRecordingFormat((mimeType) => MediaRecorder.isTypeSupported(mimeType));
+  if (format === undefined) return undefined;
+  let recorder: MediaRecorder;
+  try {
     recorder = new MediaRecorder(stream, {
       mimeType: format.mimeType,
       videoBitsPerSecond: BITS_PER_SECOND,

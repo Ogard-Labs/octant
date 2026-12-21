@@ -309,9 +309,11 @@ These rules hold for every phase and are not reopened by any slice:
   the owning computer. Only explicit acceptance there opens it. Follow
   [remote client authority](remote-client-authority.md) for validation
   and expiry. A location carries identifiers only.
-- **Continue on phone.** A local desktop can offer a thread, message or
-  changed file or line to one directly paired Full phone that has checked
-  in since startup. The in-app notice expires after one minute. The phone
+- **Continue on phone.** A local desktop can offer a thread, message,
+  changed file or line, or a design from Design Studio to one directly
+  paired Full phone that has checked in since startup. A design opens its
+  Canvas at that design in the thread's Canvases sheet, under the Canvas's
+  title, read through the phone's own pairing. The in-app notice expires after one minute. The phone
   must be unlocked and in front to receive it. Open rechecks the exact
   target on that computer. Dismiss leaves the screen unchanged. Follow
   [remote client authority](remote-client-authority.md) for pairing,

@@ -1,8 +1,10 @@
 import {
   CANVAS_DESIGN_FRAME_MAX_WIDTH,
   CANVAS_DESIGN_FRAME_MIN_WIDTH,
+  CANVAS_FLOW_TRANSITIONS,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   type CanvasDesignFrame,
+  type CanvasFlowTransition,
 } from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
 
@@ -250,6 +252,11 @@ export type CanvasDesignLayerOp =
       readonly op: "link";
       readonly targetId: string;
       readonly frameId: string | null;
+      /**
+       * How Play moves to that frame: `fade` or `push`, or `null` for a cut.
+       * Absent leaves the link's motion as it is.
+       */
+      readonly transition?: CanvasFlowTransition | null;
     };
 
 export type ApplyDesignFrameLayerOpsOutcome =
@@ -1723,7 +1730,11 @@ export function parseDesignLayerOp(
       };
     }
     case "link": {
-      const extra = unknownLayerOpField(record, ["op", "targetId", "frameId"], opName);
+      const extra = unknownLayerOpField(
+        record,
+        ["op", "targetId", "frameId", "transition"],
+        opName,
+      );
       if (extra !== undefined) return { ok: false, message: extra };
       const targetId = parseRequiredLayerIdField(record, "targetId", opName);
       if (!targetId.ok) return targetId;
@@ -1731,7 +1742,29 @@ export function parseDesignLayerOp(
       if (frameId !== null && (typeof frameId !== "string" || !LAYER_ID_PATTERN.test(frameId))) {
         return { ok: false, message: `${opName} requires frameId as a frame id or null.` };
       }
-      return { ok: true, op: { op: "link", targetId: targetId.value, frameId } };
+      const rawTransition = record["transition"];
+      const transition =
+        rawTransition === undefined || rawTransition === null
+          ? rawTransition
+          : designFrameTransitionOf(rawTransition);
+      if (transition === undefined && rawTransition !== undefined) {
+        return {
+          ok: false,
+          message: `${opName} requires transition as ${CANVAS_FLOW_TRANSITIONS.join(" or ")}, or null for a cut.`,
+        };
+      }
+      if (frameId === null && typeof transition === "string") {
+        return { ok: false, message: `${opName} moves to a frame; give frameId with transition.` };
+      }
+      return {
+        ok: true,
+        op: {
+          op: "link",
+          targetId: targetId.value,
+          frameId,
+          ...(transition === undefined ? {} : { transition }),
+        },
+      };
     }
     default:
       return {
@@ -2037,7 +2070,13 @@ export function applyDesignFrameLayerOps(input: {
     }
 
     if (op.op === "link") {
-      const linked = linkLayerToFrame(tree, op.targetId, op.frameId, usedIds, createdIds);
+      const linked = linkLayerToFrame(
+        tree,
+        op.targetId,
+        { frameId: op.frameId, transition: op.transition },
+        usedIds,
+        createdIds,
+      );
       if (!linked.ok) return { ok: false, message: `${step} refused: ${linked.message}` };
       tree = linked.nodes;
       continue;
@@ -2111,6 +2150,19 @@ function parseLayerMedia(
 export const DESIGN_RESPONSIVE_STYLE_ATTRIBUTE = "data-octant-responsive";
 /** The marker of a link Studio put around a layer that is not a link itself. */
 export const DESIGN_FRAME_LINK_ATTRIBUTE = "data-octant-link";
+/**
+ * How a frame link moves to its frame when followed: one of the flow
+ * transitions, on the link itself. Absent, or any other value, is a cut.
+ */
+export const DESIGN_FRAME_TRANSITION_ATTRIBUTE = "data-octant-transition";
+
+/** A frame link's motion, when it names one Octant draws. */
+export function designFrameTransitionOf(value: unknown): CanvasFlowTransition | undefined {
+  return typeof value === "string" &&
+    (CANVAS_FLOW_TRANSITIONS as ReadonlyArray<string>).includes(value)
+    ? (value as CanvasFlowTransition)
+    : undefined;
+}
 
 /** Styles that apply to one layer while its frame is at most `maxWidth` pixels wide. */
 export interface DesignResponsiveRule {
@@ -2312,22 +2364,35 @@ function hasAncestorTag(nodes: ReadonlyArray<DesignHtmlNode>, targetId: string, 
 function linkLayerToFrame(
   tree: ReadonlyArray<DesignHtmlNode>,
   targetId: string,
-  frameId: string | null,
+  link: {
+    readonly frameId: string | null;
+    readonly transition: CanvasFlowTransition | null | undefined;
+  },
   usedIds: Set<string>,
   createdIds: string[],
 ):
   | { readonly ok: true; readonly nodes: ReadonlyArray<DesignHtmlNode> }
   | { readonly ok: false; readonly message: string } {
+  const { frameId, transition } = link;
   const target = findElementById(tree, targetId);
   if (target === undefined) return { ok: false, message: `layer "${targetId}" was not found.` };
   const href = frameId === null ? null : `#${frameId}`;
+  // Removing a link takes its motion with it; otherwise the motion changes
+  // only when the edit names one.
+  const linked = (attributes: ReadonlyArray<DesignHtmlAttribute>) => {
+    const withHref = setAttr(attributes, "href", href);
+    if (frameId === null) return setAttr(withHref, DESIGN_FRAME_TRANSITION_ATTRIBUTE, null);
+    return transition === undefined
+      ? withHref
+      : setAttr(withHref, DESIGN_FRAME_TRANSITION_ATTRIBUTE, transition);
+  };
   if (target.tag.toLowerCase() === "a") {
     if (getAttr(target, DESIGN_FRAME_LINK_ATTRIBUTE) !== undefined && frameId === null) {
       return unwrapLink(tree, targetId, usedIds);
     }
     const mapped = mapElementById(tree, targetId, (el) => ({
       ...el,
-      attributes: setAttr(el.attributes, "href", href),
+      attributes: linked(el.attributes),
     }));
     return { ok: true, nodes: mapped.nodes };
   }
@@ -2338,7 +2403,7 @@ function linkLayerToFrame(
     if (frameId === null) return unwrapLink(tree, wrapperId, usedIds);
     const mapped = mapElementById(tree, wrapperId, (el) => ({
       ...el,
-      attributes: setAttr(el.attributes, "href", href),
+      attributes: linked(el.attributes),
     }));
     return { ok: true, nodes: mapped.nodes };
   }
@@ -2365,6 +2430,9 @@ function linkLayerToFrame(
       { name: "data-octant-id", value: wrapperId },
       { name: DESIGN_FRAME_LINK_ATTRIBUTE, value: "" },
       { name: "href", value: `#${frameId}` },
+      ...(transition === undefined || transition === null
+        ? []
+        : [{ name: DESIGN_FRAME_TRANSITION_ATTRIBUTE, value: transition }]),
       { name: "style", value: "display:contents;color:inherit;text-decoration:none" },
     ],
     selfClosing: false,
@@ -2383,10 +2451,12 @@ function unwrapLink(
   return { ok: true, nodes: mapped.nodes };
 }
 
-/** One layer that opens a frame: the layer a person linked, and the frame it opens. */
+/** One layer that opens a frame: the layer a person linked, the frame it opens, and how. */
 export interface DesignFrameLink {
   readonly layerId: string;
   readonly frameId: string;
+  /** How Play moves to the frame; absent is a cut. */
+  readonly transition?: CanvasFlowTransition;
 }
 
 /**
@@ -2410,7 +2480,16 @@ export function readDesignFrameLinks(html: string): ReadonlyArray<DesignFrameLin
         const layerId =
           (wrapped === undefined ? undefined : getAttr(wrapped, "data-octant-id")) ??
           getAttr(node, "data-octant-id");
-        if (layerId !== undefined) links.push({ layerId, frameId: href.slice(1) });
+        const transition = designFrameTransitionOf(
+          getAttr(node, DESIGN_FRAME_TRANSITION_ATTRIBUTE),
+        );
+        if (layerId !== undefined) {
+          links.push({
+            layerId,
+            frameId: href.slice(1),
+            ...(transition === undefined ? {} : { transition }),
+          });
+        }
       }
       visit(node.children);
     }
