@@ -307,11 +307,32 @@ export function canvasDesignPagePath(ticket: string): string {
  * previous step it offers the page a cancelable `octant-step` event and
  * answers, under the question's id, whether the page took the step; the
  * answer is a yes or no, and Present reads it only for a question it asked.
+ *
+ * Because it runs first, it also stops at once any message to the page that
+ * did not come from the frame that holds it, the page itself, or a frame of
+ * the page's own, before the page's listeners or a library's hear it: another
+ * page beside it in the same window, another running prototype, can reach it
+ * through its parent's frames, and reveal.js answers its API to any message.
  */
 const BRIDGE_SCRIPT = `(function () {
   "use strict";
   var channel = ${JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL)};
   var host = window.parent;
+  var own = function (source) {
+    if (source === null || source === window || source === host) return true;
+    try {
+      for (var at = source, hops = 0; at && hops < 32; hops++) {
+        var up = at.parent;
+        if (up === window) return true;
+        if (!up || up === at) return false;
+        at = up;
+      }
+    } catch (_) {}
+    return false;
+  };
+  window.addEventListener("message", function (event) {
+    if (!own(event.source)) event.stopImmediatePropagation();
+  }, true);
   var send = host.postMessage.bind(host);
   var every = window.setInterval.bind(window);
   var post = function (type, fields) {

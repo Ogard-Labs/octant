@@ -125,11 +125,26 @@ describe("a running page's bridge asked for Present's step", () => {
       const asked = event as Asked;
       if (pageTakes(asked.detail.step)) asked.preventDefault();
     });
+    const heard: unknown[] = [];
+    page.addEventListener("message", (event) => {
+      heard.push((event as { readonly data: unknown }).data);
+    });
     const ask = (data: unknown, source: unknown = parent) => {
-      for (const listener of listeners.get("message") ?? []) listener({ source, data });
+      let stopped = false;
+      const event = {
+        source,
+        data,
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+      };
+      for (const listener of listeners.get("message") ?? []) {
+        if (stopped) break;
+        listener(event);
+      }
     };
     const answers = () => posted.filter((message) => message.type === "step-result");
-    return { ask, answers };
+    return { ask, answers, heard, page, parent };
   }
   const channel = "octant-design-frame@1";
 
@@ -140,6 +155,28 @@ describe("a running page's bridge asked for Present's step", () => {
     expect(answers()).toEqual([
       { channel, type: "step-result", id: 1, used: true },
       { channel, type: "step-result", id: 2, used: false },
+    ]);
+  });
+
+  it("lets only its holder, the page, and the page's own frames message the page", () => {
+    const { ask, heard, page, parent } = bridgeIn(() => false);
+    const child = { parent: page };
+    const grandchild = { parent: child };
+    // Another page beside it in the same window, as another running prototype is.
+    const beside = { parent };
+    ask("from the holder");
+    ask("from the page", page);
+    ask("from its frame", child);
+    ask("from its frame's frame", grandchild);
+    ask("from no window", null);
+    ask("from beside it", beside);
+    ask("from a window of its own", { postMessage: () => undefined });
+    expect(heard).toEqual([
+      "from the holder",
+      "from the page",
+      "from its frame",
+      "from its frame's frame",
+      "from no window",
     ]);
   });
 

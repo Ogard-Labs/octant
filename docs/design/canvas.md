@@ -3824,7 +3824,10 @@ layout mutations as tabs and toggles switch), uncaught errors cut to 280
 characters, and a heartbeat every second on the `octant-design-frame@1`
 channel, listens for host-to-frame `theme` updates so browser iframes adapt to
 dark/light switches without reloading or dropping interactive state, and grants
-nothing. The renderer reads only typed, bounded messages (below), clamps height
+nothing. Because it runs first, it also stops any message to the page that
+did not come from the frame that holds it, the page itself, or a frame of the
+page's own, before the page or a library hears it, so another running page
+beside it in the same window cannot message it through its parent's frames. The renderer reads only typed, bounded messages (below), clamps height
 to 48–12,000px, and shows errors as text. A page with no heartbeat for 5 seconds
 (10 for the first) while the window is visible is removed and shown as stopped
 with **Run again**, as is a page that posts more than 250 messages in a second,
