@@ -1004,7 +1004,7 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(52);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
@@ -2044,6 +2044,20 @@ describe("a public link's payload", () => {
     expect(shared("by-month")).not.toHaveProperty("smallMultiples");
     expect(shared("board")).not.toHaveProperty("filters");
     expect(shared("board")).toMatchObject({ cells: [{ blockId: "by-month" }] });
+
+    // A snapshot's reader sets the filters in Octant, from what the host
+    // worked out: the values, and which one each of the chart's points holds.
+    const snapshot = buildCanvasStaticExportDocument({
+      request: decodeCanvasStaticExportRequest(request),
+      current: atVersion([sheet, chart, board]),
+      exportedAt: publishedAt,
+    });
+    expect(snapshot.blocks.find((block) => String(block.blockId) === "board")).toMatchObject({
+      filters: {
+        filters: [{ label: "Month", values: ["Jan"] }],
+        charts: [{ blockId: "by-month", points: [[0]] }],
+      },
+    });
   });
 
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {

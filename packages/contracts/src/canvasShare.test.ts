@@ -19,6 +19,7 @@ import {
   CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION,
   CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+  CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -801,8 +802,9 @@ describe("Canvas share contracts", () => {
       // a summary leaves as the table the host computed, not how it groups.
       (kind === "spreadsheet" &&
         /^(?:names|sheets\[\]\.summaries\[\]\.(?:groupBy|values))(?:$|\[|\.)/.test(path)) ||
-      // Filters and small multiples are drawn on the host; a share starts
-      // unfiltered and draws a chart's series together.
+      // A dashboard's filters leave as the host worked them out, not as the
+      // sheet's columns they name; small multiples are drawn on the host, and
+      // a share draws a chart's series together.
       (kind === "dashboard" && path === "filters") ||
       (kind === "chart" && path === "smallMultiples") ||
       // Interactive flow state-machine metadata degrades to static links in shares.
@@ -1620,6 +1622,73 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
+  it("carries a dashboard's filters from share version 34, as the host worked them out", () => {
+    const chart = {
+      blockId: "spend",
+      schemaVersion: 42,
+      kind: "chart",
+      chartType: "bar",
+      series: [
+        {
+          seriesId: "series-1",
+          label: "Cost",
+          points: [
+            { x: "Design", y: 120 },
+            { x: "Platform", y: 80 },
+            { x: "Support", y: 40 },
+          ],
+        },
+      ],
+    };
+    const dashboard = {
+      blockId: "board",
+      schemaVersion: 42,
+      kind: "dashboard",
+      title: "Spend",
+      cells: [{ blockId: "spend" }],
+      filters: {
+        filters: [{ label: "Region", values: ["North", "South"] }],
+        charts: [{ blockId: "spend", points: [[0], [1], [-1]] }],
+      },
+    };
+    expect(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION).toBe(34);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION,
+      blocks: [dashboard, chart],
+    });
+    expect(shared.blocks).toEqual([dashboard, chart]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 33,
+        blocks: [dashboard, chart],
+      }),
+    ).toThrow("A dashboard's filters require Canvas share version 34.");
+    const withFilters = (filters: unknown, blocks: ReadonlyArray<unknown> = [chart]) =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION,
+        blocks: [{ ...dashboard, filters }, ...blocks],
+      });
+    const regions = [{ label: "Region", values: ["North", "South"] }];
+    // A value the filter does not list, a point without a value for each
+    // filter, a chart the dashboard does not place, or one whose points do
+    // not line up with the chart's are all refused.
+    expect(() =>
+      withFilters({ filters: regions, charts: [{ blockId: "spend", points: [[0], [1], [2]] }] }),
+    ).toThrow();
+    expect(() =>
+      withFilters({ filters: regions, charts: [{ blockId: "spend", points: [[0], [1], []] }] }),
+    ).toThrow();
+    expect(() =>
+      withFilters({ filters: regions, charts: [{ blockId: "other", points: [[0], [1], [0]] }] }),
+    ).toThrow();
+    expect(() =>
+      withFilters({ filters: regions, charts: [{ blockId: "spend", points: [[0], [1]] }] }),
+    ).toThrow("A dashboard's filters reach only charts the share holds, point for point.");
+  });
+
   it("carries a look from share version 22 and refuses it earlier or without a scheme", () => {
     const look = {
       "color-scheme": "dark",
@@ -1628,7 +1697,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(34);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

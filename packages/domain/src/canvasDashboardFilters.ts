@@ -3,7 +3,11 @@ import type {
   CanvasDashboardBlock,
   CanvasSpreadsheetBlock,
 } from "@octant/contracts/canvas";
-import { evaluateCanvasSpreadsheet, spreadsheetCellDisplayValue } from "./canvasSpreadsheetFormula";
+import {
+  evaluateCanvasSpreadsheet,
+  spreadsheetCellDisplayValue,
+  spreadsheetRangeOnSheet,
+} from "./canvasSpreadsheetFormula";
 
 /**
  * Dashboard filters: a dashboard whose charts draw from one sheet names up to
@@ -148,4 +152,90 @@ export function canvasDashboardKeepRow(
   });
   if (active.length === 0) return undefined;
   return (row) => active.every((filter) => filter.rowValues[row] === filter.picked);
+}
+
+/** The longest value or label a shared filter carries, as a share's labels run. */
+const SHARED_FILTER_TEXT_LIMIT = 512;
+
+function sharedFilterText(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return CANVAS_DASHBOARD_FILTER_BLANK;
+  return trimmed.length <= SHARED_FILTER_TEXT_LIMIT
+    ? trimmed
+    : `${trimmed.slice(0, SHARED_FILTER_TEXT_LIMIT - 1).trimEnd()}…`;
+}
+
+/**
+ * A dashboard's filters as a share carries them, worked out by the host so
+ * the share viewer never reads a sheet: each filter's column label and the
+ * values it offers, and for each chart placed in the dashboard and drawn down
+ * one column of the filtered sheet, the index of each point's value in each
+ * filter, or -1 for a value past the list, which no pick keeps. A chart
+ * drawn across a row of categories is not listed, as the window does not
+ * filter it either. Undefined when the window would offer no filters.
+ */
+export interface CanvasDashboardSharedFilters {
+  readonly filters: ReadonlyArray<{
+    readonly label: string;
+    readonly values: ReadonlyArray<string>;
+  }>;
+  readonly charts: ReadonlyArray<{
+    readonly blockId: string;
+    readonly points: ReadonlyArray<ReadonlyArray<number>>;
+  }>;
+}
+
+export function canvasDashboardSharedFilters(
+  dashboard: CanvasDashboardBlock,
+  blocks: ReadonlyArray<CanvasBlock>,
+): CanvasDashboardSharedFilters | undefined {
+  const source = canvasDashboardFilterSource(dashboard, blocks);
+  if (source === undefined || source.filters.length === 0) return undefined;
+  const sheetBlock = blocks.find(
+    (candidate): candidate is CanvasSpreadsheetBlock =>
+      candidate.kind === "spreadsheet" && String(candidate.blockId) === source.sheet.blockId,
+  );
+  if (sheetBlock === undefined) return undefined;
+  const filters = source.filters.map((filter) => ({
+    label: sharedFilterText(filter.label),
+    values: filter.values.map(sharedFilterText),
+  }));
+  const charts = placedBlocks(dashboard, blocks).flatMap((block) => {
+    if (block.kind !== "chart" || block.sourceSheet === undefined) return [];
+    if (!canvasSameSheet(canvasBlockSheetRef(block), source.sheet)) return [];
+    const range = spreadsheetRangeOnSheet(
+      block.sourceSheet.categoryRange,
+      sheetBlock,
+      source.sheet.sheetId,
+    );
+    if (range === undefined || range.startCol !== range.endCol) return [];
+    const points: number[][] = [];
+    for (let row = range.startRow; row <= range.endRow; row += 1) {
+      points.push(
+        source.filters.map((filter) => {
+          const value = filter.rowValues[row];
+          return value === undefined ? -1 : filter.values.indexOf(value);
+        }),
+      );
+    }
+    // The chart's stored readings are the sheet's, point for point; a chart
+    // whose readings no longer line up with its rows is drawn unfiltered.
+    if (block.series.some((series) => series.points.length !== points.length)) return [];
+    return [{ blockId: String(block.blockId), points }];
+  });
+  return { filters, charts };
+}
+
+/**
+ * A shared chart's series under the values a reader picks in a shared
+ * dashboard's filters: only the points whose value matches every pick. The
+ * share viewer only hides points; every value was worked out by the host.
+ */
+export function canvasSharedChartPointsKept(
+  points: ReadonlyArray<ReadonlyArray<number>>,
+  picks: ReadonlyArray<number | undefined>,
+): ReadonlyArray<boolean> {
+  return points.map((point) =>
+    picks.every((pick, filter) => pick === undefined || point[filter] === pick),
+  );
 }

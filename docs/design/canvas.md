@@ -1216,8 +1216,8 @@ input is the `canvasId`, an optional `version` (a sequence), a `width`
 (`inline`, the thread's default 760 px column; `sidebar`; or 320–1200 px) and
 a `theme` (`light` or `dark`). The
 layout warnings are computed from the document and the target width alone and
-are typed values — a clipped label, a legend over its row, an empty series,
-and ink below its contrast target — so a
+are typed values — a clipped label, callouts drawn over each other, a legend
+over its row, an empty series, and ink below its contrast target — so a
 build reports them whether or not a browser rendered the picture. The picture is
 a screenshot of the web app's own Canvas renderer: the host's headless Chromium,
 found through the same executable list the browser runtime and the Canvas
@@ -1444,6 +1444,23 @@ sheet as it computes now (at most 64, a blank cell as `(blank)`) and decides
 which rows a chart keeps; a filter reads rows, so it narrows a category range
 that runs down one column.
 
+From share version 34 a shared snapshot carries a dashboard's filters as the
+host works them out when it shares (`canvasDashboardSharedFilters`): each
+filter's column label and values, and for each chart placed in the dashboard
+and drawn down one column of the filtered sheet, the index of each of its
+points' value in each filter (-1 for a value past the 64 listed). The share
+viewer draws the same pickers, starting at All, and a pick hides the points of
+each chart the filters reach whose value is not the one picked; the cells
+they do not reach say so, as in the document. The viewer reads no sheet and
+computes nothing, and what is picked is never written. The decode refuses a
+value the filter does not list, a point without one for each filter, a chart
+the dashboard does not place or the share does not hold, and a chart whose
+points do not line up with what the filters name. A public link carries no
+filters, because nothing on it runs to set one; its decode refuses them, and
+it draws a dashboard as its author left it. Why the host works them out: a
+share holds a chart's readings, not the sheet range it reads, and a share
+never computes.
+
 Selecting a bar, a slice, or a horizontal bar of a chart drawn from a sheet,
 with the pointer or with Enter or Space on a mark, opens the rows behind that
 category in a table under the chart: every row whose category reads the same,
@@ -1550,7 +1567,13 @@ host draws every state from these typed fields through
 (`canvasChartChecks`): a chart with no title stating its finding, more than six
 series on a chart other than a pie, donut, funnel, or sankey, and a pie or
 donut of more than six slices. A chart drawn from a sheet is checked as it
-reads from the sheet.
+reads from the sheet. At the width it is previewed at, it also reports two
+of the author's callouts that an upright line, area, scatter, or bar chart
+would draw over each other (`overlapping-labels`), as the window sets each
+just above its point and never moves one aside; the agent shortens one,
+moves it to another point, or drops it. Why a warning, not a layout that
+moves notes apart: a callout is read beside its point, and one moved off it
+would name a different reading.
 The accessible table lists every reading: a funnel's stages with their share of
 the first stage and of the stage before, a radar's axes by series, and a
 sankey's flows with each one's share of its source. A pie or donut legend
@@ -2177,7 +2200,8 @@ data story with share version 30 (Canvas version 49), and a sheet's
 summaries, as the tables the host computed, with share version 31 (Canvas
 version 50), and a picture on a whiteboard with share version 32 (Canvas
 version 51), and a sheet's ranges in a format of their own with share
-version 33 (Canvas version 52), so a share
+version 33 (Canvas version 52), and a dashboard's filters as the host worked
+them out with share version 34 (no new Canvas version), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

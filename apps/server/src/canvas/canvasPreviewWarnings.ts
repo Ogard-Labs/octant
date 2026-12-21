@@ -8,7 +8,15 @@ import {
   type CanvasDesignAssetUnavailableReason,
 } from "@octant/contracts/canvas";
 import { canvasChartChecks, type CanvasChartCheck } from "@octant/domain/canvas-chart-checks";
-import { layoutCanvasHorizontalBars } from "@octant/domain/canvas-chart-readings";
+import {
+  canvasChartAxisShare,
+  canvasChartAxisValues,
+  canvasChartBarBase,
+  canvasChartValueAxis,
+  formatCanvasChartReading,
+  layoutCanvasHorizontalBars,
+} from "@octant/domain/canvas-chart-readings";
+import { CHART_BAR_GAP } from "@octant/theme";
 import {
   CANVAS_DECK_DIAGRAM_MAX_CROSSINGS,
   CANVAS_DECK_DIAGRAM_MAX_NODES,
@@ -65,6 +73,12 @@ export type CanvasPreviewWarning =
       readonly blockId: string;
       readonly label: string;
       readonly availablePx: number;
+    }
+  | {
+      /** Two of the author's callouts drawn over each other, in point order. */
+      readonly kind: "overlapping-labels";
+      readonly blockId: string;
+      readonly labels: readonly [string, string];
     }
   | {
       readonly kind: "legend-overflow";
@@ -577,7 +591,132 @@ function chartWarnings(
   ) {
     warnings.push(...clippedChartLabels(block, input.width));
   }
+  warnings.push(...overlappingChartNotes(block, input.width));
   warnings.push(...contrastWarnings(block.blockId, input.palette));
+  return warnings;
+}
+
+/** The window's upright plot, as `ChartBlock` draws it. */
+const CHART_PLOT_HEIGHT_PX = 200;
+const CHART_PLOT_PAD = { top: 12, right: 12, bottom: 28 } as const;
+/** A line's first and last points sit this far in from the plot's edges. */
+const CHART_LINE_INSET_PX = 12;
+/** A callout's baseline sits this far above its point, past the dot's ring. */
+const CHART_NOTE_RISE_PX = 10;
+/** Within this of an edge a callout reads inward rather than centred. */
+const CHART_NOTE_EDGE_PX = 48;
+/** A callout's line of extra-small text, top to baseline and below it. */
+const CHART_NOTE_ASCENT_PX = 10;
+const CHART_NOTE_DESCENT_PX = 3;
+/** A bar's written value takes this much above it, which its callout clears. */
+const CHART_VALUE_LABEL_PX = 14;
+/** A chart reports at most this many pairs, so one crowded chart cannot fill the list. */
+const CHART_NOTE_OVERLAPS_REPORTED = 4;
+
+/**
+ * Callouts that would be drawn over each other on an upright chart, which
+ * sets each just above its point and never moves one aside: two notes on
+ * neighbouring points of a narrow chart, or on one category of two series
+ * whose readings are close. The geometry is the window's own (`ChartBlock`),
+ * measured at the preview's width, so the warning is what the person sees.
+ */
+function overlappingChartNotes(
+  block: Extract<CanvasBlock, { readonly kind: "chart" }>,
+  width: number,
+): ReadonlyArray<CanvasPreviewWarning> {
+  const type = block.chartType;
+  const cartesian =
+    type === "line" ||
+    type === "area" ||
+    type === "scatter" ||
+    type === "bar" ||
+    type === "distribution" ||
+    type === "grouped-bar";
+  if (!cartesian || block.orientation === "horizontal" || block.smallMultiples === true) return [];
+  const series = block.series;
+  const count = Math.max(0, ...series.map((each) => each.points.length));
+  if (!series.some((each) => each.points.some((point) => point.note !== undefined))) return [];
+  const barLike = type === "bar" || type === "distribution" || type === "grouped-bar";
+  const axis = canvasChartValueAxis({
+    values: canvasChartAxisValues(block),
+    scale: block.scale,
+    includeZero: barLike || type === "area",
+  });
+  const left = PLOT_CHROME_PX - CHART_PLOT_PAD.right;
+  const right = Math.max(left + 40, width - CHART_PLOT_PAD.right);
+  const top = CHART_PLOT_PAD.top + ((block.referenceLines?.length ?? 0) > 0 ? 8 : 0);
+  const bottom = CHART_PLOT_HEIGHT_PX - CHART_PLOT_PAD.bottom;
+  const span = right - left;
+  const slot = count > 0 ? span / count : 0;
+  const yAt = (value: number) => bottom - canvasChartAxisShare(axis, value) * (bottom - top);
+  const xAt = (index: number) =>
+    barLike
+      ? left + slot * (index + 0.5)
+      : count <= 1
+        ? left + span / 2
+        : left + CHART_LINE_INSET_PX + (index / (count - 1)) * (span - CHART_LINE_INSET_PX * 2);
+  const gap = series.length > 1 && type !== "distribution" ? CHART_BAR_GAP : 0;
+  const groupWidth =
+    type === "grouped-bar"
+      ? Math.min(slot * 0.78, 24 * series.length + gap * (series.length - 1))
+      : Math.min(slot * 0.64, 48);
+  const barWidth = Math.max(
+    2,
+    (groupWidth - gap * Math.max(0, series.length - 1)) / Math.max(1, series.length),
+  );
+  const base = yAt(canvasChartBarBase(axis));
+  const valueRoom = slot / Math.max(1, series.length);
+  const boxes = series.flatMap((each, order) =>
+    each.points.flatMap((point, index) => {
+      if (point.note === undefined) return [];
+      const x = barLike
+        ? xAt(index) - groupWidth / 2 + order * (barWidth + gap) + barWidth / 2
+        : xAt(index);
+      const written =
+        block.valueLabels === true &&
+        formatCanvasChartReading(point.y, block).length * 6 <= valueRoom;
+      const anchor = barLike
+        ? Math.min(base, yAt(point.y)) - (written ? CHART_VALUE_LABEL_PX : 0)
+        : yAt(point.y);
+      const baseline = Math.max(top + 8, anchor - CHART_NOTE_RISE_PX);
+      const textWidth = estimatedLabelPx(point.note);
+      const from =
+        x > right - CHART_NOTE_EDGE_PX
+          ? x - textWidth
+          : x < left + CHART_NOTE_EDGE_PX
+            ? x
+            : x - textWidth / 2;
+      return [
+        {
+          note: point.note,
+          left: from,
+          right: from + textWidth,
+          top: baseline - CHART_NOTE_ASCENT_PX,
+          bottom: baseline + CHART_NOTE_DESCENT_PX,
+          index,
+        },
+      ];
+    }),
+  );
+  boxes.sort((a, b) => a.index - b.index || a.left - b.left);
+  const warnings: CanvasPreviewWarning[] = [];
+  for (const [at, box] of boxes.entries()) {
+    for (const other of boxes.slice(at + 1)) {
+      if (warnings.length >= CHART_NOTE_OVERLAPS_REPORTED) return warnings;
+      const overlaps =
+        box.left < other.right &&
+        other.left < box.right &&
+        box.top < other.bottom &&
+        other.top < box.bottom;
+      if (overlaps) {
+        warnings.push({
+          kind: "overlapping-labels",
+          blockId: block.blockId,
+          labels: [box.note, other.note],
+        });
+      }
+    }
+  }
   return warnings;
 }
 

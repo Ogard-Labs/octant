@@ -232,6 +232,13 @@ export const CanvasPublicShareDocument = Schema.Struct({
       canvasShareSheetCellFormatsIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT },
   ),
+  // The link runs no script, so nothing on it could set a filter: it draws a
+  // dashboard as its author left it, and carries none.
+  Schema.makeFilter(
+    (document) =>
+      document.blocks.every((block) => block.kind !== "dashboard" || block.filters === undefined),
+    { message: "A public link draws a dashboard unfiltered and carries no filters." },
+  ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:
       "A share's images must each be named by a block, match their length, and fit the image budget.",

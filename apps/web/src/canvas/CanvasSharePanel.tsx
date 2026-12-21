@@ -46,6 +46,7 @@ import type { DesignAssetRuntime } from "./blocks/designDocument";
 import { designDrawnInHere, type DesignRunRuntime } from "./blocks/designRunningFrame";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
+import { SharedDashboardFilterNote, SharedDashboardFilters } from "./SharedDashboardFilters";
 import { FlowBoard } from "./blocks/FlowBoard";
 import { DeckBlock } from "./blocks/DeckBlock";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
@@ -525,23 +526,34 @@ function SharedSnapshotView(props: {
       </section>
     ) : (
       <section key={item.dashboard.blockId} className="canvas-block" data-block-kind="dashboard">
-        <DashboardBlock
-          headingLevel={6}
-          title={item.dashboard.title}
-          columns={item.columns}
-          cells={item.cells}
-          cellKey={(block) => block.blockId}
-          cellKind={(block) => block.kind}
-          renderCell={(block) => (
-            <SnapshotBlock
-              block={block}
-              blocks={props.document.blocks}
-              designRun={designRun}
-              designAssets={designAssets}
-              figure={figures.get(String(block.blockId))}
+        <SharedDashboardFilters dashboard={item.dashboard}>
+          {(filters, filtered) => (
+            <DashboardBlock
+              headingLevel={6}
+              title={item.dashboard.title}
+              columns={item.columns}
+              cells={item.cells}
+              cellKey={(block) => block.blockId}
+              cellKind={(block) => block.kind}
+              renderCell={(block) => {
+                const cell = filtered(block);
+                return (
+                  <>
+                    <SnapshotBlock
+                      block={cell.block}
+                      blocks={props.document.blocks}
+                      designRun={designRun}
+                      designAssets={designAssets}
+                      figure={figures.get(String(block.blockId))}
+                    />
+                    <SharedDashboardFilterNote cell={cell} />
+                  </>
+                );
+              }}
+              toolbar={filters}
             />
           )}
-        />
+        </SharedDashboardFilters>
       </section>
     );
   return (

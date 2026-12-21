@@ -309,7 +309,21 @@ export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteb
 // link writes a sheet's values as the host worked them out, as it always has.
 export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 33;
 export const CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT = `A format on a range of cells requires Canvas share version ${String(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 33 as const;
+// Version 34 lets a dashboard's filters travel: each filter's column label and
+// values, and for each chart placed in it and drawn down one column of the
+// filtered sheet, which value each point holds in each filter, all worked out
+// by the host. The share viewer only hides the points a pick leaves out; a
+// public link draws the dashboard unfiltered, as it always has.
+export const CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION = 34;
+export const CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT = `A dashboard's filters require Canvas share version ${String(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION)}.`;
+/** The most filters a shared dashboard offers, as many as a dashboard names. */
+export const CANVAS_SHARE_DASHBOARD_MAX_FILTERS = 3;
+/** The most values a shared filter lists, as many as the window offers. */
+export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES = 64;
+/** The most points of one chart a shared dashboard's filters name. */
+export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS = CANVAS_MAX_SPREADSHEET_ROWS;
+
+export const CANVAS_SHARE_SCHEMA_VERSION = 34 as const;
 // The newest Canvas block version a share at this version names.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 52 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
@@ -345,6 +359,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   30,
   31,
   32,
+  33,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1291,7 +1306,54 @@ export const CanvasStaticExportBlock = Schema.Union([
         ),
       }),
     ).check(Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS)),
-  }),
+    /**
+     * The filters a reader sets, from share version 34, as the host worked
+     * them out: each filter's column label and the values it offers, and for
+     * each chart the filters reach, the index of each point's value in each
+     * filter (-1 for a value past the list, which no pick keeps).
+     */
+    filters: Schema.optional(
+      Schema.Struct({
+        filters: Schema.NonEmptyArray(
+          Schema.Struct({
+            label: ExportLabel,
+            values: Schema.NonEmptyArray(ExportLabel).check(
+              Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES),
+            ),
+          }),
+        ).check(Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_MAX_FILTERS)),
+        charts: Schema.Array(
+          Schema.Struct({
+            blockId: boundedToken("CanvasBlockId"),
+            points: Schema.Array(
+              Schema.Array(
+                Schema.Int.check(
+                  Schema.isBetween({
+                    minimum: -1,
+                    maximum: CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES - 1,
+                  }),
+                ),
+              ).check(Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_MAX_FILTERS)),
+            ).check(Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS)),
+          }),
+        ).check(Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS)),
+      }).check(
+        Schema.makeFilter((shared) => {
+          const issue = canvasShareDashboardFiltersIssue(shared);
+          return issue === undefined ? true : issue;
+        }),
+      ),
+    ),
+  }).check(
+    Schema.makeFilter((dashboard) =>
+      dashboard.filters === undefined ||
+      dashboard.filters.charts.every((chart) =>
+        dashboard.cells.some((cell) => String(cell.blockId) === String(chart.blockId)),
+      )
+        ? true
+        : "A dashboard's filters reach only charts it places.",
+    ),
+  ),
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("image"),
@@ -1910,7 +1972,79 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareSheetCellFormatsIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareDashboardFiltersIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT },
+    ),
+    Schema.makeFilter((document) => canvasShareDashboardFiltersFitCharts(document.blocks), {
+      message: "A dashboard's filters reach only charts the share holds, point for point.",
+    }),
   );
+
+/**
+ * Why a shared dashboard's filters do not hold together, or undefined when
+ * they do: each chart lists each point's value once for every filter, as an
+ * index the filter lists, and names a chart once.
+ */
+export function canvasShareDashboardFiltersIssue(shared: {
+  readonly filters: ReadonlyArray<{ readonly values: ReadonlyArray<string> }>;
+  readonly charts: ReadonlyArray<{
+    readonly blockId: string;
+    readonly points: ReadonlyArray<ReadonlyArray<number>>;
+  }>;
+}): string | undefined {
+  const named = new Set<string>();
+  for (const chart of shared.charts) {
+    if (named.has(String(chart.blockId))) return "A dashboard's filters name each chart once.";
+    named.add(String(chart.blockId));
+    for (const point of chart.points) {
+      if (point.length !== shared.filters.length) {
+        return "Each point of a filtered chart holds one value for every filter.";
+      }
+      if (point.some((index, filter) => index >= (shared.filters[filter]?.values.length ?? 0))) {
+        return "A filtered point names a value its filter lists.";
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Whether a share's blocks fit its version: a dashboard's filters need share version 34. */
+export function canvasShareDashboardFiltersIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "dashboard" && block.filters !== undefined)
+  );
+}
+
+/**
+ * Whether each chart a shared dashboard's filters reach is a chart the share
+ * holds, with as many points in every series as the filters name.
+ */
+export function canvasShareDashboardFiltersFitCharts(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+): boolean {
+  const charts = new Map(
+    blocks.flatMap((block) =>
+      block.kind === "chart" ? [[String(block.blockId), block] as const] : [],
+    ),
+  );
+  return blocks.every(
+    (block) =>
+      block.kind !== "dashboard" ||
+      block.filters === undefined ||
+      block.filters.charts.every((reached) => {
+        const chart = charts.get(String(reached.blockId));
+        return (
+          chart !== undefined &&
+          chart.series.every((series) => series.points.length === reached.points.length)
+        );
+      }),
+  );
+}
 
 /** Whether a share's blocks fit its version: a format on a range of cells needs share version 33. */
 export function canvasShareSheetCellFormatsIsAdmitted(

@@ -256,6 +256,12 @@ uses:
   Octant reads the sheet's numbers in them; the service writes each cell's
   value as it is, as it does under a column's format, and runs nothing.
 
+Share version 34 lets a shared snapshot carry a dashboard's filters
+([Charts and dashboards](canvas.md#charts-and-dashboards)), which only the
+share viewer in Octant sets. A public link's payload carries none: nothing on
+the link runs to set one, so the decode refuses them and the service draws
+the dashboard as its author left it.
+
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
 change to the Canvas reaches the link only when the person approves an

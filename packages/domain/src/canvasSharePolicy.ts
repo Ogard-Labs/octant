@@ -25,6 +25,7 @@ import {
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
+import { canvasDashboardSharedFilters } from "./canvasDashboardFilters";
 import {
   spreadsheetSummaryTables,
   type SpreadsheetComputedSummary,
@@ -643,8 +644,9 @@ function sanitizeBlock(
       return shared;
     }
     case "dashboard": {
-      // Filters arrived after the share service last changed, and a share
-      // starts unfiltered, so a shared dashboard leaves without them.
+      // The filters name the live sheet's columns, which a share's reader
+      // cannot read; a snapshot carries them as the host works them out
+      // (`withSharedDashboardFilters`), and a public link leaves without them.
       const { filters: _filters, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
@@ -923,8 +925,11 @@ export function buildCanvasStaticExportDocument(input: {
   const active = activeShareBlocks(definition);
   const prose = canvasDocumentProse(active);
   const readByDesigns = blocksReadByDesigns(active);
-  const blocks = documentShareBlocks(active, prose).map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
+  const blocks = withSharedDashboardFilters(
+    documentShareBlocks(active, prose).map((block) =>
+      sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
+    ),
+    active,
   );
   const documentSetup = sharedDocumentSetup(definition, prose);
   assertNoSecretShape(definition.title, "title");
@@ -957,6 +962,41 @@ export function buildCanvasStaticExportDocument(input: {
     ...(documentSetup === undefined ? {} : { document: documentSetup }),
     threatModelId: "canvas-share-static-export-v1",
   };
+}
+
+/**
+ * A snapshot's dashboards with the filters their reader sets, as the host
+ * works them out from the live sheet (share version 34): the viewer only
+ * hides the points a pick leaves out, and computes nothing. A public link
+ * runs no script, so its dashboards leave without them.
+ */
+function withSharedDashboardFilters(
+  shared: ReadonlyArray<CanvasStaticExportBlock>,
+  live: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasStaticExportBlock> {
+  const dashboards = new Map(
+    live.flatMap((block) =>
+      block.kind === "dashboard" ? [[String(block.blockId), block] as const] : [],
+    ),
+  );
+  if (dashboards.size === 0) return shared;
+  const sharedCharts = new Set(
+    shared.flatMap((block) => (block.kind === "chart" ? [String(block.blockId)] : [])),
+  );
+  return shared.map((block) => {
+    if (block.kind !== "dashboard") return block;
+    const dashboard = dashboards.get(String(block.blockId));
+    const filters =
+      dashboard === undefined ? undefined : canvasDashboardSharedFilters(dashboard, live);
+    if (filters === undefined) return block;
+    const reached = {
+      filters: filters.filters,
+      charts: filters.charts.filter((chart) => sharedCharts.has(chart.blockId)),
+    };
+    const withFilters = { ...block, filters: reached } as CanvasStaticExportBlock;
+    assertNoSecretShape(withFilters, `block.${block.blockId}`);
+    return withFilters;
+  });
 }
 
 /**

@@ -193,6 +193,41 @@ describe("a public share document", () => {
     ).toThrow("A format on a range of cells requires Canvas share version 33.");
   });
 
+  it("carries no dashboard filters, which nothing on a public link could set", () => {
+    const chart = {
+      blockId: "spend",
+      schemaVersion: 42,
+      kind: "chart",
+      chartType: "bar",
+      series: [{ seriesId: "series-1", label: "Cost", points: [{ x: "Design", y: 120 }] }],
+    };
+    const dashboard = {
+      blockId: "board",
+      schemaVersion: 42,
+      kind: "dashboard",
+      title: "Spend",
+      cells: [{ blockId: "spend" }],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, blocks: [dashboard, chart] }).blocks,
+    ).toEqual([dashboard, chart]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({
+        ...document,
+        blocks: [
+          {
+            ...dashboard,
+            filters: {
+              filters: [{ label: "Region", values: ["North"] }],
+              charts: [{ blockId: "spend", points: [[0]] }],
+            },
+          },
+          chart,
+        ],
+      }),
+    ).toThrow("A public link draws a dashboard unfiltered and carries no filters.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),
