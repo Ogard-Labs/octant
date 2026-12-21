@@ -2636,6 +2636,15 @@ describe("BrowserWorkspace", () => {
     );
     expect(alert).not.toHaveTextContent("The browser action failed.");
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeVisible();
+
+    // Try again asks for the address the notice names, not for the page the
+    // field holds after the tab came back (here none, "about:blank").
+    const asked = vi.mocked(browser.act).mock.calls.length;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(vi.mocked(browser.act)).toHaveBeenCalledTimes(asked + 1));
+    expect(vi.mocked(browser.act)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "navigate", target: "http://127.0.0.1:9/" }),
+    );
   });
 
   it("does not name the person's failed address for a later failure on another page", async () => {

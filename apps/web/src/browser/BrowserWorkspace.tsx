@@ -1716,17 +1716,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }
 
   /** The address the person left on a suggested server still opens as that server. */
-  async function startFromAddress(): Promise<void> {
-    const server = serverSuggestions.find((suggestion) => suggestion.url === url);
-    await (server === undefined ? start() : openServer(server));
+  async function startFromAddress(address: string = url): Promise<void> {
+    const server = serverSuggestions.find((suggestion) => suggestion.url === address);
+    await (server === undefined ? start(address) : openServer(server));
   }
 
-  async function navigate(): Promise<void> {
+  async function navigate(address: string = url): Promise<void> {
     if (!activeContext) {
-      await startFromAddress();
+      await startFromAddress(address);
       return;
     }
-    const target = validTargetUrl(url);
+    const target = validTargetUrl(address);
     if (target === undefined) return;
     const page = snapshot?.context;
     // The headless Browser accepts a local server's own certificate by
@@ -1974,12 +1974,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     held === undefined &&
     !activeContext;
   const loadFailed = message === PAGE_DID_NOT_LOAD;
+  // The address the notice names is the one Try again asks for. Shown again
+  // after another tool, the field holds the page as the host reads it (the
+  // earlier page, or none), not the address that failed.
+  const failedAddress = loadFailed ? (failedLoadOf(snapshot) ?? url) : url;
   const notice =
-    (failedReopen
-      ? undefined
-      : loadFailed
-        ? pageDidNotLoadNotice(failedLoadOf(snapshot) ?? url)
-        : message) ??
+    (failedReopen ? undefined : loadFailed ? pageDidNotLoadNotice(failedAddress) : message) ??
     elementPicking.message ??
     captureNotice;
   // The line about a page a restart took takes the pane's one notice row, so it
@@ -3006,8 +3006,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           action={
             message !== undefined && (loadFailed || isExpiredPageNotice(message)) ? (
               <OctantButton
-                disabled={starting || url.trim() === ""}
-                onClick={() => void (activeContext ? navigate() : startFromAddress())}
+                disabled={starting || failedAddress.trim() === ""}
+                onClick={() => {
+                  setUrl(failedAddress);
+                  void (activeContext ? navigate(failedAddress) : startFromAddress(failedAddress));
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"
