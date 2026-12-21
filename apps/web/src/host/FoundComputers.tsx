@@ -94,10 +94,10 @@ export function FoundComputers({
         label="Find computers on Tailscale"
         more={
           <>
-            Octant asks Tailscale on this computer which of yours are online, tagged servers
-            included, then asks each one for the name it shows before pairing. It sends nothing
-            about you or this computer. Finding a computer gives no access either way: you still
-            pair with its own code and approve there. It answers when remote access is on, on port{" "}
+            Octant asks Tailscale on this computer which of yours are online, tagged ones included,
+            then asks each one for the name it shows before pairing. It sends nothing about you or
+            this computer. Finding a computer gives no access either way: you still pair with its
+            own code and approve there. It answers when remote access is on, on port{" "}
             {SETTINGS_LISTENER_PORT} or {COMMAND_LINE_LISTENER_PORT}.
           </>
         }
