@@ -179,6 +179,16 @@
   border: 0;
 }
 
+/* The case's name starts on the section head's edge and its remove mark ends
+   on the rows' control edge, as every Settings control does. */
+.settings-view .benchmark-case > legend {
+  padding: 0;
+}
+
+.settings-view .benchmark-case > [data-slot="button"] {
+  margin-inline-end: var(--oct-settings-row-inset);
+}
+
 .benchmark-case legend {
   padding: 0 var(--oct-space-1);
   color: var(--oct-muted);
