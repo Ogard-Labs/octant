@@ -1125,7 +1125,7 @@ export function DesignStudio({
               aria-label={layersOpen ? "Hide layers panel" : "Show layers panel"}
               aria-pressed={layersOpen}
               onClick={toggleLayers}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant={layersOpen ? "secondary" : "ghost"}
             >
@@ -1173,7 +1173,7 @@ export function DesignStudio({
               onClick={() =>
                 setZoom((z) => Math.max(MIN_STUDIO_ZOOM, Math.round((z - 0.1) * 100) / 100))
               }
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
@@ -1184,7 +1184,6 @@ export function DesignStudio({
             <OctantButton
               aria-label="Reset zoom"
               onClick={handleResetView}
-              size="sm"
               type="button"
               variant="ghost"
             >
@@ -1195,7 +1194,7 @@ export function DesignStudio({
             <OctantButton
               aria-label="Zoom in"
               onClick={() => setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100))}
-              size="icon-sm"
+              size="icon"
               type="button"
               variant="ghost"
             >
@@ -1210,7 +1209,7 @@ export function DesignStudio({
               <OctantButton
                 aria-label={block.size === "slide" ? "Present" : "Play"}
                 onClick={() => onPlay(activeFrameId)}
-                size="icon-sm"
+                size="icon"
                 type="button"
                 variant="ghost"
               >
@@ -1227,7 +1226,7 @@ export function DesignStudio({
                 aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
                 aria-pressed={inspectorOpen}
                 onClick={toggleInspector}
-                size="icon-sm"
+                size="icon"
                 type="button"
                 variant={inspectorOpen ? "secondary" : "ghost"}
               >
@@ -1241,7 +1240,7 @@ export function DesignStudio({
                 aria-label="Expand Design Studio"
                 data-testid="design-studio-expand"
                 onClick={onExpandDialog}
-                size="icon-sm"
+                size="icon"
                 type="button"
                 variant="ghost"
               >
@@ -1254,7 +1253,6 @@ export function DesignStudio({
               aria-label="Close Design Studio"
               data-testid="design-studio-close"
               onClick={onClose}
-              size="sm"
               type="button"
               variant="secondary"
             >

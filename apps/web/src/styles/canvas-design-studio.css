@@ -327,6 +327,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   cursor: default;
 }
 
+/* In dark the board is the in-page card's fill, a step above the page: on the
+   window's near-black ground a dark frame stood level with the board around it. */
+html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
+  background-color: var(--octant-card-surface);
+}
+
 .design-studio__viewport[data-panning="true"] {
   cursor: grab;
 }
@@ -361,6 +367,9 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
    about 6px at a narrow pane's 27%. */
 .design-studio__frame-bar {
   display: flex;
+  /* As wide as its caption: stretched to the frame's width and scaled back up
+     by the zoom, its box ran past the window's edge at a narrow pane. */
+  justify-self: start;
   align-items: center;
   transform: scale(calc(1 / var(--design-studio-zoom, 1)));
   transform-origin: left bottom;
