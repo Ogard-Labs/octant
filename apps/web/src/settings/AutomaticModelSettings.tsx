@@ -35,8 +35,14 @@ export interface AutomaticModelSettingsProps {
   readonly onOpenModelEndpoints?: () => void;
 }
 
+/**
+ * The section's one line. Where each job's call goes by default is its own
+ * row's sentence, and that no job moves to another account by itself waits
+ * behind the first row's More: four lines over the rows were a paragraph
+ * where a section has a one-line note.
+ */
 export const AUTOMATIC_MODEL_INTRO =
-  "Choose which models Octant uses for background tasks. The Judge and memory use the thread’s provider by default. Thread titles and second opinions use a model only after you choose one. Calls appear in Usage.";
+  "Choose which models Octant uses for background tasks. Calls appear in Usage.";
 
 const DEFAULT_LABEL = "The thread's provider, smallest model";
 
@@ -274,12 +280,13 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
     // The no-switch rule closes the intro: as a grey box after the last
     // group it read as a notice about Second opinion alone.
     <SettingsSection
-      description={`${AUTOMATIC_MODEL_INTRO} ${AUTOMATIC_MODEL_NO_SWITCH_NOTE}`}
+      description={AUTOMATIC_MODEL_INTRO}
       title="Automatic model calls"
     >
       <div className="setgroup">
         {props.onThreadTitlesChange === undefined ? null : (
           <ThreadTitleRows
+            leadMore={AUTOMATIC_MODEL_NO_SWITCH_NOTE}
             settings={props.threadTitles ?? { source: "first-message" }}
             focusedSetting={props.focusedSetting}
             onChange={props.onThreadTitlesChange}
@@ -293,6 +300,9 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
             choice: judgeChoice,
             job: "shield-judge",
             snapshot: props.providerSnapshot,
+            ...(props.onThreadTitlesChange === undefined
+              ? { leadMore: AUTOMATIC_MODEL_NO_SWITCH_NOTE }
+              : {}),
           })}
           focused={props.focusedSetting === "automatic-model-judge"}
           label={AUTOMATIC_MODEL_JOB_LABELS["shield-judge"]}
@@ -369,6 +379,8 @@ const TITLE_SOURCES = [
 ] as const satisfies ReadonlyArray<{ readonly id: ThreadTitleSource; readonly label: string }>;
 
 function ThreadTitleRows(props: {
+  /** What the whole section says beyond its line, behind this first row's More. */
+  readonly leadMore: string;
   readonly settings: ThreadTitleSettings;
   readonly focusedSetting: SettingsSettingId | undefined;
   readonly onChange: NonNullable<AutomaticModelSettingsProps["onThreadTitlesChange"]>;
@@ -420,7 +432,7 @@ function ThreadTitleRows(props: {
     <>
       <SettingRow
         description="Choose how Octant names new Chat, Work, and Code threads; model sources receive an excerpt of the first message."
-        more="Octant remembers each model choice."
+        more={`Octant remembers each model choice. ${props.leadMore}`}
         focused={
           props.focusedSetting === "automatic-model-thread-title" ||
           (focusModel && source === "first-message")
@@ -503,6 +515,8 @@ function jobNote(props: {
   readonly job: AutomaticModelJob;
   readonly choice: ShieldModelChoice | undefined;
   readonly snapshot: ProviderRegistrySnapshot | undefined;
+  /** What the whole section says beyond its line, when this is its first row. */
+  readonly leadMore?: string;
 }): { readonly description: ReactNode; readonly more: ReactNode } {
   const unavailable = accountProblem(props.snapshot, props.choice);
   const disclosure = AUTOMATIC_MODEL_DISCLOSURE[props.job];
@@ -516,6 +530,11 @@ function jobNote(props: {
     : split === -1
       ? `${disclosure} It goes to ${destination(props.snapshot, props.choice)}.`
       : `${head.replace("this provider", destination(props.snapshot, props.choice))}.`;
+  const sends =
+    sent === undefined ? undefined : `${off ? "Once on, it sends" : "It sends"} ${sent}`;
+  const more = [sends, props.leadMore]
+    .filter((part): part is string => part !== undefined)
+    .join(" ");
   return {
     description: (
       <>
@@ -530,6 +549,6 @@ function jobNote(props: {
         )}
       </>
     ),
-    more: sent === undefined ? undefined : `${off ? "Once on, it sends" : "It sends"} ${sent}`,
+    more: more === "" ? undefined : more,
   };
 }
