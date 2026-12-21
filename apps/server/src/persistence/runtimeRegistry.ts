@@ -688,6 +688,8 @@ import {
 import { ImageJobProjection } from "../image/imageJobProjection";
 import { VideoJobProjection } from "../video/videoJobProjection";
 import { registerBenchmarkEvents } from "../benchmarks/benchmarkEventStore";
+import { registerBotIdentityEvents } from "../bots/botFoundation";
+import { registerBotAssignmentEvents } from "../bots/botAssignmentStore";
 import { registerScriptedWorkflowEvents } from "../scriptedWorkflows/scriptedWorkflowEventStore";
 import { ScriptedWorkflowProjection } from "../scriptedWorkflows/scriptedWorkflowProjection";
 import { registerPullRequestReviewEvents } from "../pullRequestReviewers/pullRequestReviewService";
@@ -1274,6 +1276,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   for (const { eventName, eventVersion } of RETIRED_EXTRA_EVENT_VERSIONS) {
     events.register(eventName, eventVersion, RetiredEventPayload);
   }
+  registerBotIdentityEvents(events);
+  registerBotAssignmentEvents(events);
   registerAutomationEvents(events);
   registerCanvasShareEvents(events);
   registerCanvasExportEvents(events);
