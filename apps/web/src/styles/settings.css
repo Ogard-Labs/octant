@@ -369,9 +369,10 @@
 
 /* Buttons on a Settings page are never plain text. An action with words is a
    button with a fill at rest (the ghost recipe's fill is a hover fill, so on
-   this surface it rests on the chip fill); only an inline link in a sentence is
-   text, in the accent ink with an underline when pointed at. A section's own
-   collapse toggle is its heading and keeps no fill. */
+   this surface it rests on the chip fill); only an action standing in a
+   sentence is text, in the foreground ink with an underline when pointed at,
+   never the accent. A section's own collapse toggle is its heading and keeps
+   no fill. */
 /* Use background-color rather than the background shorthand so ghost buttons
    keep the shared button recipe's background-clip: padding-box and paint at the
    same height as adjacent default, secondary, and outline buttons. */
@@ -396,7 +397,7 @@
 }
 
 .settings-view [data-slot="button"][data-variant="link"] {
-  color: var(--oct-accent-fg);
+  color: var(--foreground);
 }
 
 /* The Saved mark has a slot of its own width, so it arriving and leaving moves
