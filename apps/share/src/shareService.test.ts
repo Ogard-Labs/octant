@@ -2703,7 +2703,20 @@ describe("shared decks", () => {
       createBody([
         sales,
         orbit,
-        { ...deck, slides: [{ slideId: "s1", blockId: "orbit", frameId: "scene" }] },
+        metric("arr", 12_000_000),
+        {
+          ...deck,
+          slides: [
+            { slideId: "s1", blockId: "orbit", frameId: "scene" },
+            {
+              slideId: "s2",
+              blockId: "arr",
+              title: "Revenue doubled",
+              takeaway: "Twelve million a year.",
+              layout: "big-number",
+            },
+          ],
+        },
       ]),
     );
     const html = await (await fetch(created.url)).text();
