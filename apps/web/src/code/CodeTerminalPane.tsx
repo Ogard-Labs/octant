@@ -1052,7 +1052,9 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
         <TerminalLinkActionsContext value={linkActions}>
           <XtermTerminalAdapter
             ariaLabel="Repository terminal"
-            startingDirectory={startedIn ?? (props.startsIn === "." ? "Checkout root" : startsIn)}
+            startingDirectory={
+              startedIn ?? (props.startsIn === "." ? "the checkout root" : startsIn)
+            }
             interactive={interactive}
             {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}
             onCommand={runCommand}

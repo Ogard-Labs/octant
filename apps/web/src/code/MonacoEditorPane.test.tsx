@@ -1159,6 +1159,7 @@ describe("MonacoEditorPane", () => {
     await screen.findByRole("region", { name: "Editor for src/index.ts" });
     const nestedCrumbs = screen.getByRole("navigation", { name: "File location" });
     expect(nestedCrumbs).toHaveTextContent("src / index.ts");
+    expect(nestedCrumbs).toHaveTextContent("main");
 
     const markdownFixture = runtime();
     rerender(
@@ -1177,6 +1178,8 @@ describe("MonacoEditorPane", () => {
     );
     const mdCrumbs = await screen.findByRole("navigation", { name: "File location" });
     expect(mdCrumbs).not.toHaveTextContent("README.md");
+    // The checkout's name goes with the path: alone before Preview and Source it named nothing.
+    expect(mdCrumbs).not.toHaveTextContent("main");
     expect(within(mdCrumbs).getByRole("button", { name: "Source" })).toBeVisible();
     expect(within(mdCrumbs).getByRole("button", { name: "Preview" })).toBeVisible();
   });

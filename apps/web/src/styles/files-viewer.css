@@ -533,7 +533,7 @@
 /* The mark, a title and one muted line, as every tool's empty state draws
    them: the sentence alone was the one empty state with no title. */
 .code-files-viewer__empty > svg {
-  margin-bottom: var(--oct-space-1);
+  margin-bottom: var(--oct-space-2);
   color: var(--oct-muted);
 }
 
