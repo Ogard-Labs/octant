@@ -104,6 +104,8 @@ export interface ThreadRetentionServiceOptions {
   readonly clock: () => string;
   readonly uuid: () => string;
   readonly listWorkThreads: () => ReadonlyArray<ThreadRetentionWorkThread>;
+  /** Navigator can bind its private conversation after the host starts. */
+  readonly navigatorThreadId?: () => string | undefined;
   readonly forgetWorkThread?: (threadId: string) => void;
   /** Drops erased Canvases from the live projection so reads stop serving them at once. */
   readonly forgetCanvases?: (canvasIds: ReadonlyArray<string>) => void;
@@ -154,6 +156,7 @@ export class ThreadRetentionService {
   readonly #clock: () => string;
   readonly #uuid: () => string;
   readonly #listWorkThreads: () => ReadonlyArray<ThreadRetentionWorkThread>;
+  readonly #navigatorThreadId: ThreadRetentionServiceOptions["navigatorThreadId"];
   readonly #forgetWorkThread: ((threadId: string) => void) | undefined;
   readonly #forgetCanvases: ThreadRetentionServiceOptions["forgetCanvases"];
   readonly #purgeCanvasFiles: ThreadRetentionServiceOptions["purgeCanvasFiles"];
@@ -169,6 +172,7 @@ export class ThreadRetentionService {
     this.#clock = options.clock;
     this.#uuid = options.uuid;
     this.#listWorkThreads = options.listWorkThreads;
+    this.#navigatorThreadId = options.navigatorThreadId;
     this.#forgetWorkThread = options.forgetWorkThread;
     this.#forgetCanvases = options.forgetCanvases;
     this.#purgeCanvasFiles = options.purgeCanvasFiles;
@@ -180,7 +184,19 @@ export class ThreadRetentionService {
   }
 
   readState(): ThreadRetentionState {
-    return readThreadRetentionState(this.#connection);
+    const state = readThreadRetentionState(this.#connection);
+    const navigator = this.#navigatorThreadId?.();
+    if (navigator === undefined) return state;
+    // A previous host may already have recorded a window or tombstone.
+    return {
+      windows: state.windows.filter(
+        ({ scope }) =>
+          scope.kind !== "thread" || scope.mode !== "chat" || scope.threadId !== navigator,
+      ),
+      tombstones: state.tombstones.filter(
+        (entry) => entry.mode !== "chat" || entry.threadId !== navigator,
+      ),
+    };
   }
 
   setWindow(
@@ -383,8 +399,11 @@ export class ThreadRetentionService {
   }
 
   #subjects(): ReadonlyArray<ThreadRetentionSubject> {
+    const navigator = this.#navigatorThreadId?.();
     return [
-      ...listProjectedThreadSubjects(this.#connection),
+      ...listProjectedThreadSubjects(this.#connection).filter(
+        (thread) => thread.mode !== "chat" || thread.threadId !== navigator,
+      ),
       ...this.#listWorkThreads().map((thread) => ({
         mode: "work" as const,
         threadId: thread.id as ThreadRetentionThreadId,
@@ -409,6 +428,9 @@ export class ThreadRetentionService {
       } catch {
         return { projectExists: false };
       }
+    }
+    if (scope.mode === "chat" && scope.threadId === this.#navigatorThreadId?.()) {
+      return { threadExists: false };
     }
     if (readThreadPurgeTombstone(this.#connection, scope.mode, scope.threadId) !== undefined) {
       return { threadAlreadyPurged: true, threadExists: false };

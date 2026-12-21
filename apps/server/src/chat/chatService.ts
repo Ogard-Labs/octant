@@ -1093,6 +1093,8 @@ export interface ChatServiceOptions {
    * id from its Side Chat tab. Absent means nothing is hidden.
    */
   readonly hiddenThreadIds?: () => ReadonlySet<string>;
+  /** Unlike a Side Chat, Navigator owns its conversation across ordinary cleanup. */
+  readonly navigatorThreadId?: () => ChatThreadId | undefined;
   /**
    * Resolves the source-thread context a Side Chat sidecar's turn runs with.
    *
@@ -1526,6 +1528,7 @@ export class ChatService {
   readonly #markTurnTyped?: ChatServiceOptions["markTurnTyped"];
   readonly #octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly #hiddenThreadIds: () => ReadonlySet<string>;
+  readonly #navigatorThreadId: ChatServiceOptions["navigatorThreadId"];
   readonly #resolveSideChatReturns: SideChatReturnResolver | undefined;
   readonly #onUsageLimitHandedOff: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly #resolveSideChatSourceContext?: ChatServiceOptions["resolveSideChatSourceContext"];
@@ -1642,6 +1645,7 @@ export class ChatService {
     this.#providerChangeProbeSettleMs = options.providerChangeProbeSettleMs ?? 1_500;
     this.#stopConfirmationMs = options.stopConfirmationMs ?? STOP_CONFIRMATION_MS;
     this.#hiddenThreadIds = options.hiddenThreadIds ?? (() => EMPTY_HIDDEN_THREAD_IDS);
+    this.#navigatorThreadId = options.navigatorThreadId;
     this.#resolveSideChatReturns = options.resolveSideChatReturns;
     this.#onUsageLimitHandedOff = options.onUsageLimitHandedOff;
     if (options.resolveSideChatSourceContext !== undefined) {
@@ -10055,6 +10059,7 @@ export class ChatService {
     threadId: ChatThreadId,
     input: CompletedThreadArchiveInput,
   ): CompletedThreadArchiveOutcome {
+    if (threadId === this.#navigatorThreadId?.()) return { status: "skipped", reason: "not-found" };
     const thread = this.#persistence.readChatThread(threadId);
     if (thread === undefined || thread.lifecycle === "deleted") {
       return { status: "skipped", reason: "not-found" };
@@ -10096,6 +10101,7 @@ export class ChatService {
    * message and an armed resume keep the thread too.
    */
   settleInactiveThread(threadId: ChatThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
+    if (threadId === this.#navigatorThreadId?.()) return { status: "skipped", reason: "not-found" };
     const thread = this.#persistence.readChatThread(threadId);
     if (thread === undefined) return { status: "skipped", reason: "not-found" };
     if (thread.toolsOff === true) return { status: "skipped", reason: "tools-off" };

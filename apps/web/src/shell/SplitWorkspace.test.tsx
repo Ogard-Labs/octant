@@ -436,7 +436,14 @@ describe("SplitWorkspace", () => {
     expect(screen.queryByRole("tab", { name: "Closed file" })).not.toBeInTheDocument();
   });
 
-  it("labels a restored Code welcome pane as New task", () => {
+  it.each([
+    ["chat", "Welcome to Chat", "New thread"],
+    ["work", "Welcome to Work", "New thread"],
+    ["code", "Welcome to Code", "New thread"],
+    ["code", "New task", "New thread"],
+    ["work", "Welcome to Code", "Welcome to Code"],
+    ["chat", "Second", "Second"],
+  ])("presents the %s welcome pane %s as %s", (mode, title, label) => {
     const layout = decodeWorkspaceLayoutNode({
       kind: "pane",
       nodeId: "00000000-0000-4000-8000-000000000611",
@@ -444,8 +451,8 @@ describe("SplitWorkspace", () => {
       surface: {
         kind: "welcome",
         id: "00000000-0000-4000-8000-000000000613",
-        mode: "code",
-        title: "Welcome to Code",
+        mode,
+        title,
       },
     });
     render(
@@ -455,8 +462,8 @@ describe("SplitWorkspace", () => {
         renderSurface={() => <p>Composer</p>}
       />,
     );
-    expect(screen.getByRole("region", { name: "Workspace pane: New thread" })).toBeVisible();
-    expect(screen.queryByText("Welcome to Code")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: `Workspace pane: ${label}` })).toBeVisible();
+    if (title !== label) expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
 
   it.each([false, true])(

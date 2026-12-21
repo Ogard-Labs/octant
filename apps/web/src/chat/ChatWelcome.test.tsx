@@ -102,7 +102,7 @@ describe("ChatWelcome", () => {
     expect(high).toHaveAttribute("aria-pressed", "true");
     await user.keyboard("{Escape}");
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Hello");
-    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateChat).toHaveBeenCalledWith("Hello", { effort: "high" });
 
     onCreateChat.mockClear();
@@ -113,7 +113,7 @@ describe("ChatWelcome", () => {
         selectedModelId={decodeProviderModelId("other-model")}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateChat).toHaveBeenCalledExactlyOnceWith("Hello");
     onCreateChat.mockClear();
     rerender(
@@ -123,7 +123,7 @@ describe("ChatWelcome", () => {
         selectedModelId={modelId}
       />,
     );
-    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateChat).toHaveBeenCalledExactlyOnceWith("Hello");
   });
 
@@ -136,7 +136,7 @@ describe("ChatWelcome", () => {
       screen.getByRole("textbox", { name: "First message" }),
       "@computer describe my screen",
     );
-    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateChat).toHaveBeenCalledWith("@computer describe my screen");
   });
 
@@ -176,7 +176,7 @@ describe("ChatWelcome", () => {
     expect(screen.queryByText("Octant Chat")).not.toBeInTheDocument();
     expect(screen.queryByText(/Start a calm, focused conversation/)).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Ship the preview");
-    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateChat).toHaveBeenCalledWith("Ship the preview");
   });
 
@@ -318,7 +318,7 @@ describe("ChatWelcome", () => {
 
     await user.upload(screen.getByLabelText("Choose attachment file"), picture("screen.png", 12));
     await user.type(screen.getByRole("textbox", { name: "First message" }), "What is this?{Enter}");
-    await user.click(screen.getByRole("button", { name: "Start chat" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
     expect(onCreateChat).not.toHaveBeenCalled();
 
     const scaled = picture("screen.png", 2);
@@ -420,22 +420,26 @@ describe("ChatWelcome", () => {
     expect(onCreateChat).toHaveBeenCalledWith("Hello");
   });
 
-  it("disables creation and surfaces a retry path while Chat is disconnected", async () => {
-    const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    const onRetry = vi.fn();
+  it("announces the host's error when the welcome composer disconnects", () => {
     render(
       <ChatWelcome
-        errorMessage="Chat is disconnected."
-        onCreateChat={onCreateChat}
-        onRetry={onRetry}
+        errorMessage="The host is offline."
+        onCreateChat={vi.fn()}
         status="disconnected"
       />,
     );
+    expect(screen.getByRole("alert")).toHaveTextContent("The host is offline.");
+  });
 
-    expect(screen.getByRole("button", { name: "Start chat" })).toBeDisabled();
-    expect(screen.getByRole("alert")).toHaveTextContent("Chat is disconnected.");
-    await user.click(screen.getByRole("button", { name: "Retry Chat" }));
+  it("disables creation and offers to reconnect when the host gives no error message", async () => {
+    const user = userEvent.setup();
+    const onCreateChat = vi.fn();
+    const onRetry = vi.fn();
+    render(<ChatWelcome onCreateChat={onCreateChat} onRetry={onRetry} status="disconnected" />);
+
+    expect(screen.getByRole("button", { name: "Create thread" })).toBeDisabled();
+    expect(screen.getByText("Connection lost.")).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Reconnect" }));
     expect(onRetry).toHaveBeenCalledOnce();
     expect(onCreateChat).not.toHaveBeenCalled();
   });

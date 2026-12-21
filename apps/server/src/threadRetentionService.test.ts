@@ -20,6 +20,7 @@ import { rebuildProjection } from "./persistence/projection";
 import { createPhase1RuntimeRegistries } from "./persistence/runtimeRegistry";
 import { openSqlite, type SqliteConnection } from "./persistence/sqlitePort";
 import { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
+import { JournalNavigatorAssistantBindingStore } from "./navigatorAssistant/navigatorAssistantBindingStore";
 import {
   ThreadPurgeStopped,
   ThreadRetentionService,
@@ -45,6 +46,7 @@ afterEach(() => {
 
 function openHarness(
   options: {
+    readonly clock?: () => string;
     readonly workThreads?: ReadonlyArray<{
       readonly id: string;
       readonly projectId: string;
@@ -81,12 +83,14 @@ function openHarness(
     clock: () => now as never,
   });
   const erasedCanvasFiles: Array<ReadonlyArray<string>> = [];
+  const navigator = new JournalNavigatorAssistantBindingStore({ journal });
   const forgottenProjects: string[] = [];
   const forgottenPresentation: Array<string> = [];
   const service = new ThreadRetentionService({
     connection,
     journal,
-    clock: () => now,
+    navigatorThreadId: () => navigator.read(),
+    clock: options.clock ?? (() => now),
     uuid: randomUUID,
     listWorkThreads: () =>
       (options.workThreads ?? []).map((thread) => ({
@@ -123,6 +127,7 @@ function openHarness(
     connection,
     journal,
     service,
+    navigator,
     runtime,
     canvasNetwork,
     erasedCanvasFiles,
@@ -187,6 +192,37 @@ function seedChatThread(
 }
 
 describe("ThreadRetentionService", () => {
+  it("keeps Navigator out of retention settings and both direct and host purges", async () => {
+    let time = now;
+    const { connection, journal, navigator, service, forgottenPresentation } = openHarness({
+      clock: () => time,
+    });
+    seedChatThread(journal, connection, ids.thread, "Navigator", "private");
+    seedChatThread(journal, connection, ids.other, "Ordinary", "old");
+    const scope = { kind: "thread", mode: "chat", threadId: ids.thread } as const;
+    const window = { kind: "duration-days", days: 7 } as const;
+    // An earlier host could already have saved a window for the private conversation.
+    service.setWindow({ scope, window }, "local-window");
+    navigator.bind({ threadId: decodeChatThreadId(ids.thread), boundAt: now });
+    expect(service.readState().windows).toEqual([]);
+    const refused = { kind: "refused", reason: "unknown-thread" };
+    const head = journal.headSequence();
+    expect(service.setWindow({ scope, window }, "local-window")).toMatchObject(refused);
+    expect(await service.purge({ scope, confirm: true }, "person-paired-device")).toMatchObject(
+      refused,
+    );
+    expect(journal.headSequence()).toBe(head);
+
+    time = "2026-09-01T00:00:00.000Z";
+    service.setWindow({ scope: { kind: "host" }, window }, "local-window");
+    const report = await service.purge({ scope: { kind: "host" }, confirm: true }, "local-window");
+    expect(report).toMatchObject({ purged: [{ mode: "chat", threadId: ids.other }] });
+    expect(forgottenPresentation).toEqual([`chat:${ids.other}`]);
+    const reopened = new JournalNavigatorAssistantBindingStore({ journal });
+    expect(reopened.read()).toBe(ids.thread);
+    expect(readChatThread(connection, decodeChatThreadId(ids.thread))?.title).toBe("Navigator");
+  });
+
   it("refuses a remote principal and a purge without confirmation", async () => {
     const { service } = openHarness();
     const scope = { kind: "thread" as const, mode: "chat" as const, threadId: ids.thread };

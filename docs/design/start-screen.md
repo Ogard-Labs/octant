@@ -234,6 +234,10 @@ a host whose setting is off has memory on.
 ## New thread
 
 On desktop, **New thread**, Cmd+N and the palette open one start screen.
+Windows without a saved layout open directly on the general-purpose Code
+composer with no Project selected. Restored windows keep their saved layout
+and permissions. Built-in welcome pane titles read **New thread**, including
+for assistive technology. A custom pane title stays as written.
 If there is an unfinished draft, the action returns to it with its original
 kind. Otherwise a searchable list offers the current Project first when
 present, then **No project**, then the other enabled local folders. The last

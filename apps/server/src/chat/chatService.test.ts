@@ -407,6 +407,7 @@ function openFixture(options?: {
   /** How long a Stop on a shared-process provider waits for the runtime to confirm it. */
   readonly stopConfirmationMs?: number;
   readonly hiddenThreadIds?: () => ReadonlySet<string>;
+  readonly navigatorThreadId?: () => ChatThreadId | undefined;
   readonly octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly personMemoryBlock?: ChatServiceOptions["personMemoryBlock"];
   readonly markTurnTyped?: ChatServiceOptions["markTurnTyped"];
@@ -925,6 +926,9 @@ function openFixture(options?: {
       ? {}
       : { contextMaintenanceShutdownTimeoutMs: options.contextMaintenanceShutdownTimeoutMs }),
     ...(options?.hiddenThreadIds === undefined ? {} : { hiddenThreadIds: options.hiddenThreadIds }),
+    ...(options?.navigatorThreadId === undefined
+      ? {}
+      : { navigatorThreadId: options.navigatorThreadId }),
     ...(options?.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
@@ -13286,6 +13290,30 @@ describe("completing and snoozing a Chat thread", () => {
       prompt: "Back to this one.",
     });
     expect(service.read(thread.id).thread).not.toHaveProperty("completedAt");
+  });
+
+  it("keeps Navigator out of automatic settling and archiving after binding", async () => {
+    let bound: ChatThreadId | undefined;
+    const { service, persistence } = openFixture({ navigatorThreadId: () => bound });
+    const thread = await createThread(service);
+    bound = thread.id;
+    const timer = { afterDays: 7, now: "2099-01-01T00:00:00.000Z" };
+    const before = persistence.journal.headSequence();
+    expect(
+      service.settleInactiveThread(thread.id, {
+        ...timer,
+        readLastActivityAt: () => thread.createdAt,
+      }),
+    ).toMatchObject({ status: "skipped" });
+    expect(persistence.journal.headSequence()).toBe(before);
+    // An older host may already have marked the bound thread complete.
+    await service.execute({
+      kind: "complete-chat-thread",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+    });
+    expect(service.archiveCompletedThread(thread.id, timer)).toMatchObject({ status: "skipped" });
+    expect(service.read(thread.id).thread.lifecycle).toBe("active");
   });
 
   it("archives a completed thread on the host's timer only once its completion is old enough", async () => {

@@ -10,6 +10,7 @@ import {
   decodeProjectWorkingFolderId,
   decodeProviderInstanceId,
   decodeProviderModelId,
+  decodeToolActionAuthority,
 } from "@octant/contracts";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
@@ -41,6 +42,7 @@ import {
   type AgentProfileScope,
   type Project,
   type ProjectId,
+  type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileReference,
   type CodeThreadId,
@@ -98,6 +100,7 @@ import {
   updateThreadRepositoryIndex,
 } from "./threadRepositoryDiff";
 import { selectedThreadRepositories } from "./threadRepositorySelections";
+import { createThreadRepositoryTools } from "./threadRepositoryTools";
 import { observeThreadRepository } from "./threadRepositoryIdentity";
 import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
 import { pathIsProjectConfined } from "../wiring/providers";
@@ -2407,6 +2410,121 @@ describe("private thread folders and repository selections", () => {
   });
 
   const helperPath = process.env.OCTANT_CODE_FILE_HELPER_PATH;
+  it.skipIf(process.platform !== "darwin" || !helperPath)(
+    "reopens agent grants for two repositories and a linked worktree, then honors revocation",
+    async () => {
+      if (!helperPath) throw new Error("native helper required");
+      const transport = createFileHelperProcessTransport({ helperPath });
+      const host = await openEditingHost(new FileOperationPort(transport, randomUUID));
+      const turn = thread();
+      const authority = decodeToolActionAuthority({
+        hostId: randomUUID(),
+        mode: "code",
+        projectId: turn.projectId,
+        rootId: turn.bindingRevisionId,
+        worktreeId: turn.checkoutId,
+        providerInstanceId: turn.providerInstanceId,
+        extension: { kind: "core" },
+      });
+      const start = (version: number) => {
+        const tools = createThreadRepositoryTools({
+          ...host.fixture.service.repositoryAgentScope(ids.window, turn, version, () => true),
+          thread: turn,
+          readThread: () => turn,
+          authority: () => authority,
+          uuid: randomUUID,
+          externalContentIngested: () => false,
+          recordExternalContentIngestion: () => ({ kind: "ignored", reason: "not-tainting" }),
+          askPerson: async () => "approved",
+        });
+        if (!tools) throw new Error("Expected repository tools");
+        return {
+          call: (input: unknown) =>
+            tools.execute({ name: "octant_thread_repositories", inputJson: JSON.stringify(input) }),
+          close: tools.close,
+        };
+      };
+      try {
+        const { one, two, roots } = host;
+        const linked = join(roots[0], "..", "linked");
+        await promisify(execFile)("git", [
+          "-C",
+          roots[0],
+          "worktree",
+          "add",
+          "--detach",
+          linked,
+          "HEAD",
+        ]);
+        await host.select(linked, 2);
+        const child = selectedThreadRepositories(turn, host.latest).repositories[2];
+        if (!child || child.worktreeOf !== one.checkoutId) throw new Error("Missing worktree");
+        let version = 3;
+        for (const checkout of [one, two, child]) {
+          await host.grant(checkout, version++, "edit");
+          await host.grantAgent(checkout, version++, "edit");
+        }
+        host.restart();
+        const agent = start(version);
+        const readFile = (checkoutId: CodeCheckoutId) => ({
+          operation: "read",
+          checkoutId,
+          path: "file.txt",
+        });
+        for (const [repo, text] of [
+          [one, "first"],
+          [two, "second"],
+          [child, "linked"],
+        ] as const) {
+          const { checkoutId } = repo;
+          expect(await agent.call(readFile(checkoutId))).toMatchObject({
+            isError: false,
+            result: { checkoutId, text: "original", editable: true },
+          });
+          expect(
+            await agent.call({
+              ...readFile(checkoutId),
+              operation: "edit",
+              oldText: "original",
+              newText: text,
+            }),
+          ).toMatchObject({ isError: false, result: { checkoutId, saved: true } });
+          const diff = await agent.call({ operation: "diff", checkoutId, scope: "unstaged" });
+          if (repo === child) expect(diff).toMatchObject({ result: { error: "tool-refused" } });
+          else
+            expect(diff).toMatchObject({
+              result: { checkoutId, text: expect.stringContaining("+" + text) },
+            });
+        }
+        expect(
+          [...roots, linked].map((root) => readFileSync(join(root, "file.txt"), "utf8")),
+        ).toEqual(["first", "second", "original", "linked"]);
+        await host.grantAgent(one, version++, "off");
+        expect(await agent.call(readFile(one.checkoutId))).toMatchObject({ isError: true });
+        await agent.close?.();
+        host.restart();
+        const resumed = start(version);
+        expect(await resumed.call({ operation: "list" })).toMatchObject({
+          result: {
+            repositories: [
+              { checkoutId: two.checkoutId },
+              { checkoutId: child.checkoutId, worktree: true },
+            ],
+          },
+        });
+        expect(await resumed.call(readFile(one.checkoutId))).toMatchObject({ isError: true });
+        expect(await resumed.call(readFile(two.checkoutId))).toMatchObject({
+          result: { text: "second" },
+        });
+        expect(await host.openFile(one, version)).toMatchObject({ text: "first" });
+        await resumed.close?.();
+      } finally {
+        await transport.close();
+        host.close();
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "darwin" || !helperPath)(
     "edits the same path independently in two Git repositories with the native helper",
     async () => {
