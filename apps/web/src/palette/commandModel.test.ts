@@ -57,11 +57,11 @@ describe("filterOctantCommands", () => {
   it("ranks a title prefix above a word start above a keyword-only match", () => {
     const results = filterOctantCommands(
       [
-        command({ id: "keyword", title: "Open Settings", keywords: ["chat"] }),
-        command({ id: "word-start", title: "New chat" }),
-        command({ id: "prefix", title: "Chat threads" }),
+        command({ id: "keyword", title: "Open Settings", keywords: ["thread"] }),
+        command({ id: "word-start", title: "New thread" }),
+        command({ id: "prefix", title: "Thread folders" }),
       ],
-      "chat",
+      "thread",
     );
 
     expect(results.map((entry) => entry.id)).toEqual(["prefix", "word-start", "keyword"]);
@@ -71,12 +71,12 @@ describe("filterOctantCommands", () => {
     const results = filterOctantCommands(
       [
         command({ id: "dock", title: "Open Files", group: "Workspace" }),
-        command({ id: "mode", title: "Switch to Work", group: "Modes" }),
+        command({ id: "project", title: "Open Work notes", group: "Projects" }),
       ],
       "work",
     );
 
-    expect(results.map((entry) => entry.id)).toEqual(["mode"]);
+    expect(results.map((entry) => entry.id)).toEqual(["project"]);
     expect(
       filterOctantCommands(
         [command({ id: "dock", title: "Open Files", group: "Workspace" })],
@@ -95,12 +95,12 @@ describe("filterOctantCommands", () => {
 describe("groupOctantCommands", () => {
   it("keeps the ranked order both between and inside groups", () => {
     const grouped = groupOctantCommands([
-      command({ id: "m1", group: "Modes" }),
+      command({ id: "p1", group: "Projects" }),
       command({ id: "t1", group: "Threads" }),
-      command({ id: "m2", group: "Modes" }),
+      command({ id: "p2", group: "Projects" }),
     ]);
 
-    expect(grouped.map((group) => group.group)).toEqual(["Modes", "Threads"]);
-    expect(grouped[0]!.commands.map((entry) => entry.id)).toEqual(["m1", "m2"]);
+    expect(grouped.map((group) => group.group)).toEqual(["Projects", "Threads"]);
+    expect(grouped[0]!.commands.map((entry) => entry.id)).toEqual(["p1", "p2"]);
   });
 });

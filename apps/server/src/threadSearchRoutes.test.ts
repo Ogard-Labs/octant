@@ -1,4 +1,7 @@
-import { decodeWindowId } from "@octant/contracts";
+import { decodeWindowId, MAX_CHAT_TRANSCRIPT_SEARCH_HITS } from "@octant/contracts";
+import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
+import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { describe, expect, it, vi } from "vitest";
 import type {
   ThreadSearchRows,
@@ -21,6 +24,47 @@ const absentProjectId = "86000000-0000-4000-8000-00000000000a";
 const now = "2026-11-14T10:00:00.000Z";
 
 describe("search across modes", () => {
+  it("limits search and find to ordinary Chat threads for a restricted reader", async () => {
+    const search = vi.fn((): ThreadSearchRows => ({ matches: [], truncated: false }));
+    const route = fixture({
+      search,
+      chat: () => [
+        { id: chatThread, title: "Ordinary", lifecycle: "active", updatedAt: now },
+        { id: hiddenThread, title: "Private", lifecycle: "active", updatedAt: now, toolsOff: true },
+      ],
+    });
+    const remote = (query: string) => {
+      const req = new Request(`http://127.0.0.1/api/search?q=test&${query}`);
+      bindPrincipalRouteContext(req, {
+        principal: createRemoteDevicePrincipal({
+          hostId: projectId as StableHostId,
+          deviceId: otherProjectId as DeviceId,
+          credentialGeneration: 1,
+          origin: "https://octant.invalid",
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: absentProjectId as RemoteSessionId,
+          admittedBy: "host-person",
+          accessLevel: "read-only",
+        }),
+        scopeId: windowId,
+      });
+      return route(req);
+    };
+    expect((await remote("scope=chat"))?.status).toBe(200);
+    expect(search).toHaveBeenCalledExactlyOnceWith(
+      "test",
+      [{ mode: "chat", threadId: chatThread, updatedAt: now }],
+      MAX_CHAT_TRANSCRIPT_SEARCH_HITS,
+    );
+    expect((await remote(`thread=chat:${hiddenThread}`))?.status).toBe(404);
+    expect(search).toHaveBeenCalledOnce();
+    expect((await route(request(`/api/search?q=test&thread=chat:${hiddenThread}`)))?.status).toBe(
+      200,
+    );
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
   it("searches only the threads each mode lists for the window and names each hit's mode, field, and turn", async () => {
     const search = vi.fn(
       (_query: string, visible: ReadonlyArray<ThreadSearchVisibleThread>): ThreadSearchRows => ({

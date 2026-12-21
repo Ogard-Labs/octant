@@ -1,6 +1,5 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   MAX_IMPORTED_PROVIDER_FOLDERS,
@@ -28,53 +27,23 @@ function Step(props: {
   readonly initial: FirstRunTaskMode;
   readonly providerFolderScan?: FirstRunProviderFolderScan;
 }) {
-  const [mode, setMode] = useState<FirstRunTaskMode>(props.initial);
   return (
     <FirstRunProjectStep
-      mode={mode}
+      mode={props.initial}
       onChooseFolder={() => {}}
-      onSelectMode={setMode}
       onSelectProject={() => {}}
       projects={[]}
       providerFolderScan={props.providerFolderScan}
       selectedProjectId={undefined}
-      workEnabled
     />
   );
 }
 
-describe("FirstRunProjectStep mode choice", () => {
-  it("names the Work or Code choice Workspace, leaving Mode to the permission step", () => {
+describe("FirstRunProjectStep folder choice", () => {
+  it("offers the folder picker without a workspace switch", () => {
     render(<Step initial="code" />);
-    expect(screen.getByRole("radiogroup", { name: "First thread workspace" })).toBeVisible();
-    expect(screen.getByText("Workspace")).toBeVisible();
-    expect(screen.queryByText("Mode")).toBeNull();
-  });
-
-  it("wraps from the last mode to the first and selects the one it lands on", async () => {
-    const user = userEvent.setup();
-    render(<Step initial="code" />);
-    screen.getByRole("radio", { name: "Code" }).focus();
-
-    await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("radio", { name: "Work" })).toHaveFocus();
-    expect(screen.getByRole("radio", { name: "Work" })).toBeChecked();
-
-    await user.keyboard("{ArrowLeft}");
-    expect(screen.getByRole("radio", { name: "Code" })).toHaveFocus();
-    expect(screen.getByRole("radio", { name: "Code" })).toBeChecked();
-  });
-
-  it("jumps to the first and last mode with Home and End", async () => {
-    const user = userEvent.setup();
-    render(<Step initial="code" />);
-    screen.getByRole("radio", { name: "Code" }).focus();
-
-    await user.keyboard("{Home}");
-    expect(screen.getByRole("radio", { name: "Work" })).toBeChecked();
-    await user.keyboard("{End}");
-    expect(screen.getByRole("radio", { name: "Code" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Code" })).toHaveFocus();
+    expect(screen.queryByRole("radiogroup", { name: "First thread workspace" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Choose a folder…" })).toBeVisible();
   });
 });
 
@@ -232,14 +201,14 @@ describe("FirstRunProjectStep provider folder scan", () => {
     expect(screen.getByRole("button", { name: /import selected/i })).toBeDisabled();
 
     await user.click(alphaCheckbox);
-    const importButton = screen.getByRole("button", { name: /import 1 code project/i });
+    const importButton = screen.getByRole("button", { name: /import 1 project/i });
     expect(importButton).toBeEnabled();
     await user.click(importButton);
 
     await waitFor(() => {
       expect(importFolders).toHaveBeenCalledWith([FOLDER_A]);
     });
-    expect(await screen.findByText(/imported 1 code project/i)).toBeInTheDocument();
+    expect(await screen.findByText(/imported 1 project/i)).toBeInTheDocument();
 
     // Rescan button stays available in the ready view (e.g. if IDs expire).
     await user.click(screen.getByRole("button", { name: "Scan again" }));
@@ -319,7 +288,7 @@ describe("FirstRunProjectStep provider folder scan", () => {
 
     await user.click(
       screen.getByRole("button", {
-        name: new RegExp(`import ${String(total)} code projects`, "i"),
+        name: new RegExp(`import ${String(total)} projects`, "i"),
       }),
     );
 
@@ -327,7 +296,7 @@ describe("FirstRunProjectStep provider folder scan", () => {
       expect(batchSizes).toEqual([MAX_IMPORTED_PROVIDER_FOLDERS, 1]);
     });
     expect(
-      await screen.findByText(new RegExp(`imported ${String(total)} code projects`, "i")),
+      await screen.findByText(new RegExp(`imported ${String(total)} projects`, "i")),
     ).toBeInTheDocument();
   });
 
@@ -466,16 +435,12 @@ describe("FirstRunProjectStep provider folder scan", () => {
       return latestResult;
     });
 
-    render(
-      <Step
-        initial="code"
-        providerFolderScan={{
-          strict: false,
-          scan,
-          importFolders: async () => ({ status: "completed", results: [] }),
-        }}
-      />,
-    );
+    const providerFolderScan: FirstRunProviderFolderScan = {
+      strict: false,
+      scan,
+      importFolders: async () => ({ status: "completed", results: [] }),
+    };
+    const view = render(<Step initial="code" providerFolderScan={providerFolderScan} />);
 
     expect(await screen.findByText("acme/initial")).toBeInTheDocument();
 
@@ -485,10 +450,10 @@ describe("FirstRunProjectStep provider folder scan", () => {
       expect(scan).toHaveBeenCalledTimes(2);
     });
 
-    await user.click(screen.getByRole("radio", { name: "Work" }));
+    view.rerender(<Step initial="work" providerFolderScan={providerFolderScan} />);
     expect(signals[1]?.aborted).toBe(true);
 
-    await user.click(screen.getByRole("radio", { name: "Code" }));
+    view.rerender(<Step initial="code" providerFolderScan={providerFolderScan} />);
     expect(await screen.findByText("acme/latest")).toBeInTheDocument();
 
     // Resolve the superseded manual request with an empty listing and flush React

@@ -21,6 +21,8 @@ import { automationThreadTitle } from "./automationDispatchService";
 
 /** What the adapter needs of the Chat service: the ordinary read and command path. */
 export interface AutomationChatService {
+  /** A restricted id is occupied. Never recover it or try to create its replacement. */
+  readonly toolsOff: (threadId: ChatThreadId) => boolean;
   readonly read: (threadId: ChatThreadId) => {
     readonly thread: {
       readonly id: ChatThreadId;
@@ -76,6 +78,13 @@ async function createChatThread(
     readonly title: string;
   },
 ): Promise<AutomationThreadCreationOutcome> {
+  if (options.chat.toolsOff(input.threadId)) {
+    return {
+      kind: "failed",
+      reason: "thread-creation-failed",
+      message: "The Chat thread is unavailable.",
+    };
+  }
   if (readThread(options.chat, input.threadId) !== undefined) {
     return { kind: "existing", threadId: input.threadId as never };
   }
@@ -215,6 +224,7 @@ function readThread(
   threadId: ChatThreadId,
 ): ChatThreadFacts | undefined {
   try {
+    if (chat.toolsOff(threadId)) return undefined;
     const view = chat.read(threadId);
     return { ...view.thread, turns: view.turns };
   } catch {

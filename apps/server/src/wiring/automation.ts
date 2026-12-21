@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { workBindingReceiptId, codeWorktreeReceiptId } from "../automation/threadRoutineDraft";
 import { plainFolderCheckoutIdentity } from "../code/codeCheckoutRootResolver";
 import { deriveExistingWorktreeCheckoutId } from "../code/repositoryIdentity";
@@ -570,7 +571,12 @@ export function wireAutomation(deps: AutomationDependencies) {
     if (input.mode === "chat") {
       let view;
       try {
-        view = chatService.read(decodeChatThreadId(input.threadId));
+        view = readToolEnabledChatView(
+          persistence,
+          decodeChatThreadId(input.threadId),
+          chatService,
+        );
+        if (view === undefined) return { kind: "unavailable", reason: "missing" };
       } catch {
         return { kind: "unavailable", reason: "missing" };
       }
@@ -1066,6 +1072,7 @@ export function wireAutomation(deps: AutomationDependencies) {
   });
   const automationChatDispatch = createAutomationChatDispatchPort({
     chat: {
+      toolsOff: (threadId) => persistence.readChatThread(threadId)?.toolsOff === true,
       read: (threadId) => chatService.read(threadId),
       execute: async (command, context) => chatService.execute(command, context),
     },
@@ -1336,14 +1343,14 @@ export function wireAutomation(deps: AutomationDependencies) {
   }): AutomationFollowUpThreadFacts => {
     if (mode === "chat") {
       const chatThreadId = decodeChatThreadId(String(threadId));
-      let view;
+      let thread;
       try {
-        view = chatService.read(chatThreadId);
+        thread = readToolEnabledChatThread(persistence, chatThreadId);
       } catch {
         return { kind: "missing" };
       }
-      const thread = view.thread;
       if (
+        thread === undefined ||
         thread.projectId === undefined ||
         thread.lifecycle === "deleting" ||
         thread.lifecycle === "deleted"
@@ -1670,7 +1677,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     },
     readWorkTurn: (requestId) => workTurnProjection.lookup(requestId),
     readCodeTurn: readCodeRoutineTurn,
-    readChatThread: (threadId) => persistence.readChatThreadView(threadId),
+    readChatThread: (threadId) => readToolEnabledChatView(persistence, threadId),
     onRunStatusChanged: observeRunStatusChanged,
     store: automationEventStore,
     projection: persistence.automationProjection,
@@ -1761,7 +1768,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       codeCompletedThreadSource,
       {
         mode: "chat" as const,
-        threads: () => persistence.readChatThreads(),
+        threads: () => persistence.readChatThreads().filter((thread) => thread.toolsOff !== true),
         archive: (threadId: string, input: CompletedThreadArchiveInput) =>
           chatService.archiveCompletedThread(decodeChatThreadId(threadId), input),
       },
@@ -1814,7 +1821,7 @@ export function wireAutomation(deps: AutomationDependencies) {
         : { ...codeInactiveThreadSource, held: quietThreadHeld("code") },
       {
         mode: "chat" as const,
-        threads: () => persistence.readChatThreads(),
+        threads: () => persistence.readChatThreads().filter((thread) => thread.toolsOff !== true),
         lastActivity: () => readChatThreadActivityTimes(persistence.connection),
         lastActivityOf: (threadId: string) =>
           readChatThreadActivityTime(persistence.connection, threadId),
@@ -2240,11 +2247,11 @@ export function wireAutomation(deps: AutomationDependencies) {
           if (mode === "chat") {
             let thread;
             try {
-              thread = chatService.read(decodeChatThreadId(threadId)).thread;
+              thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
             } catch {
               return undefined;
             }
-            return thread.projectId === undefined
+            return thread?.projectId === undefined
               ? undefined
               : {
                   projectId: String(thread.projectId),

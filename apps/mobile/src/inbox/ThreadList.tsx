@@ -42,6 +42,7 @@ export function ThreadList(props: {
   readonly onToggleGroup?: ((groupId: string) => void) | undefined;
   /** Brings in the settled threads the computers held back. */
   readonly onShowOlderSettled?: (() => void) | undefined;
+  readonly hideOlderCount?: boolean;
   readonly selectedKey?: string | undefined;
   readonly hiddenDetails?: ReadonlyMap<string, ReadonlyArray<MobileThreadDetail>> | undefined;
   readonly inset?: boolean | undefined;
@@ -53,8 +54,11 @@ export function ThreadList(props: {
   readonly testID?: string | undefined;
 }) {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
-  const { hiddenDetails } = props;
-  const extraData = useMemo(() => ({ selectedKey, hiddenDetails }), [selectedKey, hiddenDetails]);
+  const { hiddenDetails, hideOlderCount } = props;
+  const extraData = useMemo(
+    () => ({ selectedKey, hiddenDetails, hideOlderCount }),
+    [selectedKey, hiddenDetails, hideOlderCount],
+  );
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
   const settleAll = useSettleAll();
@@ -87,7 +91,7 @@ export function ThreadList(props: {
       ) : item.kind === "older-settled" ? (
         <ListRow
           icon="time-outline"
-          label={MOBILE_COPY.showOlderSettled(item.count)}
+          label={MOBILE_COPY.showOlderSettled(hideOlderCount ? undefined : item.count)}
           last
           onPress={onShowOlderSettled}
           testID="mobile-threads-show-older-settled"
@@ -105,6 +109,7 @@ export function ThreadList(props: {
     },
     [
       hiddenDetails,
+      hideOlderCount,
       inset,
       onOpen,
       onShowOlderSettled,

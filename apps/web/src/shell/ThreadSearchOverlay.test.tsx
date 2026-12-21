@@ -29,7 +29,6 @@ function renderOverlay(overrides: Partial<Parameters<typeof ThreadSearchOverlay>
   const onOpenThread = vi.fn();
   render(
     <ThreadSearchOverlay
-      mode="chat"
       onClose={onClose}
       onOpenThread={onOpenThread}
       projects={projects}
@@ -41,14 +40,17 @@ function renderOverlay(overrides: Partial<Parameters<typeof ThreadSearchOverlay>
 }
 
 describe("ThreadSearchOverlay", () => {
-  it("opens focused on one search field that names its current-mode scope", async () => {
+  it("opens focused on a single search field without a mode filter", async () => {
     renderOverlay();
 
-    await waitFor(() => expect(screen.getByRole("combobox")).toHaveFocus());
-    expect(screen.getByRole("dialog", { name: "Search Chat threads" })).toBeVisible();
+    const field = screen.getByRole("combobox", { name: "Search threads" });
+    await waitFor(() => expect(field).toHaveFocus());
+    expect(screen.getByRole("dialog", { name: "Search threads" })).toBeVisible();
+    expect(screen.getByRole("listbox", { name: "Thread results" })).toBeVisible();
+    expect(screen.queryByLabelText("Modes to search")).toBeNull();
     expect(
       screen.getByText(
-        "Searches Chat titles, messages, attachment names, Canvas, and tool output, archived threads included. Every word must appear; quote a phrase to match it exactly.",
+        "Searches titles, messages, attachment names, Canvas, and tool output in live and archived threads. Every word must appear. Quote a phrase to match it exactly.",
       ),
     ).toBeVisible();
     expect(screen.getByRole("group", { name: "Threads" })).toBeVisible();
@@ -61,12 +63,9 @@ describe("ThreadSearchOverlay", () => {
     expect(threadSearchStyles).not.toMatch(/\.thread-search\s*\{[^}]*\bwidth:\s*min\(/s);
   });
 
-  it("searches every mode by default, names each hit's mode, marks tool output, and filters to one mode", async () => {
+  it("labels tool output and opens its operation without showing a mode", async () => {
     const user = userEvent.setup();
-    const onScopeChange = vi.fn();
     const { onOpenThread } = renderOverlay({
-      scope: "all",
-      onScopeChange,
       initialQuery: "release",
       contentHits: [
         // The host also matched this listed thread's title; it shows once.
@@ -81,6 +80,7 @@ describe("ThreadSearchOverlay", () => {
         {
           mode: "code",
           threadId: "c9",
+          projectId: "p1",
           title: "CI",
           lifecycle: "active",
           turnId: "op1",
@@ -90,24 +90,26 @@ describe("ThreadSearchOverlay", () => {
       ],
     });
 
-    expect(screen.getByRole("dialog", { name: "Search threads" })).toBeVisible();
+    expect(screen.queryByText(/^(All|Chat|Work|Code)$/)).toBeNull();
     expect(screen.getAllByRole("option", { name: /Release checklist/ })).toHaveLength(1);
     const tool = screen.getByRole("option", { name: /CI/ });
     expect(tool).toHaveTextContent("Tool output");
-    expect(tool).toHaveTextContent("Code");
+    expect(tool).toHaveTextContent("Octant");
 
     await user.click(tool);
     expect(onOpenThread).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "code", threadId: "c9", turnId: "op1", field: "tool" }),
+      expect.objectContaining({
+        mode: "code",
+        threadId: "c9",
+        projectId: "p1",
+        turnId: "op1",
+        field: "tool",
+      }),
     );
-
-    await user.click(screen.getByRole("button", { name: "Work" }));
-    expect(onScopeChange).toHaveBeenCalledWith("work");
   });
 
   it("finds a coordinator's worker and marks it as that coordinator's worker", async () => {
     renderOverlay({
-      mode: "code",
       threads: [
         thread({ threadId: "w1", mode: "code", title: "Release fix", workerOf: "Backlog" }),
         thread({ threadId: "t5", mode: "code", title: "Release docs" }),
@@ -133,7 +135,8 @@ describe("ThreadSearchOverlay", () => {
     expect(threadSearchStyles).toMatch(
       /\.thread-search__quick-actions \.thread-search__quick-action\s*\{[^}]*display:\s*flex;[^}]*justify-content:\s*flex-start;/s,
     );
-    await user.click(screen.getByRole("button", { name: "New chat" }));
+    expect(screen.queryByRole("button", { name: "New chat" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "New thread" }));
     expect(onClose).toHaveBeenCalledOnce();
     expect(onNewThread).toHaveBeenCalledOnce();
 
@@ -141,28 +144,31 @@ describe("ThreadSearchOverlay", () => {
     expect(screen.getByRole("button", { name: "Settings" })).toBeVisible();
   });
 
-  it("lists current-mode hits with their folder label and keeps other modes out", async () => {
+  it("lists every kind together with its folder label", async () => {
     const user = userEvent.setup();
-    renderOverlay();
+    renderOverlay({
+      threads: [...threads, thread({ threadId: "w1", mode: "work", title: "Release plan" })],
+    });
 
     await user.type(screen.getByRole("combobox"), "release");
 
     const options = screen.getAllByRole("option");
     expect(options.map((option) => option.textContent)).toEqual([
+      "Release branchNo Project",
       "Release checklistOctant",
       "Release notesNo Project",
+      "Release planNo Project",
       "Release archiveNo ProjectArchived",
     ]);
-    expect(screen.queryByText("Release branch")).toBeNull();
   });
 
   it("lists a Work message match after the title matches and opens it at its turn", async () => {
     const user = userEvent.setup();
     const { onOpenThread } = renderOverlay({
-      mode: "work",
-      threads: [thread({ threadId: "w1", mode: "work", title: "Release brief" })],
+      threads: [thread({ threadId: "t1", title: "Release brief" })],
       contentHits: [
         {
+          mode: "work",
           threadId: "w2",
           title: "Quiet title",
           projectId: "p1",
@@ -189,7 +195,7 @@ describe("ThreadSearchOverlay", () => {
     renderOverlay({ initialQuery: "release" });
 
     expect(screen.getByRole("combobox")).toHaveValue("release");
-    expect(screen.getAllByRole("option").length).toBe(3);
+    expect(screen.getAllByRole("option")).toHaveLength(4);
   });
 
   it("groups archived hits after live ones and marks them in words", async () => {
@@ -201,7 +207,7 @@ describe("ThreadSearchOverlay", () => {
     expect(screen.getByRole("group", { name: "Threads" })).toBeVisible();
     const archived = screen.getByRole("group", { name: "Archived" });
     expect(archived).toHaveTextContent("Archived");
-    expect(screen.getByText("3 matching threads.")).toBeVisible();
+    expect(screen.getByText("4 matching threads.")).toBeVisible();
   });
 
   it("moves the active option with the arrow keys and opens it with Enter", async () => {
@@ -210,9 +216,9 @@ describe("ThreadSearchOverlay", () => {
 
     const field = screen.getByRole("combobox");
     await user.type(field, "release");
-    await user.keyboard("{ArrowDown}{ArrowDown}");
-    expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-2");
-    expect(screen.getAllByRole("option")[2]).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-3");
+    expect(screen.getAllByRole("option")[3]).toHaveAttribute("aria-selected", "true");
 
     await user.keyboard("{Enter}");
     expect(onOpenThread).toHaveBeenCalledWith(
@@ -227,11 +233,11 @@ describe("ThreadSearchOverlay", () => {
     const field = screen.getByRole("combobox");
     await user.type(field, "release");
     await user.keyboard("{ArrowUp}");
-    expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-2");
+    expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-3");
     await user.keyboard("{Home}");
     expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-0");
     await user.keyboard("{End}");
-    expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-2");
+    expect(field).toHaveAttribute("aria-activedescendant", "thread-search-option-3");
   });
 
   it("opens a clicked hit", async () => {
@@ -278,6 +284,13 @@ describe("ThreadSearchOverlay", () => {
     expect(screen.queryByText("No matching threads.")).toBeNull();
   });
 
+  it("keeps archived results visible when another archive is unavailable", () => {
+    renderOverlay({ archivedListing: "unavailable", initialQuery: "release" });
+
+    expect(screen.getByRole("group", { name: "Archived" })).toHaveTextContent("Release archive");
+    expect(screen.getByText(/Some archived threads are unavailable/)).toBeVisible();
+  });
+
   it("never reports a refused message search as a complete empty match", async () => {
     const user = userEvent.setup();
     renderOverlay({ contentListing: "unavailable" });
@@ -285,6 +298,7 @@ describe("ThreadSearchOverlay", () => {
     await user.type(screen.getByRole("combobox"), "nothing here");
 
     expect(screen.getByText("No matching threads; message search is unavailable.")).toBeVisible();
+    expect(screen.getByText(/only listed thread titles are matched/)).toBeVisible();
     expect(screen.queryByText("No matching threads.")).toBeNull();
   });
 
@@ -320,13 +334,12 @@ describe("ThreadSearchOverlay", () => {
     ).toBeVisible();
   });
 
-  it("warns in words when the host thread list is unavailable", () => {
-    renderOverlay({ listing: "unavailable", threads: [] });
+  it("warns when a thread list is unavailable without hiding other results", () => {
+    renderOverlay({ listing: "unavailable" });
 
+    expect(screen.getByText("Release notes")).toBeVisible();
     expect(
-      screen.getByText(
-        "This computer's thread list is unavailable, so Search has nothing to match.",
-      ),
+      screen.getByText("A thread list is unavailable, so these results may be incomplete."),
     ).toBeVisible();
   });
 });

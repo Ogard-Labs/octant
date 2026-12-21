@@ -55,11 +55,10 @@ export const endpointContinueReady = (snapshot: string): boolean =>
 // Add endpoint opens Add provider on its endpoint choices, where Next stays
 // off until a card is chosen. A press on it while off is refused, not retried.
 export const endpointNextReady = (snapshot: string): boolean => singleReadyButton(snapshot, "Next");
-// Settings lists a Work section of its own and stays in the tree for a moment
-// after Close Settings is pressed. Revealing that row as it was torn down read
-// -25202 (seen 2026-11-24), so the app's entry counts only once Settings is gone.
-export const workModeEntryReady = (snapshot: string): boolean =>
-  hasNamedControl(snapshot, "AXButton", "Work") &&
+// The sidebar can already be visible while the Settings sheet is leaving
+// the tree. Wait for the sheet or narrow Settings page to close before input.
+export const newThreadEntryReady = (snapshot: string): boolean =>
+  namedControlRows(snapshot, "AXButton", (name) => name === "New thread").length === 1 &&
   !snapshot.includes("| Close Settings |") &&
   !snapshot.includes("Back to app");
 // The rail's foot is the person's face. It opens a menu, so it reads as a
@@ -70,28 +69,63 @@ export const accountMenuName = (snapshot: string): string | undefined => {
   );
   return row === undefined ? undefined : controlName(row);
 };
-// Work's "In a folder" start composer starts at "No Project" on local desktop
-// windows (scratch folders) and "Choose a Project" where no scratch folder is
-// offered. Chat's start composer also renders "Project: No Project" beside its
-// starter chips ("Write"), so the picker counts as Work's only once those chips
-// have left the tree.
-export const workProjectPickerName = (snapshot: string): string | undefined => {
-  if (hasNamedControl(snapshot, "AXButton", "Write")) return undefined;
-  const rows = namedControlRows(
-    snapshot,
-    "AXPopUpButton",
-    (name) => name === "Project: No Project" || name === "Project: Choose a Project",
-  );
-  const [row] = rows;
-  return rows.length === 1 && row !== undefined ? controlName(row) : undefined;
+// After the first-run dialog closes, AX can expose just the three window
+// buttons even though the workspace is drawn. No renderer control is ready.
+export const windowButtonsOnly = (snapshot: string): boolean => {
+  const rows = snapshot.split("\n");
+  return rows.length === 3 && rows.every((row) => row === "AXButton |  |  | ");
+};
+// With no saved Projects, New thread opens the Code composer directly.
+// Chat can show the same picker while its starter ideas are still on screen.
+const noProjectPicker = "Project: No project";
+export const noProjectPickerReady = (snapshot: string): boolean => {
+  if (hasNamedControl(snapshot, "AXButton", "Write")) return false;
+  const rows = namedControlRows(snapshot, "AXPopUpButton", (name) => name.startsWith("Project: "));
+  return rows.length === 1 && rows[0] !== undefined && controlName(rows[0]) === noProjectPicker;
 };
 // The Project menu's create row is a listbox option, named in its AXValue.
 // Electron 43 exposed a web listbox option as AXMenuItem; Electron 45 exposes
 // it as AXStaticText. The Swift reader reports it under either role with the
 // fixed name as its title, and reports no other static text.
-export const workFolderOptionShown = (snapshot: string): boolean =>
+export const projectFolderOptionShown = (snapshot: string): boolean =>
   hasNamedControl(snapshot, "AXMenuItem", "New Project from folder…") ||
   hasNamedControl(snapshot, "AXStaticText", "New Project from folder…");
+
+// The folder dialog is shared with Work. Only Code offers Git initialization.
+export const codeFolderDialogReady = (snapshot: string): boolean =>
+  snapshot.includes("Project name") &&
+  snapshot.includes("Choose a folder") &&
+  hasNamedControl(snapshot, "AXCheckBox", "Initialize as a Git repository");
+
+export const ownedProjectBindingEvidence = (rows: ReadonlyArray<unknown>, expectedRoot: string) => {
+  if (rows.length === 0) return undefined;
+  const row = rows[0];
+  if (
+    rows.length !== 1 ||
+    typeof row !== "object" ||
+    row === null ||
+    !("project_type" in row) ||
+    row.project_type !== "code" ||
+    !("project_name" in row) ||
+    row.project_name !== "owned-browser-project" ||
+    !("root" in row) ||
+    row.root !== expectedRoot ||
+    !("global_sequence" in row) ||
+    typeof row.global_sequence !== "number" ||
+    !Number.isSafeInteger(row.global_sequence) ||
+    row.global_sequence <= 0
+  )
+    throw Error("Expected one Code Project bound to the exact owned root; no effect replay.");
+  return {
+    projectType: row.project_type,
+    exactOwnedRootMatched: true,
+    expectedNameMatched: true,
+    eventCount: 1,
+    globalSequence: row.global_sequence,
+    journalReadOnly: true,
+    rawValueCaptured: false,
+  } as const;
+};
 
 export type FixedFolderStageMode =
   | "picker-fill-owned-location"
@@ -976,8 +1010,8 @@ end run`;
         return wait("visible-preference", (s) => s.includes(preference));
       };
       try {
-        // Accessibility initialization can rebuild Electron's AX tree. Do it
-        // once after process registration; observations must let that tree settle.
+        // Accessibility initialization can rebuild Electron's AX tree.
+        // Let the onboarding controls settle before dispatching Skip setup.
         const registrationDeadline = Date.now() + 12_000;
         let registered = false;
         while (!controller.signal.aborted && Date.now() < registrationDeadline) {
@@ -996,11 +1030,22 @@ end run`;
         if (phase !== "restart") {
           await wait(
             "onboarding",
-            (s) => s.includes("AXButton") && s.includes("Skip setup"),
+            (s) => hasNamedControl(s, "AXButton", "Skip setup"),
             45_000,
+            500,
           );
           await native("click", "Skip setup");
-          await wait("skip", (s) => s.includes("AXButton") && !s.includes("Skip setup"));
+          const afterSkip = await wait(
+            "skip",
+            (s) =>
+              !s.includes("Skip setup") &&
+              (accountMenuName(s) !== undefined || windowButtonsOnly(s)),
+            12_000,
+            500,
+          );
+          // Request the renderer tree once more only if the window controls
+          // persist alone. openSettings still requires the actual account menu.
+          if (windowButtonsOnly(afterSkip)) await native("initialize");
         } else await wait("restarted-window", (s) => accountMenuName(s) !== undefined, 45_000);
         if (phase === "provider") {
           if (provider === undefined) throw Error("No owned provider fixture.");
@@ -1109,34 +1154,16 @@ end run`;
               await native("reveal", "Back to app");
               await native("click", "Back to app");
             }
-            await wait("work-mode-entry", workModeEntryReady);
-            await native("reveal", "Work");
-            await native("click", "Work");
-            await wait("folder-thread-kind", (s) =>
-              hasNamedControl(s, "AXCheckBox", "In a folder"),
-            );
-            await native("reveal", "In a folder");
-            await native("click", "In a folder");
-            const folderDraft = await wait(
-              "folder-draft-ready",
-              (s) => workProjectPickerName(s) !== undefined,
-              12_000,
-              500,
-            );
-            const projectPicker = workProjectPickerName(folderDraft);
-            if (projectPicker === undefined) throw Error("Native Work Project picker has no name.");
-            // Work's compact sidebar deliberately has no Add folder button,
-            // and the start screen has no welcome card: the composer's Project
-            // picker offers the same Project root chooser.
-            await native("click", projectPicker);
-            await wait("work-folder-picker", workFolderOptionShown);
+            await wait("new-thread-entry", newThreadEntryReady);
+            await native("reveal", "New thread");
+            await native("click", "New thread");
+            await wait("folder-draft-ready", noProjectPickerReady, 12_000, 500);
+            await native("click", noProjectPicker);
+            await wait("project-folder-picker", projectFolderOptionShown);
             // The owned fixture has no saved Projects, so the create row is
             // already on screen. Native click still proves its exact bounds.
             await native("click", "New Project from folder…");
-            await wait(
-              "project-choose-folder",
-              (s) => s.includes("Project name") && s.includes("Choose a folder"),
-            );
+            await wait("project-choose-folder", codeFolderDialogReady);
             await native("reveal", "Choose a folder");
             if (ownerBirth === undefined)
               throw Error("No original process birth for picker discovery.");
@@ -1243,7 +1270,7 @@ end run`;
               ),
             );
             checks.push(
-              "normal-work-folder-picker-requested-and-read-only-metadata-retained-without-selection",
+              "normal-code-folder-picker-requested-and-read-only-metadata-retained-without-selection",
             );
             // This dedicated fixed command does not reopen native(), whose
             // post-picker privacy latch remains set even after uncertainty.
@@ -1380,48 +1407,26 @@ end run`;
                   json_extract(payload_json, '$.project.name') AS project_name,
                   json_extract(payload_json, '$.project.binding.canonicalRoot') AS root,
                   global_sequence FROM event_journal WHERE event_name = 'project.created@1'
-                  AND aggregate_type = 'project' AND json_extract(payload_json, '$.project.type') = 'work'
+                  AND aggregate_type = 'project'
                   ORDER BY global_sequence DESC LIMIT 2`);
               } finally {
                 database.close();
               }
               if (controller.signal.aborted)
                 throw Error("Owned Project binding check cancelled after read.");
-              const row = rows[0];
-              if (
-                rows.length === 1 &&
-                typeof row === "object" &&
-                row !== null &&
-                "project_type" in row &&
-                row.project_type === "work" &&
-                "project_name" in row &&
-                row.project_name === "owned-browser-project" &&
-                "root" in row &&
-                row.root === expectedRoot &&
-                "global_sequence" in row &&
-                typeof row.global_sequence === "number" &&
-                Number.isSafeInteger(row.global_sequence) &&
-                row.global_sequence > 0
-              ) {
+              const binding = ownedProjectBindingEvidence(rows, expectedRoot);
+              if (binding !== undefined) {
                 ownedProjectBindingVerified = true;
                 await writeFile(
                   join(artifacts, "owned-project-binding-read-only.json"),
-                  JSON.stringify({
-                    projectType: "work",
-                    exactOwnedRootMatched: true,
-                    expectedNameMatched: true,
-                    eventCount: 1,
-                    globalSequence: row.global_sequence,
-                    journalReadOnly: true,
-                    rawValueCaptured: false,
-                  }),
+                  JSON.stringify(binding),
                 );
                 checks.push(
-                  "ordinary-ui-work-project-created-with-exact-owned-root-journal-binding",
+                  "ordinary-ui-code-project-created-with-exact-owned-root-journal-binding",
                 );
                 break;
               }
-              if (rows.length !== 0 || Date.now() >= bindingDeadline)
+              if (Date.now() >= bindingDeadline)
                 throw Error("Project binding was not the exact owned root; no effect replay.");
               await pause(100);
             }

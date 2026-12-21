@@ -38,7 +38,7 @@ import {
   type NewFileSelection,
   type selectNewFiles,
 } from "../code/moveWorkingChanges";
-import { readChatContent, writeChatContent } from "../persistence/chatProjection";
+import { readChatContent, readChatThread, writeChatContent } from "../persistence/chatProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { moveHead, INCOMING_MOVE, OUTGOING_MOVE } from "../persistence/threadMoveOwnership";
 import { portableText } from "./movePreflight";
@@ -421,7 +421,10 @@ export class PersonalThreadMoves {
   }
   async #chatSnapshot(threadId: string) {
     const { chat } = this.#options;
-    const view = chat.read(decodeChatThreadId(threadId));
+    const id = decodeChatThreadId(threadId);
+    if (readChatThread(this.#options.persistence.connection, id)?.toolsOff === true)
+      return { error: "This Chat cannot be moved." } as const;
+    const view = chat.read(id);
     const { thread } = view;
     const turns = activeChatTurns(view.turns);
     if (
@@ -683,7 +686,12 @@ export class PersonalThreadMoves {
         if (!windowId) return unavailable;
         await projectMode.authorized(threadId, windowId);
         if (!current()) return unavailable;
-      } else this.#options.chat.read(decodeChatThreadId(threadId));
+      } else {
+        const id = decodeChatThreadId(threadId);
+        if (readChatThread(this.#options.persistence.connection, id)?.toolsOff === true)
+          return unavailable;
+        this.#options.chat.read(id);
+      }
       if (command.kind === "read-attachment") {
         const file = projectMode?.history.read(threadId)?.attachments?.[command.index];
         return file && current() ? { status: "attachment", file } : unavailable;

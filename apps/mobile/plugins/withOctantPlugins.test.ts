@@ -338,7 +338,7 @@ describe("mobile native extension targets and quick actions", () => {
     ]);
   });
 
-  it("declares New chat and Inbox quick actions on iOS and Android with zero mutating actions", () => {
+  it("declares New thread and Inbox quick actions on iOS and Android with zero mutating actions", () => {
     const iosItems = appConfig.ios?.infoPlist?.UIApplicationShortcutItems as
       | ReadonlyArray<Record<string, unknown>>
       | undefined;
@@ -348,7 +348,7 @@ describe("mobile native extension targets and quick actions", () => {
       "octant.quick-action.inbox",
     ]);
     expect(iosItems?.map((item) => item.UIApplicationShortcutItemTitle)).toEqual([
-      "New chat",
+      "New thread",
       "Inbox",
     ]);
 
@@ -359,7 +359,7 @@ describe("mobile native extension targets and quick actions", () => {
     expect(xml).not.toContain("send");
 
     const strings = androidShortcutStringsXml();
-    expect(strings).toContain(">New chat<");
+    expect(strings).toContain(">New thread<");
     expect(strings).toContain(">Inbox<");
   });
 

@@ -48,6 +48,8 @@ export type OllamaTurnEvent =
 
 /** One request of the harness loop, in the loop's own conversation shape. */
 export interface OllamaChatInput {
+  /** Refuse any non-text request or reply before releasing assistant output. */
+  readonly textOnly?: true;
   readonly maxOutputTokens?: number | undefined;
   readonly modelId: string;
   readonly system?: string | undefined;
@@ -415,6 +417,18 @@ export async function sendOllamaChat(
 /** Whether a request is well formed and within the endpoint's bounds as it would be sent. */
 export function ollamaChatInputFits(endpoint: OllamaEndpoint, input: OllamaChatInput): boolean {
   if (
+    (input.textOnly === true &&
+      (input.onEvent !== undefined ||
+        input.tools !== undefined ||
+        input.system !== undefined ||
+        input.history.some(
+          (message) =>
+            (message.role !== "user" && message.role !== "assistant") ||
+            typeof message.text !== "string" ||
+            message.attachments !== undefined ||
+            message.toolCalls !== undefined ||
+            message.toolResults !== undefined,
+        ))) ||
     boundedString(input.modelId) === undefined ||
     input.history.length === 0 ||
     input.history.length > endpoint.limits.maximumHistoryMessages
@@ -514,6 +528,20 @@ function argumentsObject(argumentsJson: string): Readonly<Record<string, unknown
   }
 }
 
+const TEXT_ONLY_FRAME_FIELDS = new Set([
+  "model",
+  "created_at",
+  "message",
+  "done",
+  "done_reason",
+  "total_duration",
+  "load_duration",
+  "prompt_eval_count",
+  "prompt_eval_duration",
+  "eval_count",
+  "eval_duration",
+]);
+
 function normalizeFrame(
   value: unknown,
   input: OllamaChatInput,
@@ -530,6 +558,15 @@ function normalizeFrame(
   const message = record(frame?.message);
   if (frame === undefined || message === undefined || message.role !== "assistant") {
     throw failure("protocol", "Ollama returned an invalid chat frame.");
+  }
+  if (
+    input.textOnly === true &&
+    (frame.model !== input.modelId ||
+      Object.keys(frame).some((key) => !TEXT_ONLY_FRAME_FIELDS.has(key)) ||
+      typeof message.content !== "string" ||
+      Object.keys(message).some((key) => key !== "role" && key !== "content"))
+  ) {
+    throw failure("protocol", "Ollama returned an unexpected response to a text-only request.");
   }
   if (frame.model !== undefined && frame.model !== input.modelId) {
     throw failure("protocol", "Ollama changed model identity during the turn.");
@@ -574,6 +611,13 @@ function normalizeFrame(
   if (!frame.done) return;
   const inputTokens = nonNegativeInteger(frame.prompt_eval_count);
   const outputTokens = nonNegativeInteger(frame.eval_count);
+  if (
+    input.textOnly &&
+    ((frame.prompt_eval_count !== undefined && inputTokens === undefined) ||
+      (frame.eval_count !== undefined && outputTokens === undefined) ||
+      !Number.isSafeInteger((inputTokens ?? 0) + (outputTokens ?? 0)))
+  )
+    throw failure("protocol", "Ollama returned invalid token usage.");
   if ((inputTokens === undefined) !== (outputTokens === undefined)) {
     throw failure("protocol", "Ollama returned invalid token usage.");
   }

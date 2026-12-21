@@ -148,6 +148,7 @@ describe("first-run provider readiness", () => {
 
     expect(withModels.overall).toBe("ready");
     expect(withModels.headline).toBe("Ollama is ready");
+    expect(withModels.detail).toBe("A provider is ready to answer.");
     expect(withoutModels.readyCount).toBe(0);
     expect(withoutModels.providers[0]?.label).toBe("No models");
   });

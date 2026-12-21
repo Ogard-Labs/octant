@@ -24,7 +24,6 @@ function thread(overrides: Partial<ThreadSearchThread> & { threadId: string }): 
 describe("buildThreadSearchResults", () => {
   it("shows the most recent authorized threads before the query has content", () => {
     const results = buildThreadSearchResults({
-      mode: "chat",
       query: "   ",
       threads: [
         thread({
@@ -34,6 +33,7 @@ describe("buildThreadSearchResults", () => {
         }),
         thread({
           threadId: "t2",
+          mode: "work",
           title: "Older notes",
           updatedAt: "2026-08-01T00:00:00.000Z",
         }),
@@ -45,9 +45,8 @@ describe("buildThreadSearchResults", () => {
     expect(results.truncated).toBe(false);
   });
 
-  it("matches titles in the current mode and labels Project, Recents, and No Project threads", () => {
+  it("labels Project and Recents threads", () => {
     const results = buildThreadSearchResults({
-      mode: "work",
       query: "release",
       unfiledLabel: "Recents",
       threads: [
@@ -69,7 +68,6 @@ describe("buildThreadSearchResults", () => {
     // Opening a hit must carry the thread's own Project, or a cross-Project
     // open dispatches a plain open-tab the workspace policy rightly rejects.
     const results = buildThreadSearchResults({
-      mode: "work",
       query: "release",
       threads: [
         thread({ threadId: "t1", mode: "work", title: "Release checklist", projectId: "p2" }),
@@ -83,7 +81,6 @@ describe("buildThreadSearchResults", () => {
 
   it("labels a Chat thread with no Project No Project by default", () => {
     const results = buildThreadSearchResults({
-      mode: "chat",
       query: "notes",
       threads: [thread({ threadId: "t1", title: "Release notes" })],
       projects,
@@ -94,7 +91,6 @@ describe("buildThreadSearchResults", () => {
 
   it("groups archived matches after live ones instead of dropping them", () => {
     const results = buildThreadSearchResults({
-      mode: "chat",
       query: "release",
       threads: [
         thread({ threadId: "t1", title: "Release archive", lifecycle: "archived" }),
@@ -108,26 +104,46 @@ describe("buildThreadSearchResults", () => {
     expect(flattenThreadSearchHits(results)[1]?.archived).toBe(true);
   });
 
-  it("never surfaces another mode's threads", () => {
+  it("keeps listed and host titles distinct by kind even when thread IDs coincide", () => {
     const results = buildThreadSearchResults({
-      mode: "code",
       query: "release",
       threads: [
         thread({ threadId: "t1", mode: "chat", title: "Release checklist" }),
-        thread({ threadId: "t2", mode: "work", title: "Release notes" }),
-        thread({ threadId: "t3", mode: "code", title: "Release branch" }),
+        thread({ threadId: "t1", mode: "work", title: "Release notes", projectId: "p1" }),
+      ],
+      contentHits: [
+        {
+          mode: "work",
+          threadId: "t1",
+          title: "Release notes",
+          projectId: "p1",
+          lifecycle: "active",
+          field: "title",
+          snippet: "Release notes",
+        },
+        {
+          mode: "code",
+          threadId: "t1",
+          title: "Release branch",
+          projectId: "p2",
+          lifecycle: "active",
+          field: "title",
+          snippet: "Release branch",
+        },
       ],
       projects,
     });
 
-    expect(flattenThreadSearchHits(results).map((hit) => hit.threadId)).toEqual(["t3"]);
+    expect(flattenThreadSearchHits(results)).toMatchObject([
+      { mode: "chat", threadId: "t1", title: "Release checklist" },
+      { mode: "work", threadId: "t1", projectId: "p1", title: "Release notes" },
+      { mode: "code", threadId: "t1", projectId: "p2", title: "Release branch" },
+    ]);
+    expect(results.truncated).toBe(false);
   });
 
-  it("keeps hits from Projects a named Code view does not show", () => {
-    // The caller passes every current-mode thread the host listed; a named view
-    // is presentation, so a thread in a Project outside it still matches.
+  it("keeps hits from Projects a named view does not show", () => {
     const results = buildThreadSearchResults({
-      mode: "code",
       query: "release",
       unfiledLabel: "Recents",
       threads: [
@@ -143,7 +159,6 @@ describe("buildThreadSearchResults", () => {
 
   it("omits threads the host has retired", () => {
     const results = buildThreadSearchResults({
-      mode: "chat",
       query: "release",
       threads: [
         thread({ threadId: "t1", title: "Release checklist", lifecycle: "deleting" }),
@@ -158,7 +173,6 @@ describe("buildThreadSearchResults", () => {
   it("orders hits by recency and reports truncation", () => {
     const results = buildThreadSearchResults({
       limit: 2,
-      mode: "chat",
       query: "release",
       threads: [
         thread({ threadId: "t1", title: "Release one", updatedAt: "2026-08-01T00:00:00.000Z" }),
@@ -174,7 +188,6 @@ describe("buildThreadSearchResults", () => {
 
   it("ignores case and collapsed whitespace in the query", () => {
     const results = buildThreadSearchResults({
-      mode: "chat",
       query: "  RELEASE   Check ",
       threads: [thread({ threadId: "t1", title: "Release check for August" })],
       projects,
@@ -186,6 +199,7 @@ describe("buildThreadSearchResults", () => {
   it("merges Chat message-body hits with snippets after title matches", () => {
     const contentHits: ReadonlyArray<ThreadSearchContentHit> = [
       {
+        mode: "chat",
         threadId: "t9",
         title: "Quiet title",
         lifecycle: "archived",
@@ -195,7 +209,6 @@ describe("buildThreadSearchResults", () => {
       },
     ];
     const results = buildThreadSearchResults({
-      mode: "chat",
       query: "migration",
       threads: [thread({ threadId: "t1", title: "Migration plan" })],
       projects,
@@ -215,12 +228,12 @@ describe("buildThreadSearchResults", () => {
     "lists %s message-body hits as rows of that mode that open at their turn",
     (mode) => {
       const results = buildThreadSearchResults({
-        mode,
         query: "migration",
         threads: [],
         projects,
         contentHits: [
           {
+            mode,
             threadId: "t9",
             title: "Quiet title",
             lifecycle: "active",
@@ -325,6 +338,7 @@ describe("buildSidebarSearchResults", () => {
       projects,
       contentHits: [
         {
+          mode: "chat",
           threadId: "t2",
           title: "New release candidate plan",
           lifecycle: "active",

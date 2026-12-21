@@ -236,7 +236,7 @@ describe("Needs you on Home", () => {
       );
       await userEvent.click(await screen.findByRole("button", { name: "Browse issues" }));
       if (state === "failed") {
-        expect(screen.getByText("Octant could not read your Code threads.")).toBeVisible();
+        expect(screen.getByText("Octant could not read your recent threads.")).toBeVisible();
         expect(screen.queryByText("No recent work")).toBeNull();
       } else {
         expect(screen.getByText("No recent work")).toBeVisible();
@@ -447,7 +447,9 @@ describe("Needs you on Home", () => {
     renderNeedsYou(
       source({
         pendingRequestClient: reader([codeQuestion, codeApproval, chatQuestion]),
-        threadProviders: new Map([["code-thread", { displayName: "Codex", driverKind: "codex" }]]),
+        threadProviders: new Map([
+          ["thread:code:code-thread", { displayName: "Codex", driverKind: "codex" }],
+        ]),
       }),
     );
     const card = await findCard();

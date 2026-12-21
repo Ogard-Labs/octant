@@ -101,7 +101,7 @@ export interface ThreadRowActions {
    */
   readonly onOpenPullRequestOnGithub?: (identity: ThreadBoardPullRequestIdentity) => void;
   /** Asks the list to open its rename field; the list owns the commit. */
-  readonly onStartRenameThread?: (threadId: string) => void;
+  readonly onStartRenameThread?: (rowKey: string) => void;
   /**
    * Opens the choice of Project to file a Work or Code thread into. The row's
    * Project id is passed so the dialog can compare folders. Absent when the

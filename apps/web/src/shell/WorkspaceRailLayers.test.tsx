@@ -143,7 +143,7 @@ describe("WorkspaceRailLayers", () => {
     await user.click(within(list).getByRole("option", { name: /Octant/ }));
     await act(() => vi.dynamicImportSettled());
 
-    expect(await screen.findByRole("region", { name: "New Code thread" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "New thread" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Pull requests" })).not.toBeInTheDocument();
     expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
   });
@@ -292,7 +292,7 @@ describe("WorkspaceRailLayers", () => {
     );
 
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread conversation" })).toBeVisible();
     await user.click(screen.getByRole("button", { name: "More destinations" }));
     await user.click(await screen.findByRole("menuitem", { name: "Automations" }));
 
@@ -317,7 +317,7 @@ describe("WorkspaceRailLayers", () => {
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Controller foundation" }),
     ).toBeVisible();
-    expect(await screen.findByRole("region", { name: "Code thread" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread conversation" })).toBeVisible();
   });
 
   it("does not keep a GitHub placeholder overlay after the destination is absent", async () => {
@@ -341,7 +341,7 @@ describe("WorkspaceRailLayers", () => {
     expect(document.querySelector(".workspace")).not.toHaveAttribute("hidden");
   });
 
-  it("opens the Work Thread Board from the sidebar and activates the exact Project and thread", async () => {
+  it("reads both sources on one Board and opens the original Work Project and thread", async () => {
     const user = userEvent.setup();
     vi.stubGlobal(
       "fetch",
@@ -407,10 +407,11 @@ describe("WorkspaceRailLayers", () => {
       execute: vi.fn(),
       queryBoard,
     };
+    const codeApi = codes();
     render(
       <App
         chatClient={chats()}
-        codeClient={codes()}
+        codeClient={codeApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
         projectClient={workProjects()}
         projectWindowCapability={projectWindowCapability}
@@ -422,8 +423,12 @@ describe("WorkspaceRailLayers", () => {
 
     // The sidebar's Board row is the way to the board.
     await user.click(await boardButton());
+    await act(async () => {
+      await import("../code/CodeThreadBoard");
+    });
     expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
-    await waitFor(() => expect(queryBoard).toHaveBeenCalled());
+    await waitFor(() => expect(queryBoard).toHaveBeenCalledWith({ version: 1 }));
+    expect(codeApi.queryBoard).toHaveBeenCalledWith({ version: 1 });
     expect(document.querySelector(".workspace")).toHaveAttribute("hidden");
 
     const board = screen.getByRole("region", { name: "Thread board" });
@@ -436,7 +441,7 @@ describe("WorkspaceRailLayers", () => {
     ).toBeVisible();
   });
 
-  it("closes the Work Thread Board when the Board plugin is switched off and stops offering it", async () => {
+  it("closes the Board when the plugin is switched off and stops offering it", async () => {
     const user = userEvent.setup();
     const effective = FIRST_PARTY_PLUGINS_EFFECTIVE as Map<string, boolean>;
     const queryBoard = vi.fn(async () => ({
@@ -478,7 +483,8 @@ describe("WorkspaceRailLayers", () => {
     }
   });
 
-  it("does not offer a Board in Chat", async () => {
+  it("offers the same Board with an older Chat thread open", async () => {
+    const user = userEvent.setup();
     render(
       <App
         chatClient={chats()}
@@ -491,9 +497,12 @@ describe("WorkspaceRailLayers", () => {
       />,
     );
 
-    expect(await screen.findByRole("group", { name: "Workspace mode" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Board" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Thread board" })).not.toBeInTheDocument();
+    const sidebar = within(await screen.findByRole("complementary", { name: "Octant sidebar" }));
+    await user.click(await sidebar.findByRole("button", { name: /Older chat/ }));
+    expect(await screen.findByRole("region", { name: "Workspace pane: Older chat" })).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Workspace mode" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Pull requests" })).not.toBeInTheDocument();
+    await user.click(await boardButton());
+    expect(await screen.findByRole("region", { name: "Thread board" })).toBeVisible();
   });
 });

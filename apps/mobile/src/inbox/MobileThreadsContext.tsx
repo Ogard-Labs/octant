@@ -72,6 +72,7 @@ import {
 } from "./hostChangeFollower";
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
+import { threadRowKey as rowKey } from "./threadArrangement";
 import { reuseRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
@@ -132,8 +133,8 @@ export interface MobileThreads extends MobileThreadActions {
   readonly composerInserts: ReturnType<typeof useComposerInserts>;
   /** Non-scratch Projects the paired computers name, for Project pickers and filters. */
   readonly projects: ReadonlyArray<MobileProjectRecord>;
-  /** Settled threads the computers hold back and `loadOlderSettled` has not brought in. */
-  readonly olderSettled: number;
+  /** Number of settled threads still available on each computer. */
+  readonly olderSettledByHost: ReadonlyMap<string, number>;
 }
 
 /**
@@ -158,7 +159,7 @@ export interface MobileThreadActions {
   readonly transportFor: (hostId: string) => MobileRemoteTransport | undefined;
   readonly hostLabel: (hostId: string) => string;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
-  /** Whether a Work thread lives on a host-created scratch folder (grouped under No Project). */
+  /** Whether a thread lives on a host-created scratch folder (grouped under No Project). */
   readonly isScratchProject: (row: MobileInboxRow) => boolean;
   /** Metadata (saved actions, origin, version) for one Project, including scratch folders. */
   readonly projectFor: (hostId: string, projectId: string) => MobileProjectRecord | undefined;
@@ -181,8 +182,8 @@ export interface MobileThreadActions {
    * whose session acts as the person until the returned function is called.
    */
   readonly follow: () => () => void;
-  /** Loads the next older settled page from each computer that offered one. */
-  readonly loadOlderSettled: () => Promise<void>;
+  /** Loads one page per computer in the current view. */
+  readonly loadOlderSettled: (hostIds?: ReadonlySet<string>) => Promise<void>;
 }
 
 /** A focus within this long of the last read finds the list as fresh as a read would. */
@@ -326,15 +327,13 @@ const untracedAskedAt = new Map<string, number>();
 const KEPT_READ_AGAIN_MS = 5_000;
 let lastKept: { readonly text: string | undefined } | undefined;
 
-const rowKey = (row: MobileInboxRow) => `${row.hostId}:${row.mode}:${row.threadId}`;
-
 /** What one computer holds back of its settled threads, and what was loaded of it. */
 interface OlderSettled {
   /** Where the computer's own list held its settled threads back: a new one means the shelf moved. */
   readonly before: string;
   /** Where the next page resumes; absent once the last was read. */
   readonly cursor: string | undefined;
-  readonly count: number;
+  readonly total: number;
   readonly rows: ReadonlyArray<MobileInboxRow>;
 }
 
@@ -490,13 +489,13 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         if (before === undefined) return current;
         return new Map([...current].filter(([hostId]) => hostId !== answer.hostId));
       }
-      // The same cursor is the same page of the same shelf: what was loaded stays.
-      if (before?.before === offered.before) return current;
+      // A thread can enter or leave an older page without moving its first boundary.
+      if (before?.before === offered.before && before.total === offered.count) return current;
       return new Map([
         ...current,
         [
           answer.hostId,
-          { before: offered.before, cursor: offered.before, count: offered.count, rows: [] },
+          { before: offered.before, cursor: offered.before, total: offered.count, rows: [] },
         ],
       ]);
     });
@@ -876,7 +875,12 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       const transport = transports.find((entry) => entry.hostId === hostId);
       if (transport === undefined) return;
       const owed = owedByHost.current.get(hostId);
-      const change = owed === undefined ? asked : mergeHostChanges(owed, asked);
+      const pending = owed === undefined ? asked : mergeHostChanges(owed, asked);
+      // Older pages span all modes. A change in just one can move another
+      // mode's thread across the boundary, even after the last page was read.
+      const change: HostChange = olderNow.current.has(hostId)
+        ? { modes: "all", projects: pending.projects }
+        : pending;
       owedByHost.current.set(hostId, change);
       const guard = hostGuard(hostId);
       const request = guard.begin();
@@ -896,6 +900,11 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           ...(change.modes === "all" ? {} : { modes: change.modes }),
         });
         if (!guard.isCurrent(request)) return;
+        // The first narrowed read to hold rows back has a mode-specific cursor.
+        // Get the shared boundary before replacing any of the visible rows.
+        if (read.modes !== "all" && read.olderSettled !== undefined) {
+          return await readHost(hostId, { modes: "all", projects: change.projects });
+        }
         noteRecap(read);
         // A partial success cannot establish that the other modes are current.
         noteList(hostId, read.failure === undefined, read.modes !== "all");
@@ -924,17 +933,6 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
           ]);
         });
         if (change.projects) setProjectsEpoch((current) => current + 1);
-        // A narrowed read replaces its modes' rows but counts only their
-        // settled threads. One that holds some back where the last whole read
-        // held none is followed by a whole read: without it a thread pushed
-        // past the bound dropped out with no Show older settled to reach it.
-        if (
-          read.modes !== "all" &&
-          read.olderSettled !== undefined &&
-          !olderNow.current.has(hostId)
-        ) {
-          await readHost(hostId, { modes: "all", projects: false });
-        }
       } catch (cause) {
         if (guard.isCurrent(request)) {
           noteList(hostId, false);
@@ -1057,42 +1055,57 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     };
   }, [followed, hosts, personHosts, refreshHost, transports]);
 
-  const loadOlderSettled = useCallback(async () => {
-    const pending = [...older].filter(([, entry]) => entry.cursor !== undefined);
-    const pages = await Promise.all(
-      pending.map(async ([hostId, entry]) => {
-        const transport = transports.find((candidate) => candidate.hostId === hostId);
-        if (transport === undefined || entry.cursor === undefined) return undefined;
-        try {
-          return {
-            hostId,
-            from: entry,
-            page: await readMobileThreadPage(transport, { shelf: "settled", before: entry.cursor }),
-          };
-        } catch {
-          // The page can be asked for again; what was loaded stays.
-          return undefined;
+  const loadOlderSettled = useCallback(
+    async (hostIds?: ReadonlySet<string>) => {
+      const pending = [...older].filter(
+        ([hostId, entry]) =>
+          entry.cursor !== undefined && (hostIds === undefined || hostIds.has(hostId)),
+      );
+      const pages = await Promise.all(
+        pending.map(async ([hostId, entry]) => {
+          const transport = transports.find((candidate) => candidate.hostId === hostId);
+          if (transport === undefined || entry.cursor === undefined) return undefined;
+          try {
+            return {
+              hostId,
+              from: entry,
+              page: await readMobileThreadPage(transport, {
+                shelf: "settled",
+                before: entry.cursor,
+              }),
+            };
+          } catch {
+            // The page can be asked for again; what was loaded stays.
+            return undefined;
+          }
+        }),
+      );
+      setOlder((current) => {
+        const next = new Map(current);
+        for (const loaded of pages) {
+          const entry = loaded === undefined ? undefined : next.get(loaded.hostId);
+          // Since this page was asked for, a read moved the shelf, another answer
+          // for the same page landed, or the pairing went: this page is stale.
+          if (loaded === undefined || entry === undefined || entry !== loaded.from) continue;
+          const seen = new Set(entry.rows.map(rowKey));
+          const rows = [...entry.rows];
+          for (const row of loaded.page.rows) {
+            const key = rowKey(row);
+            if (seen.has(key)) continue;
+            seen.add(key);
+            rows.push(row);
+          }
+          next.set(loaded.hostId, {
+            ...entry,
+            cursor: loaded.page.next,
+            rows,
+          });
         }
-      }),
-    );
-    setOlder((current) => {
-      const next = new Map(current);
-      for (const loaded of pages) {
-        const entry = loaded === undefined ? undefined : next.get(loaded.hostId);
-        // Since this page was asked for, a read moved the shelf, another answer
-        // for the same page landed, or the pairing went: this page is stale.
-        if (loaded === undefined || entry === undefined || entry !== loaded.from) continue;
-        next.set(loaded.hostId, {
-          ...entry,
-          cursor: loaded.page.next,
-          count:
-            loaded.page.next === undefined ? 0 : Math.max(0, entry.count - loaded.page.rows.length),
-          rows: [...entry.rows, ...loaded.page.rows],
-        });
-      }
-      return next;
-    });
-  }, [older, transports]);
+        return next;
+      });
+    },
+    [older, transports],
+  );
 
   useEffect(() => {
     void load(false);
@@ -1109,7 +1122,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         const serverProjects = await fetchMobileServerProjects(transport);
         const [work, code] = await Promise.all([
           fetchMobileWorkProjects(transport, serverProjects).catch(() => undefined),
-          fetchMobileCodeProjects(transport, serverProjects).catch(() => undefined),
+          fetchMobileCodeProjects(transport, serverProjects, { includeScratch: true }).catch(
+            () => undefined,
+          ),
         ]);
         if (work === undefined && code === undefined) return undefined;
         const records = new Map<string, MobileProjectRecord>();
@@ -1133,6 +1148,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             projectId: String(project.projectId),
             name: project.name,
             mode: "code",
+            ...(project.origin === undefined ? {} : { origin: project.origin }),
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
             ...(project.onServer === true ? { onServer: true } : {}),
@@ -1331,14 +1347,14 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     const keys = new Set(held.map(rowKey));
     return sortMobileInboxRows([...held, ...loaded.filter((row) => !keys.has(rowKey(row)))]);
   }, [held, older]);
-  const olderSettled = useMemo(
-    () =>
-      [...older.values()].reduce(
-        (total, entry) => (entry.cursor === undefined ? total : total + entry.count),
-        0,
-      ),
-    [older],
-  );
+  const olderSettledByHost = useMemo(() => {
+    const remaining = new Map<string, number>();
+    for (const [hostId, entry] of older) {
+      if (entry.cursor !== undefined)
+        remaining.set(hostId, Math.max(1, entry.total - entry.rows.length));
+    }
+    return remaining;
+  }, [older]);
   // readAnswered stands for the outboxes' own state, which React cannot see.
   const rows = useMemo(() => {
     const before = shown.current;
@@ -1424,7 +1440,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       projects.map((project) => [`${project.hostId}:${project.projectId}`, project]),
     );
     const isScratch = (row: MobileInboxRow): boolean =>
-      row.mode === "work" &&
+      row.mode !== "chat" &&
       row.projectId !== undefined &&
       byKey.get(`${row.hostId}:${row.projectId}`)?.origin === "scratch";
     return {
@@ -1489,7 +1505,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       undoable,
       clearUndo,
       projects: pickerProjects,
-      olderSettled,
+      olderSettledByHost,
     }),
     [
       actions,
@@ -1506,7 +1522,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       failures,
       keeps,
       loading,
-      olderSettled,
+      olderSettledByHost,
       pickerProjects,
       reading,
       recap,

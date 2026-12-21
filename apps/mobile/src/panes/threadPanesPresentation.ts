@@ -16,18 +16,19 @@ export interface MobileThreadPaneOption {
 
 /**
  * The thread's side panes the phone offers, read-only, in the desktop dock's
- * order. Environment and Review describe a Code checkout; Files lists a Work
- * folder or Code checkout; every mode has Context & usage and Agents.
+ * order. Environment and Review need a verified Git checkout. All bound
+ * folders have Files. Every thread has Context and Agents.
  */
 export function listMobileThreadPanes(
   mode: MobileInboxMode,
+  hasGitCheckout: boolean,
 ): ReadonlyArray<MobileThreadPaneOption> {
   const every: ReadonlyArray<MobileThreadPaneOption> = [
     { id: "context", label: "Context" },
     { id: "agents", label: "Agents" },
   ];
-  if (mode === "work") return [{ id: "files", label: "Files" }, ...every];
-  if (mode !== "code") return every;
+  if (mode === "chat") return every;
+  if (mode === "work" || !hasGitCheckout) return [{ id: "files", label: "Files" }, ...every];
   // Short labels fit a five-segment bar on a phone; the sheet's title names
   // each pane in full.
   return [

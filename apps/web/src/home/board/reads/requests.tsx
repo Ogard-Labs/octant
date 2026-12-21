@@ -62,7 +62,9 @@ export function useWaitingRequestsReading(
     const deferred = request.deferredUntil !== undefined && Date.parse(request.deferredUntil) > now;
     return {
       id: `request:${pendingRequestKey(request)}`,
-      ...(unlisted ? {} : { waitingThreadRowId: threadListId(String(request.threadId)) }),
+      ...(unlisted
+        ? {}
+        : { waitingThreadRowId: threadListId(String(request.threadId), request.mode) }),
       glyph: "ask",
       tone: "held",
       label: "Waiting for you",
@@ -79,14 +81,20 @@ export function useWaitingRequestsReading(
         : {}),
       custom: (held) => (
         <PendingRequestRow
-          coordinatorTitle={source.coordinatorTitles?.get(String(request.threadId))}
+          coordinatorTitle={
+            request.mode === "code"
+              ? source.coordinatorTitles?.get(String(request.threadId))
+              : undefined
+          }
           now={now}
           onAnswer={answer}
           onDefer={defer}
           onOpenThread={source.onOpenThread}
           presentation="slot"
           projectName={project}
-          provider={source.threadProviders.get(String(request.threadId))}
+          provider={source.threadProviders.get(
+            threadListId(String(request.threadId), request.mode),
+          )}
           request={request}
           settled={unlisted || held}
         />
@@ -115,7 +123,7 @@ export function useWaitingRequestsReading(
   const askRows = asks.map(
     (ask): HomeBoardRow => ({
       id: waitingAskKey(ask),
-      waitingThreadRowId: threadListId(String(ask.threadId)),
+      waitingThreadRowId: threadListId(String(ask.threadId), ask.mode),
       glyph: "ask",
       tone: "held",
       label: "Waiting for you",

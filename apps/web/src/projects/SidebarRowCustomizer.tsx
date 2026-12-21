@@ -6,6 +6,7 @@ import {
 import { threadRowActivity, type ChatThreadNavigationItem } from "../shell/navigationModel";
 import { useHostNetworkName } from "../platform";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
+import { projectThreadRowKey } from "./projectThreadGrouping";
 import { threadRowAgeFact } from "./ProjectThreadList";
 import { liveStepWords } from "./liveStepWords";
 import { serverCodeProjectFor, useServerCodeProjects } from "./serverProjectEntries";
@@ -50,7 +51,7 @@ export function useSidebarRowPreviewThreads(
   const clockFormat = useTimestampFormat();
   const localName = useHostNetworkName();
   return threads.slice(0, 6).map((thread): SidebarRowPreviewThread => {
-    const id = thread.navigationId ?? thread.threadId;
+    const id = projectThreadRowKey(thread);
     const projectId = thread.projectId === undefined ? undefined : String(thread.projectId);
     const projectName = projectNameForThread(thread);
     const remoteHost =

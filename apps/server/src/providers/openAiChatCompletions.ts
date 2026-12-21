@@ -268,7 +268,7 @@ function normalizeChunk(
       throw protocol("The provider stream contained invalid usage data.");
     }
     if (state.usage !== undefined) throw protocol("The provider stream duplicated usage data.");
-    state.usage = readUsage(value.usage);
+    state.usage = readChatCompletionsUsage(value.usage);
     emit({ kind: "usage", sequence: allocateSequence(state), ...state.usage }, state, onEvent);
     return;
   }
@@ -516,7 +516,9 @@ async function normalizeNonStreaming(
   }
   const content = hasToolCalls ? "" : (message.content as string);
   const usage =
-    value.usage === undefined || value.usage === null ? undefined : readUsage(value.usage);
+    value.usage === undefined || value.usage === null
+      ? undefined
+      : readChatCompletionsUsage(value.usage);
   const servedModelId = servedModel(value.model);
   const state: StreamState = {
     accepted: true,
@@ -647,7 +649,7 @@ async function readRejectionText(response: Response): Promise<string> {
   }
 }
 
-function readUsage(value: unknown): ProtocolUsage {
+export function readChatCompletionsUsage(value: unknown): ProtocolUsage {
   if (!isRecord(value)) throw invalidUsage();
   if (
     !isTokenCount(value.prompt_tokens) ||

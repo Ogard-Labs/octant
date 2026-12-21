@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import {
   decodeChatThreadId,
   decodeCodeCommand,
@@ -44,7 +45,7 @@ export interface CheckpointChatPortDeps {
 export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCheckpointChatPort {
   return {
     facts: (threadId: ChatThreadId, turnId: ChatTurnId): CheckpointChatThreadFacts | undefined => {
-      const thread = deps.readChatThread(threadId);
+      const thread = readToolEnabledChatThread(deps, threadId);
       if (thread === undefined) return undefined;
       const view = deps.readChatThreadView(threadId);
       const project =
@@ -66,7 +67,7 @@ export function createCheckpointChatPort(deps: CheckpointChatPortDeps): ThreadCh
       };
     },
     branch: async (input) => {
-      const thread = deps.readChatThread(input.threadId);
+      const thread = readToolEnabledChatThread(deps, input.threadId);
       if (thread === undefined) return { status: "refused", reason: "thread-unavailable" };
       const result = await deps
         .execute({

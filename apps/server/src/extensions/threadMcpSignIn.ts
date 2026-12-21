@@ -88,7 +88,7 @@ export function createThreadMcpSignInThreads(records: {
       const thread = records.readChatThread(decodeChatThreadId(threadId));
       // Chat has no Project pins; each turn names its own servers beside the
       // ones the thread was created with.
-      return thread === undefined ? undefined : runsAs(thread, []);
+      return thread === undefined || thread.toolsOff === true ? undefined : runsAs(thread, []);
     }
     const thread =
       mode === "work"

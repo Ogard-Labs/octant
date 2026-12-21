@@ -11,9 +11,7 @@ import { settingsCommandPages } from "../settings/octantSettingsNavigation";
 
 function sources(overrides: Partial<OctantCommandSources> = {}): OctantCommandSources {
   return {
-    activeMode: "code",
-    modes: ["chat", "work", "code"],
-    onSelectMode: vi.fn(),
+    projectNames: new Map(),
     onNewThread: vi.fn(),
     onOpenSearch: vi.fn(),
     onOpenSettings: vi.fn(),
@@ -52,36 +50,53 @@ describe("the Apple workbench command", () => {
   });
 });
 
-describe("the mode commands", () => {
-  it("name the sidebar switch's two places, with the Work composer's word for the kind in the title", () => {
-    const onSelectMode = vi.fn();
-    const modes = (activeMode: "chat" | "work" | "code") =>
-      buildOctantCommands(sources({ activeMode, onSelectMode }))
-        .filter((command) => command.group === "Modes")
-        .map((command) => [command.title, command.detail]);
-    expect(modes("code")).toEqual([
-      ["Switch to Work: Chat", undefined],
-      ["Switch to Work: In a folder", undefined],
+describe("thread navigation", () => {
+  it("offers one New thread and one Search threads command without a mode switch", () => {
+    const onNewThread = vi.fn();
+    const onOpenSearch = vi.fn();
+    const commands = buildOctantCommands(sources({ onNewThread, onOpenSearch }));
+    expect(commands.some((command) => command.group === "Modes")).toBe(false);
+    const threads = commands.filter((command) => command.group === "Threads");
+    expect(threads.map(({ id, title, detail }) => [id, title, detail])).toEqual([
+      ["thread:new", "New thread", undefined],
+      ["thread:search", "Search threads", undefined],
     ]);
-    expect(modes("chat")).toEqual([
-      ["Switch to Work: In a folder", undefined],
-      ["Switch to Code", undefined],
-    ]);
-    const found = (query: string) =>
-      filterOctantCommands(
-        buildOctantCommands(sources({ activeMode: "code", onSelectMode })),
-        query,
-      )
-        .filter((command) => command.group === "Modes")
-        .map((command) => command.title);
-    expect(found("chat")[0]).toBe("Switch to Work: Chat");
-    expect(found("folder")).toEqual(["Switch to Work: In a folder"]);
-    const chat = buildOctantCommands(sources({ onSelectMode })).find(
-      (command) => command.id === "mode:chat",
+    const [create, search] = threads;
+    if (create?.action.kind !== "run" || search?.action.kind !== "run") {
+      throw new Error("expected runnable thread commands");
+    }
+    create.action.run();
+    expect(onNewThread).toHaveBeenCalledOnce();
+    expect(onOpenSearch).not.toHaveBeenCalled();
+    search.action.run();
+    expect(onOpenSearch).toHaveBeenCalledOnce();
+  });
+
+  it("names each thread's Project and opens its own route even when IDs overlap", () => {
+    const onOpenThread = vi.fn();
+    const threads = [
+      { threadId: "one", title: "Plan", mode: "work", projectId: "a" },
+      { threadId: "one", title: "Plan", mode: "code", projectId: "b" },
+      { threadId: "one", title: "Plan", mode: "chat" },
+    ] as const;
+    const commands = buildOctantCommands(
+      sources({
+        threads,
+        onOpenThread,
+        projectNames: new Map([
+          ["a", "Notes"],
+          ["b", "Library"],
+        ]),
+      }),
     );
-    if (chat?.action.kind !== "run") throw new Error("expected a run command");
-    chat.action.run();
-    expect(onSelectMode).toHaveBeenCalledWith("chat");
+    const rows = filterOctantCommands(commands, "Open Plan");
+    expect(rows.map((row) => row.detail)).toEqual(["Notes", "Library", "No Project"]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(3);
+    for (const [index, row] of rows.entries()) {
+      if (row.action.kind !== "run") throw new Error("expected a run command");
+      row.action.run();
+      expect(onOpenThread).toHaveBeenNthCalledWith(index + 1, threads[index]);
+    }
   });
 });
 
@@ -193,17 +208,17 @@ describe("the Reply detail commands", () => {
 });
 
 describe("New coordinator", () => {
-  it("offers its own Code action alongside New thread", () => {
+  it("offers a separate action alongside New thread when the host supplies it", () => {
     const onNewCoordinator = vi.fn();
-    const commands = buildOctantCommands(sources({ activeMode: "code", onNewCoordinator }));
+    const commands = buildOctantCommands(sources({ onNewCoordinator }));
     const command = commands.find((candidate) => candidate.title === "New coordinator");
     if (command?.action.kind !== "run") throw new Error("Expected a coordinator action");
     command.action.run();
     expect(onNewCoordinator).toHaveBeenCalledOnce();
-    expect(commands.map((entry) => entry.title)).toContain("New Code thread");
-    expect(
-      buildOctantCommands(sources({ activeMode: "work" })).map((entry) => entry.title),
-    ).not.toContain("New coordinator");
+    expect(commands.map((entry) => entry.title)).toContain("New thread");
+    expect(buildOctantCommands(sources()).map((entry) => entry.title)).not.toContain(
+      "New coordinator",
+    );
   });
 });
 
@@ -359,15 +374,15 @@ describe("the destination, sidebar and dock commands", () => {
     expect(found("settings: linear")[0]).toBe("Integrations");
     expect(found("settings: web search")[0]).toBe("Integrations");
     expect(found("web search")[0]).toBe("Integrations");
-    expect(found("settings: work")[0]).toBe("Chat & Work");
-    expect(found("settings: chat")[0]).toBe("Chat & Work");
+    expect(found("settings: work")[0]).toBe("Instructions & replies");
+    expect(found("settings: chat")[0]).toBe("Instructions & replies");
+    expect(found("settings: code")[0]).toBe("Threads & files");
     expect(found("settings: device tools")[0]).toBe("Computer use");
     expect(found("settings: to-dos")[0]).toBe("Data & storage");
     expect(found("github")[0]).toBe("Integrations");
     expect(found("limits")[0]).toBe("Limits");
-    // A page shown by its own name still ranks as "Settings: Worktrees", so a
-    // mode's name typed alone runs the mode, not the page that starts with it.
-    expect(found("work")[0]).toMatch(/^Switch to Work: /);
+    expect(found("work")).toContain("Instructions & replies");
+    expect(found("work")).not.toContainEqual(expect.stringMatching(/^Switch to /));
     // The old page's name ranks as a title, so it is not pushed behind every
     // command that merely mentions the word: beside the To-dos page's own
     // command, the Settings page is still among the title matches.

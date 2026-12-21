@@ -1616,7 +1616,7 @@ function createWorkspaceMutation(
         kind: "draft-thread",
         id: newTabId(),
         mode,
-        title: `New ${modeLabel(mode)} thread`,
+        title: "New thread",
         ...(intent.projectId === undefined ? {} : { projectId: intent.projectId }),
       };
       if (
@@ -1626,7 +1626,7 @@ function createWorkspaceMutation(
       ) {
         return {
           operation: { kind: "switch-project-surface", mode, surface, alone: true },
-          message: "New Chat thread draft opened without a Project.",
+          message: "New thread draft opened without a Project.",
         };
       }
       // Starting a task in another Project is the person choosing to work
@@ -1637,7 +1637,7 @@ function createWorkspaceMutation(
       if (isDifferentProject(latest.workspace, mode, intent.projectId)) {
         return {
           operation: { kind: "switch-project-surface", mode, surface, alone: true },
-          message: `New ${modeLabel(mode)} thread draft opened.`,
+          message: "New thread draft opened.",
         };
       }
       const existing = findVisibleSurfacePane(layout, surface);
@@ -1649,10 +1649,7 @@ function createWorkspaceMutation(
           surface,
           alone: true,
         },
-        message:
-          existing === undefined
-            ? `New ${modeLabel(mode)} thread draft opened.`
-            : `Draft ${modeLabel(mode)} thread selected.`,
+        message: existing === undefined ? "New thread draft opened." : "Draft thread selected.",
         activatedSurfaceId: existing?.surface.id ?? surface.id,
       };
     }

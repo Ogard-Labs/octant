@@ -1,5 +1,14 @@
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 
+/** A mixed list can contain the same thread id in more than one kind. */
+export function sidebarThreadKey(mode: string | undefined, threadId: string): string {
+  return mode === undefined ? threadId : `${mode}:${threadId}`;
+}
+
+export function projectThreadRowKey(thread: ChatThreadNavigationItem): string {
+  return sidebarThreadKey(thread.mode, thread.navigationId ?? thread.threadId);
+}
+
 /**
  * Thread grouping shared by the Project sidebar and the Project Overview.
  *
@@ -139,37 +148,40 @@ export function nestFollowUpThreads(
     list: ReadonlyArray<ChatThreadNavigationItem>,
   ) => ReadonlyArray<ChatThreadNavigationItem>;
 } {
-  const present = new Set(threads.map((thread) => thread.threadId));
+  const present = new Set(threads.map((thread) => sidebarThreadKey(thread.mode, thread.threadId)));
   const childrenOf = new Map<string, ChatThreadNavigationItem[]>();
   const nested = new Set<string>();
   for (const thread of threads) {
     const parent = parentOf.get(thread.threadId);
-    if (parent === undefined || !present.has(parent) || parent === thread.threadId) continue;
-    nested.add(thread.threadId);
-    const siblings = childrenOf.get(parent);
-    if (siblings === undefined) childrenOf.set(parent, [thread]);
+    if (parent === undefined || parent === thread.threadId) continue;
+    const parentKey = sidebarThreadKey(thread.mode, parent);
+    if (!present.has(parentKey)) continue;
+    nested.add(projectThreadRowKey(thread));
+    const siblings = childrenOf.get(parentKey);
+    if (siblings === undefined) childrenOf.set(parentKey, [thread]);
     else siblings.push(thread);
   }
   // Each row is emitted once, so a cycle of links cannot repeat it. Rows are
-  // keyed as the list keys them: two hosts can list the same thread id, and both
-  // rows stay.
+  // keyed as the list keys them so different hosts or kinds keep their own rows.
   const expand = (list: ReadonlyArray<ChatThreadNavigationItem>) => {
     const out: ChatThreadNavigationItem[] = [];
     const emitted = new Set<string>();
     const visit = (thread: ChatThreadNavigationItem) => {
-      const key = thread.navigationId ?? thread.threadId;
+      const key = projectThreadRowKey(thread);
       if (emitted.has(key)) return;
       emitted.add(key);
       out.push(thread);
-      for (const child of childrenOf.get(thread.threadId) ?? []) visit(child);
+      for (const child of childrenOf.get(sidebarThreadKey(thread.mode, thread.threadId)) ?? []) {
+        visit(child);
+      }
     };
     for (const thread of list) visit(thread);
     return out;
   };
   // A cycle of links has no root; its threads stay in place rather than vanish.
-  const topLevel = threads.filter((thread) => !nested.has(thread.threadId));
-  const reachable = new Set(expand(topLevel).map((thread) => thread.threadId));
-  const orphaned = threads.filter((thread) => !reachable.has(thread.threadId));
+  const topLevel = threads.filter((thread) => !nested.has(projectThreadRowKey(thread)));
+  const reachable = new Set(expand(topLevel).map(projectThreadRowKey));
+  const orphaned = threads.filter((thread) => !reachable.has(projectThreadRowKey(thread)));
   return { topLevel: [...topLevel, ...orphaned], expand };
 }
 

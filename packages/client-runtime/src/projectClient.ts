@@ -1,5 +1,6 @@
 import {
   type AggregateVersion,
+  type BoundProject,
   CodeEnvironmentObservation,
   type CodeThreadId,
   type HostId,
@@ -17,7 +18,6 @@ import {
   ProjectMemoryView,
   ProjectSummary,
   ProviderFolderScanResult,
-  type WorkProject,
   decodeHostAnswer,
   type ProjectRepositoriesList,
   DesignSystemDocument,
@@ -32,18 +32,21 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 export interface CreateScratchProjectInput {
   readonly projectId: ProjectId;
+  /** Omitted for existing Work callers. */
+  readonly projectType?: BoundProject["type"];
   readonly hostId: HostId;
   readonly title: string;
 }
 
-export interface CreatedScratchProject {
-  readonly project: WorkProject;
-  /** Non-blocking notice when scratch folders sit inside a Git repository outside Strict. */
-  readonly warning?: string;
-}
+export type CreatedScratchProject = Omit<
+  Extract<ProjectCommandResult, { kind: "scratch-project-created" }>,
+  "kind"
+>;
 
 export interface PromoteScratchProjectInput {
   readonly projectId: ProjectId;
+  /** Expected type of the reply only. The host keeps the Project's existing type. */
+  readonly projectType?: BoundProject["type"];
   readonly expectedVersion: AggregateVersion;
   readonly name: string;
   readonly initializeGit?: boolean;
@@ -60,10 +63,10 @@ export interface ProjectClient {
   bootstrap(): Promise<ProjectBootstrap>;
   search(query: string): Promise<ReadonlyArray<ProjectSummary>>;
   executeProject(command: ProjectCommand): Promise<ProjectCommandResult>;
-  /** Makes a new scratch folder on this host and binds a Work Project to it. */
+  /** Makes a new scratch folder on this host and binds a Work or Code Project to it. */
   createScratchProject?(input: CreateScratchProjectInput): Promise<CreatedScratchProject>;
-  /** Turns a scratch Project into an ordinary Work Project in place. */
-  promoteScratchProject?(input: PromoteScratchProjectInput): Promise<WorkProject>;
+  /** Turns a scratch Project into an ordinary Project of the same type in place. */
+  promoteScratchProject?(input: PromoteScratchProjectInput): Promise<BoundProject>;
   memory(projectId: ProjectId): Promise<ProjectMemoryView>;
   environment(
     projectId: ProjectId,
@@ -112,11 +115,37 @@ export class ProjectClientFailure extends Error {
   }
 }
 
+/** A reply for a different Project must never supply a thread's binding or name. */
+export function matchesScratchProjectResult<T extends BoundProject["type"]>(
+  project: BoundProject,
+  projectId: ProjectId,
+  projectType: T,
+  action: "created" | "promoted",
+): project is Extract<BoundProject, { readonly type: T }> {
+  return (
+    project.id === projectId &&
+    project.type === projectType &&
+    project.origin === (action === "created" ? "scratch" : undefined)
+  );
+}
+
 export function createProjectClient(options: ProjectClientOptions): ProjectClient {
   const headers: Record<string, string> =
     options.windowCapability === undefined || options.windowCapability === ""
       ? {}
       : { "x-octant-window-capability": options.windowCapability };
+  function executeProject(command: ProjectCommand) {
+    return request(
+      options.fetch,
+      new URL("/api/projects/commands", options.baseUrl).toString(),
+      {
+        method: "POST",
+        headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify(command),
+      },
+      decodeHostAnswer(ProjectCommandResult),
+    );
+  }
   return {
     bootstrap() {
       return request(
@@ -131,36 +160,25 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
       url.searchParams.set("q", query);
       return request(options.fetch, url.toString(), { method: "GET", headers }, decodeSummaryArray);
     },
-    executeProject(command) {
-      return request(
-        options.fetch,
-        new URL("/api/projects/commands", options.baseUrl).toString(),
-        {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify(command),
-        },
-        decodeHostAnswer(ProjectCommandResult),
-      );
-    },
+    executeProject,
     async createScratchProject(input) {
-      const result = await request(
-        options.fetch,
-        new URL("/api/projects/commands", options.baseUrl).toString(),
-        {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify({
-            kind: "create-scratch-project",
-            projectId: input.projectId,
-            expectedVersion: 0 as AggregateVersion,
-            hostId: input.hostId,
-            title: input.title,
-          } satisfies ProjectCommand),
-        },
-        decodeHostAnswer(ProjectCommandResult),
-      );
-      if (result.kind !== "scratch-project-created") {
+      const result = await executeProject({
+        kind: "create-scratch-project",
+        projectId: input.projectId,
+        expectedVersion: 0 as AggregateVersion,
+        ...(input.projectType === undefined ? {} : { projectType: input.projectType }),
+        hostId: input.hostId,
+        title: input.title,
+      });
+      if (
+        result.kind !== "scratch-project-created" ||
+        !matchesScratchProjectResult(
+          result.project,
+          input.projectId,
+          input.projectType ?? "work",
+          "created",
+        )
+      ) {
         throw unavailable("Project service returned an invalid response.");
       }
       return {
@@ -169,23 +187,22 @@ export function createProjectClient(options: ProjectClientOptions): ProjectClien
       };
     },
     async promoteScratchProject(input) {
-      const result = await request(
-        options.fetch,
-        new URL("/api/projects/commands", options.baseUrl).toString(),
-        {
-          method: "POST",
-          headers: { ...headers, "content-type": "application/json" },
-          body: JSON.stringify({
-            kind: "promote-scratch-project",
-            projectId: input.projectId,
-            expectedVersion: input.expectedVersion,
-            name: input.name,
-            ...(input.initializeGit === true ? { initializeGit: true as const } : {}),
-          } satisfies ProjectCommand),
-        },
-        decodeHostAnswer(ProjectCommandResult),
-      );
-      if (result.kind !== "scratch-project-promoted") {
+      const result = await executeProject({
+        kind: "promote-scratch-project",
+        projectId: input.projectId,
+        expectedVersion: input.expectedVersion,
+        name: input.name,
+        ...(input.initializeGit === true ? { initializeGit: true as const } : {}),
+      });
+      if (
+        result.kind !== "scratch-project-promoted" ||
+        !matchesScratchProjectResult(
+          result.project,
+          input.projectId,
+          input.projectType ?? "work",
+          "promoted",
+        )
+      ) {
         throw unavailable("Project service returned an invalid response.");
       }
       return result.project;

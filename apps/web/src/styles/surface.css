@@ -917,12 +917,6 @@
 }
 
 @media (max-width: 680px) {
-  /* The two labels name the choice on their own; their icons cost about 40px,
-     which is what pushed "This computer" off the end of a 390px card. */
-  .composer-tray--start .work-kind-switch svg {
-    display: none;
-  }
-
   /* The 36px hero wrapped "Good evening, Sam" onto two lines on a phone. */
   .welcome__heading > .oct-title--hero {
     font-size: var(--oct-text-2xl);

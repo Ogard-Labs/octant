@@ -2,7 +2,7 @@ import { matchKeybinding, type OctantKeybindingActionId } from "@octant/domain";
 import { useEffect, useRef } from "react";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
-import { adjacentThreadId, threadIdAtPosition } from "./navigationModel";
+import { adjacentThread, threadAtPosition, type SidebarThreadTarget } from "./navigationModel";
 import { readSidebarThreadOrder } from "./sidebarThreadOrder";
 import { TERMINAL_SURFACE_ATTRIBUTE } from "./terminalSlot";
 
@@ -30,8 +30,8 @@ const KEEPS_ITS_KEYS = `.monaco-editor, [${TERMINAL_SURFACE_ATTRIBUTE}], [role="
  * forwards) is left alone, and so is one that does not reach a row.
  */
 export function useThreadSequenceShortcuts(options: {
-  readonly currentThreadId: string | undefined;
-  readonly open: (threadId: string) => void;
+  readonly currentThread: SidebarThreadTarget | undefined;
+  readonly open: (thread: SidebarThreadTarget) => void;
 }): void {
   const { keybindings } = useKeybindings();
   const latest = useRef(options);
@@ -44,21 +44,20 @@ export function useThreadSequenceShortcuts(options: {
       if (document.activeElement?.closest(KEEPS_ITS_KEYS) != null) return;
       const action = matchKeybinding(keybindings, event, isApplePlatform());
       if (action === undefined) return;
-      const order = readSidebarThreadOrder();
       const jump = JUMP_POSITION[action];
-      const threadId =
+      if (jump === undefined && action !== "thread-next" && action !== "thread-previous") return;
+      const order = readSidebarThreadOrder();
+      const thread =
         jump !== undefined
-          ? threadIdAtPosition(order, jump)
-          : action === "thread-next" || action === "thread-previous"
-            ? adjacentThreadId(
-                order,
-                latest.current.currentThreadId,
-                action === "thread-next" ? "next" : "previous",
-              )
-            : undefined;
-      if (threadId === undefined) return;
+          ? threadAtPosition(order, jump)
+          : adjacentThread(
+              order,
+              latest.current.currentThread,
+              action === "thread-next" ? "next" : "previous",
+            );
+      if (thread === undefined) return;
       event.preventDefault();
-      latest.current.open(threadId);
+      latest.current.open(thread);
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

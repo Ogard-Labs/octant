@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { acceptContinuationDraft, createThreadDrafts } from "./threadDrafts";
 
 describe("what is being written in a thread", () => {
@@ -94,4 +94,19 @@ it("accepts the copied text only into an empty composer on the chosen pairing", 
   expect(drafts.read("c:1")).toBe("  copy ");
   expect(drafts.read("a:1")).toBe("local");
   expect(drafts.read("b:1")).toBe("");
+});
+
+it("remembers a change of Project without changing the words and clears it on send", () => {
+  const drafts = createThreadDrafts();
+  const changed = vi.fn();
+  drafts.onChange(changed);
+  drafts.keep("new", "Read", "code", "atlas");
+  drafts.keep("new", "Read", "work", "notes");
+  expect(changed).toHaveBeenCalledTimes(2);
+  const restored = createThreadDrafts();
+  restored.restore(drafts.entries());
+  expect(restored.readMode("new")).toBe("work");
+  expect(restored.readProjectId("new")).toBe("notes");
+  restored.sent("new", "Read");
+  expect(restored.readProjectId("new")).toBeUndefined();
 });

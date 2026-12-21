@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ChatServiceError } from "../chat/chatService";
 import { deterministicUuid } from "../deterministicUuid";
 import {
@@ -33,6 +33,7 @@ function fakeChat(options: { readonly refuse?: ChatServiceError } = {}) {
   let model = "default-model";
   let turns: Array<{ id: string; submissionId?: string; attempts: never[] }> = [];
   const chat: BenchmarkChatService = {
+    toolsOff: () => false,
     read: () => {
       if (!created) throw new Error("no thread");
       return {
@@ -69,6 +70,20 @@ function fakeChat(options: { readonly refuse?: ChatServiceError } = {}) {
 }
 
 describe("benchmark chat port", () => {
+  it("refuses a Tools off cell on recovery before reading a reply or starting work", async () => {
+    const { chat, commands } = fakeChat();
+    const read = vi.fn(chat.read);
+    const answer = vi.fn(() => "private");
+    const port = createBenchmarkChatPort({ chat: { ...chat, toolsOff: () => true, read }, answer });
+    expect(await port.startTurn(input())).toMatchObject({ status: "refused" });
+    expect(port.readTurn(thread, submission)).toEqual({ status: "gone" });
+    expect(port.readAnswer(thread, submission)).toBeUndefined();
+    await port.archiveThread(thread);
+    expect(read).not.toHaveBeenCalled();
+    expect(answer).not.toHaveBeenCalled();
+    expect(commands).toEqual([]);
+  });
+
   it("creates the thread in the Benchmarks Project, puts it on the model and effort, and sends one turn with a fixed submission id", async () => {
     const { chat, commands } = fakeChat();
     const port = createBenchmarkChatPort({ chat, answer: () => undefined });

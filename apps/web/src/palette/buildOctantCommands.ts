@@ -2,6 +2,7 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ReplyDetailLevel } from "@octant/contracts/shell";
 import type { DockBarItem } from "../shell/dockBarControls";
 import type { ThreadRestRowActions } from "../app/threadRestRowActions";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { threadRowRestState } from "../projects/threadRowRest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { SnoozeTarget } from "../projects/ThreadSnooze";
@@ -23,9 +24,6 @@ import type { OctantCommand } from "./commandModel";
  * for arrives empty, and contributes no commands rather than a dead entry.
  */
 export interface OctantCommandSources {
-  readonly activeMode: OctantMode;
-  readonly modes: ReadonlyArray<OctantMode>;
-  readonly onSelectMode: (mode: OctantMode) => void;
   readonly onNewCoordinator?: () => void;
   readonly onNewThread: () => void;
   readonly onOpenSearch: () => void;
@@ -72,6 +70,8 @@ export interface OctantCommandSources {
    */
   readonly frontThread?: CommandFrontThread;
   readonly threads: ReadonlyArray<CommandThread>;
+  /** Display names include the shared No Project label for scratch folders. */
+  readonly projectNames: ReadonlyMap<string, string>;
   readonly onOpenThread: (thread: CommandThread) => void;
   readonly projects: ReadonlyArray<CommandProject>;
   readonly onOpenProject: (project: CommandProject) => void;
@@ -202,13 +202,15 @@ export interface CommandPluginServer {
   readonly connector?: true;
 }
 
-const MODE_LABEL: Record<OctantMode, string> = { chat: "Chat", work: "Work", code: "Code" };
-const WORK_KIND_LABEL: Partial<Record<OctantMode, string>> = { chat: "Chat", work: "In a folder" };
-const NEW_THREAD_LABEL: Record<OctantMode, string> = {
-  chat: "New chat",
-  work: "New Work thread",
-  code: "New Code thread",
-};
+/** Keep the thread's route private and distinguish same-titled rows by Project. */
+export function commandThreadDetail(
+  thread: CommandThread,
+  projectNames: ReadonlyMap<string, string>,
+): string {
+  return thread.projectId === undefined
+    ? SCRATCH_PROJECT_GROUP_LABEL
+    : (projectNames.get(thread.projectId) ?? "Thread");
+}
 
 /** How many threads and projects one palette query is willing to enumerate. */
 const MAX_NAVIGATION_ENTRIES = 40;
@@ -223,21 +225,6 @@ const MAX_NAVIGATION_ENTRIES = 40;
 export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArray<OctantCommand> {
   const commands: Array<OctantCommand> = [];
 
-  for (const mode of sources.modes) {
-    if (mode === sources.activeMode) continue;
-    // Named as the sidebar's switch names its two places, Work and Code. Chat
-    // and Work are both Work there, told apart in the title by the Work
-    // composer's own words, so each row reads and is found on its own; told
-    // apart by a grey word at the row's end, both read "Switch to Work".
-    const kind = WORK_KIND_LABEL[mode];
-    commands.push({
-      id: `mode:${mode}`,
-      title: kind === undefined ? "Switch to Code" : `Switch to Work: ${kind}`,
-      group: "Modes",
-      keywords: ["mode", MODE_LABEL[mode]],
-      action: { kind: "run", run: () => sources.onSelectMode(mode) },
-    });
-  }
   for (const destination of sources.destinations ?? []) {
     commands.push({
       id: `destination:${destination.id}`,
@@ -248,14 +235,13 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
     });
   }
   commands.push({
-    id: `thread:new:${sources.activeMode}`,
-    title: NEW_THREAD_LABEL[sources.activeMode],
+    id: "thread:new",
+    title: "New thread",
     group: "Threads",
-    detail: MODE_LABEL[sources.activeMode],
     keywords: ["create", "draft", "start"],
     action: { kind: "run", run: sources.onNewThread },
   });
-  if (sources.activeMode === "code" && sources.onNewCoordinator !== undefined) {
+  if (sources.onNewCoordinator !== undefined) {
     commands.push({
       id: "thread:new:coordinator",
       title: "New coordinator",
@@ -267,7 +253,7 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
   }
   commands.push({
     id: "thread:search",
-    title: `Search ${MODE_LABEL[sources.activeMode]} threads`,
+    title: "Search threads",
     group: "Threads",
     keywords: ["find", "filter"],
     action: { kind: "run", run: sources.onOpenSearch },
@@ -299,7 +285,7 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       id: `thread:${thread.mode}:${thread.threadId}`,
       title: `Open ${thread.title}`,
       group: "Threads",
-      detail: `${MODE_LABEL[thread.mode]} thread`,
+      detail: commandThreadDetail(thread, sources.projectNames),
       keywords: [thread.title],
       action: { kind: "run", run: () => sources.onOpenThread(thread) },
     });
@@ -321,7 +307,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       id: "project:add-folders",
       title: "Add folders as Projects",
       group: "Projects",
-      detail: "Code",
       keywords: ["folders", "several", "multiple", "bulk", "local", "repositories", "repos"],
       action: { kind: "run", run: sources.onAddFolders },
     });
@@ -332,7 +317,6 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       id: `project:${project.projectId}`,
       title: `Open ${project.name}`,
       group: "Projects",
-      detail: `${MODE_LABEL[project.mode]} Project`,
       keywords: [project.name],
       action: { kind: "run", run: () => sources.onOpenProject(project) },
     });
@@ -452,8 +436,7 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
         keywords: [...keywords, "cycle", "next"],
         action: { kind: "run", run: () => thread.onSet(nextReplyDetailLevel(thread.level)) },
       });
-      // The other levels only, as with modes: choosing the level already in
-      // effect would do nothing.
+      // Choosing the level already in effect would do nothing.
       for (const level of REPLY_DETAIL_LEVELS) {
         if (level === thread.level) continue;
         commands.push({

@@ -315,7 +315,7 @@ export function createManagedWorktreeNodePorts(): {
   readonly git: ManagedWorktreeGitPort;
 } {
   const repository: ManagedWorktreeRepositoryPort = {
-    observe: (root, signal) =>
+    observe: (root, signal, scope) =>
       observeRepositoryIdentity(
         root,
         {
@@ -325,6 +325,7 @@ export function createManagedWorktreeNodePorts(): {
           runGit: (args, commandSignal) => run("git", args, commandSignal),
         },
         signal,
+        scope,
       ),
   };
 

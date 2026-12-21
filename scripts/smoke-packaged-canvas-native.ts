@@ -46,6 +46,29 @@ import {
 
 const pause = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+// Vision sometimes drops the first "l" in the small menu label. Keep the
+// observed spelling for the controller's exact row check on the next capture.
+// The approval card still has to name Public link and the owned service exactly.
+export function publicLinkMenuLabel(
+  rows: ReadonlyArray<{ readonly text: string }>,
+): string | undefined {
+  const options = rows.filter((row) => /^Publ?ic link [—-] Ready$/.test(row.text));
+  return options.length === 1 ? options[0]?.text : undefined;
+}
+
+// Vision can merge the two slashes in the selected Settings field. Match a
+// whole address even if it shares a row with Save address. The journal must
+// still confirm the exact URL before the smoke enables public links.
+export function showsServiceAddress(
+  rows: ReadonlyArray<{ readonly text: string }>,
+  publicUrl: string,
+): boolean {
+  const oneSlash = publicUrl.replace("http://127.0.0.1:", "http:/127.0.0.1:");
+  return rows.some(({ text }) =>
+    text.split(/\s+/).some((word) => word === publicUrl || word === oneSlash),
+  );
+}
+
 async function freePort(hostname = "127.0.0.1"): Promise<number> {
   const listener = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -657,23 +680,19 @@ const timer = setInterval(() => {
       (snapshot) => !hasText(snapshot, "Search settings") && hasExactText(snapshot, threadTitle),
     );
     await nativeInput("fixture-thread-target", "click", threadTitle, threadTitle);
-    // The click leaves the pointer on the sidebar row, whose hover card opens
-    // over the start of the transcript. In the hosted runner's window that card
-    // was observed covering the start of the Canvas sentence this stage reads
-    // ("...week running."), so the pointer is moved onto the Canvas first.
+    // The thread opens at the end. On the runner the table and callout can
+    // fill the viewport, leaving the summary above it. Scrolling over the
+    // callout also moves the pointer off the sidebar row and closes its card.
     await observeUntil("fixture-canvas-drawn", (snapshot) => hasText(snapshot, "Worth watching"));
-    await runBoundedCommand(
-      nativeControllerPath,
-      ["hover", String(ownPid), join(artifacts, "fixture-canvas-hover.png"), "Worth watching"],
-      process.env,
-      8000,
-    );
+    await nativeInput("fixture-canvas-scroll", "scroll-top", "Worth watching");
     await observeUntil(
       "fixture-canvas",
       (snapshot) =>
-        hasText(snapshot, "Worth watching") &&
+        hasText(snapshot, "Signups this week") &&
         hasText(snapshot, "Signups grew for the third week running."),
     );
+    // Restore the end that the return from Settings must show.
+    await nativeInput("fixture-canvas-return", "scroll-bottom", "Signups this week");
     await runBoundedCommand(
       nativeControllerPath,
       ["settings", String(ownPid), join(artifacts, "canvas-before-settings.png"), "Settings"],
@@ -719,7 +738,7 @@ const timer = setInterval(() => {
       8000,
     );
     await observeUntil("service-address-entered", (snapshot) =>
-      hasText(snapshot, ownService.publicUrl),
+      showsServiceAddress(snapshot.texts, ownService.publicUrl),
     );
     await runBoundedCommand(
       nativeControllerPath,
@@ -732,7 +751,7 @@ const timer = setInterval(() => {
     await nativeInput("public-links-toggle-target", "click-described", "Public links");
     await waitForSettings(true);
     await observeUntil("public-links-configured", (snapshot) =>
-      hasText(snapshot, ownService.publicUrl),
+      showsServiceAddress(snapshot.texts, ownService.publicUrl),
     );
     await leaveSettings("configured-back-to-app");
     await waitForSettings(true);
@@ -770,19 +789,13 @@ const timer = setInterval(() => {
     if (destinationTrigger === undefined)
       throw Error("The observed sharehtml.org destination trigger is absent.");
     await nativeInput("destination-trigger", "click", destinationTrigger.text);
-    const destinationMenu = await observeUntil("destination-menu", (snapshot) =>
-      snapshot.texts.some((row) => /^Public link [—-] Ready$/.test(row.text)),
+    const destinationMenu = await observeUntil(
+      "destination-menu",
+      (snapshot) => publicLinkMenuLabel(snapshot.texts) !== undefined,
     );
-    const publicLinkOption = destinationMenu.texts.find((row) =>
-      /^Public link [—-] Ready$/.test(row.text),
-    );
-    if (publicLinkOption === undefined) throw Error("The observed Public link menu row is absent.");
-    await nativeInput(
-      "destination-public-link",
-      "click",
-      publicLinkOption.text,
-      publicLinkOption.text,
-    );
+    const publicLinkOption = publicLinkMenuLabel(destinationMenu.texts);
+    if (publicLinkOption === undefined) throw Error("Expected one ready Public link menu row.");
+    await nativeInput("destination-public-link", "click", publicLinkOption, publicLinkOption);
     await observeUntil("destination-public-link-selected", (snapshot) =>
       hasText(snapshot, "Canvas page"),
     );
@@ -1455,7 +1468,9 @@ const timer = setInterval(() => {
   );
 }
 
-void main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : "Packaged native smoke failed.");
-  process.exitCode = 1;
-});
+if (import.meta.main) {
+  void main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : "Packaged native smoke failed.");
+    process.exitCode = 1;
+  });
+}

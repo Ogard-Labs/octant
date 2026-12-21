@@ -1,4 +1,5 @@
 import type { TodoClient, TodoListHostClient } from "@octant/client-runtime/todo-client";
+import { decodeProjectSummary } from "@octant/contracts/projects";
 import {
   decodeTodoListHostView,
   decodeTodoListView,
@@ -10,11 +11,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import * as composerStashStorage from "./composer/composerStashStore";
+import { writeThreadArrangement } from "./shell/activityViewModel";
 import {
   chatShellBootstrap,
   chats,
   client,
   createdChatThreadId,
+  projectId,
   projectWindowCapability,
   projects,
   providers,
@@ -65,18 +68,43 @@ function todoClient() {
   return { todos, change };
 }
 
+/** A Chat Project still opens a Chat draft from its own row. */
+function chatProjects() {
+  writeThreadArrangement("projects", undefined, globalThis, "all");
+  return projects({
+    active: [
+      decodeProjectSummary({
+        id: projectId,
+        type: "chat",
+        name: "Launch",
+        lifecycle: "active",
+        pinned: false,
+        rank: "0/1",
+        version: 1,
+        createdAt: AT,
+        updatedAt: AT,
+      }),
+    ],
+    archived: [],
+    availability: [],
+    memory: [],
+  });
+}
+
+async function openUnfiledChatDraft(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(await screen.findByRole("button", { name: "New thread in Launch" }));
+  await act(() => vi.dynamicImportSettled());
+  await user.click(await screen.findByRole("button", { name: "Project: Launch" }));
+  const options = await screen.findByRole("listbox", { name: "Project options" });
+  await user.click(within(options).getByRole("option", { name: /No project/ }));
+  await screen.findByRole("button", { name: "Project: No project" });
+}
+
 /**
  * Start through the whole shell, because the link is made where the draft
  * becomes a thread: the To-dos page opens the ordinary draft, and the create
  * path that the host answers is the one that knows the new thread's id.
  */
-/** The sidebar's header and the thread list both offer New chat, with the same action. */
-async function newChatButton(): Promise<HTMLElement> {
-  const [button] = await screen.findAllByRole("button", { name: "New chat" });
-  if (button === undefined) throw new Error("No New chat button");
-  return button;
-}
-
 describe("starting a thread from a to-do", () => {
   it("replaces the unchanged local to-do starter with its saved draft", async () => {
     const user = userEvent.setup();
@@ -226,7 +254,7 @@ describe("starting a thread from a to-do", () => {
       <App
         chatClient={chatApi}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
+        projectClient={chatProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
         shellClient={client(chatShellBootstrap())}
@@ -254,7 +282,7 @@ describe("starting a thread from a to-do", () => {
     expect(within(draft).getByText("From to-do")).toBeVisible();
     // New thread returns to an unsent draft as it stands, so the person
     // leaves it for another by discarding it first.
-    await user.click(await newChatButton());
+    await user.keyboard("{Control>}n{/Control}");
     draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
     expect(within(draft).getByText("From to-do")).toBeVisible();
     await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
@@ -268,7 +296,7 @@ describe("starting a thread from a to-do", () => {
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "New Octant Chat thread" })).toBeNull(),
     );
-    await user.click(await newChatButton());
+    await openUnfiledChatDraft(user);
     await act(() => vi.dynamicImportSettled());
     draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unrelated");
@@ -289,7 +317,7 @@ describe("starting a thread from a to-do", () => {
       <App
         chatClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
+        projectClient={chatProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
         shellClient={client(chatShellBootstrap())}
@@ -297,7 +325,7 @@ describe("starting a thread from a to-do", () => {
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await user.click(await newChatButton());
+    await openUnfiledChatDraft(user);
     await screen.findByRole("region", { name: "New Octant Chat thread" });
 
     await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
@@ -319,7 +347,7 @@ describe("starting a thread from a to-do", () => {
       <App
         chatClient={chats()}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects()}
+        projectClient={chatProjects()}
         projectWindowCapability={projectWindowCapability}
         providerClient={providers()}
         shellClient={client(chatShellBootstrap())}
@@ -327,7 +355,7 @@ describe("starting a thread from a to-do", () => {
         todoListHostClient={thisHostKeepsList}
       />,
     );
-    await user.click(await newChatButton());
+    await openUnfiledChatDraft(user);
     const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
 
@@ -379,7 +407,7 @@ describe("starting a thread from a to-do", () => {
         <App
           chatClient={chats()}
           launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-          projectClient={projects()}
+          projectClient={chatProjects()}
           projectWindowCapability={projectWindowCapability}
           providerClient={providers()}
           shellClient={client(chatShellBootstrap())}
@@ -387,7 +415,7 @@ describe("starting a thread from a to-do", () => {
           todoListHostClient={thisHostKeepsList}
         />,
       );
-      await user.click(await newChatButton());
+      await openUnfiledChatDraft(user);
       const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
       await user.type(
         within(draft).getByRole("textbox", { name: "First message" }),

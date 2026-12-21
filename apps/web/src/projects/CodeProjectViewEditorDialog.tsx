@@ -52,6 +52,33 @@ const CODE_PROJECT_VIEW_COLOR_LABELS: Readonly<Record<CodeProjectViewColor, stri
   pink: "Pink",
 };
 
+type ViewProject = Pick<ProjectSummary, "id" | "name" | "type">;
+type SharedFilter = MobileThreadViews["filters"][number];
+
+function sharedFilterMode(
+  scope: ProjectViewMode,
+  projects: ReadonlyArray<ViewProject>,
+  selected: ReadonlySet<string>,
+  previous: SharedFilter | undefined,
+): SharedFilter["mode"] {
+  if (previous?.mode === "all") return "all";
+  if (scope === "code") return "code";
+  // Renaming a view or changing its appearance keeps the host's filter.
+  if (
+    previous &&
+    previous.projectIds.length === selected.size &&
+    previous.projectIds.every((id) => selected.has(id))
+  ) {
+    return previous.mode;
+  }
+  const listed = projects.filter((project) => selected.has(project.id));
+  const type = listed[0]?.type;
+  if (!type) return previous?.mode ?? "all";
+  // A mixed selection can include Projects this window cannot list.
+  if (listed.length < selected.size && previous?.mode !== type) return "all";
+  return listed.every((project) => project.type === type) ? type : "all";
+}
+
 export default function CodeProjectViewEditorDialog(props: {
   readonly mode: "create" | "edit" | "delete";
   readonly scope: ProjectViewMode;
@@ -62,7 +89,7 @@ export default function CodeProjectViewEditorDialog(props: {
   readonly sharedViews: SharedProjectViews | undefined;
   readonly onClose: () => void;
   readonly onSave: (input?: CodeProjectViewInput) => void;
-  readonly projects: ReadonlyArray<ProjectSummary>;
+  readonly projects: ReadonlyArray<ViewProject>;
   readonly restoreFocus?: React.RefObject<HTMLButtonElement | null>;
   readonly view?: CodeProjectView;
 }) {
@@ -76,7 +103,14 @@ export default function CodeProjectViewEditorDialog(props: {
   const cancelRef = useRef<HTMLButtonElement>(null);
   const submitRef = useRef<HTMLButtonElement>(null);
   const deleteDetailsRef = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(props.view?.name ?? "");
+  const [original] = useState(props.sharedViews?.views);
+  const sharedId = props.view?.id.startsWith(SHARED_VIEW_PREFIX)
+    ? props.view.id.slice(SHARED_VIEW_PREFIX.length)
+    : undefined;
+  const previous =
+    sharedId === undefined ? undefined : original?.filters.find((filter) => filter.id === sharedId);
+  // The sidebar can add a suffix to distinguish two identically named views.
+  const [name, setName] = useState(previous?.name ?? props.view?.name ?? "");
   const [icon, setIcon] = useState<CodeProjectViewIcon>(
     props.view?.icon ?? DEFAULT_CODE_PROJECT_VIEW_ICON,
   );
@@ -84,7 +118,7 @@ export default function CodeProjectViewEditorDialog(props: {
     props.view?.color ?? DEFAULT_CODE_PROJECT_VIEW_COLOR,
   );
   const [selected, setSelected] = useState<ReadonlySet<string>>(
-    () => new Set(props.view?.projectIds ?? []),
+    () => new Set(previous?.projectIds ?? props.view?.projectIds ?? []),
   );
   const deleting = props.mode === "delete";
   const action = deleting ? "Delete" : props.mode === "create" ? "Create" : "Save";
@@ -95,10 +129,6 @@ export default function CodeProjectViewEditorDialog(props: {
       ? "New project view"
       : "Edit project view";
   const CodeProjectViewGlyph = props.glyph;
-  const [original] = useState(props.sharedViews?.views);
-  const sharedId = props.view?.id.startsWith(SHARED_VIEW_PREFIX)
-    ? props.view.id.slice(SHARED_VIEW_PREFIX.length)
-    : undefined;
   const [share, setShare] = useState(sharedId !== undefined);
   const [saveState, setSaveState] = useState<"idle" | "pending" | "failed">("idle");
   const pending = saveState === "pending";
@@ -111,12 +141,14 @@ export default function CodeProjectViewEditorDialog(props: {
         f.name.normalize().toLowerCase() === normalized.normalize().toLowerCase(),
     );
   const invalid =
-    !normalized || normalized.toLowerCase() === ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase();
+    !normalized ||
+    (normalized !== previous?.name &&
+      normalized.toLowerCase() === ALL_CODE_PROJECTS_VIEW_NAME.toLowerCase());
   const stale =
     share &&
     !pending &&
     (!sameThreadViews(original, props.sharedViews?.views) ||
-      (sharedId && !original?.filters.some((f) => f.id === sharedId)));
+      (sharedId && (!previous?.projectIds.length || previous.mode === "coordinators")));
   const problem = stale
     ? {
         field: "views",
@@ -180,25 +212,11 @@ export default function CodeProjectViewEditorDialog(props: {
     }
     const id = sharedId ?? globalThis.crypto.randomUUID();
     const filters = original?.filters ?? [];
-    const previous = filters.find((f) => f.id === id);
-    // Work lists Chat and Work projects together. Keep the original scope
-    // when a shared selection also contains projects from another sidebar.
-    const types = new Set(props.projects.filter((p) => selected.has(p.id)).map((p) => p.type));
-    const mode =
-      props.scope === "code"
-        ? "code"
-        : types.size > 1
-          ? "all"
-          : types.has("chat")
-            ? "chat"
-            : types.has("work")
-              ? "work"
-              : (previous?.mode ?? "all");
     const filter = {
       id,
       name: normalized,
       projectIds,
-      mode: previous?.mode === "all" ? "all" : mode,
+      mode: sharedFilterMode(props.scope, props.projects, selected, previous),
     } as const;
     const next: MobileThreadViews = {
       filters: deleting
@@ -212,7 +230,15 @@ export default function CodeProjectViewEditorDialog(props: {
     const confirmed = await props.sharedViews.save(next).catch(() => false);
     setSaveState(confirmed ? "idle" : "failed");
     if (!confirmed) return;
-    props.onSave(deleting ? undefined : { ...input, id: SHARED_VIEW_PREFIX + id });
+    props.onSave(
+      deleting
+        ? undefined
+        : {
+            ...input,
+            id: SHARED_VIEW_PREFIX + id,
+            name: previous?.name === normalized && props.view ? props.view.name : normalized,
+          },
+    );
   }
 
   const notice =
@@ -241,7 +267,7 @@ export default function CodeProjectViewEditorDialog(props: {
     >
       <div className="project-dialog__header">
         <div>
-          <span>{props.scope === "code" ? "Code" : "Work"}</span>
+          {props.scope === "all" ? null : <span>{props.scope === "code" ? "Code" : "Work"}</span>}
           <h1 id={titleId}>{title}</h1>
         </div>
         <OctantButton

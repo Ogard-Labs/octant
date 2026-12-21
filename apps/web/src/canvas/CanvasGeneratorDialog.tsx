@@ -328,7 +328,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
               onValueChange={(value) => choosePlace(value === "project")}
               options={[
                 { id: "project", label: placeName },
-                { id: "chat", label: "A new Chat thread" },
+                { id: "chat", label: "A new thread without a folder" },
               ]}
               value={inProject ? "project" : "chat"}
             />

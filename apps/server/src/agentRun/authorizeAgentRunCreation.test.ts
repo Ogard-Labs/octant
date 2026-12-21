@@ -273,7 +273,11 @@ describe("live child execution authority", () => {
       authority.grantFullAccess(ids.window, ids.code);
       authority.grantFullAccess(otherWindow, ids.code);
       const readWindowWorkspace = vi.fn(() => undefined);
-      const persistence = { readCodeThread: () => codeThread(), readWindowWorkspace };
+      const persistence = {
+        readCodeThread: () => codeThread(),
+        readChatThread: () => undefined,
+        readWindowWorkspace,
+      };
       const input = {
         persistence,
         run: { requestId, parentThreadId, routingReceipt: { mode: "code" as const } },
@@ -470,6 +474,39 @@ describe("authorizeAgentRunCreation", () => {
     expect(facts?.liveAuthority.executionPolicy).toBe("plan");
   });
 
+  it("refuses a Tools off parent before provider selection and rechecks scheduled children after restart", () => {
+    const thread = chatThread();
+    const restricted = decodeChatThread({
+      ...thread,
+      toolsOff: true,
+      restartContinuationOff: true,
+    });
+    const workspace = withSurface(
+      defaultWindowWorkspace(ids.window),
+      "chat",
+      decodeWorkspaceTab({
+        kind: "chat-thread",
+        id: ids.tab,
+        threadId: thread.id,
+        mode: "chat",
+        title: thread.title,
+      }),
+    );
+    const driverKindFor = vi.fn(() => "ollama");
+    expect(
+      authorize({ workspace, chat: restricted, parentThreadId: ids.chat, driverKindFor }),
+    ).toBeUndefined();
+    expect(driverKindFor).not.toHaveBeenCalled();
+    const scheduled = (parent: typeof thread | undefined) =>
+      scheduledAgentRunLiveAuthority({
+        persistence: { readCodeThread: () => undefined, readChatThread: () => parent },
+        run: { parentThreadId: parentId(ids.chat), routingReceipt: { mode: "chat" } },
+      });
+    expect(scheduled(restricted)).toBeUndefined();
+    expect(scheduled(undefined)).toBeUndefined();
+    expect(scheduled(thread)?.executionPolicy).toBe("plan");
+  });
+
   it("allows helper runs from a Google Antigravity personal sign-in parent when refusesHelperRuns is unset", () => {
     const thread = chatThread();
     const workspace = withSurface(
@@ -586,7 +623,7 @@ describe("authorizeAgentRunCreation", () => {
     expect(facts?.liveAuthority).toMatchObject({ executionPolicy: "plan", shell: false });
     expect(
       scheduledAgentRunLiveAuthority({
-        persistence: { readCodeThread: () => undefined },
+        persistence: { readCodeThread: () => undefined, readChatThread: () => undefined },
         run: { parentThreadId: thread.id as never, routingReceipt: { mode: "work" } },
         readWorkThread: () => thread,
       }),
@@ -621,7 +658,7 @@ describe("authorizeAgentRunCreation", () => {
         }),
       );
       const scheduled = scheduledAgentRunLiveAuthority({
-        persistence: { readCodeThread: () => undefined },
+        persistence: { readCodeThread: () => undefined, readChatThread: () => undefined },
         run: { parentThreadId: thread.id as never, routingReceipt: { mode: "work" } },
         readWorkThread: () => thread,
         ...(options.strict === undefined ? {} : { strict: () => options.strict === true }),

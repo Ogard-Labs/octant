@@ -127,7 +127,7 @@ const hosts = [
   { hostId: hostB, label: "Laptop", hostKeyFingerprint: "key-b", keyId: "device-key" },
 ];
 const session = {
-  environment: { kind: "live" },
+  environment: { kind: "live", offlineDemo: false },
   hosts,
   hostsLoaded: true,
   health: hosts.map((host) => ({ ...host, kind: "ready" })),
@@ -302,7 +302,7 @@ it("keeps the computer menu in New thread while the chosen computer is out of re
   }
 });
 
-it("starts a Code thread from what the page shows, with no sheet between Send and the thread", async () => {
+it("starts in the chosen repository through the shared picker with no mode switch", async () => {
   const opened = vi.fn();
   const container = document.createElement("div");
   document.body.append(container);
@@ -345,7 +345,19 @@ it("starts a Code thread from what the page shows, with no sheet between Send an
       ),
     );
     await act(async () => element("new")?.click());
-    await act(async () => element("mobile-home-composer-mode-code")?.click());
+    expect(element("mobile-home-composer-mode-code")).toBeNull();
+    expect(element("mobile-home-composer-mode-work")).toBeNull();
+    expect(element("mobile-home-composer-mode-chat")).toBeNull();
+    expect(element("mobile-home-composer-project-label")?.textContent).toContain("No project");
+    expect(element("mobile-new-thread-workspace")).toBeNull();
+    await act(async () => element("mobile-home-composer-project-label")?.click());
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>(
+          '[data-testid="mobile-home-composer-project-label-66666666-6666-4666-8666-666666666666"]',
+        )
+        ?.click(),
+    );
     // Where it starts and what it works toward stand on the page, before Send.
     expect(element("mobile-new-thread-workspace")?.textContent).toContain("New worktree");
     expect(element("mobile-new-thread-outcome")?.textContent).toContain("Outcome from message");
@@ -442,7 +454,7 @@ it("brings back an unsent New thread message for the same computer after a resta
   const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
   const first = await launch();
-  await first.act(async () => first.element("mobile-home-composer-mode-work")?.click());
+  expect(first.element("mobile-home-composer-project-label")?.textContent).toContain("No project");
   const typed = first.element("mobile-composer-input") as HTMLTextAreaElement;
   await first.act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
@@ -466,25 +478,25 @@ it("brings back an unsent New thread message for the same computer after a resta
     },
     { timeout: 20_000 },
   );
-  // The chosen mode's label is the one set in bold.
-  expect(
-    later.element("mobile-home-composer-mode-work")?.firstElementChild?.getAttribute("style"),
-  ).toContain("font-weight: 600");
+  expect(later.element("mobile-home-composer-project-label")?.textContent).toContain("No project");
   expect(createChat).not.toHaveBeenCalled();
   expect(createWork).not.toHaveBeenCalled();
   expect(createCode).not.toHaveBeenCalled();
   await later.quit();
 }, 60_000);
 
-it("keeps the mode its words were written in when New is pressed again", async () => {
+it.each([
+  { kind: "live", initial: "No project", spoken: "Projects, No project" },
+  { kind: "mock", initial: "No working folder", spoken: "No working folder" },
+])("keeps the Project until the draft is empty ($kind)", async ({ kind, initial, spoken }) => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   const container = document.createElement("div");
   const root = createRoot(container);
   const element = (testId: string) =>
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
   const pressNew = () => act(async () => element("new")?.click());
-  const chosen = (mode: "chat" | "work") =>
-    element(`mobile-home-composer-mode-${mode}`)?.firstElementChild?.getAttribute("style");
+  const picker = () => element("mobile-home-composer-project-label");
+  codeProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
   const type = (words: string) =>
     act(async () => {
       const input = element("mobile-composer-input") as HTMLTextAreaElement;
@@ -494,6 +506,8 @@ it("keeps the mode its words were written in when New is pressed again", async (
       );
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  const previousEnvironment = session.environment;
+  session.environment = { kind, offlineDemo: kind === "mock" };
   try {
     await act(async () =>
       root.render(
@@ -502,23 +516,29 @@ it("keeps the mode its words were written in when New is pressed again", async (
           children: createElement(MobileThreadsProvider, {
             children: createElement(Opens, {
               onOpenThread: () => undefined,
-              children: createElement(NewButton),
+              children: createElement(NewButton, { key: "new" }),
             }),
           }),
         }),
       ),
     );
     await pressNew();
-    await act(async () => element("mobile-home-composer-mode-work")?.click());
+    expect(picker()?.getAttribute("aria-label")).toBe(spoken);
+    await act(async () => picker()?.click());
+    await act(async () => element("mobile-home-composer-project-label-atlas")?.click());
     await type("Sort the scans");
     await pressNew();
     expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");
-    expect(chosen("work")).toContain("font-weight: 600");
+    expect(picker()?.textContent).toContain("Atlas");
+    expect(picker()?.getAttribute("aria-label")).toBe("Projects, Atlas");
 
     await type("");
     await pressNew();
-    expect(chosen("chat")).toContain("font-weight: 600");
+    expect(picker()?.textContent).toContain(initial);
+    expect(picker()?.getAttribute("aria-label")).toBe(spoken);
   } finally {
     act(() => root.unmount());
+    session.environment = previousEnvironment;
+    codeProjects.mockResolvedValue([]);
   }
 });

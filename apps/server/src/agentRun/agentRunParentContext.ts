@@ -609,7 +609,7 @@ export interface AdmittedChatConversationInput {
   readonly excludeTurnId?: string;
   readonly readThread: (
     threadId: ChatThreadId,
-  ) => Pick<ChatThread, "id" | "projectId" | "version" | "lifecycle"> | undefined;
+  ) => Pick<ChatThread, "id" | "projectId" | "version" | "lifecycle" | "toolsOff"> | undefined;
   /** The durable projection of the thread's turns and message bodies. */
   readonly readView: (
     threadId: ChatThreadId,
@@ -632,7 +632,12 @@ export function admittedChatConversationContext(
 ): AgentRunParentContextSelection {
   try {
     const thread = input.readThread(input.threadId);
-    if (thread === undefined || thread.lifecycle === "deleted" || thread.lifecycle === "deleting")
+    if (
+      thread === undefined ||
+      thread.toolsOff === true ||
+      thread.lifecycle === "deleted" ||
+      thread.lifecycle === "deleting"
+    )
       return { status: "unavailable", reason: "thread-unavailable" };
     if (String(thread.id) !== String(input.threadId))
       return { status: "unavailable", reason: "foreign-thread" };

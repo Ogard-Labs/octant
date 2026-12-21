@@ -1,3 +1,4 @@
+import { readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { directSetup } from "../hub/directSetup";
 import { directSignIn } from "../hub/directSignIn";
 import type { NavigatorStopSlot } from "../navigatorAssistant/navigatorTools";
@@ -2258,8 +2259,8 @@ export function wireRemote(deps: RemoteDependencies) {
     try {
       if (thread.mode === "chat") {
         const threadId = decodeChatThreadId(thread.threadId);
-        const going = (persistence.readChatThreadView(threadId)?.turns ?? []).flatMap((turn) =>
-          turn.attempts.filter(chatAttemptGoing).map((attempt) => ({ turn, attempt })),
+        const going = (readToolEnabledChatView(persistence, threadId)?.turns ?? []).flatMap(
+          (turn) => turn.attempts.filter(chatAttemptGoing).map((attempt) => ({ turn, attempt })),
         );
         for (const { turn, attempt } of going) {
           const version = persistence.readChatThreadView(threadId)?.thread.version;
@@ -2672,6 +2673,7 @@ export function wireRemote(deps: RemoteDependencies) {
       try {
         const chat = persistence.readChatThread(decodeChatThreadId(threadId));
         if (chat !== undefined) {
+          if (chat.toolsOff === true) return undefined;
           return chat.projectId === undefined ? {} : { projectId: String(chat.projectId) };
         }
       } catch {
@@ -2703,6 +2705,7 @@ export function wireRemote(deps: RemoteDependencies) {
       try {
         const chat = persistence.readChatThread(decodeChatThreadId(threadId));
         if (chat !== undefined) {
+          if (chat.toolsOff === true) return undefined;
           const fallback =
             persistence.readChatSettings()?.settings.providerFallback?.providerInstanceId;
           return {

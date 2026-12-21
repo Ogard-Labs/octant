@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { createHash } from "node:crypto";
 import {
   decodeChatThreadId,
@@ -238,7 +239,7 @@ function readFacts(
 ) {
   if (scope.mode === "chat") {
     const id = decodeChatThreadId(scope.threadId);
-    const thread = deps.persistence.readChatThread(id);
+    const thread = readToolEnabledChatThread(deps.persistence, id);
     if (thread === undefined) return undefined;
     const turn = activeChatTurns(deps.persistence.readChatThreadView(id)?.turns ?? []).at(-1);
     const attempt = turn?.attempts.at(-1);
@@ -401,7 +402,7 @@ export function createThreadMessageQueuePort(
     codeOperationId,
   }) => {
     if (scope.mode === "chat") {
-      const view = deps.persistence.readChatThreadView(decodeChatThreadId(scope.threadId));
+      const view = readToolEnabledChatView(deps.persistence, decodeChatThreadId(scope.threadId));
       if (view === undefined) return { status: "unknown" };
       const turn = view.turns.find(
         (candidate) => String(candidate.submissionId) === String(messageId),
@@ -480,13 +481,13 @@ export function createThreadMessageQueuePort(
           )
             return "unavailable";
           const facts = readFacts(deps, scope, windowId);
+          if (facts === undefined) return "unavailable";
           const live = steering.liveTurn(String(scope.threadId));
           const steerTurn = live?.connection.steer;
           // The turn must be running on the thread's own provider: a message
           // queued under the current binding never reaches a turn admitted
           // under an earlier one.
           if (
-            facts === undefined ||
             live === undefined ||
             steerTurn === undefined ||
             String(live.providerInstanceId) !== String(facts.thread.providerInstanceId)
@@ -540,7 +541,15 @@ export function createThreadMessageQueuePort(
     },
     reconcile,
     ...(steer === undefined ? {} : { steer }),
-    retain: deps.attachments.retain,
+    retain: (input) => {
+      if (
+        input.scope.mode === "chat" &&
+        readToolEnabledChatThread(deps.persistence, decodeChatThreadId(input.scope.threadId)) ===
+          undefined
+      )
+        return { status: "refused", reason: "not-found" };
+      return deps.attachments.retain(input);
+    },
     commit: deps.attachments.commit,
     release: deps.attachments.release,
     admit: async (input) => {

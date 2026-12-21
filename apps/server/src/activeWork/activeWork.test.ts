@@ -328,6 +328,18 @@ describe("a host's active work", () => {
     expect(await boardOf(false)).toEqual({ status: "waiting", reason: "awaiting-input" });
   });
 
+  it("keeps Tools off conversations out of restricted device activity", async () => {
+    const row = facts({ threadId: id("21"), mode: "chat" });
+    const activity = service({
+      chat: ({ excludeToolsOff }) =>
+        excludeToolsOff ? [] : [{ threadId: row.threadId, title: row.title, facts: row }],
+    });
+    expect((await activity.list(windowId, local)).rows).toHaveLength(1);
+    const limited = device({ admittedBy: "host-person", accessLevel: "read-only" });
+    expect((await activity.list(windowId, limited)).rows).toEqual([]);
+    expect((await activity.list(windowId, device({ admittedBy: "hub" }))).rows).toEqual([]);
+  });
+
   it("keeps a Chat thread's subagents from a reader that may not read them", async () => {
     const sources: Partial<ActiveWorkSources> = {
       chat: () => [{ threadId: id("21"), title: "Plan", facts: undefined }],

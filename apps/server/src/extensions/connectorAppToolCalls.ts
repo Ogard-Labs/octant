@@ -147,7 +147,9 @@ export function connectorAppCallThread(
   reads: {
     readonly readChatThread: (
       id: string,
-    ) => { readonly projectId?: string | undefined } | undefined;
+    ) =>
+      | { readonly projectId?: string | undefined; readonly toolsOff?: true | undefined }
+      | undefined;
     readonly readWorkThread: (
       id: string,
     ) => { readonly projectId: string; readonly access: string } | undefined;
@@ -159,7 +161,7 @@ export function connectorAppCallThread(
   try {
     if (mode === "chat") {
       const thread = reads.readChatThread(threadId);
-      if (thread === undefined) return undefined;
+      if (thread === undefined || thread.toolsOff === true) return undefined;
       return {
         id: threadId,
         ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),

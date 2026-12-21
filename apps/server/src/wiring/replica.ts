@@ -262,16 +262,19 @@ export function wireReplica(deps: ReplicaDependencies) {
       };
     };
     return [
-      ...persistence.readChatThreads().map((thread) =>
-        facts("chat", {
-          id: String(thread.id),
-          title: thread.title,
-          updatedAt: String(thread.updatedAt),
-          projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
-          active: thread.lifecycle === "active",
-          readOnly: false,
-        }),
-      ),
+      ...persistence
+        .readChatThreads()
+        .filter((thread) => thread.toolsOff !== true)
+        .map((thread) =>
+          facts("chat", {
+            id: String(thread.id),
+            title: thread.title,
+            updatedAt: String(thread.updatedAt),
+            projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+            active: thread.lifecycle === "active",
+            readOnly: false,
+          }),
+        ),
       ...workThreadProjection.list().map((thread) =>
         facts("work", {
           id: String(thread.id),

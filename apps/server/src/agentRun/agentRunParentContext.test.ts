@@ -940,6 +940,23 @@ describe("admitted Chat conversation context", () => {
     ...overrides,
   });
 
+  it.each(["child-delegation", "provider-switch", "branch", "rewind"] as const)(
+    "refuses Tools off before reading messages for %s",
+    (purpose) => {
+      const readView = vi.fn(() => undefined);
+      expect(
+        admittedChatConversationContext(
+          input([], {
+            purpose,
+            readThread: () => ({ ...chatThread, toolsOff: true }),
+            readView,
+          }),
+        ),
+      ).toEqual({ status: "unavailable", reason: "thread-unavailable" });
+      expect(readView).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(
     (["child-delegation", "provider-switch", "branch"] as const).flatMap((purpose) =>
       (["finalized", "carried"] as const).map((source) => ({ purpose, source })),

@@ -33,6 +33,8 @@ const harness = vi.hoisted(() => {
     restored: [] as Array<{ key: string; viewOffset?: number }>,
     anchor: undefined as { key: string; offset: number } | undefined,
     changes: false,
+    checkoutKind: "existing-worktree",
+    headerActions: [] as ReadonlyArray<string | undefined>,
     hideOldest: false,
     loadEarlier: vi.fn(),
     openPull: vi.fn(),
@@ -111,6 +113,7 @@ vi.mock("../navigation/ScreenHeader", () => ({
   ScreenHeader: (props: {
     readonly actions?: ReadonlyArray<{ readonly testID?: string; readonly onPress: () => void }>;
   }) => {
+    harness.headerActions = props.actions?.map((action) => action.testID) ?? [];
     harness.requestMove = props.actions?.find(
       (action) => action.testID === "mobile-request-move",
     )?.onPress;
@@ -327,6 +330,7 @@ vi.mock("./thread/useCodeThread", () => ({
   useCodeThread: (input: { readonly fileMentionPaths?: ReadonlyArray<string> }) => ({
     policy: "full-access",
     thread: stableFixtures.codeThread,
+    checkoutKind: harness.checkoutKind,
     earlier: harness.loadEarlier.mock.calls.length > 0 && harness.hideOldest ? "loading" : "idle",
     loadEarlier: harness.loadEarlier,
     conversation: {
@@ -562,6 +566,8 @@ beforeEach(() => {
   harness.restricted = false;
   harness.jumpToLatest.mockClear();
   harness.changes = false;
+  harness.checkoutKind = "existing-worktree";
+  harness.headerActions = [];
   harness.hideOldest = false;
   harness.openPull.mockClear();
   harness.loadEarlier.mockClear();
@@ -704,6 +710,18 @@ async function renderThread(props: {
     );
   });
 }
+
+it.each(["plain-folder", "remote-root", "existing-worktree", "managed-worktree"])(
+  "keeps Files and offers Changes only on a verified checkout (%s)",
+  async (kind) => {
+    harness.checkoutKind = kind;
+    await renderThread({ mode: "code" });
+    expect(harness.headerActions).toContain("mobile-thread-files-open");
+    expect(harness.headerActions.includes("mobile-thread-changes-open")).toBe(
+      kind === "existing-worktree" || kind === "managed-worktree",
+    );
+  },
+);
 
 it.each(["chat", "work", "code"] as const)(
   "requests a review of the selected %s thread without authorizing a move",

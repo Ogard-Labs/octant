@@ -49,7 +49,8 @@ function sourceThreadFor(
     return undefined;
   }
   const source = options.readChatThreadView(decodeChatThreadId(command.sourceThreadId))?.thread;
-  if (source === undefined || source.lifecycle !== "active") return undefined;
+  if (source === undefined || source.toolsOff === true || source.lifecycle !== "active")
+    return undefined;
   if (source.version !== command.sourceVersion) return undefined;
   if (
     (source.projectId ?? null) !== (command.sourceScope.workspace.projectId ?? null) ||

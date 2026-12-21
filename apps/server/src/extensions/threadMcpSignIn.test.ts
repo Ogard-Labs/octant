@@ -273,6 +273,7 @@ describe("what a thread's next turn runs as", () => {
     options: {
       readonly onServer?: boolean;
       readonly strict?: boolean;
+      readonly toolsOff?: true;
       readonly platform?: string;
       readonly carriesTools?: boolean;
       readonly driverKind?: string | undefined;
@@ -286,7 +287,7 @@ describe("what a thread's next turn runs as", () => {
       modelId: "model-a",
     };
     return createThreadMcpSignInThreads({
-      readChatThread: () => base as never,
+      readChatThread: () => ({ ...base, toolsOff: options.toolsOff }) as never,
       readWorkThread: () => ({ ...base, access: "ask" }) as never,
       readCodeThread: () => ({ ...base, executionPolicy: "approval-gated" }) as never,
       driverKind: () => ("driverKind" in options ? options.driverKind : "openai-compatible"),
@@ -297,6 +298,10 @@ describe("what a thread's next turn runs as", () => {
       platform: options.platform ?? "darwin",
     });
   };
+
+  it("does not offer sign-in for Tools off", () => {
+    expect(records({ toolsOff: true })("chat", threadId)).toBeUndefined();
+  });
 
   it("takes the Project's pins for Work and Code, and none for Chat", () => {
     const read = records();

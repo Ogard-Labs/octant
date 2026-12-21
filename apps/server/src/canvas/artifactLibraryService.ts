@@ -48,7 +48,7 @@ export interface ArtifactLibraryProjectRecord {
 const SCRATCH_PROJECT_LABEL = "No Project";
 
 function isScratchLibraryProject(project: ArtifactLibraryProjectRecord): boolean {
-  return project.type === "work" && project.origin === "scratch";
+  return project.type !== "chat" && project.origin === "scratch";
 }
 
 export interface ArtifactLibraryServiceDependencies {

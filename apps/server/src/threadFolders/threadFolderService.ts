@@ -758,7 +758,12 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
       mode === "chat" || mode === "work"
         ? this.#persistence
             .readChatThreads()
-            .filter((thread) => thread.lifecycle === "active" && thread.completedAt === undefined)
+            .filter(
+              (thread) =>
+                thread.toolsOff !== true &&
+                thread.lifecycle === "active" &&
+                thread.completedAt === undefined,
+            )
         : [];
     const runtimeStatuses = this.#readThreadStatus?.(
       mode,

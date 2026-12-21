@@ -85,7 +85,6 @@ import { useThreadMentions } from "../../chat/useThreadMentions";
 import { useComposerThreadDropRegistration } from "../../chat/composerThreadDrop";
 import { TrackerReferenceComposerHints } from "../../tracker/TrackerReferenceComposerHints";
 import type { MentionableThreadId } from "@octant/contracts";
-import { WorkKindSwitch } from "../../shell/WorkKindSwitch";
 import { ComposerInput, type ComposerInputElement } from "../../composer/ComposerInput";
 import { useComposerSendKeys } from "../../composer/composerSendKey";
 
@@ -591,7 +590,7 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
                         key: "project-required",
                         tone: "danger" as const,
                         role: "alert" as const,
-                        text: "Pick a Project before sending. Work stays inside its Project folder.",
+                        text: "Choose a Project before sending.",
                       },
                     ]
                   : []),
@@ -635,7 +634,6 @@ export function WorkComposerAdapter(props: WorkComposerAdapterProps) {
             }}
             startContext={
               <ComposerStartTray
-                kind={<WorkKindSwitch />}
                 project={projectControl}
                 environment={environmentControl}
                 createFrom={props.createFromControl}

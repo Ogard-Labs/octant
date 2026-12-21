@@ -1,4 +1,6 @@
 import {
+  type AggregateVersion,
+  LOCAL_HOST_ID,
   decodeMemoryCommand,
   decodeMemoryEntryId,
   decodeCodeThreadId,
@@ -359,7 +361,7 @@ describe("ProjectClient", () => {
     });
   });
 
-  it("creates a scratch project and preserves any non-blocking warning from the host", async () => {
+  it("defaults scratch folders to Work and accepts only the requested Code scratch Project", async () => {
     const scratchProject = {
       id: projectId,
       type: "work" as const,
@@ -410,16 +412,39 @@ describe("ProjectClient", () => {
       windowCapability: capability,
     });
 
-    const created = await client.createScratchProject?.({
+    const input = {
       projectId,
-      hostId: "local" as never,
+      hostId: LOCAL_HOST_ID,
       title: "Plan the trip",
-    });
+    };
+    const created = await client.createScratchProject?.(input);
 
     expect(created).toMatchObject({
       project: { id: projectId, type: "work", origin: "scratch", name: "Plan the trip" },
       warning: "This thread's folder is inside a Git repository on this computer.",
     });
+    const code = { ...scratchProject, type: "code", codeAccessPersistence: "current-session" };
+    fetch.mockImplementation(async () =>
+      Response.json({ kind: "scratch-project-created", project: code }),
+    );
+    await expect(client.createScratchProject?.(input)).rejects.toThrow("invalid response");
+    const codeInput = { ...input, projectType: "code" as const };
+    await expect(client.createScratchProject?.(codeInput)).resolves.toEqual({ project: code });
+    expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual({
+      kind: "create-scratch-project",
+      expectedVersion: 0,
+      ...codeInput,
+    });
+    for (const other of [
+      scratchProject,
+      { ...code, id: "00000000-0000-4000-8000-000000000899" },
+      { ...code, origin: "default-folder" },
+    ]) {
+      fetch.mockResolvedValueOnce(
+        Response.json({ kind: "scratch-project-created", project: other }),
+      );
+      await expect(client.createScratchProject?.(codeInput)).rejects.toThrow("invalid response");
+    }
   });
 
   it("promotes a scratch project with optional git initialization and surfaces host refusals", async () => {
@@ -500,6 +525,37 @@ describe("ProjectClient", () => {
       name: "Trip",
       initializeGit: true,
     });
+    const code = { ...promotedProject, type: "code", codeAccessPersistence: "current-session" };
+    fetch.mockResolvedValueOnce(Response.json({ kind: "scratch-project-promoted", project: code }));
+    await expect(
+      client.promoteScratchProject?.({
+        projectId,
+        expectedVersion: 1 as never,
+        name: "Trip",
+      }),
+    ).rejects.toThrow("invalid response");
+
+    const codeInput = {
+      projectId,
+      projectType: "code" as const,
+      expectedVersion: 1 as AggregateVersion,
+      name: "Trip",
+      initializeGit: true,
+    };
+    fetch.mockResolvedValueOnce(Response.json({ kind: "scratch-project-promoted", project: code }));
+    await expect(client.promoteScratchProject?.(codeInput)).resolves.toEqual(code);
+    // The command has no type selector. Only the expected reply differs from Work.
+    expect(JSON.parse(String(fetch.mock.lastCall?.[1]?.body))).toEqual(sentBodies[1]);
+    for (const other of [
+      promotedProject,
+      { ...code, id: "00000000-0000-4000-8000-000000000899" },
+      { ...code, origin: "scratch" },
+    ]) {
+      fetch.mockResolvedValueOnce(
+        Response.json({ kind: "scratch-project-promoted", project: other }),
+      );
+      await expect(client.promoteScratchProject?.(codeInput)).rejects.toThrow("invalid response");
+    }
 
     await expect(
       client.promoteScratchProject?.({

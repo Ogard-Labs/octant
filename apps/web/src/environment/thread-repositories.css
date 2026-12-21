@@ -1,0 +1,57 @@
+.project-dialog.thread-repositories {
+  display: flex;
+  flex-direction: column;
+  --octant-dialog-width: 680px;
+  --octant-dialog-height: 680px;
+}
+
+.thread-repositories__list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.thread-repositories__access {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oct-space-2);
+}
+
+.thread-repositories__section {
+  display: grid;
+  gap: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
+  padding-block: var(--oct-space-3);
+  font-size: var(--oct-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.thread-repositories__section > * {
+  min-width: 0;
+}
+
+.thread-repositories__section strong + div {
+  color: var(--oct-muted);
+}
+
+.thread-repositories__section pre,
+.thread-repositories__section textarea {
+  max-height: 32vh;
+  overflow: auto;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-sm);
+}
+
+.thread-repositories__actions,
+.thread-repositories .thread-repositories__section form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2);
+  align-items: end;
+}
+
+.thread-repositories__section label {
+  flex: 1;
+  min-width: 0;
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { OctantMode } from "@octant/contracts";
 import type { ThreadFolderClient } from "@octant/client-runtime/thread-folder-client";
 import type {
@@ -76,10 +76,6 @@ export interface ThreadFoldersController {
   readonly dismissUndoNotice: () => void;
 }
 
-function emptyState(mode: OctantMode): ThreadFolderState {
-  return { mode, folders: [], memberships: [], version: 0 as ThreadFolderState["version"] };
-}
-
 /**
  * Loads the thread folder client and fetches per-mode folder state ONLY when
  * `enabled` is true. When `enabled` is false (default), makes zero HTTP
@@ -88,73 +84,77 @@ function emptyState(mode: OctantMode): ThreadFolderState {
 export function useThreadFolders(
   input: UseThreadFoldersInput,
 ): ThreadFoldersController | undefined {
-  const [state, setState] = useState<ThreadFolderState>(() => emptyState(input.mode));
+  const { baseUrl, enabled, fetchPort, mode, windowCapability } = input;
+  const scope = useMemo(
+    () => ({ baseUrl, enabled, fetchPort, mode, windowCapability }),
+    [baseUrl, enabled, fetchPort, mode, windowCapability],
+  );
+  const [catalog, setCatalog] = useState<{
+    readonly scope: typeof scope;
+    readonly state: ThreadFolderState;
+  }>();
   const [proposals, setProposals] = useState<ReadonlyArray<ThreadFolderProposal>>([]);
   const [undoNotice, setUndoNotice] = useState<
     { readonly undoToken: ThreadFolderUndoToken; readonly summary: string } | undefined
   >(undefined);
-  const clientRef = useRef<ThreadFolderClient | undefined>(undefined);
-
-  const loadClient = useCallback(async (): Promise<ThreadFolderClient | undefined> => {
-    if (!input.enabled || input.baseUrl === undefined || input.windowCapability === undefined) {
-      return undefined;
-    }
-    const { createThreadFolderClient } =
-      await import("@octant/client-runtime/thread-folder-client");
-    const client = createThreadFolderClient({
-      baseUrl: input.baseUrl,
-      fetch: input.fetchPort,
-      windowCapability: input.windowCapability,
-    });
-    clientRef.current = client;
-    return client;
-  }, [input.baseUrl, input.enabled, input.fetchPort, input.windowCapability]);
+  const active = useRef<
+    { readonly scope: typeof scope; readonly client: ThreadFolderClient } | undefined
+  >(undefined);
+  // A row menu or a pending command may outlive its pane. Only the client
+  // that supplied the current folder list can change it or publish Undo.
+  const currentClient = useCallback(
+    () => (active.current?.scope === scope ? active.current.client : undefined),
+    [scope],
+  );
+  useLayoutEffect(() => {
+    return () => {
+      active.current = undefined;
+    };
+  }, [scope]);
 
   useEffect(() => {
-    if (!input.enabled || input.baseUrl === undefined || input.windowCapability === undefined) {
-      clientRef.current = undefined;
-      return;
-    }
-    const abortController = new AbortController();
-    let cancelled = false;
-
-    void loadClient().then((client) => {
-      if (cancelled || client === undefined) return;
-      void Promise.all([
-        client.readState(input.mode, abortController.signal).catch(() => undefined),
-        client.listProposals(input.mode, abortController.signal).catch(() => undefined),
-      ]).then(([nextState, nextProposals]) => {
-        if (cancelled) return;
-        if (nextState !== undefined) setState(nextState);
-        if (nextProposals !== undefined) setProposals(nextProposals.proposals);
-      });
-    });
-
-    return () => {
-      cancelled = true;
-      abortController.abort();
-    };
-  }, [
-    input.baseUrl,
-    input.enabled,
-    input.mode,
-    input.refreshToken,
-    input.windowCapability,
-    loadClient,
-  ]);
+    const { baseUrl, enabled, fetchPort, mode, windowCapability } = scope;
+    if (!enabled || baseUrl === undefined || windowCapability === undefined) return;
+    const abort = new AbortController();
+    const { signal } = abort;
+    void import("@octant/client-runtime/thread-folder-client").then(
+      async ({ createThreadFolderClient }) => {
+        if (signal.aborted) return;
+        const client =
+          currentClient() ??
+          createThreadFolderClient({ baseUrl, fetch: fetchPort, windowCapability });
+        const [next, pending] = await Promise.all([
+          client.readState(mode, signal).catch(() => undefined),
+          client.listProposals(mode, signal).catch(() => undefined),
+        ]);
+        if (signal.aborted || next?.mode !== mode) return;
+        if (currentClient() === undefined) {
+          active.current = { scope, client };
+          setUndoNotice(undefined);
+          if (pending === undefined) setProposals([]);
+        }
+        setCatalog({ scope, state: next });
+        if (pending !== undefined) {
+          setProposals(pending.proposals.filter((proposal) => proposal.mode === mode));
+        }
+      },
+    );
+    return () => abort.abort();
+  }, [scope, currentClient, input.refreshToken]);
 
   const runCommand = useCallback(
     async (command: ThreadFolderCommand) => {
-      const client = clientRef.current ?? (await loadClient());
+      const client = currentClient();
       if (client === undefined) return;
       try {
         const next = await client.execute(command);
-        setState(next);
+        if (currentClient() === client && next.mode === scope.mode)
+          setCatalog({ scope, state: next });
       } catch {
         // Keep current view if a transient host failure occurs.
       }
     },
-    [loadClient],
+    [currentClient, scope],
   );
 
   const createFolder = useCallback(
@@ -250,72 +250,76 @@ export function useThreadFolders(
       folderId: ThreadFolderId,
       rule: ThreadFolderRule,
     ): Promise<ThreadFolderRulePreviewResponse | undefined> => {
-      const client = clientRef.current ?? (await loadClient());
+      const client = currentClient();
       if (client === undefined) return undefined;
-      return client.previewRule({ mode: input.mode, folderId, rule });
+      const preview = await client.previewRule({ mode: input.mode, folderId, rule });
+      return currentClient() === client ? preview : undefined;
     },
-    [input.mode, loadClient],
+    [input.mode, currentClient],
   );
 
   const suggestRelated = useCallback(
     async (folderId: ThreadFolderId): Promise<ReadonlyArray<ThreadFolderRelatedSuggestion>> => {
-      const client = clientRef.current ?? (await loadClient());
+      const client = currentClient();
       if (client === undefined) return [];
       const response = await client.suggestRelated({ mode: input.mode, folderId });
-      return response.suggestions;
+      return currentClient() === client ? response.suggestions : [];
     },
-    [input.mode, loadClient],
+    [input.mode, currentClient],
   );
 
   const approveProposal = useCallback(
     async (proposal: ThreadFolderProposal, groups: ReadonlyArray<ThreadFolderProposalGroup>) => {
-      const client = clientRef.current ?? (await loadClient());
-      if (client === undefined) return;
+      const client = currentClient();
+      if (client === undefined || proposal.mode !== scope.mode) return;
       const result = await client.decideProposal({
         kind: "approve",
         proposalId: proposal.proposalId,
         groups,
       });
+      if (currentClient() !== client) return;
       setProposals((current) =>
         current.filter((candidate) => String(candidate.proposalId) !== String(proposal.proposalId)),
       );
-      if (result.status === "approved") {
-        setState(result.state);
+      if (result.status === "approved" && result.state.mode === scope.mode) {
+        setCatalog({ scope, state: result.state });
         setUndoNotice({ undoToken: result.undoToken, summary: result.summary });
       }
     },
-    [loadClient],
+    [currentClient, scope],
   );
 
   const dismissProposal = useCallback(
     async (proposal: ThreadFolderProposal) => {
-      const client = clientRef.current ?? (await loadClient());
-      if (client === undefined) return;
+      const client = currentClient();
+      if (client === undefined || proposal.mode !== scope.mode) return;
       await client.decideProposal({ kind: "dismiss", proposalId: proposal.proposalId });
+      if (currentClient() !== client) return;
       setProposals((current) =>
         current.filter((candidate) => String(candidate.proposalId) !== String(proposal.proposalId)),
       );
     },
-    [loadClient],
+    [currentClient, scope],
   );
 
   const undoLastProposal = useCallback(async () => {
     if (undoNotice === undefined) return;
-    const client = clientRef.current ?? (await loadClient());
+    const client = currentClient();
     if (client === undefined) return;
     const response = await client.undo({ mode: input.mode, undoToken: undoNotice.undoToken });
-    setState(response.state);
+    if (currentClient() !== client || response.state.mode !== scope.mode) return;
+    setCatalog({ scope, state: response.state });
     setUndoNotice(undefined);
-  }, [input.mode, loadClient, undoNotice]);
+  }, [input.mode, currentClient, scope, undoNotice]);
 
   const dismissUndoNotice = useCallback(() => {
-    setUndoNotice(undefined);
-  }, []);
+    if (currentClient() !== undefined) setUndoNotice(undefined);
+  }, [currentClient]);
 
   return useMemo(() => {
-    if (!input.enabled) return undefined;
+    if (catalog?.scope !== scope) return undefined;
     return {
-      state,
+      state: catalog.state,
       proposals,
       ...(undoNotice === undefined ? {} : { undoNotice }),
       createFolder,
@@ -343,13 +347,13 @@ export function useThreadFolders(
     deleteFolder,
     dismissProposal,
     dismissUndoNotice,
-    input.enabled,
+    catalog,
     moveFolder,
     previewFolderRule,
     proposals,
     reorderFolders,
     saveFolderRule,
-    state,
+    scope,
     suggestRelated,
     togglePinFolder,
     unassignThread,

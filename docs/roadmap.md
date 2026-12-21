@@ -51,8 +51,11 @@ Active planned and remaining tracks live in Linear:
 - **Bots** — expand beyond Navigator (built today as the lead bot) to the full
   bot registry, per-bot home Projects, unattended bot jobs, and channel bots
   ([Bots](design/bots.md)).
-- **One kind of thread** — complete the remaining unification of the thread
-  start and project-grouping experience on top of No-project scratch folders.
+- **One kind of thread** — carry the desktop's unified list and Project
+  picker to paired browsers and phones. Extend the Code engine to cover
+  document and artifact work. Let a person attach approved repositories to a
+  private thread and review changes by repository. Keep **Tools off** isolated
+  across clients. Use [Bots](design/bots.md) for ongoing responsibilities.
 - **Plugin extraction** — move remaining separable host features behind typed
   plugin seams per
   [Plugin boundaries](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).

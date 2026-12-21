@@ -3,6 +3,8 @@ import type {
   CodeBoardQuery,
   CodeBoardStatus,
   CodeBoardView,
+  WorkBoardQuery,
+  WorkBoardView,
 } from "@octant/contracts";
 import type { ProjectId } from "@octant/contracts/projects";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -141,6 +143,107 @@ function memoryStorage() {
 describe("CodeThreadBoard", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("combines both host reads in one lane with separate unread, pending and open targets", async () => {
+    const code = card({ id: "01", title: "Build", status: "waiting" });
+    const work = {
+      threadId: code.threadId,
+      projectId: projectB,
+      title: "Brief",
+      status: "waiting",
+      statusReason: "awaiting-input",
+      deliveryTarget: "Write a brief",
+      deliverySatisfaction: "pending",
+      providerInstanceId: code.providerInstanceId,
+      modelId: code.modelId,
+      executing: false,
+      binding: { kind: "unbound" },
+      activeRequest: { kind: "none" },
+      artifacts: { count: 0 },
+      citations: { count: 0, staleCount: 0 },
+      goal: { kind: "none" },
+      childRuns: { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 },
+      pullRequestSummaries: { items: [], hiddenCount: 0 },
+      recovery: { kind: "ok" },
+      staleEvidence: false,
+      followUp: false,
+      lastMeaningfulActivityAt: null,
+    };
+    const loadCode = vi.fn(async () => view([code]));
+    const loadWork = vi.fn(
+      async (query: WorkBoardQuery) =>
+        ({ version: 1, query, cards: [work] }) as unknown as WorkBoardView,
+    );
+    const openWork = vi.fn();
+    const openCode = vi.fn();
+    const clients = answerClients();
+    const request = workRequest({
+      threadId: String(code.threadId),
+      threadTitle: "Brief",
+      kind: "approval",
+      text: "Use template?",
+      minutesAgo: 5,
+    });
+    render(
+      <CodeThreadBoard
+        loadBoard={loadCode}
+        onOpenThread={openCode}
+        pendingRequests={boardPendingSource(pendingReader([request]), clients)}
+        projects={projects}
+        storage={memoryStorage()}
+        work={{
+          loadBoard: loadWork,
+          onOpenThread: openWork,
+          unreadThreadIds: new Set([String(code.threadId)]),
+        }}
+      />,
+    );
+    const lane = await screen.findByRole("region", { name: "Waiting (2)" });
+    expect(await within(cardFor("Brief")).findByText(/Use template/)).toBeVisible();
+    expect(within(cardFor("Build")).queryByText(/Use template/)).toBeNull();
+    expect(within(cardFor("Brief")).getByText("Unread")).toBeInTheDocument();
+    expect(within(cardFor("Build")).queryByText("Unread")).toBeNull();
+    fireEvent.click(within(lane).getByRole("button", { name: "Brief" }));
+    fireEvent.click(within(lane).getByRole("button", { name: "Build" }));
+    expect(openCode).toHaveBeenCalledExactlyOnceWith({
+      threadId: code.threadId,
+      projectId: projectA,
+    });
+    expect(openWork).toHaveBeenCalledExactlyOnceWith({
+      threadId: code.threadId,
+      projectId: projectB,
+    });
+    fireEvent.click(within(cardFor("Brief")).getByRole("button", { name: "Approve" }));
+    await waitFor(() =>
+      expect(clients.workRequestClient.execute).toHaveBeenCalledWith({
+        kind: "resolve-work-request",
+        requestId: `request-${String(code.threadId)}`,
+        expectedVersion: 7,
+        resolution: { kind: "approval", approved: true },
+      }),
+    );
+    expect(clients.codeClient.executeOperation).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "brief" } });
+    await waitFor(() => expect(loadWork).toHaveBeenCalledWith({ version: 1, text: "brief" }));
+    expect(loadCode).toHaveBeenCalledWith({ version: 1, text: "brief" });
+  });
+
+  it("keeps the available projection visible when a host refuses the other read", async () => {
+    render(
+      <CodeThreadBoard
+        loadBoard={async () => view([card({ id: "02", status: "ready", title: "Import" })])}
+        projects={projects}
+        storage={memoryStorage()}
+        work={{
+          loadBoard: async () => {
+            throw new Error("Unavailable");
+          },
+        }}
+      />,
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent("Some threads could not be loaded");
+    expect(screen.getByRole("button", { name: "Import" })).toBeVisible();
   });
 
   it("overlays client unread without reading unread from the server card", async () => {
@@ -772,11 +875,11 @@ describe("CodeThreadBoard", () => {
     const loadBoard = vi.fn(async () => view([]));
     render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
 
-    const message = await screen.findByText("No Code threads yet");
+    const message = await screen.findByText("No threads yet");
     const empty = message.closest("[role='status']");
     expect(empty).not.toBeNull();
     expect(empty).not.toHaveAttribute("data-slot");
-    expect(empty).toHaveTextContent("Create a Code thread to see it here.");
+    expect(empty).toHaveTextContent("Create a thread to see it here.");
     expect(empty).not.toHaveTextContent("adjust the filters");
 
     // An empty board still shows its workflow, the same four columns the Work
@@ -1440,10 +1543,10 @@ describe("CodeThreadBoard waiting cards", () => {
     await waitFor(() => expect(loadBoard).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.queryByText("Refreshing local board state.")).toBeNull());
     expect(screen.getByRole("region", { name: "Waiting (1)" })).toBeVisible();
-    expect(screen.queryByText("No Code threads yet")).toBeNull();
+    expect(screen.queryByText("No threads yet")).toBeNull();
 
     fireEvent.pointerLeave(body, { pointerType: "mouse" });
-    expect(await screen.findByText("No Code threads yet")).toBeVisible();
+    expect(await screen.findByText("No threads yet")).toBeVisible();
   });
 
   it("gives the list layout the same answer buttons", async () => {

@@ -57,7 +57,7 @@ describe("WorkOverview", () => {
   it("renders confined Work sections and excludes Code affordances", () => {
     render(<WorkOverview model={populatedModel()} onCreateThread={vi.fn(async () => true)} />);
 
-    expect(screen.getByRole("region", { name: "Work overview" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Project overview" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Produced by Octant" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Recent threads" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Approvals" })).toBeVisible();
@@ -210,7 +210,7 @@ describe("WorkOverview", () => {
     const onCreateThread = vi.fn(async () => false);
     render(<WorkOverview model={emptyModel()} onCreateThread={onCreateThread} />);
 
-    const composer = screen.getByRole("region", { name: "Work quick start" });
+    const composer = screen.getByRole("region", { name: "Project quick start" });
     const input = within(composer).getByRole("textbox", { name: "Start a new thread" });
     fireEvent.change(input, { target: { value: "Summarize the brief" } });
     fireEvent.click(within(composer).getByRole("button", { name: "Start thread" }));
@@ -225,7 +225,7 @@ describe("WorkOverview", () => {
     const onCreateThread = vi.fn(async () => true);
     render(<WorkOverview model={emptyModel()} onCreateThread={onCreateThread} />);
 
-    const composer = screen.getByRole("region", { name: "Work quick start" });
+    const composer = screen.getByRole("region", { name: "Project quick start" });
     const input = within(composer).getByRole("textbox", { name: "Start a new thread" });
     fireEvent.change(input, { target: { value: "Open the quarterly notes" } });
     fireEvent.click(within(composer).getByRole("button", { name: "Start thread" }));
@@ -330,7 +330,7 @@ describe("WorkOverview", () => {
       />,
     );
 
-    const composer = screen.getByRole("region", { name: "Work quick start" });
+    const composer = screen.getByRole("region", { name: "Project quick start" });
     expect(within(composer).getByText("Quarterly planning")).toBeVisible();
     expect(within(composer).getByText("Confined to this Project")).toBeVisible();
     expect(within(composer).getByRole("button", { name: "Provider and model" })).toHaveTextContent(
@@ -362,7 +362,7 @@ describe("WorkOverview", () => {
       />,
     );
 
-    const composer = screen.getByRole("region", { name: "Work quick start" });
+    const composer = screen.getByRole("region", { name: "Project quick start" });
     expect(within(composer).getByRole("textbox", { name: "Start a new thread" })).toBeDisabled();
     expect(within(composer).getByRole("button", { name: "Start thread" })).toBeDisabled();
     expect(
@@ -508,7 +508,7 @@ describe("WorkOverview", () => {
       />,
     );
 
-    const composer = screen.getByRole("region", { name: "Work quick start" });
+    const composer = screen.getByRole("region", { name: "Project quick start" });
     const providerSetup = within(composer).getByRole("button", { name: "Set up a provider" });
     expect(providerSetup).toBeEnabled();
 

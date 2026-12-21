@@ -432,7 +432,7 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
   );
 }
 
-function WorkBoardCardView(props: {
+export function WorkBoardCardView(props: {
   readonly card: WorkBoardCard;
   readonly layout: "card" | "list";
   readonly statusPresentation: "visible" | "screen-reader";

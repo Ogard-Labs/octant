@@ -375,7 +375,9 @@ it("offers only what works without the computer while a saved page is shown", as
     expect(offered()).toEqual(["mobile-thread-pull-request-open"]);
 
     await reach("ready");
-    expect(offered()).toContain("mobile-thread-changes-open");
+    // This fixture has no live checkout read yet, even though connectivity returned.
+    expect(offered()).not.toContain("mobile-thread-changes-open");
+    expect(offered()).toContain("mobile-thread-files-open");
     expect(offered()).toContain("mobile-thread-details-open");
   } finally {
     act(() => root.unmount());

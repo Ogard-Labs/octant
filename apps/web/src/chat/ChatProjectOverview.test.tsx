@@ -53,7 +53,8 @@ describe("ChatProjectOverview", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "Chat Project Overview" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Project overview" })).toBeVisible();
+    expect(screen.getByText(/This Project has no working folder/)).toBeVisible();
     expect(screen.getByRole("heading", { name: "Active threads" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Unfinished work and follow-up" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Approved memory" })).toBeVisible();
@@ -75,9 +76,9 @@ describe("ChatProjectOverview", () => {
     const onCreateThread = vi.fn(async () => false);
     render(<ChatProjectOverview model={model} onCreateThread={onCreateThread} />);
 
-    const quickStart = screen.getByRole("region", { name: "Chat quick start" });
+    const quickStart = screen.getByRole("region", { name: "Project quick start" });
     const input = within(quickStart).getByRole("textbox", {
-      name: "Start a new Chat thread",
+      name: "Start a new thread",
     });
     fireEvent.change(input, { target: { value: "Prepare the launch brief" } });
     fireEvent.click(within(quickStart).getByRole("button", { name: "Start thread" }));
@@ -90,9 +91,9 @@ describe("ChatProjectOverview", () => {
   it("clears the quick-start draft only after authoritative creation succeeds", async () => {
     render(<ChatProjectOverview model={model} onCreateThread={vi.fn(async () => true)} />);
 
-    const quickStart = screen.getByRole("region", { name: "Chat quick start" });
+    const quickStart = screen.getByRole("region", { name: "Project quick start" });
     const input = within(quickStart).getByRole("textbox", {
-      name: "Start a new Chat thread",
+      name: "Start a new thread",
     });
     fireEvent.change(input, { target: { value: "Open a launch thread" } });
     fireEvent.click(within(quickStart).getByRole("button", { name: "Start thread" }));
@@ -105,9 +106,9 @@ describe("ChatProjectOverview", () => {
 
     // A note that stays is a card above the box.
     expect(document.querySelector(".composer-notices")).toHaveTextContent(
-      "Chat thread creation is unavailable for this Project.",
+      "Thread creation is unavailable for this Project.",
     );
-    expect(screen.getByRole("textbox", { name: "Start a new Chat thread" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Start a new thread" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start thread" })).toBeDisabled();
   });
 
@@ -129,7 +130,7 @@ describe("ChatProjectOverview", () => {
           ...model,
           threads: {
             ...model.threads,
-            message: "Chat data may be out of date while the connection is offline.",
+            message: "Project information may be out of date while offline.",
             status: "stale",
           },
         }}
@@ -139,9 +140,7 @@ describe("ChatProjectOverview", () => {
 
     expect(screen.getByText("Plan the launch")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Plan the launch/i })).not.toBeInTheDocument();
-    expect(
-      screen.getByText("Chat data may be out of date while the connection is offline."),
-    ).toBeVisible();
+    expect(screen.getByText("Project information may be out of date while offline.")).toBeVisible();
   });
 
   it("shows unavailable sections when the initial Chat bootstrap is disconnected", async () => {
@@ -153,9 +152,9 @@ describe("ChatProjectOverview", () => {
       />,
     );
 
-    expect(
-      await screen.findAllByText("Chat data is unavailable while the connection is offline."),
-    ).toHaveLength(5);
+    expect(await screen.findAllByText("Project information is unavailable offline.")).toHaveLength(
+      5,
+    );
     expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   });
 
@@ -288,7 +287,7 @@ describe("ChatProjectOverview", () => {
 
     expect(
       await screen.findByRole("heading", {
-        name: "Start the next Chat in this Project",
+        name: "Start a new thread",
       }),
     ).toBeVisible();
     await waitFor(() =>
@@ -793,13 +792,13 @@ describe("ChatProjectOverview", () => {
     }
 
     const rendered = render(view());
-    fireEvent.change(screen.getByRole("textbox", { name: "Start a new Chat thread" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Start a new thread" }), {
       target: { value: "Keep this draft" },
     });
     rendered.unmount();
     render(view());
 
-    expect(screen.getByRole("textbox", { name: "Start a new Chat thread" })).toHaveValue(
+    expect(screen.getByRole("textbox", { name: "Start a new thread" })).toHaveValue(
       "Keep this draft",
     );
   });
@@ -824,16 +823,16 @@ describe("ChatProjectOverview", () => {
     }
 
     rendered = render(view());
-    fireEvent.change(screen.getByRole("textbox", { name: "Start a new Chat thread" }), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Start a new thread" }), {
       target: { value: "Open a launch thread" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Start thread" }));
     await waitFor(() => {
-      expect(screen.queryByRole("textbox", { name: "Start a new Chat thread" })).toBeNull();
+      expect(screen.queryByRole("textbox", { name: "Start a new thread" })).toBeNull();
     });
     render(view());
 
-    expect(screen.getByRole("textbox", { name: "Start a new Chat thread" })).toHaveValue("");
+    expect(screen.getByRole("textbox", { name: "Start a new thread" })).toHaveValue("");
   });
 
   it("does not restore a refused quick-start draft over a newer prompt in the same Project", async () => {
@@ -851,7 +850,7 @@ describe("ChatProjectOverview", () => {
       </NewTaskDraftsContext.Provider>,
     );
 
-    const inputs = screen.getAllByRole("textbox", { name: "Start a new Chat thread" });
+    const inputs = screen.getAllByRole("textbox", { name: "Start a new thread" });
     const starts = screen.getAllByRole("button", { name: "Start thread" });
     fireEvent.change(inputs[0]!, { target: { value: "First submission" } });
     fireEvent.click(starts[0]!);
@@ -886,7 +885,7 @@ describe("ChatProjectOverview", () => {
     );
 
     const inputs = screen.getAllByRole("textbox", {
-      name: "Start a new Chat thread",
+      name: "Start a new thread",
     });
     expect(inputs).toHaveLength(2);
     expect(inputs[0]).not.toHaveAttribute("id", inputs[1]?.id);
@@ -910,7 +909,7 @@ describe("ChatProjectOverview", () => {
           },
           threads: {
             status: "empty",
-            message: "No Chat threads in this Project yet.",
+            message: "No threads in this Project yet.",
           },
           unfinishedWork: {
             status: "empty",
@@ -922,7 +921,7 @@ describe("ChatProjectOverview", () => {
     );
 
     const overview = screen.getByRole("region", {
-      name: "Chat Project Overview",
+      name: "Project overview",
     });
     expect(overview).toHaveClass("chat-project-overview--home");
     expect(screen.queryByRole("heading", { name: "Active threads" })).not.toBeInTheDocument();
@@ -937,17 +936,17 @@ describe("ChatProjectOverview", () => {
       screen.queryByRole("heading", { name: "Outcomes and decisions" }),
     ).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole("region", { name: "Chat quick start" })).getByText(
-        "No Chat threads in this Project yet.",
+      within(screen.getByRole("region", { name: "Project quick start" })).getByText(
+        "No threads in this Project yet.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("No approved Project memory yet.")).not.toBeInTheDocument();
     expect(
       screen.getByRole("heading", {
-        name: "Start the next Chat in this Project",
+        name: "Start a new thread",
       }),
     ).toBeVisible();
-    expect(screen.getByRole("textbox", { name: "Start a new Chat thread" })).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Start a new thread" })).toBeVisible();
   });
 
   it("shows active Project threads and expands archived threads on demand", () => {
@@ -1004,7 +1003,7 @@ describe("ChatProjectOverview", () => {
           outcomesAndDecisions: { status: "empty" },
           threads: {
             status: "ready",
-            message: "No active Chat threads in this Project.",
+            message: "No active threads in this Project.",
             archivedItems: [
               {
                 id: "archived-1",
@@ -1022,7 +1021,7 @@ describe("ChatProjectOverview", () => {
     );
 
     expect(screen.getByRole("heading", { name: "Active threads" })).toBeVisible();
-    expect(screen.getByText("No active Chat threads in this Project.")).toBeVisible();
+    expect(screen.getByText("No active threads in this Project.")).toBeVisible();
     expect(screen.queryByText("Old kickoff notes")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Show archived threads (1)" }));
     expect(screen.getByRole("button", { name: /Old kickoff notes/i })).toBeVisible();

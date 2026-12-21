@@ -353,6 +353,12 @@ export class ThreadWorkService {
   #assertMutableThread(threadId: ChatThreadId): void {
     this.#assertReadableThread(threadId);
     const thread = this.#persistence.readChatThread(threadId);
+    if (thread?.toolsOff === true) {
+      throw new ThreadWorkServiceError({
+        category: "unauthorized",
+        message: "Work items and follow-ups are unavailable with Tools off.",
+      });
+    }
     if (thread?.lifecycle !== "active") {
       throw new ThreadWorkServiceError({
         category: "invalid",

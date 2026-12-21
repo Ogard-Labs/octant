@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { windowAdmitsProject } from "@octant/domain/shell-policy";
 import { createHash } from "node:crypto";
 import {
@@ -52,7 +53,10 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     mode: ToolActionAuthority["mode"],
   ): ToolActionAuthority | undefined {
     if (mode === "chat") {
-      const thread = this.#options.persistence.readChatThread(threadId as unknown as ChatThreadId);
+      const thread = readToolEnabledChatThread(
+        this.#options.persistence,
+        threadId as unknown as ChatThreadId,
+      );
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       const provider = this.#options.persistence.readProviderInstance(thread.providerInstanceId);
       if (provider?.enabled !== true) return undefined;

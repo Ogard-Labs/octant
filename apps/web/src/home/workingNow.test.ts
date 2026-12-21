@@ -31,6 +31,25 @@ const base = {
 };
 
 describe("the work in progress a start screen lists", () => {
+  it("keeps a run and board facts with their own thread when ids coincide", () => {
+    const rows = buildWorkingNowRows({
+      ...base,
+      modes: ["work", "code"],
+      runs: [run({ mode: "work", parentThreadId: "same", task: "Review a brief" })],
+      threads: [
+        { mode: "work", thread: thread({ threadId: "same", title: "Brief" }) },
+        { mode: "code", thread: thread({ threadId: "same", title: "Build" }) },
+        { mode: "chat", thread: thread({ threadId: "hidden", title: "Unavailable" }) },
+      ],
+      boardFacts: new Map([["same", { step: "Running tests" }]]),
+    });
+
+    expect(rows).toMatchObject([
+      { mode: "work", title: "Brief", step: "reviewer: Review a brief" },
+      { mode: "code", title: "Build", step: "Running tests" },
+    ]);
+  });
+
   it("lists only threads the host projects as executing, newest first, with their Project and provider", () => {
     const rows = buildWorkingNowRows({
       ...base,

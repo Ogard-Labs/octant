@@ -583,6 +583,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
             children: createElement(ThreadPanesContent, {
               visible: true,
               activePane: "review",
+              hasGitCheckout: true,
               mode: "code",
               codeThread,
               threadId: codeThread.id,
@@ -624,6 +625,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
           children: createElement(ThreadPanesContent, {
             visible: true,
             activePane: "review",
+            hasGitCheckout: true,
             mode: "code",
             codeThread,
             threadId: codeThread.id,

@@ -6,7 +6,6 @@ import {
   decodeWindowId,
   decodeCodeDeliveryTarget,
   EventActor,
-  type ProjectId,
   type WorkPromotionFrame,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -38,12 +37,17 @@ describe("WorkPromotionApplicationService", () => {
           active: [
             { id: originProjectId, type: "work", lifecycle: "active" },
             { id: targetProjectId, type: "code", lifecycle: "active" },
+            {
+              id: "00000000-0000-4000-8000-000000000904",
+              type: "code",
+              lifecycle: "active",
+              origin: "scratch",
+            },
           ],
           archived: [],
         }) as unknown as Awaited<ReturnType<ProjectService["bootstrap"]>>,
       listArtifactRefs: () => [artifactRef],
-      resolveDeliveryTarget: async (projectId: ProjectId) =>
-        String(projectId) === String(targetProjectId) ? deliveryTarget : undefined,
+      resolveDeliveryTarget: async () => deliveryTarget,
     };
     const windowScope = { current: undefined as typeof windowId | undefined };
 

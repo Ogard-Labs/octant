@@ -27,11 +27,8 @@ export interface FirstRunProviderFolderScan {
 }
 
 export interface FirstRunProjectStepProps {
-  /** Work can be turned off in Settings; Code is always available. */
-  readonly workEnabled: boolean;
   readonly mode: FirstRunTaskMode;
-  readonly onSelectMode: (mode: FirstRunTaskMode) => void;
-  /** Active Projects of the selected mode. */
+  /** Active folders the host has made available to this window. */
   readonly projects: ReadonlyArray<FirstRunHandoffProject>;
   readonly selectedProjectId: ProjectId | undefined;
   readonly onSelectProject: (projectId: ProjectId) => void;
@@ -41,17 +38,6 @@ export interface FirstRunProjectStepProps {
   /** Called when a folder import starts or settles so the wizard can hold navigation. */
   readonly onImportingChange?: (importing: boolean) => void;
 }
-
-const MODE_COPY: Record<FirstRunTaskMode, { readonly label: string; readonly lead: string }> = {
-  work: {
-    label: "Work",
-    lead: "Work reads and edits the documents, decks, and spreadsheets in the folder. It can’t change anything outside it.",
-  },
-  code: {
-    label: "Code",
-    lead: "Your first thread reads and edits files in this folder.",
-  },
-};
 
 const PROVIDER_LABELS: Readonly<Record<string, string>> = {
   claude: "Claude Code",
@@ -170,11 +156,10 @@ function batchFolderIds(
  *
  * In Code mode (outside Strict), this step also offers a read-only scan of
  * folders the person's providers already used, importing only ticked opaque
- * IDs as Code Projects through the existing Project create path and receipts.
+ * IDs as Projects through the existing Project create path and receipts.
  */
 export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
   const metaPrefix = useId();
-  const modes: ReadonlyArray<FirstRunTaskMode> = props.workEnabled ? ["work", "code"] : ["code"];
   const hasProjects = props.projects.length > 0;
   const providerScan = props.providerFolderScan;
   const providerScanRef = useRef(providerScan);
@@ -326,13 +311,11 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
       });
       if (createdCount > 0 && refusedCount === 0) {
         setImportNotice(
-          createdCount === 1
-            ? "Imported 1 Code Project."
-            : `Imported ${String(createdCount)} Code Projects.`,
+          createdCount === 1 ? "Imported 1 Project." : `Imported ${String(createdCount)} Projects.`,
         );
       } else if (createdCount > 0 && refusedCount > 0) {
         setImportNotice(
-          `Imported ${String(createdCount)} Code ${createdCount === 1 ? "Project" : "Projects"}; ${String(refusedCount)} could not be imported.`,
+          `Imported ${String(createdCount)} ${createdCount === 1 ? "Project" : "Projects"}. ${String(refusedCount)} could not be imported.`,
         );
       } else if (refusedCount > 0) {
         const firstRefusal = aggregated.find((item) => item.status === "refused");
@@ -363,83 +346,52 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
   const importButtonLabel = importing
     ? "Importing…"
     : tickedCount === 1
-      ? "Import 1 Code Project"
+      ? "Import 1 Project"
       : tickedCount > 1
-        ? `Import ${String(tickedCount)} Code Projects`
+        ? `Import ${String(tickedCount)} Projects`
         : "Import selected";
 
   return (
     <div className="first-run__step">
       <p className="first-run__intro">
-        {MODE_COPY[props.mode].lead} Choosing a folder leaves your access settings unchanged.
+        Choose a folder for your first thread, or skip this step. Your access settings stay the
+        same.
       </p>
 
-      {modes.length > 1 || hasProjects ? (
+      {hasProjects ? (
         <section
           aria-label="First thread"
           className="settings-card-section settings-card-section--open"
         >
           <h2>First thread</h2>
           <div className="setgroup">
-            {modes.length > 1 ? (
-              <SettingRow
-                // Not "Mode": in Octant's vocabulary a mode is Auto, Ask
-                // first and the rest, which the fourth step chooses, and two
-                // steps named "Mode" meant two things (maintainer request,
-                // 2026-11-29).
-                description="Where your first thread starts: Work or Code."
-                label="Workspace"
-                scope="app"
-                settingId="first-run-task-mode"
+            <SettingRow
+              description="The Project your first thread starts in."
+              label="Folder"
+              scope="app"
+              settingId="first-run-task-project"
+            >
+              <OctantRadioGroup
+                appearance="segmented"
+                aria-label="First thread folder"
+                disabled={importing}
+                onValueChange={(next) => {
+                  const selected = props.projects.find((project) => String(project.id) === next);
+                  if (selected !== undefined) props.onSelectProject(selected.id);
+                }}
+                value={props.selectedProjectId === undefined ? "" : String(props.selectedProjectId)}
               >
-                <OctantRadioGroup
-                  appearance="segmented"
-                  aria-label="First thread workspace"
-                  disabled={importing}
-                  onValueChange={(next) => {
-                    if (importing) return;
-                    if (next === "work" || next === "code") props.onSelectMode(next);
-                  }}
-                  value={props.mode}
-                >
-                  {modes.map((mode) => (
-                    <OctantRadioGroupItem appearance="segmented" key={mode} value={mode}>
-                      {MODE_COPY[mode].label}
-                    </OctantRadioGroupItem>
-                  ))}
-                </OctantRadioGroup>
-              </SettingRow>
-            ) : null}
-            {hasProjects ? (
-              <SettingRow
-                description="The Project your first thread starts in."
-                label="Folder"
-                scope="app"
-                settingId="first-run-task-project"
-              >
-                <OctantRadioGroup
-                  appearance="segmented"
-                  aria-label="First thread folder"
-                  onValueChange={(next) => {
-                    const selected = props.projects.find((project) => String(project.id) === next);
-                    if (selected !== undefined) props.onSelectProject(selected.id);
-                  }}
-                  value={
-                    props.selectedProjectId === undefined ? "" : String(props.selectedProjectId)
-                  }
-                >
-                  {props.projects.map((project) => (
-                    <OctantRadioGroupItem
-                      appearance="segmented"
-                      key={String(project.id)}
-                      value={String(project.id)}
-                    >
-                      {project.name}
-                    </OctantRadioGroupItem>
-                  ))}
-                </OctantRadioGroup>
-              </SettingRow>
-            ) : null}
+                {props.projects.map((project) => (
+                  <OctantRadioGroupItem
+                    appearance="segmented"
+                    key={String(project.id)}
+                    value={String(project.id)}
+                  >
+                    {project.name}
+                  </OctantRadioGroupItem>
+                ))}
+              </OctantRadioGroup>
+            </SettingRow>
           </div>
         </section>
       ) : null}
@@ -468,8 +420,8 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
           {scanState.status === "ready" ? (
             <>
               <p className="first-run__caveat">
-                Select folders to add as Code Projects at your first-run access level. This scan
-                reads provider session lists only. It leaves conversations and files in place.
+                Select folders to add as Projects at your first-run access level. This scan reads
+                provider session lists only. It leaves conversations and files in place.
               </p>
               {readyGroups.length > 0 ? (
                 <ul
@@ -603,8 +555,7 @@ export function FirstRunProjectStep(props: FirstRunProjectStepProps) {
 
       {hasProjects ? null : (
         <p className="first-run__caveat" role="note">
-          No {MODE_COPY[props.mode].label} folder yet. You can skip this and choose one when you
-          start a thread.
+          You can choose a folder later from New thread.
         </p>
       )}
     </div>

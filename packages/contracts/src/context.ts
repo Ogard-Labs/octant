@@ -540,6 +540,10 @@ export const PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE = "prompt-prediction-usage";
 export const THREAD_TITLE_REQUEST_SHAPE = "thread-title";
 export const THREAD_TITLE_USAGE_AGGREGATE_TYPE = "thread-title-usage";
 
+/** A Tools off exchange has no context plan. Its usage belongs to the Chat thread. */
+export const TOOLS_OFF_CHAT_REQUEST_SHAPE = "tools-off-chat-turn";
+export const TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE = "tools-off-chat-usage";
+
 /**
  * A compaction summary a runtime's driver prepared ahead of time on a second
  * process (Pi's Background compaction). It is the thread's spend but has no
@@ -604,6 +608,7 @@ export const UsageReconciliation = Schema.Struct({
       reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
       reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
+      reconciliation.requestShape === TOOLS_OFF_CHAT_REQUEST_SHAPE ||
       reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
       reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
       reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE ||

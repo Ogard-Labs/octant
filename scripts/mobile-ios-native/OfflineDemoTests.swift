@@ -195,6 +195,30 @@ final class OfflineDemoTests: XCTestCase {
         XCTAssertTrue(settle.waitForNonExistence(timeout: 15))
     }
 
+    private enum ContextControl: String {
+        case project, host
+
+        func fits(_ bounds: CGRect, in context: CGRect) -> Bool {
+            guard context.size.width > 0, context.size.height > 0,
+                  bounds.size.width > 0, bounds.size.height > 0,
+                  context.minX <= bounds.minX, context.minY <= bounds.minY,
+                  [context.minX, context.minY, context.maxX, context.maxY,
+                   bounds.minX, bounds.minY, bounds.maxX, bounds.maxY].allSatisfy({ Float($0).isFinite })
+            else { return false }
+
+            switch self {
+            case .project:
+                // Large text puts the SwiftUI menu and its native container at
+                // the same right edge (377 pt), reported 0.000010 pt apart.
+                return bounds.maxY <= context.maxY && Float(bounds.maxX) <= Float(context.maxX)
+            case .host:
+                // The shared bottom edge differed by 0.000019 points, one
+                // adjacent Float32 value after native origin/size rounding.
+                return bounds.maxX <= context.maxX && Float(bounds.maxY) <= Float(context.maxY).nextUp
+            }
+        }
+    }
+
     @MainActor
     private func createReply(_ prompt: String) {
         // New beside the bar starts a thread from every place.
@@ -212,34 +236,24 @@ final class OfflineDemoTests: XCTestCase {
         XCTAssertTrue(context.exists)
         XCTAssertTrue(project.exists)
         XCTAssertTrue(host.exists)
-        XCTAssertEqual(project.label, "New conversation")
+        XCTAssertEqual(project.label, "No working folder")
         // The computer is a menu here, which says what it chooses before the choice.
         XCTAssertTrue(host.label.hasSuffix("Studio Mac"), host.label)
-        XCTAssertGreaterThan(project.frame.width, 0)
-        XCTAssertGreaterThan(host.frame.width, 0)
-        XCTAssertTrue(context.frame.contains(project.frame))
         let contextBounds = context.frame
+        let projectBounds = project.frame
         let hostBounds = host.frame
-        let contextEdges = [Double(contextBounds.minX), Double(contextBounds.minY), Double(contextBounds.maxX), Double(contextBounds.maxY)]
-        let hostEdges = [Double(hostBounds.minX), Double(hostBounds.minY), Double(hostBounds.maxX), Double(hostBounds.maxY)]
-        // The shared bottom edge differed by 0.000019 points, one adjacent
-        // Float32 value after native origin/size rounding; other edges stay exact.
-        let hostContained = !contextBounds.isEmpty && !hostBounds.isEmpty &&
-            contextEdges.allSatisfy(\.isFinite) && hostEdges.allSatisfy(\.isFinite) &&
-            Float(contextBounds.maxY).isFinite && Float(hostBounds.maxY).isFinite &&
-            contextBounds.minX <= hostBounds.minX && contextBounds.minY <= hostBounds.minY &&
-            contextBounds.maxX >= hostBounds.maxX &&
-            Float(hostBounds.maxY) <= Float(contextBounds.maxY).nextUp
-        if !hostContained {
+        let controls = [(ContextControl.project, projectBounds), (.host, hostBounds)]
+        for (control, bounds) in controls where !control.fits(bounds, in: contextBounds) {
             let evidence = XCTAttachment(screenshot: app.screenshot())
-            evidence.name = "Context host containment failure"
+            evidence.name = "Context \(control.rawValue) containment failure"
             evidence.lifetime = .keepAlways
             add(evidence)
+            let edges = { (r: CGRect) in [r.minX, r.minY, r.maxX, r.maxY].map(Double.init) }
+            XCTFail("Edges [minX, minY, maxX, maxY]: context \(edges(contextBounds)) must contain \(control.rawValue) \(edges(bounds))")
         }
-        XCTAssertTrue(hostContained, "Edges [minX, minY, maxX, maxY]: context \(contextEdges) must contain host \(hostEdges)")
-        XCTAssertTrue(app.windows.firstMatch.frame.contains(context.frame))
-        XCTAssertFalse(project.frame.intersects(host.frame))
-        XCTAssertLessThanOrEqual(context.frame.maxY, input.frame.minY)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(contextBounds))
+        XCTAssertFalse(projectBounds.intersects(hostBounds))
+        XCTAssertLessThanOrEqual(contextBounds.maxY, input.frame.minY)
         input.typeText(prompt)
         XCTAssertLessThanOrEqual(input.frame.maxY, keyboard.frame.minY)
         XCTAssertLessThanOrEqual(element("mobile-composer-send").frame.maxY, keyboard.frame.minY)
