@@ -72,12 +72,10 @@ export function SavedDraftsDialog(props: {
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [query]);
-  // The rows' room keeps the height the whole list takes while the person
-  // types, so the hint and the dialog's foot stay put as matches fall away.
+  // The rows' room keeps the height the whole list took when the person began
+  // to type, so the hint and the dialog's foot stay put as matches fall away.
+  // It is read at that keystroke: the list is not laid out when this mounts.
   const [rowsHeight, setRowsHeight] = useState<number>();
-  useLayoutEffect(() => {
-    if (query === "") setRowsHeight(list.current?.offsetHeight);
-  }, [query, props.entries]);
   const rowsRoom = query === "" || rowsHeight === undefined ? undefined : { minHeight: rowsHeight };
 
   const results = props.entries.flatMap((entry) => {
@@ -157,7 +155,10 @@ export function SavedDraftsDialog(props: {
               placeholder="Search drafts or projects…"
               ref={input}
               value={filter}
-              onChange={(e) => setFilter(e.currentTarget.value)}
+              onChange={(e) => {
+                if (query === "") setRowsHeight(list.current?.offsetHeight);
+                setFilter(e.currentTarget.value);
+              }}
               onKeyDown={onDraftKeyDown}
             />
             {/* The field's own clear, not the browser's blue one, named Clear
