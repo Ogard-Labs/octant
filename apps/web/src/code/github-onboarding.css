@@ -38,6 +38,17 @@
   color: var(--oct-fg);
 }
 
+/* In Create Project the GitHub steps keep one height, the picker's with its
+   list at its fullest (the list changes while the person types), so the
+   dialog neither jumps between steps nor shrinks as a search narrows; the
+   answers stand at its foot. */
+.project-dialog:not(.project-dialog--wide) > .github-onboarding__body {
+  min-height: 404px;
+}
+.project-dialog:not(.project-dialog--wide) > .github-onboarding__body > .octant-dialog__actions {
+  margin-top: auto;
+}
+
 .github-onboarding__heading {
   margin: 0;
   font-size: var(--oct-text-sm);
