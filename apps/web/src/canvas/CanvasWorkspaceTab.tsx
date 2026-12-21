@@ -2619,6 +2619,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     systemComponents,
   ]);
 
+  // The key each ask about a selection keeps until it is sent, held for the
+  // Canvas so a retry outlasts the bar being drawn again. A hook, so it stands
+  // before the tab returns early while the Canvas loads.
+  const selectionAttempts = useMemo(
+    () => createCanvasSelectionAttempts(),
+    // A new key store for each Canvas the tab shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.tab.canvasId],
+  );
+
   if (definition === undefined) {
     return (
       <>
@@ -2822,14 +2832,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // A passage, a range of cells, or a slide the person selected, asked about
   // as the Canvas's own thread's next turn, the way a comment is sent. What
   // the person changed is saved first, so the agent reads what they see.
-  // The key each ask about a selection keeps until it is sent, held for the
-  // Canvas so a retry outlasts the bar being drawn again.
-  const selectionAttempts = useMemo(
-    () => createCanvasSelectionAttempts(),
-    // A new key store for each Canvas the tab shows.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [props.tab.canvasId],
-  );
   const askAboutSelection: CanvasSelectionAsk | undefined =
     queueClient === undefined ||
     reviseBase === null ||
