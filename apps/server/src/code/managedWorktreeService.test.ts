@@ -514,7 +514,7 @@ describe("ManagedWorktreeService", () => {
   });
 
   it.each([true, false])(
-    "clones after confirmation and before readiness with setup enabled: %s",
+    "clones a child after confirmation and before readiness with setup enabled: %s",
     async (setup) => {
       const observations = [
         repositoryObservation(),
@@ -538,8 +538,12 @@ describe("ManagedWorktreeService", () => {
       });
       const { grant } = await plan(service);
       const signal = new AbortController().signal;
-      const result = await service.create({ ...planInput, grantId: grant.grantId }, signal);
-      expect(result.status).toBe("ready");
+      const result = await service.create(
+        { ...planInput, grantId: grant.grantId, child: true },
+        signal,
+      );
+      if (result.status !== "ready") throw new Error("expected ready");
+      expect(result.cloneDependencies).toBeUndefined();
       expect(events).toEqual([
         "receipt:creating",
         "git:add",
@@ -575,7 +579,9 @@ describe("ManagedWorktreeService", () => {
         { ...planInput, grantId: grant.grantId, ...(move && { personalMove: true }) },
         new AbortController().signal,
       );
-      expect(result.status).toBe("ready");
+      if (result.status !== "ready") throw new Error("expected ready");
+      expect(cloneDependencies).not.toHaveBeenCalled();
+      await result.cloneDependencies?.();
       expect(cloneDependencies).toHaveBeenCalledTimes(move ? 0 : 1);
     },
   );
@@ -655,20 +661,22 @@ describe("ManagedWorktreeService", () => {
       expectedHead: head,
     });
 
-    await expect(
-      service.create(
-        {
-          ...planInput,
-          grantId: "60000000-0000-4000-8000-000000000099" as never,
-        },
-        new AbortController().signal,
-      ),
-    ).resolves.toMatchObject({
+    const adopted = await service.create(
+      {
+        ...planInput,
+        grantId: "60000000-0000-4000-8000-000000000099" as never,
+      },
+      new AbortController().signal,
+    );
+    if (adopted.status !== "ready") throw new Error("expected ready");
+    expect(adopted).toMatchObject({
       status: "ready",
       targetPath,
       receipt: { receiptId: receipt.receiptId, state: "ready" },
     });
     expect(git.addWorktree).not.toHaveBeenCalled();
+    expect(cloneDependencies).not.toHaveBeenCalled();
+    await adopted.cloneDependencies?.();
     expect(cloneDependencies).toHaveBeenCalledWith(
       expect.objectContaining({
         receiptId: receipt.receiptId,

@@ -2286,6 +2286,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const forkFileWriter = new GitMutationPort();
     const managedCodeThreadCreation = createManagedCodeThreadCreationPort({
       readProject: (projectId) => persistence.readProject(projectId),
+      runDependencyClone: (id, clone) => worktreePreparation.runDependencyClone(id, clone),
       service: managedWorktreeService,
       setService: managedWorktreeSetService,
       repository: managedWorktreePorts.repository,

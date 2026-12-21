@@ -32,6 +32,7 @@ export interface ManagedCodeThreadCreationDeps {
   readonly repository: ManagedWorktreeRepositoryPort;
   readonly clock: () => string;
   readonly homeDirectory?: () => string;
+  readonly runDependencyClone?: (receiptId: string, clone: () => Promise<void>) => Promise<void>;
   /**
    * Lays a fork's files over the fresh worktree. Absent where the host cannot
    * write Git trees, in which case a fork refuses rather than starting from
@@ -128,7 +129,8 @@ function resolveBindingRoot(
  *   only) and derives the managed checkout context, without creating a grant,
  *   receipt, or worktree.
  * - `commit` plans the grant, creates the worktree on the confirmed delivery
- *   branch from the resolved source, and confirms the exact HEAD.
+ *   branch from the resolved source, and confirms the exact HEAD. Dependency
+ *   cloning waits for the caller to journal the binding.
  * - `cleanup` rolls back a created-but-unbound worktree.
  *
  * The user's existing checkout, index, working tree, and local branch refs are
@@ -137,6 +139,15 @@ function resolveBindingRoot(
 export function createManagedCodeThreadCreationPort(
   deps: ManagedCodeThreadCreationDeps,
 ): ManagedCodeThreadCreationPort {
+  const afterBinding = (
+    receiptId: string,
+    clone: (() => Promise<void>) | undefined,
+  ): Readonly<{ cloneDependencies?: () => Promise<void> }> => {
+    if (clone === undefined) return {};
+    const run = deps.runDependencyClone;
+    return { cloneDependencies: run === undefined ? clone : () => run(receiptId, clone) };
+  };
+
   const previewOne = async (
     input: {
       readonly repositoryId: ReturnType<typeof decodeCodeRepositoryId>;
@@ -425,6 +436,7 @@ export function createManagedCodeThreadCreationPort(
           receiptId: primaryMember.receiptId,
           expectedHead: primaryMember.expectedHead,
           setId: created.set.setId,
+          ...afterBinding(primaryMember.receiptId, created.cloneDependencies),
           linkedMembers: linkedMemberReceipts.map((member) => ({
             checkoutId: decodeCodeCheckoutId(member.checkoutId),
             repositoryId: decodeCodeRepositoryId(member.repositoryId),
@@ -508,6 +520,7 @@ export function createManagedCodeThreadCreationPort(
         status: "created",
         receiptId: created.receipt.receiptId,
         expectedHead: created.receipt.expectedHead,
+        ...afterBinding(created.receipt.receiptId, created.cloneDependencies),
       };
     },
 

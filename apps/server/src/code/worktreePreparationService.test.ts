@@ -129,6 +129,44 @@ it.each([true, false])(
   },
 );
 
+it("holds both first turns until the dependency clone finishes, then runs setup once", async () => {
+  const f = fixture();
+  const gate = Promise.withResolvers<void>();
+  const cloning = f.service.runDependencyClone(f.receipt.receiptId, () => gate.promise);
+  const current = vi.fn(() => true);
+  const first = f.service.ensure({ ...f.context, current });
+  const second = f.service.ensure({ ...f.context, current });
+  expect((await view(f.service, f.context)).preparation?.state).toBe("pending");
+  expect(current).not.toHaveBeenCalled();
+  expect(f.execute).not.toHaveBeenCalled();
+
+  gate.resolve();
+  await cloning;
+  await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
+  expect(f.execute).toHaveBeenCalledOnce();
+  f.connection.close();
+});
+
+it("checks authority again after a retry waits for dependency cloning", async () => {
+  const f = fixture();
+  const gate = Promise.withResolvers<void>();
+  const cloning = f.service.runDependencyClone(f.receipt.receiptId, () => gate.promise);
+  const current = vi.fn(() => true);
+  const retry = f.service.command(
+    { ...f.context, current },
+    "retry",
+    decodeCodeOperationId(randomUUID()),
+  );
+  expect((await view(f.service, f.context)).preparation?.state).toBe("pending");
+  expect(current).not.toHaveBeenCalled();
+  current.mockReturnValue(false);
+  gate.resolve();
+  await cloning;
+  await expect(retry).resolves.toMatchObject({ status: "refused" });
+  expect(f.execute).not.toHaveBeenCalled();
+  f.connection.close();
+});
+
 it("prepares once before admitting the first task and preserves the decision across restart", async () => {
   const f = fixture();
   expect((await view(f.service, f.context)).preparation?.state).toBe("pending");

@@ -382,6 +382,8 @@ type ManagedWorktreeDeferred = Readonly<{
 
 export interface ManagedWorktreeCreationInput {
   readonly personalMove?: true;
+  /** A delegated child has no Code thread binding. Its receipt gates execution. */
+  readonly child?: true;
   readonly seed?: ChildWorktreeSnapshotData;
   readonly authenticatedWindowId: WindowId;
   readonly projectId: ProjectId;
@@ -425,6 +427,7 @@ export type ManagedWorktreeCreateResult =
       status: "ready";
       targetPath: string;
       receipt: ManagedWorktreeReceipt;
+      cloneDependencies?: () => Promise<void>;
     }>
   | ManagedWorktreeRefusal
   | ManagedWorktreeDeferred;
@@ -509,6 +512,36 @@ export interface ManagedWorktreeServiceOptions {
   readonly worktreeBaseDirectory?: (projectId: ProjectId) => string | undefined;
   readonly homeDirectory?: () => string;
   readonly now?: () => number;
+}
+
+/** Keep unbound checkouts untouched so recovery can still protect every ignored file. */
+export function deferredDependencyClone(
+  clone: ManagedWorktreeServiceOptions["cloneDependencies"],
+  projectId: ProjectId,
+  receipts: readonly Pick<
+    ManagedWorktreeReceipt,
+    "receiptId" | "canonicalRepositoryPath" | "canonicalWorktreePath"
+  >[],
+  signal: AbortSignal,
+): Readonly<{ cloneDependencies?: () => Promise<void> }> {
+  if (clone === undefined) return {};
+  return {
+    cloneDependencies: async () => {
+      for (const receipt of receipts) {
+        try {
+          await clone({
+            receiptId: receipt.receiptId,
+            projectId,
+            projectFolder: receipt.canonicalRepositoryPath,
+            worktreeRoot: receipt.canonicalWorktreePath,
+            signal,
+          });
+        } catch {
+          // Each clone is optional, including the other members of a set.
+        }
+      }
+    },
+  };
 }
 
 interface FreshCreationState {
@@ -681,13 +714,7 @@ export class ManagedWorktreeService {
     const confirmation = await this.#confirmCreatedWorktree(input, fresh.state, signal);
     if (confirmation !== "ready") return { status: confirmation, receipt };
 
-    await this.#cloneBeforeReady(input, receipt, signal);
-    try {
-      receipt = await this.#receipts.transition(receipt.receiptId, "ready");
-    } catch {
-      return { status: "interrupted", receipt };
-    }
-    return { status: "ready", targetPath: fresh.state.targetPath, receipt };
+    return this.#finishCreation(input, receipt, signal);
   }
 
   /**
@@ -897,22 +924,28 @@ export class ManagedWorktreeService {
     }
   }
 
-  async #cloneBeforeReady(
+  async #finishCreation(
     input: ManagedWorktreeCreationInput,
     receipt: ManagedWorktreeReceipt,
     signal: AbortSignal,
-  ): Promise<void> {
-    if (input.personalMove === true) return;
+  ): Promise<ManagedWorktreeCreateResult> {
+    const deferred = deferredDependencyClone(
+      input.personalMove ? undefined : this.#cloneDependencies,
+      input.projectId,
+      [receipt],
+      signal,
+    );
+    if (input.child) await deferred.cloneDependencies?.();
     try {
-      await this.#cloneDependencies?.({
-        receiptId: receipt.receiptId,
-        projectId: input.projectId,
-        projectFolder: receipt.canonicalRepositoryPath,
-        worktreeRoot: receipt.canonicalWorktreePath,
-        signal,
-      });
+      const ready = await this.#receipts.transition(receipt.receiptId, "ready");
+      return {
+        status: "ready",
+        targetPath: ready.canonicalWorktreePath,
+        receipt: ready,
+        ...(input.child ? {} : deferred),
+      };
     } catch {
-      // Dependency cloning is optional. Git already confirmed the checkout.
+      return { status: "interrupted", receipt };
     }
   }
 
@@ -1009,13 +1042,7 @@ export class ManagedWorktreeService {
     if (receipt.state === "ready") {
       return { status: "ready", targetPath: receipt.canonicalWorktreePath, receipt };
     }
-    await this.#cloneBeforeReady(input, receipt, signal);
-    try {
-      receipt = await this.#receipts.transition(receipt.receiptId, "ready");
-    } catch {
-      return { status: "interrupted", receipt };
-    }
-    return { status: "ready", targetPath: receipt.canonicalWorktreePath, receipt };
+    return this.#finishCreation(input, receipt, signal);
   }
 
   /**

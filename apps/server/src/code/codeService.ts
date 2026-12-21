@@ -837,6 +837,8 @@ export type ManagedCodeThreadCommitOutcome =
       status: "created";
       receiptId: string;
       expectedHead: string;
+      /** Best effort, only after the thread and checkout are durably bound. */
+      cloneDependencies?: () => Promise<void>;
       readonly setId?: string;
       readonly linkedMembers?: ReadonlyArray<{
         readonly checkoutId: CodeCheckoutId;
@@ -4006,6 +4008,7 @@ export class CodeService {
           }
         }
         this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
+        await committed.cloneDependencies?.();
         progress?.({ phase: "ready", checkoutMs: Math.round(performance.now() - checkoutStarted) });
         return {
           kind: "managed-thread-created",
@@ -7893,6 +7896,7 @@ export class CodeService {
     // left is discarded, in every window that holds one.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
     this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    await committed.cloneDependencies?.();
     return {
       kind: "thread-moved-to-worktree",
       threadId: current.id,
@@ -8114,6 +8118,7 @@ export class CodeService {
     // left is discarded, in every window that holds one.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
     this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    await committed.cloneDependencies?.();
     return { status: "continued", checkoutId: continued.id };
   }
 

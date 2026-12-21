@@ -97,6 +97,7 @@ const outputLimit = 64 * 1024;
  * journaled before spawn; output is a bounded, host-lifetime tail. */
 export class WorktreePreparationService {
   readonly #options: WorktreePreparationOptions;
+  readonly #cloning = new Map<string, Promise<void>>();
   readonly #active = new Map<
     string,
     { readonly abort: AbortController; readonly done: Promise<void> }
@@ -105,6 +106,19 @@ export class WorktreePreparationService {
   #reconciledThroughSequence: number | undefined;
   constructor(options: WorktreePreparationOptions) {
     this.#options = options;
+  }
+
+  /** A second window can see a bound checkout before creation reports ready.
+   * The primary receipt covers the entire set, including linked repositories. */
+  runDependencyClone(receiptId: string, clone: () => Promise<void>): Promise<void> {
+    const existing = this.#cloning.get(receiptId);
+    if (existing !== undefined) return existing;
+    const done = Promise.resolve()
+      .then(clone)
+      .catch(() => undefined)
+      .finally(() => this.#cloning.delete(receiptId));
+    this.#cloning.set(receiptId, done);
+    return done;
   }
 
   async context(input: {
@@ -209,6 +223,8 @@ export class WorktreePreparationService {
   }
 
   async ensure(context: WorktreePreparationContext): Promise<string | undefined> {
+    const cloning = this.#cloning.get(context.receiptId);
+    if (cloning !== undefined) await cloning;
     const read = await this.inspect(context);
     if (read.status === "refused") return read.message;
     const view = read.view;
@@ -237,6 +253,8 @@ export class WorktreePreparationService {
     action: "inspect" | "retry" | "cancel" | "skip",
     attemptId?: CodeOperationId,
   ) {
+    const cloning = this.#cloning.get(context.receiptId);
+    if (action === "retry" && cloning !== undefined) await cloning;
     const read = await this.inspect(context);
     if (read.status === "refused") return read;
     const view = read.view;

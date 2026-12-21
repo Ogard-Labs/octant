@@ -23,6 +23,7 @@ import {
 import type { ManagedWorktreeSourceProvenance } from "./managedWorktreeReceiptStore";
 import {
   branchRef,
+  deferredDependencyClone,
   expandWorktreeLocation,
   hasAmbiguousInventory,
   type ManagedWorktreeAuthorityPort,
@@ -99,6 +100,7 @@ export type ManagedWorktreeSetCreateResult =
       status: "ready";
       set: ManagedWorktreeSetReceipt;
       members: ReadonlyArray<ManagedWorktreeSetMemberReceipt>;
+      cloneDependencies?: () => Promise<void>;
     }>
   | ManagedWorktreeSetRefusal
   | Readonly<{ status: "waiting" | "interrupted"; setId?: string }>;
@@ -381,17 +383,6 @@ export class ManagedWorktreeSetService {
       }
 
       try {
-        await this.#cloneDependencies?.({
-          receiptId,
-          projectId: input.projectId,
-          projectFolder: entry.member.repositoryRoot,
-          worktreeRoot: entry.targetPath,
-          signal,
-        });
-      } catch {
-        // A failed dependency clone leaves this member and the set usable.
-      }
-      try {
         memberReceipt = await this.#setReceipts.transitionMember(receiptId, "ready");
       } catch {
         await this.rollbackCreation(setId, new AbortController().signal).catch(() => undefined);
@@ -435,7 +426,12 @@ export class ManagedWorktreeSetService {
       }
     }
 
-    return { status: "ready", set: setReceipt, members: finalMembers };
+    return {
+      status: "ready",
+      set: setReceipt,
+      members: finalMembers,
+      ...deferredDependencyClone(this.#cloneDependencies, input.projectId, finalMembers, signal),
+    };
   }
 
   /**

@@ -1206,7 +1206,9 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
         signal,
       );
       if (created.status !== "ready") throw new Error("expected ready");
-      expect(states).toEqual(["creating", "creating"]);
+      expect(states).toEqual([]);
+      await created.cloneDependencies?.();
+      expect(states).toEqual(["ready", "ready"]);
       expect(created.members).toHaveLength(2);
       for (const member of created.members) {
         expect(member.state).toBe("ready");

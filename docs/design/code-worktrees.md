@@ -1466,13 +1466,17 @@ rather than being presented as proof that nothing changed.
 
 - **Dependency clone.** [Settings › Worktrees](settings.md#permissions) turns
   **Clone dependencies into new worktrees** on by default. After Git confirms
-  each new managed checkout and before the ownership receipt becomes ready,
-  the host clones installed dependencies from the Project's repository. This
-  also runs when adopting an interrupted creation. A child uses the Project
-  folder, even when its parent works elsewhere. Each worktree-set member uses
-  its own repository. Personal moves, restores and existing checkouts skip it.
-  Cloning runs with or without a setup recipe. A reviewed recipe still runs
-  afterwards and can reconcile dependencies with the new lockfile.
+  each new managed checkout and the journal binds it to its thread, the host
+  clones installed dependencies from the Project's repository. This keeps
+  unbound checkouts free of clone artifacts so recovery can still protect all
+  ignored files. The same order applies when adopting an interrupted creation
+  and to every worktree-set member, each using its own repository. A delegated
+  child has no thread binding. It clones from the Project folder before its
+  receipt becomes ready, even when the parent works elsewhere.
+  Personal moves, restores and existing checkouts skip it.
+  Cloning runs with or without a setup recipe. First turns and setup retries
+  from any window wait for every member's clone to finish. A reviewed recipe
+  then runs and can reconcile dependencies with the new lockfile.
 
   Only a Mac with both paths on the same APFS volume can clone. The host
   checks the filesystem type and device for each source and target parent.
