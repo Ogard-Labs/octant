@@ -47,12 +47,18 @@ describe("Import document on the Create Canvas panel", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "Import document…" }));
+    const choose = await screen.findByRole("button", { name: "Choose a file…" });
+    expect(choose).toHaveAccessibleDescription("Nothing chosen yet");
     const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0xff]);
     await user.upload(
       await screen.findByLabelText("File"),
       new File([bytes], "Board update.docx", {
         type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
       }),
+    );
+    // The chosen file is named in Octant's words, beside a button to choose another.
+    expect(screen.getByRole("button", { name: "Choose another…" })).toHaveAccessibleDescription(
+      "Board update.docx · Word document, 5 B",
     );
     await user.click(screen.getByRole("button", { name: "Import" }));
 

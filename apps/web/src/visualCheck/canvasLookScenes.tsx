@@ -10,9 +10,12 @@ import {
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
 import type { HostId } from "@octant/contracts/host";
+import type { ReactNode } from "react";
 import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
 import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasPaperContext } from "../canvas/canvasPaper";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
@@ -443,13 +446,37 @@ const CREATE_CONTEXT: CanvasCreationContext = {
 };
 
 /**
+ * The New Canvas dialog as a thread opens it: the dialog's surface, its
+ * title, and the create panel, which holds the create form or the import
+ * form in turn.
+ */
+function NewCanvasDialog(props: { readonly children: ReactNode }) {
+  return (
+    <OctantDialog
+      className="chat-workspace__canvas-dialog"
+      label="New Canvas"
+      labelledBy="visual-new-canvas-title"
+      onClose={() => undefined}
+      open
+    >
+      <section aria-label="Canvas tools" className="chat-workspace__canvas">
+        <OctantDialogHeader title="New Canvas" titleId="visual-new-canvas-title" />
+        <section aria-label="Create Canvas" className="canvas-create-panel">
+          {props.children}
+        </section>
+      </section>
+    </OctantDialog>
+  );
+}
+
+/**
  * New Canvas on a host that offers no recipes: Blank and New document under
  * Documents, the quick starts of Slides and data a tab away, and Import
  * document… at the start of the footer.
  */
 function CreateStartsScene() {
   return (
-    <section aria-label="Create Canvas" className="canvas-create-panel">
+    <NewCanvasDialog>
       <CreateCanvasDraft
         context={CREATE_CONTEXT}
         leadingAction={
@@ -460,13 +487,13 @@ function CreateStartsScene() {
         onCancel={() => undefined}
         onCreate={async () => null}
       />
-    </section>
+    </NewCanvasDialog>
   );
 }
 
 function DocumentImportScene() {
   return (
-    <section aria-label="Create Canvas" className="canvas-create-panel">
+    <NewCanvasDialog>
       <CanvasDocumentImport
         context={CREATE_CONTEXT}
         onClose={() => undefined}
@@ -476,7 +503,7 @@ function DocumentImportScene() {
           message: "This file holds nothing to import.",
         })}
       />
-    </section>
+    </NewCanvasDialog>
   );
 }
 

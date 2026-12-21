@@ -5,11 +5,12 @@ import type {
   CanvasDocumentImportRequest,
   CanvasDocumentImportResult,
 } from "@octant/contracts/canvas-document-import";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { OctantInput } from "../ui/base/OctantInput";
+import { formatBytes } from "../ui/formatBytes";
 import type { CanvasCreationContext } from "./CreateCanvasDraft";
 
 type Imported = Extract<CanvasDocumentImportResult, { readonly kind: "imported" }>;
@@ -73,8 +74,10 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
   const [imported, setImported] = useState<Imported | null>(null);
   const [pickerKey, setPickerKey] = useState(0);
   const fileId = useId();
+  const chosenId = useId();
   const titleId = useId();
   const reasonId = useId();
+  const fileInput = useRef<HTMLInputElement>(null);
 
   const reset = () => {
     setFile(undefined);
@@ -180,15 +183,38 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
       <label className="canvas-html-import__label" htmlFor={fileId}>
         File
       </label>
-      <OctantInput
-        accept={ACCEPT}
-        data-testid="canvas-import-document-file"
-        disabled={busy}
-        id={fileId}
-        key={pickerKey}
-        onChange={(event) => setFile(event.currentTarget.files?.[0])}
-        type="file"
-      />
+      {/* The system's picker stands behind Octant's own button, and the file
+          chosen is named in Octant's words: its name, its kind, and its size. */}
+      <div className="canvas-import-file">
+        {/* ui-boundary-exception: native-file-input */}
+        <input
+          accept={ACCEPT}
+          data-testid="canvas-import-document-file"
+          disabled={busy}
+          hidden
+          id={fileId}
+          key={pickerKey}
+          onChange={(event) => setFile(event.currentTarget.files?.[0])}
+          ref={fileInput}
+          type="file"
+        />
+        <OctantButton
+          aria-describedby={chosenId}
+          disabled={busy}
+          onClick={() => fileInput.current?.click()}
+          type="button"
+          variant="outline"
+        >
+          {file === undefined ? "Choose a file…" : "Choose another…"}
+        </OctantButton>
+        <span
+          className="canvas-import-file__chosen"
+          data-chosen={file === undefined ? undefined : "true"}
+          id={chosenId}
+        >
+          {file === undefined ? "Nothing chosen yet" : chosenFile(file)}
+        </span>
+      </div>
       <label className="canvas-html-import__label" htmlFor={titleId}>
         Title (optional)
       </label>
@@ -230,6 +256,13 @@ export function CanvasDocumentImport(props: CanvasDocumentImportProps) {
       </OctantDialogFooter>
     </form>
   );
+}
+
+/** A chosen file as the form names it: its name, then its kind where Octant reads it, and its size. */
+function chosenFile(file: File): string {
+  const kind = formatOf(file);
+  const size = formatBytes(file.size);
+  return `${file.name} · ${kind === undefined ? size : `${kind.label}, ${size}`}`;
 }
 
 function count(value: number, one: string, many: string): string {
