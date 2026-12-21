@@ -480,6 +480,7 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         updating={props.updatingIds?.has(instance.id) === true}
         {...latestVersionProp(props.latestVersions, instance.id)}
         reordering={reordering}
+        scanSilenceSaidBySection={otherScanSilence.has(String(instance.id))}
         startSignIn={
           props.signInStartingId !== undefined &&
           String(props.signInStartingId) === String(instance.id)
@@ -487,6 +488,29 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
       />
     );
   }
+
+  // Why the scan is silent about a provider that is off is said once, by the
+  // section that lists such providers: the same sentence on three rows in a
+  // row read as three findings. Only Other providers can hold them, since a
+  // detected runtime is found and a proven absence cannot be switched on.
+  const otherScanSilence = new Map<string, ScanSilenceRow>();
+  if (showDetectionGroups) {
+    for (const { instance } of groups.other) {
+      const kind = providerScanSilence(
+        instance,
+        props.discoverySnapshot,
+        presentationObserved.get(instance.id),
+        props.probingIds.has(instance.id) || props.updatingIds?.has(instance.id) === true
+          ? "checking"
+          : presentationObserved.get(instance.id)?.readiness,
+        props.onUseScannedBinary !== undefined,
+      );
+      if (kind !== undefined) {
+        otherScanSilence.set(String(instance.id), { name: instance.displayName, kind });
+      }
+    }
+  }
+  const otherScanNote = scanSilenceNote([...otherScanSilence.values()], groups.other.length);
 
   return props.status !== "ready" && ordered.length === 0 ? null : (
     <>
@@ -607,7 +631,10 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
               </SettingsSection>
             )}
             {groups.other.length === 0 ? null : (
-              <SettingsSection title="Other providers">
+              <SettingsSection
+                title="Other providers"
+                {...(otherScanNote === undefined ? {} : { description: otherScanNote })}
+              >
                 <div className="provlist setgroup">
                   {groups.other.map(({ instance, index }) => renderProviderRow(instance, index))}
                 </div>
@@ -846,6 +873,8 @@ interface ProviderRowProps {
   readonly hiddenModels: ReadonlyArray<HiddenProviderModelRef>;
   readonly onHiddenModelsChange: ProviderSettingsViewProps["onHiddenModelsChange"];
   readonly startSignIn: boolean;
+  /** Its section already says why the scan is silent about it, so the row does not. */
+  readonly scanSilenceSaidBySection?: boolean;
 }
 
 function latestVersionProp(
@@ -933,25 +962,13 @@ function ProviderRow(props: ProviderRowProps) {
   const withheldReason = providerWithheldReason(props.instance, props.observed);
   const withheldOff = !props.instance.enabled && withheldReason !== undefined;
   const enableBlocked = withheldOff || (!props.instance.enabled && !canEnable);
-  // A disabled binary-backed provider the finished scan never found: the switch
-  // stays usable and the row says why the scan is silent. A driver the latest
-  // scan never reached — the usual cause is the scan running out of its time
-  // budget — was neither searched nor found, so it is described as not checked
-  // rather than as a search that came back empty.
-  const scanCoveredDriver =
-    props.discoverySnapshot?.searchedDirectories?.some(
-      (entry) => entry.driverKind === props.instance.driverKind,
-    ) === true;
-  const scanSilence = withheldOff
-    ? withheldReason
-    : !props.instance.enabled &&
-        canEnable &&
-        !detectedLocally &&
-        providerBinaryPath(props.instance) !== undefined
-      ? scanCoveredDriver
-        ? "Not found by the latest scan in the locations it searched — you can still enable it; Octant checks the binary first."
-        : "The latest scan did not check this provider — you can still enable it; Octant checks the binary first."
-      : undefined;
+  const scanSilence = providerScanSilence(
+    props.instance,
+    props.discoverySnapshot,
+    props.observed,
+    readiness,
+    props.onUseScannedBinary !== undefined,
+  );
   const scannedOffer =
     props.onUseScannedBinary === undefined
       ? undefined
@@ -960,8 +977,13 @@ function ProviderRow(props: ProviderRowProps) {
   // that said only "Not found" while its way out sat inside the closed details
   // left a Claude Code moved by its own installer looking uninstalled, so the
   // row names where it was found and carries the offer itself.
-  const rowNote =
-    withheldOff || scannedOffer === undefined ? scanSilence : `Found at ${scannedOffer.foundAt}.`;
+  const rowNote = withheldOff
+    ? withheldReason
+    : scannedOffer !== undefined
+      ? `Found at ${scannedOffer.foundAt}.`
+      : scanSilence === undefined || props.scanSilenceSaidBySection === true
+        ? undefined
+        : SCAN_SILENCE_ROW_NOTE[scanSilence];
   const isCli = props.instance.driverKind === "opencode";
   const isCodex = props.instance.driverKind === "codex";
   const isClaude = props.instance.driverKind === "claude";
@@ -2535,6 +2557,91 @@ function homeRelativePath(
   if (!candidate.binaryPath.endsWith(tail)) return path;
   const home = candidate.binaryPath.slice(0, candidate.binaryPath.length - tail.length);
   return home.length > 0 && path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+type ScanSilence = "not-found" | "not-checked";
+
+interface ScanSilenceRow {
+  readonly name: string;
+  readonly kind: ScanSilence;
+}
+
+/** A row's own note, where no section says it for the row (the list in reorder mode). */
+const SCAN_SILENCE_ROW_NOTE: Readonly<Record<ScanSilence, string>> = {
+  "not-found":
+    "Not found by the latest scan in the locations it searched — you can still enable it; Octant checks the binary first.",
+  "not-checked":
+    "The latest scan did not check this provider — you can still enable it; Octant checks the binary first.",
+};
+
+/**
+ * Why the scan says nothing of a binary-backed provider that is off and can
+ * still be switched on: the finished scan searched for it and found nothing
+ * (`not-found`), or never reached it (`not-checked`; the usual cause is the
+ * scan running out of its time budget), so it was neither searched nor found
+ * and is not described as a search that came back empty. A withheld driver
+ * says why it is withheld instead, and a binary the scan found elsewhere is
+ * offered on the row.
+ */
+function providerScanSilence(
+  instance: ProviderInstance,
+  snapshot: DiscoverySnapshot | undefined,
+  observed: ProviderObservedState | undefined,
+  readiness: ProviderObservedState["readiness"] | "checking" | undefined,
+  offersScannedBinary: boolean,
+): ScanSilence | undefined {
+  if (instance.enabled || providerWithheldReason(instance, observed) !== undefined) {
+    return undefined;
+  }
+  const detectedLocally = isDetectedLocally(instance, snapshot);
+  if (detectedLocally || providerBinaryPath(instance) === undefined) return undefined;
+  if (!canEnableProvider(instance, snapshot, detectedLocally)) return undefined;
+  if (
+    offersScannedBinary &&
+    scannedBinaryOffer(instance, snapshot, readiness, detectedLocally) !== undefined
+  ) {
+    return undefined;
+  }
+  return snapshot?.searchedDirectories?.some(
+    (entry) => entry.driverKind === instance.driverKind,
+  ) === true
+    ? "not-found"
+    : "not-checked";
+}
+
+/**
+ * The one line a section says for its rows the scan is silent about: every
+ * row ("these") or the rows it names, then that each can still be switched on.
+ */
+function scanSilenceNote(
+  rows: ReadonlyArray<ScanSilenceRow>,
+  sectionSize: number,
+): string | undefined {
+  if (rows.length === 0) return undefined;
+  const names = (kind: ScanSilence) =>
+    rows.filter((row) => row.kind === kind).map((row) => row.name);
+  const notFound = names("not-found");
+  const notChecked = names("not-checked");
+  const list = new Intl.ListFormat("en", { type: "conjunction" });
+  const sentences: string[] = [];
+  if (notFound.length === sectionSize && sectionSize > 1) {
+    sentences.push("None of these was found where the latest scan looked.");
+  } else if (notFound.length > 0) {
+    sentences.push(
+      `${list.format(notFound)} ${notFound.length === 1 ? "was" : "were"} not found where the latest scan looked.`,
+    );
+  }
+  if (notChecked.length === sectionSize && sectionSize > 1) {
+    sentences.push("The latest scan did not check these.");
+  } else if (notChecked.length > 0) {
+    sentences.push(`The latest scan did not check ${list.format(notChecked)}.`);
+  }
+  sentences.push(
+    rows.length === 1
+      ? "You can still enable it; Octant checks the binary first."
+      : "You can still enable one; Octant checks its binary first.",
+  );
+  return sentences.join(" ");
 }
 
 /**

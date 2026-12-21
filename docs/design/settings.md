@@ -409,7 +409,9 @@ OpenCode copy, with the Provider catalog under them. Stalled turns shows its
 and the Provider catalog is one fold row in a grey group with one entry in
 the page outline (with its chevron at the end it read as a second fold look
 beside the page's other folds), because the page ran to about 3,900px at 1440 wide. **Add provider**, at the
-head of the providers list, is the page's one main action and opens one
+head of the providers list, is the page's one main action, filled and in
+words alone like every Settings button that adds a thing (its plus was the
+only glyph among them), and opens one
 wizard for every kind (maintainer decision, 2026-12-17): its first step lists
 the accounts, every API provider (the sign-ins and the named services) and
 **Custom endpoint** (Azure AI Foundry, Amazon Bedrock, OpenAI-compatible,
@@ -1064,7 +1066,9 @@ Every fact in them (Connection details, Integration, Capabilities) is one
 layout: its name at the start in the secondary ink and its value on the
 content edge, since "Process: Running" in two columns beside label and value
 rows was two layouts in one card. Configure's fields take the wide 288px
-column with Save beside the field it saves. Agent-eligible models are rows
+column with Save beside the field it saves, inside that column, so every field
+starts and ends on the column's edges (a 288px name field with Save after it
+ended 57px short of the paths under it). Agent-eligible models are rows
 named in words with a switch, the provider under the name and the id in its
 tooltip, under one plain sentence.
 Both folds are fold rows of the provider's
@@ -1076,7 +1080,9 @@ keep saying what is on and what is failing while it is closed. Connection
 details starts closed for a provider that is ready or only needs a sign-in,
 whose fix stands above it, and open for any other failure, whose facts are
 the fix. **Agent-eligible models** and **Octant's OpenCode copy** are fold
-rows of their groups too, their state (how many models, the installed
+rows of their groups too, each group on the same ink 2% ground as the rest
+(outside a section's card one stood clear, the page's only unpainted group),
+their state (how many models, the installed
 version) on the row, since open they were a page of checkboxes and status
 under rows that did not need them. A provider's routine actions are at most
 two buttons and a **…** menu at the end of their own **Connection** row, named
@@ -1112,8 +1118,11 @@ binary that no longer exists by itself. A row whose saved binary is still
 unusable, while the latest scan found that runtime elsewhere, says "Found at
 ~/.local/bin/claude (2.1.306)." on the row beside a "Use it" button,
 visible while the details are closed; pressing it opens the details and gives
-the same answer without the picker. See
-[Providers and model endpoints](model-endpoints.md).
+the same answer without the picker. A provider that is off and whose binary
+the latest scan did not find where it looked, or did not check, can still be
+switched on; its section says so once, naming the providers when it does not
+mean all of them, since the same sentence on three rows in a row read as three
+findings. See [Providers and model endpoints](model-endpoints.md).
 
 **Automatic model calls** sits on Octant Harness, after the model roles,
 agents and Navigator, because it is the jobs Octant runs on a model by itself

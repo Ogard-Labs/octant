@@ -5030,7 +5030,52 @@ describe("ProviderSettingsView", () => {
     expect(within(card).queryByLabelText("Detected locally")).toBeNull();
     const control = within(card).getByRole("switch", { name: "Enable Devin local" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
-    expect(within(card).getByText(/not found by the latest scan/i)).toBeVisible();
+    // The section says it for its rows; the row does not say it again.
+    expect(screen.getByRole("region", { name: "Other providers" })).toHaveTextContent(
+      "Devin local was not found where the latest scan looked. You can still enable it; Octant checks the binary first.",
+    );
+    expect(within(card).queryByText(/not found/i)).toBeNull();
+  });
+
+  it("says once, in their section, that the scan found none of the providers listed there", () => {
+    const devin = { ...devinProvider(), enabled: false };
+    const second = decodeProviderInstance({
+      ...devin,
+      id: "80000000-0000-4000-8000-0000000000ab",
+      displayName: "Devin work",
+    });
+    const third = decodeProviderInstance({
+      ...devin,
+      id: "80000000-0000-4000-8000-0000000000ac",
+      displayName: "Devin spare",
+    });
+    renderProviderSettings(
+      <ProviderSettingsView
+        {...fixture({
+          instance: devin,
+          discoverySnapshot: discoverySnapshot({
+            candidates: [],
+            searchedDirectories: searchedDirectoriesFor("devin", "/opt/homebrew/bin"),
+          }),
+        })}
+        instances={[devin, second, third]}
+      />,
+    );
+
+    const section = screen.getByRole("region", { name: "Other providers" });
+    const said = within(section).getAllByText(/not found where the latest scan looked/i);
+    expect(said).toHaveLength(1);
+    expect(section).toHaveTextContent(
+      "None of these was found where the latest scan looked. You can still enable one; Octant checks its binary first.",
+    );
+    for (const name of ["Devin local", "Devin work", "Devin spare"]) {
+      const card = within(section).getByRole("article", { name });
+      expect(within(card).queryByText(/latest scan/i)).toBeNull();
+      expect(within(card).getByRole("switch", { name: `Enable ${name}` })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    }
   });
 
   it("says a provider the scan never reached was not checked rather than not found", () => {
@@ -5051,8 +5096,10 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Devin local" });
     const control = within(card).getByRole("switch", { name: "Enable Devin local" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
-    expect(within(card).getByText(/did not check this provider/i)).toBeVisible();
-    expect(within(card).queryByText(/not found by the latest scan/i)).toBeNull();
+    const section = screen.getByRole("region", { name: "Other providers" });
+    expect(section).toHaveTextContent("The latest scan did not check Devin local.");
+    expect(section).not.toHaveTextContent(/not found/i);
+    expect(within(card).queryByText(/latest scan/i)).toBeNull();
   });
 
   it("shows why an Off fx provider is withheld and does not let it be turned on", () => {

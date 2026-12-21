@@ -1181,9 +1181,9 @@
   vertical-align: middle;
 }
 
+/* A tag is a chip: the small recipe's 24px, never a height of its own. */
 .provider-data-tags__button {
   min-width: 34px;
-  min-height: 26px;
   padding-inline: var(--oct-space-2);
   font-size: var(--oct-text-xs);
   letter-spacing: 0.04em;
@@ -1231,6 +1231,36 @@
    288px; at the 180px column a binary path showed 20 characters. */
 .prov-details .provider-details__section--configuration .setrow-control input[data-slot="input"] {
   width: calc(1.6 * var(--oct-settings-control));
+}
+
+/* A field with its Save beside it shares that column with the button, so the
+   pair starts and ends where every other field does: a 288px name field with
+   Save after it ended 57px short of the paths under it. "Saved" stands just
+   before the column, where it moves nothing. */
+.prov-details .provider-details__section--configuration .provider-card__rename-actions {
+  position: relative;
+  width: calc(1.6 * var(--oct-settings-control));
+}
+
+.prov-details
+  .provider-details__section--configuration
+  .provider-card__rename-actions
+  > input[data-slot="input"] {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+}
+
+.prov-details
+  .provider-details__section--configuration
+  .provider-card__rename-actions
+  > .provider-card__saved {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: calc(100% + var(--oct-space-2));
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 /* One fact layout for a provider's details: the name at the start in the
@@ -1546,6 +1576,21 @@
   .provider-settings__manual
   > [data-slot="button"] {
   justify-self: end;
+}
+
+/* Agent-eligible models and the Provider catalog are each a fold row in a
+   group of their own outside a card section, so they take that section's
+   group paint here: on the page ground they read as the page's only clear
+   groups. */
+.settings-view :is(.agent-eligible-models, .provider-catalog-group.setgroup) {
+  background: var(--oct-settings-card-fill);
+  outline-color: var(--oct-hairline);
+}
+
+html[data-octant-increased-contrast="true"]
+  .settings-view
+  :is(.agent-eligible-models, .provider-catalog-group.setgroup) {
+  outline-color: var(--octant-border-strong);
 }
 
 /* Agent-eligible models' rows stand where the fold's sentence does, one

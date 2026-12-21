@@ -38,7 +38,6 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
 import { SettingsSection } from "../settings/primitives";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Plus } from "../ui/icons";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OpenCodeManagedUpdate } from "./OpenCodeManagedUpdate";
@@ -454,6 +453,8 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
           }));
         }}
         addAction={
+          // The page's one main action, filled; its words alone, as every
+          // Settings button that adds a thing reads: its plus was the only one.
           <OctantButton
             aria-haspopup="dialog"
             className="window-no-drag"
@@ -465,7 +466,6 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
             size="sm"
             type="button"
           >
-            <Plus aria-hidden="true" size={16} />
             Add provider
           </OctantButton>
         }
