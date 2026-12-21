@@ -3674,8 +3674,11 @@ html[data-octant-increased-contrast="true"]
   padding-block-end: var(--oct-space-4);
 }
 
+/* A group takes the fold's width, so its stills fill the row: shrunk to
+   three tiles, a group left the right half of the card empty at 1440. */
 .settings-app-background__group {
   display: grid;
+  width: 100%;
   min-width: 0;
   gap: var(--oct-space-2);
 }
