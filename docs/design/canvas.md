@@ -3574,10 +3574,11 @@ and a themed design needs the window's `frameTheme` as in HTML export.
 A picture of a design frame draws the declared images its frame names,
 resolved under the version's provenance, and the host resolves only those.
 Each page drawn has the HTML file's image budget of its own, 4 MiB of image
-data (`CANVAS_HTML_FILE_IMAGES_MAX_BYTES`, counted as the base64 it is
-written in), and every page of one export together at most four pages'
-worth, 16 MiB (that budget × 4); an image past either draws the labelled
-placeholder, and the card says how many did (`imagesLeftOut`).
+bytes (`CANVAS_HTML_FILE_IMAGES_MAX_BYTES`), which the host counts as the
+5,592,408 characters of base64 those bytes take, data address included; every
+page of one export together has at most four pages' worth, 16 MiB (that
+budget × 4). An image past either draws the labelled placeholder, and the
+card says how many did (`imagesLeftOut`).
 The export approval card says when the document writes design markup
 (`writesDesignMarkup`), so approving it is the person's acknowledgement that
 markup leaves as written. In a destination's Markdown or HTML export a
