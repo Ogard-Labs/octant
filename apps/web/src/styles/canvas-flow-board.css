@@ -20,10 +20,11 @@
   min-height: 0;
 }
 
-/* Linking. Beside each screen, at the height its links leave from, a handle
-   draws a link to another screen: dragged to one, or pressed to offer Link
-   here on the rest. It shows while the screen is hovered or holds focus, and
-   always where nothing hovers. */
+/* Linking. Past each screen's right side, just under the line its links
+   leave along, a handle draws a link to another screen: dragged to one, or
+   pressed to offer Link here on the rest. It shows while the screen is
+   hovered or holds focus, and always where nothing hovers. Its box keeps room
+   for the pressed ring, so the handle sits a ring's width in. */
 .canvas-flow-board__link-handle {
   display: grid;
   place-items: center;
@@ -31,6 +32,7 @@
   height: 20px;
   min-width: 20px;
   min-height: 20px;
+  margin: 4px;
   padding: 0;
   border-radius: var(--oct-radius-sm);
   background: var(--oct-accent);

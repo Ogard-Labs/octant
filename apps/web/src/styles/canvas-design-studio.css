@@ -540,13 +540,15 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
 }
 
 /* Prototype: the selected layer's link handle, a control at the control
-   radius, sits beyond its right edge at the app's size whatever the zoom. A link being drawn runs from it to the
-   pointer, every frame it may reach is ringed, and the one under the pointer
-   takes the accent. */
+   radius, sits past the selection's lower right corner, with a gap, at the
+   app's size whatever the zoom. Beside the layer's middle it covered the
+   start of whatever sat next to it, as buttons in a row do. A link being
+   drawn runs from it to the pointer, every frame it may reach is ringed, and
+   the one under the pointer takes the accent. */
 .design-studio__connect-handle {
   position: absolute;
-  left: calc(100% + 8px);
-  top: 50%;
+  left: calc(100% + 4px);
+  top: calc(100% + 4px);
   width: 20px;
   height: 20px;
   min-width: 20px;
@@ -559,8 +561,8 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   color: var(--oct-accent-on);
   pointer-events: auto;
   cursor: crosshair;
-  transform: translateY(-50%) scale(calc(1 / var(--design-studio-zoom, 1)));
-  transform-origin: left center;
+  transform: scale(calc(1 / var(--design-studio-zoom, 1)));
+  transform-origin: top left;
 }
 
 .design-studio__connect-handle[aria-pressed="true"] {

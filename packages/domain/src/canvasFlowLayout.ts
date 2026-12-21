@@ -80,6 +80,13 @@ const SCREEN_BOARD_WIDTH: Readonly<Record<string, number>> = {
 const MAX_SCREEN_BOARD_WIDTH = 440;
 
 const RANK_GAP_X = 48;
+/**
+ * About how wide a caption's letters run at the board's label size, and the
+ * room kept either side of it, so a caption on the link between two columns
+ * reads in the gap instead of running into a screen.
+ */
+const CAPTION_CHAR_WIDTH = 7;
+const CAPTION_MARGIN = 8;
 const STACK_GAP_Y = 32;
 /** A transition that runs backward drops below the screens it passes. */
 const BACK_EDGE_DROP = 48;
@@ -364,13 +371,25 @@ export function layoutCanvasFlow(
     rankColumns.set(rank, [...(rankColumns.get(rank) ?? []), box]);
   }
 
+  // A caption sits at the middle of its route, so a link between neighbouring
+  // columns draws it in the gap before the later one: that gap widens to hold it.
+  const gapBefore = new Map<number, number>();
+  for (const edge of flow.edges) {
+    const caption = canvasFlowEdgeCaption(edge);
+    const from = ranks.get(String(edge.fromScreenId));
+    const to = ranks.get(String(edge.toScreenId));
+    if (caption === undefined || from === undefined || to !== from + 1) continue;
+    const room = caption.length * CAPTION_CHAR_WIDTH + 2 * CAPTION_MARGIN;
+    gapBefore.set(to, Math.max(gapBefore.get(to) ?? RANK_GAP_X, room));
+  }
+
   let columnX = 0;
   let autoPlaced = 0;
   for (const rank of [...rankColumns.keys()].sort((left, right) => left - right)) {
     const column = rankColumns.get(rank) ?? [];
     if (column.length === 0) continue;
     const columnWidth = Math.max(...column.map((box) => box.width));
-    if (autoPlaced > 0) columnX += RANK_GAP_X;
+    if (autoPlaced > 0) columnX += gapBefore.get(rank) ?? RANK_GAP_X;
     autoPlaced += 1;
     let y = 0;
     for (const box of column) {

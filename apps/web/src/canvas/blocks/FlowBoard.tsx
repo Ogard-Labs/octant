@@ -119,6 +119,8 @@ const FLOW_SCREEN_LABEL_ALLOWANCE = 28;
 const FLOW_EDGE_LABEL_ALLOWANCE = 20;
 /** A screen's link handle, in board pixels, standing just past its right side. */
 const FLOW_LINK_HANDLE = 20;
+/** Room around the handle for its pressed ring, and the gap it keeps from the screen and the line. */
+const FLOW_LINK_HANDLE_RING = 4;
 /** The band across a screen's middle that holds its Link here button. */
 const FLOW_LINK_TARGET_HEIGHT = 36;
 /** How far the pointer travels before a press on the handle becomes a drag. */
@@ -828,13 +830,17 @@ export function FlowBoard(props: FlowBoardProps) {
                 </div>
               </foreignObject>
               {!canLink ? null : (
-                // Beside the screen at the height its links leave from, never
-                // inside its node: the node is the control that moves it.
+                // Past the screen's right side, just under the line its links
+                // leave along, never inside its node: the node is the control
+                // that moves it. On the line it covered the link's start and
+                // caption. Its box holds the pressed ring too, which a box the
+                // handle's own size clipped to a stray square.
                 <foreignObject
-                  height={FLOW_LINK_HANDLE}
-                  width={FLOW_LINK_HANDLE}
-                  x={screen.x + screen.width + 2}
-                  y={screen.y + screen.height / 2 - FLOW_LINK_HANDLE / 2}
+                  height={FLOW_LINK_HANDLE + 2 * FLOW_LINK_HANDLE_RING}
+                  width={FLOW_LINK_HANDLE + 2 * FLOW_LINK_HANDLE_RING}
+                  // The handle 2px past the side, as the board's margin allows.
+                  x={screen.x + screen.width + 2 - FLOW_LINK_HANDLE_RING}
+                  y={screen.y + screen.height / 2}
                 >
                   <OctantButton
                     aria-label={`Link ${screen.label} to a screen`}
