@@ -252,9 +252,10 @@ export function ThemeAppearanceEditor(props: {
                     {visibleAccents.map((swatch) => (
                       <OctantRadioGroupItem
                         aria-label={swatch.label}
-                        // Pointing at a swatch washes the round behind its dot, as
-                        // pointing at any button changes its fill.
-                        className="settings-accent__swatch rounded-full hover:bg-(--oct-fill-3) hover:no-underline"
+                        // Pointing at a swatch washes its 28px behind the dot, as
+                        // pointing at an icon button does. The wash keeps the
+                        // control's own corners: a full round is kept for the dot.
+                        className="settings-accent__swatch hover:bg-(--oct-fill-3) hover:no-underline"
                         key={swatch.id}
                         style={
                           {

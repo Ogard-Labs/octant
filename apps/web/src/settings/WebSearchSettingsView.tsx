@@ -180,11 +180,12 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   // the saved list back and says why.
   const savedSettings = view.settings;
   // Answers what went wrong, or undefined once the host saved the list. The
-  // caller says where a refusal is shown: an add says it under its own line.
+  // caller says where a refusal is shown: an add says it under its own line,
+  // and marks its field only when the address is what the host refused.
   const save = async (
     next: WebSearchSettings,
     saved: string | undefined,
-  ): Promise<string | undefined> => {
+  ): Promise<{ readonly text: string; readonly address: boolean } | undefined> => {
     setDraft(next);
     setBusy(true);
     setMessage(undefined);
@@ -192,7 +193,10 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       const outcome = await client.setWebSearch({ settings: next });
       if (outcome.kind === "refused") {
         setDraft(savedSettings);
-        return outcome.message;
+        return {
+          text: outcome.message,
+          address: outcome.code === "invalid-address" || outcome.code === "address-required",
+        };
       }
       setView(outcome.view);
       setDraft(outcome.view.settings);
@@ -200,14 +204,14 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       return undefined;
     } catch {
       setDraft(savedSettings);
-      return "Web search could not be saved.";
+      return { text: "Web search could not be saved.", address: false };
     } finally {
       setBusy(false);
     }
   };
   const replace = (next: WebSearchSettings, saved?: string) => {
     void save(next, saved).then((problem) => {
-      if (problem !== undefined) setMessage({ tone: "error", text: problem });
+      if (problem !== undefined) setMessage({ tone: "error", text: problem.text });
     });
   };
   const updateEntry = (id: string, change: Partial<WebSearchBackendEntry>) =>
@@ -260,8 +264,10 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       `${addOffer.label} added.`,
     );
     // A refused address stays in its field, with the host's reason under it.
+    // Any other refusal is said on the same line and leaves the field as it
+    // is: the address is not what is wrong.
     if (refused === undefined) setAddAddress("");
-    else setAddProblem({ field: takesAddress && address !== "", text: refused });
+    else setAddProblem({ field: refused.address && takesAddress, text: refused.text });
   };
 
   const saveKey = async (entry: WebSearchBackendEntry, remove: boolean) => {

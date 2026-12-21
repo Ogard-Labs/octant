@@ -921,6 +921,16 @@ const UNLISTED_SETTING_ROWS = new Set([
   "notifications-push-sender",
   // A bucket's addressing: search lands on the bucket's Save row, which closes its rows.
   "sync-bucket-addressing",
+  // The rows GitHub's Manage opens: search lands on the GitHub connection row
+  // above them, or on Log out.
+  "github-device-code",
+  "github-git-protocol",
+  "github-granted-scopes",
+  "github-revoke",
+  // The Project pickers over Safe networks' and Your servers' lists: search
+  // lands on the lists they choose between.
+  "safe-networks-project",
+  "shield-servers-project",
 ]);
 
 /**
@@ -931,6 +941,8 @@ const UNLISTED_SETTING_ROWS = new Set([
 const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.*": "appearance.custom",
   "appearance.custom.*.contrast": "appearance.custom",
+  "github-read-*": "github-connection",
+  "github-profile-*": "github-connection",
   "resource-*": "resource-limits",
   "custom-image-source-*": "custom-image-sources",
   "agent-eligible-*": "agent-eligible-models",

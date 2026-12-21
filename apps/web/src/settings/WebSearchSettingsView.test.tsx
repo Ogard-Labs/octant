@@ -242,6 +242,26 @@ describe("Web search on Settings › Integrations", () => {
     expect(screen.queryByRole("group", { name: "3. SearXNG setting" })).not.toBeInTheDocument();
   });
 
+  it("says a refusal that is not about the address under the add line and leaves the field unmarked", async () => {
+    const user = userEvent.setup();
+    const host = client();
+    host.setWebSearch.mockResolvedValueOnce({
+      kind: "refused",
+      code: "unauthorized",
+      message: "Only this host's own person can change web search.",
+    } as never);
+    render(<WebSearchSettingsView client={host} newId={() => newId} />);
+    const address = await screen.findByRole("textbox", { name: "Backend address" });
+    await user.type(address, "https://s.example/");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Only this host's own person can change web search.",
+    );
+    expect(address).toHaveValue("https://s.example/");
+    expect(address).not.toHaveAttribute("aria-invalid", "true");
+  });
+
   it("names each entry's controls by position when two entries share a kind", async () => {
     const user = userEvent.setup();
     const host = client();
