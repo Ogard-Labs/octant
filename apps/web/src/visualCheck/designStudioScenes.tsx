@@ -4,6 +4,7 @@ import {
   decodeCanvasBlock,
   decodeCanvasDefinition,
   type CanvasDesignBlock,
+  type CanvasFrameTheme,
 } from "@octant/contracts/canvas";
 import { redrawDesignComponentInstances } from "@octant/domain";
 import { useCallback, useState, type ReactNode } from "react";
@@ -265,7 +266,10 @@ async function teaserStill(
 ): Promise<Uint8Array | undefined> {
   const design = teaser.blocks[0];
   if (design?.kind !== "design") return undefined;
-  const page = new DOMParser().parseFromString(designDocument(design), "text/html");
+  const page = new DOMParser().parseFromString(
+    designDocument(design, teaserTheme === undefined ? {} : { theme: teaserTheme }),
+    "text/html",
+  );
   for (const script of page.querySelectorAll("script")) script.remove();
   const markup = new XMLSerializer().serializeToString(page.documentElement);
   const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`;
@@ -286,11 +290,8 @@ async function teaserStill(
   }
 }
 
-/** Settles once the recording scene's still is painted, or could not be. */
-let stillSettled: () => void = noop;
-const stillPainted = new Promise<void>((resolve) => {
-  stillSettled = resolve;
-});
+/** Stills the recording scene's host was asked for, and those not yet painted or given up on. */
+const stills = { asked: 0, pending: 0 };
 
 /**
  * The desktop app's prototype host, as much as the recording scene needs: it
@@ -324,6 +325,8 @@ function installRecordingSceneHost(): void {
       readonly height: number;
       readonly scaleFactor: number;
     }) => {
+      stills.asked += 1;
+      stills.pending += 1;
       void teaserStill(width, height, scaleFactor).then((pixels) => {
         if (pixels !== undefined) {
           const frame = {
@@ -339,7 +342,7 @@ function installRecordingSceneHost(): void {
           };
           for (const listener of listeners) listener(frame);
         }
-        stillSettled();
+        stills.pending -= 1;
       });
       const beat = () => {
         for (const listener of listeners) {
@@ -398,7 +401,10 @@ const sceneRun: DesignRunRuntime = {
   runsOnOpen: true,
 };
 
-/** A product teaser: an animation eight seconds long, run on the desktop surface. */
+/**
+ * A product teaser: an animation eight seconds long, run on the desktop
+ * surface, drawn in the workspace theme with its own margins.
+ */
 const teaser = decodeCanvasDefinition({
   schemaVersion: CANVAS_SCHEMA_VERSION,
   title: "Launch teaser",
@@ -411,21 +417,29 @@ const teaser = decodeCanvasDefinition({
       kind: "design",
       title: "Launch teaser",
       size: "phone",
+      theme: "workspace",
       runsScript: true,
       motion: { seconds: 8 },
+      styles: PAGE_STYLES,
       frames: [
         {
           frameId: "start",
           title: "Start",
-          html: '<main><h1>Plan the trip together</h1></main><script>document.querySelector("h1").animate([{ opacity: 0 }, { opacity: 1 }], 800);</script>',
+          html: '<main class="oct-page"><section class="oct-section oct-hero"><h1 class="oct-hero__title">Plan the trip together</h1><p class="oct-lede">One shared plan, every booking in it.</p></section></main><script>document.querySelector("h1").animate([{ opacity: 0 }, { opacity: 1 }], 800);</script>',
         },
       ],
     },
   ],
 });
 
+/** The workspace theme the teaser was started in, so its still is drawn in it. */
+let teaserTheme: CanvasFrameTheme | undefined;
+
 const desktopRun: DesignRunRuntime = {
-  start: async () => ({ kind: "ready", url: "about:blank" }),
+  start: async (_blockId, _frameId, frameTheme) => {
+    teaserTheme = frameTheme;
+    return { kind: "ready", url: "about:blank" };
+  },
   contained: true,
   drawnIn: "desktop-surface",
   runsOnOpen: true,
@@ -477,7 +491,11 @@ export const DESIGN_STUDIO_RENDERERS = [
     },
     settled: async () => {
       await drawn('[data-testid="design-record"]')();
-      await stillPainted;
+      // A restart opens the page again, so the picture waits for every still.
+      const deadline = performance.now() + 10_000;
+      while ((stills.asked === 0 || stills.pending > 0) && performance.now() < deadline) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
     },
   },
 ];
