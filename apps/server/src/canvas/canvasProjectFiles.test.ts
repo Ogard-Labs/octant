@@ -1,10 +1,17 @@
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { decodeCanvasId, decodeProjectId, decodeWindowId } from "@octant/contracts";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasId,
+  decodeProjectId,
+  decodeWindowId,
+} from "@octant/contracts";
 import { CANVAS_PROJECT_FILE_MATCHES } from "@octant/contracts/canvas-project-files";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { searchProjectFilesForWindow } from "../canvasRoutes";
+import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
+import { CanvasProjection } from "./canvasProjection";
 import { searchCanvasProjectFiles } from "./canvasProjectFiles";
 
 const folders: string[] = [];
@@ -109,40 +116,85 @@ describe("who may search a Canvas's Project files", () => {
   const canvasId = decodeCanvasId("11111111-1111-4111-8111-111111111111");
   const localWindow = { kind: "local-window", windowId: String(windowId), capabilityGeneration: 0 };
 
+  const now = "2026-12-21T12:00:00.000Z";
+
   function dependencies(options: {
     readonly mode: "chat" | "work";
     readonly canvasProjectId: typeof projectId | null;
-    readonly search: ReturnType<typeof vi.fn>;
-  }) {
-    return {
-      canvasProjection: {
-        getById: () =>
-          ({
-            currentVersion: {
-              definition: {
-                title: "Plan",
-                provenance: { mode: options.mode, projectId: options.canvasProjectId },
-              },
+    readonly search: typeof searchCanvasProjectFiles;
+  }): Parameters<typeof searchProjectFilesForWindow>[0] {
+    const common = {
+      hostId: "local" as never,
+      threadId: "99999999-9999-4999-8999-999999999999" as never,
+      actor: { kind: "local-user" as const, actorId: OCTANT_LOCAL_ACTOR_ID },
+      providerInstanceId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+      modelId: "octant-test-model" as never,
+      createdAt: now as never,
+    };
+    const provenance =
+      options.mode === "work" && options.canvasProjectId !== null
+        ? { ...common, mode: "work" as const, projectId: options.canvasProjectId }
+        : { ...common, mode: "chat" as const, projectId: options.canvasProjectId };
+    const canvasProjection = new CanvasProjection();
+    canvasProjection.applyCreated({
+      canvasId,
+      version: {
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        canvasId,
+        versionId: "22222222-2222-4222-8222-222222222222" as never,
+        sequence: 1,
+        definition: {
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          title: "Plan",
+          provenance,
+          sourceManifest: [],
+          blocks: [
+            {
+              blockId: "block-1" as never,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "heading",
+              level: 1,
+              text: "Plan",
             },
-          }) as never,
+          ],
+        },
+        createdBy: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+        createdAt: now as never,
       },
+    });
+    return {
+      canvasProjection,
       activeContextResolver: async () => ({
         mode: options.mode,
         projectId: options.canvasProjectId,
       }),
       projects: {
-        bootstrap: async () =>
-          ({
-            active: [{ id: projectId, type: options.mode, lifecycle: "active" }],
-          }) as never,
+        bootstrap: async () => ({
+          active: [
+            {
+              id: projectId,
+              name: "Atlas",
+              type: options.mode,
+              lifecycle: "active",
+              pinned: false,
+              rank: "0/1" as never,
+              version: 1 as never,
+              createdAt: now as never,
+              updatedAt: now as never,
+            } as never,
+          ],
+          archived: [],
+          availability: [],
+          memory: [],
+        }),
       },
       projectFiles: { folder: () => "/projects/atlas", search: options.search },
     };
   }
 
   it("lists a Work Canvas's Project files for this computer's own window", async () => {
-    const search = vi.fn(async () => ({
-      kind: "listed" as const,
+    const search = vi.fn<typeof searchCanvasProjectFiles>(async () => ({
+      kind: "listed",
       paths: ["docs/notes.md"],
       truncated: false,
     }));
@@ -161,7 +213,7 @@ describe("who may search a Canvas's Project files", () => {
   });
 
   it("refuses before any read for a device paired at a narrower level", async () => {
-    const search = vi.fn();
+    const search = vi.fn<typeof searchCanvasProjectFiles>();
     const found = await searchProjectFilesForWindow(
       dependencies({ mode: "work", canvasProjectId: projectId, search }),
       {
@@ -180,7 +232,7 @@ describe("who may search a Canvas's Project files", () => {
   });
 
   it("refuses a Canvas in no Project with a folder, and one the window cannot reach", async () => {
-    const search = vi.fn();
+    const search = vi.fn<typeof searchCanvasProjectFiles>();
     const outside = await searchProjectFilesForWindow(
       dependencies({ mode: "chat", canvasProjectId: null, search }),
       localWindow as never,
