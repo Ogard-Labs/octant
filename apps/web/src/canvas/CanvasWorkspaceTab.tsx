@@ -181,6 +181,7 @@ import {
   stageStudioMarksPictures,
   studioMarksInk,
   studioMarksPicture,
+  type StudioMarksPictures,
 } from "./studio/studioMarksPicture";
 import type { StudioMark } from "./studio/studioTypes";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
@@ -1883,6 +1884,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const onStartCodeTask = props.onStartPlanTask;
   const threadServerUrl = props.threadServer?.serverUrl;
   const threadServerCapability = props.threadServer?.windowCapability;
+  // Pictures of an ask the host never confirmed, kept for its retry.
+  const [heldMarksPictures] = useState(() => new Map<string, StudioMarksPictures>());
   const turnPictures = useMemo(
     () =>
       threadServerUrl === undefined || threadServerCapability === undefined
@@ -1951,6 +1954,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       mode: reviseBase?.mode ?? props.tab.mode,
       activeBlockId: String(activeStudioPage.blockId),
       onSelectPage: setStudioPageId,
+      heldPictures: heldMarksPictures,
       ...(systemComponents === undefined ? {} : { systemComponents }),
       // Export reads the Canvas's current version, so only Studio on it
       // offers to export some of its frames.
@@ -2157,6 +2161,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     editStudio,
     expectedSequence,
     flushStudio,
+    heldMarksPictures,
     isHeadSelected,
     loadExportOffers,
     onStartCodeTask,

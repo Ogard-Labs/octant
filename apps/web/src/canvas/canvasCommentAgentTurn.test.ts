@@ -369,6 +369,69 @@ describe("enqueueCanvasCommentTurn", () => {
     expect(retry).toEqual(first);
   });
 
+  it("resends a send the host never confirmed as it was, so the host answers it as a duplicate", async () => {
+    // A queue that keeps each request's whole command, as the host does, and
+    // takes the first send without answering.
+    let version = 4;
+    let answered = false;
+    const receipts = new Map<string, string>();
+    const execute = vi.fn(async (command: { readonly requestId: string }) => {
+      const fingerprint = JSON.stringify(command);
+      const receipt = receipts.get(command.requestId);
+      if (receipt !== undefined) {
+        return receipt === fingerprint
+          ? {
+              status: "duplicate" as const,
+              requestId: command.requestId,
+              snapshot: snapshot("work"),
+            }
+          : {
+              status: "refused" as const,
+              requestId: command.requestId,
+              reason: "invalid-payload" as const,
+            };
+      }
+      receipts.set(command.requestId, fingerprint);
+      version += 1;
+      if (!answered) {
+        answered = true;
+        throw new Error("The connection dropped.");
+      }
+      return {
+        status: "applied" as const,
+        requestId: command.requestId,
+        snapshot: snapshot("work"),
+      };
+    });
+    const client = {
+      read: async () => ({ ...snapshot("work"), version: version as never }),
+      execute: execute as never,
+    };
+    const turn = {
+      mode: "work" as const,
+      threadId,
+      prompt: "Tighten the hero",
+      attemptKey: "unconfirmed-then-retried",
+      canvasSelection: selection,
+      attachmentIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+    };
+    expect(await enqueueCanvasCommentTurn(client, turn)).toEqual({
+      status: "refused",
+      message: "This computer did not confirm the message.",
+      unconfirmed: true,
+    });
+    expect(await enqueueCanvasCommentTurn(client, turn)).toEqual({ status: "sent" });
+    const [first, retry] = execute.mock.calls.map(([command]) => command);
+    expect(retry).toEqual(first);
+    // Answered, it is forgotten: the next send reads the queue afresh.
+    expect(await enqueueCanvasCommentTurn(client, { ...turn, attemptKey: "a later send" })).toEqual(
+      {
+        status: "sent",
+      },
+    );
+    expect(execute.mock.calls[2]?.[0]).toMatchObject({ expectedVersion: 5 });
+  });
+
   it("reports a refused or unreachable queue instead of claiming the comment was sent", async () => {
     const refused = await enqueueCanvasCommentTurn(
       {

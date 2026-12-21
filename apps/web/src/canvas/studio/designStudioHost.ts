@@ -22,7 +22,12 @@ export interface DesignStudioPage {
 
 export type DesignStudioAgentOutcome =
   | { readonly status: "sent" }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly message: string;
+      /** The host never answered; a retry of the same request is the same turn. */
+      readonly unconfirmed?: true;
+    };
 
 export interface DesignStudioAskRequest {
   readonly blockId: string;

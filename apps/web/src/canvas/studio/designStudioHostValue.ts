@@ -271,6 +271,12 @@ export interface DesignStudioHostInput {
     readonly block: CanvasDesignBlock;
     readonly marks: ReadonlyArray<StudioMark>;
   }) => Promise<StudioMarksPictures | undefined>;
+  /**
+   * Pictures staged for an ask the host never confirmed, by the page, version
+   * and marks they picture. The window keeps it across renders, so a retry of
+   * the same ask carries the same pictures, and so names the same turn.
+   */
+  readonly heldPictures?: Map<string, StudioMarksPictures>;
   /** Opens a Code thread draft in the Canvas's Project; absent without one. */
   readonly startCodeThread?: (prompt: string) => void;
   readonly phoneLink?: string;
@@ -327,8 +333,12 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
     type Made = {
       readonly prompt: string;
       readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
-      /** Pictures staged for this turn, dropped again if it is not sent. */
+      /**
+       * Pictures staged for this turn, dropped again if the host refuses it,
+       * and held for a retry if the host never answered.
+       */
       readonly pictures?: StudioMarksPictures;
+      readonly picturesKey?: string;
     };
     const sendAbout = async (
       kind: string,
@@ -366,22 +376,36 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
         }),
         ...(made.pictures === undefined ? {} : { attachmentIds: made.pictures.attachmentIds }),
       });
-      if (outcome.status !== "sent") await made.pictures?.discard();
+      // A send the host never answered may have been taken with its
+      // pictures, so they are kept for its retry rather than dropped.
+      const unconfirmed = outcome.status === "refused" && outcome.unconfirmed === true;
+      if (made.picturesKey !== undefined && made.pictures !== undefined) {
+        if (unconfirmed) input.heldPictures?.set(made.picturesKey, made.pictures);
+        else input.heldPictures?.delete(made.picturesKey);
+      }
+      if (outcome.status !== "sent" && !unconfirmed) await made.pictures?.discard();
       return outcome;
     };
     const stageMarksPictures = input.stageMarksPictures;
     host.ask = (request) =>
       sendAbout("studio-ask", request.blockId, async (canvas, head, block) => {
         // The picture is drawn from the version the agent will read, which
-        // holds what the person just changed in Studio.
+        // holds what the person just changed in Studio. A retry of an ask
+        // the host never answered carries the pictures that ask staged.
+        const picturesKey = [
+          request.blockId,
+          String(head.versionId),
+          JSON.stringify(request.marks),
+        ].join("\n");
         const pictures =
-          request.marks.length === 0 || stageMarksPictures === undefined
+          input.heldPictures?.get(picturesKey) ??
+          (request.marks.length === 0 || stageMarksPictures === undefined
             ? undefined
             : await stageMarksPictures({
                 versionId: head.versionId,
                 block,
                 marks: request.marks,
-              }).catch(() => undefined);
+              }).catch(() => undefined));
         return {
           prompt: studioAskPrompt({
             canvas,
@@ -391,7 +415,7 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
             ...(pictures === undefined ? {} : { picturedFrameIds: pictures.frameIds }),
           }),
           targets: studioPickedLayers(request.picks, request.marks),
-          ...(pictures === undefined ? {} : { pictures }),
+          ...(pictures === undefined ? {} : { pictures, picturesKey }),
         };
       });
     host.critique = (request) =>
