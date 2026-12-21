@@ -137,6 +137,11 @@ export interface CanvasDesignRunGrant {
   /** The reader's workspace theme when serving a workspace-themed running document design. */
   readonly frameTheme?: DesignFrameThemeValues;
   /**
+   * The reader named the frame, as a deck slide does: a document design then
+   * shows that frame alone rather than every frame in order.
+   */
+  readonly soleFrame?: true;
+  /**
    * Principal identity that requested the ticket, checked when redeeming via
    * the authenticated `/api/canvas/design-page-document` route so one device
    * cannot redeem another principal's ticket.
@@ -272,6 +277,7 @@ export function issueSharedDesignRun(
       versionId: document.versionId,
       blockId: run.blockId,
       startFrameId: String(startFrameId),
+      ...(run.frameId === undefined ? {} : { soleFrame: true as const }),
       // A shared design names its images by the share's own references; the
       // page draws them from the bytes the snapshot carries.
       block: block as CanvasDesignBlock,
@@ -522,6 +528,12 @@ const DOCUMENT_FRAME_RULES = [
   "body { display: flow-root; }",
   ".octant-frame { display: block; }",
 ].join("\n");
+/**
+ * A document drawn from a frame the reader named, as a deck slide names one:
+ * that frame alone, at the top of the page the slide clips to its viewport,
+ * rather than the document's first frame with the named one somewhere below.
+ */
+const SOLE_DOCUMENT_FRAME_RULE = ".octant-frame:not([data-start]) { display: none; }";
 // A running design is the author's own page; one that sets no colours reads
 // as a browser would show it, whatever theme Octant is in.
 const UNTHEMED_PAGE = "html { color-scheme: light; background: white; color: black; }";
@@ -596,7 +608,8 @@ function designDataScripts(
  * the bridge and before its markup, each matched to its pin; when one cannot
  * be, the page says so in place of the design, whose script never runs
  * without the library it was written for. The tables and sheets it reads
- * follow the kit, as values, and count toward the page's cap.
+ * follow the kit, as values, and count toward the page's cap. `soleFrame`
+ * draws a document design's start frame alone, for a reader that named it.
  */
 export function renderCanvasDesignPage(
   design: CanvasDesignBlock,
@@ -606,10 +619,16 @@ export function renderCanvasDesignPage(
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
   frameTheme?: DesignFrameThemeValues,
   data?: CanvasDesignPageData,
+  soleFrame = false,
 ): string {
   // Scripts written as JSX are written into the page as plain script.
   const block = canvasDesignWithoutJsx(design);
   const isDocument = block.size === "document";
+  const frameRules = isDocument
+    ? soleFrame
+      ? `${DOCUMENT_FRAME_RULES}\n${SOLE_DOCUMENT_FRAME_RULE}`
+      : DOCUMENT_FRAME_RULES
+    : DEVICE_FRAME_RULES;
   const startFrame =
     block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
   const viewportWidth = isDocument
@@ -663,7 +682,7 @@ export function renderCanvasDesignPage(
     ...kit.styles.map((style) => `<style>${style}</style>`),
     ...designDataScripts(block, data),
     `<meta name="viewport" content="width=${viewportWidth}">`,
-    `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
+    `<style>${frameRules}</style>`,
     pageThemeStyles,
   ].join("");
   // Images get what the page leaves of the cap once everything else is in,

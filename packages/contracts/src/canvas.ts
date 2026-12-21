@@ -4296,7 +4296,11 @@ export const CanvasDesignRunRequest = Schema.Struct({
   canvasId: CanvasId,
   versionId: CanvasVersionId,
   blockId: CanvasBlockId,
-  /** The frame the page opens on; the design's first frame when omitted. */
+  /**
+   * The frame the page opens on; the design's first frame when omitted. A
+   * document design run from a frame named here shows that frame alone, as
+   * a deck slide does.
+   */
   frameId: Schema.optional(CanvasDesignFrameId),
   /** The reader's workspace theme, used when a running document design carries `theme: "workspace"`. */
   frameTheme: Schema.optional(CanvasFrameTheme),

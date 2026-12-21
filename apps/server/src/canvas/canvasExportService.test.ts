@@ -764,6 +764,63 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws a document design's slide from the frame it names alone", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "report",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Report",
+        size: "document",
+        runsScript: true,
+        frames: [
+          { frameId: "summary", title: "Summary", html: "<h1>Summary</h1>" },
+          {
+            frameId: "detail",
+            title: "Detail",
+            html: '<p id="detail">Detail</p><script>document.body.dataset.ready = "yes";</script>',
+          },
+        ],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "report", frameId: "detail" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: fakeRenderer(requests),
+    });
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "drawn", position: 1 });
+    // The still is the frame the slide shows, as Present runs it, not the
+    // top of the document above it.
+    const subject = requests[0]?.subject;
+    const html = subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
+    expect(html).toContain('<div class="octant-frame" id="detail" data-start>');
+    expect(html).toContain(".octant-frame:not([data-start]) { display: none; }");
+    connection.close();
+  });
+
   it("answers that a host with no browser cannot draw a slide", async () => {
     const blocks = [
       { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },

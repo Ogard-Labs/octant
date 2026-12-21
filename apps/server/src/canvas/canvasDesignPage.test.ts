@@ -80,6 +80,44 @@ describe("a running design's page", () => {
   });
 });
 
+describe("a running document design drawn from a named frame", () => {
+  const report = {
+    blockId: "report",
+    kind: "design",
+    title: "Report",
+    size: "document",
+    runsScript: true,
+    frames: [
+      { frameId: "summary", title: "Summary", html: "<h1>Summary</h1>" },
+      { frameId: "detail", title: "Detail", html: '<p id="detail">Detail</p>' },
+    ],
+  } as unknown as CanvasDesignBlock;
+  const rule = ".octant-frame:not([data-start]) { display: none; }";
+
+  it("shows that frame alone, as a deck slide does, and every frame otherwise", () => {
+    const sole = renderCanvasDesignPage(
+      report,
+      "detail",
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(sole).toContain(rule);
+    expect(sole).toContain('<div class="octant-frame" id="detail" data-start>');
+    expect(sole).toContain('<div class="octant-frame" id="summary">');
+    // The design's own Run names no frame: the document reads whole.
+    expect(renderCanvasDesignPage(report, "summary", [])).not.toContain(rule);
+    // A device size already shows one frame at a time and is left as it was.
+    const phone = { ...report, size: "phone" } as unknown as CanvasDesignBlock;
+    expect(
+      renderCanvasDesignPage(phone, "detail", [], undefined, undefined, undefined, undefined, true),
+    ).not.toContain(rule);
+  });
+});
+
 describe("a running design's brand and kit libraries", () => {
   const scene = (overrides: Record<string, unknown>): CanvasDesignBlock =>
     ({
@@ -601,8 +639,15 @@ describe("a shared prototype's page", () => {
     // A share never carries the sharer's "Allow network": a reader's page
     // can ask this host to fetch nothing.
     expect(grant?.network).toBeUndefined();
+    // A frame the reader named is drawn alone, as a deck slide shows it.
+    expect(grant?.soleFrame).toBe(true);
     // The ticket opened once.
     expect(tickets.redeem(page?.split("ticket=")[1] ?? "")).toBeUndefined();
+    // Without a named frame the page opens on the first, with the others.
+    const first = issueSharedDesignRun(tickets, document, { blockId: "cart" as never });
+    expect(
+      designGrant(tickets.redeem(first?.split("ticket=")[1] ?? ""))?.soleFrame,
+    ).toBeUndefined();
   });
 
   it("draws a shared prototype's images from the bytes the snapshot carries, never a live read", () => {

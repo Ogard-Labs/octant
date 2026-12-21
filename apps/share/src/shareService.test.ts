@@ -2691,6 +2691,47 @@ describe("shared decks", () => {
     expect(unknown).not.toContain('sandbox="allow-scripts"');
   });
 
+  test("runs a document design's slide from the frame it names alone", async () => {
+    start();
+    const report = {
+      blockId: "report",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Report",
+      size: "document",
+      runsScript: true,
+      frames: [
+        { frameId: "summary", title: "Summary", html: "<h1>Summary</h1>" },
+        {
+          frameId: "detail",
+          title: "Detail",
+          html: '<p id="detail">Detail</p><script>document.body.dataset.ready = "yes";</script>',
+        },
+      ],
+    };
+    const created = await create(
+      createBody([
+        slides,
+        report,
+        {
+          ...deck,
+          slides: [
+            { slideId: "s1", blockId: "slides", frameId: "intro" },
+            { slideId: "s2", blockId: "report", frameId: "detail" },
+          ],
+        },
+      ]),
+    );
+    const ran = await (await fetch(`${created.url}?run=report&slide=s2`)).text();
+    const frame = /<iframe[^>]*sandbox="allow-scripts"[^>]*>/.exec(ran)?.[0] ?? "";
+    const src = (/src="([^"]+)"/.exec(frame)?.[1] ?? "").replace(/&amp;/g, "&");
+    const page = await (await fetch(src)).text();
+    // The slide clips to its viewport, so the page draws the named frame
+    // alone rather than the document's first frame above it.
+    expect(page).toContain('<div class="octant-frame" id="detail" data-start>');
+    expect(page).toContain(".octant-frame:not([data-start]) { display: none; }");
+  });
+
   test("names a running slide that has no still by its title, and keeps a slide that reads tables from running", async () => {
     start();
     const sales = {

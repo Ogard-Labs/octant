@@ -1509,7 +1509,8 @@ function pictureSubject(
  * The running page of each slide that shows a design that runs script, one
  * for each frame the deck shows, built as the agent's preview builds a
  * running design's page, so a deck's pictures draw the running page's still
- * rather than its markup. A slide's page starts at the frame it shows.
+ * rather than its markup. A slide's page starts at the frame it shows, and a
+ * document design's page shows that frame alone, as Present runs it.
  */
 function deckRunningPages(
   definition: CanvasDefinition,
@@ -1542,6 +1543,7 @@ function deckRunningPages(
         designFonts?.get(id),
         undefined,
         canvasDesignPageData(block, definition.blocks),
+        true,
       ),
     });
   }

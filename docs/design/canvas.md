@@ -2081,6 +2081,11 @@ Allow network switch
   800 ms, as every picture of a running design is taken. Until that arrives,
   or where the host has no browser, the slide draws its page's markup without
   script.
+- **The frame the slide names.** A running slide's page starts at the frame
+  the slide names, and a document design's page then shows that frame alone,
+  since the slide clips to one viewport; a design run from its own block names
+  no frame and reads whole. The still, Present, the share viewer, and a public
+  link draw the same frame.
 - **Run in Present.** Present on a deck that holds a running slide offers
   **Run** in its bar, once each time it opens, and nothing runs before it.
   After Run, the slide on screen runs while it is shown and stops when

@@ -3936,6 +3936,8 @@ async function issueDesignRun(
     versionId: read.version.versionId,
     blockId: block.blockId,
     startFrameId: String(startFrameId),
+    // A frame the reader named is drawn alone, as a deck slide shows it.
+    ...(input.frameId === undefined ? {} : { soleFrame: true as const }),
     block,
     provenance: definition.provenance,
     // The tables and sheets it reads come from this same version, which the
@@ -4282,6 +4284,7 @@ async function serveDesignPage(
       fonts,
       grant.frameTheme,
       grant.data,
+      grant.soleFrame === true,
     ),
     {
       status: 200,

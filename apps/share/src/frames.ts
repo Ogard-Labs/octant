@@ -63,6 +63,13 @@ const DOCUMENT_FRAME_RULES = [
   "body { display: flow-root; }",
   ".octant-frame { display: block; }",
 ].join("\n");
+/**
+ * A document drawn from a frame the address names, as a deck slide names
+ * one: that frame alone, as the app's host draws it, rather than the
+ * document's first frame with the named one somewhere below what the slide
+ * shows.
+ */
+const SOLE_DOCUMENT_FRAME_RULE = ".octant-frame:not([data-start]) { display: none; }";
 const UNTHEMED_PAGE = "html { color-scheme: light; background: white; color: black; }";
 
 // The workspace tokens the frame kit reads, with the values of the default
@@ -174,7 +181,10 @@ function themeStyles(): string {
 }
 
 export interface RenderDesignFramePageOptions {
-  /** Frame to display initially (`data-start`) and use for the viewport meta tag. */
+  /**
+   * Frame to display initially (`data-start`) and use for the viewport meta
+   * tag. A document design named a frame shows that frame alone.
+   */
   readonly frameId?: string;
   /** The share's look. A design that follows the workspace theme draws in it, as in the app. */
   readonly look?: Readonly<Record<string, string>>;
@@ -275,7 +285,13 @@ export function renderDesignFramePage(
     ...(options?.kitScripts ?? []).map((script) => `<script>${script}</script>`),
     ...(options?.kitStyles ?? []).map((style) => `<style>${style}</style>`),
     `<title>${escapeHtml(block.title)}</title>`,
-    `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
+    `<style>${
+      isDocument
+        ? options?.frameId === undefined
+          ? DOCUMENT_FRAME_RULES
+          : `${DOCUMENT_FRAME_RULES}\n${SOLE_DOCUMENT_FRAME_RULE}`
+        : DEVICE_FRAME_RULES
+    }</style>`,
     faces === "" ? "" : `<style>${faces}</style>`,
     brand !== undefined
       ? designBrandStyleTags(brand)
