@@ -334,9 +334,7 @@ function BulletChart({
     const parts = [
       read(row.reading),
       `goal ${read(row.target)}`,
-      row.ofTarget === undefined
-        ? undefined
-        : `${formatCanvasChartPercent(row.ofTarget)} of goal`,
+      row.ofTarget === undefined ? undefined : `${formatCanvasChartPercent(row.ofTarget)} of goal`,
       row.band === undefined ? undefined : `band ${canvasBulletBandReading(row)}`,
     ];
     return parts.filter((part) => part !== undefined).join(", ");
