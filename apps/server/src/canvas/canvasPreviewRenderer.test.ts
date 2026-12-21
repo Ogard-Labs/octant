@@ -8,6 +8,7 @@ import {
   decodeCanvasDefinition,
 } from "@octant/contracts/canvas";
 import {
+  CANVAS_PICTURE_DRAWING_DEADLINE_MS,
   CANVAS_PICTURE_DRAWINGS_WAITING,
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
@@ -389,6 +390,55 @@ describe("picture drawings", () => {
     await vi.waitFor(() => expect(waiting).toHaveLength(asked.length + 1));
     waiting.at(-1)?.();
     await expect(next).resolves.toEqual({ kind: "unavailable", reason: "failed" });
+  });
+
+  it("closes a drawing's browser at its deadline, answers timed out, and gives the next its turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let launches = 0;
+      let contextsAsked = 0;
+      const closed: number[] = [];
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: "/nonexistent/web/dist",
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        // The first browser never gets its page open; the next fails at once.
+        launch: async () => {
+          launches += 1;
+          const id = launches;
+          if (id > 1) throw new Error("Refused by the test.");
+          return {
+            newContext: () => {
+              contextsAsked += 1;
+              return new Promise<never>(() => undefined);
+            },
+            close: async () => {
+              closed.push(id);
+            },
+          } as never;
+        },
+      });
+      const ask = () =>
+        renderer.renderPictures({
+          format: "png",
+          theme: "light",
+          subject: {
+            kind: "frames",
+            frames: [{ page: "<p>a</p>", sandbox: "", width: 10, height: 10 }],
+          },
+        });
+      const stuck = ask();
+      const next = ask();
+      await vi.waitFor(() => expect(contextsAsked).toBe(1));
+      await vi.advanceTimersByTimeAsync(CANVAS_PICTURE_DRAWING_DEADLINE_MS);
+      await expect(stuck).resolves.toEqual({ kind: "unavailable", reason: "timed-out" });
+      // Its browser was closed before the turn passed on.
+      expect(closed).toEqual([1]);
+      await expect(next).resolves.toEqual({ kind: "unavailable", reason: "failed" });
+      expect(launches).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

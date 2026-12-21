@@ -1031,7 +1031,7 @@ describe("canvas export service", () => {
     const requests: CanvasExportPictureRequest[] = [];
     const drawn = fakeRenderer(requests);
     const held: Array<() => void> = [];
-    let busy = false;
+    let refusing: "busy" | "timed-out" | undefined;
     const blocks = [
       { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
       { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
@@ -1054,9 +1054,9 @@ describe("canvas export service", () => {
       },
       renderer: {
         available: async () => true,
-        // Each drawing waits until the test lets it go, or answers busy.
+        // Each drawing waits until the test lets it go, or is refused.
         renderPictures: async (request) => {
-          if (busy) return { kind: "unavailable", reason: "busy" };
+          if (refusing !== undefined) return { kind: "unavailable", reason: refusing };
           await new Promise<void>((resolve) => held.push(resolve));
           return drawn.renderPictures(request);
         },
@@ -1086,13 +1086,19 @@ describe("canvas export service", () => {
     expect(requests).toHaveLength(1);
     expect(held).toHaveLength(1);
     // A computer already drawing as many as may wait says so, and keeps nothing.
-    busy = true;
+    refusing = "busy";
     const dark = { scheme: "dark" as const, tokens: [["--oct-bg", "#101010"] as const] };
     expect(await ask("a", dark)).toEqual({
       kind: "unavailable",
       message: "This computer is drawing other pictures. Try again in a moment.",
     });
-    busy = false;
+    // So does a drawing closed at its deadline, and that is not kept either.
+    refusing = "timed-out";
+    expect(await ask("a", dark)).toEqual({
+      kind: "unavailable",
+      message: "The browser took too long to draw this deck.",
+    });
+    refusing = undefined;
     const again = ask("a", dark);
     await vi.waitFor(() => expect(held).toHaveLength(2));
     held[1]?.();

@@ -212,9 +212,11 @@ export type CanvasExportPictureOutcome =
       readonly kind: "unavailable";
       /**
        * As a preview's, and `busy`: as many drawings as may wait for the one
-       * running already wait (`CANVAS_PICTURE_DRAWINGS_WAITING`).
+       * running already wait (`CANVAS_PICTURE_DRAWINGS_WAITING`); and
+       * `timed-out`: the drawing passed its deadline
+       * (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) and its browser was closed.
        */
-      readonly reason: "no-browser" | "no-renderer" | "failed" | "busy";
+      readonly reason: "no-browser" | "no-renderer" | "failed" | "busy" | "timed-out";
     };
 
 /** The seam a picture export reaches the browser through; a test fakes it here. */
@@ -279,6 +281,15 @@ const REDUCED_MOTION_ANSWER_MS = 2_000;
  * wait for it, in the order they came, and one past them is refused as busy.
  */
 export const CANVAS_PICTURE_DRAWINGS_WAITING = 4;
+/**
+ * How long one picture drawing may hold its turn. A drawing still running
+ * then has what it opened closed, gives its turn to the next, and answers
+ * `timed-out`; a page that never lets its browser finish cannot hold every
+ * picture on this computer behind it.
+ */
+export const CANVAS_PICTURE_DRAWING_DEADLINE_MS = 120_000;
+/** How long a drawing past its deadline waits for what it opened to close. */
+const CANVAS_PICTURE_CLOSE_WAIT_MS = 5_000;
 /**
  * No route out of the preview browser. Interception already aborts every
  * request it sees; these close what it does not see. Port 1 is never a proxy,
@@ -367,11 +378,12 @@ export function createPlaywrightCanvasPreviewRenderer(
       });
     });
 
-  // Every picture this renderer draws passes through here, whoever asked.
+  // Every picture this renderer draws passes through here, whoever asked,
+  // and each holds its turn until it ends or its deadline passes.
   let drawingPicture = false;
   const waitingPictures: Array<() => void> = [];
   async function oneDrawingAtATime(
-    draw: () => Promise<CanvasExportPictureOutcome>,
+    draw: (drawing: PictureDrawing) => Promise<CanvasExportPictureOutcome>,
   ): Promise<CanvasExportPictureOutcome> {
     if (drawingPicture) {
       if (waitingPictures.length >= CANVAS_PICTURE_DRAWINGS_WAITING) {
@@ -381,9 +393,34 @@ export function createPlaywrightCanvasPreviewRenderer(
       await new Promise<void>((resolve) => waitingPictures.push(resolve));
     }
     drawingPicture = true;
+    const held: Closable[] = [];
+    let overdue = false;
+    const closeQuietly = (open: Closable) => open.close().catch(() => undefined);
+    const drawing: PictureDrawing = {
+      holds: (open) => {
+        held.push(open);
+        // Opened after the deadline, by a step that was already under way.
+        if (overdue) void closeQuietly(open);
+      },
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await draw();
+      return await Promise.race([
+        draw(drawing),
+        new Promise<CanvasExportPictureOutcome>((resolvePromise) => {
+          timer = setTimeout(() => {
+            overdue = true;
+            // What it opened is closed before the next drawing starts, so
+            // two drawings' browsers do not run at once.
+            void answerWithin(
+              Promise.all(held.map(closeQuietly)),
+              CANVAS_PICTURE_CLOSE_WAIT_MS,
+            ).then(() => resolvePromise({ kind: "unavailable", reason: "timed-out" }));
+          }, CANVAS_PICTURE_DRAWING_DEADLINE_MS);
+        }),
+      ]);
     } finally {
+      if (timer !== undefined) clearTimeout(timer);
       const next = waitingPictures.shift();
       if (next === undefined) drawingPicture = false;
       else next();
@@ -713,9 +750,13 @@ export function createPlaywrightCanvasPreviewRenderer(
     await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
   }
 
-  /** Every picture of one request, drawn in a browser of its own. */
+  /**
+   * Every picture of one request, drawn in a browser of its own, which the
+   * drawing's deadline closes if it is still open then.
+   */
   async function drawPictures(
     request: CanvasExportPictureRequest,
+    drawing: PictureDrawing,
   ): Promise<CanvasExportPictureOutcome> {
     const executable = await resolveExecutable();
     if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
@@ -789,6 +830,7 @@ export function createPlaywrightCanvasPreviewRenderer(
     let browser: Browser | undefined;
     try {
       browser = await launch(executable);
+      drawing.holds(browser);
       if (subject.kind === "slides") return await drawSlides(browser, request, subject);
       const context = await openContext(browser, {
         viewport,
@@ -1095,11 +1137,26 @@ export function createPlaywrightCanvasPreviewRenderer(
         await browser?.close().catch(() => undefined);
       }
     },
-    renderPictures: (request) => oneDrawingAtATime(() => drawPictures(request)),
+    renderPictures: (request) => oneDrawingAtATime((drawing) => drawPictures(request, drawing)),
   };
 }
 
 const NO_MARGIN = { top: "0", right: "0", bottom: "0", left: "0" } as const;
+
+/** A browser or a page a drawing opened. */
+interface Closable {
+  close(): Promise<unknown>;
+}
+
+/**
+ * One picture drawing's hold on what it opens, so its deadline can close
+ * that from outside: the browser it started, or the page it opened in a
+ * browser it shares.
+ */
+interface PictureDrawing {
+  /** Hands over what the drawing opened; closed at once if its deadline passed. */
+  holds(open: Closable): void;
+}
 
 /** What a page gave no answer to in time, or threw on. */
 const NO_ANSWER: unique symbol = Symbol("no answer");

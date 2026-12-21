@@ -221,6 +221,7 @@ const SLIDE_PICTURE_DECKS_KEPT = 3;
 
 const NO_SLIDE_BROWSER = "This computer has no browser to draw slides with.";
 const BUSY_DRAWING_SLIDES = "This computer is drawing other pictures. Try again in a moment.";
+const SLIDES_TOOK_TOO_LONG = "The browser took too long to draw this deck.";
 
 function refused(code: CanvasExportRefusal["code"], message: string): CanvasExportRefusal {
   return { kind: "refused", code, message };
@@ -1164,7 +1165,9 @@ export class CanvasExportService {
               ? "This build carries no Canvas renderer to draw slides with."
               : drawn.reason === "busy"
                 ? BUSY_DRAWING_SLIDES
-                : "The browser could not draw this deck.",
+                : drawn.reason === "timed-out"
+                  ? SLIDES_TOOK_TOO_LONG
+                  : "The browser could not draw this deck.",
       };
     } catch {
       return { kind: "unavailable", message: "The browser could not draw this deck." };
@@ -1221,7 +1224,9 @@ export class CanvasExportService {
             ? "This build carries no Canvas renderer to draw pictures with."
             : drawn.reason === "busy"
               ? "This computer is drawing other pictures. Try exporting again in a moment."
-              : "The browser could not draw this Canvas.",
+              : drawn.reason === "timed-out"
+                ? "The browser took too long to draw this Canvas. Export as HTML or Markdown instead."
+                : "The browser could not draw this Canvas.",
       );
     }
     const slides = subject.kind === "slides" ? deckSlides(subject) : [];

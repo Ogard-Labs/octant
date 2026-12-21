@@ -1962,7 +1962,12 @@ and a reader who asks while it is drawn waits for that drawing. The host
 draws pictures one at a time, exports and shares' stills included, since
 each starts a browser of its own; four more may wait their turn, and one
 past those answers `unavailable`, "This computer is drawing other pictures.
-Try again in a moment." A host with no browser, or one that cannot
+Try again in a moment." A drawing holds its turn for two minutes at most
+(`CANVAS_PICTURE_DRAWING_DEADLINE_MS`): one still running then has its
+browser closed, gives its turn to the next, and answers `unavailable`, "The
+browser took too long to draw this deck." (an export says so of the Canvas),
+and a drawing that ended so, or was refused, is not kept, so the next reader
+draws again. A host with no browser, or one that cannot
 draw the deck, answers `unavailable` with the reason, and the phone then
 shows the slide's title, its block as the phone draws blocks, its takeaway,
 the deck's header and footer, and the reason. The phone reads the deck as
