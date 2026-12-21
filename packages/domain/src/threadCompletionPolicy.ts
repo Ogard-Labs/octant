@@ -453,10 +453,11 @@ export function withThreadPin<T extends ThreadPinLike>(
  * three leave it where it was. Their record holds only while it names the
  * current update time; any later command stamps a new one and it lapses.
  *
- * A Code thread's turns are journaled beside the thread, so its record stands
- * still through them. The host reports its last turn apart (`lastTurnAt`), and
- * a reader that holds it passes it here: the later of the two is when the
- * thread last moved. The host's stamps are canonical UTC, which orders as text.
+ * A Code or Work thread's turns are journaled beside the thread, so its record
+ * stands still through them. The host reports its last turn apart
+ * (`lastTurnAt`), and a reader that holds it passes it here: the later of the
+ * two is when the thread last moved. The host's stamps are canonical UTC,
+ * which orders as text.
  */
 export function threadActivityTime<T extends string>(thread: {
   readonly updatedAt: T;
@@ -471,18 +472,19 @@ export function threadActivityTime<T extends string>(thread: {
 }
 
 /**
- * A Code read's last-turn times by thread id, for {@link threadActivityTime}.
- * The read lists each thread's activity beside its record; a thread that
- * never ran a turn, and every thread of an older host, has none.
+ * A read's last-turn times by thread id, for {@link threadActivityTime}. A
+ * Code read lists them on its activity rows and a Work read on its runtime
+ * rows, beside the thread's record; a thread that never ran a turn, and every
+ * thread of an older host, has none.
  */
 export function lastTurnTimes<T extends string>(
-  activity: ReadonlyArray<{
+  entries: ReadonlyArray<{
     readonly threadId: string;
     readonly lastTurnAt?: T | undefined;
   }>,
 ): ReadonlyMap<string, T> {
   const times = new Map<string, T>();
-  for (const entry of activity) {
+  for (const entry of entries) {
     if (entry.lastTurnAt !== undefined) times.set(String(entry.threadId), entry.lastTurnAt);
   }
   return times;

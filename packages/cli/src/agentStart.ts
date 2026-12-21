@@ -460,7 +460,7 @@ export async function listRecentAgentThreads(
       title: thread.title,
       ...(projectName === undefined ? {} : { projectName }),
       // When the thread last moved: a pin, a rename or a snooze is not that,
-      // and a Code thread's last turn is, which its record does not follow.
+      // and a Code or Work thread's last turn is, which its record does not follow.
       updatedAt: threadActivityTime(thread),
     };
   };
@@ -479,9 +479,11 @@ export async function listRecentAgentThreads(
   if (input.project === undefined || input.project.type === "work") {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status === 200) {
-      for (const thread of decodeHostAnswer(WorkThreadBootstrap)(response.body).threads) {
+      const bootstrap = decodeHostAnswer(WorkThreadBootstrap)(response.body);
+      const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
+      for (const thread of bootstrap.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("work", thread));
+          rows.push(row("work", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
       }
     }
   }

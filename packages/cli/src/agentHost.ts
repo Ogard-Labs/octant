@@ -591,9 +591,9 @@ export async function listAgentNavigation(
       }
     }
   }
-  // A Code turn is journaled beside its thread, so its last turn is listed
-  // apart. Work lists none, so a Work thread still counts from its record.
-  const lastTurns = lastTurnTimes<string>("activity" in view ? view.activity : []);
+  // A turn is journaled beside its thread, so its last turn is listed apart:
+  // in a Code read's activity, and on a Work read's runtime rows.
+  const lastTurns = lastTurnTimes<string>("activity" in view ? view.activity : view.runtime);
   return view.threads
     .filter((thread) => thread.lifecycle === "active")
     .map((thread) => {

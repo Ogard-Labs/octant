@@ -7,7 +7,7 @@ import type {
   WorkThreadNavigation,
 } from "@octant/contracts";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRetainedRecord } from "../polling/useRetainedRecord";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -18,6 +18,23 @@ import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/thr
 import type { WorkReadCursorStore } from "./workReadCursors";
 
 export type WorkThreadNavigationStatus = "loading" | "ready" | "unavailable";
+
+/**
+ * When each Work thread's last turn moved, by thread id. A navigation read and
+ * a bootstrap both carry it on their runtime rows; an older host lists none.
+ */
+export function workLastTurnTimes(
+  read:
+    | {
+        readonly runtime: ReadonlyArray<{
+          readonly threadId: string;
+          readonly lastTurnAt?: string | undefined;
+        }>;
+      }
+    | undefined,
+): ReadonlyMap<string, string> {
+  return lastTurnTimes<string>(read?.runtime ?? []);
+}
 
 export function buildWorkThreadNavigation(
   threads: ReadonlyArray<WorkThread>,
@@ -36,6 +53,7 @@ export function buildWorkThreadNavigation(
     readonly runningSubagentCount?: number | undefined;
     readonly runningTerminalCount?: number | undefined;
     readonly lastSequence?: number | undefined;
+    readonly lastTurnAt?: string | undefined;
   }> = [],
   coordinatorThreadIds: ReadonlyArray<WorkThread["id"]> = [],
   /**
@@ -90,8 +108,13 @@ export function buildWorkThreadNavigation(
         modelId: String(thread.modelId),
         createdAt: thread.createdAt,
         // The row is ordered and aged by when the thread last moved, which a
-        // pin, a rename or a snooze leaves alone.
-        updatedAt: threadActivityTime(thread),
+        // pin, a rename or a snooze leaves alone. A turn leaves the thread's
+        // record where it was, so the host lists its last turn apart.
+        updatedAt: threadActivityTime<string>({
+          updatedAt: thread.updatedAt,
+          quietUpdate: thread.quietUpdate,
+          lastTurnAt: live?.lastTurnAt,
+        }),
         ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
         ...(thread.completionConfirmed === true ? { workDone: true } : {}),
         ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),

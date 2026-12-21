@@ -254,6 +254,25 @@ describe("mobileInboxClient", () => {
     );
   });
 
+  it("ages a Work row by its last turn, which the thread's record does not follow", () => {
+    const turned = "2026-08-08T09:30:00.000Z";
+    const rows = (workLastTurns?: ReadonlyMap<string, string>) =>
+      normalizeMobileInbox({
+        hostId,
+        chatThreads: [],
+        workThreads: [workThread],
+        codeThreads: [],
+        ...(workLastTurns === undefined ? {} : { workLastTurns }),
+      });
+    expect(rows(new Map([[String(workThread.id), turned]]))[0]?.freshness).toBe(turned);
+    // A computer that lists no turn, or an older one, leaves the record's time.
+    expect(rows()[0]?.freshness).toBe(workThread.updatedAt);
+    // A turn before the thread last moved by itself does not pull the row back.
+    expect(rows(new Map([[String(workThread.id), "2026-07-01T09:00:00.000Z"]]))[0]?.freshness).toBe(
+      workThread.updatedAt,
+    );
+  });
+
   it("ages a thread list row by a Code thread's last turn when the computer sends one", () => {
     const turned = "2026-08-08T09:30:00.000Z";
     const row = {

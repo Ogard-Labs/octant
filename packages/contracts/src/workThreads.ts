@@ -783,6 +783,14 @@ export const WorkThreadNavigationRuntime = Schema.Struct({
    */
   lastSequence: Schema.optional(GlobalSequence),
   /**
+   * When the thread's latest turn last moved. A turn leaves the thread's own
+   * `updatedAt` where it was, so a reader ages and orders the row by the later
+   * of the two. Listed here only, in a navigation read and in a bootstrap, so
+   * a bootstrap does not carry it twice. Absent for a thread that never ran a
+   * turn and from an older host.
+   */
+  lastTurnAt: Schema.optional(UtcTimestamp),
+  /**
    * Present only for the host's own person (a local window or a device they
    * paired); absent from an older host, and for a guest. 0 means the host has
    * no position for the thread.
