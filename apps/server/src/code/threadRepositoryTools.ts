@@ -112,7 +112,7 @@ function parseCall(input: string): Call | undefined {
   }
 }
 
-function definition(edit: boolean): ProviderToolDefinition {
+export function threadRepositoryToolDefinition(edit: boolean): ProviderToolDefinition {
   return {
     name: TOOL_NAME,
     description:
@@ -295,7 +295,7 @@ export function createThreadRepositoryTools(options: Options): AppManagedToolSet
   const grants = options.list();
   if (grants.length === 0) return undefined;
   const edit = canEdit(thread) && grants.some((grant) => grant.agentAccess === "edit");
-  const definitions = [definition(edit)];
+  const definitions = [threadRepositoryToolDefinition(edit)];
   const reads = new Map<string, Opened>();
   const lifetime = new AbortController();
 
