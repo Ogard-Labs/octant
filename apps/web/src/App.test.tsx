@@ -25,6 +25,8 @@ import {
 import type { NavigatorAssistantClient } from "@octant/client-runtime/navigator-assistant-client";
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
+import type { CanvasClient } from "@octant/client-runtime/canvas-client";
+import type { CanvasCreateRequest, CanvasCreateResult } from "@octant/contracts/canvas-cards";
 import type { ShellClient } from "@octant/client-runtime/shell-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
@@ -49,6 +51,7 @@ import { DEFAULT_ZEN_APPEARANCE, DEFAULT_ZEN_VIEWPORT } from "@octant/contracts/
 import type { OctantHostBridge } from "./shell/hostBridge";
 import { openNextWaitingThread } from "./shell/nextWaitingNavigation";
 import { App } from "./App";
+import { createLazyCanvasClient } from "./app/lazyCanvasClient";
 import { RENDERER_OVERLAY_SELECTOR } from "./browser/rendererOverlaySelector";
 import { clearInteractionMarks, readInteractionMarks } from "./polling/interactionTrace";
 import {
@@ -9604,6 +9607,60 @@ describe("App", () => {
     const generator = await screen.findByRole("region", { name: "Image generator" });
     expect(await within(generator).findByRole("button", { name: "Create image" })).toBeEnabled();
     expect(within(generator).queryByText(/No image profile yet/)).not.toBeInTheDocument();
+  });
+
+  it("starts a thread from Quick start and asks the host for the blank document beside it", async () => {
+    const user = userEvent.setup();
+    const chatApi = chats();
+    const create = vi.fn(
+      async (_request: CanvasCreateRequest): Promise<CanvasCreateResult> => ({
+        kind: "denied",
+        denialCode: "mode-mismatch",
+        message: "This test stops before the Canvas opens.",
+      }),
+    );
+    const canvasApi: CanvasClient = {
+      ...createLazyCanvasClient({
+        baseUrl: "http://127.0.0.1:13773",
+        fetch: globalThis.fetch,
+        windowCapability: projectWindowCapability,
+      }),
+      create,
+    };
+    render(
+      <App
+        canvasClient={canvasApi}
+        chatClient={chatApi}
+        codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
+      />,
+    );
+    await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+    await user.click(screen.getByRole("button", { name: "More destinations" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
+    await user.click(await screen.findByRole("button", { name: "Quick start" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New document" }));
+
+    // The thread comes first, so the blank document carries the thread it
+    // was made in; the thread is named for what it starts.
+    await waitFor(() => expect(create).toHaveBeenCalledOnce());
+    expect(chatApi.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "create-chat-thread", title: "New document" }),
+    );
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      kind: "canvas-create",
+      intent: "template",
+      templateId: "quick-start-document",
+      title: "Untitled document",
+      mode: "chat",
+      originThreadId: createdChatThreadId,
+    });
   });
 
   it("lists the active Project's pull requests in the dock and opens a row in the same dock", async () => {
