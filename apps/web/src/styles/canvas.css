@@ -4039,6 +4039,7 @@
     .canvas-board__svg {
     aspect-ratio: auto;
     width: 100%;
+    min-width: var(--canvas-flow-picture-width, 0);
     max-height: 70svh;
   }
 }
