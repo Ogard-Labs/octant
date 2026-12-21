@@ -13,6 +13,10 @@ import {
   reviewGalleryExample,
 } from "@octant/domain";
 import { validateCanvasDefinition } from "@octant/domain/canvas-policy";
+import {
+  CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+  CANVAS_SHEET_READINGS_SCHEMA_VERSION,
+} from "@octant/contracts/canvas";
 import { createManagedMcpTools } from "../providers/managedMcpTools";
 import {
   CANVAS_TOOL_NAME,
@@ -432,6 +436,23 @@ describe("createCanvasAgentTools", () => {
       expect(guidance[kind]).toContain(phrase);
       expect(set.definitions[0]?.description).not.toContain(guidance[kind]);
       expect(create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["spreadsheet", "a sheet may hold cellFormats", CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION],
+    ["table", "a table may instead read a range", CANVAS_SHEET_READINGS_SCHEMA_VERSION],
+    ["metric", "a metric may read its value", CANVAS_SHEET_READINGS_SCHEMA_VERSION],
+  ])(
+    "names the Canvas schema version the %s guidance needs from its constant",
+    async (kind, phrase, version) => {
+      const { set } = tools();
+      const outcome = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", blockKinds: [kind] }),
+      });
+      const { guidance } = outcome.result as { guidance: Readonly<Record<string, string>> };
+      expect(guidance[kind]).toContain(`From Canvas schema version ${String(version)} ${phrase}`);
     },
   );
 
