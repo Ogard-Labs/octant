@@ -961,6 +961,7 @@
   :is(.endpoint-connection, .provider-details__section--configuration)
   .setrow:has(> .setrow-control textarea)
   > .setrow-label {
+  align-self: start;
   margin-top: var(--oct-space-2);
 }
 
