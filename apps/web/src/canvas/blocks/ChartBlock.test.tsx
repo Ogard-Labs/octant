@@ -35,9 +35,11 @@ describe("chart marks", () => {
         }),
       ).toBeVisible();
       // A funnel is one series, and a lone line or bar is named by the Canvas
-      // around it, so neither carries a legend.
+      // around it, so neither carries a legend; a waterfall and a bullet chart
+      // key their marks in words, with nothing to hide.
       const lone = ["line", "bar"].includes(block.chartType) && block.series.length === 1;
-      expect(legendButtons(document.body).length > 0).toBe(block.chartType !== "funnel" && !lone);
+      const keyed = ["funnel", "waterfall", "bullet"].includes(block.chartType);
+      expect(legendButtons(document.body).length > 0).toBe(!keyed && !lone);
       const summary = screen.getByText("View chart data");
       expect(summary.tagName).toBe("SUMMARY");
       await user.click(summary);
@@ -46,6 +48,34 @@ describe("chart marks", () => {
       expect(within(region).getByRole("table", { name: "Chart readings" })).toBeVisible();
     },
   );
+
+  it("reads a waterfall's steps, a bullet's standing, and a slope's change in the data table", async () => {
+    const user = userEvent.setup();
+    const blocks = chartExampleBlocks().filter((block) =>
+      ["waterfall", "bullet", "slope"].includes(block.chartType),
+    );
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks }} />);
+    for (const summary of screen.getAllByText("View chart data")) await user.click(summary);
+    const [waterfall, bullet, slope] = screen.getAllByRole("table", { name: "Chart readings" });
+    expect(
+      within(waterfall as HTMLElement).getByRole("row", { name: /Support costs/ }),
+    ).toHaveTextContent("Support costs\u2212140555");
+    expect(
+      within(waterfall as HTMLElement).getByRole("row", { name: /This year/ }),
+    ).toHaveTextContent("This yearTotal510");
+    expect(within(bullet as HTMLElement).getByRole("row", { name: /South/ })).toHaveTextContent(
+      "South112100112%3 of 3",
+    );
+    expect(within(slope as HTMLElement).getByRole("row", { name: /Free/ })).toHaveTextContent(
+      "Free6.96.4\u22120.5\u22127.2%",
+    );
+    // Every reading of a slope shares the chart's decimals: Pro's 8 reads 8.0.
+    expect(within(slope as HTMLElement).getByRole("row", { name: /Pro/ })).toHaveTextContent(
+      "Pro7.88.0+0.2+2.6%",
+    );
+    // A waterfall keys its rises, falls, and totals in words, not by colour alone.
+    expect(screen.getAllByRole("list", { name: "Key" })[0]).toHaveTextContent("RiseFallTotal");
+  });
 
   it("hides a pie slice from the legend and keeps the reading in the data table", async () => {
     const user = userEvent.setup();
@@ -67,6 +97,23 @@ describe("chart marks", () => {
       within(figure as HTMLElement).getByRole("table", { name: "Chart readings" }),
     ).toHaveTextContent("Product");
   });
+
+  it.each(["stacked-bar", "bar-line"])(
+    "draws a %s chart at the figure's width, with its values on the axis in the label face",
+    (chartType) => {
+      const block = chartExampleBlocks().find((candidate) => candidate.chartType === chartType);
+      if (block === undefined) throw new Error(`${chartType} example is missing.`);
+      render(<CanvasDocument definition={{ ...canvasFixture, blocks: [block] }} />);
+      const figure = document.querySelector(`.canvas-block__chart--${chartType}`);
+      if (figure === null) throw new Error(`${chartType} chart was not drawn.`);
+      // Drawn in real pixels, as the other bar charts are, so its labels stay
+      // at the interface size rather than growing with a stretched picture.
+      const svg = figure.querySelector("svg.canvas-chart__svg");
+      expect(svg?.getAttribute("viewBox")).toBe(`0 0 ${svg?.getAttribute("width") ?? ""} 200`);
+      expect(figure.querySelectorAll(".canvas-chart__tick").length).toBeGreaterThan(1);
+      expect(figure.querySelector(".canvas-chart .canvas-block__chart-label")).not.toBeNull();
+    },
+  );
 
   it("hides a stacked series from the legend", async () => {
     const user = userEvent.setup();
@@ -578,6 +625,47 @@ describe("funnel, radar, and sankey charts", () => {
       expect((xs[index] ?? 0) - (xs[index - 1] ?? 0)).toBeGreaterThanOrEqual(56);
     }
     expect(chainSvg.closest(".canvas-chart__scroll")).not.toBeNull();
+  });
+});
+
+describe("a chart's data story", () => {
+  it("pins the chart beside its steps and takes a step's state when the reader moves to it", async () => {
+    const user = userEvent.setup();
+    const story = chartExampleBlocks().find((block) => String(block.blockId) === "plan-mix-story");
+    if (story === undefined) throw new Error("Story example is missing.");
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [story] }} />);
+
+    const steps = screen.getByRole("list", { name: "Story steps" });
+    const [first, second] = within(steps).getAllByRole("button");
+    if (first === undefined || second === undefined) throw new Error("Story steps are missing.");
+    expect(
+      within(steps)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Pro led as the year began", "Team caught up in the summer", "Team now leads"]);
+    expect(first).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/Step 1 of 3/).parentElement).toHaveTextContent(
+      "Step 1 of 3 Highlights Pro.",
+    );
+    // The first step keeps the hue on Pro and draws Team in the muted ink.
+    expect(document.querySelector("svg [data-series-id='team']")).toHaveAttribute(
+      "data-dimmed",
+      "true",
+    );
+    expect(document.querySelector("svg [data-series-id='pro']")).not.toHaveAttribute("data-dimmed");
+
+    await user.click(second);
+    expect(second).toHaveAttribute("aria-current", "step");
+    expect(first).not.toHaveAttribute("aria-current");
+    expect(screen.getByText(/Step 2 of 3/).parentElement).toHaveTextContent(
+      "Step 2 of 3 Shows Q2 through Q4. Notes Team at Q3: Shared workspaces",
+    );
+    expect(document.querySelector("svg [data-dimmed]")).toBeNull();
+    expect(document.querySelector(".canvas-chart__note")).toHaveTextContent("Shared workspaces");
+    // One chart is drawn, zoomed to the step's range, and the readings of the
+    // whole chart are written once under the story.
+    expect(screen.getAllByRole("img", { name: /line chart/ })).toHaveLength(1);
+    expect(screen.getAllByText("View chart data")).toHaveLength(1);
   });
 });
 

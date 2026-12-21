@@ -15,6 +15,7 @@ import {
   CANVAS_MAX_SPREADSHEET_COLUMNS,
   CANVAS_MAX_SPREADSHEET_ROWS,
   CANVAS_MAX_SPREADSHEET_SHEETS,
+  canvasSpreadsheetNamedRangeIsValid,
   decodeCanvasTableRowId,
 } from "@octant/contracts/canvas";
 import {
@@ -180,6 +181,49 @@ export function parseRangeRef(raw: string): ParsedRangeAddress | undefined {
     endCol: Math.max(left.col, right.col),
     endRow: Math.max(left.row, right.row),
   };
+}
+
+/**
+ * Where each of a block's names points, keyed in lower case: its range with
+ * its sheet's name, or undefined for a name whose sheet the block no longer
+ * holds, which a formula reads as `#REF!`.
+ */
+export type SpreadsheetNamedRanges = ReadonlyMap<string, ParsedRangeAddress | undefined>;
+
+const NO_NAMED_RANGES: SpreadsheetNamedRanges = new Map();
+
+export function spreadsheetNamedRanges(
+  block: Pick<CanvasSpreadsheetBlock, "sheets" | "names">,
+): SpreadsheetNamedRanges {
+  if (block.names === undefined || block.names.length === 0) return NO_NAMED_RANGES;
+  const named = new Map<string, ParsedRangeAddress | undefined>();
+  for (const entry of block.names) {
+    const sheet = block.sheets.find((candidate) => String(candidate.sheetId) === entry.sheetId);
+    const range = parseRangeRef(entry.range);
+    named.set(
+      entry.name.toLowerCase(),
+      sheet === undefined || range === undefined ? undefined : { ...range, sheetName: sheet.name },
+    );
+  }
+  return named;
+}
+
+/**
+ * A range a sheet-bound chart reads on its own sheet: an address such as
+ * `B2:B13`, or the name of a range on that sheet. Undefined for anything
+ * else, a name on another sheet included, because a chart reads one sheet.
+ */
+export function spreadsheetRangeOnSheet(
+  raw: string,
+  block: Pick<CanvasSpreadsheetBlock, "names">,
+  sheetId: string,
+): ParsedRangeAddress | undefined {
+  const address = parseRangeRef(raw);
+  if (address !== undefined) return address;
+  const key = raw.trim().toLowerCase();
+  const entry = block.names?.find((candidate) => candidate.name.toLowerCase() === key);
+  if (entry === undefined || entry.sheetId !== sheetId) return undefined;
+  return parseRangeRef(entry.range);
 }
 
 /**
@@ -612,8 +656,47 @@ export function adjustFormulaForDeletedRow(
 }
 
 /**
+ * The block's names after row `deletedRow` (counted from 1) of a sheet is
+ * deleted: a range below it moves up, a range across it shrinks, and a name
+ * whose whole range was that row is dropped, as a formula that read only that
+ * row reads `#REF!`.
+ */
+function namesAfterDeletedRow(
+  names: CanvasSpreadsheetBlock["names"],
+  sheetId: string,
+  sheetName: string,
+  deletedRow: number,
+): CanvasSpreadsheetBlock["names"] {
+  if (names === undefined) return undefined;
+  return names.flatMap((entry) => {
+    if (entry.sheetId !== sheetId) return [entry];
+    const range = adjustFormulaForDeletedRow(`=${entry.range}`, deletedRow, sheetName, true).slice(
+      1,
+    );
+    return canvasSpreadsheetNamedRangeIsValid(range) ? [{ ...entry, range }] : [];
+  });
+}
+
+/** The block with these names, or with none when the list is empty. */
+export function withSpreadsheetNames(
+  block: CanvasSpreadsheetBlock,
+  names: CanvasSpreadsheetBlock["names"],
+): CanvasSpreadsheetBlock {
+  const { names: _names, ...rest } = block;
+  return names === undefined || names.length === 0 ? rest : { ...rest, names };
+}
+
+/** The block's names without those on a sheet it no longer holds. */
+export function spreadsheetNamesWithoutSheet(
+  names: CanvasSpreadsheetBlock["names"],
+  sheetId: string,
+): CanvasSpreadsheetBlock["names"] {
+  return names?.filter((entry) => entry.sheetId !== sheetId);
+}
+
+/**
  * Delete one row by 0-based index from a sheet and update all workbook formula
- * references targeting that sheet before re-evaluating.
+ * references targeting that sheet, and the names on it, before re-evaluating.
  */
 export function deleteSpreadsheetRowInBlock(
   block: CanvasSpreadsheetBlock,
@@ -649,18 +732,26 @@ export function deleteSpreadsheetRowInBlock(
   });
   const first = updatedSheets[0];
   if (first === undefined) return block;
-  return evaluateCanvasSpreadsheet({
-    ...block,
-    sheets: [first, ...updatedSheets.slice(1)],
-  });
+  return evaluateCanvasSpreadsheet(
+    withSpreadsheetNames(
+      { ...block, sheets: [first, ...updatedSheets.slice(1)] },
+      namesAfterDeletedRow(block.names, sheetId, targetName, deletedRow1Based),
+    ),
+  );
 }
 
-/** Return whether a formula tokenizes and parses cleanly under the supported syntax. */
-export function isValidSpreadsheetFormulaSyntax(formula: string): boolean {
+/**
+ * Return whether a formula tokenizes and parses cleanly under the supported
+ * syntax, reading `names` as the ranges they name.
+ */
+export function isValidSpreadsheetFormulaSyntax(
+  formula: string,
+  names: SpreadsheetNamedRanges = NO_NAMED_RANGES,
+): boolean {
   if (!formula.startsWith("=")) return false;
   const tokens = tokenizeFormula(formula.slice(1));
   if (!tokens.ok) return false;
-  return new FormulaParser(tokens.tokens).parse().ok;
+  return new FormulaParser(tokens.tokens, names).parse().ok;
 }
 
 /** Extract all function names referenced in a formula (uppercased). */
@@ -872,10 +963,12 @@ type Expr =
 
 class FormulaParser {
   readonly #tokens: ReadonlyArray<Token>;
+  readonly #names: SpreadsheetNamedRanges;
   #pos = 0;
 
-  constructor(tokens: ReadonlyArray<Token>) {
+  constructor(tokens: ReadonlyArray<Token>, names: SpreadsheetNamedRanges = NO_NAMED_RANGES) {
     this.#tokens = tokens;
+    this.#names = names;
   }
 
   #peek(offset = 0): Token {
@@ -1074,7 +1167,29 @@ class FormulaParser {
     const startTok = this.#peek();
     if (startTok.kind !== "ident") return { ok: false, error: "#REF!" };
     const startRef = parseCellRef(startTok.value);
-    if (startRef === undefined) return { ok: false, error: "#NAME?" };
+    if (startRef === undefined) {
+      // A name reads as the range it names, on its own sheet; a name whose
+      // sheet is gone reads `#REF!`, which `IFERROR` can still catch.
+      const key = startTok.value.toLowerCase();
+      if (sheetName !== undefined || !this.#names.has(key) || this.#peek(1).kind === "colon") {
+        return { ok: false, error: "#NAME?" };
+      }
+      this.#consume();
+      const named = this.#names.get(key);
+      if (named === undefined) return { ok: true, expr: { kind: "error", code: "#REF!" } };
+      if (named.startRow === named.endRow && named.startCol === named.endCol) {
+        return {
+          ok: true,
+          expr: {
+            kind: "cell",
+            ...(named.sheetName === undefined ? {} : { sheetName: named.sheetName }),
+            col: named.startCol,
+            row: named.startRow,
+          },
+        };
+      }
+      return { ok: true, expr: { kind: "range", ...named } };
+    }
     this.#consume();
     if (this.#peek().kind === "colon") {
       this.#consume();
@@ -1204,6 +1319,7 @@ function spreadsheetDayOf(serial: number): CanvasScalar {
 }
 
 export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): CanvasSpreadsheetBlock {
+  const names = spreadsheetNamedRanges(block);
   const sheetsByName = new Map<string, number>();
   const sheetsById = new Map<string, number>();
   block.sheets.forEach((sheet, idx) => {
@@ -1267,7 +1383,7 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
     if (!tokens.ok) {
       outcome = errVal(tokens.error);
     } else {
-      const parsed = new FormulaParser(tokens.tokens).parse();
+      const parsed = new FormulaParser(tokens.tokens, names).parse();
       if (!parsed.ok) {
         outcome = errVal(parsed.error);
       } else {
@@ -2083,7 +2199,7 @@ export function resolveCanvasChartFromSpreadsheet(
   const sheet = evaluated.sheets.find((s) => String(s.sheetId) === String(source.sheetId));
   if (sheet === undefined) return chart;
 
-  const categoryRange = parseRangeRef(source.categoryRange);
+  const categoryRange = spreadsheetRangeOnSheet(source.categoryRange, targetBlock, source.sheetId);
   if (categoryRange === undefined || !isBoundedSheetRange(categoryRange, sheet)) return chart;
   const categories: string[] = [];
   for (let r = categoryRange.startRow; r <= categoryRange.endRow; r += 1) {
@@ -2104,7 +2220,7 @@ export function resolveCanvasChartFromSpreadsheet(
   if (shownCategories.length === 0) return { ...chart, series: [] };
 
   const resolvedSeries: CanvasChartBlock["series"] = source.series.flatMap((binding, seriesIdx) => {
-    const valRange = parseRangeRef(binding.valueRange);
+    const valRange = spreadsheetRangeOnSheet(binding.valueRange, targetBlock, source.sheetId);
     if (valRange === undefined || !isBoundedSheetRange(valRange, sheet)) return [];
     const values: number[] = [];
     for (let r = valRange.startRow; r <= valRange.endRow; r += 1) {
@@ -2187,6 +2303,7 @@ export function applyCanvasSpreadsheetEdits(
     columns: [...s.columns] as [CanvasSpreadsheetColumn, ...CanvasSpreadsheetColumn[]],
     rows: s.rows.map((r) => ({ ...r, cells: [...r.cells] })),
   }));
+  let names = block.names;
 
   for (const op of ops) {
     if (op.op === "add-sheet") {
@@ -2226,6 +2343,7 @@ export function applyCanvasSpreadsheetEdits(
     if (op.op === "delete-sheet") {
       if (sheets.length <= 1) return { ok: false, message: "Cannot delete the last sheet." };
       sheets = sheets.filter((_, i) => i !== idx);
+      names = spreadsheetNamesWithoutSheet(names, op.sheetId);
       continue;
     }
     if (op.op === "set-cell") {
@@ -2276,6 +2394,7 @@ export function applyCanvasSpreadsheetEdits(
       }
       const deletedRow1Based = rowIndex + 1;
       const targetName = sheet.name;
+      names = namesAfterDeletedRow(names, op.sheetId, targetName, deletedRow1Based);
       sheets = sheets.map((candidate, candidateIdx) => {
         const isTarget = candidateIdx === idx;
         const keptRows = isTarget
@@ -2324,9 +2443,8 @@ export function applyCanvasSpreadsheetEdits(
     return { ok: false, message: "Spreadsheet must have at least one sheet." };
   return {
     ok: true,
-    block: evaluateCanvasSpreadsheet({
-      ...block,
-      sheets: [first, ...sheets.slice(1)],
-    }),
+    block: evaluateCanvasSpreadsheet(
+      withSpreadsheetNames({ ...block, sheets: [first, ...sheets.slice(1)] }, names),
+    ),
   };
 }

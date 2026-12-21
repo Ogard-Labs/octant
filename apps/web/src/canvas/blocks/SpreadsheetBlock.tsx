@@ -8,8 +8,10 @@ import type {
 } from "@octant/contracts/canvas";
 import {
   CANVAS_MAX_SPREADSHEET_COLUMNS,
+  CANVAS_MAX_SPREADSHEET_NAMES,
   CANVAS_MAX_SPREADSHEET_ROWS,
   CANVAS_MAX_SPREADSHEET_SHEETS,
+  canvasSpreadsheetNameIsValid,
   decodeCanvasTableRowId,
 } from "@octant/contracts/canvas";
 import {
@@ -21,6 +23,7 @@ import {
   fillSpreadsheetRange,
   indexToColumnLetters,
   isFormulaCell,
+  parseRangeRef,
   renameSpreadsheetSheetInBlock,
   spreadsheetCellDisplayValue,
   spreadsheetCellKey,
@@ -33,7 +36,9 @@ import {
   spreadsheetSheetTotals,
   spreadsheetTotalLabel,
   spreadsheetTotalsLabel,
+  spreadsheetNamesWithoutSheet,
   spreadsheetValidationMessage,
+  withSpreadsheetNames,
   type SpreadsheetCellPosition,
   type SpreadsheetCellRange,
   type SpreadsheetDataBar,
@@ -45,6 +50,11 @@ import {
   spreadsheetFormulaReads,
   spreadsheetFunctionArguments,
 } from "@octant/domain/canvas-spreadsheet-formula-help";
+import {
+  spreadsheetSelectionSummary,
+  spreadsheetViewRows,
+  type SpreadsheetView,
+} from "@octant/domain/canvas-spreadsheet-summary";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
 import {
   memo,
@@ -72,7 +82,9 @@ import {
   SPREADSHEET_NEGATIVE_BAR_FILL,
   isSpreadsheetNumericColumn,
 } from "./spreadsheetLook";
+import { SpreadsheetSummaries } from "./SpreadsheetSummaries";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
+import { useCanvasStill } from "./canvasStill";
 
 export interface SpreadsheetBlockProps {
   readonly block: CanvasSpreadsheetBlock;
@@ -166,6 +178,11 @@ interface RowHandlers {
 const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
   readonly row: CanvasSpreadsheetRow;
   readonly rowIdx: number;
+  /**
+   * The row's place among the sheet's stored rows: its number, its tones, and
+   * its bar read from there, so a sorted or filtered view keeps them.
+   */
+  readonly storedRow: number;
   readonly columns: ReadonlyArray<CanvasSpreadsheetColumn>;
   readonly frozenOffsets: ReadonlyArray<number>;
   readonly conditionalFormats: CanvasSpreadsheetSheet["conditionalFormats"];
@@ -183,7 +200,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
       aria-rowindex={rowIdx + 2}
     >
       <th className="canvas-spreadsheet__row-number" scope="row">
-        {rowIdx + 1}
+        {props.storedRow + 1}
       </th>
       {columns.map((col, colIdx) => {
         const cell = row.cells[colIdx];
@@ -203,13 +220,13 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
         const cond = evaluateSpreadsheetConditionalFormat(
           display,
           colIdx,
-          rowIdx,
+          props.storedRow,
           props.conditionalFormats,
         );
         const validation = spreadsheetCellValidation(display, col.validation);
         const invalid = validation.kind !== "valid";
         const message = spreadsheetValidationMessage(validation);
-        const bar = props.dataBars.get(spreadsheetCellKey(rowIdx, colIdx));
+        const bar = props.dataBars.get(spreadsheetCellKey(props.storedRow, colIdx));
         const frozenLeft = frozenOffsets[colIdx];
         const editing = isActive && editingValue !== undefined && props.editable;
         return (
@@ -398,7 +415,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const [sheetNameDraft, setSheetNameDraft] = useState<string>("");
   const [drag, setDrag] = useState<DragState>({ kind: "none" });
   const [widthDraft, setWidthDraft] = useState<{ readonly col: number; readonly width: number }>();
-  const [chartRefusal, setChartRefusal] = useState<string>();
+  const [refusal, setRefusal] = useState<string>();
   // Where the caret stands in the formula bar, which completion is chosen,
   // and the text the person closed the completions on, so Escape keeps them
   // closed until the formula changes.
@@ -410,11 +427,31 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const scrollRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
 
-  const activeSheet =
+  // Sorting and filtering are the grid's view, never stored: the rows it
+  // shows are read from the stored ones, and while a view is on the sheet
+  // reads and copies but is not edited, so a fill, a paste, or a formula's
+  // references never move by rows the view hides.
+  const [view, setView] = useState<SpreadsheetView>({});
+  const [nameDraft, setNameDraft] = useState<string>();
+  const storedSheet =
     evaluated.sheets.find((sheet) => String(sheet.sheetId) === activeSheetId) ??
     evaluated.sheets[0];
+  const viewRows = useMemo(
+    () => (storedSheet === undefined ? undefined : spreadsheetViewRows(storedSheet, view)),
+    [storedSheet, view],
+  );
+  const activeSheet = useMemo(
+    () =>
+      storedSheet === undefined || viewRows === undefined
+        ? storedSheet
+        : { ...storedSheet, rows: viewRows.flatMap((index) => storedSheet.rows[index] ?? []) },
+    [storedSheet, viewRows],
+  );
 
-  const editable = editRuntime !== undefined;
+  const editable = editRuntime !== undefined && viewRows === undefined;
+  // A still sheet (a slide, a thumbnail) draws its rows as stored, with no
+  // filter, sort, or name box to work.
+  const still = useCanvasStill();
   const rowCount = activeSheet?.rows.length ?? 0;
   const colCount = activeSheet?.columns.length ?? 0;
   const clampRow = (row: number) => Math.max(0, Math.min(row, Math.max(0, rowCount - 1)));
@@ -431,7 +468,21 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   // The bar outlines the cells the formula it shows reads, completes the
   // function name being typed, and names the arguments of the call the caret
   // is in.
-  const formulaReads = useMemo(() => spreadsheetFormulaReads(formulaBarValue), [formulaBarValue]);
+  const sheetNames = useMemo(
+    () =>
+      new Map(
+        (block.names ?? [])
+          .filter((entry) => entry.sheetId === String(storedSheet?.sheetId ?? ""))
+          .map((entry) => [entry.name.toLowerCase(), entry.range]),
+      ),
+    [block.names, storedSheet],
+  );
+  // A view moves rows away from the addresses a formula reads, so it outlines
+  // nothing while one is on.
+  const formulaReads = useMemo(
+    () => (viewRows === undefined ? spreadsheetFormulaReads(formulaBarValue, sheetNames) : []),
+    [formulaBarValue, sheetNames, viewRows],
+  );
   const completion =
     formulaDraft === undefined || formulaDraft === completionClosedOn
       ? undefined
@@ -467,10 +518,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   }, [frozenColumns, widths]);
   const dataBars = useMemo(
     () =>
-      activeSheet === undefined
+      storedSheet === undefined
         ? new Map<string, SpreadsheetDataBar>()
-        : spreadsheetDataBars(activeSheet),
-    [activeSheet],
+        : spreadsheetDataBars(storedSheet),
+    [storedSheet],
   );
   const totals = useMemo(
     () => (activeSheet === undefined ? undefined : spreadsheetSheetTotals(activeSheet)),
@@ -754,7 +805,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
 
   const resizeStart = useRef<{ readonly x: number; readonly width: number } | undefined>(undefined);
 
-  if (activeSheet === undefined) return null;
+  if (activeSheet === undefined || storedSheet === undefined) return null;
 
   const marksFor = (rowIdx: number): RowMarks => {
     const inSelection = rowIdx >= selection.top && rowIdx <= selection.bottom;
@@ -789,6 +840,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         marks={marksFor(rowIdx)}
         row={row}
         rowIdx={rowIdx}
+        storedRow={viewRows?.[rowIdx] ?? rowIdx}
       />
     );
   };
@@ -926,10 +978,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       chartBlockId: `chart-${globalThis.crypto.randomUUID()}`,
     });
     if (made.kind === "refused") {
-      setChartRefusal(made.reason);
+      setRefusal(made.reason);
       return;
     }
-    setChartRefusal(undefined);
+    setRefusal(undefined);
     addBlockAfter(String(block.blockId), made.chart);
   };
 
@@ -973,7 +1025,14 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     const remaining = block.sheets.filter((s) => String(s.sheetId) !== String(activeSheet.sheetId));
     const first = remaining[0];
     if (first === undefined) return;
-    commitBlock({ ...block, sheets: [first, ...remaining.slice(1)] });
+    // A name on the sheet goes with it, so no name points at a sheet the
+    // block no longer holds.
+    commitBlock(
+      withSpreadsheetNames(
+        { ...block, sheets: [first, ...remaining.slice(1)] },
+        spreadsheetNamesWithoutSheet(block.names, String(activeSheet.sheetId)),
+      ),
+    );
     setActiveSheetId(String(first.sheetId));
     setAnchor({ row: 0, col: 0 });
     setFocus({ row: 0, col: 0 });
@@ -1023,6 +1082,132 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
 
   const totalsLabel = totals === undefined ? undefined : spreadsheetTotalsLabel(activeSheet);
 
+  const sortedBy =
+    view.sort === undefined
+      ? undefined
+      : storedSheet.columns.find((column) => String(column.id) === view.sort?.columnId);
+  // A view says what it changed: a filter how many rows it shows, a sort
+  // alone only the order, since every row is still there.
+  const sortReading =
+    sortedBy === undefined || view.sort === undefined
+      ? undefined
+      : `sorted by ${sortedBy.label}, ${view.sort.direction}`;
+  const filtered = (view.query ?? "").trim() !== "";
+  const viewReading =
+    viewRows === undefined
+      ? ""
+      : filtered || sortReading === undefined
+        ? `Showing ${String(viewRows.length)} of ${String(storedSheet.rows.length)} rows${
+            sortReading === undefined ? "" : `, ${sortReading}`
+          }.`
+        : `Rows ${sortReading}.`;
+  const toggleSort = (columnId: string) => {
+    setView((current) => ({
+      ...current,
+      sort:
+        current.sort?.columnId === columnId
+          ? {
+              columnId,
+              direction: current.sort.direction === "ascending" ? "descending" : "ascending",
+            }
+          : { columnId, direction: "ascending" },
+    }));
+  };
+
+  // The box beside the formula bar names the selection: it shows the range's
+  // name when one names exactly these cells, and its address otherwise.
+  // Typing a name or an address there and pressing Enter goes to it; a new
+  // name names the selected cells.
+  const sheetId = String(storedSheet.sheetId);
+  const selectionName =
+    viewRows === undefined
+      ? block.names?.find((entry) => entry.sheetId === sheetId && entry.range === selectionAddress)
+          ?.name
+      : undefined;
+  const shownAddress =
+    viewRows === undefined
+      ? selectionAddress
+      : `${indexToColumnLetters(clampedCol)}${String((viewRows[clampedRow] ?? clampedRow) + 1)}`;
+  const goToOrName = (text: string) => {
+    const typed = text.trim();
+    setNameDraft(undefined);
+    if (typed === "" || typed === (selectionName ?? shownAddress)) return;
+    const named = block.names?.find((entry) => entry.name.toLowerCase() === typed.toLowerCase());
+    const target =
+      named === undefined
+        ? { sheetId, range: parseRangeRef(typed) }
+        : { sheetId: named.sheetId, range: parseRangeRef(named.range) };
+    if (target.range !== undefined && target.range.sheetName === undefined) {
+      if (target.sheetId !== sheetId) {
+        setActiveSheetId(target.sheetId);
+        setView({});
+      } else if (viewRows !== undefined) {
+        setView({});
+      }
+      setAnchor({ row: target.range.startRow, col: target.range.startCol });
+      setFocus({ row: target.range.endRow, col: target.range.endCol });
+      setRefusal(undefined);
+      return;
+    }
+    if (!editable) {
+      setRefusal("No range has that name.");
+      return;
+    }
+    if (!canvasSpreadsheetNameIsValid(typed)) {
+      setRefusal(
+        "A name starts with a letter, holds letters, digits, or underscores, and does not read as a cell such as Q4.",
+      );
+      return;
+    }
+    if ((block.names?.length ?? 0) >= CANVAS_MAX_SPREADSHEET_NAMES) {
+      setRefusal(`A spreadsheet names at most ${String(CANVAS_MAX_SPREADSHEET_NAMES)} ranges.`);
+      return;
+    }
+    setRefusal(undefined);
+    commitBlock(
+      withSpreadsheetNames(block, [
+        ...(block.names ?? []),
+        { name: typed, sheetId: storedSheet.sheetId, range: selectionAddress },
+      ]),
+    );
+  };
+  const removeName = (name: string) => {
+    commitBlock(
+      withSpreadsheetNames(
+        block,
+        block.names?.filter((entry) => entry.name !== name),
+      ),
+    );
+  };
+
+  // Summarize groups the sheet's rows by the selection's first column and
+  // totals or counts the columns after it, in a summary drawn under the sheet.
+  const handleSummarizeSelection = () => {
+    const made = spreadsheetSelectionSummary({
+      sheet: activeSheet,
+      range: selection,
+      summaryId: `summary-${globalThis.crypto.randomUUID()}`,
+    });
+    if (made.kind === "refused") {
+      setRefusal(made.reason);
+      return;
+    }
+    setRefusal(undefined);
+    updateActiveSheet((sheet) => ({
+      ...sheet,
+      summaries: [...(sheet.summaries ?? []), made.summary],
+    }));
+  };
+  const removeSummary = (summaryId: string) => {
+    updateActiveSheet((sheet) => {
+      const { summaries: _summaries, ...rest } = sheet;
+      const kept = (sheet.summaries ?? []).filter(
+        (summary) => String(summary.summaryId) !== summaryId,
+      );
+      return kept.length === 0 ? rest : { ...rest, summaries: kept };
+    });
+  };
+
   const virtualItems = virtualizeRows ? rowVirtualizer.getVirtualItems() : [];
   const firstItem = virtualItems[0];
   const lastItem = virtualItems[virtualItems.length - 1];
@@ -1060,19 +1245,73 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 Chart this
               </OctantButton>
             )}
+            <OctantButton
+              disabled={activeSheet.rows.length === 0}
+              onClick={handleSummarizeSelection}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              Summarize
+            </OctantButton>
           </div>
         ) : null}
       </div>
-      {chartRefusal === undefined ? null : (
+      {refusal === undefined ? null : (
         <p className="canvas-spreadsheet__chart-refusal" role="status">
-          {chartRefusal}
+          {refusal}
         </p>
+      )}
+      {viewRows === undefined ? null : (
+        <div className="canvas-spreadsheet__view" role="status">
+          <span>
+            {viewReading}
+            {editRuntime === undefined ? "" : " Clear the view to edit the sheet."}
+          </span>
+          <OctantButton onClick={() => setView({})} size="sm" type="button" variant="ghost">
+            Clear view
+          </OctantButton>
+        </div>
       )}
 
       <div className="canvas-spreadsheet__formula-bar" data-testid="canvas-spreadsheet-formula-bar">
-        <span className="canvas-spreadsheet__cell-ref" aria-label="Selected cells">
-          {selectionAddress}
-        </span>
+        {still ? (
+          <span className="canvas-spreadsheet__cell-ref" aria-label="Selected cells">
+            {shownAddress}
+          </span>
+        ) : (
+          <OctantInput
+            aria-label="Selected cells"
+            className="canvas-spreadsheet__name-box"
+            onBlur={() => setNameDraft(undefined)}
+            onChange={(event) => setNameDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                goToOrName(nameDraft ?? "");
+              } else if (event.key === "Escape") {
+                setNameDraft(undefined);
+              }
+            }}
+            title={
+              editable
+                ? "Name the selected cells, or go to a name or an address"
+                : "Go to a name or an address"
+            }
+            value={nameDraft ?? selectionName ?? shownAddress}
+          />
+        )}
+        {selectionName === undefined || !editable || still ? null : (
+          <OctantButton
+            aria-label={`Remove the name ${selectionName}`}
+            onClick={() => removeName(selectionName)}
+            size="sm"
+            type="button"
+            variant="ghost"
+          >
+            Remove name
+          </OctantButton>
+        )}
         <OctantListboxInput
           activeDescendantId={
             activeCompletion === undefined ? undefined : `${completionListId}-${activeCompletion}`
@@ -1156,6 +1395,21 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             ))}
           </OctantListbox>
         )}
+        {/* A compact field at the bar's right: filtering is a view, so it sits
+            with the other ways of finding cells rather than over the grid. */}
+        {still ? null : (
+          <OctantInput
+            aria-label="Filter rows"
+            className="canvas-spreadsheet__filter"
+            onChange={(event) => {
+              const query = event.target.value;
+              setView((current) => ({ ...current, query }));
+            }}
+            placeholder="Filter rows"
+            type="search"
+            value={view.query ?? ""}
+          />
+        )}
       </div>
       {callArguments === undefined ? null : (
         <p className="canvas-spreadsheet__formula-hint" data-testid="canvas-spreadsheet-arguments">
@@ -1193,6 +1447,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
               </th>
               {activeSheet.columns.map((column, col) => {
                 const frozenLeft = frozenOffsets[col];
+                const sorted = view.sort?.columnId === String(column.id);
                 return (
                   <th
                     aria-colindex={col + 2}
@@ -1207,11 +1462,28 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                     style={
                       frozenLeft === undefined ? undefined : { left: `${String(frozenLeft)}px` }
                     }
+                    {...(sorted ? { "aria-sort": view.sort?.direction } : {})}
                   >
                     <span className="canvas-spreadsheet__column-letter">
                       {indexToColumnLetters(col)}
                     </span>
-                    <span className="canvas-spreadsheet__column-label">{column.label}</span>
+                    {still ? (
+                      <span className="canvas-spreadsheet__column-label">{column.label}</span>
+                    ) : (
+                      <OctantButton
+                        className="canvas-spreadsheet__column-label canvas-spreadsheet__sort"
+                        onClick={() => toggleSort(String(column.id))}
+                        type="button"
+                        variant="bare"
+                      >
+                        {column.label}
+                        {sorted ? (
+                          <span aria-hidden="true" className="canvas-spreadsheet__sortmark">
+                            {view.sort?.direction === "descending" ? "↓" : "↑"}
+                          </span>
+                        ) : null}
+                      </OctantButton>
+                    )}
                     {editable ? resizeHandle(col, column) : null}
                   </th>
                 );
@@ -1311,6 +1583,8 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
                 setFocus({ row: 0, col: 0 });
                 setFormulaDraft(undefined);
                 setEditingCell(false);
+                setView({});
+                setNameDraft(undefined);
               }}
               onDoubleClick={() => {
                 if (!editable) return;
@@ -1360,6 +1634,12 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
           </>
         ) : null}
       </div>
+
+      {/* A sheet's summaries follow its tabs, which stay with the grid they switch. */}
+      <SpreadsheetSummaries
+        sheet={storedSheet}
+        {...(editRuntime === undefined ? {} : { onRemove: removeSummary })}
+      />
     </div>
   );
 }

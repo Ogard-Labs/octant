@@ -2160,6 +2160,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 block: board,
                 sectionId,
                 into,
+                pictures: (imageBlockId) =>
+                  (shownDefinition ?? definition).blocks
+                    .filter((candidate) => candidate.kind === "image")
+                    .find((candidate) => String(candidate.blockId) === imageBlockId)?.alt,
               }),
               attemptKey: [
                 "whiteboard-section",

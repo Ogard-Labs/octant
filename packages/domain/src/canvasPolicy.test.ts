@@ -8,6 +8,9 @@ import {
   CANVAS_MAX_DASHBOARD_CELLS,
   CANVAS_MAX_CHART_CATEGORY_LABEL_LENGTH,
   CANVAS_MAX_FUNNEL_STAGES,
+  CANVAS_MAX_BULLET_ROWS,
+  CANVAS_MAX_SLOPE_SERIES,
+  CANVAS_MAX_WATERFALL_STEPS,
   CANVAS_MAX_RADAR_AXES,
   CANVAS_MAX_SANKEY_LINKS,
   CANVAS_MAX_SANKEY_NODES,
@@ -3149,6 +3152,117 @@ describe("funnel, radar, and sankey chart policy", () => {
   });
 });
 
+describe("waterfall, bullet, and slope chart policy", () => {
+  const waterfall = (points: ReadonlyArray<Record<string, unknown>>) => ({
+    blockId: "bridge",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "waterfall",
+    series: [{ seriesId: "profit", label: "Profit", points }],
+  });
+  const bullet = (points: ReadonlyArray<Record<string, unknown>>) => ({
+    blockId: "targets",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "bullet",
+    series: [{ seriesId: "sales", label: "Sales", points }],
+  });
+
+  it("admits an opening total and a later total that is the running total", () => {
+    expect(() =>
+      validateCanvasDefinition(
+        withBlocks([
+          waterfall([
+            { x: "Opening", y: 100, total: true },
+            { x: "Sales", y: 0.1 },
+            { x: "Fees", y: 0.2 },
+            { x: "Closing", y: 100.3, total: true },
+          ]),
+        ]),
+      ),
+    ).not.toThrow();
+  });
+
+  it("refuses a total that is not the running total", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            waterfall([
+              { x: "Opening", y: 100, total: true },
+              { x: "Sales", y: 40 },
+              { x: "Closing", y: 150, total: true },
+            ]),
+          ]),
+        ),
+      "waterfall-total-mismatch",
+    );
+  });
+
+  it("refuses a negative bullet reading, target, or band, and bands out of order", () => {
+    for (const row of [
+      { x: "North", y: -1, target: 90 },
+      { x: "North", y: 84, target: -1 },
+      { x: "North", y: 84, target: 90, bands: [-5, 80] },
+    ]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([bullet([row])])),
+        "bullet-negative-value",
+      );
+    }
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([bullet([{ x: "North", y: 84, target: 90, bands: [80, 60, 100] }])]),
+        ),
+      "bullet-bands-not-ascending",
+    );
+  });
+
+  it("names the budget a waterfall, bullet, or slope chart exceeds", () => {
+    const steps = Array.from({ length: CANVAS_MAX_WATERFALL_STEPS + 1 }, (_value, index) => ({
+      x: `Step ${String(index)}`,
+      y: 1,
+    }));
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([waterfall(steps)])),
+      "waterfall-steps-budget-exceeded",
+    );
+    const rows = Array.from({ length: CANVAS_MAX_BULLET_ROWS + 1 }, (_value, index) => ({
+      x: `Row ${String(index)}`,
+      y: 1,
+      target: 2,
+    }));
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([bullet(rows)])),
+      "bullet-rows-budget-exceeded",
+    );
+    const series = Array.from({ length: CANVAS_MAX_SLOPE_SERIES + 1 }, (_value, index) => ({
+      seriesId: `s${String(index)}`,
+      label: `Series ${String(index)}`,
+      points: [
+        { x: "Before", y: index },
+        { x: "After", y: index + 1 },
+      ],
+    }));
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            {
+              blockId: "shift",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "chart",
+              chartType: "slope",
+              series,
+            },
+          ]),
+        ),
+      "slope-series-budget-exceeded",
+    );
+  });
+});
+
 describe("dashboard policy", () => {
   const tile = (blockId: string) => ({
     blockId,
@@ -5385,6 +5499,124 @@ describe("whiteboard validation", () => {
         ),
       "duplicate-whiteboard-section-id",
     );
+  });
+
+  describe("a picture on the board", () => {
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      alt: "A sketch of the new onboarding screen",
+      generatedImageId: "11111111-1111-4111-8111-111111111111",
+    };
+    const picture = (imageBlockId: string, itemId = "sketch-on-board") => ({
+      itemId,
+      type: "image",
+      imageBlockId,
+      x: 900,
+      y: 0,
+      width: 320,
+      height: 200,
+    });
+    const withPictures = (...pictures: ReadonlyArray<unknown>) => ({
+      ...board,
+      items: [...board.items, ...pictures],
+    });
+
+    it("places an image block the Canvas holds", () => {
+      const validated = validateCanvasDefinition(
+        withBlocks([withPictures(picture("sketch")), sketch]),
+      );
+      expect(validated.blocks.map((block) => block.kind)).toEqual(["whiteboard", "image"]);
+    });
+
+    it("refuses an image that carries a figure, caption, or badge, and says what to remove", () => {
+      const refusal = (image: Record<string, unknown>) => {
+        try {
+          validateCanvasDefinition(withBlocks([withPictures(picture("sketch")), image]));
+        } catch (error) {
+          expect(error).toBeInstanceOf(CanvasPolicyRejected);
+          expect((error as CanvasPolicyRejected).code).toBe("whiteboard-image-refused");
+          return (error as CanvasPolicyRejected).message;
+        }
+        throw new Error("expected a refusal");
+      };
+      expect(refusal({ ...sketch, caption: "The first screen" })).toContain(
+        "carries a caption the board cannot show: remove it from the image block, or keep the image in the document",
+      );
+      expect(refusal({ ...sketch, badge: { label: "Draft", tone: "neutral" } })).toContain(
+        "carries a badge",
+      );
+      expect(
+        refusal({ ...sketch, figure: { caption: "The first screen" }, caption: "Below" }),
+      ).toContain("carries a figure and a caption");
+    });
+
+    it("refuses an image that draws no picture, and keeps it in the document", () => {
+      const described = {
+        blockId: "described",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "image",
+        alt: "The screen as the source describes it",
+        sourceId: ids.source,
+      };
+      try {
+        validateCanvasDefinition(withBlocks([withPictures(picture("described")), described]));
+        throw new Error("expected a refusal");
+      } catch (error) {
+        expect(error).toBeInstanceOf(CanvasPolicyRejected);
+        expect((error as CanvasPolicyRejected).code).toBe("whiteboard-image-refused");
+        expect((error as CanvasPolicyRejected).message).toContain(
+          "draws no picture: a board places a generated, kept, or captured image, so keep this one in the document",
+        );
+      }
+    });
+
+    it("refuses a picture that names no image block", () => {
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([withPictures(picture("ghost")), sketch])),
+        "whiteboard-image-refused",
+      );
+      const note = {
+        blockId: "note",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "Hi",
+      };
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([withPictures(picture("note")), note])),
+        "whiteboard-image-refused",
+      );
+    });
+
+    it("refuses one picture placed twice, on one board or by a board and a layout", () => {
+      expectPolicyCode(
+        () =>
+          validateCanvasDefinition(
+            withBlocks([withPictures(picture("sketch"), picture("sketch", "again")), sketch]),
+          ),
+        "whiteboard-image-refused",
+      );
+      const row = {
+        blockId: "row",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "columns",
+        tracks: [{ blockIds: ["sketch"] }, { blockIds: ["aside"] }],
+      };
+      const aside = {
+        blockId: "aside",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "Aside",
+      };
+      expectPolicyCode(
+        () =>
+          validateCanvasDefinition(
+            withBlocks([withPictures(picture("sketch")), row, sketch, aside]),
+          ),
+        "block-placed-twice",
+      );
+    });
   });
 
   it("names the budget a board past its item count breaks", () => {

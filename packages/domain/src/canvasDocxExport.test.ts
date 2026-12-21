@@ -248,4 +248,47 @@ describe("buildCanvasDocx", () => {
     expect(text).toContain("As the plan and the review say.");
     expect(text).not.toContain("octant:");
   });
+
+  it("writes a sheet's summaries under it as tables, ending with the row over every group", () => {
+    const text = new TextDecoder().decode(
+      buildCanvasDocx(
+        sampleDocument([
+          {
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "spreadsheet",
+            blockId: "costs",
+            title: "Costs",
+            sheets: [
+              {
+                sheetId: "plan",
+                name: "Plan",
+                columns: [
+                  { id: "team", label: "Team", type: "text" },
+                  { id: "cost", label: "Cost", type: "number" },
+                ],
+                rows: [
+                  { id: "r1", cells: ["North", 120] },
+                  { id: "r2", cells: ["South", 80] },
+                  { id: "r3", cells: ["North", 60] },
+                ],
+                summaries: [
+                  {
+                    summaryId: "by-team",
+                    groupBy: ["team"],
+                    values: [{ columnId: "cost", total: "sum" }],
+                  },
+                ],
+              },
+            ],
+          },
+        ]),
+      ),
+    );
+    const summary = text.slice(text.indexOf("Cost by Team"));
+    expect(text.indexOf("Cost by Team")).toBeGreaterThan(text.indexOf(">Plan<"));
+    expect(text).toContain('<w:pStyle w:val="Heading4"/>');
+    for (const words of ["Total of Cost", "North", "180", "South", "All rows", "260"]) {
+      expect(summary).toContain(`>${words}<`);
+    }
+  });
 });

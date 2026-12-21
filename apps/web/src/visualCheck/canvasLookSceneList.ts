@@ -3,6 +3,8 @@ import type { SceneMeta } from "./sceneList";
 
 /** The scenes that draw diagrams and maps, and plans and math, in a look. */
 export const CANVAS_LOOK_BOARDS_SCENE = "canvas-look-boards";
+/** Charts of several types in a light look and a dark one, each in its look's series. */
+export const CANVAS_LOOK_CHARTS_SCENE = "canvas-look-charts";
 export const CANVAS_LOOK_PLANS_SCENE = "canvas-look-plans";
 /** A finished document: header, contents, numbered figures, references, and notes. */
 export const CANVAS_FINISHED_DOCUMENT_SCENE = "canvas-finished-document";
@@ -18,6 +20,8 @@ export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
 export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
 /** A sheet drawn for paper, as a PDF prints it: every row, the header, the totals. */
 export const CANVAS_SHEET_PAPER_SCENE = "canvas-sheet-paper";
+/** A sheet sorted as a view, with a named range and two summaries under it. */
+export const CANVAS_SHEET_SUMMARIES_SCENE = "canvas-sheet-summaries";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -28,6 +32,7 @@ export const CANVAS_SHEET_PAPER_SCENE = "canvas-sheet-paper";
 export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   ...CANVAS_LOOK_IDS.map((look) => ({ id: `canvas-look-${look}` })),
   { id: CANVAS_LOOK_BOARDS_SCENE },
+  { id: CANVAS_LOOK_CHARTS_SCENE },
   { id: CANVAS_LOOK_PLANS_SCENE },
   { id: CANVAS_FINISHED_DOCUMENT_SCENE },
   { id: CANVAS_DOCUMENT_EDITOR_SCENE },
@@ -36,4 +41,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_CREATE_STARTS_SCENE },
   { id: CANVAS_DOCUMENT_IMPORT_SCENE },
   { id: CANVAS_SHEET_PAPER_SCENE },
+  { id: CANVAS_SHEET_SUMMARIES_SCENE },
 ];

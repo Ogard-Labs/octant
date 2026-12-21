@@ -62,6 +62,10 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2rem 0 0.75rem; }
 h1 { font-size: 2rem; margin-top: 0; }
 a { color: var(--accent); }
 .meta, .note { color: var(--muted); font-size: 0.875rem; }
+.story { margin: 1rem 0; padding-left: 1.25rem; }
+.story > li + li { margin-top: 1rem; }
+.story p { margin: 0.25rem 0; }
+.summary tfoot td { font-weight: 600; border-top: 1px solid var(--line); }
 .subtitle { margin: -0.25rem 0 0.5rem; font-size: 1.125rem; color: var(--muted); }
 .byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem; color: var(--muted); font-size: 0.875rem; }
 .caption { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.875rem; }
@@ -152,6 +156,8 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .wb-shape { fill: var(--surface); stroke: var(--wb-tone); stroke-width: 1.5; }
 .wb-shape.wb-tone-neutral { stroke: var(--fg); }
 .wb-words { fill: var(--fg); }
+.wb-picture-frame { fill: color-mix(in srgb, var(--muted) 8%, var(--surface)); stroke: var(--line); stroke-width: 1; }
+.wb-picture-alt { fill: var(--muted); }
 .wb-title { font-weight: 600; }
 .wb-outline { margin: 0 0 1rem; color: var(--muted); }
 .design-frame { display: block; width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }

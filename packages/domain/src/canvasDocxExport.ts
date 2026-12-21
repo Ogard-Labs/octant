@@ -19,6 +19,7 @@ import {
 import type { CanvasPaperLook } from "./canvasLooks";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
+import { spreadsheetSummaryTables } from "./canvasSpreadsheetSummary";
 
 function escapeXml(value: string): string {
   return value
@@ -355,6 +356,19 @@ function renderOwnBlockXml(
             ],
           ),
         );
+        // Each summary under its sheet, as the grid draws it: its groups,
+        // then the row over every group.
+        for (const summary of spreadsheetSummaryTables(sheet)) {
+          nodes.push(paragraphXml(summary.title, links, "Heading4"));
+          nodes.push(
+            tableXml(
+              summary.columns,
+              [...summary.rows, summary.total].map((row) =>
+                row.map((value) => (value === null ? "" : String(value))),
+              ),
+            ),
+          );
+        }
       }
       return nodes;
     }

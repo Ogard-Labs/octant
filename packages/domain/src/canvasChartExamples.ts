@@ -249,6 +249,63 @@ export const monthlyGrowthExample = {
 };
 
 /**
+ * A data story: the chart pinned beside three steps that walk the reader
+ * from where the year began to where it ended, highlighting one plan, then
+ * zooming to the quarters it turned in with a note on the launch.
+ */
+export const planMixStoryExample = {
+  blockId: "plan-mix-story",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "line" as const,
+  title: "Team plans overtook Pro in the second half",
+  subtitle: "Paying accounts by plan at the end of each quarter, 2026",
+  series: [
+    {
+      seriesId: "team",
+      label: "Team",
+      points: [
+        { x: "Q1", y: 410 },
+        { x: "Q2", y: 520 },
+        { x: "Q3", y: 760 },
+        { x: "Q4", y: 980 },
+      ],
+    },
+    {
+      seriesId: "pro",
+      label: "Pro",
+      points: [
+        { x: "Q1", y: 690 },
+        { x: "Q2", y: 720 },
+        { x: "Q3", y: 740 },
+        { x: "Q4", y: 760 },
+      ],
+    },
+  ],
+  story: [
+    {
+      stepId: "start",
+      label: "Pro led as the year began",
+      text: "At the end of the first quarter Pro held 690 paying accounts, against 410 on Team.",
+      highlight: ["pro"],
+    },
+    {
+      stepId: "turn",
+      label: "Team caught up in the summer",
+      text: "Shared workspaces launched in July, and Team added 240 accounts in one quarter.",
+      range: { from: "Q2", to: "Q4" },
+      note: { seriesId: "team", x: "Q3", text: "Shared workspaces" },
+    },
+    {
+      stepId: "now",
+      label: "Team now leads",
+      text: "By December Team held 980 accounts, 220 more than Pro.",
+      highlight: ["team"],
+    },
+  ],
+};
+
+/**
  * A benchmark judged against its frame budgets: bars on their side so the
  * operation names read whole, a log scale because the readings span three
  * orders of magnitude, each value written at its bar, and the bars past the
@@ -293,6 +350,88 @@ export const latencyBudgetExample = {
   ],
 };
 
+/**
+ * How operating profit moved from last year to this one: each step a change,
+ * and the opening and closing figures as totals the steps add up to.
+ */
+export const profitBridgeExample = {
+  blockId: "profit-bridge",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "waterfall" as const,
+  title: "Support costs took back most of the price rise",
+  series: [
+    {
+      seriesId: "profit",
+      label: "Operating profit",
+      points: [
+        { x: "Last year", y: 420, total: true as const },
+        { x: "Price rise", y: 180 },
+        { x: "New customers", y: 95 },
+        { x: "Support costs", y: -140 },
+        { x: "Hosting", y: -45 },
+        { x: "This year", y: 510, total: true as const },
+      ],
+    },
+  ],
+};
+
+/** Each region's sales against its target, over the bands that read as poor, fair, and good. */
+export const regionTargetsExample = {
+  blockId: "region-targets",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "bullet" as const,
+  title: "South beat its target; North and West fell short",
+  series: [
+    {
+      seriesId: "sales",
+      label: "Sales",
+      points: [
+        { x: "North", y: 84, target: 90, bands: [60, 80, 100] },
+        { x: "South", y: 112, target: 100, bands: [60, 80, 120] },
+        { x: "West", y: 71, target: 80, bands: [50, 70, 90] },
+      ],
+    },
+  ],
+};
+
+/** How each plan's score moved between two surveys. */
+export const satisfactionShiftExample = {
+  blockId: "satisfaction-shift",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "slope" as const,
+  title: "Satisfaction rose on every plan but Free",
+  subtitle: "Average score out of 10, spring and autumn surveys",
+  series: [
+    {
+      seriesId: "team",
+      label: "Team",
+      points: [
+        { x: "Spring", y: 7.2 },
+        { x: "Autumn", y: 8.1 },
+      ],
+    },
+    {
+      seriesId: "pro",
+      label: "Pro",
+      points: [
+        { x: "Spring", y: 7.8 },
+        { x: "Autumn", y: 8 },
+      ],
+    },
+    {
+      seriesId: "free",
+      label: "Free",
+      points: [
+        { x: "Spring", y: 6.9 },
+        { x: "Autumn", y: 6.4 },
+      ],
+    },
+  ],
+};
+
 export const chartExamples = [
   revenueShareExample,
   costSplitExample,
@@ -304,6 +443,10 @@ export const chartExamples = [
   trafficSankeyExample,
   subscriberTrendExample,
   monthlyGrowthExample,
+  profitBridgeExample,
+  regionTargetsExample,
+  satisfactionShiftExample,
+  planMixStoryExample,
   latencyBudgetExample,
 ] as const;
 

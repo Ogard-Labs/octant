@@ -474,7 +474,9 @@ function slideBlockText(block: CanvasBlock): ReadonlyArray<Shown> {
       return [
         block.title,
         ...(block.sections ?? []).map((section) => section.label),
-        ...block.items.map((item) => (item.type === "shape" ? item.label : item.text)),
+        ...block.items.map((item) =>
+          item.type === "image" ? undefined : item.type === "shape" ? item.label : item.text,
+        ),
         ...(block.connectors ?? []).map((connector) => connector.label),
       ];
     case "mockup":

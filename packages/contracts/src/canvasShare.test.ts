@@ -14,6 +14,10 @@ import {
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
   CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION,
   CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION,
+  CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION,
+  CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION,
+  CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+  CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -792,6 +796,10 @@ describe("Canvas share contracts", () => {
         /^sheets\[\]\.(?:banded|dataBars|columns\[\]\.(?:validation|total))(?:$|\[|\.)/.test(
           path,
         )) ||
+      // A sheet's names are how its formulas read, so they stay on the host;
+      // a summary leaves as the table the host computed, not how it groups.
+      (kind === "spreadsheet" &&
+        /^(?:names|sheets\[\]\.summaries\[\]\.(?:groupBy|values))(?:$|\[|\.)/.test(path)) ||
       // Filters and small multiples are drawn on the host; a share starts
       // unfiltered and draws a chart's series together.
       (kind === "dashboard" && path === "filters") ||
@@ -911,6 +919,238 @@ describe("Canvas share contracts", () => {
     ).toThrow(
       "A design that reads the Canvas's tables and sheets requires Canvas share version 28.",
     );
+  });
+
+  it("carries a waterfall's totals and a bullet's targets and bands from share version 29", () => {
+    const waterfall = {
+      blockId: "bridge",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "waterfall",
+      series: [
+        {
+          seriesId: "profit",
+          label: "Profit",
+          points: [
+            { x: "Opening", y: 100, total: true },
+            { x: "Sales", y: 40 },
+            { x: "Closing", y: 140, total: true },
+          ],
+        },
+      ],
+    };
+    const bullet = {
+      blockId: "targets",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "bullet",
+      series: [
+        {
+          seriesId: "sales",
+          label: "Sales",
+          points: [{ x: "North", y: 84, target: 90, bands: [60, 80, 100] }],
+        },
+      ],
+    };
+    const slope = {
+      blockId: "shift",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "slope",
+      series: [
+        {
+          seriesId: "team",
+          label: "Team",
+          points: [
+            { x: "Spring", y: 7.2 },
+            { x: "Autumn", y: 8.1 },
+          ],
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION).toBe(29);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION,
+      blocks: [waterfall, bullet, slope],
+    });
+    expect(shared.blocks).toEqual([waterfall, bullet, slope]);
+    for (const block of [waterfall, bullet, slope]) {
+      expect(() =>
+        decodeCanvasStaticExportDocument({ ...document, schemaVersion: 28, blocks: [block] }),
+      ).toThrow("Waterfall, bullet, and slope charts require Canvas share version 29.");
+    }
+  });
+
+  it("carries a chart's data story from share version 30 and holds it to the chart", () => {
+    const story = {
+      blockId: "plans",
+      schemaVersion: 49,
+      kind: "chart",
+      chartType: "line",
+      series: [
+        {
+          seriesId: "team",
+          label: "Team",
+          points: [
+            { x: "Q1", y: 410 },
+            { x: "Q2", y: 520 },
+            { x: "Q3", y: 760 },
+          ],
+        },
+      ],
+      story: [
+        { stepId: "start", label: "Start", text: "Where the year began." },
+        {
+          stepId: "turn",
+          label: "Turn",
+          text: "Where it turned.",
+          range: { from: "Q2", to: "Q3" },
+          note: { seriesId: "team", x: "Q3", text: "Launch" },
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION).toBe(30);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION,
+      blocks: [story],
+    });
+    expect(shared.blocks).toEqual([story]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 29, blocks: [story] }),
+    ).toThrow("A chart's data story requires Canvas share version 30.");
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION,
+        blocks: [
+          {
+            ...story,
+            story: [story.story[0], { ...story.story[1], highlight: ["pro"] }],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+
+  it("carries a sheet's summaries as computed tables from share version 31", () => {
+    const book = {
+      blockId: "seats",
+      schemaVersion: 50,
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              title: "Cost by Team",
+              columns: ["Team", "Total of Cost"],
+              rows: [
+                ["North", 120],
+                ["South", 80],
+              ],
+              total: ["All rows", 200],
+            },
+          ],
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(31);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+      blocks: [book],
+    });
+    expect(shared.blocks).toEqual([book]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 30, blocks: [book] }),
+    ).toThrow("A sheet's summaries require Canvas share version 31.");
+    const [sheet] = book.sheets;
+    const [summary] = sheet?.summaries ?? [];
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+        blocks: [
+          {
+            ...book,
+            sheets: [{ ...sheet, summaries: [{ ...summary, total: ["All rows"] }] }],
+          },
+        ],
+      }),
+    ).toThrow("A shared summary's rows each hold one value a column.");
+    // A block's names never leave: a share evaluates no formula.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+        blocks: [{ ...book, names: [{ name: "Costs", sheetId: "seats", range: "B1:B2" }] }],
+      }),
+    ).toThrow();
+  });
+
+  it("carries a picture on a whiteboard from share version 32 as the image block it names", () => {
+    const image = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: 8,
+      sha256: "a".repeat(64),
+      data: "iVBORw0KGgo=",
+    };
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: 51,
+      kind: "image",
+      alt: "A sketch of the new onboarding screen",
+      imageRef: "image-1",
+    };
+    const board = {
+      blockId: "workshop",
+      schemaVersion: 51,
+      kind: "whiteboard",
+      items: [
+        {
+          itemId: "sketch-on-board",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(32);
+    const shared = {
+      ...document,
+      schemaVersion: CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+      blocks: [sketch, board],
+      images: [image],
+    };
+    expect(decodeCanvasStaticExportDocument(shared)).toEqual(shared);
+    expect(() => decodeCanvasStaticExportDocument({ ...shared, schemaVersion: 31 })).toThrow(
+      "A picture on a whiteboard requires Canvas share version 32.",
+    );
+    // The board names the picture; its bytes leave only as the image block's.
+    const [item] = board.items;
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...shared,
+        blocks: [sketch, { ...board, items: [{ ...item, imageRef: "image-1" }] }],
+      }),
+    ).toThrow();
   });
 
   it("carries React from the kit from share version 26", () => {
@@ -1340,7 +1580,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

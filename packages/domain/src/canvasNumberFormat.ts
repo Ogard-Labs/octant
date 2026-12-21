@@ -99,6 +99,18 @@ export function formatCanvasNumber(
   }
 }
 
+/**
+ * A plain number written to exactly `decimals` places, so readings set side by
+ * side line up ("8.0" beside "7.5" rather than "8").
+ */
+export function formatCanvasNumberFixed(value: number, decimals: number, locale?: string): string {
+  if (!Number.isFinite(value)) return "—";
+  return numberFormatter(locale, {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(value);
+}
+
 /** The same reading with a trailing unit label, for a metric that names one. */
 export function formatCanvasNumberWithUnit(
   value: number,

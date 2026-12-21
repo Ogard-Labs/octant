@@ -5,6 +5,7 @@ import {
   canvasDashboardCellWidth,
   canvasReadingOrder,
   packCanvasDashboardGrid,
+  whiteboardPlacedImageIds,
 } from "./canvasDashboardLayout";
 
 describe("dashboard reading order", () => {
@@ -164,5 +165,36 @@ describe("dashboard cell widths", () => {
     expect(canvasDashboardCellWidth({ gridWidth: 400, columns: 4, span: 1, kind: "metric" })).toBe(
       400,
     );
+  });
+});
+
+describe("whiteboard reading order", () => {
+  const board = (imageBlockId: string) => ({
+    blockId: "board",
+    kind: "whiteboard",
+    items: [{ itemId: "picture", type: "image", imageBlockId }],
+  });
+
+  it("reads an image a board places in the board, not again where it sits", () => {
+    const sketch = { blockId: "sketch", kind: "image" };
+    const row = { blockId: "row", kind: "columns", tracks: [{ blockIds: ["sketch"] }] };
+    expect(whiteboardPlacedImageIds([board("sketch"), sketch])).toEqual(new Set(["sketch"]));
+    expect(canvasReadingOrder([sketch, board("sketch")]).map((item) => item.kind)).toEqual([
+      "block",
+    ]);
+    // A group never draws a picture its board already draws.
+    const items = canvasReadingOrder([board("sketch"), row, sketch]);
+    const group = items[1];
+    if (group?.kind !== "group") throw new Error("expected a group");
+    expect(group.sections).toEqual([[]]);
+  });
+
+  it("leaves a block in place when a picture names one that is not an image", () => {
+    const note = { blockId: "note", kind: "rich-text" };
+    expect(whiteboardPlacedImageIds([board("note"), note]).size).toBe(0);
+    expect(canvasReadingOrder([board("note"), note]).map((item) => item.kind)).toEqual([
+      "block",
+      "block",
+    ]);
   });
 });

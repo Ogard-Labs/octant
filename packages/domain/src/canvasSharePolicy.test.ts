@@ -24,6 +24,9 @@ import {
 import { barListExamples } from "./canvasBarListExamples";
 import {
   chartExamples,
+  profitBridgeExample,
+  regionTargetsExample,
+  satisfactionShiftExample,
   serviceProfileRadarExample,
   signupFunnelExample,
   trafficSankeyExample,
@@ -390,6 +393,26 @@ describe("Canvas share policy", () => {
     expect(receipt.document.blocks).toEqual(
       blocks.map((block) => ({ ...block, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION })),
     );
+  });
+
+  it("shares a waterfall's totals, a bullet's targets and bands, and a slope's readings", () => {
+    const blocks = [profitBridgeExample, regionTargetsExample, satisfactionShiftExample];
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: { ...current.definition, schemaVersion: CANVAS_SCHEMA_VERSION, blocks },
+      }),
+      context,
+    });
+    expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    // The titles stay behind as every chart's do; the readings leave whole.
+    const withoutHeading = (block: Record<string, unknown>) => {
+      const { title: _title, subtitle: _subtitle, ...rest } = block;
+      return { ...rest, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION };
+    };
+    expect(receipt.document.blocks).toEqual(blocks.map((block) => withoutHeading(block)));
   });
 
   it("shares a mockup with its library components and definitions at share version 13, refused by version 12", () => {
@@ -884,6 +907,62 @@ describe("Canvas share policy", () => {
     expect(document.blocks[0]).not.toHaveProperty("keptImage");
   });
 
+  it("shares a picture on a whiteboard as the image block it names, with the share's own image and no host id", () => {
+    const imageId = "9a9a9a9a-9a9a-4a9a-8a9a-9a9a9a9a9a9a";
+    const pixel = {
+      mediaType: "image/png" as const,
+      data: "iVBORw0KGgo=",
+      byteLength: 8,
+      sha256: "d".repeat(64),
+    };
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: imageId,
+      alt: "A sketch of the sign-up screen",
+    };
+    const picture = {
+      itemId: "screen",
+      type: "image",
+      imageBlockId: "sketch",
+      x: 300,
+      y: 20,
+      width: 320,
+      height: 200,
+    };
+    const board = {
+      blockId: "flow",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [{ itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 }, picture],
+    };
+    const shared = exportStaticDocument({
+      request,
+      current: {
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          provenance: { ...current.definition.provenance, mode: "work" },
+          blocks: [sketch, board],
+        },
+      },
+      context,
+      images: new Map([
+        [canvasShareImageKey({ kind: "generated-image", imageId } as never), pixel],
+      ]),
+    });
+    const document = decodeCanvasStaticExportDocument(shared.document);
+    expect(document.images).toEqual([{ imageRef: "image-1", ...pixel }]);
+    expect(document.blocks[0]).toMatchObject({ kind: "image", imageRef: "image-1" });
+    const sharedBoard = document.blocks[1];
+    if (sharedBoard?.kind !== "whiteboard") throw new Error("expected a whiteboard");
+    expect(sharedBoard.items[1]).toEqual(picture);
+    expect(JSON.stringify(document)).not.toContain(imageId);
+  });
+
   it("shares a validated brand and richer diagram fields at the current share version, and leaves presenter notes and a captured page behind", () => {
     const captureId = "66666666-6666-4666-8666-666666666666";
     const design = {
@@ -925,8 +1004,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(47);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(51);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
@@ -1811,6 +1890,72 @@ describe("a public link's payload", () => {
         ],
       },
     ]);
+  });
+
+  it("carries a sheet's summaries as the tables the host computed and leaves its names behind", () => {
+    const book = {
+      blockId: "seats",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" as const },
+            { id: "cost", label: "Cost", type: "number" as const, total: "sum" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+            // As the host stores it: computed, reading the name.
+            { id: "r3", cells: ["North", { formula: "=SUM(Costs)/10", cached: 20 }] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              groupBy: ["team"],
+              values: [{ columnId: "cost", total: "sum" as const }],
+            },
+          ],
+        },
+      ],
+      names: [{ name: "Costs", sheetId: "seats", range: "B1:B2" }],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([book]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.shareSchemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    const [shared] = payload.blocks;
+    expect(shared).not.toHaveProperty("names");
+    expect(shared).toMatchObject({
+      sheets: [
+        {
+          // The totals row joins the rows; the summary was computed before it.
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+            { id: "r3", cells: ["North", { formula: "=SUM(Costs)/10", cached: 20 }] },
+            { id: "totals", cells: ["Total", 220] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              title: "Cost by Team",
+              columns: ["Team", "Total of Cost"],
+              rows: [
+                ["North", 140],
+                ["South", 80],
+              ],
+              total: ["All rows", 220],
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it("starts a dashboard unfiltered and draws a chart's series together", () => {

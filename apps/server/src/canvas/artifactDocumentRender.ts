@@ -10,6 +10,7 @@ import {
   type CanvasDesignFontFaceResolution,
   type CanvasMockupNode,
   type CanvasNumberFormat,
+  type CanvasScalar,
   type CanvasStatusTone,
 } from "@octant/contracts/canvas";
 import {
@@ -48,6 +49,7 @@ import {
 } from "@octant/domain/canvas-comparison-matrix";
 import { canvasMathRenderOptions } from "@octant/domain/canvas-math-policy";
 import { spreadsheetTotalsRowValues } from "@octant/domain/canvas-spreadsheet-sheet-tools";
+import { spreadsheetSummaryTables } from "@octant/domain/canvas-spreadsheet-summary";
 import {
   canvasDocumentDateLabel,
   canvasDocumentOutline,
@@ -73,6 +75,10 @@ import { layoutCanvasDiagram } from "@octant/domain/canvas-diagram-layout";
 import { layoutCanvasPlanGantt } from "@octant/domain/canvas-plan-gantt-layout";
 import { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import { whiteboardOutline } from "@octant/domain/canvas-whiteboard-layout";
+import {
+  canvasChartStoryStateReading,
+  canvasChartStoryStates,
+} from "@octant/domain/canvas-chart-story";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
 import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
@@ -84,12 +90,15 @@ import {
   drawCanvasExportChart,
   EXPORT_AXIS,
   EXPORT_GRID,
+  EXPORT_HALO,
   EXPORT_INK,
   EXPORT_MUTED,
   EXPORT_SECONDARY,
   type CanvasExportDrawing,
   type CanvasExportLegendEntry,
   EXPORT_SERIES_COLORS,
+  canvasExportChangeChartReadings,
+  canvasExportStoryPalette,
   exportSeriesPalette,
   type ExportPalette,
 } from "./canvasExportChart";
@@ -104,6 +113,7 @@ import {
   drawCanvasExportSwimlane,
   drawCanvasExportTreemap,
   drawCanvasExportWhiteboard,
+  type CanvasExportBoardPictures,
 } from "./canvasExportDiagrams";
 
 /**
@@ -502,6 +512,32 @@ function renderDocument(
   const prose = canvasDocumentProse(definition.blocks);
   const read = (block: CanvasBlock): ReadonlyArray<Piece> =>
     captioned(block, drawn(documentProseBlock(block, prose)), prose);
+  // A whiteboard's pictures are the image blocks it places, which read in the
+  // board and nowhere else: each reads as its alt text, and the HTML form
+  // draws the picture from the export's own images when it has one. Only the
+  // drawing asks for the address, once a picture, so the picture is charged
+  // to the file's image budget once.
+  const boardImages = new Map(
+    definition.blocks
+      .filter((block) => block.kind === "image")
+      .map((block) => [String(block.blockId), block] as const),
+  );
+  const boardPictures: CanvasExportBoardPictures = {
+    alt: (imageBlockId) => {
+      const image = boardImages.get(imageBlockId);
+      return image === undefined ? undefined : reading(image.alt);
+    },
+    address: (imageBlockId) => {
+      const image = boardImages.get(imageBlockId);
+      if (image === undefined || format !== "html" || options.images === undefined) {
+        return undefined;
+      }
+      if (!canvasImageBlockDrawsPicture(image)) return undefined;
+      return options.images
+        .forDesign({ blockId: image.blockId, assets: canvasImageBlockAssets(image) })
+        .address(String(CANVAS_IMAGE_BLOCK_ASSET_ID));
+    },
+  };
   // A design's frames are drawn only in the HTML form and only as written by
   // acknowledgement; a design the export cannot draw reads as its titles.
   const drawn = (block: CanvasBlock): ReadonlyArray<Piece> =>
@@ -513,14 +549,16 @@ function renderDocument(
           options.designFonts?.get(String(block.blockId)),
           canvasDesignPageData(block, definition.blocks),
         ) ?? piecesFor(block, palette))
-      : block.kind === "mockup" && format === "html" && options.pictures !== "reading"
-        ? mockupPagePieces(block)
-        : block.kind === "image" &&
-            canvasImageBlockDrawsPicture(block) &&
-            format === "html" &&
-            options.images !== undefined
-          ? pictureImagePieces(block, options.images)
-          : piecesFor(block, palette);
+      : block.kind === "whiteboard"
+        ? whiteboardPieces(block, boardPictures)
+        : block.kind === "mockup" && format === "html" && options.pictures !== "reading"
+          ? mockupPagePieces(block)
+          : block.kind === "image" &&
+              canvasImageBlockDrawsPicture(block) &&
+              format === "html" &&
+              options.images !== undefined
+            ? pictureImagePieces(block, options.images)
+            : piecesFor(block, palette);
   // A dashboard reads where it sits: its title, then each placed block in
   // cell order, which is the order the screen's grid reads at one column. A
   // tab reads under its label and a column in track order, and a dashboard in
@@ -955,30 +993,35 @@ function piecesFor(
     case "chart": {
       // The picture the screen draws, then every reading under it, so a value
       // a mark cannot label is still in the file.
+      const changeItems = canvasExportChangeChartReadings(block, reading, (value) =>
+        chartReading(value, block),
+      );
       const items =
-        block.chartType === "sankey"
-          ? (block.links ?? []).map(
-              (link) =>
-                `${reading(link.source)} → ${reading(link.target)} = ${scalar(link.value, block.format)}`,
-            )
-          : [
-              ...block.series.flatMap((series) =>
-                series.points.map((point) => {
-                  const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
-                  return [
-                    `${reading(series.label)}: ${scalar(point.x, block.format)} = ${chartReading(point.y, block)}`,
-                    point.note === undefined ? "" : ` — ${reading(point.note)}`,
-                    point.emphasis === true ? " (highlighted)" : "",
-                    flag === undefined ? "" : ` (${reading(canvasChartFlagReading(flag))})`,
-                  ].join("");
-                }),
-              ),
-              // A budget or a limit reads as its own line after the readings.
-              ...(block.referenceLines ?? []).map(
-                (line) =>
-                  `${reading(line.label)}: ${chartReading(line.value, block)} (reference line)`,
-              ),
-            ];
+        changeItems !== undefined
+          ? changeItems
+          : block.chartType === "sankey"
+            ? (block.links ?? []).map(
+                (link) =>
+                  `${reading(link.source)} → ${reading(link.target)} = ${scalar(link.value, block.format)}`,
+              )
+            : [
+                ...block.series.flatMap((series) =>
+                  series.points.map((point) => {
+                    const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
+                    return [
+                      `${reading(series.label)}: ${scalar(point.x, block.format)} = ${chartReading(point.y, block)}`,
+                      point.note === undefined ? "" : ` — ${reading(point.note)}`,
+                      point.emphasis === true ? " (highlighted)" : "",
+                      flag === undefined ? "" : ` (${reading(canvasChartFlagReading(flag))})`,
+                    ].join("");
+                  }),
+                ),
+                // A budget or a limit reads as its own line after the readings.
+                ...(block.referenceLines ?? []).map(
+                  (line) =>
+                    `${reading(line.label)}: ${chartReading(line.value, block)} (reference line)`,
+                ),
+              ];
       const heading: ReadonlyArray<Piece> = [
         ...(block.title === undefined
           ? []
@@ -987,6 +1030,34 @@ function piecesFor(
           ? []
           : [{ kind: "paragraph" as const, text: reading(block.subtitle) }]),
       ];
+      if (block.story !== undefined) {
+        // A data story is drawn step by step, as on paper: each step's text,
+        // the chart in that step's state, and what the step does to it in
+        // words; the whole chart's readings follow once.
+        const steps = canvasChartStoryStates(block).flatMap((state): ReadonlyArray<Piece> => {
+          const drawing = drawCanvasExportChart(
+            state.block,
+            reading,
+            canvasExportStoryPalette(block.series, state.highlight, palette),
+          );
+          return [
+            {
+              kind: "heading",
+              level: 5,
+              text: reading(`${String(state.index + 1)}. ${state.step.label}`),
+            },
+            { kind: "paragraph", text: reading(state.step.text) },
+            ...(drawing === undefined
+              ? []
+              : [{ kind: "drawing" as const, ...drawing, yieldsToReading: true as const }]),
+            {
+              kind: "paragraph",
+              text: reading(canvasChartStoryStateReading(block, state.step)),
+            },
+          ];
+        });
+        return [...heading, ...steps, { kind: "data", pieces: [{ kind: "list", items }] }];
+      }
       return [
         ...heading,
         ...pictured(drawCanvasExportChart(block, reading, palette), [{ kind: "list", items }]),
@@ -1289,32 +1360,8 @@ function piecesFor(
       }
       return [...headerPieces, ...pictured(drawCanvasExportMap(block, reading), dataPieces)];
     }
-    case "whiteboard": {
-      // Each section's words in reading order, then what lies outside every
-      // section, then the connectors: the board read as an outline.
-      const outline = whiteboardOutline(block);
-      const pieces: Piece[] = [];
-      for (const group of outline.groups) {
-        pieces.push({
-          kind: "heading",
-          level: 3,
-          text: group.label === undefined ? "Elsewhere on the board" : reading(group.label),
-        });
-        pieces.push({
-          kind: "list",
-          items: group.entries.length === 0 ? ["Nothing here yet"] : group.entries.map(reading),
-        });
-      }
-      if (outline.links.length > 0) {
-        pieces.push({ kind: "heading", level: 3, text: "Connections" });
-        pieces.push({ kind: "list", items: outline.links.map(reading) });
-      }
-      const header: Piece[] =
-        block.title === undefined
-          ? []
-          : [{ kind: "heading", level: 2, text: reading(block.title) }];
-      return [...header, ...pictured(drawCanvasExportWhiteboard(block, reading), pieces)];
-    }
+    case "whiteboard":
+      return whiteboardPieces(block, undefined);
     case "plan": {
       const phases = new Map(
         block.phases.map((phase) => [String(phase.phaseId), reading(phase.title)]),
@@ -1488,6 +1535,23 @@ function piecesFor(
               : [totals.map((value) => (value === null ? "" : reading(String(value))))]),
           ],
         });
+        // Each summary as the grid draws it under the sheet: its groups, then
+        // the row over every group, recomputed from the rows as they stand.
+        for (const summary of spreadsheetSummaryTables(sheet)) {
+          const cell = (value: CanvasScalar, index: number) => {
+            if (value === null) return "";
+            if (typeof value === "number") {
+              return formatCanvasNumber(value, summary.formats[index]?.format);
+            }
+            return reading(String(value));
+          };
+          pieces.push({ kind: "heading", level: 4, text: reading(summary.title) });
+          pieces.push({
+            kind: "table",
+            headers: summary.columns.map((column) => reading(column)),
+            rows: [...summary.rows, summary.total].map((row) => row.map(cell)),
+          });
+        }
       }
       return pieces;
     }
@@ -1728,6 +1792,38 @@ function pictureImagePieces(
     imageReading(block),
     `<figure class="image"><img src="${escapeXml(source)}" alt="${escapeXml(alt)}">${heading === "" && caption === "" ? "" : `<figcaption>${heading}${escapeXml(caption)}</figcaption>`}</figure>`,
   );
+}
+
+/**
+ * A whiteboard as its picture and its outline: each section's words in
+ * reading order, then what lies outside every section, then the connectors.
+ * A picture the board places reads as its image block's alt text, and the
+ * HTML form draws the picture itself when the export carries it.
+ */
+function whiteboardPieces(
+  block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>,
+  pictures: CanvasExportBoardPictures | undefined,
+): ReadonlyArray<Piece> {
+  const outline = whiteboardOutline(block, pictures?.alt);
+  const pieces: Piece[] = [];
+  for (const group of outline.groups) {
+    pieces.push({
+      kind: "heading",
+      level: 3,
+      text: group.label === undefined ? "Elsewhere on the board" : reading(group.label),
+    });
+    pieces.push({
+      kind: "list",
+      items: group.entries.length === 0 ? ["Nothing here yet"] : group.entries.map(reading),
+    });
+  }
+  if (outline.links.length > 0) {
+    pieces.push({ kind: "heading", level: 3, text: "Connections" });
+    pieces.push({ kind: "list", items: outline.links.map(reading) });
+  }
+  const header: Piece[] =
+    block.title === undefined ? [] : [{ kind: "heading", level: 2, text: reading(block.title) }];
+  return [...header, ...pictured(drawCanvasExportWhiteboard(block, reading, pictures), pieces)];
 }
 
 /** `html` is built here from filtered, escaped text; `text` is what Markdown writes. */
@@ -2026,6 +2122,7 @@ function lookDocumentStyle(designSystem: CanvasDefinition["designSystem"]): stri
     `svg [stroke="${EXPORT_AXIS}"]{stroke:${role("--oct-chart-axis")}}`,
     `svg [fill="${EXPORT_AXIS}"]{fill:${role("--oct-chart-axis")}}`,
     `svg [stroke="${EXPORT_GRID}"]{stroke:${role("--oct-chart-grid")}}`,
+    `svg [stroke="${EXPORT_HALO}"]{stroke:${role("--oct-bg")}}`,
     `@media print{body{background:${role("--oct-bg")};color:${role("--oct-fg")};-webkit-print-color-adjust:exact;print-color-adjust:exact}}`,
   ].join("");
 }

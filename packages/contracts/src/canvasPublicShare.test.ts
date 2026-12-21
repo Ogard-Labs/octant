@@ -32,6 +32,139 @@ describe("a public share document", () => {
     expect(() => decodeCanvasPublicShareDocument({ ...document, blocks: [action] })).toThrow();
   });
 
+  it("draws a waterfall, bullet, or slope chart only from share version 29", () => {
+    const waterfall = {
+      blockId: "bridge",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "waterfall",
+      series: [
+        {
+          seriesId: "profit",
+          label: "Profit",
+          points: [
+            { x: "Opening", y: 100, total: true },
+            { x: "Sales", y: 40 },
+          ],
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 29, blocks: [waterfall] })
+        .blocks,
+    ).toEqual([waterfall]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 28, blocks: [waterfall] }),
+    ).toThrow("Waterfall, bullet, and slope charts require Canvas share version 29.");
+  });
+
+  it("carries a chart's data story only from share version 30", () => {
+    const story = {
+      blockId: "plans",
+      schemaVersion: 49,
+      kind: "chart",
+      chartType: "line",
+      series: [
+        {
+          seriesId: "team",
+          label: "Team",
+          points: [
+            { x: "Q1", y: 410 },
+            { x: "Q2", y: 520 },
+          ],
+        },
+      ],
+      story: [
+        { stepId: "start", label: "Start", text: "Where the year began." },
+        { stepId: "end", label: "End", text: "Where it ended.", highlight: ["team"] },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 30, blocks: [story] })
+        .blocks,
+    ).toEqual([story]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 29, blocks: [story] }),
+    ).toThrow("A chart's data story requires Canvas share version 30.");
+  });
+
+  it("carries a sheet's summaries only from share version 31", () => {
+    const book = {
+      blockId: "seats",
+      schemaVersion: 50,
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [{ id: "r1", cells: ["North", 120] }],
+          summaries: [
+            {
+              summaryId: "by-team",
+              title: "Cost by Team",
+              columns: ["Team", "Total of Cost"],
+              rows: [["North", 120]],
+              total: ["All rows", 120],
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 31, blocks: [book] })
+        .blocks,
+    ).toEqual([book]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 30, blocks: [book] }),
+    ).toThrow("A sheet's summaries require Canvas share version 31.");
+  });
+
+  it("carries a picture on a whiteboard only from share version 32", () => {
+    // An image the share does not carry still names its block, which the
+    // board draws as its frame and alt text.
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: 51,
+      kind: "image",
+      alt: "A sketch of the new onboarding screen",
+    };
+    const board = {
+      blockId: "workshop",
+      schemaVersion: 51,
+      kind: "whiteboard",
+      items: [
+        {
+          itemId: "sketch-on-board",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({
+        ...document,
+        shareSchemaVersion: 32,
+        blocks: [sketch, board],
+      }).blocks,
+    ).toEqual([sketch, board]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({
+        ...document,
+        shareSchemaVersion: 31,
+        blocks: [sketch, board],
+      }),
+    ).toThrow("A picture on a whiteboard requires Canvas share version 32.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

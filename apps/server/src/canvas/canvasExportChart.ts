@@ -1,10 +1,17 @@
 import type { CanvasBlock, CanvasStatusTone } from "@octant/contracts/canvas";
 import {
+  canvasBulletBandReading,
+  canvasBulletRows,
+  layoutCanvasBullet,
+} from "@octant/domain/canvas-bullet-layout";
+import {
   canvasChartAxisShare,
   canvasChartAxisValues,
   canvasChartBarBase,
   canvasChartFlaggingLine,
   canvasChartValueAxis,
+  formatCanvasChartChange,
+  formatCanvasChartPercent,
   formatCanvasChartReading,
   layoutCanvasHorizontalBars,
 } from "@octant/domain/canvas-chart-readings";
@@ -15,6 +22,15 @@ import {
 import { canvasDesignSystemSeries } from "@octant/domain/canvas-design-system-policy";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 import { layoutCanvasSankey } from "@octant/domain/canvas-sankey-layout";
+import {
+  canvasSlopeReadingFormat,
+  canvasSlopeReadings,
+  layoutCanvasSlope,
+} from "@octant/domain/canvas-slope-layout";
+import {
+  canvasWaterfallSteps,
+  layoutCanvasWaterfall,
+} from "@octant/domain/canvas-waterfall-layout";
 import {
   CHART_BAR_GAP,
   CHART_BAR_RADIUS,
@@ -82,6 +98,12 @@ const SERIES_DASHES: ReadonlyArray<string | undefined> = [
 export const EXPORT_INK = token("text-primary", "#4a4a4e");
 export const EXPORT_MUTED = token("text-muted", "#6e6e72");
 export const EXPORT_SECONDARY = token("text-secondary", "#58585c");
+/**
+ * The ground a chart sits on, which a note's halo is stroked in so the note
+ * reads clear of a line or bar it sits over; a look's stylesheet redraws it
+ * in the look's own ground.
+ */
+export const EXPORT_HALO = token("workspace", "#ffffff");
 const AXIS = token("border-strong", "#bdbdbb");
 const GRID = token("border", "#e0e0de");
 /** The axis and grid inks, which a look's stylesheet redraws in its own lines. */
@@ -130,6 +152,23 @@ export function seriesColor(index: number, palette: ExportPalette = EXPORT_SERIE
   return palette[index % palette.length] ?? EXPORT_INK;
 }
 
+/**
+ * The palette a data story's step draws with: each highlighted series in its
+ * own colour and the rest in the axis ink, which a look remaps as it does the
+ * axis, so the step's series stand out on every scheme. One entry per series,
+ * so a chart of more than six series keeps each one's place.
+ */
+export function canvasExportStoryPalette(
+  series: ReadonlyArray<{ readonly seriesId: string }>,
+  highlight: ReadonlySet<string> | undefined,
+  palette: ExportPalette = EXPORT_SERIES_COLORS,
+): ExportPalette {
+  if (highlight === undefined) return palette;
+  return series.map((item, index) =>
+    highlight.has(String(item.seriesId)) ? seriesColor(index, palette) : AXIS,
+  );
+}
+
 function seriesDash(index: number): string | undefined {
   return SERIES_DASHES[index % SERIES_DASHES.length];
 }
@@ -147,12 +186,18 @@ export function svgText(
     readonly fill?: string;
     readonly size?: number;
     readonly weight?: number;
+    /** A ground stroked behind the letters, so the text reads clear of a mark under it. */
+    readonly halo?: string;
   } = {},
 ): string {
   if (value.length === 0) return "";
   const anchor = options.anchor === undefined ? "" : ` text-anchor="${options.anchor}"`;
   const weight = options.weight === undefined ? "" : ` font-weight="${String(options.weight)}"`;
-  return `<text x="${round(x)}" y="${round(y)}" font-size="${String(options.size ?? FONT)}" fill="${options.fill ?? EXPORT_MUTED}"${anchor}${weight}>${escapeXml(value)}</text>`;
+  const halo =
+    options.halo === undefined
+      ? ""
+      : ` stroke="${options.halo}" stroke-width="5" stroke-linejoin="round" paint-order="stroke"`;
+  return `<text x="${round(x)}" y="${round(y)}" font-size="${String(options.size ?? FONT)}" fill="${options.fill ?? EXPORT_MUTED}"${anchor}${weight}${halo}>${escapeXml(value)}</text>`;
 }
 
 /** A label cut to what its slot holds, with an ellipsis rather than a wrap. */
@@ -219,6 +264,12 @@ export function drawCanvasExportChart(
       return radar(block, label, palette);
     case "sankey":
       return sankey(block, label, palette);
+    case "waterfall":
+      return waterfall(block, label, palette);
+    case "bullet":
+      return bullet(block, label, palette);
+    case "slope":
+      return slope(block, label, palette);
     case "line":
     case "area":
     case "bar":
@@ -235,6 +286,58 @@ export function drawCanvasExportChart(
       const unhandled: never = block.chartType;
       return unhandled;
     }
+  }
+}
+
+/**
+ * Every reading of a waterfall, bullet, or slope chart as an export lists it
+ * under the picture, in the words its readings table uses, or undefined for
+ * any other chart type. `read` writes a value with its unit.
+ */
+export function canvasExportChangeChartReadings(
+  block: ChartBlock,
+  label: Label,
+  read: (value: number) => string,
+): ReadonlyArray<string> | undefined {
+  const change = (value: number) => label(formatCanvasChartChange(value, block));
+  switch (block.chartType) {
+    case "waterfall":
+      return canvasWaterfallSteps(block.series[0]?.points ?? []).map((step) => {
+        const name = categoryText(step.x, block, label);
+        return step.kind === "total"
+          ? `${name}: total ${read(step.after)}`
+          : `${name}: ${change(step.change)}, running total ${read(step.after)}`;
+      });
+    case "bullet":
+      return canvasBulletRows(block.series[0]?.points ?? []).map((row) =>
+        [
+          `${categoryText(row.x, block, label)}: ${read(row.reading)}`,
+          `goal ${read(row.target)}`,
+          row.ofTarget === undefined
+            ? undefined
+            : `${formatCanvasChartPercent(row.ofTarget)} of goal`,
+          row.band === undefined ? undefined : `band ${canvasBulletBandReading(row)}`,
+        ]
+          .filter((part) => part !== undefined)
+          .join(", "),
+      );
+    case "slope": {
+      const points = block.series[0]?.points;
+      const from = categoryText(points?.[0]?.x ?? "", block, label);
+      const to = categoryText(points?.[1]?.x ?? "", block, label);
+      // Every reading of a slope shares the chart's decimals, as its picture does.
+      const shared = canvasSlopeReadingFormat(block);
+      const readShared = (value: number) => label(formatCanvasChartReading(value, shared));
+      const changeShared = (value: number) => label(formatCanvasChartChange(value, shared));
+      return canvasSlopeReadings(block.series).map(
+        (reading) =>
+          `${label(reading.label)}: ${readShared(reading.start)} at ${from}, ${readShared(reading.end)} at ${to}, ${changeShared(reading.change)}${
+            reading.ratio === undefined ? "" : ` (${formatCanvasChartPercent(reading.ratio, true)})`
+          }`,
+      );
+    }
+    default:
+      return undefined;
   }
 }
 
@@ -271,6 +374,7 @@ function seriesLegend(
       block.chartType === "line" ||
       block.chartType === "area" ||
       block.chartType === "radar" ||
+      block.chartType === "slope" ||
       (block.chartType === "bar-line" && series.mark === "line");
     return {
       label: label(series.label),
@@ -565,6 +669,7 @@ function cartesian(
             anchor,
             fill: EXPORT_INK,
             weight: 600,
+            halo: EXPORT_HALO,
           }),
         );
       });
@@ -863,5 +968,209 @@ function sankey(
     width: WIDTH,
     height,
     markup: parts.join(""),
+  };
+}
+
+/**
+ * A waterfall as the window draws it, from the same layout: rises in the
+ * first series colour, falls in the second, totals in the muted ink, each
+ * change written signed above or below its bar, and a dashed connector
+ * carrying the running total from bar to bar.
+ */
+function waterfall(
+  block: ChartBlock,
+  label: Label,
+  palette: ExportPalette,
+): CanvasExportDrawing | undefined {
+  const points = block.series[0]?.points ?? [];
+  if (points.length === 0) return undefined;
+  const height = GUTTER_TOP + 12 + PLOT_HEIGHT + GUTTER_BOTTOM;
+  const layout = layoutCanvasWaterfall({
+    points,
+    width: WIDTH,
+    height,
+    gutter: GUTTER_LEFT,
+    top: GUTTER_TOP + 12,
+    right: GUTTER_RIGHT,
+    bottom: GUTTER_BOTTOM,
+  });
+  const fillFor = (kind: "rise" | "fall" | "total") =>
+    kind === "total" ? EXPORT_MUTED : seriesColor(kind === "fall" ? 1 : 0, palette);
+  const parts: string[] = [];
+  for (const [index, tick] of layout.ticks.entries()) {
+    parts.push(
+      `<line x1="${round(layout.plot.left)}" x2="${round(layout.plot.right)}" y1="${round(tick.y)}" y2="${round(tick.y)}" stroke="${tick.value === 0 ? AXIS : GRID}" stroke-width="1"/>`,
+      svgText(
+        layout.plot.left - 6,
+        tick.y + 4,
+        tickLabel(tick.value, index === layout.ticks.length - 1, block),
+        { anchor: "end" },
+      ),
+    );
+  }
+  for (const connector of layout.connectors) {
+    parts.push(
+      `<line x1="${round(connector.x1)}" x2="${round(connector.x2)}" y1="${round(connector.y)}" y2="${round(connector.y)}" stroke="${AXIS}" stroke-width="1" stroke-dasharray="2 2"/>`,
+    );
+  }
+  const slot = (layout.plot.right - layout.plot.left) / layout.bars.length;
+  const labelEvery = Math.max(1, Math.ceil(56 / Math.max(1, slot)));
+  for (const bar of layout.bars) {
+    parts.push(
+      `<rect x="${round(bar.left)}" y="${round(bar.top)}" width="${round(bar.width)}" height="${round(bar.height)}" rx="${String(CHART_BAR_RADIUS)}" fill="${fillFor(bar.kind)}"/>`,
+    );
+    if (slot >= 40) {
+      const text =
+        bar.kind === "total"
+          ? formatCanvasChartReading(bar.after, block)
+          : formatCanvasChartChange(bar.change, block);
+      parts.push(
+        svgText(bar.center, bar.kind === "fall" ? bar.top + bar.height + 13 : bar.top - 4, text, {
+          anchor: "middle",
+          fill: EXPORT_SECONDARY,
+        }),
+      );
+    }
+    if (bar.index % labelEvery === 0) {
+      parts.push(
+        svgText(
+          bar.center,
+          layout.plot.bottom + 16,
+          fit(categoryText(bar.x, block, label), Math.floor((slot * labelEvery) / 7)),
+          { anchor: "middle" },
+        ),
+      );
+    }
+  }
+  const kinds = new Set(layout.bars.map((bar) => bar.kind));
+  const legend = (["rise", "fall", "total"] as const)
+    .filter((kind) => kinds.has(kind))
+    .map((kind) => ({
+      label: kind === "rise" ? "Rise" : kind === "fall" ? "Fall" : "Total",
+      color: fillFor(kind),
+    }));
+  return {
+    label: `waterfall chart of ${String(layout.bars.length)} steps`,
+    width: WIDTH,
+    height,
+    markup: parts.join(""),
+    legend,
+  };
+}
+
+/**
+ * A bullet chart as the window draws it, from the same layout: each row's
+ * bands in the axis ink lightening as they rise, its reading as a narrow bar
+ * in the first series colour, its target as a tick in the text ink, and its
+ * reading written just after the row's marks.
+ */
+function bullet(
+  block: ChartBlock,
+  label: Label,
+  palette: ExportPalette,
+): CanvasExportDrawing | undefined {
+  const points = block.series[0]?.points ?? [];
+  if (points.length === 0) return undefined;
+  const names = points.map((point) => categoryText(point.x, block, label));
+  const labelWidth = 150;
+  const valueWidth = 90;
+  const layout = layoutCanvasBullet({
+    points,
+    width: WIDTH,
+    gutter: labelWidth,
+    tail: valueWidth,
+  });
+  const bandOpacity = [0.55, 0.35, 0.2];
+  const parts: string[] = [];
+  for (const [index, tick] of layout.ticks.entries()) {
+    parts.push(
+      svgText(
+        tick.x,
+        layout.plot.bottom + 16,
+        tickLabel(tick.value, index === layout.ticks.length - 1, block),
+        { anchor: "middle" },
+      ),
+    );
+  }
+  for (const row of layout.rows) {
+    parts.push(
+      svgText(0, row.middle + 4, fit(names[row.index] ?? "", 22), { fill: EXPORT_INK }),
+      ...row.bandRects.map(
+        (band) =>
+          `<rect x="${round(band.x)}" y="${round(row.top)}" width="${round(band.width)}" height="${round(row.height)}" fill="${AXIS}" fill-opacity="${String(bandOpacity[band.level] ?? 0.2)}"/>`,
+      ),
+      `<rect x="${round(row.bar.x)}" y="${round(row.bar.y)}" width="${round(row.bar.width)}" height="${round(row.bar.height)}" fill="${seriesColor(0, palette)}"/>`,
+      `<rect x="${round(row.targetX - 1)}" y="${round(row.top + 3)}" width="2" height="${round(row.height - 6)}" fill="${EXPORT_INK}"/>`,
+      svgText(row.end + 8, row.middle + 4, formatCanvasChartReading(row.reading, block)),
+    );
+  }
+  return {
+    label: `bullet chart of ${String(layout.rows.length)} rows against their goals`,
+    width: WIDTH,
+    height: layout.height,
+    markup: parts.join(""),
+    legend: [
+      { label: "Reading", color: seriesColor(0, palette) },
+      { label: "Goal", color: EXPORT_INK, line: "solid" },
+    ],
+  };
+}
+
+/**
+ * A slope chart as the window draws it, from the same layout: a line per
+ * series between the two category axes, each end named beside it with its
+ * reading, labels pushed apart where ends crowd.
+ */
+function slope(
+  block: ChartBlock,
+  label: Label,
+  palette: ExportPalette,
+): CanvasExportDrawing | undefined {
+  if (block.series.length === 0) return undefined;
+  const height = Math.max(240, block.series.length * 14 + 56);
+  const layout = layoutCanvasSlope({
+    series: block.series.map((series) => ({ ...series, label: label(series.label) })),
+    width: WIDTH,
+    height,
+    gutter: 150,
+  });
+  const shared = canvasSlopeReadingFormat(block);
+  const parts: string[] = [];
+  for (const [index, x] of [layout.x1, layout.x2].entries()) {
+    const category = layout.categories[index === 0 ? 0 : 1];
+    parts.push(
+      `<line x1="${round(x)}" x2="${round(x)}" y1="${round(layout.top)}" y2="${round(layout.bottom)}" stroke="${AXIS}" stroke-width="1"/>`,
+      svgText(x, layout.top - 12, fit(categoryText(category, block, label), 24), {
+        anchor: "middle",
+        fill: EXPORT_INK,
+        weight: 600,
+      }),
+    );
+  }
+  for (const line of layout.lines) {
+    const color = seriesColor(line.seriesIndex, palette);
+    const dash = seriesDash(line.seriesIndex);
+    const start = formatCanvasChartReading(line.start, shared);
+    const end = formatCanvasChartReading(line.end, shared);
+    parts.push(
+      `<line x1="${round(layout.x1)}" y1="${round(line.y1)}" x2="${round(layout.x2)}" y2="${round(line.y2)}" stroke="${color}" stroke-width="${String(CHART_LINE_WIDTH)}" stroke-linecap="round"${dash === undefined ? "" : ` stroke-dasharray="${dash}"`}/>`,
+      `<circle cx="${round(layout.x1)}" cy="${round(line.y1)}" r="${String(CHART_DOT_RADIUS)}" fill="${color}"/>`,
+      `<circle cx="${round(layout.x2)}" cy="${round(line.y2)}" r="${String(CHART_DOT_RADIUS)}" fill="${color}"/>`,
+      svgText(layout.x1 - 10, line.startLabelY + 4, `${fit(line.label, 14)} ${start}`, {
+        anchor: "end",
+        fill: EXPORT_INK,
+      }),
+      svgText(layout.x2 + 10, line.endLabelY + 4, `${end} ${fit(line.label, 14)}`, {
+        fill: EXPORT_INK,
+      }),
+    );
+  }
+  const legend = legendFor(block, label, palette);
+  return {
+    label: chartLabel(block, label),
+    width: WIDTH,
+    height,
+    markup: parts.join(""),
+    ...(legend.length === 0 ? {} : { legend }),
   };
 }

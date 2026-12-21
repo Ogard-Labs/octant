@@ -34,21 +34,6 @@ export function scaleX(index: number, count: number, width: number, inset: numbe
   return inset + (index / (count - 1)) * (width - inset * 2);
 }
 
-/** Maps a y value (as a proportion of the domain) to a y coordinate in [0, height]. */
-export function scaleY(value: number, domain: YDomain, height: number, inset: number): number {
-  const span = domain.max - domain.min;
-  if (span <= 0) return inset + height / 2;
-  const p = (value - domain.min) / span;
-  return inset + (1 - p) * (height - inset * 2);
-}
-
-/** Center of a category slot along a shared x axis. */
-export function categoryCenter(index: number, count: number, width: number, inset: number): number {
-  if (count <= 0) return width / 2;
-  const slot = (width - inset * 2) / count;
-  return inset + slot * index + slot / 2;
-}
-
 export interface PieWedge {
   readonly start: number;
   readonly end: number;

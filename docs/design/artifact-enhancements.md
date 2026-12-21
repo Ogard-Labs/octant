@@ -2,14 +2,13 @@
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, 3, the generator and library, 4, finished documents,
-5, the document editor, 6, sheets, and 7, dashboards, are built, and so are
-parts of 8 (the deck's PowerPoint export, PDF, and selectable slide text, and
-PDF for every other artifact), of 9 (the library kit and brand on running
-designs), of 10 (quick starts, imports, addressing comments, and copying
-out), of 11 and 12 (Design Studio), of 13 (the whiteboard, the formula bar,
-and chart from a selection), and of 14 (motion, recording, and running
-designs that read the Canvas's own tables and sheets); nothing else here
-is.** [Canvas](canvas.md),
+5, the document editor, 6, sheets, 7, dashboards, and 13, whiteboards, more
+charts, data stories, and sheet tools, are built, and so are parts of 8 (the
+deck's PowerPoint export, PDF, and selectable slide text, and PDF for every
+other artifact), of 9 (the library kit and brand on running designs), of 10
+(quick starts, imports, addressing comments, and copying out), of 11 and 12
+(Design Studio), and of 14 (motion, recording, and running designs that read
+the Canvas's own tables and sheets); nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -30,17 +29,16 @@ exports.
 What is built, and what most limits how finished each artifact looks or how
 well it responds:
 
-| Artifact               | Built today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | What holds it back                                                                                                                                                                                              |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Documents              | Headings, safe Markdown `rich-text` in a document editor with an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports.                                                                                                                                                                          | Without a look, typed text draws in the app's face and theme. Text can name a Canvas or a thread inline, but not a Project file.                                                                                |
-| Sheets                 | Multi-sheet formulas (136 functions, 101 of them adopted from formula.js, cross-sheet references, cycle and error values) in a grid with range selection, fill, copy and paste, column widths, and frozen rows and columns. List and range validation, totals rows, banding, data bars, and tone-based conditional formatting. Charts bound to ranges, chart from a selection, a formula bar that completes names and shows arguments, sheet checks, and CSV, TSV, a styled XLSX that reopens as the sheet, and a PDF of every row, at 1,000 rows and 10,000 cells a sheet. | No named ranges, summaries, or sort and filter views. Formats are set per column, not per cell.                                                                                                                 |
-| Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and chart, table, metric, progress, and status blocks. Present with notes and fullscreen, one-click deck proposal, and a PNG or PDF page per slide.                                                                                                                                                                                                                                                                                                                                               | Each designed slide is styled by hand. Data slides are bare blocks with no slide layout. There are no builds, transitions, or presenter view. Running frames are refused, and the PDF holds slides as pictures. |
-| Dashboards and charts  | 13 chart types plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, and chart checks. A dashboard's PDF is one landscape page.                                                                                                                                                                 | A chart's look comes only from the workspace theme or a design system. The share viewer offers no filters, and a metric or table has no rows to drill into.                                                     |
-| Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page.                                                                                                                                                                                                                                                                                                                                                                                | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
-| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                                                                                                                                                                                                      | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
-| Whiteboards            | Diagram boards with deterministic layouts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No freeform board for sticky notes, shapes, and loose ideas.                                                                                                                                                    |
-| Motion                 | Generated video from video models.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | No animation an agent writes, revises, and exports to video.                                                                                                                                                    |
-| Media and the rest     | Images (generated, Project, captured, kept), generated video, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks.                                                                                                                                                                                                                                                                                                                                                                                                                           | An image cannot say what must stay in frame when a layout crops it.                                                                                                                                             |
+| Artifact               | Built today                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | What holds it back                                                                                                                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Documents              | Headings, safe Markdown `rich-text` in a document editor with an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports.                                                                                                                                                                                                                          | Without a look, typed text draws in the app's face and theme. Text can name a Canvas or a thread inline, but not a Project file.                                                                                |
+| Sheets                 | Multi-sheet formulas (136 functions, 101 of them adopted from formula.js, cross-sheet references, cycle and error values) in a grid with range selection, fill, copy and paste, column widths, and frozen rows and columns. List and range validation, totals rows, banding, data bars, and tone-based conditional formatting. Charts bound to ranges, chart from a selection, a formula bar that completes names and shows arguments, named ranges, sort and filter views, summaries, sheet checks, and CSV, TSV, a styled XLSX that reopens as the sheet, and a PDF of every row, at 1,000 rows and 10,000 cells a sheet. | Formats are set per column, not per cell. An XLSX file leaves summaries out.                                                                                                                                    |
+| Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and chart, table, metric, progress, and status blocks. Present with notes and fullscreen, one-click deck proposal, and a PNG or PDF page per slide.                                                                                                                                                                                                                                                                                                                                                                                               | Each designed slide is styled by hand. Data slides are bare blocks with no slide layout. There are no builds, transitions, or presenter view. Running frames are refused, and the PDF holds slides as pictures. |
+| Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                        | The share viewer offers no filters, and a metric or table has no rows to drill into.                                                                                                                            |
+| Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                        | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
+| Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                                                                                                                                                                                                                                                      | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
+| Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that the desktop app records to video.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Play is not recorded, and recording needs the desktop app.                                                                                                                                                      |
+| Media and the rest     | Images (generated, Project, captured, kept) with a focus point, generated video with a poster moment, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks, all in the look's faces and roles.                                                                                                                                                                                                                                                                                                                                                                                                | Nothing this direction plans for them remains.                                                                                                                                                                  |
 
 ## Principles every phase keeps
 
@@ -377,8 +375,9 @@ data bars, the styled XLSX, and the sheet checks below, at Canvas schema
 version 41 ([Working a sheet](canvas.md#working-a-sheet)). Formats are set per
 column; per-cell formats remain. Phase 13 built the formula bar's completion,
 argument hints, and outlines of the cells a formula reads, and chart from a
-selection ([Working a sheet](canvas.md#working-a-sheet)). Named ranges, sort
-and filter views, and summaries remain.
+selection ([Working a sheet](canvas.md#working-a-sheet)), and then named
+ranges, sort and filter views, and summaries, at Canvas schema version 50 and
+share version 31.
 
 - **More formula functions.** Pure, deterministic functions from a pinned MIT
   library (formula.js) join the evaluator in `packages/domain`. The host keeps
@@ -407,10 +406,20 @@ and filter views, and summaries remain.
   and the cells a formula reads outlined.
 - **Named ranges, sort, and filter views.** A sheet may name a range, and
   formulas and charts may use the name. Sorting and filtering are view state,
-  as they are for tables, and never reorder stored rows.
+  as they are for tables, and never reorder stored rows. _Built in phase 13:_
+  names belong to the spreadsheet and read the same from every sheet, and an
+  XLSX file keeps them as defined names. A name holds no dot, so moving a
+  formula's references never rewrites part of a name. While a view is on, the
+  grid reads and copies but does not edit, because an edit in a sorted or
+  filtered grid lands on rows that are not next to each other.
 - **Summaries.** A summary table groups a sheet's rows by one or two columns and
   totals, counts, or averages the rest, recomputed by a pure function in
-  `packages/domain` whenever the sheet changes.
+  `packages/domain` whenever the sheet changes. _Built in phase 13:_ up to four
+  a sheet, drawn under its tabs with a row over every group, the first column's
+  groups in the order they first appear and each one's second-column groups
+  within it, a blank group last. A share carries each one as the table the
+  host computed. An XLSX file leaves them out, because a workbook would hold
+  them as a pivot table.
 - **Chart from a selection.** A selected range offers **Chart this**, which adds
   a chart block bound to that range through the existing `sourceSheet`.
 
@@ -557,8 +566,11 @@ the chart checks, at Canvas schema version 42
 starts unfiltered and draws a chart's series together, so it stays at share
 version 25, and the share viewer offers no filters yet. A drill opens under the
 chart rather than beside it, so it reads in a narrow dock, and a metric or a
-table drawn from a sheet has no sheet binding to drill into. Looks, the three
-chart types, data stories, and explorables remain.
+table drawn from a sheet has no sheet binding to drill into. Phase 13 built
+charts in a look ([Canvas: Looks](canvas.md#looks)), with no schema change,
+the waterfall, bullet, and slope charts at Canvas schema version 48 and
+share version 29, and data stories at Canvas schema version 49 and share
+version 30. Explorables were built in phase 14.
 
 - **Dashboard filters.** A dashboard whose cells draw from one spreadsheet may
   declare up to three filters over that sheet's columns. Every cell bound to the
@@ -572,15 +584,23 @@ chart types, data stories, and explorables remain.
   `packages/domain`, so the export draws the same grid.
 - **Looks.** Charts take the look's series palette, and the axis, grid, and
   label inks stay as [Canvas visuals](canvas-visuals.md#data-visualisation)
-  sets them.
+  sets them. _Built in phase 13:_ every surface that draws a chart, the
+  exports included, takes the same six series.
 - **Three more chart types.** A waterfall for how a total is built up and
   broken down, a bullet chart for a reading against its target and bands, and a
   slope chart for change between two points. Each has a pure layout in
-  `packages/domain` and a readings table, as every chart type does.
+  `packages/domain` and a readings table, as every chart type does. _Built in
+  phase 13:_ the three hold their own readings rather than a sheet's, because
+  a running total and a target have no column in a range. A waterfall's
+  totals are held to the sum of its steps.
 - **Data stories.** A document may pin a chart beside its text and step the
   chart through named states (a highlighted series, a zoomed range, a note) as
   the reader scrolls past each paragraph. The host draws the steps from typed
-  fields, and print, exports, and shares draw every state in order.
+  fields, and print, exports, and shares draw every state in order. _Built in
+  phase 13:_ a chart's `story` of 2 to 12 steps on a line, area, scatter,
+  bar, or grouped bar chart that holds its own readings. A line under the
+  chart says what each step shows, so the state is never carried by colour
+  alone, and a public link writes that line under each step.
 - **Explorables.** A visualization that needs its own interaction (a simulation,
   a custom D3 graphic) is a running design built with the library kit. It may
   read the Canvas's own sheets and tables, read-only, so it stays in step with
@@ -710,8 +730,12 @@ writes into the page as frozen values (threat model F25, built in phase 14).
 ## New artifact kinds
 
 The whiteboard was built in phase 13
-([Canvas: Whiteboard block](canvas.md#whiteboard-block)); placing images on a
-board remains.
+([Canvas: Whiteboard block](canvas.md#whiteboard-block)), and so were
+pictures on a board, at Canvas schema version 51 and share version 32. A
+picture names an image block of the same Canvas, so it keeps that block's
+one source, alt text, and authority, and the board only places it. The
+board draws the picture alone, so an image with a figure, caption, or badge
+stays in the document.
 
 - **Whiteboards.** A freeform board for working ideas out with agents: sticky
   notes, text, shapes, connectors, images, and named sections on an infinite
@@ -859,11 +883,16 @@ that changes what people can do links a user guide PR.
     schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the
     library kit, with `react-dom` and `scheduler`, and Sucrase 3.35.1 (MIT) in
     the server.
-13. **Whiteboards, more charts, data stories, and sheet tools (in part).**
+13. **Whiteboards, more charts, data stories, and sheet tools (built).**
     The `whiteboard` block is built, at Canvas schema 45 and share version 27,
     with no new dependency, and so are the formula bar and chart from a
-    selection, with no Canvas schema change. Images on a board, waterfall,
-    bullet, and slope charts, data stories, named ranges, and summaries remain.
+    selection, with no Canvas schema change, and so are charts in a look,
+    whose exports take the window's six series, and so are waterfall, bullet,
+    and slope charts, at Canvas schema 48 and share version 29, and data
+    stories, at Canvas schema 49 and share version 30, and named ranges,
+    sort and filter views, and summaries, at Canvas schema 50 and share
+    version 31, and pictures on a board, at Canvas schema 51 and share
+    version 32.
 14. **Motion, recording, explorables, and data apps (built),** after the
     threat model update (F25 and F26). Motion at Canvas schema 46, with no
     share version, and the Canvas's own tables and sheets in a running design

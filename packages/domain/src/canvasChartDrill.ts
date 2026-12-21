@@ -8,8 +8,8 @@ import type {
 } from "@octant/contracts/canvas";
 import {
   evaluateCanvasSpreadsheet,
-  parseRangeRef,
   spreadsheetCellDisplayValue,
+  spreadsheetRangeOnSheet,
 } from "./canvasSpreadsheetFormula";
 
 /**
@@ -65,8 +65,19 @@ export function canvasChartDrillRows(
   keepRow: (row: number) => boolean = () => true,
 ): CanvasChartDrill | undefined {
   const sheet = canvasChartSourceSheet(chart, blocks);
+  const source = chart.sourceSheet;
+  const book =
+    source === undefined
+      ? undefined
+      : blocks.find(
+          (candidate): candidate is CanvasSpreadsheetBlock =>
+            candidate.kind === "spreadsheet" &&
+            String(candidate.blockId) === String(source.blockId),
+        );
   const range =
-    chart.sourceSheet === undefined ? undefined : parseRangeRef(chart.sourceSheet.categoryRange);
+    source === undefined || book === undefined
+      ? undefined
+      : spreadsheetRangeOnSheet(source.categoryRange, book, source.sheetId);
   if (sheet === undefined || range === undefined) return undefined;
   if (range.startCol !== range.endCol || range.startRow < 0) return undefined;
   if (range.endRow >= sheet.rows.length || range.startCol >= sheet.columns.length) return undefined;

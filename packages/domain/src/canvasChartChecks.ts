@@ -34,14 +34,16 @@ export type CanvasChartCheck =
 
 /**
  * Chart types whose series are not lines or bars to tell apart: a pie, a
- * donut, and a funnel draw one series's points as their parts, and a sankey
- * draws flows.
+ * donut, a funnel, a waterfall, and a bullet chart draw one series's points as
+ * their parts, and a sankey draws flows.
  */
 const ONE_SERIES_TYPES: ReadonlySet<CanvasChartBlock["chartType"]> = new Set([
   "pie",
   "donut",
   "funnel",
   "sankey",
+  "waterfall",
+  "bullet",
 ]);
 
 function chartChecks(chart: CanvasChartBlock): ReadonlyArray<CanvasChartCheck> {

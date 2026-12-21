@@ -1,4 +1,5 @@
 import type { CanvasId, CanvasVersionId } from "@octant/contracts/canvas";
+import { CANVAS_SHARE_SCHEMA_VERSION } from "@octant/contracts/canvas-share";
 import type { CanvasShareOverview } from "@octant/contracts/canvas-share-access-log";
 import type {
   CanvasShareResult,
@@ -596,6 +597,65 @@ describe("CanvasSharePanel", () => {
     expect(view).toHaveTextContent("Lines of code");
     expect(view).toHaveTextContent("Commits");
     expect(view).toHaveTextContent("packages/domain/src/canvasPolicy.ts");
+  });
+
+  it("draws a shared sheet's summary from the table the host computed", async () => {
+    const onOpen = vi.fn(
+      async () =>
+        ({
+          kind: "allowed",
+          document: {
+            ...exportDocument(),
+            schemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
+            blocks: [
+              {
+                blockId: "seats",
+                schemaVersion: 50,
+                kind: "spreadsheet",
+                title: "Seats",
+                sheets: [
+                  {
+                    sheetId: "plan",
+                    name: "Plan",
+                    columns: [
+                      { id: "team", label: "Team", type: "text" },
+                      { id: "cost", label: "Cost", type: "number" },
+                    ],
+                    rows: [
+                      { id: "r1", cells: ["North", 120] },
+                      { id: "r2", cells: ["South", 80] },
+                      { id: "r3", cells: ["North", 60] },
+                    ],
+                    summaries: [
+                      {
+                        summaryId: "by-team",
+                        title: "Cost by Team",
+                        columns: ["Team", "Total of Cost"],
+                        rows: [
+                          ["North", 180],
+                          ["South", 80],
+                        ],
+                        total: ["All rows", 260],
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+          },
+          event: { eventId: "x" },
+        }) as never,
+    );
+    renderPanel({ overview: overview({ snapshots: [activeSnapshot()] }), onOpen });
+
+    fireEvent.click(screen.getByTestId(`canvas-share-open-${snapshotId}`));
+
+    const view = await screen.findByTestId("canvas-share-snapshot-view");
+    const summary = within(view).getByRole("region", { name: "Cost by Team" });
+    expect(summary).toHaveTextContent("Total of Cost");
+    expect(summary).toHaveTextContent("North180");
+    expect(summary).toHaveTextContent("All rows260");
+    expect(within(summary).queryByRole("button", { name: /Remove/ })).toBeNull();
   });
 
   it("fails closed when an allowed open serves a document that is not the sanitized contract", async () => {

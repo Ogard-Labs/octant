@@ -8,6 +8,7 @@ import {
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { chartExampleBlocks } from "@octant/domain";
 import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
 import type { HostId } from "@octant/contracts/host";
 import type { ReactNode } from "react";
@@ -24,12 +25,14 @@ import {
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
+  CANVAS_LOOK_CHARTS_SCENE,
   CANVAS_LOOK_PLANS_SCENE,
   CANVAS_SHEET_TOOLS_SCENE,
   CANVAS_DASHBOARD_TOOLS_SCENE,
   CANVAS_CREATE_STARTS_SCENE,
   CANVAS_DOCUMENT_IMPORT_SCENE,
   CANVAS_SHEET_PAPER_SCENE,
+  CANVAS_SHEET_SUMMARIES_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -152,6 +155,16 @@ const BOARD_BLOCKS: ReadonlyArray<unknown> = [
     routes: [{ routeId: "trunk", label: "Trunk", markerIds: ["north", "south"], style: "solid" }],
   },
 ];
+
+/**
+ * Charts whose marks cover the look's series: stacked and grouped bars, bars
+ * with a line, a donut, a radar, and a sankey. Every hue is the look's, and
+ * the axis, grid, and labels keep their roles.
+ */
+const CHART_TYPES_IN_A_LOOK = new Set(["stacked-bar", "bar-line", "donut", "radar", "sankey"]);
+const CHART_BLOCKS: ReadonlyArray<unknown> = chartExampleBlocks().filter((block) =>
+  CHART_TYPES_IN_A_LOOK.has(block.chartType),
+);
 
 /** A plan's Gantt bars and links, and display math. */
 const PLAN_BLOCKS: ReadonlyArray<unknown> = [
@@ -360,6 +373,56 @@ const SHEET_BLOCKS: ReadonlyArray<unknown> = [
 ];
 
 /**
+ * A sheet of seats with a named range and two summaries under it: cost and
+ * hours by team, with a blank team as its own group, and seats counted by
+ * team and plan. The scene sorts it by cost, as a view, before the picture.
+ */
+const SUMMARY_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "seats",
+    kind: "spreadsheet",
+    title: "Seats by team",
+    names: [{ name: "Costs", sheetId: "seats", range: "C1:C5" }],
+    sheets: [
+      {
+        sheetId: "seats",
+        name: "Seats",
+        columns: [
+          { id: "team", label: "Team", type: "text" },
+          { id: "plan", label: "Plan", type: "text" },
+          { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+          { id: "hours", label: "Hours", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["North", "Pro", 120, 4] },
+          { id: "r2", cells: ["South", "Team", 80, 2] },
+          { id: "r3", cells: ["North", "Team", 60, 3] },
+          { id: "r4", cells: [null, "Pro", 40, null] },
+          { id: "r5", cells: ["South", "Pro", 110, 6] },
+        ],
+        summaries: [
+          {
+            summaryId: "by-team",
+            groupBy: ["team"],
+            values: [
+              { columnId: "cost", total: "sum" },
+              { columnId: "hours", total: "average" },
+            ],
+          },
+          {
+            summaryId: "by-plan",
+            title: "Seats by team and plan",
+            groupBy: ["team", "plan"],
+            values: [{ columnId: "plan", total: "count" }],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+/**
  * A dashboard over one sheet: its filters at All under the title, a bar chart
  * drawn from the sheet, a metric the filters do not reach, and a line chart
  * of three regions drawn as small multiples on one axis.
@@ -513,6 +576,12 @@ const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["editorial", "dark"],
 ];
 
+/** Charts in a warm light look beside a dark one with a vivid accent. */
+const CHART_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
+  ["studio", "light"],
+  ["stage", "dark"],
+];
+
 /** The look's faces load on first use; a picture waits for them. */
 async function facesLoaded() {
   await document.fonts.ready;
@@ -538,6 +607,14 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="diagram"] svg')();
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="map"] svg')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_LOOK_CHARTS_SCENE,
+    render: () => <CanvasLookPair blocks={CHART_BLOCKS} pair={CHART_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] [data-block-kind="chart"] svg')();
       await facesLoaded();
     },
   },
@@ -587,6 +664,24 @@ export const CANVAS_LOOK_RENDERERS = [
     ),
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__grid--paper')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_SHEET_SUMMARIES_SCENE,
+    render: () => <CanvasLookPair blocks={SUMMARY_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__summary-table')();
+      // Each look's sheet is sorted by cost, highest first, as a person would.
+      for (const sort of document.querySelectorAll<HTMLButtonElement>(
+        ".canvas-spreadsheet__sort",
+      )) {
+        if (sort.textContent === "Cost") {
+          sort.click();
+          sort.click();
+        }
+      }
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__view')();
       await facesLoaded();
     },
   },

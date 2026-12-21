@@ -12,7 +12,10 @@ import {
   layoutCanvasDiagram,
   type CanvasDiagramLayout,
 } from "@octant/domain/canvas-diagram-layout";
+import { layoutCanvasBullet } from "@octant/domain/canvas-bullet-layout";
 import { layoutCanvasSankey } from "@octant/domain/canvas-sankey-layout";
+import { layoutCanvasSlope } from "@octant/domain/canvas-slope-layout";
+import { layoutCanvasWaterfall } from "@octant/domain/canvas-waterfall-layout";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 import {
   layoutCanvasFlow,
@@ -453,9 +456,105 @@ function bars(
       return radar(block, y, width, palette);
     case "sankey":
       return sankey(block, y, width, palette);
+    case "waterfall":
+      return waterfall(block, y, width, palette);
+    case "bullet":
+      return bullet(block, y, width, palette);
+    case "slope":
+      return slope(block, y, width, palette);
     default:
       return simpleBars(block, y, width, palette);
   }
+}
+
+/** The same steps the screen draws, from the shared layout; a total in the muted ink. */
+function waterfall(
+  block: Extract<CanvasBlock, { readonly kind: "chart" }>,
+  y: number,
+  width: number,
+  palette: ArtifactThumbnailPalette,
+): string {
+  const points = (block.series[0]?.points ?? []).slice(0, 16);
+  if (points.length === 0) return grid(y, width, palette);
+  const layout = layoutCanvasWaterfall({
+    points,
+    width,
+    height: CHART_HEIGHT,
+    gutter: 0,
+    top: 1,
+    right: 0,
+    bottom: 1,
+  });
+  return layout.bars
+    .map((bar) =>
+      bar.kind === "total"
+        ? `<rect x="${String(round(PADDING + bar.left))}" y="${String(round(y + bar.top))}" width="${String(Math.max(2, round(bar.width)))}" height="${String(Math.max(1, round(bar.height)))}" rx="${String(CHART_BAR_RADIUS)}" fill="${palette.muted}" opacity="0.6"/>`
+        : column(
+            PADDING + bar.left,
+            bar.width,
+            y + bar.top,
+            Math.max(1, bar.height),
+            palette,
+            bar.kind === "fall" ? 0.45 : 0.85,
+          ),
+    )
+    .join("");
+}
+
+/** The same rows the screen draws: bands behind, a narrow reading, and a target tick. */
+function bullet(
+  block: Extract<CanvasBlock, { readonly kind: "chart" }>,
+  y: number,
+  width: number,
+  palette: ArtifactThumbnailPalette,
+): string {
+  const points = (block.series[0]?.points ?? []).slice(0, 4);
+  if (points.length === 0) return grid(y, width, palette);
+  const rowHeight = Math.max(4, (CHART_HEIGHT - (points.length - 1) * 12) / points.length);
+  const layout = layoutCanvasBullet({ points, width, gutter: 0, rowHeight, bottom: 0 });
+  return layout.rows
+    .map((row) =>
+      [
+        ...row.bandRects.map(
+          (band) =>
+            `<rect x="${String(round(PADDING + band.x))}" y="${String(round(y + row.top))}" width="${String(round(band.width))}" height="${String(round(row.height))}" fill="${palette.muted}" opacity="${opacityFor(0.4 - band.level * 0.1)}"/>`,
+        ),
+        column(PADDING + row.bar.x, row.bar.width, y + row.bar.y, row.bar.height, palette, 0.9),
+        `<rect x="${String(round(PADDING + row.targetX - 1))}" y="${String(round(y + row.top))}" width="2" height="${String(round(row.height))}" fill="${palette.ink}"/>`,
+      ].join(""),
+    )
+    .join("");
+}
+
+/** A line per series between the two category axes. */
+function slope(
+  block: Extract<CanvasBlock, { readonly kind: "chart" }>,
+  y: number,
+  width: number,
+  palette: ArtifactThumbnailPalette,
+): string {
+  if (block.series.length === 0) return grid(y, width, palette);
+  const layout = layoutCanvasSlope({
+    series: block.series.slice(0, 8),
+    width,
+    height: CHART_HEIGHT,
+    gutter: width * 0.2,
+    top: 2,
+    bottom: 2,
+  });
+  const axes = [layout.x1, layout.x2]
+    .map(
+      (x) =>
+        `<rect x="${String(round(PADDING + x))}" y="${String(y)}" width="1" height="${String(CHART_HEIGHT)}" fill="${palette.muted}" opacity="0.5"/>`,
+    )
+    .join("");
+  const lines = layout.lines
+    .map(
+      (line, index) =>
+        `<line x1="${String(round(PADDING + layout.x1))}" y1="${String(round(y + line.y1))}" x2="${String(round(PADDING + layout.x2))}" y2="${String(round(y + line.y2))}" stroke="${palette.accent}" stroke-width="${String(CHART_LINE_WIDTH)}" stroke-linecap="round" opacity="${opacityFor(0.9 - index * 0.12)}"/>`,
+    )
+    .join("");
+  return `${axes}${lines}`;
 }
 
 /** Centred stages, each as wide as its share of the first, top to bottom. */

@@ -724,6 +724,142 @@ describe("share service", () => {
     expect(page).toContain("Client → Server: calls");
   });
 
+  test("draws a waterfall, a bullet, and a slope chart as their readings tables", async () => {
+    start();
+    const chart = (chartType: string, series: ReadonlyArray<unknown>) => ({
+      blockId: chartType,
+      schemaVersion: 48,
+      kind: "chart",
+      chartType,
+      series,
+    });
+    const created = await create(
+      createBody([
+        chart("waterfall", [
+          {
+            seriesId: "profit",
+            label: "Profit",
+            points: [
+              { x: "Opening", y: 100, total: true },
+              { x: "Costs", y: -15 },
+              { x: "Closing", y: 85, total: true },
+            ],
+          },
+        ]),
+        chart("bullet", [
+          {
+            seriesId: "sales",
+            label: "Sales",
+            points: [{ x: "North", y: 84, target: 90, bands: [60, 80, 100] }],
+          },
+        ]),
+        chart("slope", [
+          {
+            seriesId: "free",
+            label: "Free",
+            points: [
+              { x: "Spring", y: 8 },
+              { x: "Autumn", y: 6 },
+            ],
+          },
+        ]),
+      ]),
+    );
+    const page = await (await fetch(created.url)).text();
+    expect(page).toContain("waterfall chart, shown as data");
+    expect(page).toContain('<th scope="col">Running total</th>');
+    expect(page).toContain("<td>Costs</td><td>\u221215</td><td>85</td>");
+    expect(page).toContain("<td>Closing</td><td>Total</td><td>85</td>");
+    expect(page).toContain("<td>North</td><td>84</td><td>90</td><td>93.3%</td><td>3 of 3</td>");
+    expect(page).toContain('<th scope="col">Spring</th>');
+    expect(page).toContain("<td>Free</td><td>8</td><td>6</td><td>\u22122</td><td>\u221225%</td>");
+  });
+
+  test("writes a chart's data story in order under its readings, each step with what it shows", async () => {
+    start();
+    const created = await create(
+      createBody([
+        {
+          blockId: "plans",
+          schemaVersion: 49,
+          kind: "chart",
+          chartType: "line",
+          series: [
+            {
+              seriesId: "team",
+              label: "Team",
+              points: [
+                { x: "Q1", y: 410 },
+                { x: "Q2", y: 520 },
+                { x: "Q3", y: 760 },
+              ],
+            },
+          ],
+          story: [
+            { stepId: "start", label: "Where it began", text: "Team began small." },
+            {
+              stepId: "turn",
+              label: "Where it turned",
+              text: "Team grew <fast>.",
+              range: { from: "Q2", to: "Q3" },
+              note: { seriesId: "team", x: "Q3", text: "Launch" },
+            },
+          ],
+        },
+      ]),
+    );
+    const page = await (await fetch(created.url)).text();
+    expect(page).toContain("<td>Team</td><td>Q1</td><td>410</td>");
+    expect(page).toContain(
+      '<ol class="story"><li><p><strong>Where it began</strong></p><p>Team began small.</p><p class="note">Shows every reading.</p></li>',
+    );
+    // A step's text is written as text, never as markup.
+    expect(page).toContain("<p>Team grew &lt;fast&gt;.</p>");
+    expect(page).toContain('<p class="note">Shows Q2 through Q3. Notes Team at Q3: Launch</p>');
+    expect(page.indexOf("Where it began")).toBeLessThan(page.indexOf("Where it turned"));
+  });
+
+  test("writes a sheet's summaries under it as the tables the host computed", async () => {
+    start();
+    const created = await create(
+      createBody([
+        {
+          blockId: "seats",
+          schemaVersion: 50,
+          kind: "spreadsheet",
+          title: "Seats",
+          sheets: [
+            {
+              sheetId: "seats",
+              name: "Seats",
+              columns: [
+                { id: "team", label: "Team", type: "text" },
+                { id: "cost", label: "Cost", type: "number" },
+              ],
+              rows: [{ id: "r1", cells: ["North", 120] }],
+              summaries: [
+                {
+                  summaryId: "by-team",
+                  title: "Cost by <Team>",
+                  columns: ["Team", "Total of Cost"],
+                  rows: [["North", 120]],
+                  total: ["All rows", 120],
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    const page = await (await fetch(created.url)).text();
+    expect(page).toContain(
+      '<h4>Cost by &lt;Team&gt;</h4><div class="table-scroll"><table class="summary"><thead><tr><th scope="col">Team</th><th scope="col">Total of Cost</th></tr></thead><tbody><tr><td>North</td><td>120</td></tr></tbody><tfoot><tr><td>All rows</td><td>120</td></tr></tfoot></table></div>',
+    );
+    expect(page.indexOf("<td>North</td><td>120</td></tr></tbody></table>")).toBeLessThan(
+      page.indexOf("<h4>Cost by"),
+    );
+  });
+
   test("draws a static design as an empty-sandbox frame on the user-content origin", async () => {
     start();
     const created = await create(createBody([heading, design()]));
@@ -2105,6 +2241,64 @@ describe("design frame pages", () => {
     expect(html).toContain("leads to");
     expect(html).toContain("Went well");
     expect(html).not.toContain("<marker");
+  });
+
+  test("draws a picture on a whiteboard from the share's own address, once, with its alt text in the list", async () => {
+    start();
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const image = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: pixel.byteLength,
+      sha256: createHash("sha256").update(pixel).digest("hex"),
+      data: pixel.toString("base64"),
+    };
+    const body = createBody([
+      {
+        blockId: "sketch",
+        schemaVersion: 37,
+        kind: "image",
+        alt: "A sketch of the sign-up screen",
+        imageRef: "image-1",
+      },
+      {
+        blockId: "flow",
+        schemaVersion: 51,
+        kind: "whiteboard",
+        title: "Sign-up flow",
+        items: [
+          { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+          {
+            itemId: "screen",
+            type: "image",
+            imageBlockId: "sketch",
+            x: 300,
+            y: 20,
+            width: 320,
+            height: 200,
+          },
+        ],
+        connectors: [{ connectorId: "to-screen", from: "start", to: "screen" }],
+      },
+    ]);
+    const created = await create({ ...body, document: { ...body.document, images: [image] } });
+    const html = await (await fetch(created.url)).text();
+    expect(html).toContain('class="wb-picture-frame"');
+    expect(html).toMatch(
+      /<image href="[^"]+" x="300" y="20" width="320" height="200" preserveAspectRatio="xMidYMid meet"><title>A sketch of the sign-up screen<\/title><\/image>/,
+    );
+    expect(html).toContain("Image: A sketch of the sign-up screen");
+    expect(html).toContain("Open the app \u2192 Image: A sketch of the sign-up screen");
+    // A picture draws below the connectors and notes, so it never covers one.
+    expect(html.indexOf('class="wb-picture-frame"')).toBeLessThan(
+      html.indexOf('class="wb-connector'),
+    );
+    expect(html.indexOf('class="wb-connector')).toBeLessThan(html.indexOf('class="wb-note'));
+    // The board draws the image block it places; the page does not draw it again.
+    expect(html).not.toContain('<img src="');
   });
 
   test("draws a finished document's header, contents, numbered captions, and notes", async () => {

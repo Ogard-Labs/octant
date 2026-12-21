@@ -71,6 +71,9 @@ import {
   CANVAS_MAX_DASHBOARD_CELLS,
   CANVAS_MAX_CHART_CATEGORY_LABEL_LENGTH,
   CANVAS_MAX_FUNNEL_STAGES,
+  CANVAS_MAX_BULLET_ROWS,
+  CANVAS_MAX_SLOPE_SERIES,
+  CANVAS_MAX_WATERFALL_STEPS,
   CANVAS_MAX_RADAR_AXES,
   CANVAS_MAX_SANKEY_LINKS,
   CANVAS_MAX_SANKEY_NODES,
@@ -80,6 +83,7 @@ import {
   type CanvasMockupComponent,
   type CanvasMockupNode,
   CanvasVersion,
+  canvasImageBlockDrawsPicture,
   canvasTableRowCells,
   canvasTableRowId,
   decodeCanvasDefinition,
@@ -97,6 +101,7 @@ import { canvasDeckBuildAnchors } from "./canvasDeckKit";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
 import { canvasDashboardSheets } from "./canvasDashboardFilters";
+import { canvasWaterfallTotalMatches } from "./canvasWaterfallLayout";
 import {
   canvasDashboardColumns,
   isCanvasDashboardCellKind,
@@ -232,6 +237,12 @@ export type CanvasPolicyRejectionCode =
   | "sankey-flow-not-positive"
   | "duplicate-sankey-link"
   | "sankey-cycle"
+  | "waterfall-steps-budget-exceeded"
+  | "waterfall-total-mismatch"
+  | "bullet-rows-budget-exceeded"
+  | "bullet-negative-value"
+  | "bullet-bands-not-ascending"
+  | "slope-series-budget-exceeded"
   | "dashboard-cells-budget-exceeded"
   | "dangling-dashboard-cell"
   | "dashboard-cell-kind-refused"
@@ -290,6 +301,7 @@ export type CanvasPolicyRejectionCode =
   | "map-route-points-insufficient"
   | "duplicate-whiteboard-section-id"
   | "whiteboard-self-connector"
+  | "whiteboard-image-refused"
   | "unknown-cross-reference"
   | "malformed-inline-reference"
   | "footnote-empty"
@@ -880,7 +892,8 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
 }
 
 /**
- * The budget a funnel, radar, or sankey chart exceeds, read from the raw input.
+ * The budget a funnel, radar, sankey, waterfall, bullet, or slope chart
+ * exceeds, read from the raw input.
  *
  * The contract refuses these shapes at decode; naming which bound was crossed
  * here lets an author fix the right thing instead of reading "invalid schema".
@@ -905,7 +918,16 @@ function flowChartBudgetCode(
     if (nodes.size > CANVAS_MAX_SANKEY_NODES) return "sankey-nodes-budget-exceeded";
     return undefined;
   }
-  if ((chartType !== "funnel" && chartType !== "radar") || !Array.isArray(series)) {
+  if (chartType === "slope" && Array.isArray(series) && series.length > CANVAS_MAX_SLOPE_SERIES) {
+    return "slope-series-budget-exceeded";
+  }
+  if (
+    (chartType !== "funnel" &&
+      chartType !== "radar" &&
+      chartType !== "waterfall" &&
+      chartType !== "bullet") ||
+    !Array.isArray(series)
+  ) {
     return undefined;
   }
   for (const item of series) {
@@ -914,6 +936,12 @@ function flowChartBudgetCode(
     if (!Array.isArray(points)) continue;
     if (chartType === "funnel" && points.length > CANVAS_MAX_FUNNEL_STAGES) {
       return "funnel-stages-budget-exceeded";
+    }
+    if (chartType === "waterfall" && points.length > CANVAS_MAX_WATERFALL_STEPS) {
+      return "waterfall-steps-budget-exceeded";
+    }
+    if (chartType === "bullet" && points.length > CANVAS_MAX_BULLET_ROWS) {
+      return "bullet-rows-budget-exceeded";
     }
     if (
       chartType === "radar" &&
@@ -965,6 +993,55 @@ function validateFlowChart(block: Extract<CanvasBlock, { readonly kind: "chart" 
     }
   }
   if (block.chartType === "sankey") validateSankey(block.blockId, block.links ?? []);
+  if (block.chartType === "waterfall") validateWaterfall(block);
+  if (block.chartType === "bullet") validateBullet(block);
+}
+
+/**
+ * A waterfall's total step is drawn from zero to the running total, so its
+ * reading must be that total: one that is not would draw a bar the table
+ * contradicts. The first step may be a total, the opening figure the changes
+ * start from. Readings that add up to the total in a different order of
+ * rounding still match.
+ */
+function validateWaterfall(block: Extract<CanvasBlock, { readonly kind: "chart" }>): void {
+  let running = 0;
+  for (const [index, point] of (block.series[0]?.points ?? []).entries()) {
+    if (point.total === true) {
+      if (index > 0 && !canvasWaterfallTotalMatches(point.y, running)) {
+        reject(
+          "waterfall-total-mismatch",
+          `Canvas waterfall ${block.blockId} has a total step "${String(point.x)}" of ${String(point.y)}, but the steps before it add up to ${String(running)}.`,
+        );
+      }
+      running = point.y;
+    } else {
+      running += point.y;
+    }
+  }
+}
+
+/**
+ * A bullet row reads from zero, as its bands do: a negative reading, target,
+ * or band has nowhere to sit, and a band lower than the one before it would
+ * hide it.
+ */
+function validateBullet(block: Extract<CanvasBlock, { readonly kind: "chart" }>): void {
+  for (const point of block.series[0]?.points ?? []) {
+    const bands = point.bands ?? [];
+    if (point.y < 0 || (point.target ?? 0) < 0 || bands.some((band) => band < 0)) {
+      reject(
+        "bullet-negative-value",
+        `Canvas bullet chart ${block.blockId} has a negative reading, target, or band on "${String(point.x)}".`,
+      );
+    }
+    if (bands.some((band, index) => index > 0 && band <= (bands[index - 1] ?? 0))) {
+      reject(
+        "bullet-bands-not-ascending",
+        `Canvas bullet chart ${block.blockId} lists the bands of "${String(point.x)}" out of order; each band is higher than the one before.`,
+      );
+    }
+  }
 }
 
 function validateSankey(
@@ -1157,7 +1234,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "math") validateMath(block);
     if (block.kind === "metric") validateMetric(block);
     if (block.kind === "map") validateMap(block);
-    if (block.kind === "whiteboard") validateWhiteboard(block);
+    if (block.kind === "whiteboard") validateWhiteboard(block, definition.blocks);
   }
   validateDashboards(definition);
   validateLayoutGroups(definition);
@@ -1318,7 +1395,9 @@ function validatePlacedOnce(definition: CanvasDefinition): void {
             ? block.screens.map((screen) => screen.blockId)
             : block.kind === "deck"
               ? block.slides.map((slide) => slide.blockId)
-              : [];
+              : block.kind === "whiteboard"
+                ? block.items.flatMap((item) => (item.type === "image" ? [item.imageBlockId] : []))
+                : [];
     for (const childId of childIds) {
       const id = String(childId);
       const first = placedBy.get(id);
@@ -3119,16 +3198,59 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
 /**
  * A whiteboard names each item, connector, and section once, and a connector
  * joins two different items the board holds: a line to nothing, or from an
- * item to itself, draws as a stray mark rather than a relation.
+ * item to itself, draws as a stray mark rather than a relation. A picture
+ * names an image block the Canvas holds, once: the board draws that block in
+ * place of the list, so a name that holds no image would draw nothing, and a
+ * second item naming it would draw one picture twice. The board draws only
+ * the picture and reads it as its alt text, so it places no image block that
+ * carries a figure, caption, or badge, which it would drop without a word,
+ * and none that draws no picture, which would leave an empty frame.
  */
-function validateWhiteboard(block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>): void {
+function validateWhiteboard(
+  block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>,
+  blocks: ReadonlyArray<CanvasBlock>,
+): void {
   const items = new Set<string>();
+  const pictures = new Set<string>();
   for (const item of block.items) {
     const id = String(item.itemId);
     if (items.has(id)) {
       reject("duplicate-node-id", `Canvas whiteboard ${block.blockId} repeats item ${id}.`);
     }
     items.add(id);
+    if (item.type !== "image") continue;
+    const imageId = String(item.imageBlockId);
+    const target = blocks.find((candidate) => String(candidate.blockId) === imageId);
+    if (target?.kind !== "image") {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places ${imageId}, which is not an image block this Canvas holds.`,
+      );
+    }
+    if (pictures.has(imageId)) {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places image ${imageId} twice; a picture is placed once.`,
+      );
+    }
+    const carried = [
+      target.figure === undefined ? undefined : "figure",
+      target.caption === undefined ? undefined : "caption",
+      target.badge === undefined ? undefined : "badge",
+    ].filter((name) => name !== undefined);
+    if (carried.length > 0) {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places image ${imageId}, which carries a ${carried.join(" and a ")} the board cannot show: remove it from the image block, or keep the image in the document instead of on the board.`,
+      );
+    }
+    if (!canvasImageBlockDrawsPicture(target)) {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places image ${imageId}, which draws no picture: a board places a generated, kept, or captured image, so keep this one in the document.`,
+      );
+    }
+    pictures.add(imageId);
   }
   const connectors = new Set<string>();
   for (const connector of block.connectors ?? []) {
