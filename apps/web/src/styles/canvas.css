@@ -3221,11 +3221,18 @@
   color: var(--oct-muted);
 }
 
-/* The further parts a new comment is also on: a line each, its name in the
-   ordinary ink and Remove at its end, then the picker that adds another. */
+/* The further parts a new comment is also on: under its label, a line each,
+   its name in the ordinary ink and Remove at its end, then the picker that
+   adds another. */
 .canvas-comments__parts {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
+}
+
+.canvas-comments__parts-label {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
 }
 
 .canvas-comments__part-list {

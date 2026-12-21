@@ -935,6 +935,12 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           </label>
           {firstPart === undefined ? null : (
             <div className="canvas-comments__parts">
+              {/* Read in order: Also on, the parts added, then the picker that
+                  adds another. The list and the picker each carry the words
+                  in their own names. */}
+              <span aria-hidden="true" className="canvas-comments__parts-label">
+                Also on
+              </span>
               {alsoChoices.length === 0 ? null : (
                 <ul aria-label="Also on" className="canvas-comments__part-list">
                   {alsoChoices.map((choice) => (
@@ -957,27 +963,24 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 </ul>
               )}
               {1 + alsoChoices.length >= CANVAS_COMMENT_MAX_PARTS ? null : (
-                <label className="canvas-comments__field">
-                  <span>Also on</span>
-                  <OctantSelectField
-                    aria-label="Also on another part"
-                    disabled={working}
-                    onValueChange={(id) => {
-                      if (id === "") return;
-                      setAlsoIds((current) => (current.includes(id) ? current : [...current, id]));
-                    }}
-                    options={choices
-                      .filter(
-                        (choice) =>
-                          choice.id !== selectedAnchor?.id &&
-                          !alsoChoices.some((also) => also.id === choice.id) &&
-                          partOf(choice.anchor) !== undefined,
-                      )
-                      .map((choice) => ({ id: choice.id, label: choice.label }))}
-                    placeholder="Add a part…"
-                    value=""
-                  />
-                </label>
+                <OctantSelectField
+                  aria-label="Also on another part"
+                  disabled={working}
+                  onValueChange={(id) => {
+                    if (id === "") return;
+                    setAlsoIds((current) => (current.includes(id) ? current : [...current, id]));
+                  }}
+                  options={choices
+                    .filter(
+                      (choice) =>
+                        choice.id !== selectedAnchor?.id &&
+                        !alsoChoices.some((also) => also.id === choice.id) &&
+                        partOf(choice.anchor) !== undefined,
+                    )
+                    .map((choice) => ({ id: choice.id, label: choice.label }))}
+                  placeholder="Add a part…"
+                  value=""
+                />
               )}
             </div>
           )}

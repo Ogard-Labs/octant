@@ -1678,6 +1678,7 @@ describe("CanvasWorkspaceTab", () => {
       ".canvas-comments",
       ".canvas-comments__compose",
       ".canvas-comments__field",
+      ".canvas-comments__parts",
       ".canvas-workspace-tab__versions",
     ]) {
       expect(cssDeclarations(grid)["grid-template-columns"], grid).toBe("minmax(0, 1fr)");
