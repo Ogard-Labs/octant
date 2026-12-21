@@ -85,6 +85,11 @@ export interface RenderContext {
    */
   readonly runSlideId?: string | undefined;
   /**
+   * The anchors of the deck slides that run on this page, from
+   * `runningSlideAnchors`; `renderBlocks` fills it in.
+   */
+  readonly runningSlides?: ReadonlySet<string>;
+  /**
    * The address of an image the share carries, by the share's own name for
    * it, or undefined for one it does not carry. Each carried image is served
    * once at its own address, so a page that shows it many times names it
@@ -757,6 +762,53 @@ function slideAnchor(deckBlock: DeckBlock, slide: DeckSlide): string {
   return `${String(deckBlock.blockId)}--${String(slide.slideId)}`;
 }
 
+/**
+ * The anchors of the deck slides that run on this page: each slide the
+ * address names that shows the prototype it names, where that prototype can
+ * run on a slide here. Empty when no slide runs.
+ */
+export function runningSlideAnchors(
+  blocks: ReadonlyArray<Block>,
+  ctx: Pick<RenderContext, "runBlockId" | "runSlideId">,
+): ReadonlySet<string> {
+  const anchors = new Set<string>();
+  if (ctx.runSlideId === undefined || ctx.runBlockId === undefined) return anchors;
+  const design = blocks.find((block) => String(block.blockId) === ctx.runBlockId);
+  if (
+    design?.kind !== "design" ||
+    design.runsScript !== true ||
+    runRefusal(design, "slide") !== undefined
+  ) {
+    return anchors;
+  }
+  for (const block of blocks) {
+    if (block.kind !== "deck") continue;
+    for (const slide of block.slides) {
+      if (String(slide.slideId) === ctx.runSlideId && String(slide.blockId) === ctx.runBlockId) {
+        anchors.add(slideAnchor(block, slide));
+      }
+    }
+  }
+  return anchors;
+}
+
+/**
+ * A link to a place on this page. While a slide runs, a link to anywhere
+ * but that slide loads the page again without the run, so the slide being
+ * left stops: a link to a fragment alone keeps the address's run and only
+ * hides the slide, whose page would go on running out of sight with its
+ * Running label and Stop.
+ */
+export function inPageHref(
+  shareId: string,
+  runningSlides: ReadonlySet<string>,
+  anchor: string,
+): string {
+  return runningSlides.size === 0 || runningSlides.has(anchor)
+    ? `#${e(anchor)}`
+    : `/s/${e(shareId)}#${e(anchor)}`;
+}
+
 type DesignBlock = Extract<Block, { readonly kind: "design" }>;
 
 /**
@@ -987,24 +1039,7 @@ function deck(
   });
   const count = slides.length;
   const deckId = String(deckBlock.blockId);
-  // While one of its slides runs, a link to anything else in the deck loads
-  // the page again without the run, so the slide being left stops: a link to
-  // a fragment alone keeps the address's run and only hides the slide, whose
-  // page would go on running with its Running label and Stop out of sight.
-  const runningSlide = slides.find(
-    ({ slide, block }) =>
-      ctx.runSlideId === String(slide.slideId) &&
-      ctx.runBlockId === String(block.blockId) &&
-      block.kind === "design" &&
-      block.runsScript === true &&
-      runRefusal(block, "slide") === undefined,
-  );
-  const running =
-    runningSlide === undefined ? undefined : slideAnchor(deckBlock, runningSlide.slide);
-  const to = (anchor: string) =>
-    running === undefined || anchor === running
-      ? `#${e(anchor)}`
-      : `/s/${e(ctx.shareId)}#${e(anchor)}`;
+  const to = (anchor: string) => inPageHref(ctx.shareId, ctx.runningSlides ?? new Set(), anchor);
   const nameOf = (slide: DeckSlide, block: Block, position: number) =>
     slide.title ??
     (block.kind === "design"
@@ -1720,6 +1755,7 @@ export function renderBlocks(blocks: ReadonlyArray<Block>, given: RenderContext)
   // A whiteboard draws the image blocks it places, which read nowhere else.
   const ctx: RenderContext = {
     ...given,
+    runningSlides: runningSlideAnchors(blocks, given),
     images: new Map(
       blocks
         .filter((block) => block.kind === "image")
@@ -1793,10 +1829,15 @@ function outline(blocks: ReadonlyArray<Block>): ReadonlyArray<Extract<Block, { k
   return headings;
 }
 
-/** A contents list of the document's headings, each linked to its section. */
+/**
+ * A contents list of the document's headings, each linked to its section,
+ * by `href` from the section's anchor (`inPageHref` on a page where a slide
+ * may run).
+ */
 export function renderContents(
   setup: CanvasShareDocumentSetup | undefined,
   blocks: ReadonlyArray<Block>,
+  href: (anchor: string) => string = (anchor) => `#${e(anchor)}`,
 ): string {
   if (setup?.contents !== true) return "";
   const headings = outline(blocks);
@@ -1805,7 +1846,7 @@ export function renderContents(
   return `<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>${headings
     .map(
       (entry) =>
-        `<li class="depth-${String(Math.min(8, entry.level - top))}"><a href="#${e(String(entry.blockId))}">${e(entry.text)}</a></li>`,
+        `<li class="depth-${String(Math.min(8, entry.level - top))}"><a href="${href(String(entry.blockId))}">${e(entry.text)}</a></li>`,
     )
     .join("")}</ol></nav>`;
 }

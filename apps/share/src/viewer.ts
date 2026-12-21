@@ -9,10 +9,12 @@ import { carriedImageResponse } from "./images.ts";
 import { VIEWER_FACE_PREFIX, faceResponse, shareLookStylesheet } from "./look.ts";
 import {
   escapeHtml as e,
+  inPageHref,
   renderBlocks,
   renderContents,
   renderDocumentHead,
   renderNotes,
+  runningSlideAnchors,
   shareSlideFitStylesheet,
 } from "./render.ts";
 import { isShareId, type StoredShare } from "./store.ts";
@@ -193,15 +195,20 @@ function renderShare(
     )
       ? named
       : undefined;
+  const run = {
+    runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
+    runSlideId: runnable === undefined ? undefined : (runSlideParameter ?? undefined),
+  };
+  // While a slide runs, the contents list leaves it as the deck's own links do.
+  const runningSlides = runningSlideAnchors(document.blocks, run);
   const body = renderBlocks(document.blocks, {
     shareId: id,
     imageAddress: (imageRef) => {
       const image = (document.images ?? []).find((each) => String(each.imageRef) === imageRef);
       return image === undefined ? undefined : `/s/${id}/images/${image.sha256}`;
     },
-    runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
+    ...run,
     runFrameId: runFrameParameter ?? undefined,
-    runSlideId: runnable === undefined ? undefined : (runSlideParameter ?? undefined),
     figures: new Map(
       (document.document?.figures ?? []).map((figure) => [
         String(figure.blockId),
@@ -233,6 +240,7 @@ function renderShare(
       )}<p class="meta">Published ${e(document.publishedAt.slice(0, 10))}</p>${renderContents(
         document.document,
         document.blocks,
+        (anchor) => inPageHref(id, runningSlides, anchor),
       )}${body}${renderNotes(document.document)}</article>`,
       footer: reportForm(id),
       stylesheets: [

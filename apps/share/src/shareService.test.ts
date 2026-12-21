@@ -2680,8 +2680,27 @@ describe("shared decks", () => {
         { slideId: "s2", blockId: "orbit", frameId: "scene", still: "image-1" },
       ],
     };
-    const body = createBody([slides, orbit, talk]);
-    const created = await create({ ...body, document: { ...body.document, images: [still] } });
+    // The page around the deck links within itself too: a contents list, and
+    // another deck.
+    const aside = {
+      blockId: "aside",
+      schemaVersion: 37,
+      kind: "deck",
+      title: "Aside",
+      slides: [{ slideId: "s9", blockId: "slides", frameId: "close" }],
+    };
+    const body = createBody([
+      { blockId: "opening", schemaVersion: 1, kind: "heading", level: 2, text: "Opening" },
+      slides,
+      orbit,
+      talk,
+      { blockId: "closing", schemaVersion: 1, kind: "heading", level: 2, text: "Closing" },
+      aside,
+    ]);
+    const created = await create({
+      ...body,
+      document: { ...body.document, images: [still], document: { contents: true } },
+    });
     const html = await (await fetch(created.url)).text();
     // Before Run the slide is its still, and nothing on the page runs.
     expect(html).toContain(
@@ -2709,9 +2728,16 @@ describe("shared decks", () => {
     expect(ran).toContain('<li><a href="#review--s2">Scene</a></li>');
     expect(ran).toContain('<a rel="next" href="#review--s2">Next</a>');
     expect(ran).not.toMatch(/href="#review(--s1)?"/);
+    // So does every other link within the page: its contents, and another deck.
+    expect(ran).toContain(`<a href="/s/${created.shareId}#opening">Opening</a>`);
+    expect(ran).toContain(`<a href="/s/${created.shareId}#closing">Closing</a>`);
+    expect(ran).toContain(`<li><a href="/s/${created.shareId}#aside--s9">Close</a></li>`);
+    expect(ran).not.toMatch(/href="#(opening|closing|aside[^"]*)"/);
     // Before Run the links stay on the page.
     expect(html).toContain('<a rel="prev" href="#review--s1">Previous</a>');
     expect(html).toContain('<li><a href="#review--s1">Intro</a></li>');
+    expect(html).toContain('<a href="#opening">Opening</a>');
+    expect(html).toContain('<li><a href="#aside--s9">Close</a></li>');
     const src = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
     const page = await fetch(src);
     expect(page.status).toBe(200);

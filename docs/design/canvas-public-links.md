@@ -484,11 +484,17 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   and the service then draws that one slide as its design's running frame,
   under the same rules as a design's **Run** below, fitted as a static
   slide is, with **Running** and **Stop** under it; Stop draws the page
-  again without it. While a slide runs, every other link in its deck
-  (Previous, Next, All slides, the slide list, and **Present**) draws the
-  page again without the run too, so leaving the slide stops its frame
+  again without it. While a slide runs, every other link within the page
+  draws the page again without the run too: in its deck Previous, Next, All
+  slides, the slide list, and **Present**, and around it the contents list
+  and every link of another deck. So leaving the slide stops its frame
   rather than hiding it while it runs on; a link to the running slide itself
-  stays on the page. Nothing else on the page runs: the design's own block
+  stays on the page. The page runs no script of its own, so it cannot see a
+  fragment typed into the address bar, which keeps the run and only hides
+  the slide: that is the one way left to leave a slide running. Back leaves
+  the running page for the one before it, which runs nothing (after first
+  stepping back through any page the slide's own frame opened, on the
+  slide). Nothing else on the page runs: the design's own block
   keeps its Run link, and an address whose slide does not show that design
   runs nothing at all. A slide whose design names kit libraries runs with
   them, written in as a design's below are. A slide whose design reads the
