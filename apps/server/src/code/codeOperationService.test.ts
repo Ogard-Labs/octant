@@ -4255,7 +4255,10 @@ describe("CodeOperationService", () => {
     expect(push).toHaveBeenCalledOnce();
   });
 
-  it("records pull request and base repository node IDs on PR creation and forwards them to the link registry", async () => {
+  it.each([
+    ["user", "person"],
+    ["agent", "agent"],
+  ] as const)("records who opened a pull request and its node IDs for a %s request", async (initiator, openedBy) => {
     const recordObservation = vi.fn(async () => ({ status: "ignored" as const }));
     const ensure = vi.fn(async () => ({
       status: "created" as const,
@@ -4288,11 +4291,12 @@ describe("CodeOperationService", () => {
       body: "Records node IDs.",
       idempotencyKey: "pr-node-ids",
       authorization: { kind: "full-access" },
-    });
+    }, initiator === "user" ? { initiator } : {});
 
     expect(result).toMatchObject({
       kind: "pull-request-state",
       state: "created",
+      openedBy,
       number: 175,
       pullRequestNodeId: "PR_kwDO175",
       baseRepositoryNodeId: "R_kgDOOctantBase",
@@ -4347,6 +4351,7 @@ describe("CodeOperationService", () => {
       authorization: { kind: "full-access" },
     });
 
+    expect(result).not.toHaveProperty("openedBy");
     expect(result).toMatchObject({
       kind: "pull-request-state",
       state: "existing",

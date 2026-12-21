@@ -6,6 +6,7 @@ import {
   dropPrivatePullRequestFacts,
   matchLinkedThreadsToPullRequest,
   threadOnlyViewedPullRequest,
+  threadOpenedPullRequestByPerson,
 } from "./codeProjectPullRequestPolicy";
 
 const octantRepo = { owner: "octant", name: "octant" };
@@ -23,6 +24,7 @@ describe("Code Project pull-request policy", () => {
       threads: [
         {
           threadId: "thread-branch",
+          checkoutId: "checkout",
           projectId: "project-a",
           title: "Manual refresh",
           repository: octantRepo,
@@ -43,6 +45,7 @@ describe("Code Project pull-request policy", () => {
       threads: [
         {
           threadId: "thread-identity",
+          checkoutId: "checkout",
           projectId: "project-a",
           title: "Recorded identity",
           repository: octantRepo,
@@ -56,6 +59,7 @@ describe("Code Project pull-request policy", () => {
   it("links a thread to a pull request a tool call wrote to in another of the Project's repositories, and only there", () => {
     const thread = {
       threadId: "thread-tool",
+      checkoutId: "checkout",
       projectId: "project-a",
       title: "Complete open PRs",
       repository: octantRepo,
@@ -96,6 +100,7 @@ describe("Code Project pull-request policy", () => {
     };
     const thread = (observedAt: string) => ({
       threadId: "thread-a",
+      checkoutId: "checkout",
       projectId: "project-a",
       title: "Manual refresh",
       repository: octantRepo,
@@ -115,6 +120,29 @@ describe("Code Project pull-request policy", () => {
     ).toEqual([{ threadId: "thread-a", title: "Manual refresh" }]);
   });
 
+  it("requires the person's Create on the thread's own repository and delivery branch", () => {
+    const pullRequest = { repository: octantRepo, number: 12, headBranch: "feature/work" };
+    const record = { number: 12, observedAt: "2026-11-24T09:00:00Z" };
+    const thread = {
+      threadId: "thread",
+      checkoutId: "checkout",
+      projectId: "project",
+      title: "Work",
+      repository: octantRepo,
+      deliveryBranch: pullRequest.headBranch,
+      pullRequestNumbers: [{ ...record, openedBy: "person" as const }],
+    };
+    expect(threadOpenedPullRequestByPerson(thread, pullRequest)).toBe(true);
+    for (const other of [
+      { ...thread, pullRequestNumbers: [] },
+      { ...thread, pullRequestNumbers: [record] },
+      { ...thread, pullRequestNumbers: [{ ...record, openedBy: "agent" as const }] },
+      { ...thread, deliveryBranch: "elsewhere" },
+      { ...thread, repository: { owner: "another", name: "octant" } },
+    ]) expect(threadOpenedPullRequestByPerson(other, pullRequest)).toBe(false);
+    expect(threadOpenedPullRequestByPerson(thread, { ...pullRequest, number: 13 })).toBe(false);
+  });
+
   it("tells a thread that only read a pull request from one that worked on it", () => {
     const pullRequest = { repository: octantRepo, number: 12, headBranch: "feature/elsewhere" };
     const thread = (
@@ -127,6 +155,7 @@ describe("Code Project pull-request policy", () => {
       deliveryBranch = "feature/assess",
     ) => ({
       threadId: "thread-a",
+      checkoutId: "checkout",
       projectId: "project-a",
       title: "Assess the open pull requests",
       repository: octantRepo,
@@ -165,6 +194,7 @@ describe("Code Project pull-request policy", () => {
         threads: [
           {
             threadId: "title-only",
+            checkoutId: "checkout",
             projectId: "project-a",
             title: "List active pull requests",
             repository: octantRepo,
@@ -172,6 +202,7 @@ describe("Code Project pull-request policy", () => {
           },
           {
             threadId: "loose-branch",
+            checkoutId: "checkout",
             projectId: "project-a",
             title: "Nearby branch",
             repository: octantRepo,
@@ -179,6 +210,7 @@ describe("Code Project pull-request policy", () => {
           },
           {
             threadId: "other-repo",
+            checkoutId: "checkout",
             projectId: "project-a",
             title: "Same branch elsewhere",
             repository: { owner: "octant", name: "other" },

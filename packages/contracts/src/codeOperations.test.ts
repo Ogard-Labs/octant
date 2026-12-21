@@ -870,6 +870,26 @@ describe("Code operation contracts", () => {
     ).toThrow();
   });
 
+  it("replays a created pull request with or without a recorded opener", () => {
+    const created = {
+      kind: "pull-request-state",
+      operationId: ids.operation,
+      state: "created",
+      number: 7,
+      url: "https://github.com/acme/app/pull/7",
+      headRepository: "acme/app",
+      headBranch: "feature/contracts",
+      baseRepository: "acme/app",
+      baseBranch: "main",
+    };
+    expect(decodeCodeOperationResult(created)).toEqual(created);
+    for (const openedBy of ["agent", "person"]) {
+      const result = { ...created, openedBy };
+      expect(decodeCodeOperationResult(result)).toEqual(result);
+      expect(() => decodeCodeOperationResult({ ...result, state: "existing" })).toThrow();
+    }
+  });
+
   it("a created or existing merge request result says it is GitLab's, and a GitHub one is unchanged", () => {
     const gitlabMergeRequest = {
       kind: "pull-request-state",

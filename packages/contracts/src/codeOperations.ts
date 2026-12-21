@@ -1791,6 +1791,8 @@ const PullRequestResult = Schema.Union([
     kind: Schema.Literal("pull-request-state"),
     operationId: CodeOperationId,
     state: Schema.Literals(["created", "existing", "merged"]),
+    /** Only on creation. Older operation journals have no record of who opened it. */
+    openedBy: Schema.optional(Schema.Literals(["person", "agent"])),
     number: PositiveInt,
     url: PullRequestUrl,
     headRepository: boundedNonEmptyText(512),
@@ -1810,7 +1812,10 @@ const PullRequestResult = Schema.Union([
      * because the pull-request contracts import this module.
      */
     forge: Schema.optional(Schema.Literal("gitlab")),
-  }).check(Schema.makeFilter((result) => result.forge === undefined || result.state !== "merged")),
+  }).check(
+    Schema.makeFilter((result) => result.forge === undefined || result.state !== "merged"),
+    Schema.makeFilter((result) => result.openedBy === undefined || result.state === "created"),
+  ),
   Schema.Struct({
     kind: Schema.Literal("pull-request-state"),
     operationId: CodeOperationId,

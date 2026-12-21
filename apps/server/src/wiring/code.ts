@@ -2047,6 +2047,7 @@ export function wireCode(deps: CodeDependencies) {
         readonly projectId: string;
         readonly title: string;
         readonly repository: { readonly owner: string; readonly name: string };
+        readonly checkoutId: string;
         readonly deliveryBranch: string;
         readonly pullRequestNumbers: ReadonlyArray<CodeThreadKnownPullRequest>;
         readonly unlinkedPullRequests?: ReadonlyArray<CodeThreadUnlinkedPullRequest>;
@@ -2066,6 +2067,7 @@ export function wireCode(deps: CodeDependencies) {
           projectId: String(thread.projectId),
           title: thread.title,
           repository: { owner, name },
+          checkoutId: String(thread.checkoutId),
           deliveryBranch: thread.deliveryTarget.branchIntent,
           pullRequestNumbers: pullRequestIdentitiesFromHistory(
             histories.get(String(thread.id)) ?? codeBoardEventStore.summaryForThread(thread.id),

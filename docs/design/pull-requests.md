@@ -51,6 +51,14 @@ Create and unnumbered body updates include missing linked issue lines before
 Strict approval, even with reviewer changes. A numbered update sends the body
 as written.
 
+When a GitHub pull request is created from the thread's primary checkout,
+the existing `code.operation-event-recorded@1` result records `openedBy` as
+`person` for the person's Create or `agent` for a tool call. The summary keeps
+the first recorded opener alongside the latest result. Older events replay
+with the opener unknown. Only a matching repository, number and delivery
+branch with a person's creation record gives the linked thread an
+`openedByPerson` checkout in the review view. Older snapshots omit it.
+
 ### Local actions
 
 **Git and pull requests.** Pull requests a thread delivers also feed the host's

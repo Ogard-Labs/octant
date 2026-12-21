@@ -154,6 +154,7 @@ function serviceFixture(options: {
           projectId: String(projectA),
           title: "Manual refresh",
           repository: { owner: "octant", name: "octant" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/manual-refresh",
           pullRequestNumbers: options.knownPullRequests ?? [],
         },
@@ -877,6 +878,25 @@ describe("CodeProjectPullRequestService", () => {
     ).toEqual([]);
   });
 
+  it("refreshes the linked checkout when the person's Create reaches the board", async () => {
+    const { service, listThreads } = serviceFixture();
+    await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
+    const checkoutId = "30000000-0000-4000-8000-000000000002";
+    listThreads.mockResolvedValue([{
+      threadId,
+      checkoutId,
+      projectId: projectA,
+      title: "Manual refresh",
+      repository: { owner: "octant", name: "octant" },
+      deliveryBranch: "feature/manual-refresh",
+      pullRequestNumbers: [{ number: 12, observedAt: now, openedBy: "person" }],
+    }]);
+    const board = await service.boardSnapshot(windowId);
+    expect(board.rows.find((row) => row.number === 12)?.linkedThreads).toEqual([
+      { threadId, title: "Manual refresh", openedByPerson: { checkoutId } },
+    ]);
+  });
+
   it("lists a thread that only read a pull request beside it, marked as not working on it", async () => {
     const readerId = "20000000-0000-4000-8000-0000000000ee";
     const { service } = serviceFixture({
@@ -886,6 +906,7 @@ describe("CodeProjectPullRequestService", () => {
           projectId: String(projectA),
           title: "Manual refresh",
           repository: { owner: "octant", name: "octant" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/manual-refresh",
         },
         {
@@ -893,6 +914,7 @@ describe("CodeProjectPullRequestService", () => {
           projectId: String(projectA),
           title: "Assess the open pull requests",
           repository: { owner: "octant", name: "octant" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/assess",
           pullRequestNumbers: [
             { number: 12, observedAt: "2026-08-22T06:00:00Z", viewedOnly: true },
@@ -919,6 +941,7 @@ describe("CodeProjectPullRequestService", () => {
       projectId: String(projectA),
       title: "Assess the open pull requests",
       repository: { owner: "octant", name: "octant" },
+      checkoutId: "30000000-0000-4000-8000-000000000001",
       deliveryBranch: "feature/assess",
       pullRequestNumbers,
     });
@@ -1032,6 +1055,7 @@ describe("CodeProjectPullRequestService", () => {
           projectId: String(projectA),
           title: "Manual refresh",
           repository: { owner: "octant", name: "octant" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/manual-refresh",
           pullRequestNumbers: [],
           unlinkedPullRequests,
@@ -1130,6 +1154,7 @@ describe("CodeProjectPullRequestService", () => {
           projectId: String(projectA),
           title: "Manual refresh",
           repository: { owner: "octant", name: "octant" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/manual-refresh",
         },
         {
@@ -1137,6 +1162,7 @@ describe("CodeProjectPullRequestService", () => {
           projectId: String(projectC),
           title: "Docs delivery",
           repository: { owner: "octant", name: "docs" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/docs",
           pullRequestNumbers: [{ number: 7, observedAt: "2026-08-21T08:00:00Z" }],
         },
@@ -2295,6 +2321,7 @@ describe("CodeProjectPullRequestService", () => {
           projectId: String(projectA),
           title: `Witness ${index + 1}`,
           repository: { owner: "octant", name: "octant" },
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/manual-refresh",
           pullRequestNumbers: [],
         }) satisfies CodeProjectLinkedThreadFact,

@@ -1,6 +1,6 @@
 import { Schema, Struct } from "effect";
 import { NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { CodeThreadId } from "./code";
+import { CodeCheckoutId, CodeThreadId } from "./code";
 import {
   CodePullRequestReactionContent,
   CodePullRequestReactionGroup,
@@ -1094,6 +1094,8 @@ export const CodeProjectPullRequestLinkedThread = Schema.Struct({
    * pull request. Absent on a snapshot from before this was recorded.
    */
   viewedOnly: Schema.optional(Schema.Literal(true)),
+  /** The primary checkout for Redraft, only when this thread records the person's Create. */
+  openedByPerson: Schema.optional(Schema.Struct({ checkoutId: CodeCheckoutId })),
 });
 export type CodeProjectPullRequestLinkedThread = typeof CodeProjectPullRequestLinkedThread.Type;
 

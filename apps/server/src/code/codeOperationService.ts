@@ -6101,7 +6101,7 @@ export class CodeOperationService {
       case "rewind-code-thread":
         return await this.#rewind(command, thread, checkout, root.checkoutRoot);
       case "create-pull-request":
-        return this.#pullRequest(command, thread, root.checkoutRoot, git, {
+        return this.#pullRequest(command, thread, root.checkoutRoot, git, initiator, {
           windowId,
           checkout,
           personActor,
@@ -7722,6 +7722,7 @@ export class CodeOperationService {
     thread: CodeThread,
     checkoutRoot: string,
     git: CodeOperationGitPort | undefined,
+    initiator: CodeOperationInitiator,
     caller: GitlabPullRequestCaller,
   ): Promise<CodeOperationResult> {
     const head = command.headBranch;
@@ -7778,10 +7779,16 @@ export class CodeOperationService {
         state: "unavailable",
         ...(result.code === "invalid-base" ? { failureCode: "invalid-base" } : {}),
       });
-    if (String(command.checkoutId) === String(thread.checkoutId)) {
-      await this.#recordPullRequestLink(thread, result.pullRequest);
-    }
-    return pullRequestState(command.operationId, result.status, result.pullRequest, result.draft);
+    const primary = String(command.checkoutId) === String(thread.checkoutId);
+    if (primary) await this.#recordPullRequestLink(thread, result.pullRequest);
+    // A creation in an attached checkout cannot offer a draft from the primary one.
+    return pullRequestState(
+      command.operationId,
+      result.status,
+      result.pullRequest,
+      result.draft,
+      primary && result.status === "created" ? initiator : undefined,
+    );
   }
 
   async #updatePullRequest(
@@ -10271,11 +10278,13 @@ function pullRequestState(
   state: "created" | "existing",
   pr: CodeOperationPullRequestIdentity,
   draft: boolean | undefined,
+  opener?: CodeOperationInitiator,
 ): CodeOperationResult {
   return decodeCodeOperationResult({
     kind: "pull-request-state",
     operationId,
     state,
+    ...(opener === undefined ? {} : { openedBy: opener === "user" ? "person" : "agent" }),
     number: pr.number,
     url: pr.url,
     headRepository: pr.headOwner,
