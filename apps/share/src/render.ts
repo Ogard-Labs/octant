@@ -876,26 +876,37 @@ function deckSlide(
             title,
           )}"></div>`;
     }
-    const picture = (step: FrameStep | undefined, classes: string, name: string) =>
+    const picture = (
+      step: FrameStep | undefined,
+      classes: string,
+      name: string,
+      whenShown: boolean,
+    ) =>
       `<iframe class="deck-slide__picture${fit === undefined ? "" : ` ${fit}`}${classes}" title="${e(
         name,
       )}" src="${e(
         ctx.frameAddress(String(block.blockId), "static", String(frame.frameId), step),
-      )}" sandbox="" referrerpolicy="no-referrer" width="${String(viewport.width)}" height="${String(
-        viewport.height,
-      )}"${step === undefined ? "" : ` data-frame-step="${String(step.step)}"`}></iframe>`;
+      )}" sandbox="" referrerpolicy="no-referrer"${
+        whenShown ? ' loading="lazy"' : ""
+      } width="${String(viewport.width)}" height="${String(viewport.height)}"${
+        step === undefined ? "" : ` data-frame-step="${String(step.step)}"`
+      }></iframe>`;
     const builds = slide.builds?.length ?? 0;
     if (builds === 0) {
-      return `<div class="deck-slide__canvas">${picture(undefined, "", title)}</div>`;
+      return `<div class="deck-slide__canvas">${picture(undefined, "", title, false)}</div>`;
     }
     // A frame runs nothing here, so each build is its own static page, drawn
     // with that many builds shown; the stylesheet shows the one the address
-    // names, and the finished slide everywhere else.
+    // names, and the finished slide everywhere else. A build's page loads
+    // lazily: hidden until its address is the page's, it never meets the
+    // view, so the browser fetches it only when the reader steps to it, and
+    // a deck loads its finished slides alone.
     const steps = Array.from({ length: builds + 1 }, (_, step) =>
       picture(
         { slideId: String(slide.slideId), step },
         ` deck-frame-step${step === builds ? " deck-frame-final" : ""}`,
         step === builds ? title : `${title}, build ${String(step)} of ${String(builds)}`,
+        step !== builds,
       ),
     );
     return `<div class="deck-slide__canvas">${steps.join("")}</div>`;
