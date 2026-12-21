@@ -1086,14 +1086,21 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
     view.sort === undefined
       ? undefined
       : storedSheet.columns.find((column) => String(column.id) === view.sort?.columnId);
+  // A view says what it changed: a filter how many rows it shows, a sort
+  // alone only the order, since every row is still there.
+  const sortReading =
+    sortedBy === undefined || view.sort === undefined
+      ? undefined
+      : `sorted by ${sortedBy.label}, ${view.sort.direction}`;
+  const filtered = (view.query ?? "").trim() !== "";
   const viewReading =
     viewRows === undefined
       ? ""
-      : `Showing ${String(viewRows.length)} of ${String(storedSheet.rows.length)} rows${
-          sortedBy === undefined || view.sort === undefined
-            ? ""
-            : `, sorted by ${sortedBy.label}, ${view.sort.direction}`
-        }.`;
+      : filtered || sortReading === undefined
+        ? `Showing ${String(viewRows.length)} of ${String(storedSheet.rows.length)} rows${
+            sortReading === undefined ? "" : `, ${sortReading}`
+          }.`
+        : `Rows ${sortReading}.`;
   const toggleSort = (columnId: string) => {
     setView((current) => ({
       ...current,
@@ -1249,19 +1256,6 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             </OctantButton>
           </div>
         ) : null}
-        {still ? null : (
-          <OctantInput
-            aria-label="Filter rows"
-            className="canvas-spreadsheet__filter"
-            onChange={(event) => {
-              const query = event.target.value;
-              setView((current) => ({ ...current, query }));
-            }}
-            placeholder="Filter rows"
-            type="search"
-            value={view.query ?? ""}
-          />
-        )}
       </div>
       {refusal === undefined ? null : (
         <p className="canvas-spreadsheet__chart-refusal" role="status">
@@ -1400,6 +1394,21 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
               </OctantListboxOption>
             ))}
           </OctantListbox>
+        )}
+        {/* A compact field at the bar's right: filtering is a view, so it sits
+            with the other ways of finding cells rather than over the grid. */}
+        {still ? null : (
+          <OctantInput
+            aria-label="Filter rows"
+            className="canvas-spreadsheet__filter"
+            onChange={(event) => {
+              const query = event.target.value;
+              setView((current) => ({ ...current, query }));
+            }}
+            placeholder="Filter rows"
+            type="search"
+            value={view.query ?? ""}
+          />
         )}
       </div>
       {callArguments === undefined ? null : (

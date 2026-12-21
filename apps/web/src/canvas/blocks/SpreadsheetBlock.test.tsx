@@ -443,24 +443,33 @@ describe("a sheet's view, names, and summaries", () => {
   }
 
   it("sorts and filters as a view of the stored rows and edits nothing while it is on", () => {
-    const { getByLabelText, getByRole, rowNumbers, updates } = working(seats());
+    const { getByLabelText, getByRole, queryByRole, rowNumbers, updates } = working(seats());
     fireEvent.click(getByRole("button", { name: "Cost" }));
     expect(getByRole("columnheader", { name: /Cost/ })).toHaveAttribute("aria-sort", "ascending");
     // Each row keeps its own number, so the view never hides where a row lives.
     expect(rowNumbers()).toEqual(["3", "2", "1"]);
+    // A sort alone keeps every row, so the line says only the order.
     expect(getByRole("status")).toHaveTextContent(
-      "Showing 3 of 3 rows, sorted by Cost, ascending. Clear the view to edit the sheet.",
+      "Rows sorted by Cost, ascending. Clear the view to edit the sheet.",
     );
     expect(getByRole("combobox", { name: "Formula bar" })).toBeDisabled();
 
-    fireEvent.change(getByLabelText("Filter rows"), { target: { value: "north" } });
+    // The filter is a compact field on the formula bar's row.
+    const filter = getByLabelText("Filter rows");
+    expect(filter.closest(".canvas-spreadsheet__formula-bar")).not.toBeNull();
+    fireEvent.change(filter, { target: { value: "north" } });
     expect(rowNumbers()).toEqual(["3", "1"]);
+    expect(getByRole("status")).toHaveTextContent(
+      "Showing 2 of 3 rows, sorted by Cost, ascending.",
+    );
     fireEvent.click(getByRole("button", { name: "Cost" }));
     expect(rowNumbers()).toEqual(["1", "3"]);
 
     fireEvent.click(getByRole("button", { name: "Clear view" }));
     expect(rowNumbers()).toEqual(["1", "2", "3"]);
     expect(getByRole("combobox", { name: "Formula bar" })).not.toBeDisabled();
+    // With no view applied the line is gone.
+    expect(queryByRole("status")).toBeNull();
     expect(updates).toEqual([]);
   });
 

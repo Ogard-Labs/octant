@@ -7962,10 +7962,13 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font-size: var(--oct-text-xs);
 }
 
+/* The filter is a compact field at the formula bar's right, as narrow as the
+   name box beside it is at the left. */
 .canvas-spreadsheet__filter {
-  flex: 0 1 200px;
-  min-width: 0;
-  font-size: var(--oct-text-sm);
+  flex: 0 1 auto;
+  width: 16ch;
+  min-width: 10ch;
+  font-size: var(--oct-text-xs);
 }
 
 /* A sorted or filtered view says what it shows and how to leave it. */

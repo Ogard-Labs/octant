@@ -1112,14 +1112,16 @@ and the envelope, refused every sheet with a cell.
   a name such as `Q4.Sales` holds a cell's address, which moving a formula's
   references would rewrite.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
-  ascending and then descending, and **Filter rows** keeps the rows any of
-  whose cells holds the words typed, ignoring case. Both are a view: nothing
+  ascending and then descending, and **Filter rows**, a compact field at the
+  right of the formula bar's row, keeps the rows any of whose cells holds the
+  words typed, ignoring case. Both are a view: nothing
   is stored, every person sees the stored order, and switching sheets clears
   it. Blanks sort last both ways, numbers before text, text in natural order
   (`Q2` before `Q10`), and equal rows keep their order; frozen rows stay on
   top. While a view is on the grid reads and copies but does not edit, and a
-  line over it says how many rows it shows, the sort, and that clearing the
-  view edits the sheet again. Each row keeps its own number, colours, and
+  line over it says how many rows a filter shows, or for a sort alone only
+  the order, and that clearing the view edits the sheet again; with no view
+  on the line is gone. Each row keeps its own number, colours, and
   bars, and the totals row totals the rows shown. Why read-only: an edit, a
   fill, or a paste in a sorted or filtered grid lands on rows the person does
   not see next to each other, and storing the order would rewrite every
