@@ -14,6 +14,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { useFollowThreadList } from "./useFollowThreadList";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
+import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -67,10 +68,12 @@ export function CountedThreadsScreen(props: {
       }),
     [],
   );
+  const selection = useThreadSelection(items);
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-counted-threads">
-      <ScreenHeader title={COUNTED[props.view].title} />
+      <ScreenHeader selection={selection} title={COUNTED[props.view].title} />
       <ThreadList
+        selection={selection}
         contentContainerStyle={styles.content}
         header={
           <>

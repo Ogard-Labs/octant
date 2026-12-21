@@ -651,6 +651,57 @@ describe("the phone's navigation", () => {
     expect(seen("mobile-threads")).toBeDefined();
   });
 
+  it("toggles threads without opening them, drops folded rows and exits on leaving the list", async () => {
+    context.rows = [
+      row("first", { version: 2 }),
+      row("other", { version: 4, hostId: laptop, live: "working" }),
+    ];
+    await render();
+    await press("mobile-header-more");
+    await press("mobile-header-more-page-mobile-thread-select");
+    const count = () => seen("mobile-selection-count")?.textContent;
+    expect(count()).toBe("0 selected");
+    await press("mobile-home-thread-row-code-first");
+    expect(count()).toBe("1 selected");
+    expect(seen("thread")).toBeUndefined();
+    await press("mobile-home-thread-row-code-first");
+    expect(count()).toBe("0 selected");
+    await press("mobile-selection-all");
+    expect(count()).toBe("2 selected");
+    expect(seen("mobile-selection-put-away")).toBeUndefined();
+    await press("mobile-home-group-working-toggle");
+    expect(count()).toBe("1 selected");
+    expect(seen("mobile-selection-put-away")).toBeDefined();
+    await press("mobile-home-group-working-toggle");
+    expect(count()).toBe("1 selected");
+    await press("mobile-tab-inbox");
+    await press("mobile-tab-threads");
+    expect(count()).toBeUndefined();
+  });
+
+  it("keeps the iPad's open thread separate from the selection across computers", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      context.rows = [row("same", { version: 1 }), row("same", { hostId: laptop, version: 2 })];
+      await render();
+      await press("mobile-home-thread-row-code-same");
+      const open = seen("thread")?.dataset.host;
+      await press("mobile-sidebar-list-menu");
+      await press("mobile-sidebar-list-menu-list-select");
+      expect(seen("mobile-selection-count")?.textContent).toBe("0 selected");
+      await press("mobile-home-thread-row-code-same");
+      expect(seen("mobile-selection-count")?.textContent).toBe("1 selected");
+      await press("mobile-selection-all");
+      expect(seen("mobile-selection-count")?.textContent).toBe("2 selected");
+      await press("mobile-selection-done");
+      expect(seen("mobile-selection-count")).toBeUndefined();
+      expect(seen("thread")?.dataset.host).toBe(open);
+    } finally {
+      await resize(width);
+    }
+  });
+
   it("keeps hidden places reachable and carries promoted pages and their selection across a fold", async () => {
     const original = document.documentElement.clientWidth;
     context.navigation = {

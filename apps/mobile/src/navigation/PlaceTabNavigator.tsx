@@ -17,6 +17,7 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { PlaceTabs } from "./PlaceTabs";
 import { hiddenPlaces, placeFor, screenHidesNew, type MobilePlaceId } from "./places";
+import { SetSelectingThreads } from "./stageBar";
 
 type PlaceTabEvents = {
   tabPress: { data: undefined; canPreventDefault: true };
@@ -66,13 +67,18 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   const opened = useRef(new Set<string>());
   const phone = useAppearance().preferences.navigation?.phone;
   const [more, setMore] = useState(false);
+  const [selecting, setSelecting] = useState(false);
   const focused = state.routes[state.index];
   if (focused !== undefined) opened.current.add(focused.key);
 
   const screens: Partial<Record<MobilePlaceId, ReactNode>> = {};
   for (const route of state.routes) {
     if (opened.current.has(route.key)) {
-      screens[placeFor(route.name)] = descriptors[route.key]?.render();
+      screens[placeFor(route.name)] = (
+        <SetSelectingThreads.Provider value={setSelecting}>
+          {descriptors[route.key]?.render()}
+        </SetSelectingThreads.Provider>
+      );
     }
   }
 
@@ -90,7 +96,8 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
       <PlaceTabs
         active={placeFor(focused?.name ?? "threads")}
         newHidden={
-          focused !== undefined && screenHidesNew(getFocusedRouteNameFromRoute(focused) ?? "")
+          selecting ||
+          (focused !== undefined && screenHidesNew(getFocusedRouteNameFromRoute(focused) ?? ""))
         }
         newDisabled={newDisabled}
         onNew={onNew}

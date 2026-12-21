@@ -1,0 +1,168 @@
+import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { typography, useTheme } from "../../design-system";
+import { MOBILE_COPY } from "../copy";
+import { ActionMenu } from "../ui/ActionMenu";
+import { ToolbarButton } from "../ui/NativeChrome";
+import { Text } from "../ui/Text";
+import type { SelectionAction } from "./threadRowActions";
+import type { ThreadSelection } from "./useThreadSelection";
+
+function Actions({ selection }: { readonly selection: ThreadSelection }) {
+  const item = (action: SelectionAction) => ({
+    id: action.id,
+    label: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
+    icon: action.icon,
+    onPress: () => selection.perform(action.id),
+  });
+  const times = selection.actions.filter((action) => action.run.kind === "snooze");
+  const direct = selection.actions.filter(
+    (action) => action.run.kind !== "snooze" && action.run.kind !== "archive",
+  );
+  const archive = selection.actions.filter((action) => action.run.kind === "archive");
+  const android = Platform.OS === "android";
+  const visible = android ? direct.slice(0, times.length > 0 ? 1 : 2) : direct;
+  const more = [...direct.slice(visible.length), ...archive].map(item);
+  if (android) {
+    more.push({
+      id: "select-all",
+      label: MOBILE_COPY.selectAllThreads,
+      icon: "checkbox-outline",
+      onPress: selection.all,
+    });
+  }
+  return (
+    <>
+      {visible.map((action) => (
+        <ToolbarButton
+          accessibilityLabel={action.label}
+          icon={action.icon}
+          key={action.id}
+          onPress={() => selection.perform(action.id)}
+          testID={`mobile-selection-${action.id}`}
+        />
+      ))}
+      {times.length === 0 ? null : (
+        <ActionMenu
+          icon="time-outline"
+          items={times.map(item)}
+          label="Snooze"
+          testID="mobile-selection-snooze"
+        />
+      )}
+      {more.length === 0 ? null : (
+        <ActionMenu
+          icon={android ? "ellipsis-vertical" : "ellipsis-horizontal"}
+          items={more}
+          label={MOBILE_COPY.screenMoreActions}
+          testID="mobile-selection-more"
+        />
+      )}
+    </>
+  );
+}
+
+/** Android's contextual top bar, or the workbench and mock's inline selection header. */
+export function ThreadSelectionHeader(props: {
+  readonly selection: ThreadSelection;
+  readonly inset: boolean;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { selection } = props;
+  const android = Platform.OS === "android";
+  if (Platform.OS === "ios" && !props.inset) return null;
+  return (
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: android ? colors.selection : props.inset ? colors.sidebar : colors.canvas,
+          paddingTop: props.inset ? 0 : insets.top,
+        },
+      ]}
+    >
+      {android ? (
+        <ToolbarButton
+          accessibilityLabel="Close selection"
+          icon="close"
+          onPress={selection.end}
+          testID="mobile-selection-done"
+        />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={selection.all}
+          style={styles.button}
+          testID="mobile-selection-all"
+        >
+          <Text style={{ color: colors.accent, ...typography.body }}>
+            {MOBILE_COPY.selectAllThreads}
+          </Text>
+        </Pressable>
+      )}
+      <Text
+        accessibilityLiveRegion="polite"
+        accessibilityRole="header"
+        style={[styles.count, { color: colors.textStrong, textAlign: android ? "left" : "center" }]}
+        testID="mobile-selection-count"
+      >
+        {MOBILE_COPY.threadsSelected(selection.count)}
+      </Text>
+      {android ? (
+        <Actions selection={selection} />
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={selection.end}
+          style={styles.button}
+          testID="mobile-selection-done"
+        >
+          <Text style={{ color: colors.accent, ...typography.body, fontWeight: "600" }}>Done</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+export function ThreadSelectionFooter(props: {
+  readonly selection: ThreadSelection;
+  readonly inset: boolean;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  if (Platform.OS === "android" || props.selection.actions.length === 0) return null;
+  return (
+    <View
+      style={[
+        styles.footer,
+        {
+          borderTopColor: colors.hairline,
+          backgroundColor: props.inset ? colors.sidebar : colors.canvas,
+          paddingBottom: Platform.OS === "ios" || props.inset ? insets.bottom : 0,
+        },
+      ]}
+      testID="mobile-selection-actions"
+    >
+      <Actions selection={props.selection} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: Platform.OS === "android" ? 64 : 48,
+    paddingHorizontal: Platform.OS === "android" ? 4 : 12,
+  },
+  count: { flex: 1, ...typography.pageTitle, fontWeight: "600" },
+  button: { minHeight: 44, minWidth: 44, justifyContent: "center" },
+  footer: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-evenly",
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 4,
+  },
+});

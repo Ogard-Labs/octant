@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { MobileInboxRow } from "@octant/client-runtime";
-import type { MobileThreadRestResult } from "@octant/client-runtime";
-import {
-  settleableRows,
-  threadSelectionActions,
-  threadRowActions,
-} from "./threadRowActions";
+import type { MobileInboxRow, MobileThreadRestResult } from "@octant/client-runtime";
+import { settleableRows, threadSelectionActions, threadRowActions } from "./threadRowActions";
 import { runThreadChanges, selectionNotice, undoThreadChanges } from "./threadChanges";
 
 const now = new Date("2026-11-25T08:00:00.000Z");
@@ -304,7 +299,13 @@ describe("selecting threads across computers", () => {
     for (const kind of ["mark-read", "mark-unread", "reopen", "wake"] as const) {
       expect(selectionNotice(kind, { changed: [a], refused: [] }).undo).toBeUndefined();
     }
-    const refused = [{ row: b, message: "Busy" }];
-    expect(selectionNotice("put-away", { changed: [], refused }).undo).toBeUndefined();
+    const refused = Array.from({ length: 7 }, (_, i) => ({
+      row: row({ threadId: String(i) }),
+      message: "Busy",
+    }));
+    const notice = selectionNotice("put-away", { changed: [], refused });
+    expect(notice.text).toBe("Settled 0 · 7 refused");
+    expect(notice.refused).toEqual(refused.slice(0, 5));
+    expect(notice.undo).toBeUndefined();
   });
 });

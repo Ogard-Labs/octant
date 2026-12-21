@@ -6,7 +6,11 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadRow } from "./ThreadRow";
+import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
+import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import type { ThreadRowSwipeProps } from "./ThreadRowSwipe";
+import { threadRowKey } from "./threadArrangement";
+import { useThreadSelection, type ThreadSelection } from "./useThreadSelection";
 
 const session = vi.hoisted(() => ({
   density: "comfortable",
@@ -14,8 +18,11 @@ const session = vi.hoisted(() => ({
   level: "full",
   connected: true,
   open: vi.fn(),
+  select: vi.fn(),
+  read: vi.fn(),
   undo: vi.fn(),
   command: vi.fn(async () => ({ status: "done" })),
+  menu: vi.fn((props: ThreadRowMenuProps) => props.children({ onOffer: () => undefined })),
   tray: vi.fn((props: ThreadRowSwipeProps) => props.children),
 }));
 
@@ -23,6 +30,10 @@ vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("@react-navigation/native", () => ({
+  useIsFocused: () => true,
+  usePreventRemove: () => undefined,
+}));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
@@ -52,13 +63,11 @@ vi.mock("./MobileThreadsContext", () => ({
     projectName: () => "Octant",
     provider: () => undefined,
     refresh: async () => undefined,
+    setRead: session.read,
     showThreadNotice: session.undo,
   }),
 }));
-vi.mock("./ThreadRowMenu", () => ({
-  ThreadRowMenu: (props: { readonly children: (offer: object) => unknown }) =>
-    props.children({ onOffer: () => undefined }),
-}));
+vi.mock("./ThreadRowMenu", () => ({ ThreadRowMenu: session.menu }));
 const { picture } = vi.hoisted(() => ({ picture: { uri: undefined as string | undefined } }));
 vi.mock("./projectIcons", () => ({ useProjectIcon: () => picture.uri }));
 
@@ -92,6 +101,7 @@ async function renderRow(
   shown: MobileInboxRow,
   inset = false,
   hidden: ReadonlyArray<MobileThreadDetail> = [],
+  checked?: boolean,
 ) {
   await act(async () => {
     mounted?.root.render(
@@ -104,6 +114,8 @@ async function renderRow(
           hidden,
           last: true,
           onOpen: session.open,
+          checked,
+          onSelect: session.select,
         }),
       ),
     );
@@ -179,6 +191,115 @@ const tray = () => session.tray.mock.lastCall?.[0];
 const swipes = () => ({
   leading: tray()?.leading.map((action) => action.label),
   trailing: tray()?.trailing.map((action) => action.label),
+});
+
+it("turns off swipes, details and the long-press menu while selecting", async () => {
+  const shown = row({ version: 2 });
+  const host = await draw(shown);
+  expect(swipes().leading).toContain("Pin");
+  session.menu.mockClear();
+  await renderRow(shown, false, [], false);
+  expect(session.menu).not.toHaveBeenCalled();
+  expect(swipes()).toEqual({ leading: [], trailing: [] });
+  expect(byId(host, "mobile-thread-row-details-code-t")).toBeNull();
+  const label = () => byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label");
+  expect(label()).toContain("not selected");
+  await press(host, "mobile-home-thread-row-code-t");
+  expect(session.select).toHaveBeenCalledWith(shown);
+  expect(session.open).not.toHaveBeenCalled();
+  await renderRow(shown, false, [], true);
+  expect(label()).not.toContain("not selected");
+  expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-selected")).toBe("true");
+});
+
+it("starts selection from the first row menu action with that thread", async () => {
+  const shown = row({ version: 2 });
+  const host = await draw(shown);
+  const onSelect = session.menu.mock.lastCall?.[0].onSelect;
+  await act(async () => {
+    mounted?.root.render(
+      createElement(
+        ThemeProvider,
+        null,
+        createElement(ThreadRowActionsSheet, {
+          row: shown,
+          transport: undefined,
+          onChanged: vi.fn(),
+          onClose: vi.fn(),
+          onSelect,
+        }),
+      ),
+    );
+  });
+  expect(host.textContent?.startsWith("Select")).toBe(true);
+  await press(host, "mobile-thread-action-select");
+  expect(session.select).toHaveBeenCalledWith(shown);
+  expect(session.command).not.toHaveBeenCalled();
+});
+
+async function drawSelection(rows: ReadonlyArray<MobileInboxRow>) {
+  const items = rows.map((entry) => ({
+    kind: "row" as const,
+    key: threadRowKey(entry),
+    row: entry,
+    last: true,
+  }));
+  let current: ThreadSelection | undefined;
+  function List() {
+    current = useThreadSelection(items);
+    return null;
+  }
+  const selection = () => {
+    if (!current) throw new Error("The list has no selection controls.");
+    return current;
+  };
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  mounted = { host, root };
+  await act(async () => root.render(createElement(List)));
+  await act(async () => selection().all());
+  return selection;
+}
+
+it("sends grouped read marks down the existing read path without a thread command", async () => {
+  const rows = [
+    row({ lastSequence: 3, unread: true, version: 2 }),
+    row({ lastSequence: 9, unread: true, version: 4, mode: "chat", toolsOff: true }),
+  ];
+  const selection = await drawSelection(rows);
+  expect(selection().count).toBe(2);
+  expect(selection().actions.map((action) => action.id)).toEqual(["mark-read"]);
+  await act(async () => selection().perform("mark-read"));
+  expect(selection().active).toBe(false);
+  expect(session.read).toHaveBeenNthCalledWith(1, rows[0], true);
+  expect(session.read).toHaveBeenNthCalledWith(2, rows[1], true);
+  expect(session.command).not.toHaveBeenCalled();
+  expect(session.undo).toHaveBeenCalledWith({ text: "Marked as read 2" });
+});
+
+it("counts a selection snooze from the press and reports an unavailable computer alongside the success", async () => {
+  const online = row({ version: 4 });
+  const offline = row({ hostId: "22222222-2222-4222-8222-222222222222", version: 7 });
+  vi.useFakeTimers({ toFake: ["Date"] });
+  try {
+    vi.setSystemTime(new Date("2026-12-17T10:00:00.000Z"));
+    const selection = await drawSelection([offline, online]);
+    vi.setSystemTime(new Date("2026-12-17T10:12:00.000Z"));
+    await act(async () => selection().perform("snooze-hour"));
+    expect(session.command).toHaveBeenCalledOnce();
+    expect(session.command).toHaveBeenCalledWith({
+      transport: { hostId: online.hostId },
+      row: online,
+      action: { kind: "snooze", until: "2026-12-17T11:12:00.000Z" },
+    });
+    expect(session.undo).toHaveBeenCalledWith({
+      text: "Snoozed 1 · 1 refused",
+      refused: [{ row: offline, message: expect.any(String) }],
+      undo: { verb: "snoozed", rows: [expect.objectContaining({ hostId: online.hostId })] },
+    });
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("opens only snooze times and waits for a choice before changing the thread", async () => {

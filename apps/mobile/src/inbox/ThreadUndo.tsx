@@ -1,17 +1,25 @@
+import { useContext } from "react";
 import { useIsFocused } from "@react-navigation/native";
+import { OnWorkbenchStage } from "../navigation/stageBar";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { selectionNotice, undoThreadChanges, type UndoableChange } from "./threadChanges";
 import { UndoNotice } from "./UndoNotice";
 import { useSendThreadChange } from "./useThreadChanges";
 
-/** The result and, for reversible changes, one way back over the current list. */
+/** Both the sidebar and the stage can be focused. The workbench owns their shared notice. */
 export function ThreadUndo() {
+  const focused = useIsFocused();
+  const onWorkbench = useContext(OnWorkbenchStage);
+  return focused && !onWorkbench ? <ThreadChangeResult /> : null;
+}
+
+/** The result and, for reversible changes, one way back. */
+export function ThreadChangeResult() {
   const { threadNotice, clearThreadNotice, showThreadNotice, refresh, hostLabel } =
     useMobileThreads();
   const send = useSendThreadChange();
-  const focused = useIsFocused();
-  if (!focused || threadNotice === undefined) return null;
+  if (threadNotice === undefined) return null;
   const undo = async (change: UndoableChange) => {
     clearThreadNotice();
     const outcome = await undoThreadChanges(change, send);

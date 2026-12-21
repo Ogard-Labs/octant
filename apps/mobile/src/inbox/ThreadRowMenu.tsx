@@ -6,6 +6,7 @@ export interface ThreadRowMenuProps {
   readonly row: MobileInboxRow;
   readonly transport: MobileRemoteTransport | undefined;
   readonly onChanged: () => void;
+  readonly onSelect?: (() => void) | undefined;
   /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
   readonly children: (offer: {
@@ -15,7 +16,7 @@ export interface ThreadRowMenuProps {
      */
     readonly onLongPress?: (() => void) | undefined;
     /** Opens the actions without a press, for a screen reader. */
-    readonly onOffer: () => void;
+    readonly onOffer?: () => void;
   }) => ReactNode;
 }
 
@@ -30,6 +31,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       {open ? (
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
+          onSelect={props.onSelect}
           onClose={() => {
             setOpen(false);
             setRenaming(false);
