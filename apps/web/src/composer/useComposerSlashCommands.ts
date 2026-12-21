@@ -1,6 +1,7 @@
 import { createElement, useId, useMemo, useState, type KeyboardEvent } from "react";
 import type { ProviderInstanceId, ProviderSlashCommand } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
+import { readComposerArtifactCommand } from "@octant/domain/composer-artifact-command";
 import {
   applySlashCommandToken,
   filterOctantCommands,
@@ -36,21 +37,28 @@ export function composerProviderCommands(
   return { label: group.driverLabel, commands };
 }
 
-/** The provider's own commands as `/` menu rows, each writing `/name ` into the draft. */
+/**
+ * The provider's own commands as `/` menu rows, each writing `/name ` into the
+ * draft. One a leading `/doc`, `/sheet`, `/deck` or `/design` would name is
+ * left out: Octant reads those words as its own command, so the provider's
+ * could never run.
+ */
 export function providerCommandEntries(
   provider: ComposerProviderCommands | undefined,
 ): ReadonlyArray<OctantCommand> {
   if (provider === undefined) return [];
-  return provider.commands.map((command) => ({
-    id: `provider-command:${command.name}`,
-    title: `/${command.name}`,
-    group: "Provider commands",
-    detail: [`${provider.label}'s own`, command.argumentHint, command.description]
-      .filter((part) => part !== undefined && part.length > 0)
-      .join(" · "),
-    keywords: [command.name, provider.label],
-    action: { kind: "address", reference: `/${command.name} ` },
-  }));
+  return provider.commands
+    .filter((command) => readComposerArtifactCommand(`/${command.name}`) === undefined)
+    .map((command) => ({
+      id: `provider-command:${command.name}`,
+      title: `/${command.name}`,
+      group: "Provider commands",
+      detail: [`${provider.label}'s own`, command.argumentHint, command.description]
+        .filter((part) => part !== undefined && part.length > 0)
+        .join(" · "),
+      keywords: [command.name, provider.label],
+      action: { kind: "address", reference: `/${command.name} ` },
+    }));
 }
 
 /**

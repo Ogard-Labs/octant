@@ -72,7 +72,8 @@ conversation and sends nothing. With words after it, or with no such
 artifact (always, in a first-turn draft, which has no thread yet), it becomes
 a plain request (`/deck launch review` becomes `Make a slide deck in a new
 Canvas: launch review`), so no provider ever receives `/deck`, even one with a
-command of its own by that name. The host holds the same rule wherever a
+command of its own by that name; the `/` list leaves such a provider command
+out, since it could never run. The host holds the same rule wherever a
 message arrives, through the same shared reading: a Chat, Work, or Code turn
 it admits, and a queued message it stores or changes, so a phone, a paired
 device, or an API client fares as a window does. Words after the command are
