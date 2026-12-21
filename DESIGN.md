@@ -3059,6 +3059,11 @@ block and one footer now serve them all:
   in view on a bar with a hairline). Its leading edge holds the one line that
   says why the acting answer is held back, in the detail role, with the
   answer's `aria-describedby` on it; nothing else in the dialog says it.
+- **Height.** A dialog is as tall as its content. A dialog with steps keeps
+  its tallest step's height, and one whose list changes while the person
+  types keeps one height, with its "No <things> match." line and a Clear
+  search link where the first row would be: a dialog that shrank under the
+  pointer moved its answers away from the press.
 - **What is wrong.** A wrong or missing value gets one red line under its own
   field (`OctantFieldError`, with the field's `aria-invalid`), shown when the
   person leaves the field or presses the acting answer (at once for a
