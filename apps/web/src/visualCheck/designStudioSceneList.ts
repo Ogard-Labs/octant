@@ -100,6 +100,8 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     id: FLOW_PLAY_RECORD_SCENE,
     open: 'button[title="Play the flow from its first screen"]',
     waitFor: '[data-testid="tab-record"]:not([disabled])',
+    // Play's bar holds its title and five controls; at 760 they must still leave the title one line.
+    narrow: true,
   },
   {
     id: FLOW_PLAY_RECORD_OFF_SCENE,

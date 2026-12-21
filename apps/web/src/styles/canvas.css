@@ -4140,36 +4140,53 @@
    transitions that start from the screen itself rather than a control. */
 
 .canvas-flow-player__body {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: var(--oct-space-2);
   min-height: 60vh;
 }
 
 .canvas-flow-player__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1) var(--oct-space-2);
 }
 
+/* The title keeps one line beside the controls, and ends in an ellipsis
+   before it would push them. */
 .canvas-flow-player__title {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: var(--oct-weight-medium);
+}
+
+/* The hint, or the scenario, takes its own line under the title and the
+   controls, so neither squeezes it. */
+.canvas-flow-player__under {
+  flex-basis: 100%;
+  order: 1;
 }
 
 .canvas-flow-player__hint {
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
-  margin-right: auto;
 }
 
 .canvas-flow-player__actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--oct-space-1);
 }
 
 .canvas-flow-player__stage {
   display: grid;
+  flex: 1 1 0;
+  min-height: 0;
   justify-content: center;
   align-content: center;
   justify-items: center;

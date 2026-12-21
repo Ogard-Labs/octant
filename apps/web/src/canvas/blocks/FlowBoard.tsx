@@ -1253,24 +1253,29 @@ function FlowPlayer(props: {
       >
         <header className="canvas-flow-player__bar">
           <span className="canvas-flow-player__title">{block.title}</span>
+          {/* On its own line under the title and the controls, so they never squeeze it. */}
           {(block.scenarios ?? []).length > 0 ? (
-            <OctantSelectField
-              aria-label="Prototype scenario"
-              onValueChange={(chosen) => {
-                setMotion(undefined);
-                setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
-              }}
-              options={[
-                { id: "", label: "Default scenario" },
-                ...(block.scenarios ?? []).map((scenario) => ({
-                  id: String(scenario.scenarioId),
-                  label: scenario.name,
-                })),
-              ]}
-              value={runtime.scenarioId ?? ""}
-            />
+            <div className="canvas-flow-player__under">
+              <OctantSelectField
+                aria-label="Prototype scenario"
+                onValueChange={(chosen) => {
+                  setMotion(undefined);
+                  setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
+                }}
+                options={[
+                  { id: "", label: "Default scenario" },
+                  ...(block.scenarios ?? []).map((scenario) => ({
+                    id: String(scenario.scenarioId),
+                    label: scenario.name,
+                  })),
+                ]}
+                value={runtime.scenarioId ?? ""}
+              />
+            </div>
           ) : (
-            <span className="canvas-flow-player__hint">Tap a control to move between screens</span>
+            <span className="canvas-flow-player__under canvas-flow-player__hint">
+              Tap a control to move between screens
+            </span>
           )}
           <div className="canvas-flow-player__actions">
             {runtime.overlayStack.length > 0 ? (
