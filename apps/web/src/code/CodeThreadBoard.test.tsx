@@ -279,13 +279,13 @@ describe("CodeThreadBoard", () => {
             id: "01",
             status: "waiting",
             title: "Listed thread",
-            lastMeaningfulActivityAt: "2026-07-22T09:59:40.000Z",
+            lastMeaningfulActivityAt: "2026-07-22T09:59:40.000Z" as never,
           }),
           card({
             id: "02",
             status: "waiting",
             title: "Unlisted thread",
-            lastMeaningfulActivityAt: "2026-07-22T08:00:00.000Z",
+            lastMeaningfulActivityAt: "2026-07-22T08:00:00.000Z" as never,
           }),
         ]),
       );
