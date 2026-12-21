@@ -17,6 +17,8 @@ import {
   type CodeDebugSessionCall,
   type CodeDebugSessionResult,
 } from "@octant/contracts/code-debug";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -530,6 +532,18 @@ describe("Run and debug panel", () => {
     await waitFor(() =>
       expect(vi.mocked(client.configurations).mock.calls.length).toBeGreaterThan(before),
     );
+  });
+
+  it("draws check again as a word of its sentence, not a padded button", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/debug.css"), "utf8");
+    const selector =
+      '.run-debug__body > .shell-state [data-slot="empty-description"] > [data-variant="link"] {';
+    const rule = styles.slice(styles.indexOf(selector));
+    const body = rule.slice(0, rule.indexOf("}"));
+    expect(styles).toContain(selector);
+    expect(body).toContain("height: auto;");
+    expect(body).toContain("padding: 0;");
+    expect(body).toContain("font-size: inherit;");
   });
 
   it("says a checkout it cannot reach as every checkout tool does, with Try again", async () => {
