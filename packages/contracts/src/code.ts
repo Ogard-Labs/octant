@@ -2478,6 +2478,15 @@ export const CodeThreadActivity = Schema.Struct({
   threadId: CodeThreadId,
   lastSequence: GlobalSequence,
   /**
+   * When the thread's last turn last moved: the message that started it, what
+   * the agent wrote, did or asked, an answer, a Stop, or the turn's result.
+   * `lastSequence` cannot say this, because it also moves when a window only
+   * reads the thread's checkout. A list ages and orders the thread by the
+   * later of this and the thread's own activity time. Absent for a thread
+   * that never ran a turn, and from an older host.
+   */
+  lastTurnAt: Schema.optional(UtcTimestamp),
+  /**
    * Present only for the host's own person (a local window or a device they
    * paired); absent from an older host, and for a guest. 0 means the host has
    * no position for the thread.

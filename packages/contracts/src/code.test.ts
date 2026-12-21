@@ -804,6 +804,25 @@ describe("Code aggregate contracts", () => {
     expect(() =>
       codeContracts.decodeCodeThreadActivity({ threadId: ids.thread, lastSequence: -1 }),
     ).toThrow();
+    // When the thread's last turn moved: absent for a thread a window only
+    // read, and a canonical UTC stamp when present.
+    expect(
+      codeContracts.decodeCodeThreadActivity({
+        threadId: ids.thread,
+        lastSequence: 4,
+        lastTurnAt: "2026-07-20T22:00:00.000Z",
+      }).lastTurnAt,
+    ).toBe("2026-07-20T22:00:00.000Z");
+    expect(
+      codeContracts.decodeCodeThreadActivity({ threadId: ids.thread, lastSequence: 4 }),
+    ).not.toHaveProperty("lastTurnAt");
+    expect(() =>
+      codeContracts.decodeCodeThreadActivity({
+        threadId: ids.thread,
+        lastSequence: 4,
+        lastTurnAt: "2026-07-20",
+      }),
+    ).toThrow();
     expect(() =>
       codeContracts.decodeCodeThreadActivity({
         threadId: ids.thread,
