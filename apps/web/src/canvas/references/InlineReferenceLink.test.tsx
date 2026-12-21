@@ -50,6 +50,41 @@ describe("inline references in a document", () => {
     expect(container.querySelector('[href^="octant:"]')).toBeNull();
   });
 
+  it("opens a Project file the text names through the tab's file surface, and is its name elsewhere", async () => {
+    const body = "See [Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx) for the figures.";
+    const openFile = vi.fn();
+    const references: CanvasInlineReferences = {
+      check: vi.fn(async () => ({ kind: "closed" as const })),
+      openFile,
+    };
+    const opening = render(
+      <CanvasInlineReferencesContext.Provider value={references}>
+        <Markdown body={body} documentFragments />
+      </CanvasInlineReferencesContext.Provider>,
+    );
+    const reference = await screen.findByRole("button", {
+      name: "Open file finance/Q3 report.xlsx",
+    });
+    expect(reference).toHaveTextContent("Q3 report.xlsx");
+    fireEvent.click(reference);
+    expect(openFile).toHaveBeenCalledWith("finance/Q3 report.xlsx");
+    opening.unmount();
+
+    // No file surface here: the name alone, and no address in the page.
+    const { container } = render(
+      <CanvasInlineReferencesContext.Provider
+        value={{ check: vi.fn(async () => ({ kind: "closed" as const })) }}
+      >
+        <Markdown body={body} documentFragments />
+      </CanvasInlineReferencesContext.Provider>,
+    );
+    await vi.waitFor(() =>
+      expect(container).toHaveTextContent("See Q3 report.xlsx for the figures."),
+    );
+    expect(screen.queryByRole("button", { name: /Open file/ })).toBeNull();
+    expect(container.querySelector('[href^="octant:"]')).toBeNull();
+  });
+
   it("draws a thread the window lists as its reference, and any other as its name", async () => {
     const listed = documentText((children) => (
       <ThreadReferencesContext.Provider

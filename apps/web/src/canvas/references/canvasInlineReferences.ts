@@ -17,6 +17,13 @@ export type CanvasInlineReferenceTarget =
 export interface CanvasInlineReferences {
   /** Whether this window may open the Canvas; the host answers, once per Canvas. */
   readonly check: (canvasId: string) => Promise<CanvasInlineReferenceTarget>;
+  /**
+   * Opens a file of the Canvas's own Project, by its path in the Project's
+   * folder, through the file surface of the thread the Canvas belongs to,
+   * which checks the reader again. Absent where this window has no such
+   * surface, and a file a document names is then drawn as its name.
+   */
+  readonly openFile?: (path: string) => void;
 }
 
 export const CanvasInlineReferencesContext = createContext<CanvasInlineReferences | undefined>(

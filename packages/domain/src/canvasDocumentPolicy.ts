@@ -7,7 +7,11 @@ import {
   type CanvasFigureNumbering,
   type CanvasPageSetup,
 } from "@octant/contracts/canvas";
-import { CANVAS_INLINE_REFERENCE_HREF } from "@octant/contracts/canvas-inline-reference";
+import {
+  CANVAS_FILE_REFERENCE_HREF,
+  CANVAS_FILE_REFERENCE_MAX_PATH,
+  CANVAS_INLINE_REFERENCE_HREF,
+} from "@octant/contracts/canvas-inline-reference";
 import {
   canvasReadingOrder,
   type CanvasPlacedReadingItem,
@@ -262,22 +266,72 @@ export function canvasUnknownCrossReferences(
 
 // ── Inline references ──────────────────────────────────────────────────────
 
-/** A Canvas or a thread that text names inline. */
-export interface CanvasInlineReference {
-  readonly kind: "canvas" | "thread";
-  readonly id: string;
-}
+/**
+ * A Canvas, a thread, or a file of the Canvas's own Project that text names
+ * inline. A file is named by its path relative to the Project's folder.
+ */
+export type CanvasInlineReference =
+  | { readonly kind: "canvas" | "thread"; readonly id: string }
+  | { readonly kind: "file"; readonly path: string };
 
-/** What an `octant:` link names, or `undefined` when it takes neither form. */
+/** What an `octant:` link names, or `undefined` when it takes none of the forms. */
 export function canvasInlineReference(href: string): CanvasInlineReference | undefined {
   const match = CANVAS_INLINE_REFERENCE_HREF.exec(href);
-  if (match === null) return undefined;
-  return { kind: match[1] === "thread" ? "thread" : "canvas", id: match[2] ?? "" };
+  if (match !== null) {
+    return { kind: match[1] === "thread" ? "thread" : "canvas", id: match[2] ?? "" };
+  }
+  const file = CANVAS_FILE_REFERENCE_HREF.exec(href);
+  if (file === null) return undefined;
+  const path = canvasFileReferencePath(file[1] ?? "");
+  return path === undefined ? undefined : { kind: "file", path };
 }
 
-/** The `octant:` address that names a Canvas or a thread. */
+/**
+ * The Project-relative path a file reference's address writes, or `undefined`
+ * when a segment decodes to nothing, to `.` or `..`, or to a separator or a
+ * control character, or the path runs past its bound. The path never climbs
+ * out of the folder it is read in; the host still confines what it opens.
+ */
+function canvasFileReferencePath(encoded: string): string | undefined {
+  const segments: string[] = [];
+  for (const part of encoded.split("/")) {
+    let segment: string;
+    try {
+      segment = decodeURIComponent(part);
+    } catch {
+      return undefined;
+    }
+    if (segment === "" || segment === "." || segment === "..") return undefined;
+    if ([...segment].some(isSeparatorOrControl)) return undefined;
+    segments.push(segment);
+  }
+  const path = segments.join("/");
+  return path.length > CANVAS_FILE_REFERENCE_MAX_PATH ? undefined : path;
+}
+
+const isSeparatorOrControl = (char: string): boolean => {
+  const code = char.codePointAt(0) ?? 0;
+  return char === "/" || char === "\\" || code < 0x20 || code === 0x7f;
+};
+
+/** A path segment as a file reference writes it: nothing but unreserved characters and escapes. */
+const encodeFileSegment = (segment: string): string =>
+  encodeURIComponent(segment).replace(
+    /[!'()*]/gu,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+
+/** The `octant:` address that names a Canvas, a thread, or a Project file. */
 export function canvasInlineReferenceHref(reference: CanvasInlineReference): string {
+  if (reference.kind === "file") {
+    return `octant:file/${reference.path.split("/").map(encodeFileSegment).join("/")}`;
+  }
   return `octant:${reference.kind}/${reference.id}`;
+}
+
+/** A Project file's name as a reference to it reads: the last segment of its path. */
+export function canvasFileReferenceName(path: string): string {
+  return path.slice(path.lastIndexOf("/") + 1);
 }
 
 /** An inline link to an `octant:` address, where it sits in the text. */
@@ -359,9 +413,10 @@ function* octantLinks(text: string): Generator<OctantLink> {
 const OCTANT_ADDRESS = /(?:\]\(\s*<?|<|^ {0,3}\[(?!\^)[^\]\n]+\]:\s*<?)octant:/gimu;
 
 /**
- * The text with each inline link to a Canvas or a thread written as its name
- * alone, as a share and every export carry it: what it names is the host's to
- * check, and a reader elsewhere may open none of it.
+ * The text with each inline link to a Canvas, a thread or a Project file
+ * written as its name alone, as a share and every export carry it: what it
+ * names is the host's to check, and a reader elsewhere may open none of it. A
+ * file's path stays behind with the link.
  */
 export function canvasPlainInlineReferences(text: string): string {
   if (!/octant:/iu.test(text)) return text;
@@ -380,11 +435,13 @@ export function canvasPlainInlineReferences(text: string): string {
 
 /**
  * The `octant:` addresses text writes, outside code, that are not an inline
- * link to a Canvas or a thread in the form `[name](octant:canvas/<id>)`: an
- * autolink, a reference definition, or an address naming anything else.
+ * link to a Canvas or a thread in the form `[name](octant:canvas/<id>)`, or to
+ * a Project file in a block `admitsFiles` lets name one: an autolink, a
+ * reference definition, or an address naming anything else.
  */
 export function canvasMalformedInlineReferences(
   blocks: ReadonlyArray<CanvasBlock>,
+  admitsFiles: (blockId: string) => boolean = () => false,
 ): ReadonlyArray<{ readonly blockId: string; readonly href: string }> {
   const malformed: Array<{ readonly blockId: string; readonly href: string }> = [];
   for (const block of blocks) {
@@ -395,7 +452,11 @@ export function canvasMalformedInlineReferences(
     let masked = "";
     let cursor = 0;
     for (const link of octantLinks(code)) {
-      if (canvasInlineReference(link.href) === undefined) {
+      const reference = canvasInlineReference(link.href);
+      if (
+        reference === undefined ||
+        (reference.kind === "file" && !admitsFiles(String(block.blockId)))
+      ) {
         malformed.push({ blockId: String(block.blockId), href: link.href });
         continue;
       }

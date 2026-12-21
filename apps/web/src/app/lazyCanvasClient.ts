@@ -25,6 +25,10 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
   };
   return {
     inventory: (projectId, query) => load().then((c) => c.inventory(projectId, query)),
+    projectFiles: callOptional(
+      "projectFiles",
+      "Project file search is unavailable.",
+    ) as NonNullable<CanvasClient["projectFiles"]>,
     get: (canvasId, versionId) => load().then((c) => c.get(canvasId, versionId)),
     history: (canvasId) => load().then((c) => c.history(canvasId)),
     designAssets: callOptional(

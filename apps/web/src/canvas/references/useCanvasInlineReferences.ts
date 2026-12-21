@@ -3,6 +3,7 @@ import { decodeCanvasId, type CanvasId } from "@octant/contracts/canvas-identity
 import type { ProjectId } from "@octant/contracts";
 import type { OctantMode } from "@octant/contracts/modes";
 import {
+  canvasFileReferenceName,
   canvasInlineReference,
   canvasInlineReferenceHref,
 } from "@octant/domain/canvas-document-policy";
@@ -32,15 +33,20 @@ const MATCHES_PER_KIND = 6;
 /**
  * The host's answer for each Canvas a document names: read once per Canvas
  * while the document is open, and only through the same read that opens a
- * Canvas, so a reference is drawn exactly where this window may open it.
+ * Canvas, so a reference is drawn exactly where this window may open it. A
+ * Project file opens through `onOpenFile`, where the tab has one.
  */
 export function useCanvasInlineReferences(
   client: CanvasClient | undefined,
   onOpenCanvas: ((request: CanvasOpenRequest) => void) | undefined,
+  onOpenFile?: ((path: string) => void) | undefined,
 ): CanvasInlineReferences | undefined {
-  // The shell hands a new open handler on every render; the answers outlive it.
+  // The shell hands new open handlers on every render; the answers outlive them.
   const open = useRef(onOpenCanvas);
   open.current = onOpenCanvas;
+  const openFile = useRef(onOpenFile);
+  openFile.current = onOpenFile;
+  const opensFiles = onOpenFile !== undefined;
   return useMemo(() => {
     if (client === undefined) return undefined;
     const answers = new Map<string, Promise<CanvasInlineReferenceTarget>>();
@@ -54,8 +60,9 @@ export function useCanvasInlineReferences(
         }
         return answer;
       },
+      ...(opensFiles ? { openFile: (path: string) => openFile.current?.(path) } : {}),
     };
-  }, [client]);
+  }, [client, opensFiles]);
 }
 
 async function askHost(
@@ -85,17 +92,26 @@ async function askHost(
 
 /**
  * What `@` in the editor offers: the Canvases of this Canvas's Project, as the
- * host lists them, and the threads this window lists. Nothing else is asked
- * of the host, and a name the reader may not open is drawn as text anyway.
+ * host lists them, the files of that Project whose path holds the words, where
+ * `files` says the Canvas has a Project folder and the host checks the reader
+ * before it lists one, and the threads this window lists. Nothing else is
+ * asked of the host, and a name the reader may not open is drawn as text anyway.
  */
 export function useInlineReferenceSearch(
   client: CanvasClient | undefined,
   projectId: ProjectId | null,
   ownCanvasId: string,
+  files = false,
 ): ((query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>) | undefined {
   const threads = useContext(ThreadReferencesContext);
   return useMemo(() => {
     if (client === undefined && threads === undefined) return undefined;
+    let ownId: CanvasId | undefined;
+    try {
+      ownId = decodeCanvasId(ownCanvasId);
+    } catch {
+      ownId = undefined;
+    }
     return async (query: string) => {
       const needle = query.trim().toLowerCase();
       const listed =
@@ -113,6 +129,22 @@ export function useInlineReferenceSearch(
           title: entry.title,
           meta: "Canvas",
         }));
+      const found =
+        !files ||
+        client?.projectFiles === undefined ||
+        ownId === undefined ||
+        projectId === null ||
+        needle === ""
+          ? []
+          : await client
+              .projectFiles(ownId, needle)
+              .then((answer) => (answer.kind === "listed" ? answer.paths : []))
+              .catch(() => []);
+      const fileOptions = found.slice(0, MATCHES_PER_KIND).map((path) => ({
+        href: canvasInlineReferenceHref({ kind: "file", path }),
+        title: canvasFileReferenceName(path),
+        meta: path,
+      }));
       const rows =
         threads === undefined
           ? []
@@ -135,7 +167,7 @@ export function useInlineReferenceSearch(
           title: thread.title,
           meta: `${threadModeLabel(mode)} thread`,
         }));
-      return [...canvases, ...named];
+      return [...canvases, ...fileOptions, ...named];
     };
-  }, [client, ownCanvasId, projectId, threads]);
+  }, [client, files, ownCanvasId, projectId, threads]);
 }

@@ -167,6 +167,12 @@ import {
 } from "@octant/contracts/canvas-public-share";
 import { canvasExportEventActor } from "./canvas/canvasExportActor";
 import {
+  CANVAS_PROJECT_FILE_QUERY_MAX,
+  decodeCanvasProjectFileList,
+  type CanvasProjectFileList,
+} from "@octant/contracts/canvas-project-files";
+import { searchCanvasProjectFiles } from "./canvas/canvasProjectFiles";
+import {
   canvasDesignPageHeaders,
   canvasDesignPageNetworkBase,
   canvasDesignPagePath,
@@ -356,6 +362,14 @@ export interface CanvasRouteDependencies {
     windowId: WindowId,
     request: PublishedSnapshotRunRequest,
   ) => Promise<ThreadPublishedSnapshot | undefined>;
+  /**
+   * Where a Project's folder is, for `@` in a Canvas document to name its
+   * files, and the search that lists them. Absent, nothing is searched.
+   */
+  readonly projectFiles?: {
+    readonly folder: (projectId: ProjectId) => string | undefined;
+    readonly search?: typeof searchCanvasProjectFiles;
+  };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly activeContextResolver: (
@@ -437,6 +451,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
     if (
       route !== "inventory" &&
       route !== "get" &&
+      route !== "project-files" &&
       route !== "design-assets" &&
       route !== "look-fonts" &&
       route !== "fonts/catalog" &&
@@ -589,6 +604,35 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           versionId,
         );
         return jsonResponse(decodeCanvasGetOutcome(outcome), 200, origin);
+      }
+
+      if (route === "project-files" && request.method === "GET") {
+        const keys = [...url.searchParams.keys()];
+        const query = (url.searchParams.get("query") ?? "").trim();
+        if (
+          new Set(keys).size !== keys.length ||
+          !keys.every((key) => key === "canvasId" || key === "query") ||
+          !url.searchParams.has("canvasId") ||
+          query === "" ||
+          query.length > CANVAS_PROJECT_FILE_QUERY_MAX
+        ) {
+          return failureResponse("Canvas Project file search is invalid.", 400, origin);
+        }
+        let canvasId: CanvasId;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+        } catch {
+          return failureResponse("Canvas ID is invalid.", 400, origin);
+        }
+        const found = await searchProjectFilesForWindow(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+          query,
+          request.signal,
+        );
+        return jsonResponse(decodeCanvasProjectFileList(found), 200, origin);
       }
 
       if (route === "design-assets" && request.method === "GET") {
@@ -3214,6 +3258,52 @@ async function resolveAuthorizedContext(
       lifecycle: project.lifecycle,
     },
   };
+}
+
+/**
+ * The files of a Canvas's own Project whose path holds the words, for `@` in
+ * its editor. Everything that decides whether the reader may see the folder's
+ * names is checked before anything is read: the caller is this computer's own
+ * person (a paired device or an agent reaches a Canvas through its thread,
+ * never a Project's folder), the window may read the Canvas, and the Canvas
+ * belongs to a Work or Code Project with a folder. The search reads names
+ * alone, never a file's bytes, and offers no protected file.
+ */
+export async function searchProjectFilesForWindow(
+  dependencies: CanvasWindowReadDependencies & Pick<CanvasRouteDependencies, "projectFiles">,
+  principal: ClientPrincipal,
+  windowId: WindowId,
+  canvasId: CanvasId,
+  query: string,
+  signal: AbortSignal,
+): Promise<CanvasProjectFileList> {
+  const refused = (
+    reason: "no-project" | "unauthorized" | "unavailable",
+    message: string,
+  ): CanvasProjectFileList => ({ kind: "refused", reason, message });
+  if (!principalActsAsHostPerson(principal)) {
+    return refused("unauthorized", "Only this computer's own person can search a Project's files.");
+  }
+  const context = await resolveAuthorizedContext(dependencies, windowId, canvasId);
+  if (context.kind === "unauthorized") {
+    return refused("unauthorized", "This window cannot open this Canvas.");
+  }
+  if (context.kind !== "ok") return refused("unavailable", "This Canvas is unavailable.");
+  if (context.project === undefined || context.project.type === "chat") {
+    return refused("no-project", "This Canvas is in no Project with a folder.");
+  }
+  const folder = dependencies.projectFiles?.folder(decodeProjectId(context.project.id));
+  if (folder === undefined) {
+    return refused("unavailable", "This Project's files cannot be searched here.");
+  }
+  const found = await (dependencies.projectFiles?.search ?? searchCanvasProjectFiles)({
+    root: folder,
+    query,
+    signal,
+  });
+  return found.kind === "listed"
+    ? { kind: "listed", paths: found.paths, truncated: found.truncated }
+    : refused("unavailable", "This Project's folder cannot be read now.");
 }
 
 /**

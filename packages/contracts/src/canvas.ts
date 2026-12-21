@@ -466,6 +466,13 @@ export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 52;
 // the sheet whenever it saves the Canvas, so the stored value and rows are the
 // sheet's, and a reader can open the rows behind them.
 export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 53;
+// Version 54 lets a document's prose name a file of the Canvas's own Project
+// inline, as a Markdown link to `octant:file/<path>`, the path relative to the
+// Project's folder. A reader the host lets open the Project's files opens it
+// through the Project's file surface; anyone else, and every share and export,
+// reads the name alone. Like an inline reference, this is a rule about text,
+// so the policy refuses the form in a block written before this version.
+export const CANVAS_FILE_REFERENCES_SCHEMA_VERSION = 54;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;

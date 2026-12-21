@@ -296,6 +296,12 @@ export interface CanvasWorkspaceTabProps {
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   /** Opens a Canvas the document names, once the host has said this window may. */
   readonly onOpenCanvas?: ((request: CanvasOpenRequest) => void) | undefined;
+  /**
+   * Opens a file of the Canvas's Project, by its path in the Project's folder,
+   * through the file surface of the thread the Canvas belongs to, which checks
+   * the reader before it reads. Absent, a file the document names is its name.
+   */
+  readonly onOpenProjectFile?: ((threadId: string, path: string) => void) | undefined;
 }
 
 /** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
@@ -1417,11 +1423,26 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     void loadExportOffers();
   }, [editSession.discard, loadCanvas, loadExportOffers, loadHistory]);
 
-  const inlineReferences = useCanvasInlineReferences(props.client, props.onOpenCanvas);
+  // A Work or Code Canvas names the files of its Project's folder; a Chat
+  // Canvas has no folder to name.
+  const namesProjectFiles = definition !== undefined && definition.provenance.mode !== "chat";
+  const onOpenProjectFile = props.onOpenProjectFile;
+  const openProjectFile = useCallback(
+    (path: string) => {
+      if (owningThreadId !== undefined) onOpenProjectFile?.(owningThreadId, path);
+    },
+    [onOpenProjectFile, owningThreadId],
+  );
+  const inlineReferences = useCanvasInlineReferences(
+    props.client,
+    props.onOpenCanvas,
+    namesProjectFiles && onOpenProjectFile !== undefined ? openProjectFile : undefined,
+  );
   const searchReferences = useInlineReferenceSearch(
     props.client,
     props.tab.projectId,
     String(props.tab.canvasId),
+    namesProjectFiles,
   );
   // The pictures `/` may place are the Canvas's own thread's: the image block
   // names one by id, and the host resolves it under the Canvas's authority.

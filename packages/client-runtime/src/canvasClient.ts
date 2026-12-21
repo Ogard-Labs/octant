@@ -79,6 +79,7 @@ import {
   CanvasExportFolderView,
 } from "@octant/contracts/canvas-export-folder";
 import { CanvasLookFontsOutcome } from "@octant/contracts/canvas-look-fonts";
+import { CanvasProjectFileList } from "@octant/contracts/canvas-project-files";
 import {
   type CanvasNetworkAccessCommand,
   CanvasNetworkAccessResult,
@@ -125,6 +126,12 @@ export type CanvasMapTileOutcome =
 
 export interface CanvasClient {
   inventory(projectId: ProjectId, query?: string): Promise<CanvasInventoryList>;
+  /**
+   * The files of a Canvas's own Project whose path holds the words, for `@`
+   * in its editor. The host checks the reader and the Canvas's Project before
+   * it reads a single name. A host without the route omits it.
+   */
+  projectFiles?(canvasId: CanvasId, query: string): Promise<CanvasProjectFileList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
   history(canvasId: CanvasId): Promise<CanvasHistoryOutcome>;
   /**
@@ -385,6 +392,17 @@ export function createCanvasClient(
         url.toString(),
         { method: "GET", headers },
         decodeHostAnswer(CanvasInventoryList),
+      );
+    },
+    projectFiles(canvasId, query) {
+      const url = new URL("/api/canvas/project-files", options.baseUrl);
+      url.searchParams.set("canvasId", String(canvasId));
+      url.searchParams.set("query", query);
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasProjectFileList),
       );
     },
     get(canvasId, versionId) {

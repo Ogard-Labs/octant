@@ -973,12 +973,31 @@ and every export are unchanged.
   earlier document keeps its links as written. Links and addresses are found
   in one pass over the text: a link that opens inside an address ends where
   that address ends, so the address is read once for every link in it, and
-  the search for other addresses goes on past each address it reads. A
-  Project file cannot be named
-  yet: the host's file surface answers for a thread's own root, and a Canvas
-  is read outside any thread.
-- **The agent.** `describe` with `guide: "document"` teaches the link form;
-  the first prompt does not grow.
+  the search for other addresses goes on past each address it reads.
+- **Project files.** From Canvas schema version 54, text in a Work or Code
+  Canvas may name a file of the Canvas's own Project inline, as a link to
+  `octant:file/<path>`: the path relative to the Project's folder, each
+  segment percent-encoded. The policy refuses a path that climbs (`..`),
+  holds an empty or `.` segment, hides a separator or a control character in
+  a segment, or runs past 1,024 characters, and refuses the form in a block
+  written before version 54. `@` in the editor offers the files whose path
+  holds the words, through a Canvas-scoped search on the host
+  (`/api/canvas/project-files`). Before it reads a single name the host checks
+  that the caller is this computer's own person (a device paired at a narrower
+  level, a hub-introduced device, or an agent grant is refused), that the
+  window may read the Canvas, and that the Canvas belongs to a Work or Code
+  Project with a folder; a Chat Canvas has none. The search reads names, never
+  a file's bytes, runs the confinement a Code search runs, skips `.git` and
+  `node_modules`, offers no protected file, and stops at 12 files, 5,000
+  entries, or 8 folders deep, saying so. A reader opens a named file through
+  the file surface of the thread the Canvas belongs to, the same surface that
+  opens a file a reply cites, which checks the reader again before it reads;
+  a window without that surface, a Chat Canvas, a share, a public link, the
+  phone, and every export draw the name alone, and the path stays behind.
+  Shares need no new version: they already write every inline reference as
+  its name.
+- **The agent.** `describe` with `guide: "document"` teaches the link forms,
+  a Project file's included; the first prompt does not grow.
 
 ## Working a sheet
 
@@ -4587,8 +4606,10 @@ keeps an import from adding an unmarked channel to an agent's context.
   `@` menus, and the Markdown view in `RichTextEditor.test.tsx` and
   `apps/web/src/canvas/blocks/TextBlocks.test.tsx`. Inline references: the
   link form in `packages/contracts/src/canvas.test.ts`; names in plain prose,
-  captions, and notes in `canvasDocumentPolicy.test.ts`; the version-40
-  refusal in `canvasPolicy.test.ts`; names in a share and in Word in
+  captions, and notes, and a Project file's path read and written, in
+  `canvasDocumentPolicy.test.ts`; the version-40 refusal and the version-54
+  file form in `canvasPolicy.test.ts`; the Project file search and who may run
+  it in `apps/server/src/canvas/canvasProjectFiles.test.ts`; names in a share and in Word in
   `canvasSharePolicy.test.ts` and `canvasDocxExport.test.ts`; and how the
   reader checks and draws them in
   `apps/web/src/canvas/references/InlineReferenceLink.test.tsx`.

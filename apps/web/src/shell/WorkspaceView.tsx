@@ -3356,6 +3356,12 @@ function renderNonCodeTab(
                   (tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ?? [],
               })}
           onOpenCanvas={props.onOpenCanvas}
+          {...(props.onOpenCitedFile === undefined || tab.mode === "chat"
+            ? {}
+            : {
+                onOpenProjectFile: (threadId: string, path: string) =>
+                  props.onOpenCitedFile?.(threadId, { path }, tab.mode),
+              })}
         />
       </Suspense>
     );

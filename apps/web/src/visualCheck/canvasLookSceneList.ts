@@ -34,6 +34,8 @@ export const CANVAS_DOCUMENT_REORDER_SCENE = "canvas-document-reorder";
 export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
 /** The comments drawer: a comment on several parts, and a new one gaining a part. */
 export const CANVAS_COMMENT_PARTS_SCENE = "canvas-comment-parts";
+/** A document naming a file of its Project and a Canvas inline, each a reference that opens it. */
+export const CANVAS_FILE_REFERENCES_SCENE = "canvas-file-references";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -63,4 +65,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
     open: ".canvas-spreadsheet__actions button[aria-haspopup='menu']",
   },
   { id: CANVAS_COMMENT_PARTS_SCENE },
+  { id: CANVAS_FILE_REFERENCES_SCENE },
 ];

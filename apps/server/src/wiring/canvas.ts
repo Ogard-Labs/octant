@@ -1640,6 +1640,16 @@ export function wireCanvas(deps: CanvasDependencies) {
     ...(options.desktopBridgeSecret === undefined
       ? {}
       : { desktopBridgeSecret: options.desktopBridgeSecret }),
+    // `@` in a Canvas document names a file of the Canvas's own Project: the
+    // route checks the reader before it asks where the folder is.
+    projectFiles: {
+      folder: (projectId) => {
+        const project = persistence.readProject(projectId);
+        return project === undefined || project.type === "chat"
+          ? undefined
+          : project.binding.canonicalRoot;
+      },
+    },
     listDesignSystems: async (projectId) => {
       const project = persistence.readProject(decodeProjectId(projectId));
       const folders = project === undefined ? undefined : designSystemFolders(project);

@@ -33,6 +33,10 @@ import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasPaperContext } from "../canvas/canvasPaper";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
 import { CanvasCommentsPanel } from "../canvas/CanvasCommentsPanel";
+import {
+  CanvasInlineReferencesContext,
+  type CanvasInlineReferences,
+} from "../canvas/references/canvasInlineReferences";
 import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_COMMENT_PARTS_SCENE,
@@ -52,6 +56,7 @@ import {
   CANVAS_IMAGE_PICKER_SCENE,
   CANVAS_DOCUMENT_REORDER_SCENE,
   CANVAS_SHEET_FORMAT_SCENE,
+  CANVAS_FILE_REFERENCES_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -336,6 +341,25 @@ const EDITOR_TEXT = [
   "> Keep the old path until the numbers hold.",
   "| Stage | Share |\n| :---- | ----: |\n| Staff | 2% |\n| Everyone | 100% |",
 ].join("\n\n");
+
+/**
+ * A note that names a file of its Project and a Canvas inline. Here the window
+ * may open both, so each is drawn as a reference that opens it.
+ */
+const FILE_REFERENCE_BLOCKS: ReadonlyArray<unknown> = [
+  { ...base, blockId: "handover", kind: "heading", level: 2, text: "Handover" },
+  {
+    ...base,
+    blockId: "where",
+    kind: "rich-text",
+    text: "The figures come from [Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx), and the steps are in [runbook.md](octant:file/docs/runbook.md). What we agreed is in [Q3 plan](octant:canvas/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b).",
+  },
+];
+
+const OPENS_FILES: CanvasInlineReferences = {
+  check: async () => ({ kind: "open", title: "Q3 plan", open: () => undefined }),
+  openFile: () => undefined,
+};
 
 function DocumentEditorScene() {
   return (
@@ -1050,6 +1074,19 @@ export const CANVAS_LOOK_RENDERERS = [
         option?.click();
         await drawn('[aria-label="Also on"] li')();
       });
+    },
+  },
+  {
+    id: CANVAS_FILE_REFERENCES_SCENE,
+    render: () => (
+      <CanvasInlineReferencesContext.Provider value={OPENS_FILES}>
+        <CanvasLookPair blocks={FILE_REFERENCE_BLOCKS} pair={FIGURE_PAIR} />
+      </CanvasInlineReferencesContext.Provider>
+    ),
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] [aria-label="Open file docs/runbook.md"]')();
+      await drawn('.canvas-view[data-look="dark"] [aria-label="Open Canvas Q3 plan"]')();
+      await facesLoaded();
     },
   },
   {

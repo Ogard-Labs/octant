@@ -12,6 +12,7 @@ import {
   canvasDesignMarkupHasJsx,
   CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
   CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
   CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CanvasSchemaVersion,
@@ -3608,13 +3609,13 @@ function validateDocumentReferences(definition: CanvasDefinition): void {
     since(blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
   );
   if (definition.schemaVersion < CANVAS_INLINE_REFERENCES_SCHEMA_VERSION) return;
-  const malformed = canvasMalformedInlineReferences(definition.blocks).find((reference) =>
-    since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION),
-  );
+  const malformed = canvasMalformedInlineReferences(definition.blocks, (blockId) =>
+    since(blockId, CANVAS_FILE_REFERENCES_SCHEMA_VERSION),
+  ).find((reference) => since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION));
   if (malformed !== undefined) {
     reject(
       "malformed-inline-reference",
-      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>).`,
+      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>), and from Canvas schema version ${String(CANVAS_FILE_REFERENCES_SCHEMA_VERSION)} a file of the Canvas's Project as [its name](octant:file/<path>), the path relative to the Project's folder with each segment percent-encoded.`,
     );
   }
 }
