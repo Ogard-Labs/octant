@@ -1155,8 +1155,8 @@ controls read as a toolbar rather than a board. The head holds:
   menu makes the same moves from the keyboard (**Move earlier**, **Move
   later**), and This week's menu also holds where its figures come from
   (**History from**: Your GitHub account or Recorded by Octant);
-- the **size**, as one quiet menu on the head's line that names the current
-  size ("Small") and offers the sizes the widget has, each with its grid span
+- the **size**, as one quiet 24px menu on the head's line, as tall as the grip
+  and Remove beside it, that names the current size ("Small") and offers the sizes the widget has, each with its grid span
   ("Wide · 2 × 1"), shown only where it offers more than one. It stands on the
   head's line on every tile, whatever its width: a tray of the words fitted a
   Wide tile's head and took a second line on a Small one, which cut that
