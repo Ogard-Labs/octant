@@ -3167,6 +3167,13 @@ block and one footer now serve them all:
   Chat's first state, drawn by the chat transcript, takes the same line
   (`dockModules/side-chat-dock.css`). A loading
   line stays at the top inset, where the content it stands in for begins.
+  Every tool that reads the thread's checkout (Files, Terminal, Review, Tests,
+  Run and debug) draws one state when it cannot: **This checkout can't be
+  read**, the reason in one sentence, and one action, **Try again** where
+  reading again can help (Files, Review, Run and debug) and **Use the
+  Project's checkout** where the checkout is out of reach and only moving the
+  thread helps (Terminal, Tests). `code/CheckoutUnreadable.tsx` draws it. Why:
+  four titles and three kinds of action said one fact four ways.
   `styles/panels.css` and `styles/dock.css` hold these rules and a contract
   test pins them.
 - Use Badge for status labels, Empty for empty states, Skeleton for loading; add

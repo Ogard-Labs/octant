@@ -6,7 +6,7 @@ import {
   type CodeRelativePath,
   type CodeThreadId,
 } from "@octant/contracts";
-import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
+import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { useEffect } from "react";
 import { FolderTree } from "../ui/icons";
@@ -16,7 +16,6 @@ import {
   type CodeFileExplorerEntry,
 } from "./CodeFileExplorer";
 import { useCodeFileListingController } from "./useCodeFileListingController";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 /**
@@ -97,14 +96,9 @@ export function CodeFileExplorerPanel(props: CodeFileExplorerPanelProps) {
     // mark, one line, the host's sentence in the muted ink and the way back.
     // A red notice with a button under it read as a toast over the pane's bar.
     return (
-      <OctantEmpty
-        action={{ label: "Try again", onClick: () => void controller.refresh() }}
-        message={checkoutUnreadableReason(
-          controller.errorMessage ?? "Repository files are unavailable.",
-        )}
-        role="alert"
-        state="warning"
-        title="This checkout can't be read"
+      <CheckoutUnreadable
+        onRetry={() => void controller.refresh()}
+        reason={controller.errorMessage ?? "Repository files are unavailable."}
       />
     );
   }

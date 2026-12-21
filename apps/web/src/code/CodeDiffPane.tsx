@@ -1,7 +1,7 @@
 import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
 import { useCodeReviewLineAttribution } from "./CodeReviewLineAttribution";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { checkoutUnreadableReason } from "./checkoutUnreadableReason";
+import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import { WorkspaceViewStateContext } from "../shell/workspaceViewState";
 import { CodeProviderFileReview } from "./CodeProviderFileReview";
 import type { CodeReviewLineSelection } from "./CodeLocalReview";
@@ -246,14 +246,9 @@ function ChangesUnreadable(props: {
   readonly onRetry: (() => void) | undefined;
 }) {
   return (
-    <OctantEmpty
-      {...(props.onRetry === undefined
-        ? {}
-        : { action: { label: "Try again", onClick: props.onRetry } })}
-      message={checkoutUnreadableReason(props.message)}
-      role="alert"
-      state="warning"
-      title="Changes can't be read"
+    <CheckoutUnreadable
+      {...(props.onRetry === undefined ? {} : { onRetry: props.onRetry })}
+      reason={props.message}
     />
   );
 }

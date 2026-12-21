@@ -1,7 +1,7 @@
 import { cleanedUpWorktreeSentence } from "@octant/domain";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { WorkspaceTab, WorkspaceTabId } from "@octant/contracts/shell";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -490,7 +490,7 @@ describe("CodeWorkspace", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps the plain wording when no checkout reason is known", async () => {
+  it("says the checkout is out of reach when no checkout reason is known", async () => {
     render(
       activated(
         <CodeWorkspace
@@ -501,7 +501,29 @@ describe("CodeWorkspace", () => {
         />,
       ),
     );
-    expect(await screen.findByRole("alert")).toHaveTextContent("Code checkout is unavailable.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Octant can't reach the thread's checkout right now.",
+    );
+  });
+
+  it("draws the Terminal's checkout state in the Tests tool when the checkout is out of reach", async () => {
+    render(
+      activated(
+        <CodeWorkspace
+          client={codeClient()}
+          controller={controller("full-access", "unavailable")}
+          createUuid={uuidFactory()}
+          tab={tab("code-test", "Tests")}
+        />,
+      ),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "This checkout can't be read" }),
+    ).toBeVisible();
+    expect(alert).toHaveTextContent("Octant can't reach the thread's checkout right now.");
+    expect(within(alert).getByRole("button", { name: "Use the Project's checkout" })).toBeVisible();
+    expect(screen.queryByText("Repository tests unavailable")).not.toBeInTheDocument();
   });
 
   it("replaces a terminal id owned by another thread before starting", async () => {
@@ -862,7 +884,7 @@ describe("CodeWorkspace", () => {
     // The short state Files draws for the same checkout: a title and one line,
     // with none of the paragraph that a short bottom panel cut off.
     expect(screen.getByRole("heading", { name: "This checkout can't be read" })).toBeVisible();
-    expect(screen.getByText("Code checkout is unavailable.")).toBeVisible();
+    expect(screen.getByText("Octant can't reach the thread's checkout right now.")).toBeVisible();
     expect(screen.queryByText("Code terminal")).not.toBeInTheDocument();
     expect(screen.queryByText(/fail-closed/i)).not.toBeInTheDocument();
     // The old copy sent the reader off to start over. Recovery exists now, so

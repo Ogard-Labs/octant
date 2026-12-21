@@ -58,6 +58,7 @@ import {
 } from "react";
 import { useTabActivatedThisSession } from "../shell/TabActivation";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import { CodeGitPane } from "./CodeGitPane";
 import { CodeRepositoryPicker } from "./CodeRepositoryPicker";
 import { defaultGitCheckoutId, reachableGitRepositoriesForThread } from "./threadRepositories";
@@ -617,6 +618,19 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
     }
     case "code-test": {
       const tests = props.projections?.tests;
+      // A checkout out of reach is said as every checkout tool says it, not as
+      // a restored tab with no tests.
+      if (view.checkout.availability === "unavailable") {
+        return (
+          <ThreadCheckoutUnavailable
+            controller={props.controller}
+            {...(props.checkoutUnavailableReason === undefined
+              ? {}
+              : { reason: props.checkoutUnavailableReason })}
+            threadId={view.thread.id}
+          />
+        );
+      }
       if (tests === undefined) {
         return (
           <UnavailableProjection
@@ -1679,6 +1693,37 @@ function checkoutRebindRefusal(reason: CodeThreadCheckoutRebindRefusal): string 
   }
 }
 
+/**
+ * The checkout tools' one state for a thread whose checkout is out of reach.
+ * Reading again cannot bring it back, so its one action is the step that
+ * helps: moving the thread onto its Project's checkout. Terminal and Tests
+ * draw it; Files, Review and Run and debug draw the same state with Try again.
+ */
+function ThreadCheckoutUnavailable(props: {
+  readonly controller: CodeController;
+  readonly threadId: NonNullable<CodeController["activeView"]>["thread"]["id"];
+  readonly reason?: string;
+}) {
+  const [refusal, setRefusal] = useState<string>();
+  const rebind = async () => {
+    setRefusal(undefined);
+    const outcome = await props.controller.rebindThreadCheckout(props.threadId);
+    // A successful rebind reinstalls the thread view, so this surface is
+    // replaced by the tool rather than needing to clear anything itself.
+    if (outcome === undefined) {
+      setRefusal("Octant could not reach this computer. Reconnect and try again.");
+      return;
+    }
+    if (outcome.status === "refused") setRefusal(checkoutRebindRefusal(outcome.reason));
+  };
+  return (
+    <CheckoutUnreadable
+      action={{ label: "Use the Project's checkout", onClick: () => void rebind(), glyph: Folder }}
+      reason={refusal ?? props.reason ?? "Code checkout is unavailable."}
+    />
+  );
+}
+
 function TerminalWorkspaceSurface(
   props: CodeWorkspaceProps & {
     readonly nextUuid: () => string;
@@ -1718,7 +1763,6 @@ function TerminalWorkspaceSurface(
   const [terminal, setTerminal] = useState(props.terminal);
   const [terminalId, setTerminalId] = useState(props.terminalId);
   const [failure, setFailure] = useState<string>();
-  const [rebindRefusal, setRebindRefusal] = useState<string>();
   const [reattaching, setReattaching] = useState(
     props.terminal === undefined && props.checkoutAvailability === "available",
   );
@@ -1918,17 +1962,6 @@ function TerminalWorkspaceSurface(
   };
   startRef.current = start;
 
-  const rebindCheckout = async () => {
-    setRebindRefusal(undefined);
-    const outcome = await props.controller.rebindThreadCheckout(props.scope.threadId);
-    // A successful rebind reinstalls the thread view, so this surface is
-    // replaced by the terminal rather than needing to clear anything itself.
-    if (outcome === undefined) {
-      setRebindRefusal("Octant could not reach this computer. Reconnect and try again.");
-      return;
-    }
-    if (outcome.status === "refused") setRebindRefusal(checkoutRebindRefusal(outcome.reason));
-  };
   if (props.checkoutAvailability === "waiting") {
     return <OctantEmpty state="loading" title="Connecting repository checkout" />;
   }
@@ -1948,21 +1981,12 @@ function TerminalWorkspaceSurface(
       );
     }
     return (
-      <OctantEmpty
-        action={{
-          label: "Use the Project's checkout",
-          onClick: () => void rebindCheckout(),
-          glyph: Folder,
-        }}
-        // The same state, in the same words, as Files draws for this checkout:
-        // the paragraph that used to stand here ran past the bottom panel's
-        // short height and was cut off. The action says what the way back is.
-        message={
-          rebindRefusal ?? props.checkoutUnavailableReason ?? "Code checkout is unavailable."
-        }
-        role="alert"
-        state="warning"
-        title="This checkout can't be read"
+      <ThreadCheckoutUnavailable
+        controller={props.controller}
+        {...(props.checkoutUnavailableReason === undefined
+          ? {}
+          : { reason: props.checkoutUnavailableReason })}
+        threadId={props.scope.threadId}
       />
     );
   }

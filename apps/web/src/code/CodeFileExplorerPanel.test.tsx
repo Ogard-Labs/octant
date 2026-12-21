@@ -102,7 +102,9 @@ describe("CodeFileExplorerPanel", () => {
       />,
     );
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Code checkout is unavailable.");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Octant can't reach the thread's checkout right now.",
+    );
     // A live filter field and "No files match" under an explanation that
     // there are no files to match is the same absence said three times.
     expect(screen.queryByRole("searchbox", { name: "Filter files" })).not.toBeInTheDocument();
