@@ -33,6 +33,35 @@ const UNPINNED_CARD_INSET = 8;
 
 const paneOf = (card: HTMLElement): Element | null => card.closest(".workspace-pane");
 
+/** The surfaces that show a thread itself, which the Back row calls "thread". */
+const THREAD_SURFACE_KINDS: ReadonlySet<string> = new Set([
+  "chat-thread",
+  "work-thread",
+  "code-overview",
+]);
+
+/**
+ * What the Back row returns to when the card takes the stage: the thread, or
+ * the page the active pane shows (Git, a pull request). Narrowing the window
+ * over the Git page once offered "Back to thread" and led back to Git.
+ */
+function returnName(host: HTMLElement | null): string {
+  const pane =
+    host?.closest(".workspace-pane") ??
+    host?.querySelector('.workspace-pane[data-active="true"]') ??
+    null;
+  const kind = pane?.getAttribute("data-surface-kind");
+  const title = pane?.getAttribute("data-pane-title");
+  return kind === null ||
+    kind === undefined ||
+    THREAD_SURFACE_KINDS.has(kind) ||
+    title === null ||
+    title === undefined ||
+    title.trim() === ""
+    ? "thread"
+    : title;
+}
+
 function readEnvironmentPinned(): boolean {
   try {
     return globalThis.localStorage?.getItem(ENVIRONMENT_PINNED_STORAGE_KEY) === "true";
@@ -115,6 +144,10 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const cardRef = useRef<HTMLElement | null>(null);
   const clearance = useComposerClearance(cardRef, sheet, paneOf);
   const back = useRef<HTMLButtonElement>(null);
+  const [returnsTo, setReturnsTo] = useState("thread");
+  useLayoutEffect(() => {
+    setReturnsTo(placement === "thread" ? returnName(host) : "thread");
+  }, [host, placement]);
   const closeButton = useRef<HTMLButtonElement>(null);
   const previousPlacement = useRef(placement);
   const previousFocus = useRef<HTMLElement | null>(null);
@@ -250,7 +283,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         <div className="floating-environment__return">
           <OctantButton onClick={close} ref={back} size="sm" variant="ghost">
             <ChevronLeft aria-hidden="true" size={16} />
-            {placement === "thread" ? "Back to thread" : "Back to tools"}
+            {placement === "thread" ? `Back to ${returnsTo}` : "Back to tools"}
           </OctantButton>
           {placement === "thread" ? (
             <span role="status">{pending > 0 ? `${String(pending)} pending` : null}</span>

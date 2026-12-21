@@ -1196,7 +1196,9 @@ panel's does.
    that took the whole pane it hid the very thread being inspected, at 900
    wide the whole workspace. Where Environment does take the thread's
    place (a workspace with no pane of its own), **Back to thread** and a
-   live count of pending requests lead back to the complete decisions. A row of the
+   live count of pending requests lead back to the complete decisions. Over
+   a page that is not a thread the row names that page (**Back to Git**),
+   because Back returns to what was in view. A row of the
    inspector that opens a tool in that pane (Commit or push, Create pull
    request) closes the inspector, because the tool opens under it and could
    not be seen.

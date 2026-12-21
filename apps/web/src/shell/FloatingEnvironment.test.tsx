@@ -195,6 +195,34 @@ describe("the floating Environment card", () => {
     place.remove();
   });
 
+  it("names the page it leads back to when it takes the place of a page that is not a thread", () => {
+    const layer = document.createElement("div");
+    layer.className = "workspace-layer";
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    pane.dataset.active = "true";
+    pane.dataset.surfaceKind = "git-review";
+    pane.dataset.paneTitle = "Git";
+    layer.append(pane);
+    document.body.append(layer);
+    vi.spyOn(layer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+    act(() => setEnvironmentCardHost(layer));
+    try {
+      render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(layer).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "thread");
+      expect(within(card).getByRole("button", { name: "Back to Git" })).toBeVisible();
+      expect(within(card).queryByRole("button", { name: "Back to thread" })).toBeNull();
+    } finally {
+      layer.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("leads back to the thread, with its pending count, where it takes the thread's place", () => {
     const layer = document.createElement("div");
     layer.className = "workspace-layer";
