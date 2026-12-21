@@ -1626,7 +1626,7 @@ describe("App", () => {
 
     await screen.findByRole("textbox", { name: "First message" });
     await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
-    const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    const draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(
       within(draft).getByRole("textbox", { name: "First message" }),
       "Keep Chat's choice",
@@ -2904,7 +2904,7 @@ describe("App", () => {
       />,
     );
     await backFromLaunchHome(user);
-    await screen.findByRole("region", { name: "Chat welcome" });
+    await screen.findByRole("region", { name: "Thread welcome" });
 
     await user.keyboard("{Control>}k{/Control}");
 
@@ -2944,7 +2944,7 @@ describe("App", () => {
       />,
     );
     await backFromLaunchHome(user);
-    await screen.findByRole("region", { name: "Chat welcome" });
+    await screen.findByRole("region", { name: "Thread welcome" });
 
     await user.keyboard("{Control>}k{/Control}");
     await waitFor(() =>
@@ -2959,7 +2959,7 @@ describe("App", () => {
 
     await user.click(screen.getByRole("button", { name: "Back to workspace" }));
     expect(screen.queryByRole("heading", { level: 1, name: "To review" })).toBeNull();
-    expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread welcome" })).toBeVisible();
   });
 
   it("keeps a fresh wide workspace focused until a utility is chosen", async () => {
@@ -2976,7 +2976,7 @@ describe("App", () => {
     );
     await backFromLaunchHome();
 
-    expect(await screen.findByRole("region", { name: "Chat welcome" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread welcome" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 
@@ -3060,9 +3060,9 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "New chat");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(chatApi.execute).toHaveBeenCalledWith({
       kind: "create-chat-thread",
@@ -3121,15 +3121,15 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "New chat");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Exact created chat" }),
     ).toBeVisible();
 
     await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
-    await screen.findByRole("region", { name: "New Octant Chat thread" });
+    await screen.findByRole("region", { name: "New thread" });
     expect(await screen.findByRole("textbox", { name: "First message" })).toHaveValue("");
   });
 
@@ -3498,18 +3498,18 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Keep going");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
-    const remainingWelcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const remainingWelcome = await screen.findByRole("region", { name: "Thread welcome" });
     expect(await within(remainingWelcome).findByRole("alert")).toHaveTextContent(
       "The chat was created, but it could not be opened. Open it from the sidebar to continue.",
     );
     expect(within(remainingWelcome).getByRole("textbox", { name: "First message" })).toHaveValue(
       "",
     );
-    expect(within(remainingWelcome).getByRole("button", { name: "Start chat" })).toBeDisabled();
+    expect(within(remainingWelcome).getByRole("button", { name: "Create thread" })).toBeDisabled();
     expect(chatApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "send-chat-turn" }),
     );
@@ -3545,7 +3545,7 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     const prompt = within(welcome).getByRole("textbox", { name: "First message" });
     await user.type(prompt, "Stay on chat");
     await user.keyboard("{Meta>}{Enter}{/Meta}");
@@ -3627,11 +3627,11 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
     await user.click(screen.getByRole("option", { name: "GPT-5" }));
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Use GPT-5");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(execute).toHaveBeenCalledWith({
       kind: "change-chat-provider",
@@ -3717,9 +3717,9 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Visible");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     await waitFor(() =>
       expect(
@@ -3807,9 +3807,9 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Preferred");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     await waitFor(() =>
       expect(
@@ -3856,9 +3856,9 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Blocked");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(chatApi.execute).not.toHaveBeenCalledWith(
       expect.objectContaining({ kind: "create-chat-thread" }),
@@ -3941,7 +3941,7 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.click(within(welcome).getByRole("button", { name: "Provider and model" }));
     // Both gateways run the native harness, so the picker lists them under
     // one Octant entry; GPT-5 lives only on the primary one.
@@ -3961,9 +3961,9 @@ describe("App", () => {
     );
     await user.click(screen.getByRole("button", { name: "Back to app" }));
 
-    const freshWelcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const freshWelcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(freshWelcome).getByRole("textbox", { name: "First message" }), "Hi");
-    await user.click(within(freshWelcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(freshWelcome).getByRole("button", { name: "Create thread" }));
 
     await waitFor(() =>
       expect(execute.mock.calls.some(([command]) => command.kind === "send-chat-turn")).toBe(true),
@@ -4004,12 +4004,12 @@ describe("App", () => {
     );
     await backFromLaunchHome(user);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     const createProject = screen.getByRole("button", { name: "Add folder" });
     expect(createProject).toHaveClass("project-section__add");
     expect(createProject).not.toHaveTextContent("Add folder");
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Open now");
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(
       await screen.findByRole("region", { name: "Workspace pane: Exact created chat" }),
@@ -6822,15 +6822,15 @@ describe("App", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "New thread in Planning" }));
-    await screen.findByRole("region", { name: "New Octant Chat thread" });
+    await screen.findByRole("region", { name: "New thread" });
     const home = screen.getByRole("button", { name: "Home" });
     await user.click(home);
     expect(await screen.findByRole("region", { name: "Home board" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "New Octant Chat thread" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "New thread" })).toBeNull();
     expect(home).toHaveAttribute("aria-current", "page");
 
     await user.click(screen.getByRole("button", { name: "Back to workspace" }));
-    expect(await screen.findByRole("region", { name: "New Octant Chat thread" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "New thread" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Project: Planning" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     expect(home).not.toHaveAttribute("aria-current");
@@ -8226,14 +8226,14 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
+    await screen.findByRole("region", { name: "Workspace pane: New thread" });
     expect(document.querySelector(".window-chrome")).toHaveClass("window-chrome--material-opaque");
     expect(document.querySelector(".shell")).toHaveClass("shell--material-opaque");
     expect(screen.queryByRole("button", { name: /Right sidebar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open Zen" })).not.toBeInTheDocument();
     expect(document.querySelector(".window-chrome__identity")).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Workspace pane: Welcome to Chat" })).toBeVisible();
-    expect(screen.getByRole("region", { name: "Workspace pane: Welcome to Chat" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Workspace pane: New thread" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Workspace pane: New thread" })).toBeVisible();
 
     await waitFor(() => expect(subscribeResolvedMaterial).toHaveBeenCalledOnce());
     expect(setSidebarMaterialPreference).toHaveBeenLastCalledWith("system");
@@ -8546,7 +8546,7 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
+    await screen.findByRole("region", { name: "Workspace pane: New thread" });
     await waitFor(() => expect(subscribeStartNewAgent).toHaveBeenCalled());
     await act(async () => startNewAgent?.());
     await waitFor(() =>
@@ -8585,7 +8585,7 @@ describe("App", () => {
     };
     const rendered = render(<App {...props} />);
 
-    await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
+    await screen.findByRole("region", { name: "Workspace pane: New thread" });
     rendered.rerender(<App {...props} />);
 
     expect(subscribeStartNewAgent).toHaveBeenCalledTimes(1);
@@ -11770,9 +11770,7 @@ describe("App", () => {
       />,
     );
 
-    expect(
-      await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Workspace pane: New thread" })).toBeVisible();
     expect(document.querySelector(".toast-stack")).not.toBeNull();
     expect(document.querySelector(RENDERER_OVERLAY_SELECTOR)).toBeNull();
     expect(setRendererOverlayOpen).not.toHaveBeenCalledWith(true);
@@ -11854,7 +11852,7 @@ describe("App", () => {
       />,
     );
 
-    await screen.findByRole("region", { name: "Workspace pane: Welcome to Chat" });
+    await screen.findByRole("region", { name: "Workspace pane: New thread" });
     // Enter Zen via the keyboard chord (Mod+Alt+E).
     fireEvent.keyDown(window, { key: "e", ctrlKey: true, altKey: true });
     expect(await screen.findByRole("region", { name: "Zen workspace" })).toBeVisible();
