@@ -160,12 +160,15 @@ describe("DiagramBoard", () => {
       const prefix = "data:image/svg+xml;charset=utf-8,";
       expect(sources[0]?.startsWith(prefix)).toBe(true);
       const markup = decodeURIComponent((sources[0] ?? "").slice(prefix.length));
-      const picture = new DOMParser().parseFromString(markup, "image/svg+xml").documentElement;
-      expect(picture.getAttribute("viewBox")).toBe(fitted);
+      // The picture's own tag, read as written: jsdom's serializer repeats the
+      // namespace the copy sets, which its XML parser then refuses.
+      const root = /^<svg\b[^>]*>/u.exec(markup)?.[0] ?? "";
+      const attribute = (name: string) => new RegExp(`\\s${name}="([^"]*)"`, "u").exec(root)?.[1];
+      expect(attribute("viewBox")).toBe(fitted);
       expect(markup).toContain("Database");
       const doubled = {
-        width: Number(picture.getAttribute("width")) * 2,
-        height: Number(picture.getAttribute("height")) * 2,
+        width: Number(attribute("width")) * 2,
+        height: Number(attribute("height")) * 2,
       };
       expect(canvases).toEqual([doubled]);
       expect(painted).toEqual([doubled]);
