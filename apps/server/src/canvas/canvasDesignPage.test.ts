@@ -1050,6 +1050,8 @@ describe("a brand design's export", () => {
     const fakeWindow = {
       parent: fakeHost,
       setInterval: () => 1,
+      // The bridge keeps its own dispatch, as a window has, for Present's steps.
+      dispatchEvent: () => true,
       addEventListener: (type: string, fn: (event: unknown) => void) => {
         const list = listeners.get(type) ?? [];
         list.push(fn);
