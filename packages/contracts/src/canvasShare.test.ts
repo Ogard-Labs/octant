@@ -796,6 +796,10 @@ describe("Canvas share contracts", () => {
         /^sheets\[\]\.(?:banded|dataBars|columns\[\]\.(?:validation|total))(?:$|\[|\.)/.test(
           path,
         )) ||
+      // A sheet's names are how its formulas read, so they stay on the host;
+      // a summary leaves as the table the host computed, not how it groups.
+      (kind === "spreadsheet" &&
+        /^(?:names|sheets\[\]\.summaries\[\]\.(?:groupBy|values))(?:$|\[|\.)/.test(path)) ||
       // Filters and small multiples are drawn on the host; a share starts
       // unfiltered and draws a chart's series together.
       (kind === "dashboard" && path === "filters") ||

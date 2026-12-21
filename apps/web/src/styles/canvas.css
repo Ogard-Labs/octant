@@ -7954,9 +7954,13 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   color: var(--oct-meta);
 }
 
-/* The name box takes a name or an address, so it is as wide as a short name. */
-input.canvas-spreadsheet__cell-ref {
+/* The name box takes a name or an address, so it is as wide as a short name;
+   it keeps the shared field's own ink. */
+.canvas-spreadsheet__name-box {
+  flex: 0 0 auto;
   width: 14ch;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
 }
 
 .canvas-spreadsheet__filter {

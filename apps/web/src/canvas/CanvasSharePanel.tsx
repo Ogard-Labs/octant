@@ -682,7 +682,7 @@ function SnapshotBlock(props: {
         <ImageBlock block={block} runtime={props.designAssets} />
       ) : (
         <CanvasBlockRenderer
-          allBlocks={props.blocks as CanvasBlock[]}
+          allBlocks={props.blocks as ReadonlyArray<CanvasBlock>}
           block={block as CanvasBlock}
           choiceRuntime={SHARED_CHOICE}
           designAssetRuntime={props.designAssets}

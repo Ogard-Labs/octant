@@ -1288,7 +1288,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         ) : (
           <OctantInput
             aria-label="Selected cells"
-            className="canvas-spreadsheet__cell-ref"
+            className="canvas-spreadsheet__name-box"
             onBlur={() => setNameDraft(undefined)}
             onChange={(event) => setNameDraft(event.target.value)}
             onKeyDown={(event) => {

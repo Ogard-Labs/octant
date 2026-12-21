@@ -493,12 +493,10 @@ export function renameSpreadsheetSheetInBlock(
   }));
   const first = updatedSheets[0];
   if (first === undefined) return block;
-  return evaluateCanvasSpreadsheet(
-    withSpreadsheetNames(
-      { ...block, sheets: [first, ...updatedSheets.slice(1)] },
-      namesAfterDeletedRow(block.names, sheetId, targetName, deletedRow1Based),
-    ),
-  );
+  return evaluateCanvasSpreadsheet({
+    ...block,
+    sheets: [first, ...updatedSheets.slice(1)],
+  });
 }
 
 /**
@@ -734,10 +732,12 @@ export function deleteSpreadsheetRowInBlock(
   });
   const first = updatedSheets[0];
   if (first === undefined) return block;
-  return evaluateCanvasSpreadsheet({
-    ...block,
-    sheets: [first, ...updatedSheets.slice(1)],
-  });
+  return evaluateCanvasSpreadsheet(
+    withSpreadsheetNames(
+      { ...block, sheets: [first, ...updatedSheets.slice(1)] },
+      namesAfterDeletedRow(block.names, sheetId, targetName, deletedRow1Based),
+    ),
+  );
 }
 
 /**

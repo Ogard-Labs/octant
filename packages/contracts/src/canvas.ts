@@ -4732,7 +4732,7 @@ export type CanvasSpreadsheetSummary = typeof CanvasSpreadsheetSummary.Type;
 /** Why a sheet's summaries do not fit its columns, or undefined when they do. */
 export function canvasSpreadsheetSummariesIssue(sheet: {
   readonly columns: ReadonlyArray<{ readonly id: string }>;
-  readonly summaries?: ReadonlyArray<CanvasSpreadsheetSummary>;
+  readonly summaries?: ReadonlyArray<CanvasSpreadsheetSummary> | undefined;
 }): string | undefined {
   const columns = new Set(sheet.columns.map((column) => String(column.id)));
   const ids = new Set<string>();
@@ -4758,7 +4758,7 @@ export function canvasSpreadsheetSummariesIssue(sheet: {
 /** Why a block's names do not fit it, or undefined when they do. */
 export function canvasSpreadsheetNamesIssue(block: {
   readonly sheets: ReadonlyArray<{ readonly sheetId: string }>;
-  readonly names?: ReadonlyArray<CanvasSpreadsheetName>;
+  readonly names?: ReadonlyArray<CanvasSpreadsheetName> | undefined;
 }): string | undefined {
   const sheets = new Set(block.sheets.map((sheet) => String(sheet.sheetId)));
   const seen = new Set<string>();
