@@ -169,7 +169,8 @@ export const CanvasSuggestionView = Schema.Struct({
   stale: Schema.Boolean,
   /**
    * This suggestion replaced one the person had begun deciding, so those
-   * decisions were cleared. Set until the person decides on this one.
+   * decisions were cleared. Set until the person decides on this one, and
+   * carried to a suggestion that replaces this one before they do.
    */
   earlierDecisionsCleared: Schema.optional(Schema.Literal(true)),
 });

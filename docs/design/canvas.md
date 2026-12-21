@@ -3551,9 +3551,10 @@ replaced, or decided elsewhere since, is refused and the review reads the
 suggestion again. Decisions belong to the suggestion they were made on, so
 when the agent replaces one the person had begun deciding, the review says
 "The agent replaced its suggestion, so your earlier decisions were cleared."
-until the person decides on the new one. When no change is left undecided,
-the accepted ones are composed onto the head and written as one version stamped
-`agent-turn` with the agent as its author, checked whole as any version is;
+until the person decides on the new one, however often the agent replaces it
+first. When no change is left undecided, the accepted ones are composed onto
+the head and written as one version stamped `agent-turn` with the agent as its
+author, checked whole as any version is;
 the rejected ones are never written. If every change is rejected, nothing is
 written. A chart, metric, or table accepted without the sheet it reads,
 because the person rejected the sheet or accepted its removal, would keep old

@@ -379,7 +379,10 @@ export function applyCanvasSuggestionEvent(
     if (suggestion.changes.length === 0) return { sequence };
     // Decisions belong to the suggestion they were made on, so a replacement
     // starts undecided and says the person's earlier decisions were cleared.
-    const cleared = (state.pending?.decisions.length ?? 0) > 0;
+    // The notice stays until the person decides on a suggestion, however
+    // often the agent replaces it first.
+    const cleared =
+      (state.pending?.decisions.length ?? 0) > 0 || state.pending?.earlierDecisionsCleared === true;
     return {
       sequence,
       pending: {

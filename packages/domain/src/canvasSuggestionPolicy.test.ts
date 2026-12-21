@@ -595,6 +595,12 @@ describe("the pending suggestion, rebuilt from the journal", () => {
     const decidedAgain = applyCanvasSuggestionEvent(replaced, decideA(4));
     expect(decidedAgain.pending).toBeDefined();
     expect(decidedAgain.pending).not.toHaveProperty("earlierDecisionsCleared");
+    // Replaced twice before the person decides again: the notice stays.
+    const twice = applyCanvasSuggestionEvent(replaced, proposedEvent(twoChanges, 4));
+    expect(twice.pending?.decisions).toEqual([]);
+    expect(canvasSuggestionView(twice, head(base))?.earlierDecisionsCleared).toBe(true);
+    const decidedAfterTwice = applyCanvasSuggestionEvent(twice, decideA(5));
+    expect(decidedAfterTwice.pending).not.toHaveProperty("earlierDecisionsCleared");
   });
 
   it("reads as stale once the head moves on", () => {
