@@ -2,14 +2,13 @@
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, 3, the generator and library, 4, finished documents,
-5, the document editor, 6, sheets, and 7, dashboards, are built, and so are
-parts of 8 (the deck's PowerPoint export, PDF, and selectable slide text, and
-PDF for every other artifact), of 9 (the library kit and brand on running
-designs), of 10 (quick starts, imports, addressing comments, and copying
-out), of 11 and 12 (Design Studio), of 13 (the whiteboard, the formula bar,
-chart from a selection, and charts in a look), and of 14 (motion, recording,
-and running designs that read the Canvas's own tables and sheets); nothing
-else here is.** [Canvas](canvas.md),
+5, the document editor, 6, sheets, 7, dashboards, and 13, whiteboards, more
+charts, data stories, and sheet tools, are built, and so are parts of 8 (the
+deck's PowerPoint export, PDF, and selectable slide text, and PDF for every
+other artifact), of 9 (the library kit and brand on running designs), of 10
+(quick starts, imports, addressing comments, and copying out), of 11 and 12
+(Design Studio), and of 14 (motion, recording, and running designs that read
+the Canvas's own tables and sheets); nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -38,7 +37,6 @@ well it responds:
 | Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                        | The share viewer offers no filters, and a metric or table has no rows to drill into.                                                                                                                            |
 | Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                        | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
 | Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                                                                                                                                                                                                                                                      | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
-| Whiteboards            | Diagram boards with deterministic layouts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No freeform board for sticky notes, shapes, and loose ideas.                                                                                                                                                    |
 | Motion                 | Generated video from video models.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | No animation an agent writes, revises, and exports to video.                                                                                                                                                    |
 | Media and the rest     | Images (generated, Project, captured, kept), generated video, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks.                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | An image cannot say what must stay in frame when a layout crops it.                                                                                                                                             |
 
@@ -417,10 +415,11 @@ share version 31.
 - **Summaries.** A summary table groups a sheet's rows by one or two columns and
   totals, counts, or averages the rest, recomputed by a pure function in
   `packages/domain` whenever the sheet changes. _Built in phase 13:_ up to four
-  a sheet, drawn under it with a row over every group, the first column's groups
-  in the order they first appear and each one's second-column groups within it. A share carries each one as the table the host computed. An
-  XLSX file leaves them out, because a workbook would hold them as a pivot
-  table.
+  a sheet, drawn under its tabs with a row over every group, the first column's
+  groups in the order they first appear and each one's second-column groups
+  within it, a blank group last. A share carries each one as the table the
+  host computed. An XLSX file leaves them out, because a workbook would hold
+  them as a pivot table.
 - **Chart from a selection.** A selected range offers **Chart this**, which adds
   a chart block bound to that range through the existing `sourceSheet`.
 
@@ -734,7 +733,9 @@ The whiteboard was built in phase 13
 ([Canvas: Whiteboard block](canvas.md#whiteboard-block)), and so were
 pictures on a board, at Canvas schema version 51 and share version 32. A
 picture names an image block of the same Canvas, so it keeps that block's
-one source, alt text, and authority, and the board only places it.
+one source, alt text, and authority, and the board only places it. The
+board draws the picture alone, so an image with a figure, caption, or badge
+stays in the document.
 
 - **Whiteboards.** A freeform board for working ideas out with agents: sticky
   notes, text, shapes, connectors, images, and named sections on an infinite
