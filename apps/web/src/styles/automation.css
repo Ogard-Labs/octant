@@ -124,8 +124,10 @@
 
 /* The blank card is open: a dashed edge and no fill, so it does not read as
    one more ready-made suggestion. Its name starts where the others' do; a plus
-   before it stood the name 20px in from theirs. */
+   before it stood the name 20px in from theirs. The dashed edge takes 1px of the
+   padding, so the text keeps the others' place. */
 .automation-center__suggestion--new {
+  padding: calc(var(--oct-space-3) - 1px);
   background-color: transparent;
   box-shadow: none;
   border: 1px dashed var(--oct-hairline-strong);

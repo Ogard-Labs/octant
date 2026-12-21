@@ -601,6 +601,19 @@ describe("the shell's edges and gaps", () => {
     expect(rule(inbox, ".inbox-group__head")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
   });
 
+  it("starts the open automation card's name where the suggested cards' names start", () => {
+    // The suggested cards draw their hairline inside as a shadow; the open
+    // card's dashed edge is a real 1px border, and on the same padding its
+    // name stood 1px right of and below the names beside it.
+    const automation = read("automation.css");
+    expect(rule(automation, ".automation-center__suggestion")).toMatch(
+      /padding:\s*var\(--oct-space-3\);/,
+    );
+    const open = rule(automation, ".automation-center__suggestion--new");
+    expect(open).toMatch(/border:\s*1px dashed/);
+    expect(open).toMatch(/padding:\s*calc\(var\(--oct-space-3\) - 1px\);/);
+  });
+
   it("ends the To-dos card on the edge the Inbox's cards end on, at every window width", () => {
     const measure = (sheet: string, selector: string) =>
       [
