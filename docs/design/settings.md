@@ -504,7 +504,9 @@ element, 32, up to 1,024; Objects deep per picked element, 8, up to 64; past
 either, a pick adds the element without its component), **Browser
 recording** (Browser recording, frames a second, 30 or 60, 30 by default;
 Browser recording, size limit, 50, 100 or 200 MiB, 50 by default; each a
-choice rather than a stepper; [Browser captures: Recordings](browser-captures.md#recordings)),
+segmented choice with its unit, 30 fps or 50 MiB, rather than a number field,
+since the recording takes those values only, and as selects among the page's
+number fields they read as numbers held back; [Browser captures: Recordings](browser-captures.md#recordings)),
 then **Automations**
 with the switch **Start
 agent-created automations active at Full access**, on, whose description reads
