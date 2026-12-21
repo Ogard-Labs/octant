@@ -323,8 +323,8 @@ object URLs; a late answer cannot retain a blob after that lifetime ends.
 A Project's page stands in a pane under that pane's header, as a thread does.
 The header names the Project where a thread's header names it (the mark, then
 the name, at the same inset, size and ink) with no slash or title after it, and
-on a Code Project the **Conversation** and **Overview** switch stands after the
-name, where a thread's title is; with content tabs open it follows the tabs. So
+on a Code Project the **Conversation** and **Overview** switch (a 28px tray of
+24px segments) stands after the name, where a thread's title is; with content tabs open it follows the tabs. So
 the row keeps one shape from a thread to its Project and back. Until 2026-12-07
 a lone Project page had no pane header and drew a 40px bar of its own instead
 (Projects, the name and the view at 12px over a hairline, the switch at its far

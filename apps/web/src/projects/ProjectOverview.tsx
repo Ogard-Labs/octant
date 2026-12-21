@@ -592,7 +592,7 @@ export function ProjectOverview(props: ProjectOverviewProps) {
                 }}
                 selectionMode="action"
                 trigger={<Ellipsis aria-hidden="true" size={16} />}
-                triggerClassName={`${octantButtonClassName({ size: "icon-sm", variant: "ghost" })} project-overview__more`}
+                triggerClassName={`${octantButtonClassName({ size: "icon", variant: "ghost" })} project-overview__more`}
                 triggerLabel="More Project actions"
                 value=""
               />
