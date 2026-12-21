@@ -36,14 +36,16 @@ export type StudioMarksPen = Pick<
   textBaseline: CanvasTextBaseline;
 };
 
-/** The ink the marks are drawn in, and the colour of a note's text on it. */
+/**
+ * The ink the marks are drawn in, and the colour on it: a note's text, and
+ * the halo that keeps a stroke readable on any frame.
+ */
 export interface StudioMarksInk {
   readonly ink: string;
   readonly inkOn: string;
 }
 
 const STROKE = 3;
-const HALO = "rgba(255, 255, 255, 0.85)";
 const HEAD = 12;
 const NOTE_FONT_SIZE = 13;
 const NOTE_PADDING = 6;
@@ -97,7 +99,7 @@ export function drawStudioMarks(
     pen.save();
     pen.lineCap = "round";
     pen.lineJoin = "round";
-    pen.strokeStyle = HALO;
+    pen.strokeStyle = colours.inkOn;
     pen.lineWidth = (STROKE + 3) * scale;
     pen.beginPath();
     path();
@@ -228,13 +230,30 @@ export async function studioMarksPicture(input: {
   }
 }
 
+/**
+ * A theme token as a colour a 2D canvas can read. The token itself may hold
+ * `light-dark()` or another token, so the browser resolves it on a probe; a
+ * token the theme lacks falls back to the window's text colour.
+ */
+function resolvedColour(root: Document, token: string): string {
+  const probe = root.createElement("span");
+  probe.style.color = `var(${token})`;
+  probe.hidden = true;
+  root.body.append(probe);
+  try {
+    return getComputedStyle(probe).color;
+  } finally {
+    probe.remove();
+  }
+}
+
 /** The ink Studio draws marks in, read from the window's theme. */
 export function studioMarksInk(): StudioMarksInk {
-  const style =
-    typeof document === "undefined" ? undefined : getComputedStyle(document.documentElement);
-  const ink = style?.getPropertyValue("--oct-accent").trim() ?? "";
-  const inkOn = style?.getPropertyValue("--oct-accent-on").trim() ?? "";
-  return { ink: ink === "" ? "#2563eb" : ink, inkOn: inkOn === "" ? "#ffffff" : inkOn };
+  if (typeof document === "undefined") return { ink: "CanvasText", inkOn: "Canvas" };
+  return {
+    ink: resolvedColour(document, "--oct-accent"),
+    inkOn: resolvedColour(document, "--oct-accent-on"),
+  };
 }
 
 export interface StudioMarksPicturePort {
