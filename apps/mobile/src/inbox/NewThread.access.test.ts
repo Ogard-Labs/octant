@@ -127,7 +127,7 @@ const hosts = [
   { hostId: hostB, label: "Laptop", hostKeyFingerprint: "key-b", keyId: "device-key" },
 ];
 const session = {
-  environment: { kind: "live" },
+  environment: { kind: "live", offlineDemo: false },
   hosts,
   hostsLoaded: true,
   health: hosts.map((host) => ({ ...host, kind: "ready" })),
@@ -485,14 +485,17 @@ it("brings back an unsent New thread message for the same computer after a resta
   await later.quit();
 }, 60_000);
 
-it("keeps an unfinished draft in its selected Project and opens an empty draft with No project", async () => {
+it.each([
+  { kind: "live", initial: "No project", spoken: "Projects, No project" },
+  { kind: "mock", initial: "No working folder", spoken: "No working folder" },
+])("keeps the Project until the draft is empty ($kind)", async ({ kind, initial, spoken }) => {
   listInbox.mockResolvedValue({ rows: [], failures: [] });
   const container = document.createElement("div");
   const root = createRoot(container);
   const element = (testId: string) =>
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
   const pressNew = () => act(async () => element("new")?.click());
-  const chosen = () => element("mobile-home-composer-project-label")?.textContent;
+  const picker = () => element("mobile-home-composer-project-label");
   codeProjects.mockResolvedValue([{ projectId: "atlas", name: "Atlas", root: "/repo/atlas" }]);
   const type = (words: string) =>
     act(async () => {
@@ -503,6 +506,8 @@ it("keeps an unfinished draft in its selected Project and opens an empty draft w
       );
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
+  const previousEnvironment = session.environment;
+  session.environment = { kind, offlineDemo: kind === "mock" };
   try {
     await act(async () =>
       root.render(
@@ -511,25 +516,29 @@ it("keeps an unfinished draft in its selected Project and opens an empty draft w
           children: createElement(MobileThreadsProvider, {
             children: createElement(Opens, {
               onOpenThread: () => undefined,
-              children: createElement(NewButton),
+              children: createElement(NewButton, { key: "new" }),
             }),
           }),
         }),
       ),
     );
     await pressNew();
-    await act(async () => element("mobile-home-composer-project-label")?.click());
+    expect(picker()?.getAttribute("aria-label")).toBe(spoken);
+    await act(async () => picker()?.click());
     await act(async () => element("mobile-home-composer-project-label-atlas")?.click());
     await type("Sort the scans");
     await pressNew();
     expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");
-    expect(chosen()).toContain("Atlas");
+    expect(picker()?.textContent).toContain("Atlas");
+    expect(picker()?.getAttribute("aria-label")).toBe("Projects, Atlas");
 
     await type("");
     await pressNew();
-    expect(chosen()).toContain("No project");
+    expect(picker()?.textContent).toContain(initial);
+    expect(picker()?.getAttribute("aria-label")).toBe(spoken);
   } finally {
     act(() => root.unmount());
+    session.environment = previousEnvironment;
     codeProjects.mockResolvedValue([]);
   }
 });

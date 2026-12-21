@@ -212,7 +212,7 @@ final class OfflineDemoTests: XCTestCase {
         XCTAssertTrue(context.exists)
         XCTAssertTrue(project.exists)
         XCTAssertTrue(host.exists)
-        XCTAssertEqual(project.label, "New conversation")
+        XCTAssertEqual(project.label, "No working folder")
         // The computer is a menu here, which says what it chooses before the choice.
         XCTAssertTrue(host.label.hasSuffix("Studio Mac"), host.label)
         XCTAssertGreaterThan(project.frame.width, 0)

@@ -78,7 +78,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
       testID={props.testID}
     >
       <View
-        accessibilityLabel={`${props.title}, ${chosen?.label ?? ""}`}
+        accessibilityLabel={chosen === undefined ? props.title : `${props.title}, ${chosen.label}`}
         accessibilityRole="button"
         accessible
         style={styles.target}

@@ -78,7 +78,9 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
           ...(look === "pill"
             ? [buttonStyle(glass ? "glass" : "bordered"), buttonBorderShape("capsule")]
             : [buttonStyle("plain")]),
-          accessibilityLabel(`${props.title}, ${chosen?.label ?? ""}`),
+          accessibilityLabel(
+            chosen === undefined ? props.title : `${props.title}, ${chosen.label}`,
+          ),
           accessibilityIdentifier(props.testID),
         ]}
       >
