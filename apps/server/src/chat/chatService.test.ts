@@ -13567,6 +13567,10 @@ describe("an Undo of a Chat thread's Settle", () => {
     const clock = { current: now };
     const { persistence, threadId, thread, reopen } = await settledThread(clock);
     expect(threadActivityTime(thread())).toBe(settledAt);
+    // The sidebar's row carries the Settle's record, as it carries a quiet update.
+    expect(
+      readChatNavigation(persistence.connection).find((row) => row.id === threadId)?.settledFrom,
+    ).toEqual({ at: settledAt, activityAt: now });
 
     const reopened = await reopen(true);
     expect(reopened).not.toHaveProperty("completedAt");

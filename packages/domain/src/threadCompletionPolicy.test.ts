@@ -566,7 +566,8 @@ describe("an Undo of a Settle", () => {
   it("lets a client mark its Undo only for a thread whose host recorded the Settle for it", () => {
     expect(reopenMayMarkSettleUndo(settled)).toBe(true);
     // A host that predates the mark records nothing, and refuses a field it does not know.
-    expect(reopenMayMarkSettleUndo({ completedAt: now })).toBe(false);
+    const unrecorded = { updatedAt: now, completedAt: now, settledFrom: undefined };
+    expect(reopenMayMarkSettleUndo(unrecorded)).toBe(false);
   });
 
   it("counts a deliberate Un-settle and a reopen without the marker as activity", () => {

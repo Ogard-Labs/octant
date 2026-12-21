@@ -9328,7 +9328,12 @@ describe("completing and snoozing a Code thread", () => {
         fixture.service.noteProviderTurnRequested(ids.thread);
         written();
       };
-      return { fixture, settled, reopen, answer };
+      const admitReport = () => {
+        clock = answeredAt;
+        fixture.service.noteReportAdmitted(ids.thread);
+        return written();
+      };
+      return { settled, reopen, answer, admitReport };
     }
 
     it("puts the thread back where it was, with updatedAt still stamped", async () => {
@@ -9349,14 +9354,10 @@ describe("completing and snoozing a Code thread", () => {
       expect(threadActivityTime(await reopen(undefined))).toBe(undoneAt);
     });
 
-    it("puts the thread back although the host recorded something beside a past turn since the Settle", async () => {
-      const { fixture, reopen } = await settledThread();
-      // A terminal closing or usage arriving journals an operation event of
-      // the thread's last turn without changing the thread itself.
-      fixture.persistence.readCodeThreadActivityTime.mockReturnValue(
-        decodeUtcTimestamp(answeredAt),
-      );
-      expect(threadActivityTime(await reopen(true))).toBe(lastMoved);
+    it("counts the Undo as activity once a side task's report was admitted after the Settle", async () => {
+      const { reopen, admitReport } = await settledThread();
+      expect(admitReport()).not.toHaveProperty("completedAt");
+      expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
     });
 
     it("counts the Undo as activity once a message brought the thread back after the Settle", async () => {

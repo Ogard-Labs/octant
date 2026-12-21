@@ -471,7 +471,7 @@ The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
 and carries the full date and time as its tooltip and accessible label. It
 counts from when the thread last moved for real, a message, a turn, a wake or
-a move, and never from a pin, a rename or a snooze
+a move, and never from a pin, a rename, a snooze or the Undo of a Settle
 ([Workspace](workspace.md#thread-visibility-and-completion)). It is
 13px meta ink at the default interface size, right-aligned in a slot that
 scales with the type and fits the actions, so a title never moves

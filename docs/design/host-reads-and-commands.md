@@ -213,7 +213,12 @@ the stamp it makes and `settledFrom.activityAt`, only while `completedAt` and
 record alone: every message and turn on a settled thread rewrites it (a
 person's or an agent's turn and an admitted report clear `completedAt`, a
 usage-limit resume and Chat's limit recovery stamp `updatedAt`), and an event
-the host only records beside a past turn does not count. Otherwise, and for a
+the host only records beside a past turn does not count. In Code and Work the
+resume stamps the thread just after it dispatches the turn, so an Undo landing
+in that gap restores the old age; that is accepted, since the gap is
+milliseconds wide and the resume's own stamp voids the restored time a moment
+later ([Workspace](workspace.md#thread-visibility-and-completion)). Chat's
+resume stamps in the same write. Otherwise, and for a
 reopen without the field, it writes nothing and the reopen is activity. Both records are part of the
 whole-thread event, so a replay gives the same ages. The reads that list a
 thread carry `settledFrom` as they carry `quietUpdate`, the

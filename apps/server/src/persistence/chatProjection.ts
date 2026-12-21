@@ -1241,6 +1241,7 @@ export function readChatNavigation(
       ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
       ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
       ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),
+      ...(thread.settledFrom === undefined ? {} : { settledFrom: thread.settledFrom }),
       ...(thread.pinned === true ? { pinned: true } : {}),
     });
   });

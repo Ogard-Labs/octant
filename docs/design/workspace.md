@@ -563,7 +563,7 @@ Headings in the thread list groups the list under its counted status headings: *
 **Waiting** (a Code thread waiting on its pull request), and **Idle**
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it. Newest first counts from when a thread last
-moved, which a pin, a rename and a snooze do not change
+moved, which a pin, a rename, a snooze and the Undo of a Settle do not change
 ([Thread visibility and completion](#thread-visibility-and-completion)).
 
 An archived thread of any mode leaves the sidebar, the shelves and the
@@ -1201,7 +1201,12 @@ message or a turn changes that record (it brings the thread back, or, for a
 usage-limit resume, stamps it), as does every other command, so either makes
 the Undo activity; what the host only records beside a past turn (a terminal
 closing, usage arriving) does not. Otherwise, or without the mark, the reopen
-is activity. The Undo still stamps `updatedAt` and restarts the
+is activity. One gap is accepted: in Code and Work a usage-limit resume
+dispatches its turn and stamps the thread just after, so an Undo that lands
+in between puts the old age back. It is accepted because it is milliseconds
+wide, needs a resume firing within the Undo's five seconds, and lasts only
+until the resume's own stamp a moment later, which voids the restored time;
+Chat stamps in the same write. The Undo still stamps `updatedAt` and restarts the
 inactivity window, as every reopen does. A client marks its Undo only when the
 thread it holds carries `settledFrom`, since a host that predates the mark
 writes none and would refuse a field it does not know; there the Undo sends the
