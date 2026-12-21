@@ -621,7 +621,8 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
             now,
             onOpenThread: (request) => {
               actions.setInboxOpen(false);
-              if (isChildPendingRequest(request)) actions.openSubagentRequest(request);
+              if ("kind" in request && isChildPendingRequest(request))
+                actions.openSubagentRequest(request);
               else if (request.mode === "work") actions.selectWorkThread(String(request.threadId));
               else if (request.mode === "code") actions.selectCodeThread(String(request.threadId));
               else actions.selectChatThread(String(request.threadId));

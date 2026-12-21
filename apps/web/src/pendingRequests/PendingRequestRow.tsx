@@ -108,6 +108,8 @@ export interface PendingRequestRowProps {
    * question it opens the thread, whose approval or question card answers it.
    */
   readonly onOpenThread: (request: ThreadPendingRequest) => void;
+  /** A review or custom reply can require the original turn in the thread. */
+  readonly onOpenRequest?: (request: ThreadPendingRequest) => void;
 }
 
 /**
@@ -186,6 +188,8 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   }, [selected]);
   const [expanded, setExpanded] = useState(false);
   const summaryId = useId();
+  const headingId = useId();
+  const questionId = useId();
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState("");
   const noteToggle = useRef<HTMLButtonElement>(null);
@@ -395,7 +399,15 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       />
     );
   }
-  const decisionThread = <DecisionThreadLabel title={request.threadTitle} agentName={agentName} />;
+  const openRequest = props.onOpenRequest ?? props.onOpenThread;
+  const decisionThread = (
+    <DecisionThreadLabel
+      ref={titleButton}
+      title={request.threadTitle}
+      agentName={agentName}
+      onOpen={() => props.onOpenThread(request)}
+    />
+  );
   const status = (
     <>
       {decision?.urgent === true ? (
@@ -425,10 +437,11 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     </>
   );
   if (props.onShowChoices !== undefined) {
-    return (
+    const question = (
       <OctantButton
         aria-expanded={false}
-        className="inbox-view__row"
+        aria-labelledby={decisions ? `${headingId} ${questionId}` : undefined}
+        className={decisions ? "decision-question" : "inbox-view__row"}
         onClick={() => {
           focusAfterOpening.current = true;
           props.onShowChoices?.();
@@ -436,20 +449,27 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         type="button"
         variant="bare"
       >
-        {decisions ? (
-          <span className="pending-request__head">
-            {decisionThread}
-            <span className="decision-status">{status}</span>
-          </span>
-        ) : (
+        {decisions ? null : (
           <span className="oct-meta">
             {threadLabel}
             {decision?.urgent ? " · Urgent" : ""}
           </span>
         )}
-        <span className="oct-row-label">{request.text}</span>
+        <span className="oct-row-label" id={questionId}>
+          {request.text}
+        </span>
         {notice === undefined ? null : <span role="status">{notice}</span>}
       </OctantButton>
+    );
+    if (!decisions) return question;
+    return (
+      <div className="inbox-view__row">
+        <div className="pending-request__head" id={headingId}>
+          {decisionThread}
+          <span className="decision-status">{status}</span>
+        </div>
+        {question}
+      </div>
     );
   }
   const deferral =
@@ -556,16 +576,20 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
             props.coordinatorTitle === undefined
               ? null
               : mark}
-            <OctantButton
-              ref={titleButton}
-              className="oct-row-label pending-request__title window-no-drag"
-              onClick={() => props.onOpenThread(request)}
-              title={threadLabel}
-              type="button"
-              variant="bare"
-            >
-              {decisions && confirmChoice ? decisionThread : threadLabel}
-            </OctantButton>
+            {decisions && confirmChoice ? (
+              decisionThread
+            ) : (
+              <OctantButton
+                ref={titleButton}
+                className="oct-row-label pending-request__title window-no-drag"
+                onClick={() => props.onOpenThread(request)}
+                title={threadLabel}
+                type="button"
+                variant="bare"
+              >
+                {threadLabel}
+              </OctantButton>
+            )}
             {props.coordinatorTitle === undefined ? null : (
               <span className="oct-meta pending-request__via" title={props.coordinatorTitle}>
                 {`via ${props.coordinatorTitle}`}
@@ -690,7 +714,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           {(isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
           approvedOnlyInThread(request) ? (
             <OctantButton
-              onClick={() => props.onOpenThread(request)}
+              onClick={() => openRequest(request)}
               size="sm"
               type="button"
               variant="outline"
@@ -700,7 +724,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           ) : questionnaire !== undefined ? (
             <OctantButton
               disabled={busy}
-              onClick={() => props.onOpenThread(request)}
+              onClick={() => openRequest(request)}
               size="sm"
               type="button"
               variant="outline"
@@ -900,7 +924,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               ) : (
                 <OctantButton
                   disabled={busy}
-                  onClick={() => props.onOpenThread(request)}
+                  onClick={() => openRequest(request)}
                   size="sm"
                   type="button"
                   variant="ghost"

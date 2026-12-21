@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import DecisionsModule from "../dockModules/DecisionsModule";
 import {
+  chatQuestion,
   decisionIds,
   pendingIds,
   workChildApproval,
@@ -68,6 +69,26 @@ describe("the window's decisions", () => {
     expect(currentPendingRead({ ...shared, read }).read).toEqual(shared.read);
   });
 
+  it("opens a title in its own thread and Project without jumping to a reply or opening Find", () => {
+    const { actions, access } = setup();
+    for (const row of [decision, suggestion, chatQuestion()]) {
+      access.decisions.onOpenThread(row);
+      expect(actions.openSearchResult).toHaveBeenLastCalledWith(
+        {
+          mode: row.mode,
+          threadId: row.threadId,
+          title: row.threadTitle,
+          ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
+          folderLabel: "",
+          archived: false,
+        },
+        undefined,
+      );
+    }
+    expect(actions.closeWorkspaceReaders).toHaveBeenCalledTimes(3);
+    expect(actions.closeDock).toHaveBeenCalledTimes(3);
+  });
+
   it("opens the source turn in its own Project and routes child asks through Agents", () => {
     const { actions, access } = setup();
     access.onOpenSource(suggestion);
@@ -87,10 +108,17 @@ describe("the window's decisions", () => {
       expect.objectContaining({ turnId: decisionIds.operation }),
       undefined,
     );
+    access.onOpenSource(chatQuestion());
+    expect(actions.openSearchResult).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mode: "chat", turnId: pendingIds.turn }),
+      undefined,
+    );
     const child = workChildApproval();
     access.decisions.onOpenThread(child);
+    access.onOpenSource(child);
+    expect(actions.openSubagentRequest).toHaveBeenCalledTimes(2);
     expect(actions.openSubagentRequest).toHaveBeenCalledWith(child);
-    expect(actions.openSearchResult).toHaveBeenCalledTimes(2);
+    expect(actions.openSearchResult).toHaveBeenCalledTimes(3);
   });
 
   it("reuses a complete read, narrows before the limit, and never lends local cards to another host", async () => {

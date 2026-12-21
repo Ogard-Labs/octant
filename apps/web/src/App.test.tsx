@@ -3038,6 +3038,14 @@ describe("App", () => {
     expect(inbox).toHaveAttribute("aria-current", "page");
     expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
     expect(screen.getByText(local.text)).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: otherThreadSuggestion.threadTitle }));
+    expect(
+      await screen.findByRole("region", {
+        name: `Workspace pane: ${otherThreadSuggestion.threadTitle}`,
+      }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Inbox/ })).not.toHaveAttribute("aria-current");
   });
 
   it("marks Inbox as the active destination until a new thread starts", async () => {

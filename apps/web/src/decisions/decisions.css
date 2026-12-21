@@ -44,12 +44,30 @@
   line-height: var(--oct-line-meta);
 }
 
-.decision-thread > svg {
+.decision-thread__name {
+  min-width: 0;
+  height: auto;
+  flex-shrink: 1;
+  gap: var(--oct-space-1);
+  padding: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.decision-thread__name:is(:hover, :focus-visible) > span {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.decision-thread svg {
   flex: none;
   color: var(--oct-fg-2);
 }
 
 .decision-thread > span,
+.decision-thread__name > span,
 .decisions-view__context {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -69,6 +87,17 @@
 
 .decisions-view__card .inbox-view__row .pending-request__head {
   margin-bottom: var(--oct-space-1);
+}
+
+.decision-question {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
 }
 
 .decisions-view__card .pending-request,

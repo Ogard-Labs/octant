@@ -30,7 +30,10 @@ across all threads, alongside other requests for attention.
   records. Show paired computers’ current Code requests from the same
   feed as Home. Opening one goes to the owning computer. A disconnected
   computer keeps only the cached title, with no answer or count. A failed read offers retry and cannot imply everything is clear.
-- **View original** opens the source Project, thread and turn. A subagent
+- Selecting a thread title opens that conversation in its Project. In Inbox,
+  selecting a folded question expands its choices in place. These are separate
+  keyboard controls. A disconnected computer's cached title stays plain.
+  **View original** opens the source Project, thread and turn. A subagent
   request opens the parent thread's Agents tool on that child. A request
   requiring the original card, including a secret, keeps that requirement.
 

@@ -1,7 +1,11 @@
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
-import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
+import type {
+  DecisionSuggestion,
+  ThreadPendingRequest,
+  WaitingAsk,
+} from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -79,7 +83,7 @@ export interface InboxDecisionSource extends PendingRequestRowsSource {
    * Opens the thread, where Reply… lets the person type their own answer; for a
    * waiting subagent, opens the thread's Agents tool on that subagent.
    */
-  readonly onOpenThread: (request: ThreadPendingRequest) => void;
+  readonly onOpenThread: (request: ThreadPendingRequest | DecisionSuggestion) => void;
   /** Opens the thread of an ask a host service holds, where its own card answers it. */
   readonly onOpenAsk?: ((ask: WaitingAsk) => void) | undefined;
 }

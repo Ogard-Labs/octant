@@ -151,10 +151,14 @@ export function PairedDecisionCards({
       {paired.asks.map(({ hostId, computer, request, readOnly }) => {
         const id = "askId" in request ? waitingAskKey(request) : pendingRequestKey(request);
         const until = "deferredUntil" in request ? request.deferredUntil : undefined;
+        const openThread = () => paired.onOpen(hostId, request.threadId);
         return (
           <OctantCard key={hostId + ":" + id} className="inbox-card decisions-view__card">
             <div className="decisions-view__origin oct-meta">
-              <DecisionThreadLabel title={request.threadTitle} />
+              <DecisionThreadLabel
+                title={request.threadTitle}
+                onOpen={readOnly ? undefined : openThread}
+              />
               <span className="decisions-view__context" title={computer}>
                 {computer}
               </span>
@@ -168,11 +172,7 @@ export function PairedDecisionCards({
                   <p className="oct-meta">Deferred until {new Date(until).toLocaleString()}</p>
                 ) : null}
                 <div className="decisions-view__actions">
-                  <OctantButton
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => paired.onOpen(hostId, request.threadId)}
-                  >
+                  <OctantButton size="sm" variant="ghost" onClick={openThread}>
                     Open thread
                   </OctantButton>
                 </div>
@@ -285,6 +285,7 @@ export function DecisionRequestCard(
         }
         onAnswer={rows.answer}
         onOpenThread={decisions.onOpenThread}
+        onOpenRequest={props.onOpenSource}
         {...(decisions.pendingRequestClient?.defer === undefined ? {} : { onDefer: rows.defer })}
         resolvingDecision={busy}
         allowCustomAnswer={canSendCustomDecision(
@@ -429,7 +430,11 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
   return (
     <>
       <div className="decisions-view__origin oct-meta">
-        <DecisionThreadLabel title={suggestion.threadTitle} agentName={agentName} />
+        <DecisionThreadLabel
+          title={suggestion.threadTitle}
+          agentName={agentName}
+          onOpen={() => decisions.onOpenThread(suggestion)}
+        />
         {project ? (
           <span className="decisions-view__context" title={project}>
             {project}

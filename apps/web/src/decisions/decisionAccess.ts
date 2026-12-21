@@ -1,5 +1,9 @@
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
-import type { DecisionSuggestion, ThreadPendingRequest } from "@octant/contracts/pending-requests";
+import type {
+  DecisionSuggestion,
+  ThreadPendingRequest,
+  WaitingAsk,
+} from "@octant/contracts/pending-requests";
 import type { ThreadUtilityDockSubject } from "../shell/dockModuleContext";
 import { needsThePerson, type ThreadAttentionSignal } from "../notifications/threadAttention";
 import type { ShellActions } from "../app/shellActions";
@@ -122,6 +126,13 @@ export function decisionWakeTimes(
   );
 }
 
+function sourceTurnId(row: ThreadPendingRequest | DecisionSuggestion) {
+  if ("sourceTurnId" in row) return row.sourceTurnId;
+  if (row.kind === "decision")
+    return row.mode === "code" ? row.answer.operationId : row.answer.turnId;
+  return row.kind === "question" && row.mode === "chat" ? row.answer.turnId : undefined;
+}
+
 export function createDecisionAccess(
   source: Omit<InboxDecisionSource, "modes" | "onOpenThread" | "onOpenAsk">,
   actions: Pick<
@@ -131,23 +142,16 @@ export function createDecisionAccess(
   dockCoversThread: boolean,
   paired?: PairedDecisions,
 ): DecisionAccess {
-  const open: DecisionAccess["onOpenSource"] = (row) => {
+  function open(
+    row: ThreadPendingRequest | DecisionSuggestion | WaitingAsk,
+    turnId?: ReturnType<typeof sourceTurnId>,
+  ) {
     actions.closeWorkspaceReaders();
     if (dockCoversThread) actions.closeDock();
-    if ("kind" in row && isChildPendingRequest(row)) {
+    if ("kind" in row && !("askId" in row) && isChildPendingRequest(row)) {
       actions.openSubagentRequest(row);
       return;
     }
-    const turnId =
-      "sourceTurnId" in row
-        ? row.sourceTurnId
-        : row.kind === "decision"
-          ? row.mode === "code"
-            ? row.answer.operationId
-            : row.answer.turnId
-          : row.kind === "question" && row.mode === "chat"
-            ? row.answer.turnId
-            : undefined;
     actions.openSearchResult(
       {
         mode: row.mode,
@@ -158,28 +162,17 @@ export function createDecisionAccess(
         archived: false,
         ...(turnId === undefined ? {} : { field: "reply", turnId }),
       },
-      "sourceTurnId" in row ? row.text : undefined,
+      turnId !== undefined && "sourceTurnId" in row ? row.text : undefined,
     );
-  };
+  }
   return {
     decisions: {
       ...source,
       modes: ["chat", "work", "code"],
       onOpenThread: open,
-      onOpenAsk(ask) {
-        actions.closeWorkspaceReaders();
-        if (dockCoversThread) actions.closeDock();
-        actions.openSearchResult({
-          mode: ask.mode,
-          threadId: ask.threadId,
-          title: ask.threadTitle,
-          ...(ask.projectId === undefined ? {} : { projectId: ask.projectId }),
-          folderLabel: "",
-          archived: false,
-        });
-      },
+      onOpenAsk: open,
     },
-    onOpenSource: open,
+    onOpenSource: (row) => open(row, sourceTurnId(row)),
     ...(paired === undefined ? {} : { paired }),
   };
 }

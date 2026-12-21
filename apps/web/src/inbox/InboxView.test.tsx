@@ -287,7 +287,7 @@ describe("InboxView Project icon", () => {
 });
 
 describe("InboxView triage", () => {
-  it("keeps the source thread visible when two threads ask the same question", async () => {
+  it("opens a thread separately from expanding its question even when two questions match", async () => {
     const user = userEvent.setup();
     const other = decodeThreadPendingRequest({ ...workDecision(), text: decision.text });
     const access = decisionsFixture({ requests: [decision, other] });
@@ -304,16 +304,24 @@ describe("InboxView triage", () => {
     expect(project.getAllByText("Octant")).toHaveLength(1);
     expect(project.getByRole("button", { name: decision.threadTitle })).toBeVisible();
     const folded = project.getByRole("button", { name: /Quarterly report/, expanded: false });
-    expect(within(folded).getByText(other.threadTitle)).toBeVisible();
+    const foldedTitle = project.getByRole("button", { name: other.threadTitle });
+    expect(folded).not.toContainElement(foldedTitle);
     expect(folded).toHaveTextContent(decision.text);
+    foldedTitle.focus();
+    await user.keyboard("{Enter}");
+    expect(onOpenThread).toHaveBeenCalledExactlyOnceWith(other);
+    expect(folded).toHaveAttribute("aria-expanded", "false");
     await user.click(folded);
+    expect(onOpenThread).toHaveBeenCalledOnce();
     const title = project.getByRole("button", { name: other.threadTitle });
     expect(title).toHaveFocus();
     expect(project.getByRole("button", { name: /Fix the parser/, expanded: false })).toBeVisible();
     await user.click(title);
-    expect(onOpenThread).toHaveBeenCalledWith(other);
+    expect(onOpenThread).toHaveBeenCalledTimes(2);
+    expect(onOpenThread).toHaveBeenLastCalledWith(other);
     const suggested = within(screen.getByRole("region", { name: "Suggested" }));
-    expect(suggested.getByText(suggestion.threadTitle)).toBeVisible();
+    await user.click(suggested.getByRole("button", { name: suggestion.threadTitle }));
+    expect(onOpenThread).toHaveBeenLastCalledWith(suggestion);
     expect(suggested.getByText("Octant")).toBeVisible();
   });
 
@@ -417,11 +425,16 @@ describe("InboxView triage", () => {
     expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
     expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
     expect(screen.queryByText("Duplicate approval")).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Later" })).toHaveTextContent(later.text);
+    const deferred = screen.getByRole("region", { name: "Later" });
+    expect(deferred).toHaveTextContent(later.text);
+    expect(within(deferred).getByRole("button", { name: later.threadTitle })).toBeVisible();
     const remote = within(screen.getByRole("region", { name: "Other computers" }));
     expect(remote.getByText("Not connected")).toBeVisible();
+    expect(remote.getAllByText(decision.threadTitle)).toHaveLength(2);
+    await user.click(remote.getByRole("button", { name: decision.threadTitle }));
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("lab", decision.threadId);
     await user.click(remote.getByRole("button", { name: "Open thread" }));
-    expect(onOpen).toHaveBeenCalledWith("lab", decision.threadId);
+    expect(onOpen).toHaveBeenCalledTimes(2);
     await user.click(screen.getByRole("button", { name: "Inbox filters" }));
     await user.click(screen.getByRole("button", { name: /Decide/ }));
     expect(screen.queryByText("Not connected")).not.toBeInTheDocument();

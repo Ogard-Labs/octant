@@ -321,7 +321,7 @@ describe("Decisions", () => {
     expect(open.getByText(ask.text)).toBeInTheDocument();
     expect(open.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     await user.click(open.getByRole("button", { name: "Review request" }));
-    expect(props.decisions.onOpenThread).toHaveBeenCalledWith(workChildApproval());
+    expect(props.onOpenSource).toHaveBeenCalledWith(workChildApproval());
     await user.click(open.getByRole("button", { name: "Open thread" }));
     expect(props.decisions.onOpenAsk).toHaveBeenCalledWith(ask);
     const later = within(screen.getByRole("region", { name: "Later" }));
@@ -346,6 +346,9 @@ describe("Decisions", () => {
     expect(suggested.getByText("Two saved examples still use that format.")).toBeInTheDocument();
     expect(suggested.queryByText(suggestion.excerpt)).not.toBeInTheDocument();
     expect(suggested.queryByRole("button", { name: /Reply|Approve|Deny/ })).not.toBeInTheDocument();
+    await user.click(suggested.getByRole("button", { name: suggestion.threadTitle }));
+    expect(props.decisions.onOpenThread).toHaveBeenCalledWith(suggestion);
+    expect(props.onOpenSource).not.toHaveBeenCalled();
     await user.click(suggested.getByRole("button", { name: "View original" }));
     expect(props.onOpenSource).toHaveBeenCalledWith(suggestion);
     expect(suggested.queryByRole("textbox")).not.toBeInTheDocument();
