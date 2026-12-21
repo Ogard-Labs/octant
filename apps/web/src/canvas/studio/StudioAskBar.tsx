@@ -1,5 +1,13 @@
 import { useId, useState } from "react";
-import { ArrowUpRight, Circle, MessageSquare, PenLine, Target, X } from "../../ui/icons";
+import {
+  ArrowUpRight,
+  Circle,
+  MessageSquare,
+  PenLine,
+  Target,
+  X,
+  type IconComponent,
+} from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
@@ -9,7 +17,7 @@ import type { StudioMark, StudioMarkKind, StudioPick, StudioTool } from "./studi
 const MARK_TOOLS: ReadonlyArray<{
   readonly kind: StudioMarkKind;
   readonly label: string;
-  readonly icon: typeof Circle;
+  readonly icon: IconComponent<16>;
 }> = [
   { kind: "arrow", label: "Draw an arrow", icon: ArrowUpRight },
   { kind: "circle", label: "Circle something", icon: Circle },

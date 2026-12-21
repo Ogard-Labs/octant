@@ -28,6 +28,7 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
   decodeCanvasBlockId,
+  decodeCanvasNodeId,
   decodeCanvasPlanTaskId,
   decodeCanvasVersionId,
   type CanvasBlock,
@@ -1993,7 +1994,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   target: {
                     kind: "node" as const,
                     blockId: anchor.blockId,
-                    nodeId: String(anchor.nodeId),
+                    nodeId: decodeCanvasNodeId(String(anchor.nodeId)),
                     label: anchorLabel,
                   },
                 };

@@ -2096,8 +2096,8 @@ stamps that author (and a resolve's or delete's actor) itself and ignores the
 actor the request names, so a renderer can never author a comment as an agent.
 An agent leaves comments only through the Canvas tool's `comment` operation:
 one to 12, each a body and a block or design-frame anchor (with an optional
-layer) that the Canvas's head holds, on a Canvas its own thread made, or that
-thread's helper. The host appends them to the same aggregate with the agent as
+layer) that the Canvas's head holds, on a Canvas its own thread made, or as an
+agent of that thread. The host appends them to the same aggregate with the agent as
 author, `host` as origin, and the head version as context, after the same
 authorization and comment budget a person's comment meets.
 A person can send an open comment, with its replies, to the Canvas's owning
@@ -3730,7 +3730,7 @@ agent co-editing cues without widening frame isolation.
   a frame, or a layer through the Canvas tool's `comment` operation. Explore
   takes two to five named briefs, each on the thread's own routing or a
   tool-capable model from the mode's providers, saves a named direction per
-  brief, and asks the thread to run one helper per direction with `delegate`
+  brief, and asks the thread to run one agent per direction with `delegate`
   in one compare group; the person compares and adopts as directions already
   allow. Start from a picture names a Project file or a Browser capture of the
   thread for the agent to declare as an asset and recreate as layers.

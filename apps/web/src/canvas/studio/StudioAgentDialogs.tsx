@@ -125,7 +125,7 @@ function useSend() {
 /**
  * Explore: two to five directions, each with a short brief and its own
  * provider and model. The host makes a named direction for each and asks the
- * owning thread to run one helper per direction; the person compares them in
+ * owning thread to run one agent per direction; the person compares them in
  * the Canvas's directions and adopts what they like.
  */
 export function StudioExploreDialog({
@@ -176,7 +176,7 @@ export function StudioExploreDialog({
         }}
       >
         <OctantDialogHeader
-          description="Each direction runs as its own helper of this thread, with the model you pick, and is drawn as a named direction you can compare and adopt."
+          description="Each direction runs as its own agent from this thread, with the model you pick, and is drawn as a named direction you can compare and adopt."
           descriptionId={descriptionId}
           title="Explore directions"
           titleId={titleId}

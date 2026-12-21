@@ -95,7 +95,7 @@ describe("Design Studio agent prompts", () => {
     expect(whole).toContain('frame "Pricing"');
   });
 
-  it("asks for one helper per direction, each on its own model and in one compare group", () => {
+  it("asks for one agent per direction, each on its own model and in one compare group", () => {
     const prompt = studioExplorePrompt({
       canvas,
       compareGroup: "dir-bold+dir-calm",

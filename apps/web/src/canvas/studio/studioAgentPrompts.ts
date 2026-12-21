@@ -184,7 +184,7 @@ export function studioExplorePrompt(input: {
           : `providerInstanceId ${String(direction.brief.providerInstanceId)}, modelId ${String(direction.brief.modelId)}`;
       return `${String(index + 1)}. "${direction.brief.name}" (directionId ${direction.directionId}, blockId ${direction.blockId}), with ${model}: ${direction.brief.brief.trim()}`;
     }),
-    `Start one helper per direction with the agents tool's delegate, each with compareGroup "${input.compareGroup}" and the provider and model named above. Give each helper the canvasId, its blockId, and its brief, and tell it to revise only that block with the canvas tool, taking the version each revise returns, and to keep every other block as it is.`,
+    `Start one agent per direction with the agents tool's delegate, each with compareGroup "${input.compareGroup}" and the provider and model named above. Give each agent the canvasId, its blockId, and its brief, and tell it to revise only that block with the canvas tool, taking the version each revise returns, and to keep every other block as it is.`,
     "Then wait for them and tell me what each direction became, without choosing one: I compare and adopt them in the Canvas.",
   ].join("\n");
 }
