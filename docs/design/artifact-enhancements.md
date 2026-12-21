@@ -426,8 +426,9 @@ share version 31.
 - **Styled XLSX.** The XLSX export writes the faces, fills, number formats, and
   frozen panes, still with no dependency. _Built:_ each tone rule leaves as a
   conditional format whose formula reads it as the grid does, and reopens as
-  the rule; a range's own format leaves as those cells' number format and
-  reopens through a hidden name.
+  the rule with its words as written and its id numbered again in order; a
+  range's own format leaves as the number format of the cells in it that
+  hold numbers and reopens through a hidden name.
 - **A formula bar.** The selected cell's formula is edited in a bar with
   function names completed as they are typed, each function's arguments shown,
   and the cells a formula reads outlined.

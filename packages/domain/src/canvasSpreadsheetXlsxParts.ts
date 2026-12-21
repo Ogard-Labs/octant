@@ -498,9 +498,13 @@ function searchText(text: string): string {
   return formulaText(text.replace(/[~*?]/gu, (mark) => `~${mark}`));
 }
 
-/** A cell equal to a value as the grid compares them: as text, ignoring case. */
+/**
+ * A cell equal to a value as the grid compares them: as text, ignoring case.
+ * Both sides are lowered in the formula, so the rule's words keep the case
+ * they were written in and reopen as written.
+ */
 function equalsFormula(ref: string, value: number | string): string {
-  if (typeof value === "string") return `LOWER(${ref}&"")=${formulaText(value.toLowerCase())}`;
+  if (typeof value === "string") return `LOWER(${ref}&"")=LOWER(${formulaText(value)})`;
   const number = String(value);
   const blank = value === 0 ? `,ISBLANK(${ref})` : "";
   return `OR(AND(ISNUMBER(${ref}),${ref}=${number}),LOWER(${ref}&"")=${formulaText(number)}${blank})`;
@@ -937,7 +941,8 @@ const BETWEEN = new RegExp(
 );
 const CONTAINS = new RegExp(`^ISNUMBER\\(SEARCH\\(${TEXT},${REF}\\)\\)$`, "u");
 const EMPTY = new RegExp(`^LEN\\(${REF}\\)=0$`, "u");
-const EQUALS_TEXT = new RegExp(`^LOWER\\(${REF}&""\\)=${TEXT}$`, "u");
+// Octant lowers both sides; another program may compare with lowered words.
+const EQUALS_TEXT = new RegExp(`^LOWER\\(${REF}&""\\)=(?:LOWER\\(${TEXT}\\)|${TEXT})$`, "u");
 const EQUALS_NUMBER = new RegExp(
   `^OR\\(AND\\(ISNUMBER\\(${REF}\\),${REF}=(${NUM})\\),LOWER\\(${REF}&""\\)="[^"]*"(?:,ISBLANK\\(${REF}\\))?\\)$`,
   "u",
@@ -1004,7 +1009,7 @@ function readPlainToneRuleFormula(text: string): Omit<XlsxToneRule, "sqref" | "d
   if (EMPTY.test(text)) return { predicate: "is-empty" };
   const equalsText = EQUALS_TEXT.exec(text);
   if (equalsText !== null) {
-    const value = unquote(equalsText[1] ?? "");
+    const value = unquote(equalsText[1] ?? equalsText[2] ?? "");
     return keptText(value) ? { predicate: "eq", value } : undefined;
   }
   const equalsNumber = EQUALS_NUMBER.exec(text);

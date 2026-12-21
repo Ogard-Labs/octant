@@ -1130,11 +1130,17 @@ and the envelope, refused every sheet with a cell.
   colours, and newer functions under Excel's `_xlfn.` prefix. A tone rule's
   badge is drawn by Octant and stays in Octant. Reopening the file gives back
   the same sheet, its totals row and every one of these included, a tone rule
-  when its formula and fill read as one Octant writes, and a range in its own
-  format through a hidden name of the workbook, as the totals row is; an
-  Excel file's date, percent, currency, and number formats become column
-  types, leaving out the cells in a format of their own. A styled cell with
-  no value no longer extends an imported sheet.
+  when its formula and fill read as one Octant writes, its words in the case
+  they were written (the formula lowers both sides) and its id numbered again
+  as `tone-1`, `tone-2`, and so on in the sheet's order, as a workbook keeps
+  no rule's name; and a range in its own format through a hidden name of the
+  workbook, as the totals row is. A range's format reaches only the cells that
+  hold numbers, so a date under one keeps its column's date style. An Excel
+  file's date, percent, currency, and number formats become column types,
+  leaving out the numbers in a format of their own, and a rule whose words a
+  label cannot hold (a space at either end, or past 512 bytes) is left out
+  while the rest of the workbook opens. A styled cell with no value no longer
+  extends an imported sheet.
 - **Named ranges.** From Canvas schema version 50 a spreadsheet's `names`
   (up to 32) each name one cell or two corners on one of its sheets, such as
   `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or

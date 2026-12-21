@@ -222,7 +222,7 @@ describe("canvasSpreadsheetIo", () => {
           ],
           conditionalFormats: [
             { ruleId: "big", range: "B1:B3", predicate: "gt", value: 1000, tone: "success" },
-            { ruleId: "lost", range: "C1:C3", predicate: "eq", value: "lost", tone: "danger" },
+            { ruleId: "lost", range: "C1:C3", predicate: "eq", value: "Lost", tone: "danger" },
             { ruleId: "say", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
           ],
           cellFormats: [{ range: "B2", format: "percent" }],
@@ -235,7 +235,7 @@ describe("canvasSpreadsheetIo", () => {
     expect(text).toContain(
       '<conditionalFormatting sqref="B2:B4"><cfRule type="expression" dxfId="1" priority="1"><formula>AND(ISNUMBER(B2),B2&gt;1000)</formula>',
     );
-    expect(text).toContain("<formula>LOWER(C2&amp;&quot;&quot;)=&quot;lost&quot;</formula>");
+    expect(text).toContain("<formula>LOWER(C2&amp;&quot;&quot;)=LOWER(&quot;Lost&quot;)</formula>");
     expect(text).toContain("<formula>ISNUMBER(SEARCH(&quot;~*th&quot;,A2))</formula>");
     expect(text).toContain('formatCode="0.0%"');
     expect(text).toContain(
@@ -251,7 +251,7 @@ describe("canvasSpreadsheetIo", () => {
     expect(sheet?.cellFormats).toEqual([{ range: "B2", format: "percent" }]);
     expect(sheet?.conditionalFormats).toEqual([
       { ruleId: "tone-1", range: "B1:B3", predicate: "gt", value: 1000, tone: "success" },
-      { ruleId: "tone-2", range: "C1:C3", predicate: "eq", value: "lost", tone: "danger" },
+      { ruleId: "tone-2", range: "C1:C3", predicate: "eq", value: "Lost", tone: "danger" },
       { ruleId: "tone-3", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
     ]);
   });
