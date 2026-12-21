@@ -4657,15 +4657,18 @@ export type CanvasSpreadsheetDataBars = typeof CanvasSpreadsheetDataBars.Type;
  * letters, digits, or underscores, up to 40 characters, and never a word a
  * formula already reads as something else (a cell such as `Q4` or `FY2026`,
  * `TRUE` and `FALSE`, or a row-and-column address such as `R2C3`, `R`, or
- * `C`, which a workbook refuses as a name). A dot is left out, because
- * `Q4.Sales` would start with a cell that moves when rows are copied or
- * deleted.
+ * `C`, which a workbook refuses as a name). A cell here is one to three
+ * letters then one to seven digits, which holds every address a workbook
+ * reads (up to column XFD and row 1,048,576), so a name such as `FY202612`
+ * or `AB123456` that a workbook reads as a cell is refused too. A dot is left
+ * out, because `Q4.Sales` would start with a cell that moves when rows are
+ * copied or deleted.
  */
 export function canvasSpreadsheetNameIsValid(name: string): boolean {
   return (
     name.length <= CANVAS_MAX_SPREADSHEET_NAME_LENGTH &&
     /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) &&
-    !/^[A-Za-z]{1,3}[0-9]{1,5}$/u.test(name) &&
+    !/^[A-Za-z]{1,3}[0-9]{1,7}$/u.test(name) &&
     !/^r[0-9]*c?[0-9]*$/iu.test(name) &&
     !/^c[0-9]*$/iu.test(name) &&
     !/^(true|false)$/iu.test(name)

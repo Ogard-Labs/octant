@@ -1091,7 +1091,10 @@ and the envelope, refused every sheet with a cell.
   `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or
   an underscore, and holds only letters, digits, and underscores; it must not
   read as a cell, such as `Q4` or `R2C3`, or as `TRUE` or `FALSE`, and the
-  spreadsheet holds each once, ignoring case. A formula on any sheet reads a
+  spreadsheet holds each once, ignoring case. A cell here is one to three
+  letters then one to seven digits, which holds every address a workbook
+  reads, so `FY202612` is refused too and an XLSX file never names a range
+  with a word its formulas read as a cell. A formula on any sheet reads a
   name as its range, ignoring case, and a name no longer defined reads
   `#NAME?`. A chart's `categoryRange` and `valueRange` read a name on the
   chart's own sheet. Deleting a row moves each range below it up and shrinks

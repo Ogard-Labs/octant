@@ -4391,10 +4391,14 @@ describe("a sheet's named ranges and summaries at version 50", () => {
   });
 
   it("names a range with a word no formula reads as anything else", () => {
-    for (const name of ["Costs", "_total", "Q4_sales", "Rate2"]) {
+    for (const name of ["Costs", "_total", "Q4_sales", "Rate2", "Year2026Q4", "FY20261231"]) {
       expect(canvasSpreadsheetNameIsValid(name)).toBe(true);
     }
     for (const name of ["Q4", "FY2026", "true", "R2C3", "R", "c", "Q4.Sales", "2026", "Net cost"]) {
+      expect(canvasSpreadsheetNameIsValid(name)).toBe(false);
+    }
+    // A workbook reads these as cells, past the five digits a formula here reads.
+    for (const name of ["FY202612", "Q100000", "AB123456", "XFD1048576", "rc", "R1", "C12"]) {
       expect(canvasSpreadsheetNameIsValid(name)).toBe(false);
     }
     expect(() =>
