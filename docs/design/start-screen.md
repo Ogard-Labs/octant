@@ -1181,11 +1181,12 @@ later Octant widgets reach it.
 The gallery floats at the top-right of Home below the Customize header.
 Reset and Done stay clear of the gallery even when the header wraps. The
 gallery is up to 308px wide and follows Done in keyboard order.
-Its header names it ("Widgets", a side sheet's 15px/600 title in the strong
-ink, so it reads above its section labels) with **Close widgets**, a search
-field ("Search widgets", focused when the gallery opens), and a body that
-scrolls under them and fades its last 16px, so a row cut by the gallery's
-foot reads as more to scroll. Its edge is the strong hairline, which holds in
+Its header names it ("Widgets", 16px/600 in the strong ink, the size of the
+tile names beside it, so it reads above its section labels) with **Close
+widgets**, a search field ("Search widgets", focused when the gallery opens),
+and a body that scrolls under them and fades its last 32px, so a row cut by
+the gallery's foot reads as more to scroll (over 16px the cut row read as a
+sliver). Its edge is the strong hairline, which holds in
 a dark theme where the plain one faded into the page, and its buttons are
 28px, as the header's are. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
@@ -1196,7 +1197,8 @@ same width for every widget, the name, the source or plugin's name, and
 widget from Yours and from the board. Make a widget previews the chosen
 size as it changes.
 Search matches a widget's name, read label, source or plugin's
-name; with no match it says "No widget matches “{text}”." Until the host has
+name; with no match it says "No widgets match." with **Clear search**, which
+empties the field and keeps focus in it. Until the host has
 said which plugins are on, From plugins says "Looking for plugins' widgets…";
 with none, "No plugin you have on offers a widget." An empty section is the
 shared quiet line where its rows would be (`OctantEmpty`, `layout="line"`,
