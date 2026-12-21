@@ -12,6 +12,8 @@ import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import { designDocument } from "../canvas/blocks/designDocument";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
+import type { TabCapturePort } from "../canvas/tabRecording";
+import { TabCaptureContext } from "../canvas/TabRecordControls";
 import { chatProvenance } from "../canvas/test-fixtures";
 import { DesignArtboard, type StudioPrototypeConnect } from "../canvas/studio/DesignArtboard";
 import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
@@ -42,6 +44,8 @@ import {
   DESIGN_STUDIO_TRANSITION_SCENE,
   FLOW_BOARD_LINK_MOTION_SCENE,
   FLOW_BOARD_LINKING_SCENE,
+  FLOW_PLAY_RECORD_OFF_SCENE,
+  FLOW_PLAY_RECORD_SCENE,
 } from "./designStudioSceneList";
 import { modelPickerGroups } from "./fixtures";
 import { drawn } from "./surfaceScenes";
@@ -669,6 +673,27 @@ const linkFlow = decodeCanvasDefinition({
   ],
 });
 
+/** The scenes' share prompt, which they never open: Record is not pressed. */
+const sceneSharePrompt = async (): Promise<MediaStream> => {
+  throw new DOMException("The scene records nothing.", "NotAllowedError");
+};
+
+/**
+ * A browser that can record just the player, so the picture does not hang on
+ * the checking browser's own capture.
+ */
+const sceneTabCapture: TabCapturePort = {
+  getDisplayMedia: sceneSharePrompt,
+  cropTo: async () => undefined,
+  isTypeSupported: () => true,
+};
+
+/** A browser that captures a tab but cannot crop it to the player. */
+const sceneTabCaptureWithoutCrop: TabCapturePort = {
+  getDisplayMedia: sceneSharePrompt,
+  isTypeSupported: () => true,
+};
+
 /** A host that writes nothing: the scenes stop at the choice the person makes. */
 const linkRuntime = {
   onRevise: async () => ({ kind: "accepted" as const }),
@@ -774,6 +799,22 @@ export const DESIGN_STUDIO_RENDERERS = [
   {
     id: FLOW_BOARD_LINK_MOTION_SCENE,
     render: () => <CanvasDocument definition={linkFlow} layoutRuntime={linkRuntime} />,
+  },
+  {
+    id: FLOW_PLAY_RECORD_SCENE,
+    render: () => (
+      <TabCaptureContext.Provider value={() => sceneTabCapture}>
+        <CanvasDocument definition={linkFlow} />
+      </TabCaptureContext.Provider>
+    ),
+  },
+  {
+    id: FLOW_PLAY_RECORD_OFF_SCENE,
+    render: () => (
+      <TabCaptureContext.Provider value={() => sceneTabCaptureWithoutCrop}>
+        <CanvasDocument definition={linkFlow} />
+      </TabCaptureContext.Provider>
+    ),
   },
   {
     id: DESIGN_RECORDING_SCENE,

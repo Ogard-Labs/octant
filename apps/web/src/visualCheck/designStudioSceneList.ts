@@ -32,6 +32,10 @@ export const DESIGN_STUDIO_TRANSITION_SCENE = "design-studio-transition";
 export const FLOW_BOARD_LINKING_SCENE = "flow-board-linking";
 /** A flow board's chosen link, with the motion Play moves along it in with. */
 export const FLOW_BOARD_LINK_MOTION_SCENE = "flow-board-link-motion";
+/** Play in a browser that can record just the player: Record beside Restart. */
+export const FLOW_PLAY_RECORD_SCENE = "flow-play-record";
+/** Play in a browser that cannot crop to the player: Record off, and why at the player's foot. */
+export const FLOW_PLAY_RECORD_OFF_SCENE = "flow-play-record-off";
 
 /**
  * Design Studio's ways to work with the agent and hand a design on, kept apart
@@ -91,5 +95,15 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     // The link's caption: a click on it chooses the link, as one on its line does.
     open: '[data-edge-id="open"] text',
     waitFor: '[data-testid="canvas-flow-link-panel"]',
+  },
+  {
+    id: FLOW_PLAY_RECORD_SCENE,
+    open: 'button[title="Play the flow from its first screen"]',
+    waitFor: '[data-testid="tab-record"]:not([disabled])',
+  },
+  {
+    id: FLOW_PLAY_RECORD_OFF_SCENE,
+    open: 'button[title="Play the flow from its first screen"]',
+    waitFor: '[data-testid="tab-record-note"]',
   },
 ];
