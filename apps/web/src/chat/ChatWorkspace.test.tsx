@@ -4982,8 +4982,8 @@ describe("ChatWorkspace", () => {
       <ChatWorkspace controller={controllerFixture()} providerSnapshot={providerSnapshot()} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
+    // With no export client, Copy and Save are the thread's own two buttons.
+    await user.click(await screen.findByRole("button", { name: "Copy conversation" }));
     expect(writeText).toHaveBeenCalledWith(expect.stringContaining("# Calm planning"));
     expect(await screen.findByText(/Conversation copied as Markdown\./)).toBeVisible();
     vi.unstubAllGlobals();
@@ -5014,8 +5014,8 @@ describe("ChatWorkspace", () => {
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
+    // With no export client, Copy and Save are the thread's own two buttons.
+    await user.click(await screen.findByRole("button", { name: "Copy conversation" }));
 
     expect(await screen.findByText(/Conversation copied as Markdown\./)).toBeVisible();
     expect(readWholeThread).toHaveBeenCalledWith(loaded.thread.id);
@@ -5055,8 +5055,8 @@ describe("ChatWorkspace", () => {
       <ChatWorkspace controller={controllerFixture()} providerSnapshot={providerSnapshot()} />,
     );
 
-    await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Copy conversation" }));
+    // With no export client, Copy and Save are the thread's own two buttons.
+    await user.click(await screen.findByRole("button", { name: "Copy conversation" }));
     expect(
       await screen.findByText("The conversation could not be copied to the clipboard."),
     ).toBeVisible();

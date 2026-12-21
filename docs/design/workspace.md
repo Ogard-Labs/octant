@@ -848,7 +848,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   reached only from the row's More). Where no pane header is drawn around
   the thread (a side chat, a Zen card, the paired web client) the button
   keeps a row of its own above the transcript. It had that row everywhere, 36px of every Chat thread held for
-  one button. The board survey coordinator’s role follows its designation,
+  one button. Where a thread's only actions are **Copy conversation** and
+  **Save as Markdown** (a side chat, a window with no export), the two stand
+  as icon buttons in the menu button's place: a menu of two rows hid both
+  behind one more press. The board survey coordinator’s role follows its designation,
   so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder

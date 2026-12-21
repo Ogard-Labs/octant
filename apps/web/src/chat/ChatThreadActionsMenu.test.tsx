@@ -70,10 +70,13 @@ const projectView = {
   },
 } as never;
 
+/** An export client, so the thread has more actions than Copy and Save. */
+const exporting = { exportThread: vi.fn(), readToolCallRecords: vi.fn() };
+
 describe("handing off a Chat thread from its actions menu", () => {
   it("names its lone ellipsis in a tooltip", async () => {
     const user = userEvent.setup();
-    render(<ChatThreadActionsMenu view={projectView} />);
+    render(<ChatThreadActionsMenu exportClient={exporting} view={projectView} />);
     await user.hover(screen.getByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Thread actions");
   });
@@ -179,15 +182,26 @@ describe("handing off a Chat thread from its actions menu", () => {
 
   it("offers no Hand off when this window resolves no hand-off client", async () => {
     const user = userEvent.setup();
-    render(<ChatThreadActionsMenu view={view} />);
+    render(<ChatThreadActionsMenu exportClient={exporting} view={view} />);
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Hand off…" })).toBeNull();
   });
 
-  it("announces every thread action as a menu item, never as a radio choice", async () => {
+  it("shows Copy and Save as two buttons where they are the thread's only actions", async () => {
     const user = userEvent.setup();
     render(<ChatThreadActionsMenu view={view} />);
+    // A "…" that opened a menu of two rows hid both behind one more press.
+    // ChatWorkspace's copy tests press the button itself.
+    expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Save as Markdown" })).toBeVisible();
+    await user.hover(screen.getByRole("button", { name: "Copy conversation" }));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Copy conversation");
+  });
+
+  it("announces every thread action as a menu item, never as a radio choice", async () => {
+    const user = userEvent.setup();
+    render(<ChatThreadActionsMenu exportClient={exporting} view={view} />);
     await user.click(screen.getByRole("button", { name: "Thread actions" }));
     expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
     expect(screen.queryAllByRole("menuitemradio")).toEqual([]);
@@ -199,11 +213,11 @@ describe("where the Chat thread actions button stands", () => {
     const place = document.createElement("span");
     document.body.append(place);
     const { container, rerender } = render(
-      <ChatThreadActionsMenu triggerPlace={null} view={view} />,
+      <ChatThreadActionsMenu exportClient={exporting} triggerPlace={null} view={view} />,
     );
     expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull();
 
-    rerender(<ChatThreadActionsMenu triggerPlace={place} view={view} />);
+    rerender(<ChatThreadActionsMenu exportClient={exporting} triggerPlace={place} view={view} />);
     expect(within(place).getByRole("button", { name: "Thread actions" })).toBeVisible();
     expect(within(container).queryByRole("button", { name: "Thread actions" })).toBeNull();
     place.remove();
@@ -262,8 +276,9 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
     render(
       <ChatThreadActionsMenu moveToProject={{ projects, onMove: async () => true }} view={filed} />,
     );
-    await user.click(screen.getByRole("button", { name: "Thread actions" }));
-    expect(await screen.findByRole("menuitem", { name: "Copy conversation" })).toBeVisible();
+    // Copy and Save are all that is left, so they stand as two buttons.
+    expect(screen.getByRole("button", { name: "Copy conversation" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Thread actions" })).toBeNull();
     expect(screen.queryByRole("menuitem", { name: "Move to Project…" })).toBeNull();
   });
 });

@@ -28,11 +28,14 @@ import { resolveThreadHandOffClient, threadHandOffMessage } from "../thread/thre
 import { ThreadHandOffDialog } from "../thread/ThreadHandOffDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
+import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { buildChatMarkdownExport } from "./chatMarkdownExport";
 import { MoveToAccountDialog, type MoveToAccountDialogProps } from "./MoveToAccountDialog";
 import { MoveToProjectDialog, type MoveToProjectDialogProps } from "./MoveToProjectDialog";
+import "./chat-thread-actions.css";
 
 export interface ChatThreadActionsMenuProps {
   readonly view: ChatThreadView;
@@ -312,30 +315,46 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         ]),
   ];
 
-  const menu = (
-    <OctantMenu
-      items={items}
-      onValueChange={(value) => {
-        if (value === "copy-conversation") copyConversation();
-        else if (value === "save-markdown") saveConversation();
-        else if (value === "export-thread") exportThread();
-        else if (value === "share-thread") setConfirming("share");
-        else if (value === "hand-off") setConfirming("hand-off");
-        else if (value === "move-to-project") setMoveOpen(true);
-        else if (value === "move-to-account") setAccountMoveOpen(true);
-        else if (value === "canvas") props.canvas?.onSelect();
-      }}
-      trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
-      triggerClassName="shell-icon-button"
-      triggerLabel="Thread actions"
-      // A lone "…" says nothing until pressed, in Side Chat's header above all.
-      triggerTooltip="Thread actions"
-      // Every item acts; none is a persistent choice, so each is announced
-      // as a menu item, not a radio button.
-      selectionMode="action"
-      value=""
-    />
-  );
+  // Copy and Save alone are two buttons, not a menu: a "…" that opened a
+  // two-row menu (Side Chat's) hid both behind one more press.
+  const menu =
+    items.length <= 2 ? (
+      <span className="chat-workspace__thread-buttons">
+        <OctantTooltip label="Copy conversation" side="bottom">
+          <OctantIconButton label="Copy conversation" onClick={copyConversation} title="">
+            <Copy aria-hidden="true" size={16} />
+          </OctantIconButton>
+        </OctantTooltip>
+        <OctantTooltip label="Save as Markdown" side="bottom">
+          <OctantIconButton label="Save as Markdown" onClick={saveConversation} title="">
+            <Download aria-hidden="true" size={16} />
+          </OctantIconButton>
+        </OctantTooltip>
+      </span>
+    ) : (
+      <OctantMenu
+        items={items}
+        onValueChange={(value) => {
+          if (value === "copy-conversation") copyConversation();
+          else if (value === "save-markdown") saveConversation();
+          else if (value === "export-thread") exportThread();
+          else if (value === "share-thread") setConfirming("share");
+          else if (value === "hand-off") setConfirming("hand-off");
+          else if (value === "move-to-project") setMoveOpen(true);
+          else if (value === "move-to-account") setAccountMoveOpen(true);
+          else if (value === "canvas") props.canvas?.onSelect();
+        }}
+        trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
+        triggerClassName="shell-icon-button"
+        triggerLabel="Thread actions"
+        // A lone "…" says nothing until pressed, in Side Chat's header above all.
+        triggerTooltip="Thread actions"
+        // Every item acts; none is a persistent choice, so each is announced
+        // as a menu item, not a radio button.
+        selectionMode="action"
+        value=""
+      />
+    );
 
   return (
     <div className="chat-workspace__thread-actions">

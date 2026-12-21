@@ -1,0 +1,19 @@
+/* A thread whose actions are only Copy and Save shows them as two buttons in
+   one row where its "…" would stand. In Side Chat the pair takes the place
+   the trigger has on the rail, and the title stops short of both (the
+   pair, the gap between them and 8px on either side). */
+.chat-workspace__thread-buttons {
+  display: flex;
+  gap: var(--oct-space-1);
+}
+
+.right-utility-dock__tool .side-chat .chat-workspace__thread-buttons {
+  position: absolute;
+  z-index: 1;
+  top: calc((var(--oct-pane-header-h) - var(--oct-rail-button-h)) / 2);
+  right: var(--oct-space-2);
+}
+
+.right-utility-dock__tool .side-chat:has(.chat-workspace__thread-buttons) .side-chat__header {
+  padding-inline-end: calc(var(--oct-rail-button-h) * 2 + var(--oct-space-1) + var(--oct-space-4));
+}
