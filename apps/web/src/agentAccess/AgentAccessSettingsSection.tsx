@@ -36,6 +36,7 @@ import {
   OctantFieldLabel,
 } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { useAgentEndpoints, type AgentEndpointSources } from "./agentEndpoints";
@@ -56,11 +57,6 @@ const LEVEL_LABELS: Readonly<Record<AgentGrantLevel, string>> = {
   auto: "Auto",
   plan: "Plan",
   "full-access": "Full access",
-};
-const MODE_LABELS: Readonly<Record<AgentGrantMode, string>> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
 };
 const OPT_IN_TOOL_LABELS: Readonly<Record<(typeof AGENT_GRANT_OPT_IN_TOOLS)[number], string>> = {
   answer_question: "Let it answer its threads' questions",
@@ -695,9 +691,9 @@ function GrantForm(props: {
     name.trim().length === 0
       ? "Add a name for this grant."
       : modes.length === 0
-        ? "Choose a mode."
+        ? "Choose a thread type."
         : needsProject && projects.length === 0
-          ? "Choose a Project for Code or Work."
+          ? "Choose a Project for general or older folder threads."
           : props.initial === undefined && !daysValid
             ? "Fix the number of days."
             : undefined;
@@ -799,14 +795,14 @@ function GrantForm(props: {
               ))}
             </fieldset>
             <fieldset className="settings-form-dialog__choices">
-              <legend>Modes</legend>
+              <legend>Thread types</legend>
               {AGENT_GRANT_MODES.map((mode) => (
                 <label className="host-settings__controls" key={mode}>
                   <OctantCheckbox
                     checked={modes.includes(mode)}
                     onChange={(event) => setModes(toggle(modes, mode, event.currentTarget.checked))}
                   />
-                  {MODE_LABELS[mode]}
+                  {THREAD_TYPE_LABELS[mode]}
                 </label>
               ))}
             </fieldset>
@@ -994,7 +990,7 @@ function grantSummary(view: AgentGrantView, projectNames: ReadonlyMap<string, st
       ? "never used"
       : `last used ${new Date(view.lastUsedAt).toLocaleString()} ${LAST_SOURCE_LABELS[view.lastSourceClass ?? "lan-private"]}`;
   return [
-    `${grant.scope.modes.map((mode) => MODE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
+    `${grant.scope.modes.map((mode) => THREAD_TYPE_LABELS[mode]).join(", ")}${projects.length === 0 ? "" : ` in ${projects.join(", ")}`}`,
     `up to ${LEVEL_LABELS[grant.scope.highestLevel]}`,
     grant.scope.threads === "own" ? "only its own threads" : "every thread in its Projects",
     grant.state === "revoked"

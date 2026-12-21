@@ -147,7 +147,7 @@ export function listShareDestinations(input: {
     { kind: "new-chat", hostId: input.hostId, title: MOBILE_COPY.shareNewChat },
   ];
   for (const row of input.rows) {
-    if (row.hostId !== input.hostId) continue;
+    if (row.hostId !== input.hostId || row.toolsOff) continue;
     const project = input.projectName?.(row);
     all.push({
       kind: "thread",

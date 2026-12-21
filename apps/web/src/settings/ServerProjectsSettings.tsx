@@ -30,6 +30,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEven
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -71,7 +72,7 @@ export interface ServerProjectsSettingsProps {
 }
 
 export const SERVER_PROJECTS_INTRO =
-  "A Code or Work Project whose files and commands are on one of your servers. Octant connects with your own SSH agent and never falls back to this computer.";
+  "A Project whose files and commands are on one of your servers. Octant connects with your own SSH agent and never falls back to this computer.";
 
 /**
  * Settings › Permissions › Your servers: the Code and Work Projects bound to a folder on one of
@@ -259,7 +260,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                   <li className="shield-servers__server" key={String(project.id)}>
                     <span className="shield-servers__name">{project.name}</span>
                     <span className="shield-servers__login">
-                      {project.mode === "work" ? "Work · " : "Code · "}
+                      {THREAD_TYPE_LABELS[project.mode ?? "code"]} ·{" "}
                       {aliasOf(String(project.serverId))}:{project.folder}
                     </span>
                     {project.cloudMachine?.state === "suspended" ? (
@@ -492,8 +493,8 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
                     id={`${fieldId}-mode`}
                     onValueChange={(next) => setMode(next === "work" ? "work" : "code")}
                     options={[
-                      { id: "code", label: "Code" },
-                      { id: "work", label: "Work" },
+                      { id: "code", label: THREAD_TYPE_LABELS.code },
+                      { id: "work", label: THREAD_TYPE_LABELS.work },
                     ]}
                     value={mode}
                   />

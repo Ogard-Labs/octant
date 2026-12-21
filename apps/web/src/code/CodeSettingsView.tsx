@@ -527,14 +527,14 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       updated = false;
     }
     if (!updated) restoreUnsavedPicks(change);
-    setFeedback(updated ? undefined : { section, message: "Code defaults could not be saved." });
+    setFeedback(updated ? undefined : { section, message: "Thread settings could not be saved." });
   }
 
   return (
-    <section aria-label="Code defaults" className="code-settings">
-      <h2 className="sr-only">Code defaults</h2>
+    <section aria-label="General thread settings" className="code-settings">
+      <h2 className="sr-only">General thread settings</h2>
       <SettingsSection
-        description="The mode new threads start in. Projects and threads can switch it. Existing threads keep theirs."
+        description="The access level new threads start with unless a Project sets its own."
         title="Access"
       >
         <div className="setgroup">
@@ -610,19 +610,19 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       </SettingsSection>
       {fullAccessWarning.dialog}
       <SettingsSection
-        description="Default diff layout, until a thread picks its own."
+        description="How general threads start and display changes."
         title="Thread defaults"
       >
         <div className="setgroup">
           <SettingRow
-            description="The provider and model new Code threads start on, in the app and terminal."
+            description="The provider and model for new threads in the app and terminal."
             focused={props.focusedSetting === "code-default-model"}
             label="Default model"
             scope="host"
             settingId="code-default-model"
           >
             <ComposerModelPicker
-              ariaLabel="Default Code provider and model"
+              ariaLabel="Default provider and model for general threads"
               groups={modelGroups}
               disabled={modelBusy}
               menuSide="bottom"
@@ -646,16 +646,16 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Off lets Code threads start in a plain folder, including the default folder."
+            description="Turn this off to start a thread in a plain folder, including the default folder."
             more="Branches, diffs, and pull requests are not available there."
-            label="Code needs a Git repository"
+            label="Require a Git repository"
             focused={props.focusedSetting === "code-require-git"}
             scope="mode"
             settingId="code-require-git"
           >
             <OctantSwitch
               checked={requireGitRepository}
-              label="Code needs a Git repository"
+              label="Require a Git repository"
               onCheckedChange={(checked) => {
                 setRequireGitRepository(checked);
                 void commit("thread-defaults", { requireGitRepository: checked });
@@ -663,7 +663,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Used when a Code thread has no stored layout of its own."
+            description="Used when a thread has no saved diff layout."
             label="Default diff layout"
             focused={props.focusedSetting === "code-default-diff-layout"}
             scope="mode"
@@ -820,7 +820,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <SettingsSection title="Terminal">
           <div className="setgroup">
             <SettingRow
-              description="The shell Code and Project terminals open."
+              description="The shell for thread and Project terminals."
               more="On Windows, terminals run only at Full access."
               focused={props.focusedSetting === "code-terminal-shell"}
               label="Terminal shell"

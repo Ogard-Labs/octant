@@ -116,7 +116,7 @@ export function PullRequestBabysitDialog(props: {
       missing={`Choose a ${noun} first.`}
       empty={
         props.onCreatePullRequest === undefined
-          ? `Link an open ${noun} to this Code thread to start babysitting.`
+          ? `Link an open ${noun} to this thread to start babysitting.`
           : `No open ${noun} is linked to this thread. Create one from its branch, then babysit it.`
       }
       {...(props.onCreatePullRequest === undefined
@@ -159,7 +159,7 @@ export function OverviewBabysitDialog(props: {
       {...(row.babysit ? { initialChoice: String(row.babysit.threadId) } : {})}
       title={`Babysit “${row.title}”`}
       detail={pullRequestRef(row)}
-      field="Repairing Code thread"
+      field="Repairing thread"
       placeholder="Choose the thread for repairs"
       missing="Choose a thread first."
       // The list has no action that links a thread, so the sentence names the
@@ -167,14 +167,14 @@ export function OverviewBabysitDialog(props: {
       // started from its branch.
       empty={
         onStartThread === undefined
-          ? `No Code thread is linked to this ${noun}. Babysitting runs in the Code thread that made it: open that thread and type /babysit.`
-          : `No Code thread is linked to this ${noun}. Babysitting runs in a Code thread: open the one that made it and type /babysit, or start one for it here.`
+          ? `No thread is linked to this ${noun}. Open the thread that created it and type /babysit.`
+          : `No thread is linked to this ${noun}. Open the thread that created it and type /babysit, or start a thread here.`
       }
       {...(onStartThread === undefined
         ? {}
         : {
             emptyAction: {
-              label: `Start a Code thread for ${shortRef}`,
+              label: `Start a thread for ${shortRef}`,
               run: () => onStartThread(row),
             },
           })}

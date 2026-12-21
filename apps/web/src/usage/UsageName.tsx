@@ -1,4 +1,5 @@
 import { USAGE_ERASED_THREADS_KEY } from "@octant/contracts";
+import { THREAD_LABEL } from "../shell/threadTypeLabels";
 import { createContext, useContext, type ReactNode } from "react";
 
 const UsageNames = createContext<ReadonlyMap<string, string>>(new Map());
@@ -12,9 +13,9 @@ export function UsageNamesProvider(props: {
 
 const KIND_LABELS: Readonly<Record<string, string>> = {
   provider: "Provider",
-  "chat-thread": "Chat",
-  "work-thread": "Work thread",
-  "code-thread": "Code thread",
+  "chat-thread": THREAD_LABEL.chat,
+  "work-thread": THREAD_LABEL.work,
+  "code-thread": THREAD_LABEL.code,
   "image-job": "Image job",
   project: "Project",
   "code-project": "Project",
@@ -22,7 +23,7 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   thread: "Thread",
 };
 
-/** What a usage subject is, in words: "Code thread", never "code-thread". */
+/** What a usage subject is, in words, including older conversations. */
 export function usageKindLabel(kind: string): string {
   const known = KIND_LABELS[kind];
   if (known !== undefined) return known;

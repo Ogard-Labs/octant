@@ -17,6 +17,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { THREAD_LABEL } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
@@ -47,8 +48,6 @@ const KIND_LABEL: Record<PersonMemoryKind, string> = {
   "working-style": "How you work",
   "past-work": "Earlier work",
 };
-
-const MODE_LABEL = { chat: "Chat", work: "Work", code: "Code" } as const;
 
 type Editing = { readonly id: string; readonly text: string; readonly revision?: number };
 type SyncChange = Extract<PersonMemoryCommand, { kind: "configure-person-memory-sync" }>;
@@ -299,7 +298,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
           <div className="setgroup">
             {view.untracedThreads.map((thread) => (
               <SettingRow
-                description={`${MODE_LABEL[thread.mode]} thread`}
+                description={THREAD_LABEL[thread.mode]}
                 key={`${thread.mode}:${String(thread.threadId)}`}
                 label={thread.title ?? "Untitled thread"}
                 scope="host"
@@ -673,7 +672,9 @@ function sourceLine(entry: PersonMemoryEntry, projectNames: ReadonlyMap<string, 
   if (latest === undefined) return "";
   const project =
     latest.projectId === undefined ? undefined : projectNames.get(String(latest.projectId));
-  const where = [MODE_LABEL[latest.mode], project].filter((part) => part !== undefined).join(", ");
+  const where = [THREAD_LABEL[latest.mode], project]
+    .filter((part) => part !== undefined)
+    .join(", ");
   const more = entry.sources.length > 1 ? ` and ${entry.sources.length - 1} more` : "";
   const edited = entry.editedAt === undefined ? "" : " Edited by you.";
   return `From “${latest.title}” (${where}, ${latest.endedAt.slice(0, 10)})${more}.${edited}`;

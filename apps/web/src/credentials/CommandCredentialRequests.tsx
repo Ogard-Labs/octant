@@ -133,8 +133,8 @@ export function CommandCredentialRequests(props: {
       summary={<>Credential commands{requests.length > 0 ? " · Review required" : ""}</>}
     >
       <p>
-        Saved commands for this Code Project. Each run follows the thread’s ordinary command
-        approvals and needs a separate human approval for credential use. Plan refuses runs.
+        Saved commands for this Project. Each run follows the thread’s ordinary command approvals
+        and needs a separate human approval for credential use. Plan refuses runs.
       </p>
       {view?.bindings.length === 0 ? (
         <p>Save a fixed binding in Settings → Secret stores.</p>

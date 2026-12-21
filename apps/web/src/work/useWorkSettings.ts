@@ -76,13 +76,13 @@ export function useWorkSettings(
       setSettings(bootstrap.settings);
       if (bootstrap.settings === undefined) {
         setStatus("unsupported");
-        setMessage("Work settings are unavailable on this computer.");
+        setMessage("Settings for older folder threads are unavailable on this computer.");
       } else {
         setStatus("ready");
       }
     } catch {
       setStatus("unsupported");
-      setMessage("Work settings are unavailable on this computer.");
+      setMessage("Settings for older folder threads are unavailable on this computer.");
     }
   }, []);
 
@@ -137,7 +137,11 @@ export function useWorkSettings(
           setSettings(result.settings);
           return true;
         }
-        setMessage("message" in result ? result.message : "Work settings could not be saved.");
+        setMessage(
+          "message" in result
+            ? result.message
+            : "Settings for older folder threads could not be saved.",
+        );
         return false;
       } catch (error) {
         // Most often another window saved first; show what the host holds now.
@@ -145,7 +149,7 @@ export function useWorkSettings(
         setMessage(
           error instanceof Error && error.message.trim() !== ""
             ? error.message
-            : "Work settings could not be saved.",
+            : "Settings for older folder threads could not be saved.",
         );
         return false;
       } finally {

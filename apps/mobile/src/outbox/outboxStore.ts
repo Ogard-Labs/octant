@@ -19,6 +19,7 @@ export interface OutboxTarget {
   readonly hostId: string;
   readonly pairing: Pairing;
   readonly transport: MobileRemoteTransport;
+  readonly toolsOff?: (message: WaitingMessage) => boolean;
 }
 
 export interface OutboxPorts {
@@ -196,6 +197,7 @@ export class OutboxStore {
         const marked = await this.#change((outbox) => markAttempted(outbox, next.message.id));
         const stillWanted = () =>
           this.#generation === generation &&
+          !next.target.toolsOff?.(next.message) &&
           this.#snapshot.outbox.messages.some((entry) => entry.id === next.message.id);
         if (!stillWanted()) {
           if (this.#generation !== generation) return;
@@ -233,7 +235,7 @@ export class OutboxStore {
       const { held, send } = dueMessages(this.#snapshot.outbox, target, this.#ports.now());
       for (const { message, why } of held)
         void this.#change((outbox) => markRefused(outbox, message.id, this.#ports.reasons[why]));
-      const message = send.find((entry) => !tried.has(entry.id));
+      const message = send.find((entry) => !tried.has(entry.id) && !target.toolsOff?.(entry));
       if (message !== undefined) return { target, message };
     }
     return undefined;

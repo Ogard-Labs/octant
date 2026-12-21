@@ -33,6 +33,11 @@ import { ProviderUsageLimitsPanel } from "./ProviderUsageLimitsPanel";
 import { RefreshCw } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
+import {
+  THREAD_LABEL,
+  THREAD_TYPE_FILTER_OPTIONS,
+  THREAD_TYPE_OPTIONS,
+} from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { UsageActivityHeatmap } from "./UsageActivityHeatmap";
@@ -99,7 +104,7 @@ const DIMENSION_WORDS: Readonly<Record<UsageAttributionDimension, string>> = {
   provider: "Provider instance",
   model: "Model",
   host: "Host",
-  mode: "Mode",
+  mode: "Thread type",
   project: "Project",
   thread: "Thread",
   "request-shape": "Request shape",
@@ -433,16 +438,11 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
         />
       </label>
       <label className="usage-workspace__field">
-        <span>Mode</span>
+        <span>Thread type</span>
         <OctantSelectField
-          aria-label="Filter usage by mode"
+          aria-label="Filter usage by thread type"
           onValueChange={(value) => update("mode", value)}
-          options={[
-            { id: "", label: "All modes" },
-            { id: "chat", label: "Chat" },
-            { id: "work", label: "Work" },
-            { id: "code", label: "Code" },
-          ]}
+          options={THREAD_TYPE_FILTER_OPTIONS}
           value={props.filter.mode ?? ""}
         />
       </label>
@@ -748,6 +748,9 @@ function BreakdownSection(props: {
                       {row.availability === "recorded" &&
                       ["provider", "project", "thread"].includes(group.dimension) ? (
                         <UsageName kind={group.dimension} id={row.key} />
+                      ) : group.dimension === "mode" ? (
+                        (THREAD_TYPE_OPTIONS.find((option) => option.id === row.key)?.label ??
+                        row.label)
                       ) : (
                         row.label
                       )}
@@ -795,7 +798,7 @@ function DetailSection(props: {
               <th scope="col">Computer</th>
               <th scope="col">Provider</th>
               <th scope="col">Model</th>
-              <th scope="col">Mode</th>
+              <th scope="col">Thread type</th>
               <th scope="col">Project</th>
               <th scope="col">Thread</th>
               <th scope="col">Request shape</th>
@@ -816,7 +819,7 @@ function DetailSection(props: {
                   <UsageName kind="provider" id={row.providerInstanceId} />
                 </td>
                 <td title={row.modelId}>{readableModelId(row.modelId)}</td>
-                <td>{row.mode ?? "Unavailable"}</td>
+                <td>{row.mode === undefined ? "Unavailable" : THREAD_LABEL[row.mode]}</td>
                 <td>
                   {row.projectId === undefined ? (
                     "Unavailable"

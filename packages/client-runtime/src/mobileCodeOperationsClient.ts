@@ -1,5 +1,6 @@
 import { sameMobilePullRequest } from "./mobilePullRequestTarget";
 import { postWithTypedClaim } from "./typedClaim";
+import { stagedCodeAttachmentIds } from "./stagedCodeAttachmentIds";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import {
   MAX_CODE_CONVERSATION_PAGE_SIZE,
@@ -21,11 +22,9 @@ import {
   CodePlannerView,
   CodeEvidenceBatchResponse,
   CodeEvidenceReference,
-  decodeCodeAttachmentId,
   decodeCodeOperationCommand,
   decodeHostAnswer,
   OWNER_UNLOCK_HEADER,
-  type CodeAttachmentId,
   CodeProjectPullRequestDetailView,
   CodeProjectPullRequestMergeOutcome,
   CodeProjectPullRequestStackMergeOutcome,
@@ -790,14 +789,6 @@ async function readCodeTurns(
     cursor = page.nextCursor;
   }
   return { turns, hasEarlier: listed > turns.length, hasLater: false };
-}
-
-function stagedCodeAttachmentIds(ids: ReadonlyArray<string>): ReadonlyArray<CodeAttachmentId> {
-  try {
-    return ids.map((id) => decodeCodeAttachmentId(id));
-  } catch {
-    throw new MobileInboxFailure("rejected", "An attachment could not be sent with this turn.");
-  }
 }
 
 /**

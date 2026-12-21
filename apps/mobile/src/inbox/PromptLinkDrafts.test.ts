@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MobileCodeCreationFailure, type MobileRemoteTransport } from "@octant/client-runtime";
+import { decodeCodeDeliveryTarget } from "@octant/contracts";
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobilePromptLinkTarget } from "../notifications/deepLinks";
 import { MobileThreadsProvider } from "./MobileThreadsContext";
@@ -25,6 +26,8 @@ const {
   modelPickerControls,
   createChatMock,
   createCodeMock,
+  createWorkMock,
+  createScratchMock,
   uploadAttachmentsMock,
 } = vi.hoisted(() => ({
   listInbox: vi.fn(async () => ({ rows: [] })),
@@ -116,9 +119,14 @@ const {
   },
   createChatMock: vi.fn(),
   createCodeMock: vi.fn(),
+  createWorkMock: vi.fn(),
+  createScratchMock: vi.fn().mockResolvedValue({
+    status: "created",
+    project: { projectId: "scratch", root: "/tmp/scratch", origin: "scratch" },
+  }),
   uploadAttachmentsMock: vi.fn(
     async (_input: { readonly items: ReadonlyArray<{ readonly displayName: string }> }) => ({
-      status: "uploaded" as const,
+      status: "ok" as const,
       uploaded: [{ id: "att-1" }],
     }),
   ),
@@ -134,10 +142,8 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
   fetchMobileWorkProjects: workProjects,
   fetchMobileCodeProjects: codeProjects,
   createMobileChatWithFirstTurn: createChatMock,
-  createMobileScratchProject: async () => ({
-    status: "created",
-    project: { projectId: "scratch", root: "/tmp/scratch", origin: "scratch" },
-  }),
+  createMobileScratchProject: createScratchMock,
+  createMobileWorkFromPrompt: createWorkMock,
   createMobileCodeFromPrompt: createCodeMock,
 }));
 vi.mock("./thread/uploadThreadAttachment", async (importOriginal) => ({
@@ -278,6 +284,153 @@ async function mount(children: ReactNode): Promise<HTMLDivElement> {
 }
 
 describe("prompt links in NewThreadContext", () => {
+  it("keeps the current draft's files out of a pull request start", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let actions: ReturnType<typeof useNewThread> | undefined;
+    await mount(
+      createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+          onActions: (next) => {
+            actions = next;
+          },
+        }),
+      }),
+    );
+    await act(async () => {
+      page?.onChangePrompt("Compare these train times");
+      attachControls.onPasteImage?.();
+    });
+    const held = page?.attachments.held;
+    expect(held).toHaveLength(1);
+    await act(async () =>
+      actions?.startCodeThreadFromPullRequest({
+        hostId,
+        projectId: projectAId,
+        repositoryOwner: "example",
+        repositoryName: "alpha",
+        number: 42,
+        title: "Review the patch",
+        headBranch: "changes",
+        baseBranch: "main",
+      }),
+    );
+    expect(page?.attachments.held).toEqual([]);
+    expect(page?.savedDrafts[0]?.attachmentCount).toBe(1);
+    await act(async () => page?.savedDrafts[0]?.onRestore());
+    expect(page?.prompt).toBe("Compare these train times");
+    expect(page?.attachments.held).toEqual(held);
+    expect(uploadAttachmentsMock).not.toHaveBeenCalled();
+  });
+
+  it("reconciles the same scratch thread after a transport reconnects", async () => {
+    let page: ReturnType<typeof useNewThreadPage> | undefined;
+    let reconnect: (() => void) | undefined;
+    const retry = {
+      threadId: "trip",
+      operationId: "first",
+      deliveryTarget: decodeCodeDeliveryTarget({
+        branchIntent: "main",
+        remoteName: "origin",
+        proposedBaseRepository: "example/trip",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: "2026-12-12T12:00:00.000Z",
+      }),
+    } as const;
+    createCodeMock
+      .mockRejectedValueOnce(new MobileCodeCreationFailure("unavailable", "Offline", retry))
+      .mockResolvedValueOnce({ mode: "code", threadId: "trip", hostId });
+    function Harness() {
+      const [, update] = useState(0);
+      reconnect = () => update((value) => value + 1);
+      return createElement(NewThreadProvider, {
+        onOpenPage: () => undefined,
+        onOpenThread: () => undefined,
+        children: createElement(Probe, {
+          onPage: (next) => {
+            page = next;
+          },
+        }),
+      });
+    }
+    const original = mockSession.transportForHost;
+    try {
+      await mount(createElement(Harness));
+      await act(async () => page?.onChangePrompt("Plan a trip"));
+      await act(async () => page?.onSubmit());
+      expect(page?.error).toBe("Offline");
+      const next = { ...hostTransport };
+      mockSession.transportForHost = () => next;
+      await act(async () => reconnect?.());
+      await act(async () => page?.onSubmit());
+      expect(createScratchMock).toHaveBeenCalledTimes(1);
+      expect(createCodeMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          transport: next,
+          retry: expect.objectContaining(retry),
+        }),
+      );
+    } finally {
+      mockSession.transportForHost = original;
+    }
+  });
+
+  it.each(["scratch", "project", "older-host"])(
+    "uploads a first photo to the confirmed %s thread",
+    async (target) => {
+      let page: ReturnType<typeof useNewThreadPage> | undefined;
+      const opened = vi.fn();
+      const mode = target === "older-host" ? "work" : "code";
+      if (mode === "work") {
+        createScratchMock.mockImplementationOnce(async () => ({
+          status: "created",
+          project: { projectId: "scratch", origin: "scratch", bindingRevisionId: "binding" },
+        }));
+      }
+      const create = mode === "work" ? createWorkMock : createCodeMock;
+      create.mockImplementationOnce(async ({ attach }) => {
+        expect(await attach("trip")).toEqual(["att-1"]);
+        return { mode, threadId: "trip", hostId };
+      });
+      await mount(
+        createElement(NewThreadProvider, {
+          onOpenPage: () => undefined,
+          onOpenThread: opened,
+          children: createElement(Probe, {
+            onPage: (value) => {
+              page = value;
+            },
+          }),
+        }),
+      );
+      await act(async () => {
+        page?.onChangePrompt("Plan a trip");
+        attachControls.onPasteImage?.();
+      });
+      if (target === "project") await act(async () => page?.onSelectProject(projectAId));
+      expect(page?.attachments.onPressAttach).toBeDefined();
+      expect(page?.attachments.held).toHaveLength(1);
+      expect(uploadAttachmentsMock).not.toHaveBeenCalled();
+      await act(async () => page?.onSubmit());
+      if (target === "project") expect(createScratchMock).not.toHaveBeenCalled();
+      else
+        expect(createScratchMock).toHaveBeenCalledWith(hostTransport, {
+          projectType: "code",
+          title: "Plan a trip",
+        });
+      expect(uploadAttachmentsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ mode, threadId: "trip" }),
+      );
+      expect(opened).toHaveBeenCalledWith(expect.objectContaining({ mode, threadId: "trip" }));
+      expect(page?.attachments.held).toHaveLength(0);
+    },
+  );
+
   it("asks before replacing an open draft, retains the displaced draft, and isolates staged attachments", async () => {
     let page: ReturnType<typeof useNewThreadPage> | undefined;
     let triggerLink: ((link: MobilePromptLinkTarget | undefined) => void) | undefined;

@@ -863,7 +863,7 @@ describe("SettingsView", () => {
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
         .map((heading) => heading.textContent),
-    ).toEqual(["Instructions", "Chat defaults", "Work defaults", "Replies"]);
+    ).toEqual(["Instructions", "Text conversations", "Older folder threads", "Replies"]);
   });
 
   it("focuses a Chat row from a link written for the old Chat page", () => {
@@ -1548,7 +1548,7 @@ describe("SettingsView", () => {
     const controller = chatControllerFixture();
     const { props, rerender } = renderSettings({ chatController: controller });
     navigateTo("Instructions & replies");
-    const field = screen.getByLabelText("Instructions for new Chat threads");
+    const field = screen.getByLabelText("Instructions for text conversations");
     field.focus();
     fireEvent.change(field, { target: { value: "An unfinished draft" } });
     const bootstrap = decodeChatBootstrap({
@@ -1560,7 +1560,7 @@ describe("SettingsView", () => {
       },
     });
     rerender(<SettingsView {...props} chatController={{ ...controller, bootstrap }} />);
-    expect(screen.getByLabelText("Instructions for new Chat threads")).toBe(field);
+    expect(screen.getByLabelText("Instructions for text conversations")).toBe(field);
     expect(field).toHaveFocus();
     expect(field).toHaveValue("An unfinished draft");
     expect(screen.getByRole("switch", { name: "Enable research by default" })).toBeChecked();
@@ -1570,12 +1570,12 @@ describe("SettingsView", () => {
     const chatController = {
       ...chatControllerFixture(),
       settingsMessage:
-        "Chat defaults changed elsewhere. The current values were loaded; review them and save again.",
+        "Text conversation settings changed elsewhere. Review the updated values and save again.",
     } as ChatController;
     renderSettings({ chatController });
 
     navigateTo("Instructions & replies");
-    expect(screen.getByRole("heading", { name: "Chat defaults" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Text conversations" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
       "Automatic",
     );
@@ -1601,8 +1601,8 @@ describe("SettingsView", () => {
       codeController,
       initialDeepLink: { section: "code", setting: "code-require-git" },
     });
-    expect(screen.getByRole("heading", { name: "Code defaults" })).toBeVisible();
-    expect(screen.getByRole("switch", { name: "Code needs a Git repository" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "General thread settings" })).toBeVisible();
+    expect(screen.getByRole("switch", { name: "Require a Git repository" })).toHaveFocus();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
   });
 
@@ -2353,18 +2353,23 @@ describe("SettingsView", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "This computer" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Reset pane layout" })).toHaveFocus();
+    expect(screen.getByText("Pane layout")).toBeVisible();
     expect(
-      screen.getByText("Puts this mode's panes, sidebar and dock back to their defaults."),
+      screen.getByText("Replaces the panes in this workspace with one start pane."),
     ).toBeVisible();
-    expect(screen.getByText("Threads and data are kept.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Your threads and other layouts are kept. Sidebar and dock settings stay the same.",
+      ),
+    ).toBeInTheDocument();
     expect(onDeepLinkApplied).toHaveBeenCalledOnce();
   });
 
   it("hides native-only controls in browser mode and shows them in native mode", () => {
     const { rerender } = renderSettings({ nativeBoundsAvailable: false });
     navigateTo("This computer");
-    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset pane layout" })).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Reset window size and position" }),
     ).not.toBeInTheDocument();
@@ -2936,7 +2941,9 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { name: "Tool-call records" })).toBeInTheDocument();
     const control = screen.getByRole("switch", { name: "Keep tool inputs and outputs" });
     expect(control).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(/bounded copy of what each Chat and Work tool call/)).toBeVisible();
+    expect(
+      screen.getByText(/each tool call’s input and output in text conversations and older folder/),
+    ).toBeVisible();
     expect(screen.getByText(/removed when its thread is purged/)).toBeInTheDocument();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ keepToolCallRecords: false });
@@ -3503,7 +3510,7 @@ describe("SettingsView", () => {
     );
     expect(screen.queryByRole("group", { name: "Mode switcher" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
-    expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveClass(
+    expect(screen.getByRole("button", { name: "Reset pane layout" })).toHaveClass(
       "settings-view__action",
     );
     expect(screen.getByRole("button", { name: "Reset window size and position" })).toHaveClass(
@@ -3511,7 +3518,7 @@ describe("SettingsView", () => {
     );
   });
 
-  it("resets the active mode layout from Host settings", async () => {
+  it("resets the current pane layout from This computer", async () => {
     const user = userEvent.setup();
     const onResetLayout = vi.fn();
     render(
@@ -3527,7 +3534,7 @@ describe("SettingsView", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
-    await user.click(screen.getByRole("button", { name: "Reset this mode's layout" }));
+    await user.click(screen.getByRole("button", { name: "Reset pane layout" }));
     expect(onResetLayout).toHaveBeenCalledOnce();
   });
 

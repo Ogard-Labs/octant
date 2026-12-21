@@ -171,6 +171,7 @@ export async function prepareShareForThread(input: {
       message: eligibility.disabledReason ?? MOBILE_COPY.shareComputerUnreachable,
     };
   }
+  if (input.row.toolsOff) return { status: "refused", message: MOBILE_COPY.toolsOffReadOnly };
   if (input.attachments.length === 0) {
     return { status: "ready", uploaded: [] };
   }

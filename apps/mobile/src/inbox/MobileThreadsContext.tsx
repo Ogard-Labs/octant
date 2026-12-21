@@ -73,7 +73,7 @@ import {
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { threadRowKey as rowKey } from "./threadArrangement";
-import { reuseRows } from "./threadRowReuse";
+import { reuseRows, visibleThreadRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
 
@@ -177,6 +177,9 @@ export interface MobileThreadActions {
    */
   readonly lastStanding: (hostId: string) => RemoteSessionStanding | undefined;
   readonly noteStanding: (hostId: string, standing: RemoteSessionStanding) => void;
+  /** Older lists omit the restriction even when the thread itself carries it. */
+  readonly noteToolsOff: (hostId: string, threadId: string) => void;
+  readonly knownToolsOff: (hostId: string, threadId: string) => boolean;
   /**
    * A list or thread is in front: follow the change feed of every computer
    * whose session acts as the person until the returned function is called.
@@ -193,6 +196,7 @@ const FOCUS_REFRESH_AFTER_MS = 10_000;
 let lastRows: ReadonlyArray<MobileInboxRow> = [];
 let lastProjects: ReadonlyArray<MobileProjectRecord> = [];
 let lastStandings: ReadonlyMap<string, RemoteSessionStanding> = new Map();
+let lastToolsOff: ReadonlyMap<string, ReadonlySet<string>> = new Map();
 // What was said of one pairing says nothing of the next with the same computer.
 const pairingKey = (host: KeptPairing) => `${host.hostId}:${host.hostKeyFingerprint}:${host.keyId}`;
 // The pairing each computer's rows and Project names were read under, through
@@ -413,6 +417,18 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     if (keeps) lastStandings = standings;
   }, [keeps, standings]);
+  // Tools off is fixed at creation. A flagless list cannot undo a confirmed
+  // read, even when a search hit or an archived thread is outside that list.
+  const [toolsOff, setToolsOff] = useState(() =>
+    keeps ? lastToolsOff : new Map<string, ReadonlySet<string>>(),
+  );
+  useEffect(() => {
+    if (keeps) lastToolsOff = toolsOff;
+  }, [keeps, toolsOff]);
+  const knownToolsOff = useMemo(() => {
+    const byHost = new Map(hosts.map((host) => [host.hostId, toolsOff.get(pairingKey(host))]));
+    return (hostId: string, threadId: string) => byHost.get(hostId)?.has(threadId) === true;
+  }, [hosts, toolsOff]);
   // The computers whose last standing says this phone acts as their person:
   // only these are followed.
   const personHosts = useMemo(
@@ -555,6 +571,11 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       hosts.filter((host) => paired.has(host.hostId)).map((host) => pairingKey(host)),
     );
     setStandings((current) =>
+      [...current.keys()].every((key) => pairs.has(key))
+        ? current
+        : new Map([...current].filter(([key]) => pairs.has(key))),
+    );
+    setToolsOff((current) =>
       [...current.keys()].every((key) => pairs.has(key))
         ? current
         : new Map([...current].filter(([key]) => pairs.has(key))),
@@ -1343,10 +1364,18 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   // and are not part of `held`, which is what the phone keeps.
   const listed = useMemo(() => {
     const loaded = [...older.values()].flatMap((entry) => entry.rows);
-    if (loaded.length === 0) return held;
-    const keys = new Set(held.map(rowKey));
-    return sortMobileInboxRows([...held, ...loaded.filter((row) => !keys.has(rowKey(row)))]);
-  }, [held, older]);
+    // A change of standing can arrive before the refreshed list. Do not keep
+    // showing a private Chat title from an earlier Full session.
+    const visible = (rows: ReadonlyArray<MobileInboxRow>) =>
+      visibleThreadRows(rows, knownToolsOff, (hostId) => personHosts.has(hostId));
+    const current = visible(held);
+    if (loaded.length === 0) return current;
+    const keys = new Set(current.map(rowKey));
+    return sortMobileInboxRows([
+      ...current,
+      ...visible(loaded).filter((row) => !keys.has(rowKey(row))),
+    ]);
+  }, [held, knownToolsOff, older, personHosts]);
   const olderSettledByHost = useMemo(() => {
     const remaining = new Map<string, number>();
     for (const [hostId, entry] of older) {
@@ -1396,6 +1425,16 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   useEffect(() => {
     hostsNow.current = hosts;
   }, [hosts]);
+  const noteToolsOff = useCallback((hostId: string, threadId: string) => {
+    const host = hostsNow.current.find((entry) => entry.hostId === hostId);
+    if (!host) return;
+    const key = pairingKey(host);
+    setToolsOff((current) => {
+      const before = current.get(key);
+      if (before?.has(threadId)) return current;
+      return new Map(current).set(key, new Set(before).add(threadId));
+    });
+  }, []);
   const noteStanding = useCallback((hostId: string, standing: RemoteSessionStanding) => {
     const host = hostsNow.current.find((entry) => entry.hostId === hostId);
     if (host === undefined) return;
@@ -1451,6 +1490,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       setRead,
       transportFor: (hostId) => transports.find((entry) => entry.hostId === hostId),
       noteStanding,
+      noteToolsOff,
+      knownToolsOff,
       follow,
       loadOlderSettled,
       projectFor: (hostId, projectId) => byKey.get(`${hostId}:${projectId}`),
@@ -1475,6 +1516,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
     loadOlderSettled,
     namesProviders,
     noteStanding,
+    noteToolsOff,
+    knownToolsOff,
     projects,
     providers,
     refresh,

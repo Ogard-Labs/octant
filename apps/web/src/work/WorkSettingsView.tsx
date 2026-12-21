@@ -74,15 +74,15 @@ export function WorkSettingsView(props: {
   if (settings === undefined) {
     return (
       <p className="settings-view__empty" role="status">
-        {props.controller.message ?? "Loading Work settings…"}
+        {props.controller.message ?? "Loading settings for older folder threads…"}
       </p>
     );
   }
 
   return (
     <SettingsSection
-      description="What new Work threads start with. Existing threads keep theirs."
-      title="Work defaults"
+      description="Defaults for new threads in older folder Projects."
+      title="Older folder threads"
     >
       <div className="settings-feedback-slot" aria-live="polite">
         {props.controller.message === undefined ? null : (
@@ -93,14 +93,14 @@ export function WorkSettingsView(props: {
       </div>
       <div className="setgroup">
         <SettingRow
-          description="The provider and model a new Work thread starts on."
+          description="The provider and model for new threads in these Projects."
           focused={props.focusedSetting === "work-default-model"}
           label="Default model"
           scope="host"
           settingId="work-default-model"
         >
           <ComposerModelPicker
-            ariaLabel="Default Work provider and model"
+            ariaLabel="Default provider and model for older folder threads"
             disabled={props.controller.busy}
             groups={groups}
             menuSide="bottom"
@@ -127,7 +127,7 @@ export function WorkSettingsView(props: {
           settingId="work-default-access"
         >
           <OctantToggleGroup<WorkDefaultAccess>
-            aria-label="Default Work access"
+            aria-label="Default access for older folder threads"
             disabled={props.controller.busy}
             onValueChange={(value) => {
               const next = value[0];
@@ -157,7 +157,7 @@ export function WorkSettingsView(props: {
           settingId="work-auto-reviewer"
         >
           <OctantSelectField
-            aria-label="Work Auto reviewer"
+            aria-label="Auto reviewer for older folder threads"
             className="settings-view__select window-no-drag"
             disabled={props.controller.busy}
             onValueChange={(value) => {
@@ -196,17 +196,17 @@ export function WorkSettingsView(props: {
           />
         </SettingRow>
         <SettingRow
-          description="A Work thread that Octant stopped in the middle of a turn picks the turn up when Octant opens again."
-          more="Octant may have stopped from a crash, a quit, or a restart of this computer. This applies to every Work thread, not only new ones. A thread can turn this off from its menu."
+          description="Resumes an interrupted turn when Octant opens again."
+          more="This applies to all older folder threads after a crash, quit or restart. You can turn it off in a thread’s menu."
           focused={props.focusedSetting === "work-restart-continuation"}
-          label="Continue Work threads after restart"
+          label="Continue older folder threads after restart"
           scope="mode"
           settingId="work-restart-continuation"
         >
           <OctantSwitch
             checked={settings.restartContinuation !== false}
             disabled={props.controller.busy}
-            label="Continue Work threads after restart"
+            label="Continue older folder threads after restart"
             onCheckedChange={(checked) =>
               void props.controller.update({ restartContinuation: checked })
             }
