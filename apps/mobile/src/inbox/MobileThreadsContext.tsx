@@ -73,6 +73,7 @@ import {
 import { createRequestGuard, type RequestGuard } from "./requestGuard";
 import { rowNamesProvider } from "./threadRowPresentation";
 import { threadRowKey as rowKey } from "./threadArrangement";
+import type { ThreadChangeNotice } from "./threadChanges";
 import { reuseRows, visibleThreadRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
@@ -95,16 +96,6 @@ export interface MobileProjectRecord {
  * counts, Threads and Inbox show the same rows, so a number and the list it
  * opens cannot come from two reads that disagree.
  */
-/**
- * What one Undo takes back: the threads a settle put away (re-opened) or an
- * archive removed (restored), said as the notice says it.
- */
-export interface UndoableChange {
-  readonly verb: "settled" | "archived";
-  readonly text: string;
-  readonly rows: ReadonlyArray<MobileInboxRow>;
-}
-
 export interface MobileThreads extends MobileThreadActions {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   /** Last successful read time on each current pairing with a complete list. */
@@ -117,9 +108,9 @@ export interface MobileThreads extends MobileThreadActions {
   readonly loading: boolean;
   /** The person has this thread open, or (with none) has left it. */
   readonly reading: (row: MobileInboxRow | undefined) => void;
-  /** The change Undo would take back. */
-  readonly undoable: UndoableChange | undefined;
-  readonly clearUndo: () => void;
+  /** The last result, with Undo when available. */
+  readonly threadNotice: ThreadChangeNotice | undefined;
+  readonly clearThreadNotice: () => void;
   /**
    * The transcript and pull request pages last read, sealed on the phone so
    * they can be read while a computer is out of reach. Absent for the demo.
@@ -152,9 +143,9 @@ export interface MobileThreadActions {
   readonly refreshIfStale: () => Promise<void>;
   /** A notification should not wait for unrelated sleeping computers. */
   readonly refreshComputer: (hostId: string) => Promise<void>;
-  /** Threads were just settled or archived, which the person may still take back. */
-  readonly offerUndo: (change: UndoableChange) => void;
-  /** Marks a thread read or unread on this phone only; no computer is told. */
+  /** One result for the whole action, shared by the thread lists. */
+  readonly showThreadNotice: (change: ThreadChangeNotice) => void;
+  /** Reads advance through the computer’s outbox. Unread stays on this phone. */
   readonly setRead: (row: MobileInboxRow, read: boolean) => void;
   readonly transportFor: (hostId: string) => MobileRemoteTransport | undefined;
   readonly hostLabel: (hostId: string) => string;
@@ -1453,8 +1444,8 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
   }, [cursors, listed, outboxes, readAnswered]);
   const [drafts] = useState(() => (keeps ? liveThreadDrafts : createThreadDrafts()));
   const composerInserts = useComposerInserts(keeps ? pairings : hosts, keeps, rows, currentLists);
-  const [undoable, offerUndo] = useState<UndoableChange | undefined>();
-  const clearUndo = useCallback(() => offerUndo(undefined), []);
+  const [threadNotice, showThreadNotice] = useState<ThreadChangeNotice | undefined>();
+  const clearThreadNotice = useCallback(() => showThreadNotice(undefined), []);
   // Steady, so the thread that notes what was said is not asked again for it.
   const hostsNow = useRef(hosts);
   useEffect(() => {
@@ -1523,7 +1514,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       refresh,
       refreshIfStale,
       refreshComputer,
-      offerUndo,
+      showThreadNotice,
       setRead,
       transportFor: (hostId) => transports.find((entry) => entry.hostId === hostId),
       noteStanding,
@@ -1582,15 +1573,15 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       modelPreferences,
       composerInserts,
       keptPages: keeps ? liveKeptPages() : undefined,
-      undoable,
-      clearUndo,
+      threadNotice,
+      clearThreadNotice,
       projects: pickerProjects,
       olderSettledByHost,
     }),
     [
       actions,
       briefing,
-      clearUndo,
+      clearThreadNotice,
       currentLists,
       dismissRecap,
       drafts,
@@ -1607,7 +1598,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       reading,
       recap,
       rows,
-      undoable,
+      threadNotice,
     ],
   );
 

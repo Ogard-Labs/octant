@@ -40,6 +40,8 @@ export type MobileThreadRestResult =
       readonly status: "done";
       /** The thread's version after the command, when the host's answer names it. */
       readonly version?: number;
+      /** A Settle may put the thread beyond the next bounded list read. */
+      readonly settledFrom?: NonNullable<MobileInboxRow["settledFrom"]>;
     }
   | { readonly status: "refused"; readonly message: string };
 
@@ -223,16 +225,19 @@ async function postThreadCommand(
     throw new MobileInboxFailure("unavailable", "The host returned an invalid response.");
   }
   const version = answeredVersion(body);
-  if (row.mode === "work") {
-    const result = decodeHostAnswer(WorkThreadCommandResult)(body);
-    if ("message" in result && !("thread" in result)) {
-      return { status: "refused", message: result.message };
-    }
-    return version === undefined ? { status: "done" } : { status: "done", version };
-  }
-  if (row.mode === "chat") decodeHostAnswer(ChatCommandResult)(body);
-  else decodeHostAnswer(CodeCommandResult)(body);
-  return version === undefined ? { status: "done" } : { status: "done", version };
+  const result =
+    row.mode === "work"
+      ? decodeHostAnswer(WorkThreadCommandResult)(body)
+      : row.mode === "chat"
+        ? decodeHostAnswer(ChatCommandResult)(body)
+        : decodeHostAnswer(CodeCommandResult)(body);
+  if (!("kind" in result)) return { status: "refused", message: result.message };
+  const settledFrom = result.kind === "thread-updated" ? result.thread.settledFrom : undefined;
+  return {
+    status: "done",
+    ...(version === undefined ? {} : { version }),
+    ...(settledFrom === undefined ? {} : { settledFrom }),
+  };
 }
 
 /**

@@ -8,6 +8,8 @@ import { GroupHeading } from "../ui/GroupHeading";
 import { ListRow } from "../ui/NativeChrome";
 import { MOBILE_COPY } from "../copy";
 import { ThreadRow } from "./ThreadRow";
+import { ThreadSelectionFooter, ThreadSelectionHeader } from "./ThreadSelectionBar";
+import type { ThreadSelection } from "./useThreadSelection";
 import { useSettleAll, useSettleableRows } from "./useSettleAll";
 import type { ThreadListItem } from "./threadArrangement";
 import {
@@ -38,6 +40,7 @@ const footerColumn: ViewStyle = { display: "flex", flexDirection: "column" };
  */
 export function ThreadList(props: {
   readonly items: ReadonlyArray<ThreadListItem>;
+  readonly selection: ThreadSelection;
   readonly onOpen: (row: MobileInboxRow) => void;
   readonly onToggleGroup?: ((groupId: string) => void) | undefined;
   /** Brings in the settled threads the computers held back. */
@@ -54,10 +57,11 @@ export function ThreadList(props: {
   readonly testID?: string | undefined;
 }) {
   const { inset, items, onOpen, onShowOlderSettled, onToggleGroup, selectedKey } = props;
-  const { hiddenDetails, hideOlderCount } = props;
+  const { hiddenDetails, hideOlderCount, selection } = props;
+  const { keys, toggle } = selection;
   const extraData = useMemo(
-    () => ({ selectedKey, hiddenDetails, hideOlderCount }),
-    [selectedKey, hiddenDetails, hideOlderCount],
+    () => ({ selectedKey, hiddenDetails, hideOlderCount, keys }),
+    [selectedKey, hiddenDetails, hideOlderCount, keys],
   );
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
@@ -74,7 +78,7 @@ export function ThreadList(props: {
           inset={inset}
           label={item.label}
           action={
-            settleRows.length < 2 || item.folded
+            keys !== undefined || settleRows.length < 2 || item.folded
               ? undefined
               : {
                   label: `Settle all ${settleRows.length}`,
@@ -100,6 +104,8 @@ export function ThreadList(props: {
         <ThreadRow
           inset={inset}
           last={item.last}
+          checked={keys?.has(item.key)}
+          onSelect={toggle}
           onOpen={onOpen}
           hidden={hiddenDetails?.get(item.row.hostId)}
           row={item.row}
@@ -111,6 +117,8 @@ export function ThreadList(props: {
       hiddenDetails,
       hideOlderCount,
       inset,
+      keys,
+      toggle,
       onOpen,
       onShowOlderSettled,
       onToggleGroup,
@@ -120,7 +128,7 @@ export function ThreadList(props: {
     ],
   );
   if (!focused && drawn.current !== undefined) return drawn.current;
-  drawn.current = (
+  const list = (
     <LegendList
       {...scroll}
       contentContainerStyle={props.contentContainerStyle}
@@ -133,12 +141,23 @@ export function ThreadList(props: {
       getItemType={(item) => item.kind}
       keyboardDismissMode="on-drag"
       keyExtractor={(item) => item.key}
-      ListFooterComponent={props.footer}
+      ListFooterComponent={keys === undefined ? props.footer : undefined}
       ListFooterComponentStyle={footerColumn}
-      ListHeaderComponent={props.header}
+      ListHeaderComponent={keys === undefined ? props.header : undefined}
       renderItem={renderItem}
       testID={props.testID}
     />
+  );
+  drawn.current = (
+    <>
+      {selection.active ? (
+        <ThreadSelectionHeader inset={inset === true} selection={selection} />
+      ) : null}
+      {list}
+      {selection.active ? (
+        <ThreadSelectionFooter inset={inset === true} selection={selection} />
+      ) : null}
+    </>
   );
   return drawn.current;
 }

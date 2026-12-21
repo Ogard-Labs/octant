@@ -20,6 +20,7 @@ export function ThreadRowActionsSheet(props: {
   readonly transport: MobileRemoteTransport | undefined;
   readonly onClose: () => void;
   readonly onChanged: () => void;
+  readonly onSelect?: (() => void) | undefined;
   /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
   /** Opens on the new-title field, as the row menu's Rename does. */
@@ -114,6 +115,20 @@ export function ThreadRowActionsSheet(props: {
     >
       <View style={styles.body}>
         {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
+        {renaming || props.snoozeOnly || props.onSelect === undefined ? null : (
+          <ListSection>
+            <ListRow
+              icon="checkmark-circle-outline"
+              label={MOBILE_COPY.selectThreads}
+              last
+              onPress={() => {
+                setVisible(false);
+                props.onSelect?.();
+              }}
+              testID="mobile-thread-action-select"
+            />
+          </ListSection>
+        )}
         {renaming ? (
           <View style={styles.rename}>
             <TextInput

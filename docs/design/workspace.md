@@ -1327,11 +1327,25 @@ until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
 
-A heading-wide settle (the phone's **Settle all N** on Finished and
-Idle) sends one settle command per thread, one after another, so each thread's
-own refusals and version apply and a running or asking thread is refused in the
-host's words; it has one Undo that re-opens exactly the threads that settled.
-It adds no host command, and the settle rules above are unchanged.
+**Selecting threads on the phone.** In Threads, Inbox, a counted list or
+Activity, **Select** offers only what every checked row allows. The choices
+are Settle or Un-settle, Snooze or Wake, Mark as read or Mark as unread, and
+Archive under More. A Read only computer or a Tools off thread limits the
+whole selection to the applicable read mark. Read marks use the usual
+per-computer read outbox for Mark as read and stay on the phone for Mark as
+unread. A heading-wide settle (**Settle all N** on Finished and Idle) skips
+the rows that allow only read marks.
+
+Both a selection and a heading-wide settle send each thread's usual command
+with its own version, one after another. This adds no host command. A refusal
+or an unreachable computer leaves the other threads to proceed. One notice
+reports the count changed and refused, naming up to five refusals. One
+**Undo** reopens only the threads successfully settled, wakes only the ones
+snoozed or restores only the ones archived. Use the returned version whenever
+available. After a reopen, restore a previous pin with the post-reopen
+version. A refused step ends that thread's Undo and reports the reason while
+the rest continue. Read marks, Wake, Un-settle and wholly refused actions
+leave no Undo. The settle rules above are unchanged.
 
 **A thread is not settled before its side tasks and child work are done**
 (maintainer decision, 2026-11-25). The host decides this for every way of

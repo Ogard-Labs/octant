@@ -1,0 +1,106 @@
+import type {
+  MobileInboxRow,
+  MobileThreadRestAction,
+  MobileThreadRestResult,
+} from "@octant/client-runtime";
+import type { SelectionRun } from "./threadRowActions";
+
+export interface UndoableChange {
+  readonly verb: "settled" | "snoozed" | "archived";
+  readonly rows: ReadonlyArray<MobileInboxRow>;
+}
+
+export interface ThreadChangeNotice {
+  readonly text: string;
+  readonly refused?: ThreadChangeOutcome["refused"];
+  readonly undo?: UndoableChange;
+}
+
+interface ThreadChangeOutcome {
+  readonly changed: ReadonlyArray<MobileInboxRow>;
+  readonly refused: ReadonlyArray<{ readonly row: MobileInboxRow; readonly message: string }>;
+}
+
+/** Retain the original pin, but never use a pre-command version for Undo. */
+export function afterThreadChange(
+  row: MobileInboxRow,
+  result: Extract<MobileThreadRestResult, { status: "done" }>,
+): MobileInboxRow {
+  const { version: _old, settledFrom: _previous, ...rest } = row;
+  return {
+    ...rest,
+    ...(result.version === undefined ? {} : { version: result.version }),
+    ...(result.settledFrom === undefined ? {} : { settledFrom: result.settledFrom }),
+  };
+}
+
+/** Finish each thread, including any second step, before asking about the next. */
+export async function runThreadChanges(
+  rows: ReadonlyArray<MobileInboxRow>,
+  change: (row: MobileInboxRow) => Promise<MobileThreadRestResult>,
+): Promise<ThreadChangeOutcome> {
+  const changed: MobileInboxRow[] = [];
+  const refused: Array<{ row: MobileInboxRow; message: string }> = [];
+  for (const row of rows) {
+    try {
+      const result = await change(row);
+      if (result.status === "done") changed.push(afterThreadChange(row, result));
+      else refused.push({ row, message: result.message });
+    } catch {
+      refused.push({ row, message: "The host could not be reached. Nothing changed." });
+    }
+  }
+  return { changed, refused };
+}
+
+const verbs = {
+  "put-away": "Settled",
+  reopen: "Un-settled",
+  snooze: "Snoozed",
+  wake: "Woke",
+  archive: "Archived",
+  "mark-read": "Marked as read",
+  "mark-unread": "Marked as unread",
+};
+
+export function selectionNotice(
+  kind: SelectionRun["kind"] | "undo",
+  { changed, refused }: ThreadChangeOutcome,
+): ThreadChangeNotice {
+  const verb =
+    kind === "put-away"
+      ? "settled"
+      : kind === "snooze"
+        ? "snoozed"
+        : kind === "archive"
+          ? "archived"
+          : undefined;
+  const summary = `${kind === "undo" ? "Undid" : verbs[kind]} ${changed.length}`;
+  return {
+    text: refused.length === 0 ? summary : `${summary} · ${refused.length} refused`,
+    ...(refused.length === 0 ? {} : { refused: refused.slice(0, 5) }),
+    ...(verb === undefined || changed.length === 0 ? {} : { undo: { verb, rows: changed } }),
+  };
+}
+
+export function undoThreadChanges(
+  change: UndoableChange,
+  send: (row: MobileInboxRow, action: MobileThreadRestAction) => Promise<MobileThreadRestResult>,
+): Promise<ThreadChangeOutcome> {
+  return runThreadChanges(change.rows, async (row) => {
+    if (change.verb === "archived") return send(row, { kind: "unarchive" });
+    if (change.verb === "snoozed") return send(row, { kind: "wake" });
+    const reopened = await send(row, { kind: "reopen", undoesSettle: true });
+    if (reopened.status === "refused" || !row.pinned) return reopened;
+    try {
+      const pin = await send(afterThreadChange(row, reopened), { kind: "pin", pinned: true });
+      if (pin.status === "done") return pin;
+      return { status: "refused", message: `Reopened, but could not pin. ${pin.message}` };
+    } catch {
+      return {
+        status: "refused",
+        message: "Reopened, but lost connection before restoring the pin.",
+      };
+    }
+  });
+}

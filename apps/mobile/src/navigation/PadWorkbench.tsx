@@ -7,7 +7,7 @@ import {
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text, TextInput, type TextInputRef } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme, withAlpha } from "../../design-system";
@@ -16,6 +16,9 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
 import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
+import { SidebarChecks, useThreadChecks } from "../inbox/useThreadSelection";
+import { ThreadChangeResult } from "../inbox/ThreadUndo";
+import { ActionMenu } from "../ui/ActionMenu";
 import { useThreadViews } from "../inbox/useThreadViews";
 import {
   MOBILE_THREAD_ARRANGEMENTS,
@@ -106,6 +109,14 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const counts = useMemo(() => inboxStatusCounts(rows), [rows]);
   const sidebarListKind: "threads" | "inbox" | "prs" =
     props.activePlace === "inbox" ? "inbox" : props.activePlace === "prs" ? "prs" : "threads";
+
+  const checks = useThreadChecks();
+  const [checked, setChecked] = checks;
+  const selecting = checked !== undefined;
+  // The independent list navigator stays focused even behind a closed sidebar.
+  useEffect(() => {
+    setChecked(undefined);
+  }, [props.activePlace, props.page, props.sidebarOpen, setChecked]);
 
   const activeQuery =
     sidebarListKind === "inbox"
@@ -402,7 +413,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
 
   const sidebar = (
     <View style={styles.sidebar} testID="mobile-pad-sidebar">
-      <View style={styles.brandRow}>
+      <View style={[styles.brandRow, selecting && { display: "none" }]}>
         <Pressable
           accessibilityLabel={MOBILE_PRODUCT_NAME}
           accessibilityRole="button"
@@ -420,21 +431,38 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           testID="mobile-sidebar-activity"
           onPress={() => props.onOpenActivity()}
         />
+        {sidebarListKind === "prs" ? null : (
+          <ActionMenu
+            label={MOBILE_COPY.screenMoreActions}
+            icon={Platform.OS === "android" ? "ellipsis-vertical" : "ellipsis-horizontal"}
+            items={[
+              {
+                id: "select",
+                label: MOBILE_COPY.selectThreads,
+                icon: "checkmark-circle-outline",
+                onPress: () => setChecked(new Set<string>()),
+              },
+            ]}
+            testID="mobile-sidebar-list-menu"
+          />
+        )}
         <SidebarGrip sidebar={props.sidebar} />
       </View>
 
-      <View style={styles.listWrap}>{sidebarList}</View>
+      <View style={styles.listWrap}>
+        <SidebarChecks.Provider value={checks}>{sidebarList}</SidebarChecks.Provider>
+      </View>
 
       <LinearGradient
         colors={[withAlpha(colors.sidebar, 0), withAlpha(colors.sidebar, 0.94), colors.sidebar]}
         locations={[0, 0.55, 1]}
         pointerEvents="none"
-        style={styles.searchFade}
+        style={[styles.searchFade, selecting && { display: "none" }]}
       />
       <KeyboardRoom
         enabled={searchFocused}
         leaves={Math.max(insets.bottom, 12)}
-        style={styles.searchDock}
+        style={[styles.searchDock, selecting && { display: "none" }]}
       >
         <LiquidGlassSurface contentStyle={styles.searchRow} interactive radius={24}>
           <Pressable
@@ -503,6 +531,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           thread={props.stage}
           width={props.width}
         />
+        <ThreadChangeResult />
       </View>
       {props.conversationOnly ? null : (
         <PadControls
