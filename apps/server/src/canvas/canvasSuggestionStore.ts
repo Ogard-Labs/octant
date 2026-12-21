@@ -149,7 +149,7 @@ export class CanvasSuggestionStore {
       const transaction = this.#journal.transaction?.bind(this.#journal);
       if (transaction === undefined) {
         throw new CanvasSuggestionStoreUnavailable(
-          "This host cannot write a suggestion's version and its decision together.",
+          "This computer cannot write a suggestion's version and its decision together.",
         );
       }
       transaction(() => {

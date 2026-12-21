@@ -632,7 +632,7 @@ export class CanvasService {
         kind: "denied",
         denialCode: "unavailable",
         message:
-          "This Canvas takes the agent's changes as suggestions, which this host cannot hold.",
+          "This Canvas takes the agent's changes as suggestions, which this computer cannot hold.",
       };
     }
     const held = suggestions?.state(canvasId);
@@ -786,7 +786,7 @@ export class CanvasService {
       return decodeCanvasSuggestionsOutcome({
         kind: "unavailable",
         canvasId,
-        reason: "Suggestions are unavailable on this host.",
+        reason: "Suggestions are unavailable on this computer.",
       });
     }
     const state = store.state(canvasId);
@@ -864,7 +864,7 @@ export class CanvasService {
       return {
         kind: "denied",
         denialCode: "unavailable",
-        message: "Suggestions are unavailable on this host.",
+        message: "Suggestions are unavailable on this computer.",
       };
     }
     const state = store.state(canvasId);
@@ -909,7 +909,8 @@ export class CanvasService {
         return {
           kind: "denied",
           denialCode: "stale-version",
-          message: "The Canvas or its suggestion changed on the host. Reload and decide again.",
+          message:
+            "The Canvas or its suggestion changed on this computer. Reload and decide again.",
         };
       }
       if (isUnreadableMark(error)) {

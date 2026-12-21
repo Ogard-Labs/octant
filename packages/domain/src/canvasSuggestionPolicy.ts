@@ -360,7 +360,7 @@ export function admitCanvasSuggestionDecision(input: {
     );
   }
   if (!dismissing && command.expectedSequence !== head.sequence) {
-    return refuse("stale-version", "The Canvas changed on the host. Reload and decide again.");
+    return refuse("stale-version", "The Canvas changed on this computer. Reload and decide again.");
   }
   const decisions = withDecision(pending, scope, command.decision);
   const closed = everyChangeDecided(pending, decisions);
@@ -442,7 +442,7 @@ export function admitCanvasAgentEditsSetting(
     return {
       kind: "rejected",
       code: "stale-version",
-      message: "The Canvas changed on the host. Reload and choose again.",
+      message: "The Canvas changed on this computer. Reload and choose again.",
     };
   }
   if (

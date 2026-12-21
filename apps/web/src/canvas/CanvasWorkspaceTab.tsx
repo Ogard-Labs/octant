@@ -1024,7 +1024,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       } catch {
         if (!mountedRef.current) return;
         setSuggestionBusy(false);
-        setSuggestionMessage("The decision didn't reach the host. Try again.");
+        setSuggestionMessage("The decision didn't reach this computer. Try again.");
         return;
       }
       if (!mountedRef.current) return;
