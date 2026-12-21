@@ -986,7 +986,13 @@ and every export are unchanged.
   that the caller is this computer's own person (a device paired at a narrower
   level, a hub-introduced device, or an agent grant is refused), that the
   window may read the Canvas, and that the Canvas belongs to a Work or Code
-  Project with a folder; a Chat Canvas has none. The search reads names, never
+  Project with a folder; a Chat Canvas has none. It searches the folder the
+  Canvas's own thread opens a cited file from, so a path it offers opens that
+  same file: a Code thread's own checkout, a managed worktree included, and a
+  Work thread's working folder (its approved extra folder, or the Project's
+  own once that one is removed) and the sub-folder it works in. A thread of
+  another Project, one put away, or a checkout no longer the thread's has
+  none, and the search answers unavailable. The search reads names, never
   a file's bytes, runs the confinement a Code search runs, skips `.git` and
   `node_modules`, offers no protected file, and stops at 12 files, 5,000
   entries, or 8 folders deep, saying so. A reader opens a named file through

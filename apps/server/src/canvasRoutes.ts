@@ -173,6 +173,7 @@ import {
   type CanvasProjectFileList,
 } from "@octant/contracts/canvas-project-files";
 import { searchCanvasProjectFiles } from "./canvas/canvasProjectFiles";
+import type { CanvasProjectFileOwner } from "./canvas/canvasProjectFileRoot";
 import {
   decodeCanvasSuggestionDecideResult,
   decodeCanvasSuggestionsOutcome,
@@ -374,11 +375,14 @@ export interface CanvasRouteDependencies {
     request: PublishedSnapshotRunRequest,
   ) => Promise<ThreadPublishedSnapshot | undefined>;
   /**
-   * Where a Project's folder is, for `@` in a Canvas document to name its
-   * files, and the search that lists them. Absent, nothing is searched.
+   * The folder `@` in a Canvas document lists, for the Canvas's own thread:
+   * the one a file cited there opens from first, so a listed path opens the
+   * same file (see `canvasProjectFileRoot`). Absent, nothing is searched.
    */
   readonly projectFiles?: {
-    readonly folder: (projectId: ProjectId) => string | undefined;
+    readonly folder: (
+      owner: CanvasProjectFileOwner,
+    ) => Promise<string | undefined> | string | undefined;
     readonly search?: typeof searchCanvasProjectFiles;
   };
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -3507,10 +3511,23 @@ export async function searchProjectFilesForWindow(
     return refused("unauthorized", "This window cannot open this Canvas.");
   }
   if (context.kind !== "ok") return refused("unavailable", "This Canvas is unavailable.");
-  if (context.project === undefined || context.project.type === "chat") {
+  const provenance =
+    dependencies.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
+  if (
+    context.project === undefined ||
+    context.project.type === "chat" ||
+    provenance === undefined ||
+    provenance.mode === "chat"
+  ) {
     return refused("no-project", "This Canvas is in no Project with a folder.");
   }
-  const folder = dependencies.projectFiles?.folder(decodeProjectId(context.project.id));
+  // The folder the Canvas's thread opens a cited file from, so a listed path
+  // opens that same file.
+  const folder = await dependencies.projectFiles?.folder({
+    projectId: decodeProjectId(context.project.id),
+    mode: provenance.mode,
+    threadId: String(provenance.threadId),
+  });
   if (folder === undefined) {
     return refused("unavailable", "This Project's files cannot be searched here.");
   }

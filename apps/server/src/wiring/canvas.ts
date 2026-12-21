@@ -47,6 +47,7 @@ import { ArtifactLibraryService } from "../canvas/artifactLibraryService";
 import { copyClaudePageToCanvas } from "../canvas/claudePageCanvasCopy";
 import { createCanvasRouteHandler, resolveCanvasActiveContext } from "../canvasRoutes";
 import { CanvasEventStore } from "../canvas/canvasEventStore";
+import { canvasProjectFileRoot } from "../canvas/canvasProjectFileRoot";
 import { canvasOutsideContentWriters, markCanvasReader } from "../canvas/canvasOutsideContentMark";
 import { CanvasVersionImageStore } from "../canvas/canvasVersionImages";
 import type { CanvasProjectionEntry } from "../canvas/canvasProjection";
@@ -1650,15 +1651,16 @@ export function wireCanvas(deps: CanvasDependencies) {
     ...(options.desktopBridgeSecret === undefined
       ? {}
       : { desktopBridgeSecret: options.desktopBridgeSecret }),
-    // `@` in a Canvas document names a file of the Canvas's own Project: the
-    // route checks the reader before it asks where the folder is.
+    // `@` in a Canvas document names a file of the Canvas's own thread's
+    // folder, the one a cited file opens from: the route checks the reader
+    // before it asks where the folder is.
     projectFiles: {
-      folder: (projectId) => {
-        const project = persistence.readProject(projectId);
-        return project === undefined || project.type === "chat"
-          ? undefined
-          : project.binding.canonicalRoot;
-      },
+      folder: (owner) =>
+        canvasProjectFileRoot(owner, {
+          readProject: (projectId) => persistence.readProject(projectId),
+          readWorkThread: (threadId) => workThreadProjection.read(threadId as never),
+          codeCheckoutRoot: codeThreadCheckoutRoot,
+        }),
     },
     listDesignSystems: async (projectId) => {
       const project = persistence.readProject(decodeProjectId(projectId));

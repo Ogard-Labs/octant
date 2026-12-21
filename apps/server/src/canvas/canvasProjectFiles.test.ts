@@ -122,6 +122,9 @@ describe("who may search a Canvas's Project files", () => {
     readonly mode: "chat" | "work";
     readonly canvasProjectId: typeof projectId | null;
     readonly search: typeof searchCanvasProjectFiles;
+    readonly folder?: NonNullable<
+      Parameters<typeof searchProjectFilesForWindow>[0]["projectFiles"]
+    >["folder"];
   }): Parameters<typeof searchProjectFilesForWindow>[0] {
     const common = {
       hostId: "local" as never,
@@ -188,7 +191,10 @@ describe("who may search a Canvas's Project files", () => {
           memory: [],
         }),
       },
-      projectFiles: { folder: () => "/projects/atlas", search: options.search },
+      projectFiles: {
+        folder: options.folder ?? (() => "/projects/atlas"),
+        search: options.search,
+      },
     };
   }
 
@@ -198,8 +204,9 @@ describe("who may search a Canvas's Project files", () => {
       paths: ["docs/notes.md"],
       truncated: false,
     }));
+    const folder = vi.fn(async () => "/projects/atlas");
     const found = await searchProjectFilesForWindow(
-      dependencies({ mode: "work", canvasProjectId: projectId, search }),
+      dependencies({ mode: "work", canvasProjectId: projectId, search, folder }),
       localWindow as never,
       windowId,
       canvasId,
@@ -207,9 +214,35 @@ describe("who may search a Canvas's Project files", () => {
       new AbortController().signal,
     );
     expect(found).toEqual({ kind: "listed", paths: ["docs/notes.md"], truncated: false });
+    // The folder the Canvas's own thread opens a cited file from, so a listed
+    // path opens that same file.
+    expect(folder).toHaveBeenCalledWith({
+      projectId,
+      mode: "work",
+      threadId: "99999999-9999-4999-8999-999999999999",
+    });
     expect(search).toHaveBeenCalledWith(
       expect.objectContaining({ root: "/projects/atlas", query: "notes" }),
     );
+  });
+
+  it("answers unavailable when the Canvas's thread has no folder here", async () => {
+    const search = vi.fn<typeof searchCanvasProjectFiles>();
+    const found = await searchProjectFilesForWindow(
+      dependencies({
+        mode: "work",
+        canvasProjectId: projectId,
+        search,
+        folder: async () => undefined,
+      }),
+      localWindow as never,
+      windowId,
+      canvasId,
+      "notes",
+      new AbortController().signal,
+    );
+    expect(found).toMatchObject({ kind: "refused", reason: "unavailable" });
+    expect(search).not.toHaveBeenCalled();
   });
 
   it("refuses before any read for a device paired at a narrower level", async () => {
