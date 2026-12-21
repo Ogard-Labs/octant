@@ -11,6 +11,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 
 export const CANVAS_IMAGE_PICKER_TITLE_ID = "canvas-image-picker-title";
 export const CANVAS_IMAGE_PICKER_DESCRIPTION_ID = "canvas-image-picker-description";
@@ -137,24 +138,29 @@ export function CanvasImagePicker(props: CanvasImagePickerProps) {
           title="This thread has no pictures yet"
         />
       ) : (
-        <div aria-label="Pictures" className="canvas-image-picker__grid" role="radiogroup">
-          {listing.pictures.map((picture, index) => {
-            const chosen = picked !== undefined && String(picked) === String(picture.attachmentId);
-            return (
-              <button
-                aria-checked={chosen}
-                aria-label={`Picture ${String(index + 1)}`}
-                className="canvas-image-picker__option"
-                key={String(picture.attachmentId)}
-                onClick={() => setPicked(picture.attachmentId)}
-                role="radio"
-                type="button"
-              >
-                <Thumbnail picture={picture} results={results} />
-              </button>
+        <OctantRadioGroup
+          aria-label="Pictures"
+          className="canvas-image-picker__grid"
+          onValueChange={(next) => {
+            const chosen = listing.pictures.find(
+              (picture) => String(picture.attachmentId) === next,
             );
-          })}
-        </div>
+            if (chosen !== undefined) setPicked(chosen.attachmentId);
+          }}
+          value={picked === undefined ? "" : String(picked)}
+        >
+          {listing.pictures.map((picture, index) => (
+            <OctantRadioGroupItem
+              aria-label={`Picture ${String(index + 1)}`}
+              className="canvas-image-picker__option"
+              key={String(picture.attachmentId)}
+              value={String(picture.attachmentId)}
+              variant="bare"
+            >
+              <Thumbnail picture={picture} results={results} />
+            </OctantRadioGroupItem>
+          ))}
+        </OctantRadioGroup>
       )}
       <label className="canvas-create__label" htmlFor={`${fieldId}-alt`}>
         What it shows

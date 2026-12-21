@@ -535,31 +535,34 @@
   gap: var(--oct-space-2);
   max-height: 18rem;
   overflow-y: auto;
+  /* Room for the tiles' step outside their box, which the scroll would clip. */
+  padding: var(--oct-space-1);
 }
 
+/* The tile is the shared bare radio: its step of padding is room for the
+   focus edge the control draws inside its box, and the margin gives the step
+   back, as the background picker's tiles do. */
 .canvas-image-picker__option {
-  aspect-ratio: 1;
-  padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-1);
-  cursor: pointer;
+  height: auto;
+  min-width: 0;
+  margin: calc(-1 * var(--oct-space-1));
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-md);
 }
 
-.canvas-image-picker__option[aria-checked="true"] {
-  outline: 2px solid var(--oct-accent);
-  outline-offset: 1px;
-}
-
-.canvas-image-picker__option:focus-visible {
-  outline: 2px solid var(--oct-focus-edge);
-  outline-offset: 2px;
+/* The chosen picture wears the accent ring on its still. */
+.canvas-image-picker__option[aria-checked="true"] .canvas-image-picker__thumb {
+  outline: 2px solid var(--octant-accent);
+  outline-offset: 0;
 }
 
 .canvas-image-picker__thumb {
   display: block;
   width: 100%;
-  height: 100%;
+  aspect-ratio: 1;
   object-fit: cover;
+  border-radius: var(--oct-radius-sm);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+  background: var(--oct-fill-1);
 }
