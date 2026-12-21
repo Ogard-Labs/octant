@@ -35,6 +35,7 @@ import {
   WHITEBOARD_PADDING,
   WHITEBOARD_SECTION_LABEL_BAND,
   WHITEBOARD_TYPE,
+  wrapWhiteboardText,
 } from "./shareKit.ts";
 import type { FrameMode } from "./tokens.ts";
 
@@ -59,6 +60,8 @@ export interface RenderContext {
   readonly imageAddress: (imageRef: string) => string | undefined;
   /** The document's numbered figures and tables, by block id, captioned under each. */
   readonly figures?: ReadonlyMap<string, { readonly label: string; readonly caption: string }>;
+  /** The document's image blocks, by id, which a whiteboard's pictures name. */
+  readonly images?: ReadonlyMap<string, Extract<Block, { readonly kind: "image" }>>;
 }
 
 export function escapeHtml(value: string): string {
@@ -274,10 +277,15 @@ function comparisonMatrix(block: Extract<Block, { readonly kind: "comparison-mat
 /**
  * A whiteboard drawn without script from the shared layout: sections behind,
  * connectors with their arrowheads drawn as paths (no marker ids), then notes,
- * text, and shapes with the same line breaks the app draws, and the board as
- * a list under it.
+ * text, shapes, and pictures with the same line breaks the app draws, and the
+ * board as a list under it. A picture is the image block it names, drawn from
+ * the share's own address for its image and fitted whole in its box; one the
+ * share does not carry draws as its frame with its alt text.
  */
-function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): string {
+function whiteboard(
+  block: Extract<Block, { readonly kind: "whiteboard" }>,
+  ctx: RenderContext,
+): string {
   const layout = layoutCanvasWhiteboard(block);
   const { bounds } = layout;
   const r = (n: number) => String(Math.round(n * 10) / 10);
@@ -311,6 +319,38 @@ function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): str
     const type = WHITEBOARD_TYPE[role];
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
+    if (item.type === "image") {
+      const image = ctx.images?.get(String(item.imageBlockId));
+      const address =
+        image?.imageRef === undefined ? undefined : ctx.imageAddress(String(image.imageRef));
+      const alt = image?.alt ?? "Image";
+      parts.push(
+        `<rect class="wb-picture-frame" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+      if (address !== undefined) {
+        parts.push(
+          `<image href="${e(address)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" preserveAspectRatio="xMidYMid meet"><title>${e(alt)}</title></image>`,
+        );
+        continue;
+      }
+      const label = WHITEBOARD_TYPE.label;
+      const words = wrapWhiteboardText(
+        alt,
+        box.width - WHITEBOARD_PADDING * 2,
+        "label",
+        Math.max(1, Math.floor((box.height - WHITEBOARD_PADDING * 2) / label.lineHeight)),
+      );
+      const first = cy - (words.length * label.lineHeight) / 2 - 2;
+      parts.push(
+        `<text class="wb-picture-alt" font-size="${String(label.fontSize)}" text-anchor="middle">${words
+          .map(
+            (line, index) =>
+              `<tspan x="${r(cx)}" y="${r(first + label.lineHeight * index + label.fontSize)}">${e(line)}</tspan>`,
+          )
+          .join("")}</text>`,
+      );
+      continue;
+    }
     if (item.type === "note") {
       parts.push(
         `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
@@ -341,7 +381,7 @@ function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): str
         .join("")}</text>`,
     );
   }
-  const outline = whiteboardOutline(block);
+  const outline = whiteboardOutline(block, (imageBlockId) => ctx.images?.get(imageBlockId)?.alt);
   const reading = [
     ...outline.groups.map(
       (group) =>
@@ -1133,7 +1173,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
       }<figure class="map-figure"><svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" role="img" aria-label="${e(`${mapTitle} (${String(block.markers.length)} stops)`)}">${svgParts.join("")}</svg></figure>${stopsTable}${routesTable}`;
     }
     case "whiteboard":
-      return whiteboard(block);
+      return whiteboard(block, ctx);
     case "code-excerpt":
       return `<pre><code class="language-${e(block.language)}">${e(block.code)}</code></pre>`;
     case "pseudocode":
@@ -1310,7 +1350,16 @@ function placed(item: CanvasPlacedReadingItem<Block>, ctx: RenderContext): strin
 }
 
 /** The document's blocks as escaped HTML, in the order the Canvas reads. */
-export function renderBlocks(blocks: ReadonlyArray<Block>, ctx: RenderContext): string {
+export function renderBlocks(blocks: ReadonlyArray<Block>, given: RenderContext): string {
+  // A whiteboard draws the image blocks it places, which read nowhere else.
+  const ctx: RenderContext = {
+    ...given,
+    images: new Map(
+      blocks
+        .filter((block) => block.kind === "image")
+        .map((block) => [String(block.blockId), block] as const),
+    ),
+  };
   return canvasReadingOrder(blocks)
     .map((item) => {
       if (item.kind !== "group") return placed(item, ctx);

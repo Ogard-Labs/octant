@@ -16,6 +16,7 @@ import {
   WHITEBOARD_MARGIN,
   WHITEBOARD_NOTE_EDGE,
   whiteboardOutline,
+  whiteboardPictureReading,
   whiteboardSectionAt,
   wrapWhiteboardText,
 } from "./canvasWhiteboardLayout";
@@ -169,6 +170,36 @@ describe("whiteboard layout", () => {
     expect(whiteboardOutline(unlabelled).links).toContain(
       "Start from a sample Project \u2192 a diamond",
     );
+  });
+
+  it("places a picture in its box with no words, leaves it out of a words edit, and reads it as its alt text", () => {
+    const picture = {
+      itemId: "sketch-on-board",
+      type: "image" as const,
+      imageBlockId: "sketch",
+      x: 40,
+      y: 520,
+      width: 320,
+      height: 200,
+    };
+    const pictured = decodeCanvasBlock({ ...board, items: [...board.items, picture] });
+    if (pictured.kind !== "whiteboard") throw new Error("expected a whiteboard");
+    const placed = layoutCanvasWhiteboard(pictured).items.find(
+      (entry) => String(entry.item.itemId) === "sketch-on-board",
+    );
+    expect(placed?.box).toEqual({ x: 40, y: 520, width: 320, height: 200 });
+    expect(placed?.lines).toEqual([]);
+    expect(editWhiteboardItemText(pictured, "sketch-on-board", "Words").items.at(-1)).toEqual(
+      pictured.items.at(-1),
+    );
+    const alts = new Map([["sketch", "A sketch of the new onboarding screen"]]);
+    const loose = (outline: ReturnType<typeof whiteboardOutline>) =>
+      outline.groups.find((group) => group.label === undefined)?.entries;
+    expect(loose(whiteboardOutline(pictured, (id) => alts.get(id)))).toContain(
+      "Image: A sketch of the new onboarding screen",
+    );
+    expect(loose(whiteboardOutline(pictured))).toContain("An image");
+    expect(whiteboardPictureReading("  ")).toBe("An image");
   });
 
   it("adds a note centred where asked, under a free id, and refuses a full board", () => {

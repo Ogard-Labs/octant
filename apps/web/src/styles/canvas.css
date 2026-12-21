@@ -3285,6 +3285,23 @@
   fill: transparent;
 }
 
+/* A picture on the board sits whole inside its box over a faint frame, so
+   the box reads as one item while the picture loads or when it cannot. */
+.canvas-whiteboard__picture-frame {
+  fill: var(--oct-fill-2);
+  stroke: var(--oct-border);
+  stroke-width: 1;
+}
+
+.canvas-whiteboard__picture {
+  pointer-events: none;
+}
+
+.canvas-whiteboard__picture-state {
+  fill: var(--oct-meta);
+  pointer-events: none;
+}
+
 .canvas-whiteboard__words {
   fill: var(--oct-fg);
   pointer-events: none;
@@ -3302,7 +3319,12 @@
 /* Keyboard focus wears the shared focus edge. Selection is drawn on the mark
    itself in the same neutral edge colour, as a treemap's active cell is. */
 .canvas-whiteboard__item[data-selected="true"]
-  :is(.canvas-whiteboard__note, .canvas-whiteboard__shape, .canvas-whiteboard__text-hit),
+  :is(
+    .canvas-whiteboard__note,
+    .canvas-whiteboard__shape,
+    .canvas-whiteboard__text-hit,
+    .canvas-whiteboard__picture-frame
+  ),
 .canvas-whiteboard__section[data-selected="true"] .canvas-whiteboard__section-area {
   stroke: var(--oct-focus-edge);
   stroke-width: 2;

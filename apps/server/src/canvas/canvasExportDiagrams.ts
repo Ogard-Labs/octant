@@ -24,8 +24,10 @@ import {
   WHITEBOARD_PADDING,
   WHITEBOARD_SECTION_LABEL_BAND,
   WHITEBOARD_TYPE,
+  wrapWhiteboardText,
   type WhiteboardPlacedItem,
 } from "@octant/domain/canvas-whiteboard-layout";
+import { escapeXml } from "./artifactRender";
 import { chartScaleRoleId, chartScaleStep, DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import {
   EXPORT_INK,
@@ -669,10 +671,58 @@ function tint(ink: string, amount: number): string {
 /** The widest an exported board is drawn; a wider board is scaled down whole. */
 const WHITEBOARD_EXPORT_WIDTH = 760;
 
-function whiteboardItemMarkup(placed: WhiteboardPlacedItem, label: Label): string {
+/**
+ * A picture a board places, as the export can draw it: the image block's alt
+ * text, and its picture as an inline image when the export carries one.
+ */
+export interface CanvasExportBoardPicture {
+  readonly alt: string;
+  /** A `data:` address the export already holds, or undefined to draw the alt text. */
+  readonly address?: string | undefined;
+}
+
+export type CanvasExportBoardPictures = (
+  imageBlockId: string,
+) => CanvasExportBoardPicture | undefined;
+
+function whiteboardItemMarkup(
+  placed: WhiteboardPlacedItem,
+  label: Label,
+  pictures: CanvasExportBoardPictures | undefined,
+): string {
   const { item, box: area, lines, role } = placed;
   const type = WHITEBOARD_TYPE[role];
   const parts: string[] = [];
+  if (item.type === "image") {
+    const picture = pictures?.(String(item.imageBlockId));
+    parts.push(box(area.x, area.y, area.width, area.height, { radius: 4, fill: FILL }));
+    // Only an inline picture is drawn: the export names nothing outside itself.
+    if (picture?.address?.startsWith("data:") === true) {
+      parts.push(
+        `<image href="${escapeXml(picture.address)}" x="${round(area.x)}" y="${round(area.y)}" width="${round(area.width)}" height="${round(area.height)}" preserveAspectRatio="xMidYMid meet"/>`,
+      );
+      return parts.join("");
+    }
+    const labelType = WHITEBOARD_TYPE.label;
+    const words = wrapWhiteboardText(
+      label(picture?.alt ?? "Image"),
+      area.width - WHITEBOARD_PADDING * 2,
+      "label",
+      Math.max(1, Math.floor((area.height - WHITEBOARD_PADDING * 2) / labelType.lineHeight)),
+    );
+    const top = area.y + area.height / 2 - (words.length * labelType.lineHeight) / 2;
+    words.forEach((line, index) => {
+      parts.push(
+        svgText(
+          area.x + area.width / 2,
+          top + labelType.lineHeight * index + labelType.fontSize - 2,
+          line,
+          { anchor: "middle", fill: EXPORT_SECONDARY, size: labelType.fontSize },
+        ),
+      );
+    });
+    return parts.join("");
+  }
   if (item.type === "note") {
     const fill =
       item.tone === undefined || item.tone === "neutral"
@@ -735,13 +785,14 @@ function whiteboardItemMarkup(placed: WhiteboardPlacedItem, label: Label): strin
 
 /**
  * A whiteboard as the board draws it: sections behind, then connectors, then
- * notes, text, and shapes, from the same layout and wrapping. A board wider
+ * notes, text, shapes, and pictures, from the same layout and wrapping. A board wider
  * than the export is scaled down whole; the outline written beside the
  * picture carries every word.
  */
 export function drawCanvasExportWhiteboard(
   block: Block<"whiteboard">,
   label: Label,
+  pictures?: CanvasExportBoardPictures,
 ): CanvasExportDrawing {
   const layout = layoutCanvasWhiteboard(block);
   const { bounds } = layout;
@@ -772,7 +823,7 @@ export function drawCanvasExportWhiteboard(
       );
     }
   }
-  for (const placed of layout.items) parts.push(whiteboardItemMarkup(placed, label));
+  for (const placed of layout.items) parts.push(whiteboardItemMarkup(placed, label, pictures));
   const notes = block.items.filter((item) => item.type === "note").length;
   const title = block.title === undefined ? "Whiteboard" : label(block.title);
   return {

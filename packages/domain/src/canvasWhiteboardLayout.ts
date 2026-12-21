@@ -164,6 +164,15 @@ export function placeWhiteboardItem(
       );
       return { item, box: { x: item.x, y: item.y, width, height }, role, lines };
     }
+    case "image":
+      // A picture has no words of its own: its alt text and caption stay on
+      // the image block it names, and the box keeps the whole picture.
+      return {
+        item,
+        box: { x: item.x, y: item.y, width: item.width, height: item.height },
+        role: "label",
+        lines: [],
+      };
     case "shape": {
       const inner = item.height - WHITEBOARD_PADDING * 2;
       const lines =
@@ -387,7 +396,7 @@ export function editWhiteboardItemText(
   return {
     ...board,
     items: mapItems(board.items, (item) => {
-      if (String(item.itemId) !== itemId) return item;
+      if (String(item.itemId) !== itemId || item.type === "image") return item;
       if (item.type === "shape") {
         if (words === "") {
           const { label: _label, ...rest } = item;
@@ -457,7 +466,24 @@ function readingOrder<T extends { readonly y: number; readonly x: number }>(
   return [...values].sort((a, b) => a.y - b.y || a.x - b.x);
 }
 
-function itemWords(item: CanvasWhiteboardItem): string | undefined {
+/**
+ * What a picture on a board reads as, by the image block it names: its alt
+ * text, which the board's own item does not hold.
+ */
+export type WhiteboardPictureWords = (imageBlockId: string) => string | undefined;
+
+/** The words a picture reads as in a board's list: "Image: " and its alt text. */
+export function whiteboardPictureReading(alt: string | undefined): string {
+  return alt === undefined || alt.trim() === "" ? "An image" : `Image: ${alt}`;
+}
+
+function itemWords(
+  item: CanvasWhiteboardItem,
+  pictures: WhiteboardPictureWords | undefined,
+): string | undefined {
+  if (item.type === "image") {
+    return whiteboardPictureReading(pictures?.(String(item.imageBlockId)));
+  }
   return item.type === "shape" ? item.label : item.text;
 }
 
@@ -480,25 +506,28 @@ export interface WhiteboardOutline {
  * picture, the agent's reading of a board, and a section turned into another
  * kind all start from this.
  */
-export function whiteboardOutline(board: WhiteboardInput): WhiteboardOutline {
+export function whiteboardOutline(
+  board: WhiteboardInput,
+  pictures?: WhiteboardPictureWords,
+): WhiteboardOutline {
   const layout = layoutCanvasWhiteboard(board);
   const groups: WhiteboardOutlineGroup[] = [];
   for (const section of readingOrder(layout.sections.map((placed) => placed.section))) {
     const id = String(section.sectionId);
     const entries = readingOrder(
       layout.items.filter((placed) => placed.sectionId === id).map((placed) => placed.item),
-    ).flatMap((item) => itemWords(item) ?? []);
+    ).flatMap((item) => itemWords(item, pictures) ?? []);
     groups.push({ label: section.label, sectionId: id, entries });
   }
   const loose = readingOrder(
     layout.items.filter((placed) => placed.sectionId === undefined).map((placed) => placed.item),
-  ).flatMap((item) => itemWords(item) ?? []);
+  ).flatMap((item) => itemWords(item, pictures) ?? []);
   if (loose.length > 0) groups.push({ label: undefined, sectionId: undefined, entries: loose });
   // An unlabelled shape is named by its outline, never by its id.
   const words = new Map(
     board.items.map((item) => [
       String(item.itemId),
-      itemWords(item) ?? (item.type === "shape" ? `a ${item.shape}` : ""),
+      itemWords(item, pictures) ?? (item.type === "shape" ? `a ${item.shape}` : ""),
     ]),
   );
   const links = layout.connectors.map(({ connector }) => {

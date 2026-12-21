@@ -156,6 +156,8 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .wb-shape { fill: var(--surface); stroke: var(--wb-tone); stroke-width: 1.5; }
 .wb-shape.wb-tone-neutral { stroke: var(--fg); }
 .wb-words { fill: var(--fg); }
+.wb-picture-frame { fill: color-mix(in srgb, var(--muted) 8%, var(--surface)); stroke: var(--line); stroke-width: 1; }
+.wb-picture-alt { fill: var(--muted); }
 .wb-title { font-weight: 600; }
 .wb-outline { margin: 0 0 1rem; color: var(--muted); }
 .design-frame { display: block; width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }

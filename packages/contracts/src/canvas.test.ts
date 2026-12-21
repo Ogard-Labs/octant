@@ -69,6 +69,7 @@ import {
   CANVAS_CHART_STORY_SCHEMA_VERSION,
   CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+  CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2431,7 +2432,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION + 1);
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION);
+    expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4452,5 +4454,69 @@ describe("a sheet's named ranges and summaries at version 50", () => {
         sheets: [{ ...sheet, summaries: [summary, summary] }],
       }),
     ).toThrow("A sheet lists each summary once.");
+  });
+});
+
+describe("a picture on a whiteboard at version 51", () => {
+  const picture = {
+    blockId: "sketch",
+    schemaVersion: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    kind: "image" as const,
+    alt: "A sketch of the new onboarding screen",
+    generatedImageId: "11111111-1111-4111-8111-111111111111",
+  };
+  const board = {
+    blockId: "workshop",
+    schemaVersion: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    kind: "whiteboard" as const,
+    items: [
+      { itemId: "idea", type: "note" as const, text: "Start from the sketch", x: 0, y: 0 },
+      {
+        itemId: "sketch-on-board",
+        type: "image" as const,
+        imageBlockId: "sketch",
+        x: 200,
+        y: 0,
+        width: 320,
+        height: 200,
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    title: "Workshop",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a picture item at version 51 and refuses it in a document that declares 50", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [picture, board] }).blocks).toEqual([
+      picture,
+      board,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 50,
+        blocks: [
+          { ...picture, schemaVersion: 50 },
+          { ...board, schemaVersion: 50 },
+        ],
+      }),
+    ).toThrow("A picture on a whiteboard requires Canvas schema version 51.");
+  });
+
+  it("holds a picture to a box and a block name, with no source of its own", () => {
+    const withPicture = (next: Record<string, unknown>) => ({
+      ...document,
+      blocks: [picture, { ...board, items: [{ ...board.items[1], ...next }] }],
+    });
+    expect(() => decodeCanvasDefinition(withPicture({ width: undefined }))).toThrow();
+    expect(() => decodeCanvasDefinition(withPicture({ height: 10 }))).toThrow();
+    expect(() =>
+      decodeCanvasDefinition(
+        withPicture({ generatedImageId: "11111111-1111-4111-8111-111111111111" }),
+      ),
+    ).toThrow();
   });
 });

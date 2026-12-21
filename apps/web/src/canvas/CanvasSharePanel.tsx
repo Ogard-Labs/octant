@@ -501,6 +501,7 @@ function SharedSnapshotView(props: {
     item.kind === "block" ? (
       <SnapshotBlock
         block={item.block}
+        blocks={props.document.blocks}
         designRun={designRun}
         designAssets={designAssets}
         figure={figures.get(String(item.block.blockId))}
@@ -534,6 +535,7 @@ function SharedSnapshotView(props: {
           renderCell={(block) => (
             <SnapshotBlock
               block={block}
+              blocks={props.document.blocks}
               designRun={designRun}
               designAssets={designAssets}
               figure={figures.get(String(block.blockId))}
@@ -666,6 +668,8 @@ function sharedImageRuntime(document: CanvasStaticExportDocument): DesignAssetRu
 
 function SnapshotBlock(props: {
   readonly block: SharedBlock;
+  /** The snapshot's blocks, which a whiteboard's pictures name. */
+  readonly blocks: ReadonlyArray<SharedBlock>;
   readonly designRun: DesignRunRuntime | undefined;
   readonly designAssets: DesignAssetRuntime;
   /** The caption the share carries for a numbered figure or table. */
@@ -678,6 +682,7 @@ function SnapshotBlock(props: {
         <ImageBlock block={block} runtime={props.designAssets} />
       ) : (
         <CanvasBlockRenderer
+          allBlocks={props.blocks as CanvasBlock[]}
           block={block as CanvasBlock}
           choiceRuntime={SHARED_CHOICE}
           designAssetRuntime={props.designAssets}

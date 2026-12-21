@@ -370,7 +370,9 @@ and at version 48 (share version 29) the waterfall, bullet, and slope chart
 types, and at version 49 (share version 30) a chart's data `story` (see
 [Charts and dashboards](#charts-and-dashboards)), and at version 50 (share
 version 31) a spreadsheet's named ranges, its `names`, and a sheet's
-`summaries` (see [Working a sheet](#working-a-sheet)), so a
+`summaries` (see [Working a sheet](#working-a-sheet)), and at version 51
+(share version 32) a picture on a whiteboard (see
+[Whiteboard block](#whiteboard-block)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -2100,7 +2102,8 @@ notes with share version 25 (Canvas version 39), and the waterfall, bullet,
 and slope charts with share version 29 (Canvas version 48), and a chart's
 data story with share version 30 (Canvas version 49), and a sheet's
 summaries, as the tables the host computed, with share version 31 (Canvas
-version 50), so a share
+version 50), and a picture on a whiteboard with share version 32 (Canvas
+version 51), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -2171,6 +2174,7 @@ and named sections at whole-point positions. It holds 1 to 200 `items`, up to
 | Shape     | `itemId`, `type: "shape"`, `shape` of `rectangle`, `ellipse`, or `diamond`, `x`, `y`, `width`, `height`, optional `label` (at most 80 characters), `tone` |
 | Connector | `connectorId`, `from`, `to`, optional `label` and `style` of `arrow` (the default), `line`, or `dashed`                                                   |
 | Section   | `sectionId`, `label`, `x`, `y`, `width`, `height`, optional `tone`                                                                                        |
+| Picture   | `itemId`, `type: "image"`, `imageBlockId`, `x`, `y`, `width`, `height` (from Canvas schema version 51, share version 32)                                  |
 
 Positions are the top-left corner in board points, from -20,000 to 20,000. A
 tone is `neutral`, `accent`, `success`, or `danger`. A tint groups notes and is
@@ -2179,6 +2183,25 @@ policy (`validateWhiteboard`) refuses a repeated item, connector, or section
 id, a connector to an item the board lacks, and a connector from an item to
 itself. Items count toward the Canvas's diagram node budget and connectors
 toward its edge budget.
+
+**Pictures on a board** (Canvas schema version 51). A picture item names an
+`image` block of the same Canvas and gives it a box; the board draws that
+block's picture whole inside the box, centred over a faint frame, and the
+block reads in the board instead of again where it sits in the document.
+The picture's source, alt text, and caption stay on the image block, so it
+resolves under the version's provenance, is kept, captured, or generated,
+and is checked exactly as an [Image block](#image-block) is; the board item
+holds only the name and the box. The policy refuses a name that holds no
+image block and a board that places one image twice
+(`whiteboard-image-refused`); an image placed by two boards, or by a board
+and a dashboard, group, flow, or deck, is a block placed twice
+(`block-placed-twice`). A picture has no words of its own: the board's list
+reads it as "Image:" and its alt text, its frame reads "Loading image" or
+"Image unavailable" until the host answers, and removing it from the board
+leaves the image block where it sits, read in the list again. Why name a
+block rather than hold a source: a source on the board would need its own
+resolution, kept-copy sweep, share carrying, and export path beside the
+image block's, and two paths to one picture drift apart.
 
 **Sections file notes.** An item belongs to the section its centre falls in,
 and to the smallest one when sections nest, so moving a note into a section
@@ -2207,8 +2230,9 @@ adds the new block right after the board, and keeps the board and every
 other block as they are. The board sends nothing itself and is offered only
 on head with a queue to the thread. The agent works through the existing
 Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
-guidance to cluster notes in sections 180 points apart and to keep a
-person's positions and words, and a worked workshop board, and the
+guidance to cluster notes in sections 180 points apart, to place a picture
+by naming its image block, and to keep a person's positions and words, and
+a worked workshop board, and the
 `workshop-board` recipe opens as a board with one note to write over.
 
 **Everywhere it is drawn.** The phone draws the board from the same layout
@@ -2217,7 +2241,12 @@ carries it from share version 27 and the public link draws it as SVG without
 script, with the list under it. The HTML and PDF exports draw it, scaled down
 to the export's width when wider, with the list as its reading; Markdown
 writes the list. Thumbnails draw the clusters without words. Word, Excel, and
-PowerPoint do not carry a board. Images are not placed on a board yet.
+PowerPoint do not carry a board. A picture draws everywhere the board does:
+the app and a PNG or PDF from the image block's own picture, the HTML export
+from its inline copy under the file's image budget, and a public link from
+the share's own address for that image (share version 32); the phone draws
+its frame and lists its alt text. Where the picture is not to be had, its
+frame carries its alt text.
 
 ## Plan block
 

@@ -2243,6 +2243,59 @@ describe("design frame pages", () => {
     expect(html).not.toContain("<marker");
   });
 
+  test("draws a picture on a whiteboard from the share's own address, once, with its alt text in the list", async () => {
+    start();
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const image = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: pixel.byteLength,
+      sha256: createHash("sha256").update(pixel).digest("hex"),
+      data: pixel.toString("base64"),
+    };
+    const body = createBody([
+      {
+        blockId: "sketch",
+        schemaVersion: 37,
+        kind: "image",
+        alt: "A sketch of the sign-up screen",
+        imageRef: "image-1",
+      },
+      {
+        blockId: "flow",
+        schemaVersion: 51,
+        kind: "whiteboard",
+        title: "Sign-up flow",
+        items: [
+          { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+          {
+            itemId: "screen",
+            type: "image",
+            imageBlockId: "sketch",
+            x: 300,
+            y: 20,
+            width: 320,
+            height: 200,
+          },
+        ],
+        connectors: [{ connectorId: "to-screen", from: "start", to: "screen" }],
+      },
+    ]);
+    const created = await create({ ...body, document: { ...body.document, images: [image] } });
+    const html = await (await fetch(created.url)).text();
+    expect(html).toContain('class="wb-picture-frame"');
+    expect(html).toMatch(
+      /<image href="[^"]+" x="300" y="20" width="320" height="200" preserveAspectRatio="xMidYMid meet"><title>A sketch of the sign-up screen<\/title><\/image>/,
+    );
+    expect(html).toContain("Image: A sketch of the sign-up screen");
+    expect(html).toContain("Open the app \u2192 Image: A sketch of the sign-up screen");
+    // The board draws the image block it places; the page does not draw it again.
+    expect(html).not.toContain('<img src="');
+  });
+
   test("draws a finished document's header, contents, numbered captions, and notes", async () => {
     start();
     const blocks = [

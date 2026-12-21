@@ -124,6 +124,47 @@ describe("a public share document", () => {
     ).toThrow("A sheet's summaries require Canvas share version 31.");
   });
 
+  it("carries a picture on a whiteboard only from share version 32", () => {
+    // An image the share does not carry still names its block, which the
+    // board draws as its frame and alt text.
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: 51,
+      kind: "image",
+      alt: "A sketch of the new onboarding screen",
+    };
+    const board = {
+      blockId: "workshop",
+      schemaVersion: 51,
+      kind: "whiteboard",
+      items: [
+        {
+          itemId: "sketch-on-board",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({
+        ...document,
+        shareSchemaVersion: 32,
+        blocks: [sketch, board],
+      }).blocks,
+    ).toEqual([sketch, board]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({
+        ...document,
+        shareSchemaVersion: 31,
+        blocks: [sketch, board],
+      }),
+    ).toThrow("A picture on a whiteboard requires Canvas share version 32.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

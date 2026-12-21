@@ -450,6 +450,11 @@ export const CANVAS_CHART_STORY_SCHEMA_VERSION = 49;
 // columns and totalling others, recomputed by a pure function whenever the
 // sheet changes. Sorting and filtering are the grid's view, never stored.
 export const CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION = 50;
+// Version 51 places pictures on a whiteboard: an `image` item names an image
+// block of the same Canvas and gives it a box on the board. The picture keeps
+// its one source and its alt text on that block, so it resolves, is checked,
+// and is shared exactly as an image block is; the board only places it.
+export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -1092,6 +1097,23 @@ export function canvasSpreadsheetUsesSummaries(block: {
         typeof sheet === "object" &&
         sheet !== null &&
         (sheet as { readonly summaries?: unknown }).summaries !== undefined,
+    )
+  );
+}
+
+/** Whether a block is a whiteboard that places a picture, which schema version 51 introduced. */
+export function canvasWhiteboardPlacesImages(block: {
+  readonly kind?: unknown;
+  readonly items?: unknown;
+}): boolean {
+  return (
+    block.kind === "whiteboard" &&
+    Array.isArray(block.items) &&
+    block.items.some(
+      (item: unknown) =>
+        typeof item === "object" &&
+        item !== null &&
+        (item as { readonly type?: unknown }).type === "image",
     )
   );
 }
@@ -5095,10 +5117,28 @@ export const CanvasWhiteboardShape = Schema.Struct({
 });
 export type CanvasWhiteboardShape = typeof CanvasWhiteboardShape.Type;
 
+/**
+ * A picture placed on the board: it names an image block of the same Canvas
+ * and gives it a box. The picture's source, alt text, and caption stay on
+ * that block, which the board draws in place of the list; the box keeps the
+ * whole picture, fitted inside it.
+ */
+export const CanvasWhiteboardImage = Schema.Struct({
+  itemId: CanvasNodeId,
+  type: Schema.Literal("image"),
+  imageBlockId: CanvasBlockId,
+  x: CanvasWhiteboardCoordinate,
+  y: CanvasWhiteboardCoordinate,
+  width: CanvasWhiteboardEdge,
+  height: CanvasWhiteboardEdge,
+});
+export type CanvasWhiteboardImage = typeof CanvasWhiteboardImage.Type;
+
 export const CanvasWhiteboardItem = Schema.Union([
   CanvasWhiteboardNote,
   CanvasWhiteboardTextItem,
   CanvasWhiteboardShape,
+  CanvasWhiteboardImage,
 ]);
 export type CanvasWhiteboardItem = typeof CanvasWhiteboardItem.Type;
 
@@ -5486,6 +5526,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesSummaries),
     requirement: `Named ranges and sheet summaries require Canvas schema version ${String(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasWhiteboardPlacesImages),
+    requirement: `A picture on a whiteboard requires Canvas schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
   },
 ];
 

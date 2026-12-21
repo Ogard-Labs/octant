@@ -241,7 +241,15 @@ uses:
   ([Working a sheet](canvas.md#working-a-sheet)). The service writes each
   table under its sheet and computes nothing. A spreadsheet's named ranges
   stay on the host, because the service evaluates no formula and a formula
-  cell leaves as its computed value.
+  cell leaves as its computed value;
+- a picture on a whiteboard at share version 32, as an item that names one
+  of the share's image blocks and gives it a box
+  ([Whiteboard block](canvas.md#whiteboard-block)). The picture leaves as
+  that block's image, as any image block's does, and nothing else: the
+  service draws it in the board's SVG from the share's own address for that
+  image, fitted whole in its box, and lists it under the board as its alt
+  text. A picture the share does not carry draws as its frame with its alt
+  text.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

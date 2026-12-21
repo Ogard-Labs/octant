@@ -152,9 +152,42 @@ export function canvasDashboardCellSpan(
 }
 
 /**
+ * The image blocks a document's whiteboards place, by id: a block the board
+ * draws in its picture, which therefore reads in the board and not again
+ * where it sits in the list. Only a name that holds an image block counts.
+ */
+export function whiteboardPlacedImageIds(
+  blocks: ReadonlyArray<{
+    readonly kind: string;
+    readonly blockId: string;
+    readonly items?: unknown;
+  }>,
+): ReadonlySet<string> {
+  const images = new Set(
+    blocks.filter((block) => block.kind === "image").map((block) => String(block.blockId)),
+  );
+  const placed = new Set<string>();
+  for (const block of blocks) {
+    if (block.kind !== "whiteboard" || !Array.isArray(block.items)) continue;
+    for (const item of block.items as ReadonlyArray<unknown>) {
+      if (typeof item !== "object" || item === null) continue;
+      const { type, imageBlockId } = item as {
+        readonly type?: unknown;
+        readonly imageBlockId?: unknown;
+      };
+      if (type === "image" && typeof imageBlockId === "string" && images.has(imageBlockId)) {
+        placed.add(imageBlockId);
+      }
+    }
+  }
+  return placed;
+}
+
+/**
  * The document in reading order: each dashboard with its placed blocks in
  * cell order, each tabs or columns block with its children per pane or
- * track, and every other block where it sits. A placed block is drawn only
+ * track, and every other block where it sits. An image a whiteboard places
+ * reads in the board, which draws it, and is left out here. A placed block is drawn only
  * inside the block that places it, and a pane or track may hold a dashboard.
  * A name that is missing, a group inside a group, or a block placed twice is
  * skipped; the policy refuses such a document, so this only guards a reader
@@ -169,6 +202,9 @@ export function canvasReadingOrder<B extends BlockShape>(
   const placedInGroup = new Set<string>();
   const placedInFlow = new Set<string>();
   const placedInDeck = new Set<string>();
+  // A picture a whiteboard places is drawn in the board's picture, so it
+  // reads there and nowhere else.
+  const placedOnBoard = whiteboardPlacedImageIds(blocks);
   for (const block of blocks) {
     if (isDashboard(block)) {
       for (const cell of block.cells) {
@@ -247,7 +283,8 @@ export function canvasReadingOrder<B extends BlockShape>(
       placedInDashboard.has(id) ||
       placedInGroup.has(id) ||
       placedInFlow.has(id) ||
-      placedInDeck.has(id)
+      placedInDeck.has(id) ||
+      placedOnBoard.has(id)
     )
       continue;
     if (!isGroup(block)) {
@@ -262,6 +299,7 @@ export function canvasReadingOrder<B extends BlockShape>(
         if (
           placedInDashboard.has(String(childId)) ||
           placedInFlow.has(String(childId)) ||
+          placedOnBoard.has(String(childId)) ||
           drawn.has(String(childId))
         )
           continue;

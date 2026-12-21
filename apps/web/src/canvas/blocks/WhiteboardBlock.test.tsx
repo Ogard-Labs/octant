@@ -1,8 +1,15 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import type { CanvasBlock, CanvasWhiteboardBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  type CanvasBlock,
+  type CanvasImageBlock,
+  type CanvasWhiteboardBlock,
+} from "@octant/contracts/canvas";
 import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
+import type { DesignAssetRuntime } from "./designDocument";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 import { WhiteboardBlock, type CanvasWhiteboardAgentRuntime } from "./WhiteboardBlock";
 
@@ -22,6 +29,38 @@ function itemAt(board: CanvasWhiteboardBlock, itemId: string) {
   return board.items.find((item) => String(item.itemId) === itemId);
 }
 
+const PIXEL =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+function picturedBoard() {
+  const sketch = decodeCanvasBlock({
+    blockId: "sketch",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "image",
+    generatedImageId: "11111111-1111-4111-8111-111111111111",
+    alt: "A sketch of the sign-up screen",
+  }) as CanvasImageBlock;
+  const board = decodeCanvasBlock({
+    blockId: "flow",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "whiteboard",
+    title: "Sign-up flow",
+    items: [
+      { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+      {
+        itemId: "screen",
+        type: "image",
+        imageBlockId: "sketch",
+        x: 300,
+        y: 20,
+        width: 320,
+        height: 200,
+      },
+    ],
+  }) as CanvasWhiteboardBlock;
+  return { sketch, board };
+}
+
 describe("WhiteboardBlock", () => {
   it("draws every note, shape, section, and connector, and reads as a list too", () => {
     const { container } = render(<WhiteboardBlock block={onboardingWorkshopWhiteboardExample()} />);
@@ -36,6 +75,46 @@ describe("WhiteboardBlock", () => {
     const list = container.querySelector(".canvas-whiteboard__outline");
     expect(list?.textContent).toContain("Where people stall");
     expect(list?.textContent).toContain("Start from a sample Project → Test with five people");
+  });
+
+  it("asks the host for a picture the board places and draws it whole in its box, named by its alt text", async () => {
+    const { sketch, board } = picturedBoard();
+    const resolve = vi.fn<DesignAssetRuntime["resolve"]>(async () => [
+      { assetId: "image" as never, status: "resolved", mediaType: "image/png", data: PIXEL },
+    ]);
+    const { container } = render(
+      <WhiteboardBlock assetRuntime={{ resolve }} block={board} images={[sketch]} />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Image: A sketch of the sign-up screen" }),
+    ).toBeTruthy();
+    expect(screen.getByText("Loading image")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Loading image")).toBeNull());
+    const picture = container.querySelector("image.canvas-whiteboard__picture");
+    expect(picture?.getAttribute("href")).toBe(`data:image/png;base64,${PIXEL}`);
+    expect(picture?.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
+    expect(resolve).toHaveBeenCalledWith("sketch");
+    const list = container.querySelector(".canvas-whiteboard__outline");
+    expect(list?.textContent).toContain("Image: A sketch of the sign-up screen");
+  });
+
+  it("frames a picture it cannot draw as unavailable, and offers only to take it off the board", async () => {
+    const user = userEvent.setup();
+    const { onUpdateBlock, runtime } = editing();
+    const { sketch, board } = picturedBoard();
+    render(<WhiteboardBlock block={board} editRuntime={runtime} images={[sketch]} />);
+
+    expect(screen.getByText("Image unavailable")).toBeInTheDocument();
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Image: A sketch of the sign-up screen" }),
+      { button: 0, pointerId: 1 },
+    );
+    expect(screen.queryByLabelText("Words")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Remove from board" }));
+    const removed = savedBoard(onUpdateBlock);
+    expect(itemAt(removed, "screen")).toBeUndefined();
+    expect(itemAt(removed, "start")).toBeDefined();
   });
 
   it("stays read-only without an edit runtime: no Add note, no words panel", () => {

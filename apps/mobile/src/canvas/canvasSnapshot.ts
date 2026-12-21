@@ -5,7 +5,7 @@ import {
   type CanvasPlanTaskStatus,
   type CanvasVersion,
 } from "@octant/contracts";
-import { whiteboardOutline } from "@octant/domain";
+import { whiteboardOutline, type WhiteboardPictureWords } from "@octant/domain";
 
 const STATUS_MARK: Readonly<Record<CanvasPlanTaskStatus, string>> = {
   todo: "[ ]",
@@ -14,7 +14,7 @@ const STATUS_MARK: Readonly<Record<CanvasPlanTaskStatus, string>> = {
   done: "[x]",
 };
 
-function formatBlock(block: CanvasBlock): string | undefined {
+function formatBlock(block: CanvasBlock, pictures: WhiteboardPictureWords): string | undefined {
   switch (block.kind) {
     case "heading":
       return `${"#".repeat(Math.min(Math.max(block.level, 1), 6))} ${block.text}`;
@@ -69,7 +69,7 @@ function formatBlock(block: CanvasBlock): string | undefined {
     case "map":
       return `### ${block.title ?? "Map"} (${block.markers.length} markers)`;
     case "whiteboard": {
-      const outline = whiteboardOutline(block);
+      const outline = whiteboardOutline(block, pictures);
       const lines = [`### ${block.title ?? "Whiteboard"}`];
       for (const group of outline.groups) {
         lines.push(`#### ${group.label ?? "Elsewhere on the board"}`);
@@ -92,8 +92,15 @@ function formatBlock(block: CanvasBlock): string | undefined {
  */
 export function formatCanvasSnapshot(version: CanvasVersion): string {
   const sections: string[] = [`# ${version.definition.title}`, `Version ${version.sequence}`];
+  // A picture on a whiteboard reads as the alt text of the image block it names.
+  const alts = new Map(
+    version.definition.blocks.flatMap((block) =>
+      block.kind === "image" ? [[String(block.blockId), block.alt] as const] : [],
+    ),
+  );
+  const pictures: WhiteboardPictureWords = (imageBlockId) => alts.get(imageBlockId);
   for (const block of version.definition.blocks) {
-    const formatted = formatBlock(block);
+    const formatted = formatBlock(block, pictures);
     if (formatted !== undefined && formatted.trim().length > 0) {
       sections.push(formatted);
     }

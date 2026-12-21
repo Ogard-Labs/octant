@@ -300,6 +300,7 @@ export type CanvasPolicyRejectionCode =
   | "map-route-points-insufficient"
   | "duplicate-whiteboard-section-id"
   | "whiteboard-self-connector"
+  | "whiteboard-image-refused"
   | "unknown-cross-reference"
   | "malformed-inline-reference"
   | "footnote-empty"
@@ -1232,7 +1233,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "math") validateMath(block);
     if (block.kind === "metric") validateMetric(block);
     if (block.kind === "map") validateMap(block);
-    if (block.kind === "whiteboard") validateWhiteboard(block);
+    if (block.kind === "whiteboard") validateWhiteboard(block, definition.blocks);
   }
   validateDashboards(definition);
   validateLayoutGroups(definition);
@@ -1393,7 +1394,9 @@ function validatePlacedOnce(definition: CanvasDefinition): void {
             ? block.screens.map((screen) => screen.blockId)
             : block.kind === "deck"
               ? block.slides.map((slide) => slide.blockId)
-              : [];
+              : block.kind === "whiteboard"
+                ? block.items.flatMap((item) => (item.type === "image" ? [item.imageBlockId] : []))
+                : [];
     for (const childId of childIds) {
       const id = String(childId);
       const first = placedBy.get(id);
@@ -3194,16 +3197,39 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
 /**
  * A whiteboard names each item, connector, and section once, and a connector
  * joins two different items the board holds: a line to nothing, or from an
- * item to itself, draws as a stray mark rather than a relation.
+ * item to itself, draws as a stray mark rather than a relation. A picture
+ * names an image block the Canvas holds, once: the board draws that block in
+ * place of the list, so a name that holds no image would draw nothing, and a
+ * second item naming it would draw one picture twice.
  */
-function validateWhiteboard(block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>): void {
+function validateWhiteboard(
+  block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>,
+  blocks: ReadonlyArray<CanvasBlock>,
+): void {
   const items = new Set<string>();
+  const pictures = new Set<string>();
   for (const item of block.items) {
     const id = String(item.itemId);
     if (items.has(id)) {
       reject("duplicate-node-id", `Canvas whiteboard ${block.blockId} repeats item ${id}.`);
     }
     items.add(id);
+    if (item.type !== "image") continue;
+    const imageId = String(item.imageBlockId);
+    const target = blocks.find((candidate) => String(candidate.blockId) === imageId);
+    if (target?.kind !== "image") {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places ${imageId}, which is not an image block this Canvas holds.`,
+      );
+    }
+    if (pictures.has(imageId)) {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places image ${imageId} twice; a picture is placed once.`,
+      );
+    }
+    pictures.add(imageId);
   }
   const connectors = new Set<string>();
   for (const connector of block.connectors ?? []) {

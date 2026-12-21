@@ -1,5 +1,10 @@
 import type { CanvasWhiteboardBlock } from "@octant/contracts/canvas";
-import { layoutCanvasWhiteboard, whiteboardOutline } from "@octant/domain/canvas-whiteboard-layout";
+import {
+  layoutCanvasWhiteboard,
+  whiteboardOutline,
+  whiteboardPictureReading,
+  type WhiteboardPictureWords,
+} from "@octant/domain/canvas-whiteboard-layout";
 import type { WhiteboardSectionKind } from "./blocks/WhiteboardBlock";
 
 /** What each kind asks the agent to write from a section's notes. */
@@ -23,8 +28,10 @@ export function whiteboardSectionPrompt(input: {
   readonly block: CanvasWhiteboardBlock;
   readonly sectionId: string;
   readonly into: WhiteboardSectionKind;
+  /** The alt text of each picture the board places, by its image block. */
+  readonly pictures?: WhiteboardPictureWords;
 }): string {
-  const group = whiteboardOutline(input.block).groups.find(
+  const group = whiteboardOutline(input.block, input.pictures).groups.find(
     (candidate) => candidate.sectionId === input.sectionId,
   );
   const label = group?.label ?? input.sectionId;
@@ -37,7 +44,11 @@ export function whiteboardSectionPrompt(input: {
   const words = new Map(
     input.block.items.map((item) => [
       String(item.itemId),
-      item.type === "shape" ? (item.label ?? item.shape) : item.text,
+      item.type === "image"
+        ? whiteboardPictureReading(input.pictures?.(String(item.imageBlockId)))
+        : item.type === "shape"
+          ? (item.label ?? item.shape)
+          : item.text,
     ]),
   );
   const links = layout.connectors

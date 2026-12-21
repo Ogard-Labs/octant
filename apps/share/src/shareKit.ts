@@ -75,6 +75,7 @@ export {
   WHITEBOARD_PADDING,
   WHITEBOARD_SECTION_LABEL_BAND,
   WHITEBOARD_TYPE,
+  wrapWhiteboardText,
 } from "@octant/domain/canvas-whiteboard-layout";
 export {
   treemapChildren,

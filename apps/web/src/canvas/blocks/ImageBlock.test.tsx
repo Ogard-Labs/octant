@@ -58,6 +58,44 @@ describe("an image block that draws a generated image", () => {
   });
 });
 
+describe("an image block a whiteboard places", () => {
+  afterEach(cleanup);
+
+  it("draws once, in the board, and not again where the block sits", async () => {
+    const board = decodeCanvasBlock({
+      blockId: "board",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [
+        {
+          itemId: "cover-on-board",
+          type: "image",
+          imageBlockId: "cover",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+        },
+      ],
+    });
+    const resolve = vi.fn<DesignAssetRuntime["resolve"]>(async () => [
+      { assetId: "image" as never, status: "resolved", mediaType: "image/png", data: PIXEL },
+    ]);
+    const { container } = render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [cover, board] }}
+        designAssetRuntime={{ resolve }}
+      />,
+    );
+    await waitFor(() =>
+      expect(container.querySelector("image.canvas-whiteboard__picture")).not.toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "Image: A lighthouse at dusk" })).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(screen.queryByText("Cover art")).toBeNull();
+  });
+});
+
 describe("an image block that draws a review screenshot", () => {
   afterEach(cleanup);
 

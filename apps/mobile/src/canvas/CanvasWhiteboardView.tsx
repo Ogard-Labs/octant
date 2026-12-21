@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import type { CanvasWhiteboardBlock, CanvasWhiteboardTone } from "@octant/contracts";
-import { layoutCanvasWhiteboard, whiteboardOutline, WHITEBOARD_TYPE } from "@octant/domain";
+import {
+  layoutCanvasWhiteboard,
+  whiteboardOutline,
+  WHITEBOARD_TYPE,
+  type WhiteboardPictureWords,
+} from "@octant/domain";
 import { radii, space, useTheme } from "../../design-system";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
@@ -15,13 +20,18 @@ const MIN_WORDS_SCALE = 0.45;
  * A whiteboard on the phone: the board drawn to the screen's width from the
  * same layout the desktop uses (sections, connectors, notes, and shapes as
  * native views), then the board as a list, section by section, so every word
- * reads at the phone's own text size.
+ * reads at the phone's own text size. A picture the board places is drawn as
+ * its frame, and the list reads it as its image block's alt text.
  */
-export function CanvasWhiteboardView(props: { readonly block: CanvasWhiteboardBlock }) {
+export function CanvasWhiteboardView(props: {
+  readonly block: CanvasWhiteboardBlock;
+  /** The alt text of each picture the board places, by its image block. */
+  readonly pictures?: WhiteboardPictureWords;
+}) {
   const { colors } = useTheme();
   const [width, setWidth] = useState(0);
   const layout = layoutCanvasWhiteboard(props.block);
-  const outline = whiteboardOutline(props.block);
+  const outline = whiteboardOutline(props.block, props.pictures);
   const { bounds } = layout;
   const scale =
     width === 0
@@ -92,8 +102,9 @@ export function CanvasWhiteboardView(props: { readonly block: CanvasWhiteboardBl
                 );
               }),
               ...layout.items.map(({ item, box, lines, role }) => {
-                const tone = item.type === "text" ? undefined : item.tone;
+                const tone = item.type === "note" || item.type === "shape" ? item.tone : undefined;
                 const note = item.type === "note";
+                const picture = item.type === "image";
                 return (
                   <View
                     key={`item-${String(item.itemId)}`}
@@ -109,8 +120,8 @@ export function CanvasWhiteboardView(props: { readonly block: CanvasWhiteboardBl
                             ? (Math.min(box.width, box.height) * scale) / 2
                             : radii.xs,
                         borderWidth: item.type === "text" ? 0 : 1,
-                        borderColor: note ? colors.separator : ink(tone),
-                        backgroundColor: note ? colors.surfaceElevated : "transparent",
+                        borderColor: note || picture ? colors.separator : ink(tone),
+                        backgroundColor: note || picture ? colors.surfaceElevated : "transparent",
                         padding: item.type === "text" ? 0 : 4 * scale + 2,
                         justifyContent: item.type === "shape" ? "center" : "flex-start",
                       },

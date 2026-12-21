@@ -103,6 +103,7 @@ import {
   canvasChartSeriesIssue,
   canvasChartUsesChangeTypes,
   canvasChartTellsStory,
+  canvasWhiteboardPlacesImages,
   canvasChartStoryIssue,
   CanvasChartStoryStep,
   CANVAS_MAX_CHART_STORY_STEPS,
@@ -293,9 +294,15 @@ export const CANVAS_SHARE_CHART_STORY_REQUIREMENT = `A chart's data story requir
 // in a share evaluates a formula again.
 export const CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION = 31;
 export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries require Canvas share version ${String(CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 31 as const;
+// Version 32 accompanies Canvas schema version 51: a picture placed on a
+// whiteboard, as an item naming one of the share's image blocks. The picture
+// leaves as that block's image, as any image block's does, and a public link
+// draws it in the board's picture instead of in the list.
+export const CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION = 32;
+export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 32 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 50 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 51 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -327,6 +334,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   28,
   29,
   30,
+  31,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1874,7 +1882,22 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareSheetSummariesIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareWhiteboardImagesIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a picture on a board needs share version 32. */
+export function canvasShareWhiteboardImagesIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION ||
+    !blocks.some(canvasWhiteboardPlacesImages)
+  );
+}
 
 /** Whether a share's blocks fit its version: a sheet's summaries need share version 31. */
 export function canvasShareSheetSummariesIsAdmitted(

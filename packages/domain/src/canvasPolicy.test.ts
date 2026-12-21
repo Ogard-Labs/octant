@@ -5501,6 +5501,82 @@ describe("whiteboard validation", () => {
     );
   });
 
+  describe("a picture on the board", () => {
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      alt: "A sketch of the new onboarding screen",
+      generatedImageId: "11111111-1111-4111-8111-111111111111",
+    };
+    const picture = (imageBlockId: string, itemId = "sketch-on-board") => ({
+      itemId,
+      type: "image",
+      imageBlockId,
+      x: 900,
+      y: 0,
+      width: 320,
+      height: 200,
+    });
+    const withPictures = (...pictures: ReadonlyArray<unknown>) => ({
+      ...board,
+      items: [...board.items, ...pictures],
+    });
+
+    it("places an image block the Canvas holds", () => {
+      const validated = validateCanvasDefinition(
+        withBlocks([withPictures(picture("sketch")), sketch]),
+      );
+      expect(validated.blocks.map((block) => block.kind)).toEqual(["whiteboard", "image"]);
+    });
+
+    it("refuses a picture that names no image block", () => {
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([withPictures(picture("ghost")), sketch])),
+        "whiteboard-image-refused",
+      );
+      const note = {
+        blockId: "note",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "Hi",
+      };
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([withPictures(picture("note")), note])),
+        "whiteboard-image-refused",
+      );
+    });
+
+    it("refuses one picture placed twice, on one board or by a board and a layout", () => {
+      expectPolicyCode(
+        () =>
+          validateCanvasDefinition(
+            withBlocks([withPictures(picture("sketch"), picture("sketch", "again")), sketch]),
+          ),
+        "whiteboard-image-refused",
+      );
+      const row = {
+        blockId: "row",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "columns",
+        tracks: [{ blockIds: ["sketch"] }, { blockIds: ["aside"] }],
+      };
+      const aside = {
+        blockId: "aside",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "Aside",
+      };
+      expectPolicyCode(
+        () =>
+          validateCanvasDefinition(
+            withBlocks([withPictures(picture("sketch")), row, sketch, aside]),
+          ),
+        "block-placed-twice",
+      );
+    });
+  });
+
   it("names the budget a board past its item count breaks", () => {
     const items = Array.from({ length: 201 }, (_, index) => ({
       itemId: `n${String(index)}`,

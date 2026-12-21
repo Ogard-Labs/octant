@@ -33,6 +33,8 @@ import {
   CANVAS_SHARE_CHART_STORY_REQUIREMENT,
   canvasShareSheetSummariesIsAdmitted,
   CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT,
+  canvasShareWhiteboardImagesIsAdmitted,
+  CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -217,6 +219,11 @@ export const CanvasPublicShareDocument = Schema.Struct({
   Schema.makeFilter(
     (document) => canvasShareSheetSummariesIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) =>
+      canvasShareWhiteboardImagesIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

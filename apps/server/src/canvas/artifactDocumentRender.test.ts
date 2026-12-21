@@ -1719,6 +1719,72 @@ describe("a Canvas as one HTML file", () => {
     expect(destination.body).not.toContain("<img");
   });
 
+  it("draws a picture on a whiteboard from the file's own image once, and reads it as its alt text elsewhere", () => {
+    const sketch = decodeCanvasBlock({
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "66666666-6666-4666-8666-666666666666",
+      alt: "A sketch of the sign-up screen",
+    });
+    const board = decodeCanvasBlock({
+      blockId: "flow",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      title: "Sign-up flow",
+      items: [
+        { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+        {
+          itemId: "screen",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 300,
+          y: 20,
+          width: 320,
+          height: 200,
+        },
+      ],
+      connectors: [{ connectorId: "to-screen", from: "start", to: "screen" }],
+    });
+    const document = { title: "Sign-up", blocks: [sketch, board] };
+    const drawn = renderCanvasHtmlFile(document, {
+      designAssets: new Map([
+        [
+          "sketch",
+          [
+            {
+              assetId: "image" as never,
+              status: "resolved" as const,
+              mediaType: "image/png" as const,
+              data: pixel,
+            },
+          ],
+        ],
+      ]),
+    });
+    if (drawn.kind !== "rendered") throw new Error("expected a file");
+    expect(drawn.body).toContain(
+      `<image href="data:image/png;base64,${pixel}" x="300" y="20" width="320" height="200" preserveAspectRatio="xMidYMid meet"/>`,
+    );
+    // The board draws the image block it places; the file does not draw it again.
+    expect(drawn.body).not.toContain("<img");
+    expect(drawn.body).toContain("<li>Image: A sketch of the sign-up screen</li>");
+
+    const markdown = renderArtifactMarkdown(document);
+    if (markdown.kind !== "rendered") throw new Error("expected a document");
+    expect(markdown.body).toContain("- Image: A sketch of the sign-up screen");
+    expect(markdown.body).toContain("- Open the app \u2192 Image: A sketch of the sign-up screen");
+    expect(markdown.body).not.toContain("66666666-6666-4666-8666-666666666666");
+
+    // A form without the picture draws its frame with the alt text inside it.
+    const destination = renderArtifactHtml(document);
+    if (destination.kind !== "rendered") throw new Error("expected a document");
+    expect(destination.body).not.toContain("<image");
+    expect(destination.body).toMatch(
+      /<text[^>]*text-anchor="middle">A sketch of the sign-up screen<\/text>/,
+    );
+  });
+
   it("carries no host path, file path, or image identity", () => {
     const file = renderCanvasHtmlFile(source, { frames: "as-written", designAssets: resolved });
     if (file.kind !== "rendered") throw new Error("expected a file");

@@ -17,6 +17,7 @@ import {
   CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION,
   CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION,
   CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+  CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -1096,6 +1097,58 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
+  it("carries a picture on a whiteboard from share version 32 as the image block it names", () => {
+    const image = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: 8,
+      sha256: "a".repeat(64),
+      data: "iVBORw0KGgo=",
+    };
+    const sketch = {
+      blockId: "sketch",
+      schemaVersion: 51,
+      kind: "image",
+      alt: "A sketch of the new onboarding screen",
+      imageRef: "image-1",
+    };
+    const board = {
+      blockId: "workshop",
+      schemaVersion: 51,
+      kind: "whiteboard",
+      items: [
+        {
+          itemId: "sketch-on-board",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(32);
+    const shared = {
+      ...document,
+      schemaVersion: CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+      blocks: [sketch, board],
+      images: [image],
+    };
+    expect(decodeCanvasStaticExportDocument(shared)).toEqual(shared);
+    expect(() => decodeCanvasStaticExportDocument({ ...shared, schemaVersion: 31 })).toThrow(
+      "A picture on a whiteboard requires Canvas share version 32.",
+    );
+    // The board names the picture; its bytes leave only as the image block's.
+    const [item] = board.items;
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...shared,
+        blocks: [sketch, { ...board, items: [{ ...item, imageRef: "image-1" }] }],
+      }),
+    ).toThrow();
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1523,7 +1576,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(31);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

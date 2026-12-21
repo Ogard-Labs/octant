@@ -1,4 +1,8 @@
-import type { CanvasWhiteboardBlock, CanvasWhiteboardItem } from "@octant/contracts/canvas";
+import type {
+  CanvasImageBlock,
+  CanvasWhiteboardBlock,
+  CanvasWhiteboardItem,
+} from "@octant/contracts/canvas";
 import {
   addWhiteboardNote,
   editWhiteboardItemText,
@@ -7,6 +11,7 @@ import {
   moveWhiteboardSection,
   removeWhiteboardItem,
   whiteboardOutline,
+  whiteboardPictureReading,
   WHITEBOARD_PADDING,
   WHITEBOARD_SECTION_LABEL_BAND,
   WHITEBOARD_TYPE,
@@ -30,6 +35,8 @@ import { Plus } from "../../ui/icons";
 import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
 import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
 import { useCanvasStill } from "./canvasStill";
+import type { DesignAssetRuntime } from "./designDocument";
+import { imageBlockPictureFrom, type ImageBlockPicture } from "./ImageBlock";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
 /** What a section can be turned into by the Canvas's thread. */
@@ -101,7 +108,9 @@ function clampZoom(zoom: number): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, zoom));
 }
 
+/** The words a person edits on an item; a picture's stay on its image block. */
 function wordsOf(item: CanvasWhiteboardItem): string {
+  if (item.type === "image") return "";
   return item.type === "shape" ? (item.label ?? "") : item.text;
 }
 
@@ -113,10 +122,110 @@ const ITEM_KIND_NAMES = {
   diamond: "Diamond",
 } as const;
 
-function itemName(item: CanvasWhiteboardItem): string {
+function itemName(item: CanvasWhiteboardItem, pictures: BoardPictures): string {
+  if (item.type === "image") {
+    return whiteboardPictureReading(pictures.blocks.get(String(item.imageBlockId))?.alt);
+  }
   const words = wordsOf(item);
   const kind = ITEM_KIND_NAMES[item.type === "shape" ? item.shape : item.type];
   return words === "" ? kind : `${kind}: ${words}`;
+}
+
+/** The image blocks a board places, by id, and where each one's picture stands. */
+interface BoardPictures {
+  readonly blocks: ReadonlyMap<string, CanvasImageBlock>;
+  readonly drawn: ReadonlyMap<string, ImageBlockPicture>;
+}
+
+/**
+ * Asks the host for each picture the board places, as an image block asks for
+ * its own: under the Canvas version's authority, each time the board is drawn.
+ * Without a host to ask, every picture is unavailable.
+ */
+function useBoardPictures(
+  block: CanvasWhiteboardBlock,
+  images: ReadonlyArray<CanvasImageBlock> | undefined,
+  runtime: DesignAssetRuntime | undefined,
+): BoardPictures {
+  const blocks = useMemo(() => {
+    const placed = new Set(
+      block.items.flatMap((item) => (item.type === "image" ? [String(item.imageBlockId)] : [])),
+    );
+    return new Map(
+      (images ?? [])
+        .filter((image) => placed.has(String(image.blockId)))
+        .map((image) => [String(image.blockId), image] as const),
+    );
+  }, [block.items, images]);
+  const ids = [...blocks.keys()].join("\u0000");
+  const [drawn, setDrawn] = useState<ReadonlyMap<string, ImageBlockPicture>>(new Map());
+  useEffect(() => {
+    const wanted = ids === "" ? [] : ids.split("\u0000");
+    if (runtime === undefined) {
+      setDrawn(new Map(wanted.map((id) => [id, { kind: "unavailable" }] as const)));
+      return;
+    }
+    setDrawn(new Map(wanted.map((id) => [id, { kind: "loading" }] as const)));
+    let current = true;
+    for (const id of wanted) {
+      void runtime
+        .resolve(id)
+        .then((assets) => imageBlockPictureFrom(assets))
+        .catch((): ImageBlockPicture => ({ kind: "unavailable" }))
+        .then((picture) => {
+          if (current) setDrawn((shown) => new Map(shown).set(id, picture));
+        });
+    }
+    return () => {
+      current = false;
+    };
+  }, [ids, runtime]);
+  return { blocks, drawn };
+}
+
+/**
+ * A picture on the board: the image block's picture fitted whole inside the
+ * item's box over a faint frame, or the frame with a word on where it stands.
+ */
+function ItemPicture(props: {
+  readonly placed: WhiteboardPlacedItem;
+  readonly picture: ImageBlockPicture | undefined;
+}) {
+  const { box } = props.placed;
+  const picture = props.picture ?? { kind: "unavailable" };
+  return (
+    <>
+      <rect
+        className="canvas-whiteboard__picture-frame"
+        height={box.height}
+        rx={4}
+        width={box.width}
+        x={box.x}
+        y={box.y}
+      />
+      {picture.kind === "drawn" ? (
+        <image
+          className="canvas-whiteboard__picture"
+          height={box.height}
+          href={picture.url}
+          preserveAspectRatio="xMidYMid meet"
+          width={box.width}
+          x={box.x}
+          y={box.y}
+        />
+      ) : (
+        <text
+          className="canvas-whiteboard__picture-state"
+          fontSize={WHITEBOARD_TYPE.label.fontSize}
+          textAnchor="middle"
+          x={box.x + box.width / 2}
+          y={box.y + box.height / 2 + 4}
+        >
+          {picture.kind === "loading" ? "Loading image" : "Image unavailable"}
+        </text>
+      )}
+    </>
+  );
 }
 
 /** An item's words as SVG lines, from the same wrapping every export uses. */
@@ -160,6 +269,7 @@ function ItemWords(props: { readonly placed: WhiteboardPlacedItem }) {
 
 function ItemShape(props: { readonly placed: WhiteboardPlacedItem }) {
   const { item, box } = props.placed;
+  if (item.type === "image") return null;
   if (item.type === "text") {
     return (
       <rect
@@ -229,8 +339,13 @@ export function WhiteboardBlock(props: {
   readonly block: CanvasWhiteboardBlock;
   readonly editRuntime?: CanvasDocumentEditRuntime;
   readonly agentRuntime?: CanvasWhiteboardAgentRuntime;
+  /** The Canvas's image blocks, which the board's pictures name. */
+  readonly images?: ReadonlyArray<CanvasImageBlock>;
+  /** Asks the host for a picture; absent, every picture is unavailable. */
+  readonly assetRuntime?: DesignAssetRuntime;
 }) {
   const { block, editRuntime, agentRuntime } = props;
+  const pictures = useBoardPictures(block, props.images, props.assetRuntime);
   const still = useCanvasStill();
   const editable = editRuntime !== undefined && !still;
   const [overrides, setOverrides] = useState<ReadonlyMap<string, WhiteboardPoint>>(new Map());
@@ -576,7 +691,10 @@ export function WhiteboardBlock(props: {
     }
   };
 
-  const outline = useMemo(() => whiteboardOutline(block), [block]);
+  const outline = useMemo(
+    () => whiteboardOutline(block, (imageBlockId) => pictures.blocks.get(imageBlockId)?.alt),
+    [block, pictures.blocks],
+  );
   const selectedId = selection?.id;
 
   return (
@@ -688,10 +806,13 @@ export function WhiteboardBlock(props: {
         ))}
         {layout.items.map((placed) => {
           const id = String(placed.item.itemId);
-          const tone = placed.item.type === "text" ? undefined : placed.item.tone;
+          const tone =
+            placed.item.type === "note" || placed.item.type === "shape"
+              ? placed.item.tone
+              : undefined;
           return (
             <g
-              aria-label={itemName(placed.item)}
+              aria-label={itemName(placed.item, pictures)}
               className="canvas-whiteboard__item"
               data-item-id={id}
               data-selected={selectedId === id && selection?.kind === "item" ? "true" : "false"}
@@ -704,12 +825,33 @@ export function WhiteboardBlock(props: {
               tabIndex={still ? -1 : 0}
             >
               <ItemShape placed={placed} />
+              {placed.item.type === "image" ? (
+                <ItemPicture
+                  picture={pictures.drawn.get(String(placed.item.imageBlockId))}
+                  placed={placed}
+                />
+              ) : null}
               <ItemWords placed={placed} />
             </g>
           );
         })}
       </svg>
-      {selectedItem === undefined || !editable ? null : (
+      {selectedItem?.type !== "image" || !editable ? null : (
+        <div className="canvas-whiteboard__panel">
+          <span className="canvas-whiteboard__panel-label">{itemName(selectedItem, pictures)}</span>
+          <div className="canvas-whiteboard__panel-actions">
+            <OctantButton
+              disabled={block.items.length <= 1}
+              onClick={removeSelected}
+              type="button"
+              variant="ghost"
+            >
+              Remove from board
+            </OctantButton>
+          </div>
+        </div>
+      )}
+      {selectedItem === undefined || selectedItem.type === "image" || !editable ? null : (
         <div className="canvas-whiteboard__panel">
           <label className="canvas-whiteboard__panel-label" htmlFor={`${markerScope}-words`}>
             {selectedItem.type === "shape" ? "Label" : "Words"}
