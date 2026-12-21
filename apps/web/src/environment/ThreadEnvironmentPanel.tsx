@@ -78,7 +78,8 @@ export interface ThreadEnvironmentPanelProps {
  * Routes the active pane's authoritative Environment into the floating
  * Environment card, laid out in work order: workspace, changes, pull
  * requests and session. Without a dock host the content renders in
- * place, which is how component tests and non-shell hosts see it.
+ * place, which is how component tests and non-shell hosts see it; when the
+ * host it stood in goes away, it waits one frame for the next host first.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
@@ -96,10 +97,11 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // Environment arrive on different renders. Follow whatever host the document
   // currently holds without re-rendering when the same element stays mounted.
   const knownHost = useRef<Element | null>(null);
-  // The panel renders into one container of its own that moves from host to
-  // host. Portalled straight into each host, a narrowed window (which floats
-  // the Environment in another host) remounted everything in it, and Share
-  // with visitor closed under the person, its new link lost.
+  // While a host is known, the panel renders into one container of its own
+  // that moves from host to host. Portalled straight into each host, a
+  // narrowed window (which floats the Environment in another host) remounted
+  // everything in it, and Share with visitor closed under the person, its new
+  // link lost.
   const [mount] = useState(() => document.createElement("div"));
   const [docked, setDocked] = useState(false);
   useLayoutEffect(() => {
@@ -114,12 +116,22 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       setDocked(false);
       return;
     }
+    let undock = 0;
     const sync = () => {
       const next = document.querySelector("[data-octant-environment-dock]");
       if (knownHost.current === next) return;
       knownHost.current = next;
       setDockHost(next);
-      if (next !== null) setDocked(true);
+      window.cancelAnimationFrame(undock);
+      if (next !== null) {
+        setDocked(true);
+        return;
+      }
+      // A host swapped in two steps leaves none for a moment, so the content
+      // waits a frame for the next one; with still none it renders in place.
+      undock = window.requestAnimationFrame(() => {
+        if (knownHost.current === null) setDocked(false);
+      });
     };
     sync();
     // Skip pure transcript mutations when the dock host is already connected so
@@ -136,7 +148,10 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       sync();
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.cancelAnimationFrame(undock);
+    };
   }, [shown]);
 
   if (!shown) return null;

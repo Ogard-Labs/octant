@@ -129,18 +129,18 @@ describe("the thread environment panel", () => {
         </button>
       );
     }
-    const panel = (
-      <ThreadEnvironmentPanel computer={<ShareRow />} open summary={{ identity }} />
-    );
+    const panel = <ThreadEnvironmentPanel computer={<ShareRow />} open summary={{ identity }} />;
     const { rerender } = render(
       <>
         <div data-octant-environment-dock data-testid="docked" key="docked" />
         {panel}
       </>,
     );
-    fireEvent.click(await within(await screen.findByTestId("docked")).findByRole("button", {
-      name: "Share with visitor…",
-    }));
+    fireEvent.click(
+      await within(await screen.findByTestId("docked")).findByRole("button", {
+        name: "Share with visitor…",
+      }),
+    );
     expect(screen.getByText("Share with visitor is open")).toBeVisible();
 
     // A narrow window shows the Environment as a floating card: another host.
@@ -151,8 +151,41 @@ describe("the thread environment panel", () => {
       </>,
     );
     await waitFor(() =>
-      expect(within(screen.getByTestId("floating")).getByText("Share with visitor is open")).toBeVisible(),
+      expect(
+        within(screen.getByTestId("floating")).getByText("Share with visitor is open"),
+      ).toBeVisible(),
     );
+  });
+
+  it("renders in place again when its dock host goes away while it is shown", async () => {
+    const panel = (
+      <ThreadEnvironmentPanel open summary={{ identity }}>
+        <p>Checkout facts</p>
+      </ThreadEnvironmentPanel>
+    );
+    const { rerender } = render(
+      <>
+        <div data-octant-environment-dock data-testid="dock-host" />
+        {panel}
+      </>,
+    );
+    await waitFor(() =>
+      expect(within(screen.getByTestId("dock-host")).getByText("Checkout facts")).toBeVisible(),
+    );
+
+    // The host is removed and none replaces it: the panel (kept mounted in the
+    // same place) shows in place, not in the container the host took with it.
+    rerender(
+      <>
+        {null}
+        {panel}
+      </>,
+    );
+    expect(screen.queryByTestId("dock-host")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Environment details" })).toBeVisible(),
+    );
+    expect(screen.getByText("Checkout facts")).toBeVisible();
   });
 
   it("copies the full checkout path without opening the project action", async () => {
