@@ -1,8 +1,4 @@
-import type {
-  CanvasDiagramBlock,
-  CanvasFlowBlock,
-  CanvasFlowEdge,
-} from "@octant/contracts/canvas";
+import type { CanvasDiagramBlock, CanvasFlowBlock, CanvasFlowEdge } from "@octant/contracts/canvas";
 import type { CanvasDiagramNodePosition } from "@octant/contracts/canvas-board";
 import {
   CANVAS_DIAGRAM_ICON_PATHS,
