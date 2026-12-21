@@ -257,6 +257,7 @@ describe("buildCanvasDocx", () => {
             schemaVersion: CANVAS_SCHEMA_VERSION,
             kind: "spreadsheet",
             blockId: "costs",
+            title: "Costs",
             sheets: [
               {
                 sheetId: "plan",
