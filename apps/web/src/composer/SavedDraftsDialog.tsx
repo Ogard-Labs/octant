@@ -72,6 +72,13 @@ export function SavedDraftsDialog(props: {
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [query]);
+  // The rows' room keeps the height the whole list takes while the person
+  // types, so the hint and the dialog's foot stay put as matches fall away.
+  const [rowsHeight, setRowsHeight] = useState<number>();
+  useLayoutEffect(() => {
+    if (query === "") setRowsHeight(list.current?.offsetHeight);
+  }, [query, props.entries]);
+  const rowsRoom = query === "" || rowsHeight === undefined ? undefined : { minHeight: rowsHeight };
 
   const results = props.entries.flatMap((entry) => {
     const project = projectName(entry.source);
@@ -167,14 +174,14 @@ export function SavedDraftsDialog(props: {
             )}
           </div>
           {results.length === 0 ? (
-            <div className="saved-drafts__empty">
+            <div className="saved-drafts__empty" style={rowsRoom}>
               <p role="status">No saved drafts match.</p>
               <OctantButton onClick={clearSearch} type="button" variant="link">
                 Clear search
               </OctantButton>
             </div>
           ) : (
-            <ul className="saved-drafts__list" ref={list}>
+            <ul className="saved-drafts__list" ref={list} style={rowsRoom}>
               {results.map(({ entry, label, project, reason, action }) => {
                 const id = titleId + entry.id;
                 const name = project ? `“${label}” from ${project}` : `“${label}”`;
