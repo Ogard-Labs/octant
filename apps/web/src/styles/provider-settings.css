@@ -923,6 +923,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: var(--oct-space-2);
   padding: var(--oct-space-3) var(--oct-space-4);
 }
@@ -931,9 +932,35 @@
   padding: var(--oct-space-3) var(--oct-space-4);
 }
 
+/* The search takes the wide column, 288px, and the filter the row's end, so
+   the field is a width Settings already uses rather than whatever the
+   filter left of the row. */
 .endpoint-models__search {
-  flex: 1 1 200px;
+  flex: 0 1 calc(1.6 * var(--oct-settings-control));
   min-width: 0;
+}
+
+/* Diagnostics is Connection's last row, a fold: the group's last corner is
+   its own. */
+.endpoint-detail__diagnostics,
+.endpoint-detail__diagnostics > .setfold {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+/* A field of several lines keeps its label on its first line, not centred
+   against its whole height. */
+.settings-view
+  :is(.endpoint-connection, .provider-details__section--configuration)
+  .setrow:has(> .setrow-control textarea) {
+  align-items: start;
+}
+
+.settings-view
+  :is(.endpoint-connection, .provider-details__section--configuration)
+  .setrow:has(> .setrow-control textarea)
+  > .setrow-label {
+  margin-top: var(--oct-space-2);
 }
 
 .endpoint-models__none {
