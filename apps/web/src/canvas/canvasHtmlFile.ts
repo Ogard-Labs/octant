@@ -106,7 +106,7 @@ export function deckSlidePictures(
       return new Blob([decodeBase64Bytes(result.base64)], { type: "image/png" });
     }
     throw new Error(
-      result.kind === "refused" ? result.message : "The host could not draw this slide.",
+      result.kind === "refused" ? result.message : "This computer could not draw this slide.",
     );
   };
 }

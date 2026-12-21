@@ -4505,12 +4505,24 @@ describe("an interactive slide at version 52", () => {
       },
     ],
   };
+  // A deck holds at least two slides: the running one and a static one.
+  const still = {
+    blockId: "still",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Still",
+    size: "slide" as const,
+    frames: [{ frameId: "scene", title: "Scene", html: "<p>Still</p>" }],
+  };
   const deck = {
     blockId: "talk",
     schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
     kind: "deck" as const,
     title: "Talk",
-    slides: [{ slideId: "one", blockId: "orbit", frameId: "scene" }],
+    slides: [
+      { slideId: "one", blockId: "orbit", frameId: "scene" },
+      { slideId: "two", blockId: "still", frameId: "scene" },
+    ],
   };
   const document = {
     schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
@@ -4520,8 +4532,9 @@ describe("an interactive slide at version 52", () => {
   } as const;
 
   it("decodes a slide that shows a running design at version 52 and refuses it in a document that declares 51", () => {
-    expect(decodeCanvasDefinition({ ...document, blocks: [runner, deck] }).blocks).toEqual([
+    expect(decodeCanvasDefinition({ ...document, blocks: [runner, still, deck] }).blocks).toEqual([
       runner,
+      still,
       deck,
     ]);
     expect(() =>
@@ -4530,6 +4543,7 @@ describe("an interactive slide at version 52", () => {
         schemaVersion: 51,
         blocks: [
           { ...runner, schemaVersion: 51 },
+          { ...still, schemaVersion: 51 },
           { ...deck, schemaVersion: 51 },
         ],
       }),
@@ -4545,18 +4559,14 @@ describe("an interactive slide at version 52", () => {
         schemaVersion: 51,
         blocks: [
           { ...runner, schemaVersion: 51 },
+          { ...still, schemaVersion: 51 },
           {
             ...deck,
             schemaVersion: 51,
-            slides: [{ slideId: "one", blockId: "still", frameId: "scene" }],
-          },
-          {
-            blockId: "still",
-            schemaVersion: 51,
-            kind: "design" as const,
-            title: "Still",
-            size: "slide" as const,
-            frames: [{ frameId: "scene", title: "Scene", html: "<p>Still</p>" }],
+            slides: [
+              { slideId: "one", blockId: "still", frameId: "scene" },
+              { slideId: "two", blockId: "still", frameId: "scene" },
+            ],
           },
         ],
       }),
