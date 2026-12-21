@@ -138,13 +138,13 @@ export interface AutomationCenterProps {
   /** A routine to open when the center is shown, e.g. from a thread's Environment. */
   readonly focusAutomationId?: string;
   /**
-   * The Workflows page. Without it the center shows routines only and has no
-   * Routines / Workflows switch.
+   * Only enabled hosts offer the Workflows tab. Explicit history and run links
+   * remain usable while runs are suspended.
    */
   readonly workflows?: Omit<
     WorkflowsViewProps,
     "projects" | "offered" | "narrow" | "now" | "generateId" | "onOpenThread"
-  >;
+  > & { readonly openHistory?: boolean };
   readonly initialSection?: AutomationSection;
 }
 
@@ -187,18 +187,17 @@ const FILTERS: readonly { readonly value: AutomationCenterFilter; readonly label
 export function AutomationCenter(props: AutomationCenterProps) {
   const controller = useAutomationCenterController({ client: props.client });
   const [editor, setEditor] = useState<EditorState>({ kind: "closed" });
+  const workflowsEnabled = props.workflows?.settings.workflowsEnabled === true;
+  const workflowTarget =
+    props.workflows?.focusRun ?? (props.workflows?.openHistory ? "history" : undefined);
   const [section, setSection] = useState<AutomationSection>(
-    props.workflows === undefined
-      ? "routines"
-      : (props.initialSection ??
-          (props.workflows.focusRun === undefined ? "routines" : "workflows")),
+    workflowTarget === undefined ? (props.initialSection ?? "routines") : "workflows",
   );
-  // A run the shell asks to open switches to the page that shows it.
-  const focusedRun = props.workflows?.focusRun;
   useEffect(() => {
-    if (focusedRun !== undefined) setSection("workflows");
-  }, [focusedRun]);
-  const showingWorkflows = section === "workflows" && props.workflows !== undefined;
+    if (workflowTarget !== undefined) setSection("workflows");
+  }, [workflowTarget]);
+  const showingWorkflows =
+    section === "workflows" && (workflowsEnabled || workflowTarget !== undefined);
   const [eventSources, setEventSources] = useState<ReadonlyArray<AutomationEventSourceChoice>>([]);
   useEffect(() => {
     if (editor.kind === "closed" || props.client.eventSources === undefined) return;
@@ -406,7 +405,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                   value=""
                 />
               )}
-              {props.workflows === undefined ? null : (
+              {workflowsEnabled ? (
                 <OctantToggleGroup<AutomationSection>
                   aria-label="Choose a page"
                   className="automation-center__sections segmented"
@@ -429,7 +428,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                     Workflows
                   </OctantToggleGroupItem>
                 </OctantToggleGroup>
-              )}
+              ) : null}
             </>
           }
           // The title names the page the switch shows: "Automations" over

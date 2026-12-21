@@ -1063,7 +1063,9 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     id: "settings-workflow-limits",
     settled: async () => {
       const options = { block: "center", container: "nearest" } as const;
-      document.querySelector('[data-setting-id="workflow-runs-active"]')?.scrollIntoView(options);
+      const limit = document.querySelector('[data-setting-id="workflow-runs-active"]');
+      if (!limit) throw new Error("Expected the workflow limits to be visible.");
+      limit.scrollIntoView(options);
     },
     render: () => (
       <SettingsView
@@ -1074,7 +1076,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
         onSearchChange={noop}
         onSettingsChange={noop}
         search=""
-        settings={defaultShellSettings()}
+        settings={{ ...defaultShellSettings(), workflowsEnabled: true }}
         sidebarVibrancySupported
         themeController={themeController()}
       />

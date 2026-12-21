@@ -840,8 +840,10 @@ enabled (`hasActionableDelivery`), and Code Environment lets the person
 configure destinations on demand. Additional non-Git delivery targets remain
 absent until wired with their own artifact observer and per-act approval.
 
-**Machines in the person's own cloud account (built).** A cloud machine target
-plugin creates and manages Ubuntu cloud computers in the person's own cloud
+**Machines in the person's own cloud account (built).** Saving a new account
+key or creating a machine requires **Settings › Experimental › Cloud machine
+provisioning** (off by default). Existing machines remain manageable while it
+is off. A cloud machine target plugin creates and manages Ubuntu cloud computers in the person's own cloud
 account through a credential reference the credential broker holds, exposing
 them as [Server Projects](server-projects.md#machines-in-the-persons-cloud-account)
 with suspend, resume, wake-on-open, and confirmed destroy. Boat.dev ships as a

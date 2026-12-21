@@ -24,6 +24,8 @@ import {
   mobileUsageAccounts,
   readMobileProviderUsageLimits,
   resolveMobileWorkApproval,
+  restoreArchivedMobileThread,
+  setMobileThreadRest,
   searchMobileTranscripts,
   sendMobileChatTurn,
   sendMobileCodeTurn,
@@ -93,6 +95,39 @@ describe("mobile mock scenarios", () => {
 
     await expect(chat.json()).resolves.toMatchObject({ threads: expect.any(Array) });
     await expect(code.json()).resolves.toMatchObject({ threads: expect.any(Array) });
+  });
+
+  it("takes a pin away on Settle and accepts Archive and its Undo in the sample list", async () => {
+    const { transports } = createMobileMockScenario("full");
+    const [transport] = transports;
+    const listed = async () => (await listAllHostsMobileInbox(transports)).rows;
+    const row = (await listed()).find((thread) => thread.title === "Sketch the onboarding copy");
+    if (!row || !transport) throw new Error("Missing sample thread");
+    const pin = await setMobileThreadRest({
+      row,
+      transport,
+      action: { kind: "pin", pinned: true },
+    });
+    if (pin.status !== "done" || pin.version === undefined) throw new Error("Pin refused");
+    const settle = await setMobileThreadRest({
+      row: { ...row, version: pin.version },
+      transport,
+      action: { kind: "put-away" },
+    });
+    if (settle.status !== "done" || settle.version === undefined) throw new Error("Settle refused");
+    expect((await listed()).find((entry) => entry.threadId === row.threadId)?.pinned).not.toBe(
+      true,
+    );
+    const archive = await setMobileThreadRest({
+      row: { ...row, version: settle.version },
+      transport,
+      action: { kind: "archive" },
+    });
+    if (archive.status !== "done" || archive.version === undefined)
+      throw new Error("Archive refused");
+    expect((await listed()).some((entry) => entry.threadId === row.threadId)).toBe(false);
+    await restoreArchivedMobileThread({ row: { ...row, version: archive.version }, transport });
+    expect((await listed()).some((entry) => entry.threadId === row.threadId)).toBe(true);
   });
 
   it("lets a sample thread be set to never settle automatically and back", async () => {

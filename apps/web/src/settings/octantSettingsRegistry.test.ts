@@ -68,14 +68,14 @@ describe("octantSettingsRegistry", () => {
     ["Visitor links", "hub-visitor-links"],
     ["Webhook endpoints", "hub-webhook-endpoints"],
     ["Device relay", "hub-device-relay"],
-  ])("finds the public entrance control %s on Remote access, first", (query, setting) => {
+  ])("finds the public entrance control %s on Experimental, first", (query, setting) => {
     expect(
       searchSettings(
         listAvailableSections(octantSettingsRegistry, capabilities),
         capabilities,
         query,
       )[0],
-    ).toMatchObject({ kind: "setting", sectionId: "remote-access", settingId: setting });
+    ).toMatchObject({ kind: "setting", sectionId: "experimental", settingId: setting });
   });
 
   it.each(["transcribe", "transcription"])("finds the Transcribe with menu by %s", (query) => {
@@ -189,6 +189,7 @@ describe("octantSettingsRegistry", () => {
       "host",
       "usage",
       "diagnostics",
+      "experimental",
     ]);
     expect(settingsCommandPages(() => true).map(({ id, label }) => ({ id, label }))).toEqual(
       octantSettingsRegistry.sections.map(({ id, label }) => ({ id, label })),
@@ -327,7 +328,6 @@ describe("octantSettingsRegistry", () => {
     const ids = (id: string) => section(id)?.settings.map((setting) => setting.id);
     expect(section("host")?.scope).toBe("host");
     expect(ids("host")).toEqual([
-      "workflows",
       "resource-limits",
       "resource-maxCommands",
       "resource-maxWorkers",
@@ -639,7 +639,6 @@ describe("octantSettingsRegistry", () => {
       "provider-manual-model-ids",
       "provider-claude-account",
       "provider-claude-artifacts",
-      "provider-claude-code-mode",
       "provider-web-tools",
       "provider-native-setup",
       "provider-own-memory",
@@ -670,6 +669,8 @@ describe("octantSettingsRegistry", () => {
       "code-worktree-scope",
       "code-worktree-location",
       "code-worktree-start-from-origin",
+      "code-worktree-clone-dependencies",
+      "code-worktree-clone-env-files",
       "code-background-fetch",
       "code-auto-pull-default-branch",
       "code-worktree-branch-prefix",
@@ -687,6 +688,23 @@ describe("octantSettingsRegistry", () => {
       "cleaned-up-worktrees",
       "host-worktrees",
     ]);
+  });
+
+  it("finds the Project .env option only in a window that offers it", () => {
+    const search = (envFileCloningOffered: boolean) => {
+      const caps = { ...capabilities, envFileCloningOffered };
+      return searchSettings(
+        listAvailableSections(octantSettingsRegistry, caps),
+        caps,
+        "clone .env files",
+      );
+    };
+    const setting = expect.objectContaining({
+      settingId: "code-worktree-clone-env-files",
+      scope: "project",
+    });
+    expect(search(false)).not.toContainEqual(setting);
+    expect(search(true)).toContainEqual(setting);
   });
 
   it("does not offer the worktree lists in search where the window has no such section", () => {
@@ -1003,7 +1021,8 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "provider-*-deployment-ids": "provider-manual-model-ids",
   "endpoint-*-cloud-sessions": "model-endpoints",
   "provider-*-claude-artifacts": "provider-claude-artifacts",
-  "provider-*-claude-code-mode": "provider-claude-code-mode",
+  "provider-*-claude-code-mode": "claude-code-mode",
+  "provider-*-codex-background-compaction": "codex-background-compaction",
   "provider-*-native-setup": "provider-native-setup",
   "provider-*-web-tools": "provider-web-tools",
   "provider-*-own-memory": "provider-own-memory",

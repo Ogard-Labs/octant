@@ -155,6 +155,7 @@ export type ProviderSettingsListProps = Pick<
   | "onSetEnabled"
   | "onSetClaudeArtifactDelivery"
   | "onSetClaudeCodeMode"
+  | "onOpenExperimental"
   | "onSetProviderNativeSetup"
   | "onSetProviderOwnMemory"
   | "onDataTagsChange"
@@ -465,6 +466,9 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         {...(props.onSetClaudeCodeMode === undefined
           ? {}
           : { onSetClaudeCodeMode: props.onSetClaudeCodeMode })}
+        {...(props.onOpenExperimental === undefined
+          ? {}
+          : { onOpenExperimental: props.onOpenExperimental })}
         {...(props.onSetProviderNativeSetup === undefined
           ? {}
           : { onSetProviderNativeSetup: props.onSetProviderNativeSetup })}
@@ -862,6 +866,7 @@ interface ProviderRowProps {
   readonly onSetEnabled: ProviderSettingsViewProps["onSetEnabled"];
   readonly onSetClaudeArtifactDelivery?: ProviderSettingsViewProps["onSetClaudeArtifactDelivery"];
   readonly onSetClaudeCodeMode?: ProviderSettingsViewProps["onSetClaudeCodeMode"];
+  readonly onOpenExperimental?: ProviderSettingsViewProps["onOpenExperimental"];
   readonly onSetProviderNativeSetup?: ProviderSettingsViewProps["onSetProviderNativeSetup"];
   readonly onSetProviderOwnMemory?: ProviderSettingsViewProps["onSetProviderOwnMemory"];
   readonly onDataTagsChange: ProviderSettingsViewProps["onDataTagsChange"];
@@ -2107,7 +2112,22 @@ function ProviderRow(props: ProviderRowProps) {
                 />
               )}
               {props.instance.driverKind !== "claude" ||
-              props.onSetClaudeCodeMode === undefined ? null : (
+              props.onSetClaudeCodeMode === undefined ? null : props.onOpenExperimental ? (
+                <SettingRow
+                  description={
+                    props.instance.configuration.codeMode === true
+                      ? "On for this account."
+                      : "Off for this account."
+                  }
+                  label="Claude Code Mode"
+                  scope="host"
+                  settingId={`provider-${props.instance.id}-claude-code-mode`}
+                >
+                  <OctantButton onClick={props.onOpenExperimental} size="sm" variant="secondary">
+                    Open Experimental
+                  </OctantButton>
+                </SettingRow>
+              ) : (
                 <ClaudeCodeModeSetting
                   disabled={disabled}
                   instance={props.instance}

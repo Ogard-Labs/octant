@@ -510,11 +510,13 @@ keeps its own switch ([several Claude accounts](runtime-claude.md)).
 
 ### Claude Code Mode
 
-A Claude account's details also carry **Enable Claude Code Mode**, off for
-every account until the person enables it (maintainer request, 2026-12-09). It
+**Settings › Experimental › Claude Code Mode** holds a switch for each Claude
+account, off until the person enables it. The local account details show its
+state and open Experimental. A paired browser or another computer's provider
+page without that destination keeps the same switch in account details. It
 opts the account's Work and Code threads outside Plan and Strict into Claude
 Code's experimental Code Mode on Claude Code 2.1.330 or later, without lifting
-Octant's telemetry guards. Under the switch a standing warning-tone notice says
+Octant's telemetry guards. Under the switches a shared warning-tone notice says
 that Code Mode is experimental and may change or fall back to ordinary tools in
 any Claude Code release, that generated JavaScript runs in Claude's own process
 outside the command sandbox, and that resuming a Code Mode session with Code

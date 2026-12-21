@@ -1447,9 +1447,9 @@ does Plan or a single-use session.
 ### Code Mode
 
 Claude Code's experimental Code Mode is available as an explicit account-level
-opt-in on Claude Code 2.1.330 or later (maintainer request, 2026-12-09;
-partly built; account switch in
-[Model endpoints: Claude Code Mode](model-endpoints.md#claude-code-mode)).
+opt-in on Claude Code 2.1.330 or later. **Settings › Experimental › Claude Code
+Mode** shows one [account switch](model-endpoints.md#claude-code-mode) per
+Claude account. Each keeps its existing choice and confirmation rules.
 Starting with Claude Code 2.1.330, headless `sdk-ts` launches activate Code Mode
 when `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1` is passed in flag settings
 (`settings.env`), and since Claude Code 2.1.329 `DISABLE_TELEMETRY` no longer

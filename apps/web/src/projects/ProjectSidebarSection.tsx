@@ -457,7 +457,7 @@ export interface ProjectSidebarSectionProps {
   readonly statusHeadings?: boolean;
   /**
    * Opt-in sidebar thread folders controller and actions. Absent when
-   * Settings › Sidebar › Thread folders is off, keeping the sidebar identical.
+   * Settings › Experimental › Thread folders is off, keeping the sidebar identical.
    */
   readonly threadFolders?: ThreadFoldersSidebarBinding;
 }

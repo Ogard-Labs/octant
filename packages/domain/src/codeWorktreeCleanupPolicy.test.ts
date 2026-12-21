@@ -126,6 +126,14 @@ describe("worktreeReclaimTrigger", () => {
 });
 
 describe("resolveWorktreeSettingsForProject", () => {
+  it("lets a Project override dependency cloning and defaults to on", () => {
+    const id = "10000000-0000-4000-8000-000000000001";
+    const settings = { cloneDependencies: false, byProject: { [id]: { cloneDependencies: true } } };
+    expect(resolveWorktreeSettingsForProject(undefined).cloneDependencies !== false).toBe(true);
+    expect(resolveWorktreeSettingsForProject(settings).cloneDependencies).toBe(false);
+    expect(resolveWorktreeSettingsForProject(settings, id).cloneDependencies).toBe(true);
+  });
+
   it("falls back to every-Project settings and merges per-Project overrides cleanly", () => {
     const projectA = "10000000-0000-4000-8000-000000000001";
     const projectB = "10000000-0000-4000-8000-000000000002";

@@ -437,8 +437,9 @@ describe("SettingsView", () => {
     });
     expect(codexQuiet).toHaveTextContent("After 1 hour");
     expect(
-      within(codexRow).getByRole("combobox", { name: "Background compaction for Codex" }),
-    ).toHaveTextContent("Use default");
+      within(codexRow).queryByRole("combobox", { name: "Background compaction for Codex" }),
+    ).toBeNull();
+    expect(within(codexRow).getByRole("button", { name: "Open Experimental" })).toBeVisible();
     await user.click(codexQuiet);
     await user.click(await screen.findByRole("option", { name: "Use default" }));
     expect(props.onSettingsChange).toHaveBeenLastCalledWith({ accountCompaction: {} });
@@ -894,7 +895,6 @@ describe("SettingsView", () => {
       "Coordinators",
       "Pull requests",
       "Waiting",
-      "Workflows",
       "Pick element",
       "Browser recording",
       "Automations",
@@ -1109,7 +1109,7 @@ describe("SettingsView", () => {
     expect(section).not.toHaveTextContent(/on the host computer/);
   });
 
-  it("lands a Nightly client's search for a public entrance setting on the entrance's row in Remote access", async () => {
+  it("lands a Nightly client's search for a public entrance setting on the entrance's row in Experimental", async () => {
     renderSettings({
       initialDeepLink: { section: "public-entrance", setting: "hub-public-funnel" },
       hostBridge: {
@@ -1118,7 +1118,7 @@ describe("SettingsView", () => {
       } as never,
     });
 
-    expect(screen.getByRole("heading", { level: 1, name: "Remote access" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Experimental" })).toBeVisible();
     // The lazy section replaces the loading state; its outer section carries this id.
     await waitFor(() =>
       expect(document.querySelector('[data-setting-id="hub-public-entrance"]')).toHaveFocus(),
@@ -3538,15 +3538,48 @@ describe("SettingsView", () => {
     expect(onResetLayout).toHaveBeenCalledOnce();
   });
 
-  it("shows Thread folders as Experimental and off by default under Settings › Sidebar, revealing sub-settings only when turned on", async () => {
+  it("opens workflow history from Experimental without enabling workflows", async () => {
+    const onOpenWorkflowHistory = vi.fn();
+    const { props, rerender } = renderSettings({
+      initialDeepLink: { section: "experimental", setting: "workflows" },
+      onOpenWorkflowHistory,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "View workflow history" }));
+    expect(onOpenWorkflowHistory).toHaveBeenCalledOnce();
+    expect(props.onSettingsChange).not.toHaveBeenCalled();
+
+    rerender(<SettingsView {...props} settings={{ ...props.settings, workflowsEnabled: true }} />);
+    expect(screen.queryByRole("button", { name: "View workflow history" })).toBeNull();
+  });
+
+  it("keeps the new host experiments off until enabled separately", async () => {
+    const user = userEvent.setup();
+    const { props } = renderSettings({
+      initialDeepLink: { section: "host", setting: "workflows" },
+    });
+    expect(screen.getByRole("heading", { level: 1, name: "Experimental" })).toBeVisible();
+    const rows = [
+      ["Workflows", "workflowsEnabled"],
+      ["Browser page tools", "browserPageToolsEnabled"],
+      ["Cloud machine provisioning", "cloudMachineProvisioningEnabled"],
+    ] as const;
+    for (const [label, key] of rows) {
+      const toggle = screen.getByRole("switch", { name: label });
+      expect(toggle).not.toBeChecked();
+      await user.click(toggle);
+      expect(props.onSettingsChange).toHaveBeenLastCalledWith({ [key]: true });
+    }
+  });
+
+  it("shows Thread folders as off by default under Settings › Experimental, revealing sub-settings only when turned on", async () => {
     const user = userEvent.setup();
     const onSettingsChange = vi.fn();
     const { rerender } = renderSettings({ onSettingsChange });
-    navigateTo("Sidebar");
+    navigateTo("Experimental");
 
     const mainSwitch = screen.getByRole("switch", { name: "Thread folders" });
     expect(mainSwitch).not.toBeChecked();
-    expect(screen.getByText("Experimental")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1, name: "Experimental" })).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Let agents propose folders" })).toBeNull();
     expect(screen.queryByRole("switch", { name: "Auto-file new threads" })).toBeNull();
 

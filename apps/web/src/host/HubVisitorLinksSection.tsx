@@ -4,7 +4,7 @@ import { useHubEntranceAction, type HubRequest } from "./hubEntranceAction";
 import { readVisitors, VisitorLinkList, type VisitorLink } from "./VisitorLinks";
 
 /**
- * Settings › Public entrance › Visitor links: on the hub, the switch that lets
+ * Settings › Experimental › Public entrance › Visitor links: on the hub, the switch that lets
  * its public entrance serve visitor links; on a member, every read-only link
  * this computer shares. A thread is shared from Share with visitor on its
  * Environment's Computer card. Loaded as its own chunk (hub-and-spokes.md,

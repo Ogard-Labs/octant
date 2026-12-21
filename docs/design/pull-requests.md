@@ -22,6 +22,43 @@ lost reply during submission leaves the outcome unconfirmed. Read again
 before deciding whether to retry. No automatic retry, forwarded device
 session, credentials, local paths or raw forge response crosses the link.
 
+### Pull request descriptions
+
+For GitHub, **Suggest title and description** uses the first single-file
+template in the committed base tree. Octant checks
+`.github/pull_request_template.md`, `pull_request_template.md` at the root,
+then `docs/pull_request_template.md`, ignoring case. It ignores directories of
+templates, links, the index and working files. An invalid first file (over
+16 KiB, invalid UTF-8, NUL or a mismatched blob) means no template.
+
+Octant tries the local tracking refs for remotes whose fetch URL names the
+base repository, delivery remote first among matches. With no match it tries
+the delivery remote. The local base branch is last. The first ref that exists
+decides, even if it has no template. Octant never fetches. If the template is
+unavailable it still drafts from the branch diff when possible.
+
+The model receives the template as outside data. It keeps headings and
+checklists in order, drops HTML comments and writes “Not applicable” where
+the diff supplies no answer. Drafts include a `Fixes` line for each linked
+issue they do not already name. Create sends the person's edited text. Neither
+Create nor a push requests a draft. Commit messages read no template.
+
+The agent reads the same template through `octant_pull_request` with
+`operation: "template"`, including in Plan. After pushing to a pull request
+its thread opened, it updates an outdated description in the same turn with
+`update`, keeping the template structure. This uses no separate draft call.
+Create and unnumbered body updates include missing linked issue lines before
+Strict approval, even with reviewer changes. A numbered update sends the body
+as written.
+
+When a GitHub pull request is created from the thread's primary checkout,
+the existing `code.operation-event-recorded@1` result records `openedBy` as
+`person` for the person's Create or `agent` for a tool call. The summary keeps
+the first recorded opener alongside the latest result. Older events replay
+with the opener unknown. Only a matching repository, number and delivery
+branch with a person's creation record gives the linked thread an
+`openedByPerson` checkout in the review view. Older snapshots omit it.
+
 ### Local actions
 
 **Git and pull requests.** Pull requests a thread delivers also feed the host's
@@ -46,7 +83,8 @@ hold for every action in it:
   applies); a stacked pull
   request may only target
   the branch of the thread or linked thread it stacks on.
-- **Refusals.** Plan mode refuses every action except `unwatch` and `guide`, and revoked
+- **Refusals.** Plan mode allows `read`, `list`, `list-linked`, `template`, `unwatch`
+  and `guide`, and revoked
   forge access refuses every action that reaches the forge. `guide` only reads
   a review guide the host already holds, so Plan allows it. `unwatch` stops the thread's own watch,
   which only takes reach away, so Plan allows it and it never asks (see
@@ -946,7 +984,7 @@ hold for every action in it:
 | Stacked pull request on its parent         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A parent branch no thread or linked thread of this one owns                                                                                                                     | Yes (`create-pull-request` with `base`; the parent branch needs an open pull request)                                                                                                                                                                                                                                                 |
 | Amend and push with force-with-lease       | Agent or person, own branch only                                                                                | As for push                                                                                                                                                                                                                                                                                                                                                                        | A protected or a shared branch; any other thread's branch                                                                                                                       | Yes (`push-git` with `force: with-lease`)                                                                                                                                                                                                                                                                                             |
 | Plain force-push, or to the default branch | Agent or person, when the person asks in that turn                                                              | The person's approval for this one act, at every level; a push to the default branch follows the Project switch "Agents may push to the default branch"                                                                                                                                                                                                                            | Without that approval; another thread's branch                                                                                                                                  | Yes (`push-git`; a standing Full access grant does not cover it, and the Project switch covers only an ordinary push to the default branch)                                                                                                                                                                                           |
-| Edit title or body                         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread did not open and is not linked to                                                                                                                     | Yes (`update-pull-request`)                                                                                                                                                                                                                                                                                                           |
+| Edit title or body                         | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread did not open and is not linked to                                                                                                                     | Yes (`update-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                             |
 | Add or remove labels                       | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | Creating repository-wide labels                                                                                                                                                 | Yes (`update-pull-request` with labels; the person's `actions` route)                                                                                                                                                                                                                                                                 |
 | Review replies and comments                | Agent or person                                                                                                 | None at Full access; below it the Project switch "Agents may comment on pull requests" (on when never set) on a thread that has read no outside content under Strict, else each post asks                                                                                                                                                                                          | An approving review, which has its own row                                                                                                                                      | Yes (`comment-pull-request`; the person's `actions` route)                                                                                                                                                                                                                                                                            |
 | Approve or request changes                 | Person; agent                                                                                                   | An agent's review shows no card outside Strict; under Strict it asks below Full access                                                                                                                                                                                                                                                                                             | The pull request's own author, by the forge's rule; a moved head; Plan                                                                                                          | Yes: the person's `actions` route, on the head they read; an agent's `review`                                                                                                                                                                                                                                                         |
@@ -1358,10 +1396,10 @@ on **Merge when ready** and **Auto-fix** for a Code thread's pull request
   observed-state rule, never from this record.
 
 **The person's pull-request actions.** `POST /api/code/project-pull-requests/actions`
-takes one of: add or remove labels, a comment, a reply in one review thread,
-approve, request changes, a comment-only review (`review-comment`), close, or
-reopen, for a pull request in the
-repository a Project binds. The
+accepts adding or removing labels, a comment, a reply in one review thread,
+approval, requesting changes, a comment-only review (`review-comment`),
+`edit`, `request-reviewers`, `react`, close or reopen for a pull request in
+the repository a Project binds. The
 person's click is the approval, at a local window or a device the host's own person paired (maintainer decision, 2026-11-12; the service refuses any other caller as `not-authorized`). It
 refuses unless the Project is connected on this window and resolves to
 exactly that repository on its GitHub host, and while that host's access is
@@ -1391,6 +1429,33 @@ the server appends `code.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
 repository, the number, the action, the label names, the length of a comment
 (never its text), and the result.
+
+**Redraft description** appears in Description for open or draft GitHub
+pull requests the person opened with Create from a linked thread's primary
+checkout. The pane needs the recorded opener, the reviewed head commit,
+a body hash or update timestamp, and both draft and edit actions. It uses
+the first eligible linked thread.
+Pull requests opened by an agent, outside Octant or before opener recording
+have no button.
+
+Each press runs `draft-git-text` once as a read on that thread. The checkout
+must still be on the reviewed branch at the reviewed commit before any model
+call. Both the path list and diff use that commit even if the checkout moves.
+The comparison and template use the pull request's current base branch,
+including a lower stack layer or a retargeted base. Refreshing to a different
+head or base clears the draft.
+
+The draft uses the thread's provider and model in a single-use Plan session
+with no tools, at most 24,000 bytes of branch diff, 16 KiB of template,
+100 paths, 64 events and 30 seconds. A provider that refuses background
+calls cannot draft. No draft runs on open, tab switch, refresh, push or update.
+
+The person compares the current description with an editable draft. Cancel
+sends nothing. **Replace description** sends only the edited body through
+`edit`, guarded by the body hash held when drafting began, or the update
+timestamp if the hash was missing. It never sends a title. A stale refusal
+asks the person to refresh and redraft. The action record keeps the body
+length, never its text.
 
 The review pane carries these controls under **Your actions**: the labels on
 the pull request as buttons to remove, the labels the repository already has

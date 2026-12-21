@@ -23,6 +23,7 @@ import {
 import type { ManagedWorktreeSourceProvenance } from "./managedWorktreeReceiptStore";
 import {
   branchRef,
+  deferredDependencyClone,
   expandWorktreeLocation,
   hasAmbiguousInventory,
   type ManagedWorktreeAuthorityPort,
@@ -30,6 +31,7 @@ import {
   type ManagedWorktreeGitPort,
   type ManagedWorktreeRefusalReason,
   type ManagedWorktreeRepositoryPort,
+  type ManagedWorktreeServiceOptions,
   touchedSinceCreation,
   type ManagedWorktreeRollbackOptions,
   type ManagedWorktreeRollbackResult,
@@ -98,6 +100,7 @@ export type ManagedWorktreeSetCreateResult =
       status: "ready";
       set: ManagedWorktreeSetReceipt;
       members: ReadonlyArray<ManagedWorktreeSetMemberReceipt>;
+      cloneDependencies?: () => Promise<void>;
     }>
   | ManagedWorktreeSetRefusal
   | Readonly<{ status: "waiting" | "interrupted"; setId?: string }>;
@@ -112,6 +115,7 @@ export type ManagedWorktreeSetCleanupResult =
   | Readonly<{ status: "waiting" | "interrupted"; set?: ManagedWorktreeSetReceipt }>;
 
 export interface ManagedWorktreeSetServiceOptions {
+  readonly cloneDependencies?: ManagedWorktreeServiceOptions["cloneDependencies"];
   readonly setupRecipe?: (projectId: ProjectId) => ProjectAction | undefined;
   readonly grants: ManagedRootGrantStore;
   readonly setReceipts: ManagedWorktreeSetReceiptStore;
@@ -177,6 +181,7 @@ export class ManagedWorktreeSetService {
   readonly #worktreeBaseDirectory: ((projectId: ProjectId) => string | undefined) | undefined;
   readonly #homeDirectory: () => string;
   readonly #now: () => number;
+  readonly #cloneDependencies: ManagedWorktreeSetServiceOptions["cloneDependencies"];
   readonly #setupRecipe: ManagedWorktreeSetServiceOptions["setupRecipe"];
   readonly #makeLayoutRoot: (layoutRoot: string) => Promise<void>;
   readonly #removeEmptyLayoutRoot: (layoutRoot: string) => Promise<void>;
@@ -192,6 +197,7 @@ export class ManagedWorktreeSetService {
     this.#worktreeBaseDirectory = options.worktreeBaseDirectory;
     this.#homeDirectory = options.homeDirectory ?? homedir;
     this.#now = options.now ?? Date.now;
+    this.#cloneDependencies = options.cloneDependencies;
     this.#setupRecipe = options.setupRecipe;
     this.#makeLayoutRoot =
       options.makeLayoutRoot ??
@@ -420,7 +426,12 @@ export class ManagedWorktreeSetService {
       }
     }
 
-    return { status: "ready", set: setReceipt, members: finalMembers };
+    return {
+      status: "ready",
+      set: setReceipt,
+      members: finalMembers,
+      ...deferredDependencyClone(this.#cloneDependencies, input.projectId, finalMembers, signal),
+    };
   }
 
   /**

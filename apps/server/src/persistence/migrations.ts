@@ -3406,6 +3406,12 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 143,
+    name: "accept_browser_page_tools_and_cloud_provisioning_settings",
+    // Older hosts reject the two new shell settings during replay.
+    sql: "SELECT 1;",
+  },
+  {
+    version: 144,
     name: "accept_decision_resolutions",
     // Older readers cannot replay decision.resolved@1.
     sql: "SELECT 1;",

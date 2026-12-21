@@ -395,9 +395,12 @@ export function OctantLimitsSettings(props: {
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly focusedSetting: string | undefined;
 }) {
+  const sections = props.settings.workflowsEnabled
+    ? SECTIONS
+    : SECTIONS.filter((section) => section.title !== "Workflows");
   return (
     <>
-      {SECTIONS.map((section) => (
+      {sections.map((section) => (
         <SettingsSection key={section.title} title={section.title}>
           <div className="setgroup">
             {section.rows.map((row) => (

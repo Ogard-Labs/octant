@@ -21,8 +21,8 @@ and desktop Browsers, and so is recording a call as a WebM video. Flows
 (recording a run,
 saving it in the Project, and replaying it by name) are built in Work and Code;
 the person can list and delete a Project's flows in Settings, and runs one by
-asking the agent. Listing and calling the tools a page declares is built on
-the headless Browser ([Page-declared tools](#page-declared-tools)).
+asking the agent. [Page-declared tools](#page-declared-tools) are experimental
+and off by default.
 
 ## One tool for every provider
 
@@ -1979,10 +1979,20 @@ stale until the page is read again.
 
 ## Page-declared tools
 
-Maintainer decision, 2026-11-14. A page may declare tools of its own for
-agents (WebMCP). Partly built: on the server and the headless Browser, proven
-against a real Chromium page; the desktop Browser's path is wired through the
-same runtime port and not yet run in the app.
+**Settings › Experimental › Browser page tools** is off by default on each
+host. Turning it on lets agents list and use forms that a website declares
+as tools (WebMCP). A form can submit itself on a call. The headless Browser
+has been exercised against a real Chromium page. The desktop Browser uses
+the same runtime port but still needs verification in the app.
+
+While off, Octant leaves `page-tools` and `page-tool-call` out of new Browser
+tool definitions and their help. The host refuses both operations even at
+Full access, including calls from an earlier turn, a child or a routine. It
+checks again after an approval and when a queued action reaches the Browser.
+Turning the switch off leaves ordinary Browser actions and saved flows in
+place. A `steps` batch that tries to list a page's tools stops at that step.
+Turning it on grants no site or profile access and leaves Plan and approvals
+unchanged.
 
 **Which declaration is read.** Octant reads the declarative form of the WebMCP
 proposal: a `<form>` with `toolname` and `tooldescription` is one tool, each of

@@ -650,9 +650,11 @@ it.each(["routine", "child"] as const)(
       },
     });
     let strict: () => boolean = () => false;
+    let pageToolsEnabled = true;
     children = new BrowserDelegatedChildren({
       runtime,
       grants,
+      pageToolsEnabled: () => pageToolsEnabled,
       strict: () => strict(),
       now: Date.now,
       uuid: () => crypto.randomUUID(),
@@ -696,6 +698,14 @@ it.each(["routine", "child"] as const)(
 
       expect(await callTool()).toMatchObject({ isError: false });
       expect(calls()).toHaveLength(1);
+
+      pageToolsEnabled = false;
+      expect(await callTool()).toMatchObject({
+        isError: true,
+        result: { error: "browser-page-tools-disabled" },
+      });
+      expect(calls()).toHaveLength(1);
+      pageToolsEnabled = true;
 
       // Under Strict the call asks, and nobody is there to answer.
       strict = () => true;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Schema } from "effect";
 import { ForgeAccount, ForgeAccounts } from "./index";
 import {
+  CodeProjectPullRequestLinkedThread,
   decodeCodeProjectPullRequestActionCommand,
   decodeCodeProjectPullRequestActionContext,
   decodeCodeProjectPullRequestActionContextQuery,
@@ -83,6 +84,15 @@ const connectedView = {
 };
 
 describe("Code Project pull-request contracts", () => {
+  it("decodes linked threads with and without the checkout the person opened from", () => {
+    const decode = Schema.decodeUnknownSync(CodeProjectPullRequestLinkedThread);
+    const thread = { threadId, title: "Refresh" };
+    const openedByPerson = { checkoutId: "30000000-0000-4000-8000-000000000001" };
+    expect(decode(thread)).toEqual(thread);
+    expect(decode({ ...thread, openedByPerson })).toEqual({ ...thread, openedByPerson });
+    expect(() => decode({ ...thread, openedByPerson: { checkoutId: "" } })).toThrow();
+  });
+
   it("accepts a cached query that cannot secretly refresh GitHub", () => {
     expect(decodeCodeProjectPullRequestQuery({ version: 1 })).toEqual({ version: 1 });
     expect(() => decodeCodeProjectPullRequestQuery({ version: 1, refresh: true })).toThrow();

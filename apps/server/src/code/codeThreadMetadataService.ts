@@ -643,6 +643,7 @@ export const MAX_CODE_THREAD_TOUCHED_ISSUES = 100;
  * and where `gh` resolves a number a tool call read without naming one.
  */
 export interface CodeThreadKnownPullRequest {
+  readonly openedBy?: "person" | "agent";
   readonly number: number;
   readonly observedAt: string;
   readonly repository?: {
@@ -695,8 +696,13 @@ export function pullRequestIdentitiesFromHistory(
         ? `#${String(entry.number)}`
         : `${entry.repository.host}/${entry.repository.owner.toLowerCase()}/${entry.repository.name.toLowerCase()}#${String(entry.number)}`;
     if (evidence === "worked") worked.add(key);
+    const openedBy = latest.get(key)?.openedBy ?? entry.openedBy;
     latest.delete(key);
-    latest.set(key, worked.has(key) ? entry : { ...entry, viewedOnly: true });
+    latest.set(key, {
+      ...entry,
+      ...(openedBy === undefined ? {} : { openedBy }),
+      ...(worked.has(key) ? {} : { viewedOnly: true }),
+    });
   };
   for (const frame of history.frames) {
     const event = frame.event;
@@ -734,7 +740,13 @@ export function pullRequestIdentitiesFromHistory(
       (result.state === "created" || result.state === "existing" || result.state === "merged") &&
       result.forge === undefined
     ) {
-      note({ number: result.number, observedAt: frame.occurredAt });
+      note({
+        number: result.number,
+        observedAt: frame.occurredAt,
+        ...(result.state === "created" && result.openedBy !== undefined
+          ? { openedBy: result.openedBy }
+          : {}),
+      });
     }
   }
   // Reversed first, so entries noted at the same instant keep journal order,

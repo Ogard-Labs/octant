@@ -993,6 +993,7 @@ export function wireContext(deps: ContextDependencies) {
         approvals: browserToolApprovalService,
         uuid: randomUUID,
         browser: {
+          pageToolsEnabled: browserAutomationService.pageToolsEnabled,
           inspectThread: (owner, threadId) =>
             browserAutomationService.inspectThread(owner, threadId),
           create: (command) =>

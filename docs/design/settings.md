@@ -90,7 +90,7 @@ person brings to Settings, and a group lists its pages in this order:
 | AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Instructions & replies, Threads & files, Worktrees | Which provider or model answers each job, when its threads compact, how threads start, and where worktrees live and clean up |
 | Tools          | Skills & Extensions, Computer use, Integrations                                                                    | What a running agent may reach                                                                                               |
 | Safety         | Permissions, Limits, Secret stores, Memory                                                                         | What an agent may touch, reach and remember, and how far it runs unattended                                                  |
-| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics                                    | What this computer stores and the other computers it talks to                                                                |
+| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics, Experimental                      | What this computer stores, which computers it talks to and which features to try                                             |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is
@@ -120,7 +120,7 @@ first; the section is not named after its first row, which read as a heading
 said twice; they moved from General, maintainer decision, 2026-12-17), then holds
 Chat defaults, Work defaults, and Replies (Stream replies, which covers every
 mode's transcript).
-**Compaction** holds every rule for compacting a thread on its own, and sits
+**Compaction** holds the defaults for automatic compaction and sits
 in AI after Octant Harness because each rule can differ per provider account,
 the accounts Providers & Models and Octant Harness set up (maintainer
 decision, 2026-12-14; the rows had filled General past thirty, and **Compact
@@ -139,7 +139,8 @@ model endpoint account and the runtime share on a runtime's, the quiet minutes
 and the usage-limit share on every account, the two Claude cache rules on a
 Claude Code account, and Background compaction on an Octant Harness or model
 endpoint account (Octant prepares those summaries) and where the runtime takes
-it. The rules are in
+it. For Codex, the account's Background compaction row shows its choice and
+offers **Open Experimental**. Other account rules stay here. The rules are in
 [Automatic compaction](automatic-compaction.md#settings-and-provider-accounts); links to the
 rows' places on General and Providers & Models open them here.
 Each account's row is the Settings fold (`SettingsFold`), its state at the row's end in the meta
@@ -183,8 +184,9 @@ that computer's own windows only. It has no sign-in or log-out button and never 
 login`: the login belongs to `glab`, whose flows prompt in a terminal. The
 states and their rules are in
 [Pull requests](pull-requests.md#local-actions). **Limits** holds Tool
-steps and Octant's own limits (see below), among them a **Workflows** section
-with the four workflow limits (see [Workflows](workflows.md#settings)). Four
+steps and Octant's own limits (see below). The **Workflows** section and its
+search results appear only while [Workflows](workflows.md#settings) is on.
+While off, links to any of its four limits open the switch in Experimental. Four
 search entries would have put the page past thirty settings, so the runs-at-once
 row is found through the steps row's search words. **Data & storage** opens on
 **Your data**, one section of four rows: **Data folder**, **Backup** (a label
@@ -208,7 +210,7 @@ the command of a page it took in, typed whole ("Settings: GitHub") or by name;
 it does not offer the name of a switched-off plugin's page. Web search's rules are in
 [Web search backends](web-search-backends.md#settings). An earlier Privacy & data
 group had grown to seven pages answering three different questions, Modes stood
-apart from the models its pages choose, and Advanced held two pages. This computer opens on its own **Workflows** section, marked Experimental, with one card holding the **Workflows** switch (off by default, and not supported on Windows yet; the rules are in [Workflows](workflows.md#settings)), then Computer resources (automatic or manual local-work limits,
+apart from the models its pages choose, and Advanced held two pages. This computer opens on Computer resources (automatic or manual local-work limits,
 Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, one row whose one line is a quiet counts-only status
 that reports held, idle, or unavailable and never shows thread titles (live on
@@ -333,7 +335,7 @@ profile, or no automation in the Project), its New … button stays off and the
 title row's own sentence ends with why, beside the button; with the reason only
 in the empty line under the group the button read as dead. Buttons beside a
 group or two empty lines stacked under one read as unfinished. Each list is a permission, not a "manifest".
-**Diagnostics**, the last page of Data & devices, holds what a person sends
+**Diagnostics** holds what a person sends
 with a problem: **Reports** (Save diagnostics, the failure report and journal
 growth; the failure report's domain, correlation ID and description open in
 the Settings form dialog from **Export a failure report…**, because labels over
@@ -349,7 +351,7 @@ inside its folds, for the same reason. Capabilities have no value, so they are
 one row of tags in one card: as a row each, six names took six 52px rows with
 nothing at their end. Its lines are balanced, as the On this page row's are,
 so no tag sits alone under a full line. These moved from This computer and Data & storage (maintainer decision,
-2026-12-17), so This computer keeps what it is and does: workflows, resources,
+2026-12-17), so This computer keeps what it is and does: resources,
 the service, its policy, memory, lifecycle, automation and maintenance. A
 reason the host gives in a row's sentence keeps each hyphenated word on one
 line ("per-user"), since the row broke it after its hyphen. Its **Connected computers** names each computer's state in
@@ -484,10 +486,7 @@ and a separate Sidebar page (layout, plan usage at the icon rail's foot,
 destinations, where every place but Inbox can be hidden and Inbox's row says
 "Always shown" in place of the choice; each row has a handle to drag it by and
 up and down arrows as the keyboard way to move it, and a move is announced with
-the row's new place ("Board moved to position 5 of 13"), **Thread folders** marked Experimental
-and off by default—revealing **Let agents propose folders**, on by default, and
-**Auto-file new threads**, off by default, only while enabled, and preserving
-saved folders on disk when turned off—sidebar background, and Thread rows: the slot-based row editor on the page itself, one
+the row's new place ("Board moved to position 5 of 13"), sidebar background, and Thread rows: the slot-based row editor on the page itself, one
 list at a time (List, Project tree, the sidebar's own names for its two arrangements), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page names its scope once, under its title, and a row names
@@ -701,9 +700,7 @@ shows, with **Save the Projects**; it is the hub's own Act list, read at each
 request, and none ticked leaves a member's window nothing to start here
 ([Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
 
-**Public entrance** is the last section of Settings › Remote access
-(maintainer decision, 2026-12-17; it was a page of its own from 2026-11-27,
-whose closed state was a list of rows each saying "turn it on first"). Closed,
+**Public entrance** is the last section of Settings › Experimental. Closed,
 it is the **Open the public entrance** switch alone, the row named for what it
 does under the section's name (titled "Public entrance" too, it repeated the
 heading; Settings search still finds it by those words), with the section's
@@ -720,8 +717,8 @@ lists only this computer's paired devices. **Serve the public entrance**
 shows only on a standby the hub named. A window that cannot administer the
 entrance keeps the switch's row with the reason. Settings search finds every
 one of these controls, and a link to one that is not drawn lands on the
-switch; links to the old page open Remote access. The section loads as its own
-chunk.
+switch. Links from the former Public entrance page and its later location on
+Remote access open Experimental. The section loads as its own chunk.
 
 **Paired devices** on Settings › Remote access uses Settings rows. Pause remote
 access has its own card. While paused, the host leads with **Remote access is
@@ -800,6 +797,39 @@ rule is in [Architecture: Security and authority](../architecture.md#security-an
 Selecting a page replaces its controls as well as its heading. Plugin pages
 resolve the currently selected entry point; a missing entry point shows an
 error instead of retaining another integration's account controls.
+
+## Experimental
+
+**Experimental** is the last page in Data & devices. Each feature is a separate
+choice on this host or one of its provider accounts. Existing choices carry
+over. Older settings decode both `browserPageToolsEnabled` and
+`cloudMachineProvisioningEnabled` as false. The store version advances so
+older hosts cannot replay settings they do not understand.
+
+- **Workspace** holds [Workflows](workflows.md#settings) and
+  [Thread folders](workspace.md#sidebar-thread-folders), both off by default.
+  Turning on Thread folders reveals **Let agents propose folders** (on by
+  default) and **Auto-file new threads** (off by default). Turning it off
+  keeps saved folders and rules. Links from This computer and Sidebar follow
+  the controls here. A hidden folder option leads to the Thread folders switch.
+- **Browser and cloud** holds two host switches, both off by default.
+  With [Browser page tools](browser-agent-tool.md#page-declared-tools) on,
+  agents can list and call forms a website declares as tools (WebMCP).
+  Ordinary Browser actions keep their permissions.
+  [Cloud machine provisioning](server-projects.md#machines-in-the-persons-cloud-account)
+  allows storing new cloud credentials and creating billable machines.
+  Turning it off leaves existing machines in **Permissions › Your servers**.
+  The person can still bind Projects, wake machines on open and destroy them.
+- [Claude Code Mode](model-endpoints.md#claude-code-mode) starts off per
+  account. Enabling it requires confirmation. Local account details in
+  Providers & Models show the current state and offer **Open Experimental**.
+- [Codex background compaction](automatic-compaction.md#background-compaction)
+  follows the shared default on Compaction (initially off). An account can
+  override it here. **Use default** removes only that override.
+- [Public entrance](hub-and-spokes.md#public-entrance) starts closed.
+  Opening it reveals the controls for **Visitor links**, **Webhook endpoints**
+  and **Device relay**. These keep their own permissions and grants. Pairing
+  and private connections stay on Remote access.
 
 ## Search
 
@@ -1448,8 +1478,17 @@ other row's control; Change… opens the path field and a desktop **Browse…** 
 and live status/path preview—missing folders are created automatically on first
 worktree when their parent/mount is present, and unmounted external drives are
 reported and refused—while existing worktrees stay where they are; **Start
-from remote**, a switch on by default; **Fetch in the background**, the
-shared number field with "s" in its unit slot, how often every Project's remote
+from remote**, a switch on by default, and **Clone dependencies into new
+worktrees**, also on by default and following Scope. On a Mac the latter
+clones Git-ignored `node_modules`, `Pods`, `.turbo` and `.next/cache` on the
+same APFS volume before setup. **Also clone .env files** appears only for a
+selected Project at a window on this computer. It is off by default and
+independent of both dependency cloning and **Use its own settings**. The
+agent can read the cloned Git-ignored `.env` and `.env.*` files. Keys,
+certificates, credentials and protected files stay excluded. Both kinds of
+clone count as ignored files for automatic cleanup. See
+[Dependency clone](code-worktrees.md#project-actions-hooks-and-worktree-setup).
+Creation continues with **Fetch in the background**, the shared number field with "s" in its unit slot, how often every Project's remote
 is fetched, 30 unless changed and 0 for off;
 and **Pull the default branch**, a switch off by default that also follows the
 Scope; see [Background fetch and

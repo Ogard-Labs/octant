@@ -23,8 +23,9 @@ switch itself is a field of the shell settings. The agent's `octant_workflows`
 tool (see [Agent tool](#agent-tool)) and the bundled `writing-workflows` skill
 (see [Authoring skill](#authoring-skill)) are built. The person's surfaces are
 built too: [the Workflows page](#the-workflows-page) in the Automation Center,
-the Workflows switch in Settings › This computer and a Workflows section in
-Limits, Needs you rows for a run's questions, and Open run on a step's thread.
+the Workflows switch in Settings › Experimental, a Workflows section in
+Limits while enabled, Needs you rows for a run's questions, and Open run on a
+step's thread.
 [Outside content](#outside-content) is built: a run that takes in outside
 content is marked, and each later agent thread gets a receipt before its send.
 
@@ -1764,8 +1765,11 @@ them again.
 
 ## The Workflows page
 
-The Automation Center has a top-level switch, Automations and Workflows (see
-[Routines and the Automation Center](routines.md#routines-and-the-automation-center)).
+With Workflows on, the [Automation Center](routines.md#routines-and-the-automation-center)
+offers Automations and Workflows in its header. With Workflows off the regular
+view shows Automations alone. Explicitly opening a run or the workflow history
+still opens Workflows so the person can inspect or cancel an existing run.
+Following such a link never enables Workflows.
 The page behind Workflows loads on first use and reads the host only through the
 workflow client over `/api/workflows`.
 
@@ -2433,12 +2437,14 @@ engine reads them when it decides, never from a copy.
 | `workflowAgentTurnsPerRunLimit` | 25      | 1-1,000  | The run pauses as `limit`; the count covers the whole run tree.                            |
 | `workflowScriptSeconds`         | 30      | 1-600    | The worker stops: Invalid while describing, `worker-failed` in a run.                      |
 
-- **Where it shows.** Settings › This computer opens on its own Workflows
-  section, headed Workflows with an Experimental badge, holding one card with
-  the Workflows switch. It is disabled on Windows, where its description says
-  workflows are not supported yet. Settings › Limits holds a Workflows section
-  with the limits above; the runs-at-once row is found through the steps row's
-  search words, because the Limits page is capped at thirty searchable settings.
+- **Where it shows.** Settings › Experimental › Workflows holds the switch.
+  A link to its former place on This computer opens it here. On Windows
+  the switch is disabled and says workflows are unsupported. While enabled,
+  Settings › Limits shows all four limits under Workflows. The runs-at-once
+  row shares the steps row's search words because the page is capped at
+  thirty searchable settings. Turning Workflows off hides these rows and
+  their search results while keeping the saved limits. A link to a hidden
+  limit opens the Workflows switch.
 
 ### Production wiring
 

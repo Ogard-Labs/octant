@@ -5475,6 +5475,18 @@ describe("a Claude account's artifact setting", () => {
 });
 
 describe("a Claude account's Code Mode setting", () => {
+  it("links to Experimental when this host has that page, without a duplicate switch", async () => {
+    const onOpenExperimental = vi.fn();
+    renderProviderListExpanded({
+      ...fixture({ instance: claudeProvider() }),
+      onSetClaudeCodeMode: vi.fn(async () => true),
+      onOpenExperimental,
+    });
+    expect(screen.queryByRole("switch", { name: /Claude Code Mode/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Open Experimental" }));
+    expect(onOpenExperimental).toHaveBeenCalledOnce();
+  });
+
   it("sits in the Claude card's details, off, and is enabled for that account only after the person confirms", async () => {
     const onSetClaudeCodeMode = vi.fn(async () => true);
     renderProviderListExpanded({

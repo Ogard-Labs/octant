@@ -673,8 +673,8 @@ threads are never hidden behind the primary checkout's Show more. Project View a
 Project Overview are real features, not
 decorative shortcuts.
 
-**Sidebar thread folders (opt-in, Experimental).** When **Settings › Sidebar ›
-Thread folders** is off (the default), the sidebar arrangement menu omits
+**Sidebar thread folders.** When **Settings › Experimental › Thread folders**
+is off (the default), the sidebar arrangement menu omits
 **Folders**, any previously stored `"folders"` choice falls back to **List**,
 and the sidebar makes no folder requests. When enabled, choosing **Folders**
 groups open threads per mode across Projects while keeping **Pinned** on top,

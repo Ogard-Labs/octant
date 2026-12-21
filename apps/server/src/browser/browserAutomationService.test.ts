@@ -123,6 +123,7 @@ function harness(
     >[0]["recordExternalContentIngestion"];
     readonly captures?: ConstructorParameters<typeof BrowserAutomationService>[0]["captures"];
     readonly agentDownloadsEnabled?: boolean;
+    readonly pageToolsEnabled?: () => boolean;
     readonly transferLimits?: { readonly maxFileBytes: number; readonly maxHeldDownloads: number };
     readonly waitLimitMs?: number;
     readonly strict?: (threadId: string) => boolean;
@@ -224,6 +225,9 @@ function harness(
       ? {}
       : { recordExternalContentIngestion: options.recordExternalContentIngestion }),
     ...(options.captures === undefined ? {} : { captures: options.captures }),
+    ...(options.pageToolsEnabled === undefined
+      ? {}
+      : { pageToolsEnabled: options.pageToolsEnabled }),
     ...(options.agentDownloadsEnabled === undefined
       ? {}
       : { agentDownloadsEnabled: () => options.agentDownloadsEnabled === true }),
@@ -2533,8 +2537,31 @@ describe("BrowserAutomationService", () => {
       });
     }
 
-    it("refuses a declared tool's call after the person used the page, so their fields are not overwritten", async () => {
+    it("refuses page tools at dispatch without the host opt-in, even for an agent", async () => {
       const fixture = harness();
+      await snapshotted(fixture);
+      for (const kind of ["page-tools", "page-tool-call"] as const) {
+        const refused = await fixture.service.act({
+          windowId,
+          request: request({
+            kind,
+            target: undefined,
+            ...(kind === "page-tool-call"
+              ? { pageTool: { name: "search", arguments: { q: "shoes" } } }
+              : {}),
+          }),
+          ...agent,
+        });
+        expect(refused.failure).toMatchObject({
+          category: "policy-denied",
+          message: expect.stringContaining("Experimental"),
+        });
+      }
+      expect(fixture.runtime.act).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a declared tool's call after the person used the page, so their fields are not overwritten", async () => {
+      const fixture = harness({ pageToolsEnabled: () => true });
       await snapshotted(fixture);
       fixture.personTyped();
 

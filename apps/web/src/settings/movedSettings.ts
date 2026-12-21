@@ -67,14 +67,29 @@ const MOVED_SETTINGS: ReadonlyArray<{
     setting,
     to: "diagnostics" as const,
   })),
-  // Public entrance was four nearly empty groups; it is one section of Remote
-  // access again, and its choices are found through its switch.
+  { from: "host", setting: "workflows", to: "experimental" },
+  {
+    from: "providers",
+    setting: "provider-claude-code-mode",
+    to: "experimental",
+    toSetting: "claude-code-mode",
+  },
+  ...["thread-folders", "thread-folders-agent-proposals", "thread-folders-auto-file"].map(
+    (setting) => ({ from: "sidebar" as const, setting, to: "experimental" as const }),
+  ),
   ...(["public-entrance", "remote-access"] as const).flatMap((from) =>
-    ["hub-public-funnel", "hub-public-standby"].map((setting) => ({
+    [
+      "hub-public-entrance",
+      "hub-public-funnel",
+      "hub-public-standby",
+      "hub-visitor-links",
+      "hub-webhook-endpoints",
+      "hub-device-relay",
+    ].map((setting) => ({
       from,
       setting,
-      to: "remote-access" as const,
-      toSetting: "hub-public-entrance",
+      to: "experimental" as const,
+      toSetting: setting.startsWith("hub-public-") ? "hub-public-entrance" : setting,
     })),
   ),
   {
@@ -273,11 +288,17 @@ const MERGED_PAGES: Readonly<Partial<Record<SettingsSectionId, SettingsSectionId
   linear: "integrations",
   "web-search": "integrations",
   todos: "data",
-  "public-entrance": "remote-access",
+  "public-entrance": "experimental",
 };
 
 /** The link as today's pages answer it, whichever layout it was written for. */
-export function currentSettingsLink(link: SettingsDeepLink): SettingsDeepLink {
+export function currentSettingsLink(
+  link: SettingsDeepLink,
+  workflowsEnabled = true,
+): SettingsDeepLink {
+  if (!workflowsEnabled && link.section === "limits" && link.setting?.startsWith("workflow-")) {
+    return { section: "experimental", setting: "workflows" };
+  }
   const moved = MOVED_SETTINGS.find(
     (entry) => entry.from === link.section && entry.setting === link.setting,
   );

@@ -77,6 +77,7 @@ import type {
   ManagedWorktreeFileSystemPort,
   ManagedWorktreeGitPort,
   ManagedWorktreeRepositoryPort,
+  ManagedWorktreeServiceOptions,
 } from "./managedWorktreeService";
 import { ManagedWorktreeService } from "./managedWorktreeService";
 import { CodeContentStore } from "./codeContentStore";
@@ -183,6 +184,8 @@ function harness(
     /** How a fork's conversation reads; defaults to a source whose history hands over. */
     readonly forkConversation?: CodeForkConversationReader;
     readonly applySourceFiles?: ManagedCodeThreadCreationDeps["applySourceFiles"];
+    readonly cloneDependencies?: ManagedWorktreeServiceOptions["cloneDependencies"];
+    readonly runDependencyClone?: ManagedCodeThreadCreationDeps["runDependencyClone"];
     /** A real journal, for what a creation leaves behind; defaults to a mock. */
     readonly journal?: CodePersistencePort["journal"];
     /** The host store the real journal writes to, for which mode holds an id. */
@@ -243,6 +246,7 @@ function harness(
   };
   const receipts = new MemoryReceipts();
   const service = new ManagedWorktreeService({
+    ...(options.cloneDependencies && { cloneDependencies: options.cloneDependencies }),
     grants: new ManagedRootGrantStore(() => "60000000-0000-4000-8000-000000000030"),
     receipts,
     repository,
@@ -330,6 +334,7 @@ function harness(
       : { onThreadCheckoutLeft: options.onThreadCheckoutLeft }),
     managedThreadCreation: createManagedCodeThreadCreationPort({
       readProject: () => project,
+      ...(options.runDependencyClone && { runDependencyClone: options.runDependencyClone }),
       service,
       repository,
       clock: () => now,
@@ -715,6 +720,37 @@ describe("managed Code thread creation (composer submit -> worktree -> thread bi
       "60000000-0000-4000-8000-000000000020",
       "ready",
     );
+  });
+
+  it("clones only after journaling the thread and waits for the clone before reporting ready", async () => {
+    const host = markingHost();
+    const steps: string[] = [];
+    const { codeService } = harness({
+      journal: host.journal,
+      connection: host.connection,
+      uuid: host.uuid,
+      runDependencyClone: async (receiptId, clone) => {
+        steps.push(receiptId);
+        await clone();
+      },
+      cloneDependencies: async () => {
+        const bound = host.eventOrder().includes(`code.thread-created@1 ${threadId}`);
+        steps.push(bound ? "bound" : "unbound");
+        await Promise.resolve();
+        steps.push("cloned");
+      },
+    });
+    await codeService.execute(windowId, managedCommand, undefined, {
+      onWorktreeProgress: ({ phase }) => steps.push(phase),
+    });
+    expect(steps).toEqual([
+      "source",
+      "checkout",
+      "60000000-0000-4000-8000-000000000020",
+      "bound",
+      "cloned",
+      "ready",
+    ]);
   });
 
   it("fails closed without binding a thread when the remote fetch is rejected", async () => {
@@ -2296,7 +2332,7 @@ describe("recovering a creation that never bound its thread", () => {
     return execFileSync("git", [...args], { cwd, encoding: "utf8" }).trim();
   }
 
-  async function fixture() {
+  async function fixture(cloneDependencies?: ManagedWorktreeServiceOptions["cloneDependencies"]) {
     const repository = join(directory, "repository");
     mkdirSync(repository);
     run(repository, ["init", "-b", "main"]);
@@ -2315,6 +2351,7 @@ describe("recovering a creation that never bound its thread", () => {
     const threadOnRecord = vi.fn((_threadId: string): boolean => false);
     const removeWorktree = vi.fn(ports.git.removeWorktree);
     const shared = {
+      ...(cloneDependencies && { cloneDependencies }),
       grants: new ManagedRootGrantStore(),
       ...ports,
       git: { ...ports.git, removeWorktree },
@@ -2423,6 +2460,43 @@ describe("recovering a creation that never bound its thread", () => {
       signal,
     );
   }
+
+  it.each([false, true])(
+    "recovers an unbound checkout before dependency files can land (set: %s)",
+    async (set) => {
+      const clone = vi.fn(async ({ worktreeRoot }: { worktreeRoot: string }) => {
+        writeFileSync(join(worktreeRoot, ".env"), "cloned\n");
+      });
+      const made = await fixture(clone);
+      writeFileSync(join(made.repository, ".git", "info", "exclude"), ".env\n");
+      const created = set
+        ? await createSetThroughService(made, "feature/before-binding")
+        : await createThroughService(made, "feature/before-binding");
+      if (created.status !== "ready") throw new Error("expected ready");
+      // Lose the in-memory creation result here, before the journal can bind the thread.
+      expect(created.cloneDependencies).toBeDefined();
+      expect(clone).not.toHaveBeenCalled();
+      await expect(made.recover()).resolves.toEqual({ status: "clear" });
+      expect(made.removeWorktree).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("keeps an ignored file written by a person before binding", async () => {
+    const made = await fixture();
+    writeFileSync(join(made.repository, ".git", "info", "exclude"), ".env\n");
+    const created = await createThroughService(made, "feature/ignored");
+    if (created.status !== "ready") throw new Error("expected ready");
+    const path = join(created.targetPath, ".env");
+    writeFileSync(path, "mine\n");
+    expect(run(created.targetPath, ["status", "--porcelain"])).toBe("");
+    await expect(made.recover()).resolves.toEqual({
+      status: "pending",
+      folders: [created.targetPath],
+      kept: [created.targetPath],
+    });
+    expect(made.removeWorktree).not.toHaveBeenCalled();
+    expect(readFileSync(path, "utf8")).toBe("mine\n");
+  });
 
   it("recovering an unbound creation removes its worktree and retires its receipt", async () => {
     const made = await fixture();

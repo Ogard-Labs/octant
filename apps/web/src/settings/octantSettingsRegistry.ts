@@ -557,24 +557,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords: "thread provider icon avatar logo sidebar compact visibility",
         },
         {
-          id: settingId("thread-folders"),
-          label: "Thread folders",
-          scope: "app",
-          keywords: "thread folders experimental sidebar organize group manual rules agents opt-in",
-        },
-        {
-          id: settingId("thread-folders-agent-proposals"),
-          label: "Let agents propose folders",
-          scope: "app",
-          keywords: "thread folders agents propose organize grouping approval card sidebar",
-        },
-        {
-          id: settingId("thread-folders-auto-file"),
-          label: "Auto-file new threads",
-          scope: "app",
-          keywords: "thread folders auto-file automatic rules sidebar new threads",
-        },
-        {
           id: settingId("sidebar-activity-rows"),
           label: "List rows",
           scope: "app",
@@ -874,6 +856,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "worktree start from origin remote upstream base branch fetch latest commit local",
         },
         {
+          id: settingId("code-worktree-clone-dependencies"),
+          label: "Clone dependencies into new worktrees",
+          scope: "app",
+          keywords:
+            "worktree clone dependencies node_modules Pods .turbo .next cache APFS copy-on-write Mac",
+        },
+        {
+          id: settingId("code-worktree-clone-env-files"),
+          label: "Also clone .env files",
+          scope: "project",
+          nativeRequired: "envFileCloningOffered",
+          keywords: "worktree clone .env files ignored local Project environment",
+        },
+        {
           id: settingId("code-background-fetch"),
           label: "Fetch in the background",
           scope: "app",
@@ -1129,13 +1125,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "host",
           keywords:
             "claude artifacts artifact tool publish published page claude.ai link documents reports pages canvas delivery upload leaves this computer telemetry usage anthropic privacy",
-        },
-        {
-          id: settingId("provider-claude-code-mode"),
-          label: "Enable Claude Code Mode",
-          scope: "host",
-          keywords:
-            "claude code mode experimental repl javascript tool calls parallelize sandbox resume account opt in",
         },
         {
           id: settingId("provider-web-tools"),
@@ -1813,7 +1802,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.limits,
       keywords:
-        "limits octant own limits workflows unattended tool steps turns wake-ups wakeups messages shield denials coordinators pull requests watch auto-fix waiting follow-ups routines how many how long",
+        "limits octant own limits unattended tool steps turns wake-ups wakeups messages shield denials coordinators pull requests watch auto-fix waiting follow-ups routines how many how long",
       settings: [
         {
           id: settingId("tool-steps-per-turn"),
@@ -2365,7 +2354,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation["remote-access"],
       keywords:
-        "remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure public entrance internet visitor links webhooks device relay funnel",
+        "remote access private listener lan tailscale https certificate pairing pair link ticket code approve deny device devices paired inventory browser phone revoke rename origin port exposure",
       settings: [
         {
           id: settingId("tailscale-setup"),
@@ -2542,33 +2531,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           keywords:
             "connect app agent mcp client setup oauth sign in address claude code codex opencode hermes openclaw bridge",
         },
-        {
-          id: settingId("hub-public-entrance"),
-          label: "Open the public entrance",
-          scope: "host",
-          keywords:
-            "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy standby stand in standing in failover serve answer",
-        },
-        {
-          id: settingId("hub-visitor-links"),
-          label: "Visitor links",
-          scope: "host",
-          keywords:
-            "hub visitor link share thread read only comment requests send dismiss stop sharing",
-        },
-        {
-          id: settingId("hub-webhook-endpoints"),
-          label: "Webhook endpoints",
-          scope: "host",
-          keywords:
-            "hub webhooks endpoint secret rotate remove delivery log routine stripe github signature",
-        },
-        {
-          id: settingId("hub-device-relay"),
-          label: "Device relay",
-          scope: "host",
-          keywords: "hub device relay allow withdraw paired devices phone away from home",
-        },
       ],
     },
     {
@@ -2576,12 +2538,6 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords:
         "host service lifecycle cpu ram memory load hardware resource limits pause keep awake stop restart enable disable startup policy owner mode version headless federated hosts maintenance reset layout window bounds",
       settings: [
-        {
-          id: settingId("workflows"),
-          label: "Workflows",
-          scope: "host",
-          keywords: "workflows experimental scripted workflow switch",
-        },
         {
           id: settingId("resource-limits"),
           label: "Computer resources",
@@ -2736,6 +2692,88 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Journal growth",
           scope: "host",
           keywords: "journal growth events per day kind rows database size diagnostics",
+        },
+      ],
+    },
+    {
+      ...octantSettingsNavigation.experimental,
+      keywords: "experimental features early access opt in",
+      settings: [
+        {
+          id: settingId("workflows"),
+          label: "Workflows",
+          scope: "host",
+          keywords: "workflows experimental scripted workflow switch",
+        },
+        {
+          id: settingId("thread-folders"),
+          label: "Thread folders",
+          scope: "host",
+          keywords: "thread folders experimental sidebar organize group manual rules agents opt-in",
+        },
+        {
+          id: settingId("thread-folders-agent-proposals"),
+          label: "Let agents propose folders",
+          scope: "host",
+          keywords: "thread folders agents propose organize grouping approval card sidebar",
+        },
+        {
+          id: settingId("thread-folders-auto-file"),
+          label: "Auto-file new threads",
+          scope: "host",
+          keywords: "thread folders auto-file automatic rules sidebar new threads",
+        },
+        {
+          id: settingId("browser-page-tools"),
+          label: "Browser page tools",
+          scope: "host",
+          keywords: "experimental browser webmcp page tools declared form submit agents",
+        },
+        {
+          id: settingId("cloud-machine-provisioning"),
+          label: "Cloud machine provisioning",
+          scope: "host",
+          keywords: "experimental boat.dev new cloud machine create provisioning server project",
+        },
+        {
+          id: settingId("hub-public-entrance"),
+          label: "Open the public entrance",
+          scope: "host",
+          keywords:
+            "hub public entrance internet open close listener address off by default tailscale funnel port 443 tls front own tunnel proxy standby stand in standing in failover serve answer",
+        },
+        {
+          id: settingId("hub-visitor-links"),
+          label: "Visitor links",
+          scope: "host",
+          keywords:
+            "hub visitor link share thread read only comment requests send dismiss stop sharing",
+        },
+        {
+          id: settingId("hub-webhook-endpoints"),
+          label: "Webhook endpoints",
+          scope: "host",
+          keywords:
+            "hub webhooks endpoint secret rotate remove delivery log routine stripe github signature",
+        },
+        {
+          id: settingId("hub-device-relay"),
+          label: "Device relay",
+          scope: "host",
+          keywords: "hub device relay allow withdraw paired devices phone away from home",
+        },
+        {
+          id: settingId("claude-code-mode"),
+          label: "Enable Claude Code Mode",
+          scope: "host",
+          keywords:
+            "claude code mode experimental repl javascript tool calls parallelize sandbox resume account opt in",
+        },
+        {
+          id: settingId("codex-background-compaction"),
+          label: "Codex background compaction",
+          scope: "host",
+          keywords: "experimental account codex background compaction prepare summary tokens",
         },
       ],
     },

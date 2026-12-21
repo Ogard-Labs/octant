@@ -355,6 +355,7 @@ export const decodeCloudMachinesCommand = Schema.decodeUnknownSync(
 export const CloudMachinesRefusalReason = Schema.Literals([
   "needs-person",
   "needs-local-window",
+  "provisioning-disabled",
   "target-not-offered",
   "credential-unavailable",
   "too-many-machines",

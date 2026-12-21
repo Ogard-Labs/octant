@@ -767,6 +767,7 @@ function agentTool(
     readonly canTakeBack?: boolean;
     /** How the person answers a declared tool's call; approved when absent. */
     readonly pageToolAnswer?: "approved" | "denied";
+    readonly pageToolsEnabled?: boolean;
     /** Where the thread keeps captures; absent, none are kept. */
     readonly captures?: ConstructorParameters<typeof BrowserAutomationService>[0]["captures"];
     /** The runtime the tools drive; the shared one when absent. */
@@ -793,6 +794,7 @@ function agentTool(
     authority: { canAccessWindow: () => true, resolve: () => authority },
     ...(options.fullAccess === true ? { pageScriptPolicy: () => "full-access" as const } : {}),
     agentDownloadsEnabled: () => options.downloads === true,
+    pageToolsEnabled: () => options.pageToolsEnabled === true,
     downloads: journal,
     ...(options.captures === undefined ? {} : { captures: options.captures }),
     uuid: () => randomUUID(),
@@ -827,6 +829,7 @@ function agentTool(
           },
         }),
     browser: {
+      pageToolsEnabled: service.pageToolsEnabled,
       snapshotRefs: (window, thread) => service.snapshotRefs(window, thread),
       inspectThread: (window, thread) => {
         const inspected = service.inspectThread(window, thread);
@@ -2337,7 +2340,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
   });
 
   it("lists the tools a page declares within bounds, withholds a sign-in form, and marks the thread", async () => {
-    const tool = agentTool();
+    const tool = agentTool({ pageToolsEnabled: true });
     await tool.call({ operation: "navigate", url: `${origin}/declared` });
     const before = tool.ingested.filter((label) => label === "browser-page").length;
     const answer = await tool.call({ operation: "page-tools" });
@@ -2384,7 +2387,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
   });
 
   it("asks the person before each declared tool's call below Full access, naming the tool and its arguments", async () => {
-    const tool = agentTool();
+    const tool = agentTool({ pageToolsEnabled: true });
     await tool.call({ operation: "navigate", url: `${origin}/declared` });
     const askedBefore = tool.asked.length;
     const answer = await tool.call({
@@ -2442,7 +2445,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
     expect(tool.asked.length).toBe(askedNow);
     await tool.stop();
 
-    const declined = agentTool({ pageToolAnswer: "denied" });
+    const declined = agentTool({ pageToolsEnabled: true, pageToolAnswer: "denied" });
     await declined.call({ operation: "navigate", url: `${origin}/declared` });
     const refused = await declined.call({
       operation: "page-tool-call",
@@ -2455,7 +2458,7 @@ describe.skipIf(!available)("the agent's Browser tool on a real page", () => {
   });
 
   it("at Full access calls an ordinary declared tool without asking, and still asks before one that sends a message", async () => {
-    const tool = agentTool({ fullAccess: true });
+    const tool = agentTool({ pageToolsEnabled: true, fullAccess: true });
     await tool.call({ operation: "navigate", url: `${origin}/declared` });
     const ordinary = await tool.call({
       operation: "page-tool-call",

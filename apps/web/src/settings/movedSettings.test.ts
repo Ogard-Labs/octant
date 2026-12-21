@@ -246,16 +246,18 @@ describe("a link written for an earlier Settings layout", () => {
     ["public-entrance", "hub-device-relay", "hub-device-relay"],
     ["remote-access", "hub-public-funnel", "hub-public-entrance"],
     ["remote-access", "remote-pairing-code", "remote-pairing"],
-  ] as const)(
-    "lands %s's %s on Remote access, where the public entrance is a section",
-    (page, setting, row) => {
-      const link = currentSettingsLink({ section: page, setting: settingId(setting) });
-      expect(link).toEqual({ section: "remote-access", setting: row });
-      expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(row);
-    },
-  );
+  ] as const)("lands %s's %s on its current page", (page, setting, row) => {
+    const link = currentSettingsLink({ section: page, setting: settingId(setting) });
+    expect(link).toEqual({
+      section: row === "remote-pairing" ? "remote-access" : "experimental",
+      setting: row,
+    });
+    expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(row);
+  });
 
   it.each([
+    ["host", "workflows", "experimental"],
+    ["sidebar", "thread-folders", "experimental"],
     ["general", "desktop-notifications", "notifications"],
     ["general", "desktop-notifications-in-app", "notifications"],
     ["general", "host-phone-notifications", "notifications"],
@@ -282,9 +284,9 @@ describe("a link written for an earlier Settings layout", () => {
     expect(resolveDeepLink(octantSettingsRegistry, capabilities, link)?.settingId).toBe(setting);
   });
 
-  it("opens Remote access for a link to the Public entrance page and Notifications for its own", () => {
+  it("opens Experimental for a link to the Public entrance page and Notifications for its own", () => {
     expect(currentSettingsLink({ section: "public-entrance" })).toEqual({
-      section: "remote-access",
+      section: "experimental",
     });
     const notifications = { section: "notifications" } as const;
     expect(currentSettingsLink(notifications)).toBe(notifications);

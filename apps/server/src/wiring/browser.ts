@@ -513,8 +513,17 @@ export function wireBrowser(deps: BrowserDependencies) {
     const browserWaitLimitMs = () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .browserWaitLimitMinutes * 60_000;
+    const pageToolsEnabled = () => {
+      try {
+        return persistence.readShellSettings()?.settings.browserPageToolsEnabled === true;
+      } catch {
+        // An unreadable choice cannot opt the host in or disable ordinary browsing.
+        return false;
+      }
+    };
     delegatedChildren = new BrowserDelegatedChildren({
       dataDirectory: persistence.dataDirectory,
+      pageToolsEnabled,
       persistentOwnerEnabled,
       runtime: browserRuntime,
       grants: browserSessionGrants,
@@ -806,6 +815,7 @@ export function wireBrowser(deps: BrowserDependencies) {
     });
     const browserAutomationService = new BrowserAutomationService({
       dataDirectory: persistence.dataDirectory,
+      pageToolsEnabled,
       pageSessions,
       runtime: browserRuntime,
       pageScriptPolicy: (windowId, threadId, mode) => {

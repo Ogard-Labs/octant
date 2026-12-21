@@ -807,7 +807,7 @@ export class WorkThreadService {
             ...(waitingSince === undefined ? {} : { waitingSince }),
             ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
             ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-            ...this.#lastSequenceFact(thread.id),
+            ...this.#lastTurnFacts(thread.id),
           });
         }
       }
@@ -847,9 +847,22 @@ export class WorkThreadService {
     this.#projection.apply({ kind: "thread-updated", thread: updated });
   }
 
-  #lastSequenceFact(threadId: WorkThreadId): { readonly lastSequence?: number } {
+  /**
+   * Where a thread's turns stand: the journal position a read cursor compares
+   * with, and when its latest turn last moved. A turn leaves the thread's own
+   * `updatedAt` where it was, so a list ages the row by this time, the one the
+   * Board, the inactivity sweep and a snooze already read.
+   */
+  #lastTurnFacts(threadId: WorkThreadId): {
+    readonly lastSequence?: number;
+    readonly lastTurnAt?: UtcTimestamp;
+  } {
     const lastSequence = this.#turnProjection.lastSequenceOf?.(threadId);
-    return lastSequence === undefined ? {} : { lastSequence };
+    const lastTurnAt = this.#latestTurn(threadId)?.updatedAt;
+    return {
+      ...(lastSequence === undefined ? {} : { lastSequence }),
+      ...(lastTurnAt === undefined ? {} : { lastTurnAt }),
+    };
   }
 
   /**
@@ -1104,7 +1117,7 @@ export class WorkThreadService {
           ...(waitingSince === undefined ? {} : { waitingSince }),
           ...(runningSubagentCount > 0 ? { runningSubagentCount } : {}),
           ...(runningTerminalCount > 0 ? { runningTerminalCount } : {}),
-          ...this.#lastSequenceFact(thread.id),
+          ...this.#lastTurnFacts(thread.id),
         });
       }
       const coordinatorThreadIds = this.#visibleCoordinatorThreadIds(threads);

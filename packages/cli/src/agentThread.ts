@@ -1227,9 +1227,9 @@ async function projectThreads(
     mode === "code"
       ? decodeHostAnswer(CodeNavigation)(response.body)
       : decodeHostAnswer(WorkThreadBootstrap)(response.body);
-  // A Code turn is journaled beside its thread, so its last turn is listed
-  // apart. Work lists none, so a Work thread still counts from its record.
-  const lastTurns = lastTurnTimes<string>(view.activity ?? []);
+  // A turn is journaled beside its thread, so its last turn is listed apart:
+  // in a Code read's activity, and on a Work read's runtime rows.
+  const lastTurns = lastTurnTimes<string>(mode === "code" ? (view.activity ?? []) : view.runtime);
   const movedAt = (thread: (typeof view.threads)[number]) =>
     threadActivityTime<string>({
       updatedAt: thread.updatedAt,

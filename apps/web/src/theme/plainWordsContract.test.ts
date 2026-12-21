@@ -212,7 +212,11 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   readonly where: RegExp;
   readonly text: RegExp;
 }> = [
-  { where: /^settings\/CloudMachinesSettings\.tsx:/, text: /\bmachines?\b/i },
+  {
+    where: /^settings\/(CloudMachinesSettings|ExperimentalSettings)\.tsx:/,
+    text: /\bmachines?\b/i,
+  },
+  { where: /^settings\/octantSettingsRegistry\.ts:/, text: /^Cloud machine provisioning$/ },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
     where: /^canvas\/(blocks\/KindDiagrams\.tsx|canvasBlockLabel\.ts):/,
@@ -240,7 +244,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
     },
     {
       where:
-        /^settings\/(CloudMachinesSettings|FleetUpdateDialog|MemberInstallSheet|MemberUpkeepSheets|RemoteSetupChecks|RemoteSetupGuide|ServerProjectPortForward|ServerProjectPreviewTunnel|ServerProjectsSettings|ServerWorkProjectTerminal|ShieldServersSettings)\.tsx:/,
+        /^settings\/(CloudMachinesSettings|ExperimentalSettings|FleetUpdateDialog|MemberInstallSheet|MemberUpkeepSheets|RemoteSetupChecks|RemoteSetupGuide|ServerProjectPortForward|ServerProjectPreviewTunnel|ServerProjectsSettings|ServerWorkProjectTerminal|ShieldServersSettings)\.tsx:/,
       text: /\bservers?\b/i,
     },
     { where: /^settings\/(fleetUpdateEngine|octantSettingsRegistry)\.ts:/, text: /\bservers?\b/i },

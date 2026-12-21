@@ -108,6 +108,7 @@ function authorityFor(): ToolActionAuthority {
 }
 
 interface HarnessOptions {
+  readonly pageToolsEnabled?: () => boolean;
   readonly threads?: ReadonlyArray<CodeThread>;
   readonly lendsBrowser?: boolean;
   readonly delegatedBrowserTools?: TerminalBrowserGrantServiceOptions["delegatedBrowserTools"];
@@ -167,6 +168,7 @@ function harness(options: HarnessOptions = {}) {
     canAccessWindow: () => true,
   };
   const browser = new BrowserAutomationService({
+    pageToolsEnabled: options.pageToolsEnabled ?? (() => false),
     runtime,
     authority,
     recordExternalContentIngestion,
@@ -194,6 +196,7 @@ function harness(options: HarnessOptions = {}) {
           browser: {
             resolveAuthority: (threadId) => authority.resolve(threadId),
             automation: {
+              pageToolsEnabled: browser.pageToolsEnabled,
               inspectThread: (window, threadId) => browser.inspectThread(window, threadId),
               create: (command) => browser.create(command),
               act: (command) => browser.act(command),
@@ -459,6 +462,7 @@ describe("terminal Browser grant", () => {
     const { url, token } = environmentOf(fixture, opening);
     const session = await connect(url, token);
     const listed = await session.list();
+    expect(JSON.stringify(listed)).not.toContain("page-tools");
     expect(
       (listed.result as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name),
     ).toEqual(["octant_browser"]);
@@ -466,6 +470,32 @@ describe("terminal Browser grant", () => {
     expect(help).toMatchObject({ isError: false, data: { tool: "octant_browser" } });
     expect(fixture.createSpy).not.toHaveBeenCalled();
     expect(fixture.approvals.list(windowId)).toEqual([]);
+  });
+
+  it("keeps a terminal's advertised page tools and live calls subject to the host switch", async (context) => {
+    let enabled = true;
+    const fixture = harness({ pageToolsEnabled: () => enabled });
+    const opening = await open(fixture);
+    if (opening.kind === "refused")
+      return void context.skip("loopback listeners are not permitted");
+    const { url, token } = environmentOf(fixture, opening);
+    const session = await connect(url, token);
+    expect(JSON.stringify(await session.list())).toContain("page-tools");
+    expect(await session.call({ operation: "help" })).toMatchObject({
+      data: { help: expect.stringContaining("page-tool-call") },
+    });
+    await session.call({ operation: "navigate", url: "https://example.com/" });
+    await session.call({ operation: "page-tools" });
+    expect(fixture.actSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ request: expect.objectContaining({ kind: "page-tools" }) }),
+    );
+    enabled = false;
+    fixture.actSpy.mockClear();
+    expect(await session.call({ operation: "page-tools" })).toMatchObject({
+      isError: true,
+      data: { error: "browser-page-tools-disabled" },
+    });
+    expect(fixture.actSpy).not.toHaveBeenCalled();
   });
 
   it("runs a Private page's first effect as the thread without asking the person", async (context) => {

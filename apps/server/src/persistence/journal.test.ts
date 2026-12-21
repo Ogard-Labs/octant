@@ -224,6 +224,8 @@ describe("Journal", () => {
         lastContextSurface: "project-memory",
         sidebarMaterial: "system",
         workspaceMaterial: "opaque",
+        browserPageToolsEnabled: true,
+        cloudMachineProvisioningEnabled: true,
         workflowsEnabled: false,
         workflowRunsActiveLimit: 8,
         workflowStepsPerRunLimit: 200,

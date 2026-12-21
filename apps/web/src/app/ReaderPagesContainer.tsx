@@ -1,3 +1,4 @@
+import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
@@ -166,8 +167,8 @@ export interface ReaderPagesContainerProps {
   readonly artifactLibraryOpen: boolean;
   readonly automationCenterVisible: boolean;
   readonly automationCenterFocusId?: string;
-  /** The workflow run the Workflows page opens on, once. */
-  readonly workflowRunFocus?: WorkflowRunTarget;
+  /** A linked run or the history requested from Settings, even when Workflows is off. */
+  readonly workflowRunFocus?: WorkflowRunTarget | "history";
   readonly hostPlatform: HostPlatform | undefined;
   /** The window's pending-request read: the Workflows page marks a step whose thread waits on the person. */
   readonly windowPendingRequestRead: PendingRequestRead;
@@ -400,11 +401,15 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       settings: { workflowsEnabled, workflowAgentTurnsPerRunLimit },
       platform: hostPlatform,
       threadsAwaitingPerson: workflowThreadsAwaitingPerson,
-      ...(workflowRunFocus === undefined ? {} : { focusRun: workflowRunFocus }),
+      ...(workflowRunFocus === "history"
+        ? { openHistory: true }
+        : workflowRunFocus === undefined
+          ? {}
+          : { focusRun: workflowRunFocus }),
       onOpenSettings: (target: "workflows-switch" | "workflow-limits") => {
         void openSettings(
           target === "workflows-switch"
-            ? { section: "host", setting: "workflows" }
+            ? { section: "experimental", setting: "workflows" }
             : { section: "limits", setting: "workflow-steps-per-run" },
         );
       },
@@ -886,6 +891,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           : {
               loadActionContext: codeClient.readProjectPullRequestActionContext.bind(codeClient),
               act: codeClient.actOnProjectPullRequest.bind(codeClient),
+              draftDescription: pullRequestDescriptionDraft(codeClient),
             })}
         {...(codeClient.setProjectPullRequestMergeWhenReady === undefined
           ? {}

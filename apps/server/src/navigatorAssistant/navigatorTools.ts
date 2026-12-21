@@ -212,7 +212,7 @@ export const NAVIGATOR_TOOL_DEFINITION: ProviderToolDefinition = {
       section: {
         type: "string",
         enum: [...SettingsSectionId.literals],
-        description: "For open-settings: the Settings page.",
+        description: "open-settings page ID.",
       },
     },
     required: ["operation"],

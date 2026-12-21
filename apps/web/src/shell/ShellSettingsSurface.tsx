@@ -68,6 +68,7 @@ const LazySettingsView = lazy(async () => {
 });
 
 export interface ShellSettingsSurfaceProps {
+  readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
   readonly availableFonts?: ReadonlyArray<string>;
@@ -132,6 +133,7 @@ export interface ShellSettingsSurfaceProps {
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
   readonly onOpenServerProject?: (project: ServerProject) => void;
+  readonly onOpenWorkflowHistory?: () => void;
   readonly onOpenRelayedServerProjectPreview?: ServerProjectRelayedPreviewOpener;
   readonly replicaMembershipClient?: ReplicaMembershipClient;
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
@@ -175,6 +177,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
       <SettingsSurfaceErrorBoundary onReload={() => globalThis.location.reload()}>
         <Suspense fallback={<SettingsLoading narrow={props.isNarrow} />}>
           <LazySettingsView
+            offerEnvFileCloning={props.offerEnvFileCloning === true}
             chatController={props.chatController}
             {...(props.workSettings === undefined ? {} : { workSettings: props.workSettings })}
             codeController={props.codeController}
@@ -286,6 +289,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             {...(props.onOpenServerProject === undefined
               ? {}
               : { onOpenServerProject: props.onOpenServerProject })}
+            {...(props.onOpenWorkflowHistory === undefined
+              ? {}
+              : { onOpenWorkflowHistory: props.onOpenWorkflowHistory })}
             {...(props.onOpenRelayedServerProjectPreview === undefined
               ? {}
               : {

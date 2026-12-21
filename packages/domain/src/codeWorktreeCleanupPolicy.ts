@@ -20,6 +20,7 @@ import type { ProjectId } from "@octant/contracts/projects";
 export interface ResolvedWorktreeSettings {
   readonly location?: CodeWorktreeLocation | undefined;
   readonly startFromOrigin?: boolean | undefined;
+  readonly cloneDependencies?: boolean | undefined;
   readonly autoPullDefaultBranch?: boolean | undefined;
   readonly branchPrefix?: CodeWorktreeSettings["branchPrefix"] | undefined;
   readonly branchNaming?: CodeWorktreeNaming | undefined;
@@ -98,6 +99,9 @@ export function resolveWorktreeSettingsForProject(
     ...(settings.startFromOrigin === undefined
       ? {}
       : { startFromOrigin: settings.startFromOrigin }),
+    ...(settings.cloneDependencies === undefined
+      ? {}
+      : { cloneDependencies: settings.cloneDependencies }),
     ...(settings.autoPullDefaultBranch === undefined
       ? {}
       : { autoPullDefaultBranch: settings.autoPullDefaultBranch }),
@@ -110,6 +114,7 @@ export function resolveWorktreeSettingsForProject(
   if (override === undefined) return base;
   const location = override.location === null ? undefined : (override.location ?? base.location);
   const startFromOrigin = override.startFromOrigin ?? base.startFromOrigin;
+  const cloneDependencies = override.cloneDependencies ?? base.cloneDependencies;
   const autoPullDefaultBranch = override.autoPullDefaultBranch ?? base.autoPullDefaultBranch;
   const branchPrefix = override.branchPrefix ?? base.branchPrefix;
   const branchNaming = override.branchNaming ?? base.branchNaming;
@@ -117,6 +122,7 @@ export function resolveWorktreeSettingsForProject(
   return {
     ...(location === undefined ? {} : { location }),
     ...(startFromOrigin === undefined ? {} : { startFromOrigin }),
+    ...(cloneDependencies === undefined ? {} : { cloneDependencies }),
     ...(autoPullDefaultBranch === undefined ? {} : { autoPullDefaultBranch }),
     ...(branchPrefix === undefined ? {} : { branchPrefix }),
     ...(branchNaming === undefined ? {} : { branchNaming }),

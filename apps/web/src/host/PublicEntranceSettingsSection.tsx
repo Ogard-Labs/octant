@@ -25,7 +25,7 @@ import HubWebhooksSection, { readWebhooks } from "./HubWebhooksSection";
 import { readVisitors } from "./VisitorLinks";
 
 /**
- * The Public entrance section of Settings › Remote access: this computer's
+ * The Public entrance section of Settings › Experimental: this computer's
  * one narrow door to the internet, and the visitor links, webhooks and device
  * relay behind it, which appear once the door is open. It reads the same
  * loopback hub status as the hub settings and loads as its own chunk with

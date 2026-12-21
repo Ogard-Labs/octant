@@ -14,6 +14,7 @@ describe("Octant's own limits in Settings", () => {
         settings={defaultShellSettings()}
       />,
     );
+    expect(screen.queryByRole("spinbutton", { name: "Steps per workflow run" })).toBeNull();
     const user = userEvent.setup();
     const coordinators = screen.getByRole("spinbutton", { name: "Coordinators per Project" });
     await user.clear(coordinators);
@@ -230,7 +231,7 @@ describe("Octant's own limits in Settings", () => {
       <OctantLimitsSettings
         focusedSetting={undefined}
         onSettingsChange={onSettingsChange}
-        settings={defaultShellSettings()}
+        settings={{ ...defaultShellSettings(), workflowsEnabled: true }}
       />,
     );
     const steps = screen.getByRole("spinbutton", { name: "Steps per workflow run" });

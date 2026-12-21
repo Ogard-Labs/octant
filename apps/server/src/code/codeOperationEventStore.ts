@@ -336,7 +336,7 @@ export type ThreadSummaryRead =
  *   newest `occurredAt` (latest summary), and every frame carrying a provider
  *   child observation, which observation history folds whole;
  * - the last pull-request review, the last pull-request state, and per pull
- *   request number the last frame that identifies it;
+ *   request number the first recorded opener and the last frame that identifies it;
  * - every `tool-activity` frame carrying a page the call published;
  * - every `tool-activity` frame carrying the pull requests and issues the
  *   call wrote to, which link the thread;
@@ -361,6 +361,7 @@ export function summarizeThreadHistory(
   let lastReview: number | undefined;
   let lastState: number | undefined;
   const lastPerPullRequest = new Map<number, number>();
+  const recordedOpeners = new Set<number>();
   let lastGitObserved: number | undefined;
   let lastRepositoryTest: number | undefined;
   const providerEvidence: Array<number> = [];
@@ -404,6 +405,15 @@ export function summarizeThreadHistory(
         if (result.state === "observed") lastPerPullRequest.set(result.number, index);
       } else if (result.kind === "pull-request-state") {
         lastState = index;
+        if (
+          result.state === "created" &&
+          result.openedBy !== undefined &&
+          result.forge === undefined &&
+          !recordedOpeners.has(result.number)
+        ) {
+          recordedOpeners.add(result.number);
+          keep.add(index);
+        }
         if (result.state === "created" || result.state === "existing" || result.state === "merged")
           lastPerPullRequest.set(result.number, index);
       } else if (result.kind === "git-observed") {

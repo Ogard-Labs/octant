@@ -355,6 +355,7 @@ function workRow(
   coordinator?: boolean,
   lastSequence?: number,
   readState?: MobileHostReadState,
+  lastTurnAt?: string,
 ): MobileInboxRow {
   return {
     hostId,
@@ -362,7 +363,12 @@ function workRow(
     threadId: thread.id,
     title: thread.title,
     status: thread.lifecycle,
-    freshness: threadActivityTime(thread),
+    // A turn leaves the thread's record where it was, so its last turn is listed apart.
+    freshness: threadActivityTime<string>({
+      updatedAt: thread.updatedAt,
+      quietUpdate: thread.quietUpdate,
+      lastTurnAt,
+    }),
     providerInstanceId: String(thread.providerInstanceId),
     projectId: String(thread.projectId),
     ...restFields(thread),
@@ -427,8 +433,9 @@ interface MobileInboxBootstrapRows {
   readonly chatActivity?: ReadonlyMap<string, number>;
   readonly codeActivity?: ReadonlyMap<string, number>;
   readonly workActivity?: ReadonlyMap<string, number>;
-  /** When each Code thread's last turn moved; its record does not follow a turn. */
+  /** When each Code or Work thread's last turn moved; its record does not follow a turn. */
   readonly codeLastTurns?: ReadonlyMap<string, string>;
+  readonly workLastTurns?: ReadonlyMap<string, string>;
   /** What the computer says its person has read, by thread id; empty from one that sends none. */
   readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
@@ -462,6 +469,7 @@ export function normalizeMobileInbox(input: {
   readonly codeActivity?: ReadonlyMap<string, number>;
   readonly workActivity?: ReadonlyMap<string, number>;
   readonly codeLastTurns?: ReadonlyMap<string, string>;
+  readonly workLastTurns?: ReadonlyMap<string, string>;
   readonly chatReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly codeReadState?: ReadonlyMap<string, MobileHostReadState>;
   readonly workReadState?: ReadonlyMap<string, MobileHostReadState>;
@@ -509,6 +517,7 @@ export function normalizeMobileInbox(input: {
           input.workCoordinatorThreadIds?.has(String(thread.id)) === true,
           input.workActivity?.get(String(thread.id)),
           input.workReadState?.get(String(thread.id)),
+          input.workLastTurns?.get(String(thread.id)),
         ),
         ...runtimeFacts(report),
       };
@@ -623,6 +632,7 @@ async function fetchMobileInboxBootstrapRows(
       (code?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
     codeLastTurns: lastTurnTimes<string>(code?.activity ?? []),
+    workLastTurns: lastTurnTimes<string>(work?.runtime ?? []),
     workActivity: new Map(
       (work?.activity ?? []).map((entry) => [String(entry.threadId), entry.lastSequence]),
     ),
