@@ -2666,6 +2666,17 @@ describe("shared decks", () => {
     expect(frames[0]).toContain('title="Orbit — Scene, running"');
     expect(frames[0]).not.toContain("allow-same-origin");
     expect(ran).toContain(`<a class="run-link" href="/s/${created.shareId}#review--s2">Stop</a>`);
+    // Every way out of the running slide loads the page without the run, so
+    // its page stops rather than running on hidden; a link to it stays put.
+    expect(ran).toContain(`<a rel="prev" href="/s/${created.shareId}#review--s1">Previous</a>`);
+    expect(ran).toContain(`<a href="/s/${created.shareId}#review">All slides</a>`);
+    expect(ran).toContain(`<li><a href="/s/${created.shareId}#review--s1">Intro</a></li>`);
+    expect(ran).toContain('<li><a href="#review--s2">Scene</a></li>');
+    expect(ran).toContain('<a rel="next" href="#review--s2">Next</a>');
+    expect(ran).not.toMatch(/href="#review(--s1)?"/);
+    // Before Run the links stay on the page.
+    expect(html).toContain('<a rel="prev" href="#review--s1">Previous</a>');
+    expect(html).toContain('<li><a href="#review--s1">Intro</a></li>');
     const src = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
     const page = await fetch(src);
     expect(page.status).toBe(200);

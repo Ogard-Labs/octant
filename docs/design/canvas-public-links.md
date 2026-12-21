@@ -475,7 +475,11 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   and the service then draws that one slide as its design's running frame,
   under the same rules as a design's **Run** below, fitted as a static
   slide is, with **Running** and **Stop** under it; Stop draws the page
-  again without it. Nothing else on the page runs: the design's own block
+  again without it. While a slide runs, every other link in its deck
+  (Previous, Next, All slides, the slide list, and **Present**) draws the
+  page again without the run too, so leaving the slide stops its frame
+  rather than hiding it while it runs on; a link to the running slide itself
+  stays on the page. Nothing else on the page runs: the design's own block
   keeps its Run link, and an address whose slide does not show that design
   runs nothing at all. A slide whose design names kit libraries or reads
   the Canvas's tables and sheets says it cannot run here instead. A typed slide is its

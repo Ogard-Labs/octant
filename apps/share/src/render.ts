@@ -983,6 +983,24 @@ function deck(
   });
   const count = slides.length;
   const deckId = String(deckBlock.blockId);
+  // While one of its slides runs, a link to anything else in the deck loads
+  // the page again without the run, so the slide being left stops: a link to
+  // a fragment alone keeps the address's run and only hides the slide, whose
+  // page would go on running with its Running label and Stop out of sight.
+  const runningSlide = slides.find(
+    ({ slide, block }) =>
+      ctx.runSlideId === String(slide.slideId) &&
+      ctx.runBlockId === String(block.blockId) &&
+      block.kind === "design" &&
+      block.runsScript === true &&
+      runRefusal(block, "slide") === undefined,
+  );
+  const running =
+    runningSlide === undefined ? undefined : slideAnchor(deckBlock, runningSlide.slide);
+  const to = (anchor: string) =>
+    running === undefined || anchor === running
+      ? `#${e(anchor)}`
+      : `/s/${e(ctx.shareId)}#${e(anchor)}`;
   const nameOf = (slide: DeckSlide, block: Block, position: number) =>
     slide.title ??
     (block.kind === "design"
@@ -992,7 +1010,7 @@ function deck(
   const contents = `<nav class="deck-contents" aria-label="Slides"><ol>${slides
     .map(
       ({ slide, block }, index) =>
-        `<li><a href="#${e(slideAnchor(deckBlock, slide))}">${e(nameOf(slide, block, index + 1))}</a></li>`,
+        `<li><a href="${to(slideAnchor(deckBlock, slide))}">${e(nameOf(slide, block, index + 1))}</a></li>`,
     )
     .join("")}</ol></nav>`;
   const drawn = slides
@@ -1004,7 +1022,7 @@ function deck(
       const link = (href: string | undefined, text: string, rel: string) =>
         href === undefined
           ? `<span class="deck-nav__spacer"></span>`
-          : `<a rel="${rel}" href="#${e(href)}">${text}</a>`;
+          : `<a rel="${rel}" href="${to(href)}">${text}</a>`;
       // Next shows the slide's next build, then the next slide at its start;
       // Previous takes a build back, then shows the slide before finished,
       // as Present does.
@@ -1027,7 +1045,7 @@ function deck(
             : `<span class="deck-nav__build">Build ${String(step)} of ${String(builds)}</span>`;
         return `<nav class="deck-nav"${builds === 0 ? "" : ` data-step="${String(step)}"`} aria-label="Slide ${String(
           position,
-        )}">${link(back, "Previous", "prev")}<a href="#${e(deckId)}">All slides</a>${reached}${link(
+        )}">${link(back, "Previous", "prev")}<a href="${to(deckId)}">All slides</a>${reached}${link(
           forward,
           "Next",
           "next",
@@ -1059,7 +1077,7 @@ function deck(
   const present =
     first === undefined
       ? ""
-      : `<p><a class="run-link" href="#${e(slideAnchor(deckBlock, first.slide))}">Present</a></p>`;
+      : `<p><a class="run-link" href="${to(slideAnchor(deckBlock, first.slide))}">Present</a></p>`;
   return `${heading(2, deckBlock.title)}${present}${contents}<div class="deck-stage">${drawn}</div>`;
 }
 
