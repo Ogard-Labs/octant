@@ -77,6 +77,43 @@ describe("reading a Markdown file's passages before the parse", () => {
     });
   });
 
+  it("reads the rest of a file as one run once it follows more than 16 readings, every line counted as lazy", () => {
+    // An underline below what may be only a link definition splits the
+    // readings, and a `2.` item, which cannot interrupt a paragraph, keeps them
+    // apart: it opens a list in the reading the underline ended and carries
+    // the paragraph on in the other. Each indent opens the next such item
+    // inside the lists the readings hold.
+    const chunk = (indent: number) => {
+      const pad = " ".repeat(indent);
+      return [`${pad}[a]: b`, `${pad}===`, `${pad}2. x`, ""];
+    };
+    const tail = ["text", "", "more", "more"];
+    const followed = [
+      [0, 1],
+      [1, 3],
+      [4, 5],
+      [5, 7],
+      [8, 9],
+      [9, 11],
+      [12, 13],
+      [13, 15],
+    ];
+    // At most 12 readings: each run as the parser reads it, and no lazy line.
+    expect(read([...[0, 3, 6, 9].flatMap(chunk), ...tail].join("\n"))).toEqual({
+      kind: "read",
+      spans: [...followed, [16, 17], [18, 20]],
+      lazy: 0,
+    });
+    // 20 readings at the fifth underline: one run from there to the end, and
+    // each line past it counted as a lazy line of a paragraph begun at the
+    // last blank line, more than the parse asks and never less.
+    expect(read([...[0, 3, 6, 9, 12].flatMap(chunk), ...tail].join("\n"))).toEqual({
+      kind: "read",
+      spans: [...followed, [16, 24]],
+      lazy: 8,
+    });
+  });
+
   it("stops at nesting past its bound", () => {
     expect(read(`${"> ".repeat(40)}a`)).toEqual({ kind: "too-deep" });
   });

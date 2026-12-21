@@ -170,12 +170,13 @@ function withoutConstructs(extension: unknown, names: ReadonlySet<string>): unkn
  *   passage costs those marks times its tokens. A token starts or ends at
  *   ASCII punctuation or a line's end, so they are counted for it. An `_`
  *   inside a word neither opens nor closes and is not counted as a mark.
- * - Looking ahead: a run of backticks reads on to the next run as long, and a
- *   `<`, a `](`, or a bare web address (`www.` or `://`) may read on to the
- *   passage's end. Each `]` reads its label back to the `[` it closes, at
- *   most the earliest `[` paired with the latest `]`. Inside a bare web
- *   address, each closing mark of a run of them (`.`, `,`, `)`, and the like)
- *   reads the run to its end.
+ * - Looking ahead: a run of backticks reads on to the next run as long, a `<`
+ *   or a `](` may read on to the passage's end, and a bare web address
+ *   (`www.` or `://`) reads from its start to the next whitespace, where the
+ *   parser's reading of an address stops. Each `]` reads its label back to
+ *   the `[` it closes, at most the earliest `[` paired with the latest `]`.
+ *   Inside a bare web address, each closing mark of a run of them (`.`, `,`,
+ *   `)`, and the like) reads the run to its end.
  * - Joining: the passage's text is parted wherever the parser tries a mark
  *   that may fail (`!`, `&`, `<`, `[`, `]`, `\`, backticks, `~`, and each
  *   word where a bare address may start), and each stretch of parted text
@@ -223,6 +224,9 @@ function startsAddress(text: string, at: number, kinds: AddressKinds): boolean {
 
 /** A character reference (`&amp;`, `&#38;`), which the parser reads as a mark rather than text. */
 const CHARACTER_REFERENCE = /&(?:#[Xx][\dA-Fa-f]{1,6}|#\d{1,7}|[A-Za-z][\dA-Za-z]{0,31});/uy;
+
+/** Whitespace as the parser reads it, which ends a bare web address. */
+const WHITESPACE = /\s/gu;
 
 /** The marks a bare web address may end on, which it reads a run of to see whether it does. */
 const TRAIL_MARKS: ReadonlySet<string> = new Set(Array.from("!\"'),*.:;?]_~"));
@@ -276,6 +280,16 @@ function passageWork(text: string, kinds: AddressKinds): PassageWork {
   const opens: number[] = [];
   const closes: number[] = [];
   let firstOpen: number | undefined;
+  /** The first whitespace at or past the last address read, found once for every address before it. */
+  let space = -1;
+  /** Where the parser's reading of a bare web address at `at` ends at the latest: its next whitespace. */
+  const addressEnd = (at: number): number => {
+    if (space < at) {
+      WHITESPACE.lastIndex = at;
+      space = WHITESPACE.exec(text)?.index ?? text.length;
+    }
+    return space;
+  };
   for (let at = 0; at < text.length;) {
     const char = text[at];
     if (char === "\n") {
@@ -354,13 +368,14 @@ function passageWork(text: string, kinds: AddressKinds): PassageWork {
       case ":":
         if (text.startsWith("//", at + 1)) {
           marks += 1;
-          ahead += text.length - at;
+          // From its scheme, at most five letters back, to where it ends.
+          ahead += addressEnd(at) - Math.max(0, at - 5);
         }
         break;
       case ".":
         if (text.slice(Math.max(0, at - 3), at).toLowerCase() === "www") {
           marks += 1;
-          ahead += text.length - at;
+          ahead += addressEnd(at) - Math.max(0, at - 3);
         }
         break;
       default:
@@ -1153,12 +1168,13 @@ export type CanvasMarkdownImport =
 /** What each bound on the parser's, the linking's, and the writer's work refuses, and why. */
 const TOO_MANY_MARKS: Readonly<Record<MarksBound, string>> = {
   back: "This Markdown file has more emphasis and link marks than Octant can pair up in time.",
-  ahead: "This Markdown file has more unclosed code, links, and tags than Octant can read in time.",
+  ahead:
+    "This Markdown file has more code, links, tags, and web addresses than Octant can read in time.",
   joins:
     "This Markdown file has more marks, line breaks, and possible addresses than Octant can read in time.",
 };
 const TOO_MANY_LAZY_LINES =
-  "This Markdown file has more lines that carry on a quote or list without its marks than Octant can read in time.";
+  "This Markdown file has more lines that carry on a quote, list item, or footnote without its marks or indent than Octant can read in time.";
 const TOO_MANY_LABELS =
   "This Markdown file has more links and link definitions than Octant can match in time.";
 const TOO_MANY_ADDRESSES =

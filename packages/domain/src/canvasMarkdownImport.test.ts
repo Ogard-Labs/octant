@@ -181,27 +181,30 @@ describe("reading a Markdown file", () => {
   it("refuses a file whose marks ask more than Octant reads before reading them, naming the bound", () => {
     const falling = Array.from({ length: 1_000 }, (_, index) => `${"`".repeat(1_000 - index)} a`);
     const pairs = "pair up";
-    const unclosed = "unclosed";
-    const joins = "line breaks";
+    const readAhead = "code, links, tags, and web addresses";
+    const joins = "possible addresses";
     for (const [text, refusal] of [
       [`${"*a ".repeat(3_000)}b${" a*".repeat(3_000)}`, pairs],
       [`${"_a ".repeat(3_000)}b${" a_".repeat(3_000)}`, pairs],
       [`${"~~a ".repeat(3_000)}b${" a~~".repeat(3_000)}`, pairs],
       [`${"[a ".repeat(10_000)}b${"](x)".repeat(10_000)}`, pairs],
-      [`Text ${falling.join(" ")}`, unclosed],
-      [`Text ${"<!--".repeat(50_000)}`, unclosed],
+      [`Text ${falling.join(" ")}`, readAhead],
+      [`Text ${"<!--".repeat(50_000)}`, readAhead],
       [`Text ${'[x](y "'.repeat(20_000)}`, pairs],
       [`| Head |\n| - |\n| ${"*a ".repeat(3_000)}b${" a*".repeat(3_000)} |`, pairs],
-      [`Text ${"www.a.b ".repeat(64_000)}`, unclosed],
-      [`Text ${"(www.a.b".repeat(64_000)}`, unclosed],
-      [`Text ${"http://a.b ".repeat(32_000)}`, unclosed],
+      // Web addresses with no whitespace to end them, each read to the passage's end.
+      [`Text ${"(www.a.b".repeat(64_000)}`, readAhead],
+      [`Text ${"http://a".repeat(64_000)}`, readAhead],
+      // Web addresses each ended by a space: read no further, but each parts the text.
+      [`Text ${"www.a.b ".repeat(64_000)}`, joins],
+      [`Text ${"http://a.b ".repeat(32_000)}`, joins],
       [`Text ${"a@b.c ".repeat(32_000)}`, joins],
       // Words parted where an email address may start, between marks read.
       [`Words ${"snake_case_name ".repeat(20_000)}a@b.c`, joins],
       // A line break of trailing spaces on every line.
       ["a  \n".repeat(100_000), joins],
       // A web address ending in a long run of closing marks.
-      [`http://a.b/${"!".repeat(20_000)}x`, unclosed],
+      [`http://a.b/${"!".repeat(20_000)}x`, readAhead],
       // Many definitions, each looked up among those before it.
       [
         Array.from({ length: 20_000 }, (_, index) => `[${String(index)}]: x`).join("\n"),
@@ -212,7 +215,7 @@ describe("reading a Markdown file", () => {
       // A text whose every other character is escaped once written.
       ["_1".repeat(50_000), "characters to escape"],
       // A quote carried on by lines without its mark.
-      [`> a\n${"a\n".repeat(20_000)}`, "carry on a quote or list"],
+      [`> a\n${"a\n".repeat(20_000)}`, "carry on a quote, list item, or footnote"],
     ] as const) {
       const started = performance.now();
       expect(readCanvasMarkdownImport(text)).toMatchObject({
@@ -224,15 +227,29 @@ describe("reading a Markdown file", () => {
     }
   });
 
+  it("reads a paragraph of web addresses, each read only to the whitespace that ends it", () => {
+    // Counted on to the passage's end, about 1,350 such lines passed the bound.
+    const address = "https://example.com/path/to/page";
+    const read = readCanvasMarkdownImport(`${address}\n`.repeat(2_000));
+    if (!read.ok) throw new Error(read.message);
+    const texts = read.parts.flatMap((part) => (part.kind === "text" ? [part.markdown] : []));
+    expect(texts[0]).toContain(address);
+  });
+
   it.each([
     ["marks paired up", () => "a*".repeat(2_827), () => "a*".repeat(2_828), "pair up"],
-    ["unclosed tags", () => `a ${"<".repeat(7_999)}`, () => `a ${"<".repeat(8_000)}`, "unclosed"],
+    [
+      "unclosed tags",
+      () => `a ${"<".repeat(7_999)}`,
+      () => `a ${"<".repeat(8_000)}`,
+      "code, links, tags, and web addresses",
+    ],
     ["line breaks", () => "a  \n".repeat(16_000), () => "a  \n".repeat(16_001), "line breaks"],
     [
       "lazy lines",
       () => `> ab\n${"ab\n".repeat(7_999)}`,
       () => `> ab\n${"ab\n".repeat(8_000)}`,
-      "carry on a quote or list",
+      "carry on a quote, list item, or footnote without its marks or indent",
     ],
     [
       "link definitions",

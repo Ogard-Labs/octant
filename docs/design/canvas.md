@@ -2368,17 +2368,18 @@ sending a Canvas to a drive, are out of scope.
   costed from its text: each mark that may close emphasis, and each `]`,
   times the run's tokens (counted at ASCII punctuation, line ends, and each
   place a bare address may start), at most 8 million across the file; each
-  run of backticks, `<`, `](`, bare web address, `]` reading its label back
-  to its `[`, and run of closing marks inside a web address by how far it may
-  read on, at most 32 million; and the parted text the parser joins back, and
-  each line's trailing spaces it takes off, times the run's tokens, at most
-  256 million. The parser looks for a kind of bare address only in a file
-  that holds its mark (`@`, `www.`, or `://`), so a file without an `@` is not
-  parted at every word. Each `]` is looked up among the file's definitions one
-  at a time, at most 32 million lookups. Once parsed, bare addresses are
-  linked a passage at a time, only in a passage that holds an address's mark
-  and once its search is costed, at most 32 million; and writing text back to
-  Markdown is costed from the characters the writer may escape, a text
+  run of backticks, `<`, `](`, bare web address (read at most to the next
+  whitespace), `]` reading its label back to its `[`, and run of closing
+  marks inside a web address by how far it may read on, at most 32 million;
+  and the parted text the parser joins back, and each line's trailing spaces
+  it takes off, times the run's tokens, at most 256 million. The parser looks
+  for a kind of bare address only in a file that holds its mark (`@`, `www.`,
+  or `://`), so a file without an `@` is not parted at every word. Each `]` is
+  looked up among the file's definitions one at a time, at most 32 million
+  lookups. Once parsed, bare addresses are linked a passage at a time, only
+  in a passage that holds an address's mark and once its search is costed, at
+  most 32 million; and writing text back to Markdown is costed from the
+  characters the writer may escape, a text
   written in pieces of about 256 characters cut only between two letters, at
   most 64 million. The parser's table reading looks up each edit to a cell
   among every edit to the file's tables, so a file's tables are refused past
