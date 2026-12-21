@@ -188,6 +188,23 @@
   overflow-wrap: anywhere;
 }
 
+/* Without a look a heading block steps down under the Canvas's title, as a
+   reply's headings do under the page's: the page's bare h2 drew a section
+   heading at 44px under a 22px title. */
+.canvas-view:not([data-look]) .canvas-block__heading {
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-leading-heading);
+}
+
+.canvas-view:not([data-look]) h1.canvas-block__heading {
+  font-size: var(--oct-text-xl);
+}
+
+.canvas-view:not([data-look]) h2.canvas-block__heading {
+  font-size: var(--oct-text-lg);
+}
+
 .canvas-block__rich-text {
   margin: var(--oct-space-1) 0;
 }

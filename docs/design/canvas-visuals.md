@@ -516,7 +516,10 @@ the strong ink and weight on the heading leading, with balanced lines),
 paragraphs and list items that avoid a lone last word, and the 72ch measure on the running text rather than on the block, so a
 typed document and a designed article read as the same kind of page. A deck's
 slides keep their own layout. Without a look, typed text keeps the
-transcript's prose recipe and the block's own measure.
+transcript's prose recipe and the block's own measure, and its heading blocks
+step down under the Canvas's 22px title as a reply's do (h1 at the title's
+`xl`, h2 at `lg`, the rest at `base`, in the strong weight): the page's own h2
+drew a section heading at 44px under that title.
 
 ## Flow boards
 
