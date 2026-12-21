@@ -422,10 +422,14 @@ maximum (CPU, memory, disk space, GPU and the battery's charge) draws one thin
 meter in the same style, with its figure beside it; the rates with no maximum
 (network and disk throughput) draw a history line once they have two samples
 to join, spread across the row's width with the newest sample at its right
-edge. The rate rows stand from the first draw, a dash for the figure and their
-line's 20px kept over a hairline baseline, because a rate needs two samples:
-arriving five seconds in, they pushed the rows under them 90px down, and a
-two-sample line drawn on a five-minute scale was a stub at the row's far end.
+edge. Every reading's picture takes one 12px band, the meter at its foot, so
+every row is one height: a 20px line made the two rate rows 16px taller than
+the meters around them. The rate rows stand from the first draw, a dash for
+the figure and a flat quiet line at the band's foot until the history line
+arrives, because a rate needs two samples: arriving five seconds in, they
+pushed the rows under them 90px down, an empty band read as something
+missing, and a two-sample line drawn on a five-minute scale was a stub at the
+row's far end.
 A quiet **Updated just now** line under the last reading says how
 fresh the figures are, in the wording every list's freshness uses. Each reading other than the two rates is drawn
 only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read
@@ -505,15 +509,25 @@ rather than given an assumed scope. Hand off
 own provider for a six-section hand-off document in one tool-free request,
 keeps it as a Canvas of the thread, and opens that Canvas in the dock; a
 running turn, an unready provider, or a thread outside a Project is refused as
-an ordinary answer. In Chat, **Hand off…** in Thread actions first opens a
-dialog that says what is written (what the thread is about, what was done and
-what is left), that it is kept as a Canvas of the thread and opens beside it,
-and confirms with **Write hand-off**; a thread outside a Project is told so
-there, with **Move to Project…** in place of a hand-off the host would refuse,
-and focus starts on it, the one step that leads on (on Cancel the dialog read as
-nothing to do). It is the footer's one solid button, last, after an outlined
-Cancel and an outlined, held **Write hand-off** (2026-12-18: outlined and
-focused it read as a grey third look beside a faded solid). A refusal stays in
+an ordinary answer. The provider's Markdown keeps its shape in the document:
+each fenced block is a code excerpt with its lines and indentation, a list or
+numbered steps stay one item per line in the rich text between headings, and
+the provider's top heading level sits one under the document's title, so no
+section is set larger than the title (flattened, a code block read as prose and
+a list ran onto one line). **Hand off…** opens one dialog wherever it is
+chosen, in a Chat or Code thread's Thread actions and in a row's More alike (a
+row once wrote the document at once with only a notice): it says what is
+written (what the thread is about, what was done and what is left), that it
+is kept as a Canvas of the thread and opens beside it, and confirms with
+**Write hand-off**; a thread outside a Project is told so there, before
+anything is written, from its own menu and from its row alike. Where the
+window can move the thread (its own menu) **Move to Project…** stands in place
+of a hand-off the host would refuse, and focus starts on it, the one step that
+leads on (on Cancel the dialog read as nothing to do); a row, which has no
+move for a thread outside a Project, holds **Write hand-off** under the same
+sentence. **Move to Project…** is the footer's one solid button, last, after
+an outlined Cancel, and **Write hand-off** is not offered beside them
+(2026-12-18: held there it read as a grey third look). A refusal stays in
 the dialog. Hand off is authorized exactly as export is: an unreadable
 thread is refused identically, and a paired device may hand off only threads
 it may read. The dock follows the active

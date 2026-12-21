@@ -349,6 +349,23 @@
   overflow-wrap: anywhere;
 }
 
+/* Without a look a heading block steps down under the Canvas's title, as a
+   reply's headings do under the page's: the page's bare h2 drew a section
+   heading at 44px under a 22px title. */
+.canvas-view:not([data-look]) .canvas-block__heading {
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-leading-heading);
+}
+
+.canvas-view:not([data-look]) h1.canvas-block__heading {
+  font-size: var(--oct-text-xl);
+}
+
+.canvas-view:not([data-look]) h2.canvas-block__heading {
+  font-size: var(--oct-text-lg);
+}
+
 .canvas-block__rich-text {
   margin: var(--oct-space-1) 0;
 }
@@ -3019,7 +3036,7 @@
 
 .canvas-board__zoom {
   min-width: 4ch;
-  padding-inline: var(--oct-space-1);
+  padding-inline: var(--oct-space-2);
   font-size: var(--oct-text-xs);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -3046,11 +3063,11 @@
 /* A flow board is as tall as its drawn screens and their margin, at the scale
    a 16:9 box draws the whole layout (FlowBoard measures the ratio); in a
    thread it keeps the picture's own proportions. */
-.canvas-flow-board > .canvas-board__svg {
+.canvas-flow-board .canvas-board__svg {
   aspect-ratio: var(--canvas-flow-crop-ratio, 16 / 9);
 }
 
-.canvas-view--thread .canvas-flow-board > .canvas-board__svg {
+.canvas-view--thread .canvas-flow-board .canvas-board__svg {
   aspect-ratio: var(--octant-diagram-aspect-ratio);
 }
 
@@ -3062,10 +3079,12 @@
    anchor picker names a block by its heading, and an unbreakable heading
    pushed the picker, the composer and its Comment button past the drawer. */
 
+/* One rhythm: 12px between the drawer's groups (the filter, the list or its
+   empty line, the comment form), as between the form's box and Comment. */
 .canvas-comments {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
 }
 
 .canvas-comments__title {
@@ -5034,6 +5053,7 @@
     .canvas-board__svg {
     aspect-ratio: auto;
     width: 100%;
+    min-width: var(--canvas-flow-picture-width, 0);
     max-height: 70svh;
   }
 }
@@ -5954,7 +5974,9 @@
   justify-content: space-between;
   gap: var(--oct-space-2);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-bg);
+  /* One step off the screen's body in either scheme: the page colour drew a
+     near-black band across a grey screen in dark, a hole where its head is. */
+  background: linear-gradient(var(--oct-fill-4), var(--oct-fill-4)) var(--oct-surface);
   padding: var(--oct-space-2) var(--oct-space-3);
 }
 

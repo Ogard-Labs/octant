@@ -10,7 +10,7 @@ import { OutsideContentRow } from "../composer/OutsideContentNotice";
 import { EnvironmentSuggestedTasks } from "../followUps/FollowUpSuggestionChips";
 import type { EnvironmentCompactIdentity } from "@octant/contracts";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LocalServerGroupCounts } from "./localServerGroups";
 
@@ -75,10 +75,19 @@ export interface ThreadEnvironmentPanelProps {
 }
 
 /**
+ * How long the panel waits for the next dock host before it renders in place.
+ * Rendered in place between two hosts, its content was mounted twice and
+ * Share with visitor closed; a quarter of a second is past any swap and short
+ * enough that a panel left with no host is not missed.
+ */
+const NEXT_DOCK_HOST_WAIT_MS = 250;
+
+/**
  * Routes the active pane's authoritative Environment into the floating
  * Environment card, laid out in work order: workspace, changes, pull
  * requests and session. Without a dock host the content renders in
- * place, which is how component tests and non-shell hosts see it.
+ * place, which is how component tests and non-shell hosts see it; when the
+ * host it stood in goes away, it waits a moment for the next host first.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
@@ -96,17 +105,42 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // Environment arrive on different renders. Follow whatever host the document
   // currently holds without re-rendering when the same element stays mounted.
   const knownHost = useRef<Element | null>(null);
+  // While a host is known, the panel renders into one container of its own
+  // that moves from host to host. Portalled straight into each host, a
+  // narrowed window (which floats the Environment in another host) remounted
+  // everything in it, and Share with visitor closed under the person, its new
+  // link lost.
+  const [mount] = useState(() => document.createElement("div"));
+  const [docked, setDocked] = useState(false);
+  useLayoutEffect(() => {
+    mount.style.display = "contents";
+    dockHost?.append(mount);
+  }, [dockHost, mount]);
+  useEffect(() => () => mount.remove(), [mount]);
   useEffect(() => {
     if (!shown) {
       knownHost.current = null;
       setDockHost(null);
+      setDocked(false);
       return;
     }
+    let undock = 0;
     const sync = () => {
       const next = document.querySelector("[data-octant-environment-dock]");
       if (knownHost.current === next) return;
       knownHost.current = next;
       setDockHost(next);
+      window.clearTimeout(undock);
+      if (next !== null) {
+        setDocked(true);
+        return;
+      }
+      // A host swapped in two steps leaves none for a moment, and the next one
+      // can be several frames away (its module loads on its own), so the
+      // content waits for it; with still none it renders in place.
+      undock = window.setTimeout(() => {
+        if (knownHost.current === null) setDocked(false);
+      }, NEXT_DOCK_HOST_WAIT_MS);
     };
     sync();
     // Skip pure transcript mutations when the dock host is already connected so
@@ -123,7 +157,10 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       sync();
     });
     observer.observe(document.body, { childList: true, subtree: true });
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(undock);
+    };
   }, [shown]);
 
   if (!shown) return null;
@@ -216,7 +253,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     </section>
   );
   const isolated = <DockModuleBoundary>{content}</DockModuleBoundary>;
-  return dockHost === null ? isolated : createPortal(isolated, dockHost);
+  return docked ? createPortal(isolated, mount) : isolated;
 }
 
 /**

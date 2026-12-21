@@ -45,3 +45,9 @@ export function threadRowShortAge(
   if (days < 365) return `${Math.floor(days / 7)}w`;
   return `${Math.floor(days / 365)}y`;
 }
+
+/** The same age in a card's longer words: "just now", "3d ago". */
+export function threadAgeAgo(updatedAt: string | undefined, now?: number): string | undefined {
+  const age = threadRowShortAge(updatedAt, now);
+  return age === undefined ? undefined : age === "now" ? "just now" : `${age} ago`;
+}

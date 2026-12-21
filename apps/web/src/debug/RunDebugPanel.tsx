@@ -19,6 +19,7 @@ import { Bug, Play, Plug, Plus, RotateCw } from "../ui/icons";
 import { InfoTip } from "../shell/PaneBar";
 import { useDockBarControls } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
+import { CheckoutUnreadable } from "../code/CheckoutUnreadable";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { codeEditorRevealKey, requestCodeEditorReveal } from "../code/codeEditorReveal";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -381,10 +382,12 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                 proposal.status === "proposed" && proposal.configuration.name === endedByRestart,
             )?.configuration
           : undefined));
-  // With no adapter there is nothing listed to refresh: the state offers its
-  // own Check again, and a bar holding only a refresh mark is not kept.
+  // With no adapter, or a checkout out of reach, there is nothing listed to
+  // refresh: the state offers its own Check again or Try again, and a bar
+  // holding only a refresh mark is not kept.
   const noAdapter = listing.kind === "listed" && listing.result.adapters.length === 0;
-  const refreshable = session === undefined && !localOnly && !noAdapter;
+  const unreadable = listing.kind === "refused" && listing.reason === "checkout-unavailable";
+  const refreshable = session === undefined && !localOnly && !noAdapter && !unreadable;
   const hosted = useDockBarControls(
     refreshable
       ? [
@@ -410,7 +413,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
         <header className="run-debug__toolbar">
           <Bug aria-hidden="true" size={16} />
           <h2 className="run-debug__title">Run and debug</h2>
-          {session === undefined && !localOnly ? (
+          {session === undefined && !localOnly && !unreadable ? (
             <OctantIconButton
               disabled={listing.kind === "loading"}
               label="Refresh configurations"
@@ -618,7 +621,13 @@ function Configurations(props: {
         <Refusal text="This computer could not be reached." title="Run and debug is unavailable" />
       );
     case "refused":
-      return <Refusal text={listing.text} title="This thread cannot debug a program" />;
+      // A checkout out of reach is said as every checkout tool says it, with
+      // Try again; the other refusals are this tool's own.
+      return listing.reason === "checkout-unavailable" ? (
+        <CheckoutUnreadable onRetry={props.onRefresh} reason={listing.text} />
+      ) : (
+        <Refusal text={listing.text} title="This thread cannot debug a program" />
+      );
     case "listed":
       break;
   }
@@ -627,27 +636,38 @@ function Configurations(props: {
   const attachAdapters = adapters.filter((adapter) => (adapter.attachModes?.length ?? 0) > 0);
   const canAttach = listing.result.canAttach === true && attachAdapters.length > 0;
   if (adapters.length === 0) {
-    // One line, and the place it names as a button: the sentence used to carry
-    // the path to Settings, and Check again was the only thing to press.
+    // One line and one button, the place it names: an empty state holds one
+    // action. Check again is the sentence's own link, so the second step is
+    // still one press away without a second 32px button beside the first.
+    const checkAgain = (
+      <OctantButton onClick={props.onRefresh} type="button" variant="link">
+        check again
+      </OctantButton>
+    );
     return (
       <OctantEmpty
         action={
-          <>
-            {props.onOpenExtensions === undefined ? null : (
-              <OctantButton onClick={props.onOpenExtensions} type="button" variant="outline">
-                <Plug aria-hidden="true" size={16} />
-                Open Skills & Extensions
-              </OctantButton>
-            )}
+          props.onOpenExtensions === undefined ? (
             <OctantButton onClick={props.onRefresh} type="button" variant="outline">
               <RotateCw aria-hidden="true" size={16} />
               Check again
             </OctantButton>
-          </>
+          ) : (
+            <OctantButton onClick={props.onOpenExtensions} type="button" variant="outline">
+              <Plug aria-hidden="true" size={16} />
+              Open Skills & Extensions
+            </OctantButton>
+          )
         }
         className="shell-state outline-0"
         icon={<Bug aria-hidden="true" size={16} />}
-        message="Switch one on in Skills & Extensions, then check again."
+        message={
+          props.onOpenExtensions === undefined ? (
+            "Switch one on in Skills & Extensions, then check again."
+          ) : (
+            <>Switch one on in Skills & Extensions, then {checkAgain}.</>
+          )
+        }
         role="status"
         title="No debug adapter"
       />

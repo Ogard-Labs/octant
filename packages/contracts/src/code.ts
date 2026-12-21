@@ -13,6 +13,7 @@ import { FinishedReceiptId } from "./finishedReceipt";
 import { ThreadReadStateFields } from "./threadReadPositions";
 import {
   ThreadActivityFields,
+  ThreadReopenFields,
   ThreadRestFields,
   ThreadLimitedFields,
   ThreadTurnFailedFields,
@@ -1519,6 +1520,8 @@ export const CodeCommand = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("reopen-code-thread"),
     ...CodeThreadCommandFields,
+    /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
+    ...ThreadReopenFields,
   }) /**
    * A person marks the Code thread Done whatever its delivery target says.
    * Only a person may send it: the host refuses it from a routine or anything

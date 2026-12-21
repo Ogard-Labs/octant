@@ -1,9 +1,8 @@
-import { Sparkles } from "../ui/icons";
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
-import { OctantFieldError } from "../ui/base/OctantField";
+import { OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
   ROUTINE_REQUEST_SUGGESTIONS,
@@ -69,10 +68,9 @@ export function RoutineComposer(props: RoutineComposerProps) {
       <h2 className="octant-dialog__title" id="routine-composer-title">
         Describe an automation
       </h2>
-      <label className="routine-composer__label" htmlFor="routine-composer-request">
-        <Sparkles aria-hidden="true" size={16} />
+      <OctantFieldLabel htmlFor="routine-composer-request">
         What do you want automated?
-      </label>
+      </OctantFieldLabel>
       <OctantTextarea
         aria-describedby={unread ? "routine-composer-unread" : undefined}
         aria-invalid={unread ? true : undefined}
@@ -107,13 +105,7 @@ export function RoutineComposer(props: RoutineComposerProps) {
           request with no schedule in it is the field's error, in the same
           room. */}
       <div className="routine-composer__reading">
-        {draft === undefined || draft.needsSchedule === true ? (
-          unread && draft !== undefined ? (
-            <OctantFieldError id="routine-composer-unread">
-              {draft.scheduleSummary}
-            </OctantFieldError>
-          ) : null
-        ) : (
+        {draft !== undefined && draft.needsSchedule !== true ? (
           <div className="routine-composer__draft" role="status">
             <p className="routine-composer__draft-schedule">
               {draft.trigger === undefined
@@ -122,6 +114,12 @@ export function RoutineComposer(props: RoutineComposerProps) {
             </p>
             <p className="routine-composer__draft-work">{draft.prompt}</p>
           </div>
+        ) : unread && draft !== undefined ? (
+          <OctantFieldError id="routine-composer-unread">{draft.scheduleSummary}</OctantFieldError>
+        ) : (
+          // Until there is a reading, its room says what will stand in it,
+          // rather than leaving a blank band over the answers.
+          <p className="routine-composer__waiting">When and what it runs shows here.</p>
         )}
       </div>
       <OctantDialogFooter

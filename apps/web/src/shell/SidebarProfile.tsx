@@ -102,6 +102,8 @@ export interface SidebarSecondaryAction {
 }
 
 export interface SidebarProfileProps {
+  /** A page this menu opens (Archive) is open, so the face takes the current look. */
+  readonly current?: boolean;
   readonly onOpenArchive?: () => void;
   readonly onOpenNavigator: () => void;
   /** False in a window that has no Navigator; the row is then absent. */
@@ -147,6 +149,7 @@ export function SidebarProfile(props: SidebarProfileProps) {
           side="top"
         >
           <OctantMenuTrigger
+            aria-current={props.current === true ? "page" : undefined}
             aria-label={`Account menu, ${spoken}`}
             className="sidebar-rail__button rail-account window-no-drag"
           >
@@ -194,6 +197,7 @@ export function RailAccount(props: RailAccountProps) {
   };
   const trigger = (
     <OctantMenuTrigger
+      aria-current={props.current === true ? "page" : undefined}
       aria-label={`Account menu, ${spoken}`}
       className="sidebar-rail__button rail-account window-no-drag"
       onBlur={releaseCard}

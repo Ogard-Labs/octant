@@ -86,11 +86,7 @@ import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConf
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
-import {
-  handOffThread,
-  threadHandOffMessage,
-  type resolveThreadHandOffClient,
-} from "../thread/threadHandOff";
+import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
@@ -101,6 +97,12 @@ import type { ShellNavigationModel } from "./shellNavigationModel";
 const ShareAsLinkSteps = lazy(() =>
   import("../chat/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
     default: ShareAsLinkSteps,
+  })),
+);
+// Hand off's dialog loads when a row asks for it, not with the window.
+const ThreadHandOffDialog = lazy(() =>
+  import("../thread/ThreadHandOffDialog").then(({ ThreadHandOffDialog }) => ({
+    default: ThreadHandOffDialog,
   })),
 );
 const PairedComputersSidebarGroup = lazy(() =>
@@ -208,6 +210,8 @@ export interface SidebarContainerProps {
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
   readonly homeActive: boolean;
+  /** Whether the Archive, opened from the account menu, is open. */
+  readonly archiveActive?: boolean;
   readonly activeWorkThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];
   readonly availabilityByProject: ProjectController["availabilityByProject"];
@@ -281,6 +285,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const [sharing, setSharing] = useState<{
     readonly mode: OctantMode;
     readonly threadId: string;
+  }>();
+  // Hand off asks first too, in the same dialog the thread's own menu opens.
+  const [handingOff, setHandingOff] = useState<{
+    readonly mode: OctantMode;
+    readonly threadId: string;
+    readonly inProject: boolean;
   }>();
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
@@ -427,25 +437,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const handOffThreadFromRow = (
       mode: OctantMode,
-    ): ((threadId: string, title: string) => void) | undefined => {
-      const client = threadHandOffClient;
-      if (client === undefined) return undefined;
-      return (threadId, title) => {
-        actions.setWindowNotice({
-          title: "Hand-off document",
-          detail: `Writing the hand-off document for ${title}…`,
-        });
-        void handOffThread(client, { mode, threadId }).then((outcome) => {
-          actions.setWindowNotice({
-            title: "Hand-off document",
-            detail: threadHandOffMessage(outcome),
-            tone: outcome.kind === "handed-off" ? "success" : "warning",
-          });
-          if (outcome.kind === "handed-off") {
-            actions.noteHandedOffDocument(mode, threadId, outcome.canvasId);
-          }
-        });
-      };
+    ): ((threadId: string, title: string, projectId: string | undefined) => void) | undefined => {
+      if (threadHandOffClient === undefined) return undefined;
+      // A Chat thread can stand outside a Project, and the dialog says so
+      // before anything is written, as the thread's own menu does. A Code or
+      // Work row is taken as filed; a refusal from the host reads in the dialog.
+      return (threadId, _title, projectId) =>
+        setHandingOff({ mode, threadId, inProject: mode !== "chat" || projectId !== undefined });
     };
     // Settle, reopen, snooze, wake, pin and Mark done are shared with the
     // command palette and with rows dragged within the sidebar.
@@ -855,6 +853,26 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           {SHARE_AS_LINK_LEAD}
         </OctantConfirmDialog>
       )}
+      {handingOff === undefined || threadHandOffClient === undefined ? null : (
+        <Suspense fallback={null}>
+          <ThreadHandOffDialog
+            client={threadHandOffClient}
+            inProject={handingOff.inProject}
+            mode={handingOff.mode}
+            threadId={handingOff.threadId}
+            onCancel={() => setHandingOff(undefined)}
+            onHandedOff={(outcome) => {
+              setHandingOff(undefined);
+              actions.setWindowNotice({
+                title: "Hand-off document",
+                detail: threadHandOffMessage(outcome),
+                tone: "success",
+              });
+              actions.noteHandedOffDocument(handingOff.mode, handingOff.threadId, outcome.canvasId);
+            }}
+          />
+        </Suspense>
+      )}
       <ThreadVideoArchiveConfirmation
         archive={archive}
         onClose={() => setArchive(undefined)}
@@ -868,11 +886,19 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         }}
       />
       <ShellSidebar
+        accountCurrent={props.archiveActive === true}
         drafts={props.drafts}
         onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
-          : { activeDestination: activeSidebarDestination })}
+          : {
+              // The Image generator is no place of its own: its page is
+              // Artifacts', so Artifacts is marked while it shows.
+              activeDestination:
+                activeSidebarDestination === "image-library"
+                  ? "artifact-library"
+                  : activeSidebarDestination,
+            })}
         imageLibraryAvailable={imageLibraryAvailable}
         {...(federatedHostStates.length < 2
           ? {}

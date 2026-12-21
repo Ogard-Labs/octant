@@ -250,7 +250,6 @@ export function ModelEndpointDetail(props: ModelEndpointDetailProps) {
           className="settings-view__header-action"
           disabled={disabled || !instance.enabled}
           onClick={() => void props.onProbe(instance.id, { quiet: true })}
-          size="sm"
           type="button"
           variant="ghost"
         >
@@ -503,7 +502,10 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
       description="Shown models appear in the model picker and in Model roles."
       title="Models"
     >
-      <div className="setgroup">
+      {/* One group: Use this endpoint is its first row and the models follow
+          it. Under one head, the switch in a card of its own and the list in
+          another read as two sections. */}
+      <div className="setgroup endpoint-models">
         <SettingRow
           description="Off keeps its settings and offers none of its models."
           label="Use this endpoint"
@@ -521,126 +523,142 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
             }}
           />
         </SettingRow>
-      </div>
-      {models.length === 0 ? (
-        <p className="settings-section-line">
-          {observed === undefined
-            ? "Octant lists its models after a check."
-            : instance.driverKind === "amazon-bedrock"
-              ? "Its models are listed once it's signed in. Change them under Connection."
-              : "It lists no models. Add the model IDs you use under Connection."}
-        </p>
-      ) : (
-        <div className="setgroup endpoint-models">
-          <div className="endpoint-models__tools">
-            <OctantInput
-              aria-label={`Search ${instance.displayName} models`}
-              className="endpoint-models__search"
-              onChange={(event) => setQuery(event.currentTarget.value)}
-              placeholder={`Search ${models.length} ${models.length === 1 ? "model" : "models"}`}
-              type="search"
-              value={query}
-            />
-            <OctantToggleGroup<ModelFilter>
-              aria-label="Which models to list"
-              className="endpoint-models__filter"
-              onValueChange={(value) => {
-                const next = value[0];
-                if (next !== undefined) setFilter(next);
-              }}
-              value={[filter]}
-            >
-              <OctantToggleGroupItem value="shown">
-                Shown {models.length - hiddenCount}
-              </OctantToggleGroupItem>
-              <OctantToggleGroupItem value="hidden">Hidden {hiddenCount}</OctantToggleGroupItem>
-              <OctantToggleGroupItem value="all">All</OctantToggleGroupItem>
-            </OctantToggleGroup>
-          </div>
-          <div aria-live="polite" className="endpoint-models__status">
-            {verifyResult === undefined ? null : (
-              <OctantAlert layout="row" role="status" tone={verifyResult.tone}>
-                {verifyResult.text}
-              </OctantAlert>
-            )}
-          </div>
-          {rows.length === 0 ? (
-            <p className="endpoint-models__none">No models match.</p>
-          ) : (
-            <ul aria-label={`${instance.displayName} models`} className="endpoint-models__list">
-              {rows.map((model) => {
-                const isHidden = hidden.has(String(model.id));
-                const readsImages = model.inputModalities.includes("image");
-                const chatOnly =
-                  observed !== undefined && !modelCarriesAppManagedTools(observed, model.id);
-                // The host also runs the check by itself the first time a model
-                // is used, with nobody at this page; what it found is said here,
-                // where a check run from this page says its result.
-                const lastCheck = chatOnly
-                  ? observed.toolChecks?.find((check) => String(check.modelId) === String(model.id))
-                  : undefined;
-                return (
-                  <li className="endpoint-model" key={String(model.id)}>
-                    <span className="endpoint-model__id" title={String(model.id)}>
-                      {readableModelId(model.displayName)}
-                    </span>
-                    <span className="endpoint-model__tags">
-                      {readsImages ? <span className="endpoint-tag">Reads images</span> : null}
-                      {chatOnly ? (
-                        <ChatOnlyVerify
-                          disabled={props.disabled || verifying !== undefined}
-                          onVerify={() => verify(model.id)}
-                          subject={model.displayName}
-                          verifying={verifying === String(model.id)}
+        {models.length === 0 ? (
+          <p className="endpoint-models__none">
+            {observed === undefined
+              ? "Octant lists its models after a check."
+              : instance.driverKind === "amazon-bedrock"
+                ? "Its models are listed once it's signed in. Change them under Connection."
+                : "It lists no models. Add the model IDs you use under Connection."}
+          </p>
+        ) : (
+          <>
+            <div className="endpoint-models__tools">
+              <OctantInput
+                aria-label={`Search ${instance.displayName} models`}
+                className="endpoint-models__search"
+                onChange={(event) => setQuery(event.currentTarget.value)}
+                placeholder={`Search ${models.length} ${models.length === 1 ? "model" : "models"}`}
+                type="search"
+                value={query}
+              />
+              <OctantToggleGroup<ModelFilter>
+                aria-label="Which models to list"
+                className="endpoint-models__filter"
+                onValueChange={(value) => {
+                  const next = value[0];
+                  if (next !== undefined) setFilter(next);
+                }}
+                value={[filter]}
+              >
+                <OctantToggleGroupItem value="shown">
+                  Shown {models.length - hiddenCount}
+                </OctantToggleGroupItem>
+                <OctantToggleGroupItem value="hidden">Hidden {hiddenCount}</OctantToggleGroupItem>
+                <OctantToggleGroupItem value="all">All</OctantToggleGroupItem>
+              </OctantToggleGroup>
+            </div>
+            <div aria-live="polite" className="endpoint-models__status">
+              {verifyResult === undefined ? null : (
+                <OctantAlert layout="row" role="status" tone={verifyResult.tone}>
+                  {verifyResult.text}
+                </OctantAlert>
+              )}
+            </div>
+            {rows.length === 0 ? (
+              // The filter can empty the list as the search can, so the way
+              // back clears both and is named for what is set.
+              <p className="endpoint-models__none" role="status">
+                No models match.{" "}
+                <OctantButton
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("all");
+                  }}
+                  type="button"
+                  variant="link"
+                >
+                  {filter === "all" ? "Clear search" : "Clear filters"}
+                </OctantButton>
+              </p>
+            ) : (
+              <ul aria-label={`${instance.displayName} models`} className="endpoint-models__list">
+                {rows.map((model) => {
+                  const isHidden = hidden.has(String(model.id));
+                  const readsImages = model.inputModalities.includes("image");
+                  const chatOnly =
+                    observed !== undefined && !modelCarriesAppManagedTools(observed, model.id);
+                  // The host also runs the check by itself the first time a model
+                  // is used, with nobody at this page; what it found is said here,
+                  // where a check run from this page says its result.
+                  const lastCheck = chatOnly
+                    ? observed.toolChecks?.find(
+                        (check) => String(check.modelId) === String(model.id),
+                      )
+                    : undefined;
+                  return (
+                    <li className="endpoint-model" key={String(model.id)}>
+                      <span className="endpoint-model__id" title={String(model.id)}>
+                        {readableModelId(model.displayName)}
+                      </span>
+                      <span className="endpoint-model__tags">
+                        {readsImages ? <span className="endpoint-tag">Reads images</span> : null}
+                        {chatOnly ? (
+                          <ChatOnlyVerify
+                            disabled={props.disabled || verifying !== undefined}
+                            onVerify={() => verify(model.id)}
+                            subject={model.displayName}
+                            verifying={verifying === String(model.id)}
+                          />
+                        ) : null}
+                      </span>
+                      {lastCheck === undefined ? null : (
+                        <p className="endpoint-detail__note">
+                          Last tool check: {lastCheck.message}
+                          {lastCheck.outcome === "failed"
+                            ? " Octant tries again the next time this model is used."
+                            : ""}
+                        </p>
+                      )}
+                      {props.onModelContextWindowChange === undefined ? null : (
+                        <ModelContextWindowField
+                          disabled={props.disabled}
+                          model={model}
+                          onChange={(contextWindow) =>
+                            props.onModelContextWindowChange?.(
+                              instance.id,
+                              model.id,
+                              contextWindow,
+                            ) ?? Promise.resolve(false)
+                          }
                         />
-                      ) : null}
-                    </span>
-                    {lastCheck === undefined ? null : (
-                      <p className="endpoint-detail__note">
-                        Last tool check: {lastCheck.message}
-                        {lastCheck.outcome === "failed"
-                          ? " Octant tries again the next time this model is used."
-                          : ""}
-                      </p>
-                    )}
-                    {props.onModelContextWindowChange === undefined ? null : (
-                      <ModelContextWindowField
+                      )}
+                      <OctantSwitch
+                        checked={!isHidden}
                         disabled={props.disabled}
-                        model={model}
-                        onChange={(contextWindow) =>
-                          props.onModelContextWindowChange?.(
-                            instance.id,
-                            model.id,
-                            contextWindow,
-                          ) ?? Promise.resolve(false)
-                        }
+                        label={`Show ${model.displayName} in the model picker`}
+                        onCheckedChange={(shown) => setShown(model.id, shown)}
                       />
-                    )}
-                    <OctantSwitch
-                      checked={!isHidden}
-                      disabled={props.disabled}
-                      label={`Show ${model.displayName} in the model picker`}
-                      onCheckedChange={(shown) => setShown(model.id, shown)}
-                    />
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {/* The note explains the Verify tools button, so it shows only
-              while a row carries one; with every model able to use tools it
-              pointed at a control the page did not have. */}
-          {!rows.some(
-            (model) => observed !== undefined && !modelCarriesAppManagedTools(observed, model.id),
-          ) ? null : (
-            <p className="endpoint-models__none">
-              {instance.driverKind === "ollama"
-                ? "Verify tools sends one request, which Ollama runs on this computer."
-                : "Verify tools sends one request, which the service may bill."}
-            </p>
-          )}
-        </div>
-      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {/* The note explains the Verify tools button, so it shows only
+                while a row carries one; with every model able to use tools it
+                pointed at a control the page did not have. */}
+            {!rows.some(
+              (model) => observed !== undefined && !modelCarriesAppManagedTools(observed, model.id),
+            ) ? null : (
+              <p className="endpoint-models__none">
+                {instance.driverKind === "ollama"
+                  ? "Verify tools sends one request, which Ollama runs on this computer."
+                  : "Verify tools sends one request, which the service may bill."}
+              </p>
+            )}
+          </>
+        )}
+      </div>
     </SettingsSection>
   );
 }
@@ -767,7 +785,7 @@ function DataSection(props: ModelEndpointDetailProps & { readonly disabled: bool
 
 /**
  * Its name, address, sign-in method, key and protocol as rows of one group,
- * with the precise terms folded under it.
+ * the precise terms folded in its last row.
  */
 function ConnectionSection(
   props: ModelEndpointDetailProps & {
@@ -901,8 +919,8 @@ function ConnectionSection(
           </SettingRow>
         </form>
         {form}
+        {props.children}
       </div>
-      {props.children}
     </SettingsSection>
   );
 }
@@ -1052,9 +1070,10 @@ function DiagnosticsSection(props: ModelEndpointDetailProps & { readonly failing
       .catch(() => setCopied(false));
   };
   return (
-    <section aria-label="Diagnostics" className="setgroup endpoint-detail__diagnostics">
-      {/* The shared fold row in a group of its own, as Agent-eligible models
-          is: a trailing chevron in a box was a third fold look on the page. */}
+    <section aria-label="Diagnostics" className="endpoint-detail__diagnostics">
+      {/* The shared fold row, as Connection's last row: in a group of its own
+          with no head it stood between Connection and Remove as a box nobody
+          had named. A trailing chevron in a box was a third fold look. */}
       <SettingsFold
         // Opens by itself while the endpoint is failing, and stays folded otherwise.
         defaultOpen={props.failing}

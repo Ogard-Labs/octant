@@ -242,7 +242,7 @@ describe("native feel", () => {
   });
 
   it("underlines nothing in chrome on pointer hover", () => {
-    for (const file of ["styles.css", "styles/automation.css"]) {
+    for (const file of ["styles.css", "styles/automation.css", "styles/board.css"]) {
       expect(read(file)).not.toMatch(/__card-open:hover[^{]*\{[^}]*text-decoration: underline/);
       expect(read(file)).not.toMatch(/__open:hover[^{]*\{[^}]*text-decoration: underline/);
     }

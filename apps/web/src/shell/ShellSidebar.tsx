@@ -98,6 +98,8 @@ export interface ShellSidebarProps {
   };
   readonly onAddFolder: () => void;
   readonly onOpenArchive?: () => void;
+  /** A page of the account menu (Archive) is open: the face marks it. */
+  readonly accountCurrent?: boolean;
   readonly onOpenNavigator: () => void;
   /** False in a window that has no Navigator, so the profile menu does not offer one. */
   readonly navigatorAvailable?: boolean;
@@ -356,6 +358,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
       ? {}
       : { pinnedProjects: props.railPins.projects, onUnpinProject: props.railPins.onUnpin };
   const accountProps = {
+    current: props.accountCurrent === true,
     navigatorAvailable: props.navigatorAvailable === true,
     ...(props.onOpenArchive === undefined ? {} : { onOpenArchive: props.onOpenArchive }),
     onOpenNavigator: props.onOpenNavigator,

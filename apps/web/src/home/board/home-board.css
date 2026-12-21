@@ -87,16 +87,10 @@
 
 /* A measured count stays quiet alongside the title. */
 .home-tile__count {
-  min-width: 3ch;
+  display: inline-flex;
   flex: 0 0 auto;
-  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
-  text-align: end;
-}
-
-.home-tile__count[data-has-count="true"] {
-  display: inline-flex;
   min-width: 22px;
   height: 20px;
   align-items: center;
@@ -987,4 +981,18 @@
   .octant-card
   [data-slot="button"]:is([data-variant="outline"], [data-variant="destructive"]):not(:disabled) {
   border-color: var(--oct-hairline);
+}
+
+/* A saved board comes to rest on its top or on a row of tiles 16px under the
+   header. The header keeps no fill (DESIGN.md, Page shell), so a tile left
+   standing at the scroller's edge was cut through its name. Proximity lets a
+   person stop anywhere they scroll on purpose, and arranging scrolls freely
+   while a tile is dragged. */
+.home-page:not(.home-page--arranging) > .surface__body:has(.home-board__grid) {
+  scroll-snap-type: y proximity;
+}
+
+.home-page:not(.home-page--arranging) :is(.home-status, .home-board__grid > *) {
+  scroll-margin-top: var(--oct-space-4);
+  scroll-snap-align: start;
 }

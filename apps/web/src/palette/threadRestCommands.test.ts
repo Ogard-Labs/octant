@@ -126,6 +126,18 @@ describe("the commands for the thread in front", () => {
     },
   );
 
+  it("says the thread's title on none of its rows, and under a snooze time when it wakes", () => {
+    const commands = frontCommands("code");
+    const details = commands.map((command) => command.detail);
+    expect(details).not.toContain("Controller foundation");
+    // A snooze with no end names no time, so it alone has no second line.
+    for (const preset of threadSnoozeChoices(new Date())) {
+      const command = commands.find((entry) => entry.title === `Snooze · ${preset.label}`);
+      expect(command).toBeDefined();
+      expect(command?.detail === undefined).toBe(preset.whenLabel === undefined);
+    }
+  });
+
   it.each(["code", "work", "chat"] as const)(
     "offers a snoozed %s thread Wake in place of the snooze times",
     (mode) => {

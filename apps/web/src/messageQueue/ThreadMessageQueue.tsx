@@ -1,5 +1,5 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import { ArrowUp, ChevronDown, ChevronUp, Pencil, X } from "../ui/icons";
+import { ArrowUp, ChevronDown, ChevronRight, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -200,9 +200,12 @@ export function ThreadMessageQueue({
           >
             <p role="status">
               <strong>
+                {/* The count reads "in queue" folded, open and stopped alike
+                    (maintainer decision, 2026-12-21); only a hold that needs
+                    action says "held". */}
                 {snapshot.items.length === 0
                   ? "Queue held"
-                  : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${stoppedHold ? "waiting" : held ? "held" : "in queue"}`}
+                  : `${snapshot.items.length} ${snapshot.items.length === 1 ? "message" : "messages"} ${held && !stoppedHold ? "held" : "in queue"}`}
               </strong>{" "}
               {reason !== undefined && (
                 <>
@@ -231,9 +234,10 @@ export function ThreadMessageQueue({
               <OctantButton
                 type="button"
                 variant={stoppedHold ? "outline" : held ? "solid" : "ghost"}
-                // Resume answers a stop at the 28px of every answer; Pause
-                // queue keeps the size of the queue line inside the card above.
-                size={held ? "default" : "sm"}
+                // Resume answers a stop at the 28px of every answer. In the
+                // card's line Pause queue stands at Show's 28px, one row at one
+                // height; above the composer, with no card, it stays at 24px.
+                size={held || foldUnderCard ? "default" : "sm"}
                 disabled={disabled}
                 onClick={() => void queue.change({ kind: held ? "resume" : "pause" })}
               >
@@ -241,13 +245,21 @@ export function ThreadMessageQueue({
               </OctantButton>
             ) : null}
             {foldable ? (
+              // The card's quiet disclosure at the 28px of its answers, its
+              // chevron turning as every disclosure's does (maintainer
+              // decision, 2026-12-21): bare grey text at 24px read as a label.
               <OctantButton
                 aria-expanded={!folded}
+                aria-label={folded ? "Show queued messages" : "Hide queued messages"}
                 type="button"
                 variant="ghost"
-                size="sm"
                 onClick={() => setUnfolded(folded)}
               >
+                <ChevronRight
+                  aria-hidden="true"
+                  className="shrink-0 [[aria-expanded=true]>&]:rotate-90"
+                  data-icon="inline-start"
+                />
                 {folded ? "Show" : "Hide"}
               </OctantButton>
             ) : null}

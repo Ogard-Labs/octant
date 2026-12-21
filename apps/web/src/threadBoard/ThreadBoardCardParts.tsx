@@ -1,6 +1,7 @@
 import type { ThreadBoardFinishedMark } from "@octant/contracts";
-import { absoluteTimeFormatter, compactRelativeTimeLabel } from "../lib/relativeTime";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { ProjectMark } from "../projects/ProjectMark";
+import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { Check, CircleCheck, CircleHelp, Clock, GitBranch } from "../ui/icons";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -54,7 +55,7 @@ export function ThreadBoardCardEyebrow(props: {
           dateTime={props.activity}
           title={absoluteTimeFormatter.format(new Date(props.activity))}
         >
-          {compactRelativeTimeLabel(props.activity)}
+          {threadRowShortAge(props.activity)}
         </time>
       )}
     </span>

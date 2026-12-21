@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { OctantInput } from "./OctantInput";
@@ -12,6 +14,15 @@ describe("OctantInput", () => {
       "placeholder:text-(--oct-field-hint,var(--octant-text-muted))",
     );
     expect(field.className).not.toContain("placeholder:text-(--oct-fg-faint)");
+  });
+
+  // jsdom weighs no selectors, so the rule is read: the pointer's focus edge
+  // has three classes and an element, and the refused edge must name more.
+  it("keeps a refused value's danger edge while the pointer's focus is in the field", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
+    expect(styles).toMatch(
+      /html\[data-octant-input="pointer"\] \.oct-field\[aria-invalid="true"\]:focus,[^{}]*\{\s*border-color: var\(--destructive\);/,
+    );
   });
 
   it("shows a search field's placeholder in the same hint ink as every other field", () => {

@@ -1,8 +1,9 @@
 import { decodeUtcTimestamp, type CodeFileChangeNotice } from "@octant/contracts";
 import { decodeCodeCheckoutId, type CodeRelativePath } from "@octant/contracts/code";
 import type { WorkspaceTab } from "@octant/contracts/shell";
+import { CodeClientFailure } from "@octant/client-runtime/code-client";
 import { useState } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -152,6 +153,30 @@ describe("CodeWorkspaceTab repository tests", () => {
     expect(await screen.findByText("Repository tests unavailable")).toBeVisible();
   });
 
+  it("says a checkout it cannot reach as every checkout tool does, and lists again on Try again", async () => {
+    const client = codeClient();
+    const listing = await client.listTests?.(ids.thread as never, ids.checkout as never);
+    const listTests = client.listTests as ReturnType<typeof vi.fn>;
+    listTests.mockReset();
+    listTests.mockRejectedValueOnce(
+      new CodeClientFailure({ category: "waiting", message: "Code checkout is unavailable." }),
+    );
+    listTests.mockResolvedValue(listing);
+    render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
+
+    const state = await screen.findByRole("alert");
+    expect(
+      within(state).getByRole("heading", { name: "This checkout can't be read" }),
+    ).toBeVisible();
+    expect(state).toHaveTextContent("Octant can't reach the thread's checkout right now.");
+    expect(screen.queryByText("Repository tests unavailable")).toBeNull();
+    await userEvent.click(within(state).getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("button", { name: "Run Web tests" }, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(listTests).toHaveBeenCalledTimes(2);
+  });
+
   it("restores the host's newest result when the Tests tab opens", async () => {
     const client = codeClient();
     (client.readTestStatus as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -228,7 +253,10 @@ describe("CodeWorkspaceTab checkout reason", () => {
         tab={testTab()}
       />,
     );
-    await screen.findByRole("button", { name: "Run Web tests" });
+    // Tests says an unreadable checkout as every checkout tool does, and the
+    // reason under the title is the Project service's.
+    const state = await screen.findByRole("alert");
+    expect(state).toHaveTextContent("This checkout can't be read");
     await waitFor(() =>
       expect(projectClient.environmentForThread).toHaveBeenCalledExactlyOnceWith(
         "70000000-0000-4000-8000-000000000099",
@@ -236,6 +264,10 @@ describe("CodeWorkspaceTab checkout reason", () => {
         expect.any(AbortSignal),
       ),
     );
+    await waitFor(() =>
+      expect(state).toHaveTextContent("The checkout's repository could not be opened."),
+    );
+    expect(screen.queryByRole("button", { name: "Run Web tests" })).toBeNull();
     // The Project-level read is never the pane's: the thread-scoped one is.
     expect(projectClient.environment).not.toHaveBeenCalled();
   });

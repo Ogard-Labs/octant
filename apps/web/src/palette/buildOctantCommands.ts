@@ -584,19 +584,21 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
 /**
  * Pin, settle, snooze and Archive for the thread in front, under the row
  * menu's labels and conditions. The snooze times are flat, one command each,
- * because the palette has no submenu.
+ * because the palette has no submenu. A row names no thread: they all act on
+ * the one in front, and its title under each of ten rows read every thread
+ * twice. A snooze's second line is when it wakes.
  */
 function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCommand> {
   const { actions, thread } = front;
   const threadId = thread.navigationId ?? thread.threadId;
   const { pinned, closed, reopenLabel, snoozed } = threadRowRestState(thread);
   const commands: Array<OctantCommand> = [];
-  const offer = (id: string, title: string, run: () => void, detail = thread.title): void => {
+  const offer = (id: string, title: string, run: () => void, detail?: string): void => {
     commands.push({
       id: `thread:front:${id}`,
       title,
       group: "Threads",
-      detail,
+      ...(detail === undefined ? {} : { detail }),
       keywords: ["this thread", "current thread", thread.title],
       action: { kind: "run", run },
     });
@@ -607,7 +609,6 @@ function frontThreadCommands(front: CommandFrontThread): ReadonlyArray<OctantCom
       id: "thread:front:move-computer",
       title: "Move thread to another computer…",
       group: "Threads",
-      detail: thread.title,
       keywords: ["transfer", "handover", "device", "environment", thread.title],
       action: { kind: "run", run: front.onReviewMove },
     });

@@ -23,9 +23,12 @@ tool's state draws it. A setup checklist's card is centred like every other
 tool's state (its mark, title and **Check again** on the pane's centre line);
 only the checks keep their start edge so their marks line up. Why: a
 start-aligned card was a third empty-state layout among the side panel's tools. Until a device is starting,
-running or chosen (while the pane checks, sets up or offers the picker) its bar
+running or chosen (while the pane checks or offers the picker) its bar
 names the tool and its state alone: Back, Home, Screenshot, Lock and More beside
-"Not set up" offered nothing to press. When Apple
+"Not set up" offered nothing to press. While nothing is set up, and while no
+desktop is started, the bar is not drawn at all: the card already says so, and
+a full row holding a dot and "Not set up" or "Not started" pushed nothing
+useful above it. When Apple
 discovery fails, the failure may carry an optional, additive `step` (`xcode`,
 `licence`, `runtime`, or `project`) naming the probe that failed — Xcode
 selection, `xcodebuild -license check`, Simulator listing, or project listing —

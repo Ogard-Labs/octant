@@ -4,11 +4,8 @@ import type { ActiveWorkIssue, ActiveWorkKind, ActiveWorkRow } from "@octant/con
 import type { ThreadBoardStatus } from "@octant/contracts/thread-board";
 import { THREAD_BOARD_PROJECT_STATUS_ORDER } from "@octant/domain/thread-board-policy";
 import { useState } from "react";
-import {
-  absoluteTimeFormatter,
-  compactRelativeTimeLabel,
-  relativeTimeLabel,
-} from "../lib/relativeTime";
+import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
+import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { ThreadBoardStatusMark } from "../threadBoard/ThreadBoardCardParts";
 import {
   threadBoardStatusLabel,
@@ -192,7 +189,7 @@ export function ActiveWorkRowItem(props: {
           dateTime={row.updatedAt}
           title={absoluteTimeFormatter.format(new Date(row.updatedAt))}
         >
-          {compactRelativeTimeLabel(row.updatedAt, props.now)}
+          {threadRowShortAge(row.updatedAt, props.now)}
         </time>
       </span>
     </>

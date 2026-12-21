@@ -57,6 +57,15 @@
   padding: var(--oct-space-3);
 }
 
+/* The editor names itself, as every popover above the composer does. */
+.composer-pool-control__title {
+  margin: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-heading);
+}
+
 .composer-pool-control__options {
   display: grid;
   gap: 4px;

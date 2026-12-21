@@ -233,10 +233,10 @@ export function HomeTile(props: HomeTileProps) {
   const arrangeName = props.name ?? props.id;
   // Settings and the source Canvas remain useful without any list rows.
   const seeAll = props.view?.piece === "list" && state !== "ready" ? undefined : props.seeAll;
+  // An empty list shows no count: its sentence already says there is nothing,
+  // and a bare "0" beside another tile's chipped "1" read as two kinds of count.
   const count =
-    reading.status === "ready" &&
-    props.view?.piece === "list" &&
-    (reading.rows.length > 0 || reading.empty === undefined)
+    reading.status === "ready" && props.view?.piece === "list" && reading.rows.length > 0
       ? reading.rows.length
       : undefined;
   // A list longer than its slots says how many it shows of how many: "24"
@@ -267,11 +267,7 @@ export function HomeTile(props: HomeTileProps) {
         )}
       </span>
       {arrange === undefined && count !== undefined && !singleDecision ? (
-        <span
-          className="home-tile__count"
-          id={`${nameId}-count`}
-          data-has-count={count > 0 ? "true" : undefined}
-        >
+        <span className="home-tile__count" id={`${nameId}-count`}>
           {countLabel}
         </span>
       ) : null}

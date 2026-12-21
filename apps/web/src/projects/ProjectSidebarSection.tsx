@@ -138,7 +138,6 @@ import {
 import {
   FINISHED_GROUP_ID,
   PINNED_GROUP_ID,
-  THREADS_GROUP_ID,
   readFoldedStatusGroups,
   writeFoldedStatusGroups,
   buildSidebarFolderView,
@@ -1141,7 +1140,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
             // Group heading: label on the left, count + chevron paired on the right.
             <>
               <span className="order-first">{shelf.label}</span>{" "}
-              <span className="ml-auto text-xs">{shelf.threads.length}</span>
+              <span className="activity-nav__fold-count">{shelf.threads.length}</span>
             </>
           ) : (
             <>
@@ -2246,8 +2245,9 @@ function ActivityThreadList(props: {
   readonly pinTarget?: boolean;
   /**
    * False draws the unpinned rows as one run with no heading and no fold.
-   * Pinned keeps its heading either way, and the run under it is then headed
-   * too, so it is plain where the pins end.
+   * Pinned keeps its heading either way. The run under it stays unheaded, so
+   * the toolbar's "Threads" is not said twice: a wider gap ends the pins, and
+   * the run's region name tells them apart to a reader.
    */
   readonly headings?: boolean;
 }) {
@@ -2284,14 +2284,10 @@ function ActivityThreadList(props: {
       similarTitles(props.groups.flatMap((group) => group.threads.map((thread) => thread.title))),
     [props.groups],
   );
-  const pinsLead = props.groups[0]?.id === PINNED_GROUP_ID;
   return (
     <div className="activity-nav">
       {props.groups.map((group) => {
-        const headed =
-          props.headings !== false ||
-          group.id === PINNED_GROUP_ID ||
-          (pinsLead && group.id === THREADS_GROUP_ID);
+        const headed = props.headings !== false || group.id === PINNED_GROUP_ID;
         const shown = !headed || !foldedStatusGroups.has(group.id);
         const threadsId = `${groupThreadsId}-${group.id}`;
         // The thread the workspace is showing stays visible in a folded

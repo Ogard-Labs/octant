@@ -146,6 +146,30 @@ describe("CodeSearchDialog", () => {
     );
   });
 
+  it("says no file matched with one Clear search, apart from the field's own Clear", async () => {
+    const user = userEvent.setup();
+    render(
+      <CodeSearchDialog
+        checkoutId={checkoutId}
+        client={client(searched([]))}
+        onOpenFile={vi.fn()}
+        threadId={threadId}
+      />,
+    );
+
+    chord("p");
+    const field = await screen.findByRole("combobox");
+    await user.type(field, "main");
+
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("No files match."));
+    expect(screen.getAllByRole("button", { name: "Clear search" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Clear" })).toHaveLength(1);
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(field).toHaveValue("");
+    expect(field).toHaveFocus();
+  });
+
   it("reports the host's failure instead of an empty result that reads as no match", async () => {
     const user = userEvent.setup();
     render(

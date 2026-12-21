@@ -65,7 +65,7 @@ export function MoveToWorktreeDialog(props: MoveToWorktreeDialogProps) {
   const moved = answer?.status === "moved" ? answer : undefined;
   return (
     <OctantDialog
-      className="project-dialog"
+      className="project-dialog move-to-worktree"
       describedBy={descriptionId}
       label="Move to a new worktree"
       labelledBy={titleId}

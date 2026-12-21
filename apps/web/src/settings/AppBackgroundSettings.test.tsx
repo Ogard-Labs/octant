@@ -123,6 +123,24 @@ describe("AppBackgroundSettings", () => {
     });
   });
 
+  it("hides the pixel ground's Scene once Built-in picture is chosen, before a picture is picked", async () => {
+    const user = userEvent.setup();
+    render(
+      <AppBackgroundSettings
+        background={{ ...DEFAULT_APP_BACKGROUND, kind: "pixels", scene: "ridges" }}
+        library={library()}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("combobox", { name: "Pixel ground scene" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("combobox", { name: "Application background" }));
+    await user.click(await screen.findByRole("option", { name: "Built-in picture" }));
+
+    expect(screen.queryByRole("combobox", { name: "Pixel ground scene" })).toBeNull();
+    expect(screen.getByText("Built-in backgrounds")).toBeInTheDocument();
+  });
+
   it("saves the pixel ground in one choice, then picks its scene, sizes, shades, and stills it", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();

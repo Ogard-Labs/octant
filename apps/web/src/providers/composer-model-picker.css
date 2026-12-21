@@ -424,8 +424,9 @@
 
 /* The endpoint models' note breaks evenly: wrapped greedily, its second line
    was two words. It stands 12px under the search's rule and 12px over the
-   first group's name, where it touched the rule and stood 19px over the name. */
+   first group's name (its 4px and the heading's own 8px), where it touched the
+   rule and stood 19px over the name. */
 .composer-model-picker__runtime-note {
-  margin-block: var(--oct-space-3) 0;
+  margin-block: var(--oct-space-3) var(--oct-space-1);
   text-wrap: balance;
 }

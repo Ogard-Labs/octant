@@ -76,11 +76,37 @@ describe("ZenThreadPicker", () => {
     );
 
     expect(screen.getByText("Release blocker")).toBeInTheDocument();
-    expect(screen.getByText("This Mac · Chat · AuroraDocs · Active")).toBeInTheDocument();
+    expect(screen.getByText("This Mac · Chat · AuroraDocs")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "release" } });
     fireEvent.click(screen.getByRole("button", { name: "Pin Release blocker" }));
     expect(onQueryChange).toHaveBeenCalledWith("release");
     expect(onPin).toHaveBeenCalledWith(catalogRef);
+  });
+
+  it("names a thread's lifecycle only when it is not active", () => {
+    render(
+      <ZenThreadPicker
+        entries={[
+          entry,
+          {
+            ...entry,
+            catalogRef: decodeZenThreadCatalogRef(
+              `chat:${decodeChatThreadId("00000000-0000-4000-8000-000000000009")}`,
+            ),
+            title: "Old plan",
+            status: "archived",
+          },
+        ]}
+        onPin={vi.fn()}
+        onClose={vi.fn()}
+        onQueryChange={vi.fn()}
+        query=""
+      />,
+    );
+
+    expect(screen.getByText("This Mac · Chat · AuroraDocs")).toBeInTheDocument();
+    expect(screen.getByText("This Mac · Chat · AuroraDocs · Archived")).toBeInTheDocument();
+    expect(screen.queryByText(/Active/)).not.toBeInTheDocument();
   });
 
   it("names the host's computer the listed work is authorized on", () => {

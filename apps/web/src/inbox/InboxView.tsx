@@ -4,6 +4,7 @@ import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -115,6 +116,8 @@ export function InboxView(props: InboxViewProps) {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // The bar Filter shows is named by Filter's aria-controls, one per tab.
+  const filtersId = useId();
   // GitHub and Linear filter to what the person has not opened yet; Needs you
   // keeps its own filters. Every tab has the same Filter beside its tabs.
   const [unseenOnly, setUnseenOnly] = useState(false);
@@ -127,6 +130,10 @@ export function InboxView(props: InboxViewProps) {
     (tab === "GitHub" && loadGithub === undefined) || (tab === "Linear" && loadLinear === undefined)
       ? "Needs you"
       : tab;
+  const filtersBarId = (label: string) => `${filtersId}-${label.replace(/\s+/g, "-")}`;
+  const filtersBarShown =
+    filtersOpen &&
+    (activeTab === "GitHub" ? "page" in github : activeTab === "Linear" ? "page" in linear : true);
   const githubUnseen = "page" in github ? unseenGithubSummary(github.page, seenKeys) : undefined;
   const githubUnseenCount =
     "page" in github
@@ -348,6 +355,7 @@ export function InboxView(props: InboxViewProps) {
               the title's row alone put its tooltip over Filter below it. */}
           <div className="inbox-page__actions">
             <OctantButton
+              aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
               aria-expanded={filtersOpen}
               aria-label="Inbox filters"
               className="inbox-page__filter"
@@ -396,6 +404,7 @@ export function InboxView(props: InboxViewProps) {
               </OctantToggleGroup>
             )
           }
+          actionsId={filtersBarId("Needs you")}
           label="Needs you"
         >
           {!offerLostInRestart ? null : (
@@ -563,6 +572,7 @@ export function InboxView(props: InboxViewProps) {
                   />
                 )
               }
+              actionsId={filtersBarId("GitHub")}
               label="GitHub"
             >
               {github.kind === "loading" ? (
@@ -653,6 +663,7 @@ export function InboxView(props: InboxViewProps) {
                   />
                 )
               }
+              actionsId={filtersBarId("Linear")}
               label="Linear"
             >
               {linear.kind === "loading" ? (
@@ -727,7 +738,9 @@ export function InboxView(props: InboxViewProps) {
                                 {row.workspaceLabel === undefined ? null : (
                                   <span className="work-list__meta-text">{row.workspaceLabel}</span>
                                 )}
-                                <span className="work-list__meta-text">{row.state.name}</span>
+                                {/* The state's word in the Linear page's quiet chip;
+                                    its colour is the glyph's alone. */}
+                                <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
                               </span>
                               <span className="work-list__number">{row.identifier}</span>
                             </a>
@@ -840,6 +853,8 @@ function InboxSeenFilter(props: {
 function InboxCard(props: {
   readonly label: string;
   readonly actions?: ReactNode;
+  /** The id of the row that holds the actions, which the Filter button names. */
+  readonly actionsId?: string;
   readonly children: ReactNode;
 }) {
   const headingId = useId();
@@ -851,7 +866,11 @@ function InboxCard(props: {
         <h2 className="sr-only" id={headingId}>
           {props.label}
         </h2>
-        {props.actions ? <div className="inbox-card__head">{props.actions}</div> : null}
+        {props.actions ? (
+          <div className="inbox-card__head" id={props.actionsId}>
+            {props.actions}
+          </div>
+        ) : null}
         <div className="inbox-card__body">{props.children}</div>
       </section>
     </OctantTabsPanel>

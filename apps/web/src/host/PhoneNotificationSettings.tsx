@@ -93,24 +93,33 @@ function audienceSummary(readiness: unknown): string {
       break;
     case "pilot":
       if (!required || !isCount(size) || size === 0) return unavailable;
-      audience = `Pilot audience of ${size} ${size === 1 ? "phone" : "phones"}.`;
+      audience = `Trial group of ${size} ${size === 1 ? "phone" : "phones"}.`;
       break;
     default:
       return unavailable;
   }
 
-  const guard = required ? "Pilot required." : "Pilot not required.";
+  // Whether the host requires a trial group, in plain words ("pilot" is the
+  // host's own term). A trial group's audience and an unrestricted one already
+  // say it, so only an audience that is off or invalid adds the sentence.
+  const guard =
+    mode === "pilot" || mode === "on"
+      ? undefined
+      : required
+        ? "A trial group is required."
+        : "No trial group is required.";
+  const lead = guard === undefined ? audience : `${audience} ${guard}`;
   const registrations = field(readiness, "registrations");
   const ios = field(registrations, "ios");
   const android = field(registrations, "android");
   const failed = field(registrations, "lastFailed");
   if (!isCount(ios) || !isCount(android) || !isCount(failed) || failed > ios + android) {
-    return `${audience} ${guard} Registration counts unavailable.`;
+    return `${lead} Registration counts unavailable.`;
   }
   const total = ios + android;
   if ((mode === "off" || mode === "invalid") && total !== 0) return unavailable;
   if (isCount(size) && total > size) return unavailable;
-  const summary = `${audience} ${guard} Registered in this audience · ${ios} iOS · ${android} Android.`;
+  const summary = `${lead} Registered in this audience · ${ios} iOS · ${android} Android.`;
   if (total === 0) return summary;
   if (failed === 0) return `${summary} No failures recorded on the latest attempts.`;
   return `${summary} Last delivery failed on ${failed} ${failed === 1 ? "phone" : "phones"}.`;

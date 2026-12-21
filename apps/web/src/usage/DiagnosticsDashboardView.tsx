@@ -45,7 +45,7 @@ export function DiagnosticsDashboardView(props: {
               <ChartBlock block={dashboard.turnsOverTime} />
             </div>
             {dashboard.troubledShareOverTime === undefined ? null : (
-              <div className="diagnostics-dashboard__panel">
+              <div className="diagnostics-dashboard__panel diagnostics-dashboard__panel--troubled">
                 <ChartBlock block={dashboard.troubledShareOverTime} />
               </div>
             )}

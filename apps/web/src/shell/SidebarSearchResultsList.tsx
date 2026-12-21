@@ -217,6 +217,13 @@ function SidebarSearchResult(props: {
           {highlightedSnippet(line.text, line.matchRanges, "sidebar-search-result__mark")}
         </span>
       ))}
+      {/* A row with no matched line keeps that line's room, so every result
+          stands as tall as its neighbours. */}
+      {row.lines.length > 0 ? null : (
+        <span aria-hidden="true" className="sidebar-search-result__line">
+          {"\u00a0"}
+        </span>
+      )}
       {row.moreMatches === 0 ? null : (
         <span className="sidebar-search-result__more">
           {`+${row.moreMatches} more match${row.moreMatches === 1 ? "" : "es"}`}

@@ -42,14 +42,14 @@
   height: 28px;
   width: 90px;
   justify-content: center;
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   background: transparent;
   box-shadow: none;
 }
 
 .browser-workspace__navigation > button {
   position: relative;
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
 }
 
 .browser-workspace__navigation > button:last-child::before {
@@ -65,7 +65,7 @@
   width: 28px;
   height: 28px;
   color: var(--oct-fg-2);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   background: transparent;
   box-shadow: none;
 }

@@ -161,10 +161,16 @@ stays in the header beside Import suite: a title, sentence and button in a card
 was a fourth look of an empty list. The editor holds the name and
 description (in Settings, with the passing threshold and where to suggest, the
 rows of one grey group, each label at the row's start and its control at the
-row's end, as every Settings form stands; each case is a grey group on the same
-16px inset); cases of kind prompt or Code (a Code case adds the Code Project and
-branch or tag), each with a title, prompt, reference answer, rubric line, and a
-checks list for every check kind; and an optional judge model with its rubric.
+row's end, as every Settings form stands; each case is its name and remove mark
+over a grey group of the same rows, since a case that stacked its labels over
+full-width fields read as another page); cases of kind prompt or Code (**Add
+Prompt case** and **Add Code case**, named by the Kind choice's own words; a Code
+case adds the Code Project and branch or tag), each with a title, prompt,
+reference answer, rubric line, and a checks list for every check kind; and an
+optional judge, a switch row of its own group (a checkbox under the heading stood
+outside every group) that adds the judge model and its rubric. The form ends with
+**Cancel** and then **Save suite** at the rows' control edge, the order of every
+Settings form and dialog; its buttons stand at the 28px of every Settings button.
 A refusal names the case and check. A window on this Mac or a paired device writes
 (maintainer decision, 2026-11-12; not built yet: today only a window on this Mac), and when
 the host refuses a write the page says so in a sentence. The run builder

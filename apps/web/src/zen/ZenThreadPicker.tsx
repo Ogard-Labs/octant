@@ -3,7 +3,7 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantInput } from "../ui/base/OctantInput";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { threadAgeAgo } from "../projects/threadRowShortAge";
 import { readableModelId } from "../providers/providerModelLabel";
 
 export interface ZenThreadPickerProps {
@@ -55,7 +55,7 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
               <p>{identityLabel(entry)}</p>
               <p>
                 <time dateTime={entry.recentActivityAt}>
-                  {relativeTimeLabel(entry.recentActivityAt)}
+                  {threadAgeAgo(entry.recentActivityAt)}
                 </time>
                 {" · "}
                 <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
@@ -77,8 +77,14 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
   );
 }
 
+// The status is the thread's lifecycle. "Active" is every thread the sheet
+// lists unless it says otherwise, and beside the sidebar's "Working", which
+// means a turn is running, it read as a claim about the turn; only a thread
+// that is not active says so.
 function identityLabel(entry: ZenThreadCatalogEntry): string {
-  return `${entry.hostLabel} · ${capitalize(entry.mode)} · ${entry.projectLabel} · ${capitalize(entry.status)}`;
+  const parts = [entry.hostLabel, capitalize(entry.mode), entry.projectLabel];
+  if (entry.status !== "active") parts.push(capitalize(entry.status));
+  return parts.join(" · ");
 }
 
 function capitalize(value: string): string {

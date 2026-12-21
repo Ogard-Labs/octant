@@ -484,6 +484,69 @@ describe("Pinned threads on Home", () => {
     expect(onOpenCard).toHaveBeenCalledExactlyOnceWith(boardCard);
   });
 
+  it("words a thread's age as its sidebar row does, in weeks past six days", async () => {
+    const base = boardSources();
+    renderWidget("pinned-threads", "small", {
+      ...base,
+      pinnedThreads: {
+        ...base.pinnedThreads,
+        threads: [
+          {
+            mode: "chat",
+            threadId: "chat-1",
+            title: "Plan the offsite",
+            pinned: true,
+            lifecycle: "active",
+            updatedAt: new Date(NOW - 10 * 24 * 60 * 60_000).toISOString(),
+          },
+        ],
+      },
+    });
+    const tile = await findWidget("Pinned threads");
+
+    expect(tile.querySelector(".home-tile__row-meta")?.textContent).toBe("1w");
+  });
+
+  it("reads Finished on a Code thread the agent finished that waits for the person to confirm", async () => {
+    const base = boardSources();
+    const card = (threadId: string, statusReason: string) =>
+      ({
+        threadId,
+        projectId: "proj-1",
+        title: `Thread ${threadId}`,
+        status: "waiting",
+        statusReason,
+        executing: false,
+        lastMeaningfulActivityAt: new Date(NOW - 10 * 60_000).toISOString(),
+        changedFiles: { kind: "unavailable" },
+        worktree: { kind: "available", head: { kind: "branch", name: "main" } },
+      }) as unknown as CodeBoardCard;
+    const sources: HomeBoardSources = {
+      ...base,
+      recentWork: {
+        ...base.recentWork,
+        continueCards: {
+          kind: "ready",
+          cards: [card("finished", "delivery-waiting"), card("asks", "awaiting-input")],
+          running: [],
+          runningTotal: 0,
+        },
+      },
+    };
+
+    renderWidget("recent-work", "small", sources);
+    const tile = await findWidget("Recent work");
+
+    const row = (title: string): HTMLElement => {
+      const slot = within(tile).getByText(title).closest(".home-tile__slot");
+      if (!(slot instanceof HTMLElement)) throw new Error(`No row for ${title}`);
+      return slot;
+    };
+    expect(within(row("Thread finished")).getByText("Finished")).toBeVisible();
+    expect(within(row("Thread finished")).queryByText("Waiting")).toBeNull();
+    expect(within(row("Thread asks")).getByText("Waiting")).toBeVisible();
+  });
+
   it("keeps its fixed box and says so when no threads are pinned", async () => {
     renderWidget("pinned-threads", "small", boardSources());
     const tile = await findWidget("Pinned threads");

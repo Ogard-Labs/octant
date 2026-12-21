@@ -225,7 +225,7 @@ interface CodeSettingsFeedback {
 
 const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
-  label: option.id === "auto" ? "Auto · Recommended" : option.label,
+  label: option.label,
 }));
 
 function permissionModeOfSettings(settings: CodeSettings): PermissionMode {
@@ -540,7 +540,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <div className="setgroup">
           <SettingRow
             description="Auto lets a reviewer approve actions: the provider's own or Octant Shield."
-            more="If none can run, threads ask you."
+            more="Auto is the recommended mode. If no reviewer can run, threads ask you."
             label="Default mode"
             scope="mode"
             settingId="code-default-access"

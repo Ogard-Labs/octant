@@ -478,11 +478,41 @@ describe("ProviderSettingsView", () => {
     expect(status).toHaveTextContent("");
   });
 
+  it("offers the name's Save only once the name is edited", async () => {
+    const user = userEvent.setup();
+    renderExpanded(<ProviderSettingsView {...fixture()} />);
+
+    const save = { name: "Save name for Existing CLI" };
+    expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
+    const input = screen.getByLabelText("Display name for Existing CLI");
+    await user.type(input, " 2");
+    expect(screen.getByRole("button", save)).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "Existing CLI");
+    expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
+  });
+
+  it("withdraws the name's Save when Configure closes on an unsaved edit", async () => {
+    const user = userEvent.setup();
+    renderExpanded(<ProviderSettingsView {...fixture()} />);
+
+    const save = { name: "Save name for Existing CLI" };
+    await user.type(screen.getByLabelText("Display name for Existing CLI"), " 2");
+    expect(screen.getByRole("button", save)).toBeInTheDocument();
+    const configure = screen.getByRole("button", { name: "Configure Existing CLI" });
+    await user.click(configure);
+    await user.click(configure);
+
+    expect(screen.getByLabelText("Display name for Existing CLI")).toHaveValue("Existing CLI");
+    expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
+  });
+
   it("leaves rename feedback empty when saving fails", async () => {
     const user = userEvent.setup();
     const props = fixture({ onRename: vi.fn(async () => false) });
     renderExpanded(<ProviderSettingsView {...props} />);
 
+    await user.type(screen.getByLabelText("Display name for Existing CLI"), " 2");
     await user.click(screen.getByRole("button", { name: "Save name for Existing CLI" }));
 
     expect(screen.getByRole("status", { name: /rename status/i })).toHaveTextContent("");
@@ -494,12 +524,14 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ onRename });
     renderExpanded(<ProviderSettingsView {...props} />);
 
-    const save = screen.getByRole("button", { name: "Save name for Existing CLI" });
-    await user.click(save);
+    const input = screen.getByLabelText("Display name for Existing CLI");
+    await user.type(input, " 2");
+    await user.click(screen.getByRole("button", { name: "Save name for Existing CLI" }));
     const status = await screen.findByRole("status", { name: /rename status/i });
     expect(status).toHaveTextContent("Saved");
 
-    await user.click(save);
+    await user.type(input, "{Enter}");
+    await waitFor(() => expect(onRename).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(status).toHaveTextContent(""));
   });
 
@@ -5030,7 +5062,52 @@ describe("ProviderSettingsView", () => {
     expect(within(card).queryByLabelText("Detected locally")).toBeNull();
     const control = within(card).getByRole("switch", { name: "Enable Devin local" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
-    expect(within(card).getByText(/not found by the latest scan/i)).toBeVisible();
+    // The section says it for its rows; the row does not say it again.
+    expect(screen.getByRole("region", { name: "Other providers" })).toHaveTextContent(
+      "Devin local was not found where the latest scan looked. You can still enable it; Octant checks the binary first.",
+    );
+    expect(within(card).queryByText(/not found/i)).toBeNull();
+  });
+
+  it("says once, in their section, that the scan found none of the providers listed there", () => {
+    const devin = { ...devinProvider(), enabled: false };
+    const second = decodeProviderInstance({
+      ...devin,
+      id: "80000000-0000-4000-8000-0000000000ab",
+      displayName: "Devin work",
+    });
+    const third = decodeProviderInstance({
+      ...devin,
+      id: "80000000-0000-4000-8000-0000000000ac",
+      displayName: "Devin spare",
+    });
+    renderProviderSettings(
+      <ProviderSettingsView
+        {...fixture({
+          instance: devin,
+          discoverySnapshot: discoverySnapshot({
+            candidates: [],
+            searchedDirectories: searchedDirectoriesFor("devin", "/opt/homebrew/bin"),
+          }),
+        })}
+        instances={[devin, second, third]}
+      />,
+    );
+
+    const section = screen.getByRole("region", { name: "Other providers" });
+    const said = within(section).getAllByText(/found where the latest scan looked/i);
+    expect(said).toHaveLength(1);
+    expect(section).toHaveTextContent(
+      "None of these was found where the latest scan looked. You can still enable one; Octant checks its binary first.",
+    );
+    for (const name of ["Devin local", "Devin work", "Devin spare"]) {
+      const card = within(section).getByRole("article", { name });
+      expect(within(card).queryByText(/latest scan/i)).toBeNull();
+      expect(within(card).getByRole("switch", { name: `Enable ${name}` })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    }
   });
 
   it("says a provider the scan never reached was not checked rather than not found", () => {
@@ -5051,8 +5128,10 @@ describe("ProviderSettingsView", () => {
     const card = screen.getByRole("article", { name: "Devin local" });
     const control = within(card).getByRole("switch", { name: "Enable Devin local" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
-    expect(within(card).getByText(/did not check this provider/i)).toBeVisible();
-    expect(within(card).queryByText(/not found by the latest scan/i)).toBeNull();
+    const section = screen.getByRole("region", { name: "Other providers" });
+    expect(section).toHaveTextContent("The latest scan did not check Devin local.");
+    expect(section).not.toHaveTextContent(/not found/i);
+    expect(within(card).queryByText(/latest scan/i)).toBeNull();
   });
 
   it("shows why an Off fx provider is withheld and does not let it be turned on", () => {
@@ -5732,6 +5811,31 @@ describe("where Settings lists each provider kind", () => {
       { providerInstanceId: id, modelId: "vision-2" },
       { providerInstanceId: id, modelId: "model-1" },
     ]);
+  });
+
+  it("says no model matches with the way back to the whole list", async () => {
+    const user = userEvent.setup();
+    renderExpanded(
+      <ModelEndpointSettingsView
+        {...fixture({ instance: httpProvider(), observed: observation() })}
+      />,
+    );
+    const search = screen.getByRole("searchbox", { name: "Search Private gateway models" });
+    const list = () => screen.queryByRole("list", { name: "Private gateway models" });
+
+    await user.type(search, "missing model");
+    expect(list()).toBeNull();
+    expect(screen.getByText("No models match.")).toHaveTextContent("No models match. Clear search");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(list()).not.toBeNull();
+
+    // Nothing is hidden, so the filter alone empties the list.
+    await user.click(screen.getByRole("button", { name: "Hidden 0" }));
+    expect(list()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(list()).not.toBeNull();
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("never says anything about a key on an endpoint that sends none", () => {

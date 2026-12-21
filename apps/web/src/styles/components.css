@@ -453,9 +453,13 @@ html[data-octant-theme-mode="light"] {
    outside a cascade layer, so they outrank the utilities a field carries
    (`aria-invalid:border-destructive`, `focus-visible:bg-accent`): a bad email
    in the profile editor kept the resting hairline. The edge is restated here,
-   after every state it has to outrank. `:focus` covers `:focus-visible`. */
+   after every state it has to outrank. `:focus` covers `:focus-visible`.
+   The pointer's focus edge (octant.css) carries one more element than these,
+   so it is outweighed by name: without that a refused value lost its red
+   edge while the person typed in it. */
 .oct-field[aria-invalid="true"],
 .oct-field[aria-invalid="true"]:is(:hover, :focus),
+html[data-octant-input="pointer"] .oct-field[aria-invalid="true"]:focus,
 :root[data-octant-style="mono"] .ask-card .oct-field[aria-invalid="true"]:focus {
   border-color: var(--destructive);
 }

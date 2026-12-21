@@ -180,7 +180,7 @@ export function useCodeReviewLineAttribution(input: {
       <OctantButton
         aria-pressed={request?.file.id === file.id}
         type="button"
-        size="sm"
+        size="default"
         variant="ghost"
         onClick={onToggle}
       >

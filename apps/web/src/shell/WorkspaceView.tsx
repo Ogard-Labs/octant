@@ -837,7 +837,11 @@ export interface WorkspaceViewProps {
     threadId: string,
     cards: ReadonlyArray<CanvasThreadReferenceCard>,
   ) => void;
-  readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
+  readonly onThreadHandedOff?: (
+    threadId: string,
+    outcome: ThreadHandOffOutcome,
+    mode?: OctantMode,
+  ) => void;
   readonly draftProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   readonly codeProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   readonly workProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
@@ -2268,6 +2272,12 @@ function renderCodeTab(
                 threadId: string,
                 cards: ReadonlyArray<CanvasThreadReferenceCard>,
               ) => props.onCanvasReferencesObserved?.("code", threadId, cards),
+            })}
+        {...(props.onThreadHandedOff === undefined
+          ? {}
+          : {
+              onThreadHandedOff: (threadId: string, outcome: ThreadHandOffOutcome) =>
+                props.onThreadHandedOff?.(threadId, outcome, "code"),
             })}
         {...(props.onOpenSettings === undefined ? {} : { onOpenSettings: props.onOpenSettings })}
       />

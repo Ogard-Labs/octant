@@ -432,7 +432,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
               )}
             </>
           }
-          title="Automations"
+          // The title names the page the switch shows: "Automations" over
+          // the Workflows page read as the wrong page.
+          title={showingWorkflows ? "Workflows" : "Automations"}
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
@@ -503,17 +505,14 @@ export function AutomationCenter(props: AutomationCenterProps) {
                       ))}
                       {/* The last card is the person's own: it opens the same
                           dialog empty, and fills the grid's last row. Drawn
-                          open with a plus, it reads as the blank one. */}
+                          open, it reads as the blank one. */}
                       <OctantButton
                         className="automation-center__suggestion automation-center__suggestion--new"
                         onClick={() => setDescribeRequest("")}
                         type="button"
                         variant="bare"
                       >
-                        <strong>
-                          <Plus aria-hidden="true" size={16} />
-                          Write your own
-                        </strong>
+                        <strong>Write your own</strong>
                         <span>Say what to do and when, in your own words</span>
                       </OctantButton>
                     </div>

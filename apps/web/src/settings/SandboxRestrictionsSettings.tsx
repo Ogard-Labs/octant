@@ -22,6 +22,7 @@ import {
   SettingsSection,
   SettingRow,
   SettingsCompactRow,
+  SettingsEmptyRow,
   SettingsState,
 } from "./primitives";
 
@@ -639,10 +640,15 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   label="Recently blocked actions"
                   description="What Strict refused lately, to allow or keep blocked."
                 >
-                  <span className="oct-meta">
-                    {snapshot.denials.length === 0 ? "None" : `${snapshot.denials.length} waiting`}
-                  </span>
+                  {snapshot.denials.length === 0 ? null : (
+                    <span className="oct-meta">{`${snapshot.denials.length} waiting`}</span>
+                  )}
                 </SettingRow>
+                {/* Nothing refused is the page's one grey line where the
+                    refusals would be, not a word at the row's end. */}
+                {snapshot.denials.length === 0 ? (
+                  <SettingsEmptyRow>Nothing has been blocked lately.</SettingsEmptyRow>
+                ) : null}
                 {snapshot.denials.map((denial) => (
                   <div key={denial.id} className="sandbox-policy__denial">
                     <p>

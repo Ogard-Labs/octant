@@ -121,14 +121,22 @@ describe("HostDataMapView", () => {
     expect(screen.getByText("Local provider usage history")).not.toBeVisible();
     fireEvent.click(screen.getByText("Octant's own files"));
     expect(screen.getByText("Local provider usage history")).toBeVisible();
-    // A path reads from the data folder down, whole in its tooltip.
-    expect(screen.getByText("Octant/local-usage-cache.sqlite3")).toHaveAttribute(
-      "title",
+    // A path reads from the data folder down, whole in its tooltip, and a long
+    // one may break only after a slash: each name keeps its slash as one unit.
+    const place = screen.getByTitle(
       "/Users/ada/Library/Application Support/Octant/local-usage-cache.sqlite3",
     );
+    expect(place.textContent).toBe("Octant/local-usage-cache.sqlite3");
+    expect(
+      [...place.querySelectorAll(".host-data-map__segment")].map((part) => part.textContent),
+    ).toEqual(["Octant/", "local-usage-cache.sqlite3"]);
     expect(screen.getByText(localHostDisplayName())).toBeInTheDocument();
     expect(screen.getByText("Desktop app")).toBeInTheDocument();
-    expect(screen.getAllByText("Octant/octant.sqlite3").length).toBeGreaterThan(0);
+    expect(
+      screen
+        .getAllByTitle("/Users/ada/Library/Application Support/Octant/octant.sqlite3")
+        .map((shown) => shown.textContent),
+    ).toContain("Octant/octant.sqlite3");
     expect(screen.getAllByText(/app\.octant\.provider-credentials/).length).toBeGreaterThan(0);
     expect(screen.getByText("Notes")).toBeInTheDocument();
     expect(screen.getByText("Provider calls")).toBeInTheDocument();
@@ -173,7 +181,9 @@ describe("HostDataMapView", () => {
     );
 
     expect(screen.getByText("Current state")).toBeInTheDocument();
-    expect(screen.getByText("/Users/ada/Octant/workspace.sqlite3")).toBeInTheDocument();
+    expect(screen.getByTitle("/Users/ada/Octant/workspace.sqlite3").textContent).toBe(
+      "/Users/ada/Octant/workspace.sqlite3",
+    );
   });
 
   it("renders unknown rather than guessing missing categories", () => {

@@ -10491,6 +10491,87 @@ describe("completing and snoozing a Code thread", () => {
     expect(threadActivityTime(woken)).toBe(wokenAt);
   });
 
+  describe("an Undo of a Settle", () => {
+    const lastMoved = decodeUtcTimestamp("2026-07-18T08:00:00.000Z");
+    const settledAt = "2026-07-20T23:10:00.000Z";
+    const answeredAt = "2026-07-20T23:15:00.000Z";
+    const undoneAt = "2026-07-20T23:20:00.000Z";
+    async function settledThread() {
+      let clock: string = settledAt;
+      const fixture = serviceFixture({
+        clock: () => clock,
+        threads: [thread({ createdAt: lastMoved, updatedAt: lastMoved })],
+      });
+      // The fixture journals without projecting, so the next command is handed
+      // the thread the last one wrote, as a replay of that event would give it.
+      let latest = thread();
+      const written = () => {
+        const appended = fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
+        const stored: ReturnType<typeof thread> = appended.events[0].payload.thread;
+        fixture.persistence.readCodeThread.mockReturnValue(stored);
+        latest = stored;
+        return stored;
+      };
+      await fixture.service.execute(ids.window, {
+        kind: "complete-code-thread",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      });
+      const settled = written();
+      const reopen = async (undoesSettle: true | undefined) => {
+        clock = undoneAt;
+        await fixture.service.execute(ids.window, {
+          kind: "reopen-code-thread",
+          threadId: ids.thread,
+          expectedVersion: latest.version,
+          ...(undoesSettle === undefined ? {} : { undoesSettle }),
+        });
+        return written();
+      };
+      const answer = () => {
+        clock = answeredAt;
+        fixture.service.noteProviderTurnRequested(ids.thread);
+        written();
+      };
+      const admitReport = () => {
+        clock = answeredAt;
+        fixture.service.noteReportAdmitted(ids.thread);
+        return written();
+      };
+      return { settled, reopen, answer, admitReport };
+    }
+
+    it("puts the thread back where it was, with updatedAt still stamped", async () => {
+      const { settled, reopen } = await settledThread();
+      expect(threadActivityTime(settled)).toBe(settledAt);
+      expect(settled.settledFrom).toEqual({ at: settledAt, activityAt: lastMoved });
+
+      const reopened = await reopen(true);
+      expect(reopened).not.toHaveProperty("completedAt");
+      expect(reopened).not.toHaveProperty("settledFrom");
+      expect(reopened.updatedAt).toBe(undoneAt);
+      expect(reopened.quietUpdate).toEqual({ at: undoneAt, activityAt: lastMoved });
+      expect(threadActivityTime(reopened)).toBe(lastMoved);
+    });
+
+    it("counts a reopen without the marker as activity, as a deliberate Un-settle and an older client send it", async () => {
+      const { reopen } = await settledThread();
+      expect(threadActivityTime(await reopen(undefined))).toBe(undoneAt);
+    });
+
+    it("counts the Undo as activity once a side task's report was admitted after the Settle", async () => {
+      const { reopen, admitReport } = await settledThread();
+      expect(admitReport()).not.toHaveProperty("completedAt");
+      expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
+    });
+
+    it("counts the Undo as activity once a message brought the thread back after the Settle", async () => {
+      const { reopen, answer } = await settledThread();
+      answer();
+      expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
+    });
+  });
+
   it("re-reads once when the thread changed under the reset, and gives up after that", () => {
     const raced = serviceFixture({ threads: [thread({ completedAt: nowAt })] });
     raced.persistence.readCodeThread

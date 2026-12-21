@@ -44,10 +44,14 @@ describe("PhoneNotificationSettings", () => {
     const { hub, calls } = makeHub({
       "push-sender-status": { status: 200, body: { pushSender: off, readiness: blocked } },
     });
-    render(<PhoneNotificationSettings hub={hub} />);
+    const { container } = render(<PhoneNotificationSettings hub={hub} />);
     expect(
-      await screen.findByText(/Phone audience off\. Pilot required\. .*0 iOS · 0 Android/),
+      await screen.findByText(
+        /Phone audience off\. A trial group is required\. .*0 iOS · 0 Android/,
+      ),
     ).toBeTruthy();
+    // The host's own term for a trial group is not a word a person knows.
+    expect(container.textContent).not.toMatch(/pilot/i);
     expect(calls.map((call) => call.operation)).toEqual(["push-sender-status"]);
   });
 
@@ -63,7 +67,9 @@ describe("PhoneNotificationSettings", () => {
       "push-sender-status": { status: 200, body: { pushSender: off, readiness } },
     });
     const { container } = render(<PhoneNotificationSettings hub={hub} />);
-    expect(await screen.findByText(/Pilot audience of 4 phones\. Pilot required\./)).toBeTruthy();
+    expect(
+      await screen.findByText(/Trial group of 4 phones\. Registered in this audience/),
+    ).toBeTruthy();
     expect(container.textContent).toContain("2 iOS · 1 Android. Last delivery failed on 1 phone.");
     expect(container.textContent).not.toContain("private-device");
   });
@@ -72,7 +78,7 @@ describe("PhoneNotificationSettings", () => {
     [{ ...blocked, audience: "invalid" }, "Invalid phone audience. Delivery blocked."],
     [
       { ...blocked, audience: "on", pilotRequired: false },
-      "Phone audience unrestricted. Pilot not required.",
+      "Phone audience unrestricted. Registered in this audience",
     ],
     [{ ...blocked, registrations: null }, "Registration counts unavailable."],
     [

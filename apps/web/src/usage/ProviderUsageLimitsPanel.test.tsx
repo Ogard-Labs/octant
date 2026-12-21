@@ -310,7 +310,11 @@ describe("ProviderUsageLimitsPanel", () => {
       />,
     );
 
-    expect(await screen.findByText("Stale · refresh failed")).toBeVisible();
+    const failed = await screen.findByText("Stale · refresh failed");
+    expect(failed).toBeVisible();
+    // A failure is not the held tone: it is not drawn in the warning ink.
+    expect(failed.closest(".provider-limits__warning")).toBeNull();
+    expect(failed.closest(".provider-limits__failed")).not.toBeNull();
     expect(screen.getByText(/Retry after/)).toBeVisible();
     expect(screen.getByText(/Last successful read/)).toBeVisible();
     expect(screen.getByText(/25 remaining of 100 requests/)).toBeVisible();

@@ -39,10 +39,13 @@
 }
 
 /* Every row is the height of a row with a second line: a name alone stood in
-   a row 14px shorter than its neighbours. */
+   a row 14px shorter than its neighbours. The missing line's room is split
+   above and below, so the name stands on the row's middle with its count: all
+   of it below, the name sat 9px high. */
+.projects-table__name:not(:has(> .surface-table__meta))::before,
 .projects-table__name:not(:has(> .surface-table__meta))::after {
   display: block;
-  height: var(--oct-line-meta);
+  height: calc(var(--oct-line-meta) / 2);
   font-size: var(--oct-type-meta);
   content: "";
 }

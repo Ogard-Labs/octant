@@ -461,7 +461,6 @@ describe("BrowserWorkspace", () => {
       { threadId, freshPicture: false },
       expect.any(AbortSignal),
     );
-    expect(screen.getByRole("button", { name: "Start browser" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Start browser" })).toHaveAccessibleDescription(
       /yours alone/,
     );
@@ -2557,6 +2556,145 @@ describe("BrowserWorkspace", () => {
     expect(alert).not.toHaveTextContent("The browser action failed.");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(vi.mocked(browser.create)).toHaveBeenCalledTimes(2));
+  });
+
+  it("takes the person to the address field when Start browser is pressed with no address", async () => {
+    const browser = client();
+    render(
+      <BrowserWorkspace
+        client={browser}
+        tab={{
+          kind: "browser",
+          id: "90000000-0000-4000-8000-000000000031" as any,
+          mode: "work",
+          title: "Browser",
+          threadId: threadId as any,
+        }}
+      />,
+    );
+
+    const startButton = screen.getByRole("button", { name: "Start browser" });
+    expect(startButton).toBeEnabled();
+    // Every tool's empty state draws its one action as the outline button.
+    expect(startButton).toHaveAttribute("data-variant", "outline");
+    await userEvent.click(startButton);
+    expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveFocus();
+    expect(vi.mocked(browser.create)).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("still names the address a page did not load from when the tab is shown again", async () => {
+    const browser = client();
+    const blank = {
+      contextId: context.contextId,
+      actionId: context.actionId,
+      correlationId: context.correlationId,
+      authority,
+      url: "about:blank",
+      title: "",
+      contentHash: "b".repeat(64),
+      extractedText: "",
+      revision: 2,
+      observedAt: "2026-07-27T20:01:00.000Z",
+      stale: false,
+    };
+    // The host keeps the failure on the page and words it without the
+    // address; only the action that failed knew it was a load.
+    const failed = {
+      status: "failed",
+      threadId,
+      context,
+      observation: blank,
+      failure: { category: "failed", message: "The browser action failed." },
+      evidence: [],
+    } as any;
+    vi.mocked(browser.act).mockResolvedValueOnce(failed);
+    vi.mocked(browser.inspect).mockResolvedValue(failed);
+    const tab = {
+      kind: "browser" as const,
+      id: "90000000-0000-4000-8000-000000000032" as any,
+      mode: "work" as const,
+      title: "Browser",
+      threadId: threadId as any,
+    };
+    const first = render(<BrowserWorkspace client={browser} tab={tab} />);
+    enterAddress("http://127.0.0.1:9/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing answered at 127.0.0.1:9.");
+    first.unmount();
+
+    // Another tool was shown, then the Browser again: the tab now reads its page.
+    render(
+      <BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId as any }} />,
+    );
+    await waitFor(() => expect(vi.mocked(browser.inspect)).toHaveBeenCalled());
+    const alert = await screen.findByRole("alert");
+    await waitFor(() =>
+      expect(alert).toHaveTextContent(
+        "Nothing answered at 127.0.0.1:9. Check the address, or that its server is running.",
+      ),
+    );
+    expect(alert).not.toHaveTextContent("The browser action failed.");
+    expect(within(alert).getByRole("button", { name: "Try again" })).toBeVisible();
+
+    // Try again asks for the address the notice names, not for the page the
+    // field holds after the tab came back (here none, "about:blank").
+    const asked = vi.mocked(browser.act).mock.calls.length;
+    await userEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(vi.mocked(browser.act)).toHaveBeenCalledTimes(asked + 1));
+    expect(vi.mocked(browser.act)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ kind: "navigate", target: "http://127.0.0.1:9/" }),
+    );
+  });
+
+  it("does not name the person's failed address for a later failure on another page", async () => {
+    const browser = client();
+    const page = (revision: number, address: string) => ({
+      contextId: context.contextId,
+      actionId: context.actionId,
+      correlationId: context.correlationId,
+      authority,
+      url: address,
+      title: "",
+      contentHash: "c".repeat(64),
+      extractedText: "",
+      revision,
+      observedAt: "2026-07-27T20:02:00.000Z",
+      stale: false,
+    });
+    const failedOn = (observation: ReturnType<typeof page>) =>
+      ({
+        status: "failed",
+        threadId,
+        context,
+        observation,
+        failure: { category: "failed", message: "The browser action failed." },
+        evidence: [],
+      }) as any;
+    vi.mocked(browser.act).mockResolvedValueOnce(failedOn(page(2, "about:blank")));
+    // While another tool was shown the agent loaded a page of its own, then
+    // one of its actions on that page failed.
+    vi.mocked(browser.inspect).mockResolvedValue(failedOn(page(5, "http://127.0.0.1:5173/")));
+    const tab = {
+      kind: "browser" as const,
+      id: "90000000-0000-4000-8000-000000000033" as any,
+      mode: "work" as const,
+      title: "Browser",
+      threadId: threadId as any,
+    };
+    const first = render(<BrowserWorkspace client={browser} tab={tab} />);
+    enterAddress("http://127.0.0.1:9/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing answered at 127.0.0.1:9.");
+    first.unmount();
+
+    render(
+      <BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId as any }} />,
+    );
+    await waitFor(() => expect(vi.mocked(browser.inspect)).toHaveBeenCalled());
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(alert).toHaveTextContent("The browser action failed."));
+    expect(alert).not.toHaveTextContent("127.0.0.1:9");
   });
 
   it("lays a Browser notice out as a quiet row with no tinted box", () => {

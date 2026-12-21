@@ -67,7 +67,7 @@ import {
   UNSUPPORTED_NAVIGATOR_ASSISTANT,
   type NavigatorAssistantController,
 } from "../navigator/useNavigatorAssistant";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { threadAgeAgo } from "../projects/threadRowShortAge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -1054,7 +1054,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                 {threadCard?.entry === undefined ? null : (
                   <span className="zen-el-state">
                     <time dateTime={threadCard.entry.recentActivityAt}>
-                      {relativeTimeLabel(threadCard.entry.recentActivityAt)}
+                      {threadAgeAgo(threadCard.entry.recentActivityAt)}
                     </time>
                   </span>
                 )}

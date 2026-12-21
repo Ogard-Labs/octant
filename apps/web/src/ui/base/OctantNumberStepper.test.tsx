@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -122,6 +124,19 @@ describe("OctantNumberStepper as a field", () => {
 
     await user.click(input);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps a Settings field's unit level with the field while the range's note stands under it", () => {
+    // The note joins the field's box as a second row, so the unit's slot is as
+    // tall as the field and not as the box.
+    const sheet = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    const slot =
+      /\.settings-view \.octant-number-field > \.octant-number-field__suffix \{([^}]*)\}/u.exec(
+        sheet,
+      )?.[1];
+    expect(slot).toContain("inset-block-start: 0;");
+    expect(slot).toContain("height: var(--oct-settings-control-height, 28px);");
+    expect(slot).not.toMatch(/inset-block:/u);
   });
 
   it("names the bottom of the range only once a low number is committed", async () => {

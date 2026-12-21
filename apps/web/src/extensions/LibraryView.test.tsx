@@ -345,6 +345,8 @@ describe("the library view", () => {
     expect(groups.some((title) => title.startsWith("Developer tools"))).toBe(true);
     // Nothing shows twice: a featured connector is not repeated under Popular.
     expect(screen.getAllByRole("button", { name: "Doop" })).toHaveLength(1);
+    // Nor is the Popular category named on the featured rows that come from it.
+    expect(within(lead).queryByText("Popular")).toBeNull();
   });
 
   it("gives a connector with no licensed logo a two-letter tile that tells its neighbours apart", async () => {
@@ -372,8 +374,9 @@ describe("the library view", () => {
     const user = userEvent.setup();
     renderLibrary();
     await user.type(screen.getByLabelText("Search the library"), "zzzzqq");
-    expect(screen.getByText("Nothing matches")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Clear search and filters" }));
+    expect(screen.getByText(/^No tools match\./)).toHaveTextContent("No tools match. Clear search");
+    expect(screen.queryByRole("heading", { name: "Nothing matches" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
     expect(screen.getByRole("button", { name: "Linear" })).toBeTruthy();
   });
 

@@ -22,16 +22,10 @@ export type ThreadRestRowActions = Pick<
 /** A sidebar state change, as the person asked for it or as its Undo sends it. */
 export type ThreadRestChange =
   | {
-      readonly kind:
-        | "pin"
-        | "unpin"
-        | "settle"
-        | "mark-done"
-        | "reopen"
-        | "wake"
-        | "archive"
-        | "restore";
+      readonly kind: "pin" | "unpin" | "settle" | "mark-done" | "wake" | "archive" | "restore";
     }
+  /** `undoesSettle`: this reopen is the Undo of a Settle, which leaves the row's age alone. */
+  | { readonly kind: "reopen"; readonly undoesSettle?: true }
   | { readonly kind: "snooze"; readonly until: string };
 
 /** What the host did with one change: accepted it, or refused it in its own words. */

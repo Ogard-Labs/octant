@@ -19,14 +19,12 @@
   text-align: left;
 }
 
-.environment-move__row--host {
-  color: var(--oct-fg);
-  font-weight: var(--oct-weight-regular);
-}
-
+/* Row names use the medium row label role, as every other Environment row
+   does; at regular weight the computer's rows read as a second list. */
+.environment-move__row--host,
 button.environment-move__row {
   color: var(--oct-fg);
-  font-weight: var(--oct-weight-regular);
+  font-weight: var(--oct-weight-medium);
 }
 
 button.environment-move__row:hover {

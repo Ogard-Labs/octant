@@ -227,7 +227,7 @@ import {
   withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
-import { quietUpdate } from "../threadQuietUpdate";
+import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
@@ -1397,11 +1397,18 @@ const CHAT_SNOOZE_REFUSALS = {
  * dropped rather than stored as "not any more", so a thread that was never
  * put away and one that came back are the same record.
  */
-function withoutThreadRest<T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy">>(
-  thread: T,
-): Omit<T, "completedAt" | "snooze" | "settledBy"> {
-  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
-  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
+function withoutThreadRest<
+  T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy" | "settledFrom">,
+>(thread: T): Omit<T, "completedAt" | "snooze" | "settledBy" | "settledFrom"> {
+  // The cause and the time an Undo puts back go with the settle they belong
+  // to; Never is a standing choice, so it stays.
+  const {
+    completedAt: _completedAt,
+    snooze: _snooze,
+    settledBy: _settledBy,
+    settledFrom: _settledFrom,
+    ...rest
+  } = thread;
   return rest;
 }
 
@@ -3540,6 +3547,7 @@ export class ChatService {
         ...withoutThreadPin(withoutThreadRest(current)),
         completedAt: timestamp,
         settledBy: "person",
+        ...settledFrom(current, timestamp),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -3557,6 +3565,10 @@ export class ChatService {
         ...withoutThreadRest(current),
         // The inactivity window restarts from the person's return.
         unsettledAt: timestamp,
+        // An Undo of the Settle just made leaves the row where it was.
+        ...(command.kind === "reopen-chat-thread"
+          ? reopenUpdate(current, timestamp, command.undoesSettle)
+          : {}),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
