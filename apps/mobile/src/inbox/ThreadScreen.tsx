@@ -642,7 +642,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
   const [canvasesOpen, setCanvasesOpen] = useState(false);
-  const [openingCanvas, setOpeningCanvas] = useState<string>();
+  const [openingCanvas, setOpeningCanvas] = useState<{
+    readonly canvasId: string;
+    readonly blockId?: string;
+  }>();
   const [promoteOpen, setPromoteOpen] = useState(false);
   const threadProject =
     selected === undefined || routinesProjectId === undefined || typeof projectFor !== "function"
@@ -1748,14 +1751,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setReviewFocus(diff);
     openPanes("review");
   }, [code.thread, hasGitCheckout, mode, threadId, openPanes, props.focusDiff, props.onScreen]);
-  // A design sent from the computer opens its Canvas in the sheet; the sheet
-  // reads it through this pairing, as if the person had chosen it there.
+  // A design sent from the computer opens its Canvas in the sheet at that
+  // design; the sheet reads it through this pairing, as if the person had
+  // chosen it there.
   const openedDesign = useRef<string | undefined>(undefined);
   useEffect(() => {
     const design = props.focusDesign;
     if (!design || openedDesign.current === design.requestId || props.onScreen === false) return;
     openedDesign.current = design.requestId;
-    setOpeningCanvas(design.canvasId);
+    setOpeningCanvas({ canvasId: design.canvasId, blockId: design.blockId });
     setCanvasesOpen(true);
   }, [props.focusDesign, props.onScreen]);
   // The thread on screen is named to the push module, so a completion about it

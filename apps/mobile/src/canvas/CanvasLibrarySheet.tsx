@@ -36,8 +36,8 @@ export interface CanvasLibrarySheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
-  /** A Canvas to open on, such as a design sent from the computer. */
-  readonly opening?: string | undefined;
+  /** A Canvas to open on, at one of its blocks, such as a design sent from the computer. */
+  readonly opening?: { readonly canvasId: string; readonly blockId?: string } | undefined;
   /** Paired computer origin for interactive design previews inside CanvasDetailView. */
   readonly origin?: string | undefined;
   /** Optional thread scope; when present, opens on "This thread" beside "All artifacts". */
@@ -61,6 +61,8 @@ interface SelectedCanvas {
   readonly canvasId: string;
   readonly title?: string;
   readonly tags?: ReadonlyArray<string>;
+  /** The block the Canvas opens at. */
+  readonly blockId?: string;
 }
 
 /**
@@ -170,7 +172,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
 
   useEffect(() => {
     if (!visible) return;
-    setSelected(props.opening === undefined ? undefined : { canvasId: props.opening });
+    setSelected(props.opening === undefined ? undefined : { ...props.opening });
     setTab(threadScope === undefined ? "library" : "thread");
     setActiveTag(undefined);
   }, [visible, threadScope?.threadId, props.opening]);
@@ -226,9 +228,18 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
           actsAsHostPerson={actsAsHostPerson}
           canvasId={selected.canvasId}
           copyText={props.copyText}
+          {...(selected.blockId === undefined ? {} : { focusBlockId: selected.blockId })}
           initialTags={selected.tags}
           initialTitle={selected.title}
           onBack={() => setSelected(undefined)}
+          // A Canvas opened by id alone takes its own title once it is read.
+          onTitle={(id, title) => {
+            setSelected((current) =>
+              current !== undefined && current.canvasId === id && current.title === undefined
+                ? { ...current, title }
+                : current,
+            );
+          }}
           origin={props.origin}
           onTagsChanged={(id, nextTags) => {
             setSelected((current) =>

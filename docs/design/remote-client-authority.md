@@ -131,7 +131,7 @@
     own Canvas read requires, that the thread is still filed in the Canvas's
     Project (a Chat Canvas made outside every Project stays its thread's). The offer carries no
     page, picture or draft, and one that names a draft is refused when
-    decoded. The phone opens the Canvas in its Canvases sheet
+    decoded. The phone opens the Canvas at that design in its Canvases sheet
     through its own Canvas read, and runs a running design only through its
     own single-use ticket, so a sent design grants nothing the phone could not
     already open from the thread. A phone too old to know a design cannot

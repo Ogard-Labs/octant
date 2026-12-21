@@ -134,7 +134,7 @@ export default function ChoosePhone({
                   : "this thread"}
             .
             {location.canvas
-              ? " The phone opens it under its own pairing."
+              ? " The phone shows it from this computer, as it shows this thread's other Canvases."
               : includeDraft
                 ? " Only text is copied. Nothing is sent to the conversation."
                 : " Your draft stays here."}
@@ -170,7 +170,8 @@ export default function ChoosePhone({
           )}
         </>
       )}
-      {workspace && onResume && !sending && (
+      {/* A design is a place on a Canvas, not a Project and view to remember. */}
+      {workspace && onResume && !sending && location.canvas === undefined && (
         <>
           <label>
             <OctantCheckbox

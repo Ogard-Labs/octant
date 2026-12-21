@@ -82,6 +82,10 @@ export interface CanvasDetailViewProps {
   readonly onBack?: (() => void) | undefined;
   readonly onTagsChanged?: ((canvasId: string, tags: ReadonlyArray<string>) => void) | undefined;
   readonly copyText?: ((text: string) => Promise<void>) | undefined;
+  /** A block to open at, such as a design sent from the computer. */
+  readonly focusBlockId?: string | undefined;
+  /** Told the Canvas's title once it is read. */
+  readonly onTitle?: ((canvasId: string, title: string) => void) | undefined;
 }
 
 const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
@@ -182,11 +186,15 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     }
   }, [canvasId, transport]);
 
+  // Read through a ref, so a parent's new callback never reloads the Canvas.
+  const onTitleRef = useRef(props.onTitle);
+  onTitleRef.current = props.onTitle;
   const reloadCanvas = useCallback(async () => {
     const outcome = await loadMobileCanvas(transport, canvasId);
     if (outcome.kind === "ready") {
       setVersion(outcome.version);
       setLoadError(undefined);
+      onTitleRef.current?.(canvasId, outcome.version.definition.title);
       return outcome.version;
     }
     setLoadError(
@@ -194,6 +202,24 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     );
     return undefined;
   }, [canvasId, transport]);
+
+  // Opened at a block, the view scrolls to it once the block and the blocks
+  // around it are laid out, and only once.
+  const scrollRef = useRef<ScrollView>(null);
+  const focusBlockId = props.focusBlockId;
+  const focusAt = useRef<{ blocks?: number; block?: number; done: boolean }>({ done: false });
+  useEffect(() => {
+    focusAt.current = { done: false };
+  }, [canvasId, focusBlockId]);
+  const scrollToFocus = () => {
+    const at = focusAt.current;
+    if (at.done || at.blocks === undefined || at.block === undefined) return;
+    at.done = true;
+    scrollRef.current?.scrollTo({
+      y: Math.max(0, at.blocks + at.block - space.md),
+      animated: false,
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -500,6 +526,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
     <ScrollView
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
+      ref={scrollRef}
       testID="mobile-canvas-detail"
     >
       {onBack === undefined ? null : (
@@ -551,34 +578,54 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
           <CanvasLookPalette
             brand={version.definition.designSystem?.brand}
             lookStyle={styles.lookBlocks}
+            onLayout={(event) => {
+              focusAt.current.blocks = event.nativeEvent.layout.y;
+              scrollToFocus();
+            }}
             style={styles.blocks}
             testID="mobile-canvas-blocks"
           >
-            {version.definition.blocks.map((block) => (
-              <CanvasBlockSummary
-                block={block}
-                {...(prose === undefined ? {} : { prose })}
-                blocks={version.definition.blocks}
-                boardBusy={boardBusy}
-                canvasId={canvasId}
-                choiceAnswers={choiceState.answers}
-                choiceSequence={choiceState.sequence}
-                editable={canMutate}
-                key={`${String(block.blockId)}:${String(version.versionId)}`}
-                onChoiceAnswersSaved={(saved, nextSequence) => {
-                  setChoiceState((current) =>
-                    reconcileChoiceAnswersState(current, {
-                      answers: saved,
-                      sequence: nextSequence,
-                    }),
-                  );
-                }}
-                onCommitBoard={handleCommitBoard}
-                origin={props.origin}
-                transport={transport}
-                versionId={String(version.versionId)}
-              />
-            ))}
+            {version.definition.blocks.map((block) => {
+              const summary = (
+                <CanvasBlockSummary
+                  block={block}
+                  {...(prose === undefined ? {} : { prose })}
+                  blocks={version.definition.blocks}
+                  boardBusy={boardBusy}
+                  canvasId={canvasId}
+                  choiceAnswers={choiceState.answers}
+                  choiceSequence={choiceState.sequence}
+                  editable={canMutate}
+                  key={`${String(block.blockId)}:${String(version.versionId)}`}
+                  onChoiceAnswersSaved={(saved, nextSequence) => {
+                    setChoiceState((current) =>
+                      reconcileChoiceAnswersState(current, {
+                        answers: saved,
+                        sequence: nextSequence,
+                      }),
+                    );
+                  }}
+                  onCommitBoard={handleCommitBoard}
+                  origin={props.origin}
+                  transport={transport}
+                  versionId={String(version.versionId)}
+                />
+              );
+              return String(block.blockId) === focusBlockId ? (
+                <View
+                  key={`${String(block.blockId)}:${String(version.versionId)}`}
+                  onLayout={(event) => {
+                    focusAt.current.block = event.nativeEvent.layout.y;
+                    scrollToFocus();
+                  }}
+                  testID="mobile-canvas-focused-block"
+                >
+                  {summary}
+                </View>
+              ) : (
+                summary
+              );
+            })}
             <CanvasDocumentNotes prose={prose} />
           </CanvasLookPalette>
 

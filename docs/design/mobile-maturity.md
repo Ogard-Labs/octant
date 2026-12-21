@@ -305,8 +305,8 @@ These rules hold for every phase and are not reopened by any slice:
 - **Continue on phone.** A local desktop can offer a thread, message,
   changed file or line, or a design from Design Studio to one directly
   paired Full phone that has checked in since startup. A design opens its
-  Canvas in the thread's Canvases sheet, read through the phone's own
-  pairing. The in-app notice expires after one minute. The phone
+  Canvas at that design in the thread's Canvases sheet, under the Canvas's
+  title, read through the phone's own pairing. The in-app notice expires after one minute. The phone
   must be unlocked and in front to receive it. Open rechecks the exact
   target on that computer. Dismiss leaves the screen unchanged. Follow
   [remote client authority](remote-client-authority.md) for pairing,

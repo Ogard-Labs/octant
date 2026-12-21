@@ -4758,9 +4758,11 @@ agent co-editing cues without widening frame isolation.
   sends the design to a phone already paired with this computer through
   Continue on phone ([remote client authority](remote-client-authority.md)).
   The offer names only the thread, the Canvas, and the design block. The host
-  checks at offer and at Open that the Canvas came from that thread and still
-  holds that design, and the phone opens the Canvas through its own Canvas
-  read, running a running design through its own single-use ticket. A phone
+  checks at offer and at Open that the Canvas came from that thread, still
+  holds that design, and belongs to the Project the thread is filed in, and
+  the phone opens the Canvas at that design, under the Canvas's title,
+  through its own Canvas read, running a running design through its own
+  single-use ticket. A phone
   never sends a design back, and Studio offers it only for a Canvas on this
   computer.
 - **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
