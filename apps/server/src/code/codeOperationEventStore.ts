@@ -398,8 +398,12 @@ export function summarizeThreadHistory(
         if (result.state === "observed") lastPerPullRequest.set(result.number, index);
       } else if (result.kind === "pull-request-state") {
         lastState = index;
-        if (result.state === "created" && result.openedBy !== undefined &&
-            result.forge === undefined && !recordedOpeners.has(result.number)) {
+        if (
+          result.state === "created" &&
+          result.openedBy !== undefined &&
+          result.forge === undefined &&
+          !recordedOpeners.has(result.number)
+        ) {
           recordedOpeners.add(result.number);
           keep.add(index);
         }

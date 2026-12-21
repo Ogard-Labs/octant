@@ -6,25 +6,36 @@ import { actionRefusalCopy } from "./ProjectPullRequestActions";
 import type { ProjectPullRequestReviewPaneProps } from "./ProjectPullRequestReviewPane";
 import { PullRequestMarkdown } from "./pullRequestMarkdown";
 
-type Review = Pick<ProjectPullRequestReviewPaneProps,
+type Review = Pick<
+  ProjectPullRequestReviewPaneProps,
   "detail" | "linkedThreads" | "forge" | "onAct" | "onRedraftDescription" | "onRefresh" | "layout"
 >;
 type DraftDescription = NonNullable<Review["onRedraftDescription"]>;
 type Guard = { readonly expectedBodySha256: string } | { readonly expectedUpdatedAt: string };
 
-export function PullRequestDescriptionRedraft({ review, children }: {
+export function PullRequestDescriptionRedraft({
+  review,
+  children,
+}: {
   readonly review: Review;
   readonly children: ReactNode;
 }) {
   const { detail, onRedraftDescription, onAct } = review;
   const opener = review.linkedThreads.find((thread) => thread.openedByPerson !== undefined);
-  const guard = detail.bodySha256 !== undefined
-    ? { expectedBodySha256: detail.bodySha256 }
-    : detail.updatedAt !== undefined
-      ? { expectedUpdatedAt: detail.updatedAt }
-      : undefined;
-  if (review.forge !== undefined || !onRedraftDescription || !onAct || !opener?.openedByPerson ||
-      !guard || (detail.pullRequestState !== "open" && detail.pullRequestState !== "draft"))
+  const guard =
+    detail.bodySha256 !== undefined
+      ? { expectedBodySha256: detail.bodySha256 }
+      : detail.updatedAt !== undefined
+        ? { expectedUpdatedAt: detail.updatedAt }
+        : undefined;
+  if (
+    review.forge !== undefined ||
+    !onRedraftDescription ||
+    !onAct ||
+    !opener?.openedByPerson ||
+    !guard ||
+    (detail.pullRequestState !== "open" && detail.pullRequestState !== "draft")
+  )
     return children;
   const { checkoutId } = opener.openedByPerson;
   return (
@@ -34,7 +45,11 @@ export function PullRequestDescriptionRedraft({ review, children }: {
       current={detail.description}
       draftDescription={onRedraftDescription}
       guard={guard}
-      prose={review.layout === "page" || review.layout === "side-panel" ? "pr-detail__prose" : "code-pr-review__prose"}
+      prose={
+        review.layout === "page" || review.layout === "side-panel"
+          ? "pr-detail__prose"
+          : "code-pr-review__prose"
+      }
       refresh={review.onRefresh}
       scope={{ threadId: opener.threadId, checkoutId }}
     >
@@ -87,9 +102,10 @@ function DescriptionEditor(props: {
     try {
       const outcome = await props.act({ kind: "edit", body: state.body, ...state.guard });
       if (outcome.status !== "done") {
-        const error = outcome.status === "refused" && outcome.reason === "stale"
-          ? "The description changed on GitHub since you opened it. Refresh, then redraft."
-          : actionRefusalCopy(outcome);
+        const error =
+          outcome.status === "refused" && outcome.reason === "stale"
+            ? "The description changed on GitHub since you opened it. Refresh, then redraft."
+            : actionRefusalCopy(outcome);
         setState({ ...state, error });
         return;
       }
@@ -126,7 +142,12 @@ function DescriptionEditor(props: {
         </div>
         {state.error ? <OctantAlert tone="warning">{state.error}</OctantAlert> : null}
         <div className="pr-redraft__actions">
-          <OctantButton disabled={saving} onClick={() => setState({ status: "idle" })} type="button" variant="ghost">
+          <OctantButton
+            disabled={saving}
+            onClick={() => setState({ status: "idle" })}
+            type="button"
+            variant="ghost"
+          >
             Cancel
           </OctantButton>
           <OctantButton disabled={saving} onClick={() => void replace()} type="button">
@@ -143,16 +164,28 @@ function DescriptionEditor(props: {
       {props.children}
       <div className="pr-redraft">
         <div className="pr-redraft__actions">
-          <OctantButton disabled={drafting} onClick={() => void draft()} size="sm" type="button" variant="outline">
+          <OctantButton
+            disabled={drafting}
+            onClick={() => void draft()}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
             {drafting ? "Drafting…" : "Redraft description"}
           </OctantButton>
-          <span>Asks this thread's model once. Nothing changes until you replace the description.</span>
+          <span>
+            Asks this thread's model once. Nothing changes until you replace the description.
+          </span>
         </div>
         {state.status === "failed" ? (
-          <OctantAlert tone="warning">No description was drafted. Try again, or edit it on GitHub.</OctantAlert>
+          <OctantAlert tone="warning">
+            No description was drafted. Try again, or edit it on GitHub.
+          </OctantAlert>
         ) : null}
         {state.status === "replaced" ? (
-          <OctantAlert tone="success" layout="row">Replaced the description.</OctantAlert>
+          <OctantAlert tone="success" layout="row">
+            Replaced the description.
+          </OctantAlert>
         ) : null}
       </div>
     </>

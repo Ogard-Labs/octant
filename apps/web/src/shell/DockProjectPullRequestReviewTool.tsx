@@ -41,7 +41,10 @@ import {
 import type { CodeThreadRestOutcome } from "../code/useCodeController";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
-import { ProjectPullRequestReviewPane, type ProjectPullRequestReviewPaneProps } from "../code/ProjectPullRequestReviewPane";
+import {
+  ProjectPullRequestReviewPane,
+  type ProjectPullRequestReviewPaneProps,
+} from "../code/ProjectPullRequestReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface DockProjectPullRequestReviewToolProps {
@@ -845,11 +848,15 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                 );
               },
             })}
-        {...(props.draftDescription === undefined ? {} : { onRedraftDescription: props.draftDescription })}
+        {...(props.draftDescription === undefined
+          ? {}
+          : { onRedraftDescription: props.draftDescription })}
         {...(props.act === undefined
           ? {}
           : {
-              ...(props.loadActionContext === undefined ? {} : { onLoadActionContext: readActionContext }),
+              ...(props.loadActionContext === undefined
+                ? {}
+                : { onLoadActionContext: readActionContext }),
               onAct: (action: ProjectPullRequestPersonAction) => {
                 const act = props.act;
                 return act === undefined

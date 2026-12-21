@@ -1385,27 +1385,33 @@ function PullRequestSidePanelScene({ redraft = false }: { readonly redraft?: boo
     <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
       <ToolPane label="#42">
         <ProjectPullRequestReviewPane
-          detail={redraft ? {
-            ...detail,
-            bodySha256: "a".repeat(64),
-            description: "## Summary\n\nGroup Environment into five sections in work order.",
-          } : detail}
+          detail={
+            redraft
+              ? {
+                  ...detail,
+                  bodySha256: "a".repeat(64),
+                  description: "## Summary\n\nGroup Environment into five sections in work order.",
+                }
+              : detail
+          }
           freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
           layout="side-panel"
-          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads.map((thread) => redraft
-            ? { ...thread, openedByPerson: { checkoutId: SURFACE_IDS.checkout } }
-            : thread)}
-          {...(redraft ? {
-            onAct: async () => ({ status: "done" as const }),
-            onRedraftDescription: async () => ({
-              kind: "git-draft-state" as const,
-              operationId: SURFACE_IDS.operation,
-              purpose: "pull-request" as const,
-              state: "completed" as const,
-              title: detail.title,
-              body: "## Summary\n\nGroup Environment in work order and open pull requests beside the thread.\n\n## Checks\n\n- [x] Verify the side panel layout",
-            }),
-          } : {})}
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads.map((thread) =>
+            redraft ? { ...thread, openedByPerson: { checkoutId: SURFACE_IDS.checkout } } : thread,
+          )}
+          {...(redraft
+            ? {
+                onAct: async () => ({ status: "done" as const }),
+                onRedraftDescription: async () => ({
+                  kind: "git-draft-state" as const,
+                  operationId: SURFACE_IDS.operation,
+                  purpose: "pull-request" as const,
+                  state: "completed" as const,
+                  title: detail.title,
+                  body: "## Summary\n\nGroup Environment in work order and open pull requests beside the thread.\n\n## Checks\n\n- [x] Verify the side panel layout",
+                }),
+              }
+            : {})}
           onMerge={async () => ({
             status: "refused",
             reason: "not-open",

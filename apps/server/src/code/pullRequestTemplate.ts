@@ -11,11 +11,19 @@ export const GITHUB_PULL_REQUEST_TEMPLATE_PATHS = [
 ] as const;
 
 export type PullRequestTemplateRead =
-  | { readonly status: "found"; readonly path: string; readonly baseRef: string; readonly text: string }
+  | {
+      readonly status: "found";
+      readonly path: string;
+      readonly baseRef: string;
+      readonly text: string;
+    }
   | { readonly status: "none"; readonly baseRef: string }
   | { readonly status: "unavailable"; readonly reason: "base-not-fetched" | "unreadable" };
 
-type TemplateTarget = Pick<CodeDeliveryTarget, "proposedBaseRepository" | "proposedBaseBranch" | "remoteName">;
+type TemplateTarget = Pick<
+  CodeDeliveryTarget,
+  "proposedBaseRepository" | "proposedBaseBranch" | "remoteName"
+>;
 
 export function templateBaseRefs(
   target: TemplateTarget,
@@ -27,11 +35,14 @@ export function templateBaseRefs(
     const remote = parseGithubRemote(fetchUrl, admittedHosts);
     if (remote.status !== "resolved") return [];
     const { owner, name: repository } = remote.identity;
-    return `${owner}/${repository}`.toLowerCase() === proposedBaseRepository.toLowerCase() ? [name] : [];
+    return `${owner}/${repository}`.toLowerCase() === proposedBaseRepository.toLowerCase()
+      ? [name]
+      : [];
   });
-  const names = matching.length === 0 || matching.includes(remoteName)
-    ? [remoteName, ...matching.filter((name) => name !== remoteName)]
-    : matching;
+  const names =
+    matching.length === 0 || matching.includes(remoteName)
+      ? [remoteName, ...matching.filter((name) => name !== remoteName)]
+      : matching;
   return [
     ...names.map((name) => `refs/remotes/${name}/${proposedBaseBranch}`),
     `refs/heads/${proposedBaseBranch}`,
@@ -41,7 +52,12 @@ export function templateBaseRefs(
 /** Only a missing ref permits a fallback. Once a tree resolves it owns the answer. */
 export async function readPullRequestTemplate(
   git: Pick<GitService, "observeRemotes" | "readCommittedTextFile">,
-  { checkoutRoot, target, admittedHosts, paths = GITHUB_PULL_REQUEST_TEMPLATE_PATHS }: {
+  {
+    checkoutRoot,
+    target,
+    admittedHosts,
+    paths = GITHUB_PULL_REQUEST_TEMPLATE_PATHS,
+  }: {
     readonly checkoutRoot: string;
     readonly target: TemplateTarget;
     readonly admittedHosts: ReadonlySet<string>;

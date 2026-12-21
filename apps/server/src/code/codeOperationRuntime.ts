@@ -174,7 +174,11 @@ import {
   type GitScopedDiffResult,
 } from "./gitObservationPort";
 import { GitService } from "./gitService";
-import { readPullRequestTemplate, type PullRequestTemplateRead } from "./pullRequestTemplate";
+import {
+  readPullRequestTemplate,
+  templateBaseRefs,
+  type PullRequestTemplateRead,
+} from "./pullRequestTemplate";
 import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
 import {
   CodeOperationEventStore,
@@ -1381,7 +1385,10 @@ export interface CodeOperationRuntimeOptions {
   /** Reads the `#thread` mentions a turn names, on that turn's own principal. */
   readonly resolveThreadMentionContext?: CodeOperationServiceOptions["resolveThreadMentionContext"];
   readonly resolveSideChatReturns?: CodeOperationServiceOptions["resolveSideChatReturns"];
-  readonly projectForge?: (projectId: CodeThread["projectId"], lookup?: "local") => Promise<"gitlab" | undefined>;
+  readonly projectForge?: (
+    projectId: CodeThread["projectId"],
+    lookup?: "local",
+  ) => Promise<"gitlab" | undefined>;
   readonly gitlabMergeRequests?: CodeOperationServiceOptions["gitlabMergeRequests"];
   readonly resolvePullRequestLineNotesAuthorship?: CodeOperationServiceOptions["resolvePullRequestLineNotesAuthorship"];
   /** Reads the `@file` mentions a turn names against this thread's bound root. */
@@ -12121,7 +12128,12 @@ async function draftDeliveryText(
   // is neither: it would let a commit message describe unstaged work that the
   // commit will not carry, and it would call a branch whose changes are already
   // committed empty.
-  const scoped = await readDraftDiff(git, observed, input);
+  const scoped = await readDraftDiff(
+    git,
+    observed,
+    input,
+    options.admittedGithubHosts?.() ?? new Set(),
+  );
   if (scoped.status !== "ready" || scoped.paths.length === 0) return { status: "unavailable" };
   if (scoped.diff.text.trim().length === 0) return { status: "unavailable" };
   const instance = options.readProviderInstance?.(input.thread.providerInstanceId);
@@ -12131,9 +12143,10 @@ async function draftDeliveryText(
   if (driver === undefined) return { status: "unavailable" };
   const diff = boundedDiff(scoped.diff.text);
   const paths = scoped.paths;
-  const template = input.purpose === "pull-request"
-    ? await threadPullRequestTemplate(options, git, input)
-    : undefined;
+  const template =
+    input.purpose === "pull-request"
+      ? await threadPullRequestTemplate(options, git, input)
+      : undefined;
   const draft = await draftGitText(
     {
       driver,
@@ -12170,13 +12183,19 @@ async function threadPullRequestTemplate(
   signal?: AbortSignal,
 ): Promise<PullRequestTemplateRead> {
   // The usual tool lookup can contact GitLab. Template discovery stays local.
-  const forge = await options.projectForge?.(input.thread.projectId, "local").catch(() => "unknown");
+  const forge = await options
+    .projectForge?.(input.thread.projectId, "local")
+    .catch(() => "unknown");
   if (forge !== undefined) return { status: "unavailable", reason: "unreadable" };
-  return readPullRequestTemplate(git, {
-    checkoutRoot: input.checkoutRoot,
-    target: input.thread.deliveryTarget,
-    admittedHosts: options.admittedGithubHosts?.() ?? new Set(),
-  }, signal);
+  return readPullRequestTemplate(
+    git,
+    {
+      checkoutRoot: input.checkoutRoot,
+      target: input.thread.deliveryTarget,
+      admittedHosts: options.admittedGithubHosts?.() ?? new Set(),
+    },
+    signal,
+  );
 }
 
 /**
@@ -12196,15 +12215,15 @@ async function readDraftDiff(
     readonly checkoutRoot: string;
     readonly purpose: "commit-message" | "pull-request";
   },
+  admittedHosts: ReadonlySet<string>,
 ): Promise<GitScopedDiffResult> {
   const checkoutRoot = observed.checkoutRoot;
   if (input.purpose === "commit-message")
     return await git.readDiff({ checkoutRoot, scope: { kind: "staged" } });
   const target = input.thread.deliveryTarget;
-  for (const baseRef of [
-    `${target.remoteName}/${target.proposedBaseBranch}`,
-    target.proposedBaseBranch,
-  ]) {
+  // A fork may push to origin but fetch the base only from upstream.
+  // Use the same repository and remote precedence as template discovery.
+  for (const baseRef of templateBaseRefs(target, observed.remotes, admittedHosts)) {
     const result = await git.readDiff({ checkoutRoot, scope: { kind: "branch", baseRef } });
     if (result.status === "ready") return result;
   }

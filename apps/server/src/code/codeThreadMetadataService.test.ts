@@ -29,17 +29,21 @@ import { summarizeThreadHistory } from "./codeOperationEventStore";
 describe("Code thread known pull-request identities", () => {
   it("retains the recorded opener across updates and a merge in summarized history", () => {
     const frames = ["created", "existing", "merged"].map((state, index) =>
-      frame({
-        kind: "operation-result",
-        result: decodeCodeOperationResult({
-          ...matchingPullRequest,
-          kind: "pull-request-state",
-          operationId: ids.operation,
-          state,
-          headRepository: "acme/repo",
-          ...(state === "created" ? { openedBy: "person" } : {}),
-        }),
-      }, "2026-07-21T0" + String(index) + ":00:00.000Z", index + 1),
+      frame(
+        {
+          kind: "operation-result",
+          result: decodeCodeOperationResult({
+            ...matchingPullRequest,
+            kind: "pull-request-state",
+            operationId: ids.operation,
+            state,
+            headRepository: "acme/repo",
+            ...(state === "created" ? { openedBy: "person" } : {}),
+          }),
+        },
+        "2026-07-21T0" + String(index) + ":00:00.000Z",
+        index + 1,
+      ),
     );
     for (const history of [frames, summarizeThreadHistory(frames)]) {
       expect(pullRequestIdentitiesFromHistory({ status: "ok", frames: history })).toEqual([

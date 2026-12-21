@@ -139,7 +139,8 @@ describe("Code Project pull-request policy", () => {
       { ...thread, pullRequestNumbers: [{ ...record, openedBy: "agent" as const }] },
       { ...thread, deliveryBranch: "elsewhere" },
       { ...thread, repository: { owner: "another", name: "octant" } },
-    ]) expect(threadOpenedPullRequestByPerson(other, pullRequest)).toBe(false);
+    ])
+      expect(threadOpenedPullRequestByPerson(other, pullRequest)).toBe(false);
     expect(threadOpenedPullRequestByPerson(thread, { ...pullRequest, number: 13 })).toBe(false);
   });
 

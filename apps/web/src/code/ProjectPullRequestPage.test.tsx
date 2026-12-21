@@ -162,14 +162,22 @@ describe("redrafting a pull request description", () => {
     { ...eligible, pullRequestState: "merged" as const },
     { ...eligible, pullRequestState: "closed" as const },
     { linkedThreads: [opener] },
-  ])("hides Redraft without an open, person-created pull request and a write token", async (options) => {
-    const view = detailView("Existing body.", options);
-    const draftDescription = vi.fn(async () => drafted);
-    renderPage({ load: async () => view, refresh: async () => view, draftDescription, act: vi.fn() });
-    expect(await screen.findByText("Existing body.")).toBeVisible();
-    expect(screen.queryByRole("button", button)).toBeNull();
-    expect(draftDescription).not.toHaveBeenCalled();
-  });
+  ])(
+    "hides Redraft without an open, person-created pull request and a write token",
+    async (options) => {
+      const view = detailView("Existing body.", options);
+      const draftDescription = vi.fn(async () => drafted);
+      renderPage({
+        load: async () => view,
+        refresh: async () => view,
+        draftDescription,
+        act: vi.fn(),
+      });
+      expect(await screen.findByText("Existing body.")).toBeVisible();
+      expect(screen.queryByRole("button", button)).toBeNull();
+      expect(draftDescription).not.toHaveBeenCalled();
+    },
+  );
 
   it("drafts once on request and replaces only the edited body against the original hash", async () => {
     const user = userEvent.setup();
@@ -196,7 +204,12 @@ describe("redrafting a pull request description", () => {
     expect(screen.getByText("Original body.")).toBeVisible();
     await user.click(screen.getByRole("button", replace));
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith({ kind: "edit", ...query, body: "My edits.", expectedBodySha256: bodySha256 });
+    expect(send).toHaveBeenCalledWith({
+      kind: "edit",
+      ...query,
+      body: "My edits.",
+      expectedBodySha256: bodySha256,
+    });
     expect(await screen.findByText("Replaced the description.")).toBeVisible();
     expect(refresh).toHaveBeenCalledTimes(3);
   });
@@ -206,7 +219,13 @@ describe("redrafting a pull request description", () => {
     const view = detailView("", { ...eligible, pullRequestState: "draft" });
     const send = vi.fn();
     const draftDescription = vi.fn(async () => drafted);
-    renderPage({ layout, load: async () => view, refresh: async () => view, draftDescription, act: send });
+    renderPage({
+      layout,
+      load: async () => view,
+      refresh: async () => view,
+      draftDescription,
+      act: send,
+    });
     await user.click(await screen.findByRole("button", button));
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(screen.queryByRole("button", replace)).toBeNull();
@@ -217,12 +236,26 @@ describe("redrafting a pull request description", () => {
   it("uses the timestamp without a hash and explains a stale replacement", async () => {
     const user = userEvent.setup();
     const view = detailView("Original.", { linkedThreads: [opener], updatedAt });
-    const send = vi.fn(async () => ({ status: "refused", reason: "stale" } as const));
-    renderPage({ load: async () => view, refresh: async () => view, draftDescription: async () => drafted, act: send });
+    const send = vi.fn(async () => ({ status: "refused", reason: "stale" }) as const);
+    renderPage({
+      load: async () => view,
+      refresh: async () => view,
+      draftDescription: async () => drafted,
+      act: send,
+    });
     await user.click(await screen.findByRole("button", button));
     await user.click(await screen.findByRole("button", replace));
-    expect(send).toHaveBeenCalledWith({ kind: "edit", ...query, body: "Drafted body.", expectedUpdatedAt: updatedAt });
-    expect(await screen.findByText("The description changed on GitHub since you opened it. Refresh, then redraft.")).toBeVisible();
+    expect(send).toHaveBeenCalledWith({
+      kind: "edit",
+      ...query,
+      body: "Drafted body.",
+      expectedUpdatedAt: updatedAt,
+    });
+    expect(
+      await screen.findByText(
+        "The description changed on GitHub since you opened it. Refresh, then redraft.",
+      ),
+    ).toBeVisible();
   });
 
   it("disables the pending request and reports a missing draft without writing", async () => {
@@ -234,13 +267,17 @@ describe("redrafting a pull request description", () => {
     renderPage({ load: async () => view, refresh: async () => view, draftDescription, act: send });
     await user.click(await screen.findByRole("button", button));
     expect(await screen.findByRole("button", { name: "Drafting…" })).toBeDisabled();
-    pending.resolve(decodeCodeOperationResult({
-      kind: "git-draft-state",
-      purpose: "pull-request",
-      operationId: "40000000-0000-4000-8000-000000000002",
-      state: "unavailable",
-    }));
-    expect(await screen.findByText("No description was drafted. Try again, or edit it on GitHub.")).toBeVisible();
+    pending.resolve(
+      decodeCodeOperationResult({
+        kind: "git-draft-state",
+        purpose: "pull-request",
+        operationId: "40000000-0000-4000-8000-000000000002",
+        state: "unavailable",
+      }),
+    );
+    expect(
+      await screen.findByText("No description was drafted. Try again, or edit it on GitHub."),
+    ).toBeVisible();
     expect(send).not.toHaveBeenCalled();
     expect(draftDescription).toHaveBeenCalledTimes(1);
   });
@@ -487,7 +524,7 @@ describe("the pull-request reading pane", () => {
     const tab = screen.getByRole("tab", { name: "Changes" });
     await user.click(tab);
     expect(screen.getByText("src/refresh.ts")).toBeVisible();
-    expect(screen.queryByText("Adds manual refresh.")).toBeNull();
+    expect(screen.getByText("Adds manual refresh.")).not.toBeVisible();
   });
 
   it("names the repository and number in the header as a link to the pull request on GitHub", async () => {

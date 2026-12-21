@@ -18,7 +18,9 @@ describe("pull request templates", () => {
   it("reads a fork's template from the remote fetching the base repository", async () => {
     const remotes = [fork, { name: "upstream", fetchUrl: base, pushUrl: base }];
     const found = { status: "found", path: "PULL_REQUEST_TEMPLATE.md", text: "# Why" } as const;
-    const readCommittedTextFile = vi.fn<GitObservationPort["readCommittedTextFile"]>().mockResolvedValue(found);
+    const readCommittedTextFile = vi
+      .fn<GitObservationPort["readCommittedTextFile"]>()
+      .mockResolvedValue(found);
     const git = { observeRemotes: async () => remotes, readCommittedTextFile };
     expect(await readPullRequestTemplate(git, options)).toEqual({ ...found, baseRef: upstream });
     expect(readCommittedTextFile).toHaveBeenCalledWith(
@@ -26,12 +28,18 @@ describe("pull request templates", () => {
       undefined,
     );
     expect(templateBaseRefs(target, remotes, options.admittedHosts)).toEqual([upstream, local]);
-    expect(templateBaseRefs(target, [...remotes.slice(1), { ...fork, fetchUrl: base }], options.admittedHosts))
-      .toEqual([origin, upstream, local]);
+    expect(
+      templateBaseRefs(
+        target,
+        [...remotes.slice(1), { ...fork, fetchUrl: base }],
+        options.admittedHosts,
+      ),
+    ).toEqual([origin, upstream, local]);
   });
 
   it("tries the delivery remote then the local branch and reports an unfetched base", async () => {
-    const readCommittedTextFile = vi.fn<GitObservationPort["readCommittedTextFile"]>()
+    const readCommittedTextFile = vi
+      .fn<GitObservationPort["readCommittedTextFile"]>()
       .mockResolvedValue({ status: "no-ref" });
     const git = { observeRemotes: async () => [fork], readCommittedTextFile };
     expect(await readPullRequestTemplate(git, options)).toEqual({
@@ -40,7 +48,10 @@ describe("pull request templates", () => {
     });
     expect(readCommittedTextFile.mock.calls.map(([input]) => input.ref)).toEqual([origin, local]);
     readCommittedTextFile.mockResolvedValueOnce({ status: "absent" });
-    expect(await readPullRequestTemplate(git, options)).toEqual({ status: "none", baseRef: origin });
+    expect(await readPullRequestTemplate(git, options)).toEqual({
+      status: "none",
+      baseRef: origin,
+    });
     readCommittedTextFile.mockResolvedValueOnce({ status: "unavailable" });
     expect(await readPullRequestTemplate(git, options)).toEqual({
       status: "unavailable",

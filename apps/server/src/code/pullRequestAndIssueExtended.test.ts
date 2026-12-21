@@ -1381,13 +1381,20 @@ describe("extended octant_pull_request tool operations", () => {
   }
 
   it("shows and sends closing lines with reviewer changes but leaves numbered bodies alone", async () => {
-    const { run, extended, askExtended } = setup("approval-gated", windowId, true, undefined, () => [
-      { forge: "github", owner: "octant", repository: "core", number: 12 },
-    ]);
+    const { run, extended, askExtended } = setup(
+      "approval-gated",
+      windowId,
+      true,
+      undefined,
+      () => [{ forge: "github", owner: "octant", repository: "core", number: 12 }],
+    );
     await run({ operation: "update", body: "Updated.", requestReviewers: ["alice"] });
     const body = "Updated.\n\nFixes #12";
     expect(askExtended).toHaveBeenCalledWith(expect.stringContaining(body), undefined);
-    expect(extended.updateExtended).toHaveBeenCalledWith(expect.objectContaining({ body }), undefined);
+    expect(extended.updateExtended).toHaveBeenCalledWith(
+      expect.objectContaining({ body }),
+      undefined,
+    );
     await run({ operation: "update", number: 42, body: "Updated." });
     expect(extended.updateExtended).toHaveBeenLastCalledWith(
       expect.objectContaining({ number: 42, body: "Updated." }),

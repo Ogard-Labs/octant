@@ -1221,7 +1221,10 @@ async function pullRequestTemplateTool(options: CodeAppManagedToolsOptions, sign
     return { result: { status, path, baseRef, template: text }, isError: false };
   }
   if (read?.status === "none")
-    return { result: { ...read, note: "The base branch has no pull request template." }, isError: false };
+    return {
+      result: { ...read, note: "The base branch has no pull request template." },
+      isError: false,
+    };
   return failure(
     "pull-request-template-unavailable",
     read?.reason === "base-not-fetched"
@@ -1237,7 +1240,8 @@ async function withThreadClosingLines(options: CodeAppManagedToolsOptions, body:
     body,
     issues,
     baseRepository: options.thread.deliveryTarget.proposedBaseRepository,
-    baseHost: options.pullRequestHost === undefined ? "github.com" : await options.pullRequestHost(),
+    baseHost:
+      options.pullRequestHost === undefined ? "github.com" : await options.pullRequestHost(),
   });
 }
 

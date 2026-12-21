@@ -879,18 +879,20 @@ describe("CodeProjectPullRequestService", () => {
   });
 
   it("refreshes the linked checkout when the person's Create reaches the board", async () => {
-    const { service, listThreads } = serviceFixture();
+    const { service, listThreads } = serviceFixture({});
     await service.refresh(windowId, { kind: "refresh-all" }, new AbortController().signal);
     const checkoutId = "30000000-0000-4000-8000-000000000002";
-    listThreads.mockResolvedValue([{
-      threadId,
-      checkoutId,
-      projectId: projectA,
-      title: "Manual refresh",
-      repository: { owner: "octant", name: "octant" },
-      deliveryBranch: "feature/manual-refresh",
-      pullRequestNumbers: [{ number: 12, observedAt: now, openedBy: "person" }],
-    }]);
+    listThreads.mockResolvedValue([
+      {
+        threadId,
+        checkoutId,
+        projectId: projectA,
+        title: "Manual refresh",
+        repository: { owner: "octant", name: "octant" },
+        deliveryBranch: "feature/manual-refresh",
+        pullRequestNumbers: [{ number: 12, observedAt: now, openedBy: "person" }],
+      },
+    ]);
     const board = await service.boardSnapshot(windowId);
     expect(board.rows.find((row) => row.number === 12)?.linkedThreads).toEqual([
       { threadId, title: "Manual refresh", openedByPerson: { checkoutId } },

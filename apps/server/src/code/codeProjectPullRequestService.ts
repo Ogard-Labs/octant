@@ -763,7 +763,8 @@ export class CodeProjectPullRequestService {
         linkedThreads.every(
           (linked, index) =>
             linked.viewedOnly === row.linkedThreads[index]?.viewedOnly &&
-            linked.openedByPerson?.checkoutId === row.linkedThreads[index]?.openedByPerson?.checkoutId &&
+            linked.openedByPerson?.checkoutId ===
+              row.linkedThreads[index]?.openedByPerson?.checkoutId &&
             linked.title === row.linkedThreads[index]?.title,
         );
       return unchanged ? row : { ...row, linkedThreads };
@@ -3481,7 +3482,9 @@ export class CodeProjectPullRequestService {
       threadId: decodeCodeThreadId(thread.threadId),
       title: thread.title,
       ...(viewedOnly ? { viewedOnly: true as const } : {}),
-      ...(byPerson ? { openedByPerson: { checkoutId: decodeCodeCheckoutId(thread.checkoutId) } } : {}),
+      ...(byPerson
+        ? { openedByPerson: { checkoutId: decodeCodeCheckoutId(thread.checkoutId) } }
+        : {}),
     };
   }
 

@@ -16,7 +16,10 @@ import { dirname, join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { GitObservationPort, type GitObservation } from "./gitObservationPort";
-import { GITHUB_PULL_REQUEST_TEMPLATE_PATHS, PULL_REQUEST_TEMPLATE_MAX_BYTES } from "./pullRequestTemplate";
+import {
+  GITHUB_PULL_REQUEST_TEMPLATE_PATHS,
+  PULL_REQUEST_TEMPLATE_MAX_BYTES,
+} from "./pullRequestTemplate";
 
 const directories: string[] = [];
 
@@ -102,7 +105,7 @@ describe("GitObservationPort", () => {
       commit(path, "abc");
       const corrupt = recordingPort(
         () => {},
-        (args) => args.includes("cat-file") ? { exitCode: 0, stdout: "def" } : undefined,
+        (args) => (args.includes("cat-file") ? { exitCode: 0, stdout: "def" } : undefined),
       );
       expect(await corrupt.readCommittedTextFile(input)).toEqual({ status: "absent" });
     });
@@ -114,7 +117,9 @@ describe("GitObservationPort", () => {
       expect(await read()).toEqual({ status: "no-ref" });
       const port = new GitObservationPort(confinedOptions());
       for (const ref of ["--help", "HEAD:README.md", "main~1"])
-        expect(await port.readCommittedTextFile({ ...input, ref })).toEqual({ status: "unavailable" });
+        expect(await port.readCommittedTextFile({ ...input, ref })).toEqual({
+          status: "unavailable",
+        });
     });
   });
 
