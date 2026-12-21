@@ -3274,7 +3274,8 @@ pass or redesign leaves these rules intact. If the lock in
   composer. Its line opens and folds the messages with one quiet (ghost)
   button at the answers' 28px, **Show** or **Hide** after a chevron that
   turns with the fold, named "Show queued messages" or "Hide queued
-  messages" and saying whether it is expanded. Open, the messages scroll
+  messages" and saying whether it is expanded; **Pause queue** in that line
+  takes the same 28px, so the line is one height. Open, the messages scroll
   inside a height of their own, about three one-line messages with their
   Send now row (17rem) and at most 30% of the window, and the edge they
   scroll past fades (maintainer decision, 2026-12-21: a 24px button of bare

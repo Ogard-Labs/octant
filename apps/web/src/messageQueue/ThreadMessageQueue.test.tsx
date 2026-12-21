@@ -108,6 +108,10 @@ describe("message queue controls", () => {
     await user.type(editor, "Changed");
     await user.click(screen.getByRole("button", { name: "Save message" }));
     expect(await screen.findByText("Changed")).toBeVisible();
+    // Above the composer, with no card, Pause queue keeps its 24px.
+    expect(screen.getByRole("button", { name: "Pause queue" }).className).toContain(
+      "h-[round(1.714rem,2px)]",
+    );
     await user.click(screen.getByRole("button", { name: "Pause queue" }));
     // A paused queue says so and has one Resume.
     expect(await screen.findByText(/The queue is paused/)).toBeVisible();
@@ -413,7 +417,7 @@ describe("message queue controls", () => {
     }
     render(<Harness />);
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "1 message waiting Nothing is sent until you resume.",
+      "1 message in queue Nothing is sent until you resume.",
     );
     expect(screen.queryByText(/failed/)).not.toBeInTheDocument();
     expect(screen.getByText("Waiting")).toBeVisible();
@@ -659,6 +663,10 @@ describe("message queue controls", () => {
     );
     expect(screen.getByText("First")).not.toBeVisible();
     expect(screen.getByText("2 messages in queue")).toBeVisible();
+    // Pause queue shares the line, so it shares the height.
+    expect(screen.getByRole("button", { name: "Pause queue" }).className).toContain(
+      "h-[round(2rem,2px)]",
+    );
 
     await user.click(show);
     const hide = screen.getByRole("button", { name: "Hide queued messages" });
