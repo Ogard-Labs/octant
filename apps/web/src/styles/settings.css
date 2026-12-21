@@ -5609,13 +5609,17 @@ html[data-octant-increased-contrast="true"]
   padding-inline-end: var(--oct-number-unit-slot);
 }
 
+/* The slot is as tall as the field, not as its box: a number outside the range
+   puts the range's note under the field in the same box, and a slot that ran
+   to the box's foot centred the unit between the field and the note. */
 .settings-view .octant-number-field > .octant-number-field__suffix {
   position: absolute;
-  inset-block: 0;
+  inset-block-start: 0;
   inset-inline-end: 0;
   display: flex;
   align-items: center;
   width: var(--oct-number-unit-slot);
+  height: var(--oct-settings-control-height, 28px);
   padding-inline: var(--oct-space-1);
   pointer-events: none;
 }
