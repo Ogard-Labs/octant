@@ -135,8 +135,11 @@ phase 9 ([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safe
   designs that run script already follow there. From share version 34 a share
   carries the still the host drew of each, and after Run the link draws that
   one slide's page in a frame sandboxed to scripts, from its user-content
-  origin. A slide whose design names a kit library or reads the Canvas's
-  tables and sheets says it cannot run there.
+  origin. A slide whose design names kit libraries runs with them there, as
+  a design does, and from share version 36 so does one written in JSX, from
+  the plain script the host made of it. One whose design reads the Canvas's
+  tables and sheets, or names a library the service cannot write as pinned,
+  says why it cannot run there.
 - **What leaves the host** and **Viewer safety** in
   [Canvas public links](canvas-public-links.md) are updated in the phase that
   ships each part.

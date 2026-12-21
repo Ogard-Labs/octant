@@ -488,8 +488,12 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   rather than hiding it while it runs on; a link to the running slide itself
   stays on the page. Nothing else on the page runs: the design's own block
   keeps its Run link, and an address whose slide does not show that design
-  runs nothing at all. A slide whose design names kit libraries or reads
-  the Canvas's tables and sheets says it cannot run here instead. A typed slide is its
+  runs nothing at all. A slide whose design names kit libraries runs with
+  them, written in as a design's below are. A slide whose design reads the
+  Canvas's tables and sheets, names a library this service cannot write as
+  pinned, or is written in JSX that came without the plain script the host
+  made of it says why it cannot run here instead, as its design's block
+  does. A typed slide is its
   block in its layout with the deck's header and footer and its position.
   A slide with builds steps through them by links as well. Each build is a
   mark of its own ahead of the slide (`#<deck>--<slide>~<n>`), and the

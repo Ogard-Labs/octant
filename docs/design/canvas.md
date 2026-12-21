@@ -4168,7 +4168,8 @@ is gone, is left out and the page's console says which. The preview, picture
 exports, and an HTML export write the values of the version they draw. The
 public share service writes no host values into a page, so a public link draws
 such a design as its title and a note that the link cannot run it, as it does
-one that names a kit library.
+one that names a kit library the service cannot write as pinned; a design
+that names libraries the service holds runs there with them.
 
 The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F25, F26) holds these rules. The `describe` guide for designs tells the agent
