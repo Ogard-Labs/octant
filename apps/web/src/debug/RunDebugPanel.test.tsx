@@ -519,8 +519,8 @@ describe("Run and debug panel", () => {
     expect(state).toHaveTextContent("Switch one on in Skills & Extensions, then check again.");
     // One button, the place the sentence names; Check again is the sentence's link.
     expect(within(state).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Open Skills & Extensions",
       "check again",
+      "Open Skills & Extensions",
     ]);
     await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
     expect(onOpenExtensions).toHaveBeenCalledTimes(1);
