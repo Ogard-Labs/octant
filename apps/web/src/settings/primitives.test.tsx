@@ -1,5 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   ScopeIndicator,
@@ -555,5 +557,20 @@ describe("SettingsSkeletonRows", () => {
     const { container } = render(<SettingsSkeletonRows label="Reading things…" rows={4} />);
     expect(screen.getByRole("status")).toHaveTextContent("Reading things…");
     expect(container.querySelectorAll(".settings-skeleton__row")).toHaveLength(4);
+  });
+});
+
+describe("SettingsFold head", () => {
+  it("names its corners, since a summary inherits through its fold's empty slot", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    const headRules = [...styles.matchAll(/([^{}]*\.setfold__head[^{}]*)\{([^}]*)\}/g)];
+
+    expect(headRules.length).toBeGreaterThan(0);
+    for (const [, selector, body] of headRules) {
+      expect(body, selector?.trim()).not.toMatch(/radius:\s*inherit/);
+    }
+    expect(styles).toMatch(
+      /\.setfold:not\(\.provider-details__fold\) > \.setfold__head\s*\{\s*border-radius:\s*var\(--oct-radius-sm\);/,
+    );
   });
 });

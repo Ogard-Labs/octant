@@ -227,7 +227,19 @@ export function HomeWidgetGallery(props: HomeWidgetGalleryProps) {
             )}
           </>
         ) : yoursShown.length + octantShown.length + pluginsShown.length === 0 ? (
-          <p className="home-gallery__note">{`No widget matches “${query.trim()}”.`}</p>
+          <p className="home-gallery__note">
+            No widgets match.{" "}
+            <OctantButton
+              onClick={() => {
+                setQuery("");
+                searchRef.current?.focus({ preventScroll: true });
+              }}
+              type="button"
+              variant="link"
+            >
+              Clear search
+            </OctantButton>
+          </p>
         ) : (
           <>
             {yoursShown.length === 0 ? null : yoursSection}

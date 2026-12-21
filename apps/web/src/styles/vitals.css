@@ -54,11 +54,18 @@
   font-size: var(--oct-text-xs);
 }
 
-/* A rate's history keeps its 20px from the first draw, over a hairline
-   baseline, so the row is one height before and after its line arrives. */
+/* Every reading's picture takes one 12px band, so every row is one height: a
+   rate's history line over a hairline baseline, a meter at the band's foot.
+   At 20px the two rates stood 16px taller than the meters around them. Until
+   a rate has two samples its band draws a flat 2px line at the foot, so the
+   row reads as waiting, not as something missing. */
 .vitals__history {
-  height: 20px;
+  height: 12px;
   box-shadow: inset 0 -1px 0 var(--oct-hairline);
+}
+
+.vitals__history:empty {
+  box-shadow: inset 0 -2px 0 var(--oct-fill-2);
 }
 
 .vitals__chart {
@@ -84,6 +91,7 @@
   display: block;
   width: 100%;
   height: 4px;
+  margin-top: var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-pill);
   background: var(--oct-fill-2);

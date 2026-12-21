@@ -233,6 +233,14 @@
   animation-timeline: scroll(self block), scroll(self block);
 }
 
+/* Without scroll timelines the fades would rest on their end frames, the top
+   faded over a list that has not moved: there the list draws no fade. */
+@supports not (animation-timeline: scroll()) {
+  .canvas-start-from__panel {
+    animation: none;
+  }
+}
+
 @keyframes canvas-start-fade-top {
   to {
     --canvas-start-fade-top: var(--oct-space-6);
@@ -312,9 +320,11 @@
   white-space: nowrap;
 }
 
-/* At most two lines; one line takes one line's room. */
+/* At most two lines; one line takes one line's room. Pretty wrapping keeps a
+   word from standing alone on the second line ("it."). */
 .canvas-start-from__summary {
   display: -webkit-box;
+  text-wrap: pretty;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

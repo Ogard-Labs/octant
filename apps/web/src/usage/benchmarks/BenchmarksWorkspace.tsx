@@ -592,7 +592,7 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
               {/* With no suite yet, New suite is the empty line's one action;
                   in Settings the empty line is the shared grey row, so it stays here. */}
               {suites.length === 0 && props.embedded !== true ? null : (
-                <OctantButton onClick={startSuite} size="sm" type="button" variant="ghost">
+                <OctantButton onClick={startSuite} type="button" variant="ghost">
                   <Plus aria-hidden="true" size={16} />
                   New suite
                 </OctantButton>
@@ -600,7 +600,6 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
               <OctantButton
                 aria-expanded={importOpen}
                 onClick={() => setImportOpen((open) => !open)}
-                size="sm"
                 type="button"
                 variant="ghost"
               >
@@ -641,7 +640,6 @@ export function BenchmarksWorkspace(props: BenchmarksWorkspaceProps) {
                 <OctantButton
                   disabled={pasted.trim() === ""}
                   onClick={() => importText(pasted)}
-                  size="sm"
                   type="button"
                 >
                   Read pasted JSON

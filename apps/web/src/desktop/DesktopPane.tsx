@@ -582,8 +582,12 @@ export function DesktopToolbar(props: {
       disabled: props.pending !== undefined,
       onSelect: props.onRelease,
     });
-  const hosted = useDockBarControls(items);
-  if (hosted !== undefined) return null;
+  // Nothing started: the pane's own state says so under the tab, so the strip
+  // is not drawn. A full row holding a dot and "Not started" pushed nothing
+  // useful above that state.
+  const rests = state.kind === "setup" && props.selected === undefined && props.leases.length <= 1;
+  const hosted = useDockBarControls(rests ? [] : items);
+  if (rests || hosted !== undefined) return null;
   return (
     <PaneBar
       className="device-toolbar"

@@ -12,6 +12,7 @@ import { WEB_SEARCH_BACKEND_OFFERS } from "@octant/domain";
 import { useEffect, useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
@@ -83,6 +84,31 @@ const KIND_ORDER: ReadonlyArray<WebSearchBackendKind> = [
 const SEARXNG_WARNING =
   "A SearXNG instance passes each query to the engines it enables, most of which are US services. Under an EU policy, enable only European indexes on it.";
 
+const ADDRESS_PROBLEM =
+  "Use an HTTPS address, or HTTP on this computer, with no user name, query or fragment.";
+
+/**
+ * Whether the host will take an address, checked as the host checks it, so a
+ * wrong one is said under its field before anything is sent. The host still
+ * decides: a refusal of its own lands under the same field.
+ */
+export function webSearchAddressProblem(value: string): string | undefined {
+  const address = value.trim();
+  if (address === "") return undefined;
+  if (address.includes("?") || address.includes("#")) return ADDRESS_PROBLEM;
+  let url: URL;
+  try {
+    url = new URL(address);
+  } catch {
+    return ADDRESS_PROBLEM;
+  }
+  if (url.username !== "" || url.password !== "") return ADDRESS_PROBLEM;
+  if (url.protocol === "https:") return undefined;
+  const host = url.hostname.toLowerCase();
+  const loopback = host === "127.0.0.1" || host === "localhost" || host === "[::1]";
+  return url.protocol === "http:" && loopback ? undefined : ADDRESS_PROBLEM;
+}
+
 function stateText(state: WebSearchBackendState | undefined, dirty: boolean): string {
   if (dirty) return "Saving…";
   if (state === undefined) return "Not saved";
@@ -100,6 +126,9 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   const [busy, setBusy] = useState(false);
   const [addKind, setAddKind] = useState<WebSearchBackendKind>("searxng");
   const [addAddress, setAddAddress] = useState("");
+  // Why the last add was refused, said under the add line. `field` marks the
+  // address itself as what is wrong; the typed address always stays.
+  const [addProblem, setAddProblem] = useState<{ field: boolean; text: string }>();
   const [keys, setKeys] = useState<Readonly<Record<string, string>>>({});
   const client = props.client;
   const newId = props.newId ?? (() => crypto.randomUUID());
@@ -150,7 +179,13 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
   // choice, a switch, a move, a removal and an added backend. A refusal puts
   // the saved list back and says why.
   const savedSettings = view.settings;
-  const save = async (next: WebSearchSettings, saved: string | undefined) => {
+  // Answers what went wrong, or undefined once the host saved the list. The
+  // caller says where a refusal is shown: an add says it under its own line,
+  // and marks its field only when the address is what the host refused.
+  const save = async (
+    next: WebSearchSettings,
+    saved: string | undefined,
+  ): Promise<{ readonly text: string; readonly address: boolean } | undefined> => {
     setDraft(next);
     setBusy(true);
     setMessage(undefined);
@@ -158,21 +193,26 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       const outcome = await client.setWebSearch({ settings: next });
       if (outcome.kind === "refused") {
         setDraft(savedSettings);
-        setMessage({ tone: "error", text: outcome.message });
-        return;
+        return {
+          text: outcome.message,
+          address: outcome.code === "invalid-address" || outcome.code === "address-required",
+        };
       }
       setView(outcome.view);
       setDraft(outcome.view.settings);
       if (saved !== undefined) setMessage({ tone: "success", text: saved });
+      return undefined;
     } catch {
       setDraft(savedSettings);
-      setMessage({ tone: "error", text: "Web search could not be saved." });
+      return { text: "Web search could not be saved.", address: false };
     } finally {
       setBusy(false);
     }
   };
   const replace = (next: WebSearchSettings, saved?: string) => {
-    void save(next, saved);
+    void save(next, saved).then((problem) => {
+      if (problem !== undefined) setMessage({ tone: "error", text: problem.text });
+    });
   };
   const updateEntry = (id: string, change: Partial<WebSearchBackendEntry>) =>
     replace({
@@ -191,13 +231,22 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
     replace({ ...draft, backends });
   };
   const addOffer = WEB_SEARCH_BACKEND_OFFERS[addKind];
-  const add = () => {
+  const takesAddress = addOffer.address !== "never";
+  const addressProblem = takesAddress ? webSearchAddressProblem(addAddress) : undefined;
+  const addressInvalid = addProblem?.field === true;
+  const addProblemId = `${ids}-add-problem`;
+  const add = async () => {
     const address = addAddress.trim();
     if (addOffer.address === "required" && address === "") {
-      setMessage({ tone: "error", text: `${addOffer.label} needs the address of its instance.` });
+      setAddProblem({ field: true, text: `${addOffer.label} needs the address of its instance.` });
       return;
     }
-    replace(
+    if (addressProblem !== undefined) {
+      setAddProblem({ field: true, text: addressProblem });
+      return;
+    }
+    setAddProblem(undefined);
+    const refused = await save(
       {
         ...draft,
         backends: [
@@ -214,7 +263,11 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
       },
       `${addOffer.label} added.`,
     );
-    setAddAddress("");
+    // A refused address stays in its field, with the host's reason under it.
+    // Any other refusal is said on the same line and leaves the field as it
+    // is: the address is not what is wrong.
+    if (refused === undefined) setAddAddress("");
+    else setAddProblem({ field: refused.address && takesAddress, text: refused.text });
   };
 
   const saveKey = async (entry: WebSearchBackendEntry, remove: boolean) => {
@@ -450,37 +503,66 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
             {/* The service-address add form: the kind, its address when it
                 has one, and Add on one line at the row's end, as every
                 Settings add form is. */}
-            <SettingsAddField>
+            <SettingsAddField
+              error={
+                addProblem === undefined ? undefined : (
+                  <OctantFieldError id={addProblemId}>{addProblem.text}</OctantFieldError>
+                )
+              }
+            >
               <OctantSelectField
                 aria-label="Backend kind"
                 className="settings-view__select window-no-drag"
                 disabled={busy}
                 id={`${ids}-kind`}
-                onValueChange={(value) => setAddKind(value as WebSearchBackendKind)}
+                onValueChange={(value) => {
+                  setAddKind(value as WebSearchBackendKind);
+                  // A reason about the last kind's address goes with it.
+                  setAddProblem(undefined);
+                }}
                 options={KIND_ORDER.map((kind) => ({
                   id: kind,
                   label: WEB_SEARCH_BACKEND_OFFERS[kind].label,
                 }))}
                 value={addKind}
               />
-              {addOffer.address === "never" ? null : (
+              {takesAddress ? (
                 <OctantInput
+                  aria-describedby={addressInvalid ? addProblemId : undefined}
+                  aria-invalid={addressInvalid}
                   aria-label="Backend address"
                   className="settings-view__text-input"
                   disabled={busy}
-                  onChange={(event) => setAddAddress(event.currentTarget.value)}
+                  onBlur={() => {
+                    // Said when the person leaves a wrong address; an empty
+                    // one stays quiet, since Add already waits for it.
+                    if (addressProblem !== undefined) {
+                      setAddProblem({ field: true, text: addressProblem });
+                    }
+                  }}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setAddAddress(value);
+                    // A shown line follows the address and goes as soon as it
+                    // is one the host takes.
+                    if (addProblem === undefined) return;
+                    const problem = webSearchAddressProblem(value);
+                    setAddProblem(
+                      problem === undefined ? undefined : { field: true, text: problem },
+                    );
+                  }}
                   placeholder="https://search.example"
                   type="url"
                   value={addAddress}
                 />
-              )}
+              ) : null}
               <OctantButton
                 disabled={
                   busy ||
                   draft.backends.length >= MAX_WEB_SEARCH_BACKENDS ||
                   (addOffer.address === "required" && addAddress.trim() === "")
                 }
-                onClick={add}
+                onClick={() => void add()}
                 size="sm"
                 type="button"
                 variant="secondary"

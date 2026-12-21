@@ -9,6 +9,7 @@ import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
 import { ChevronRight } from "../ui/icons";
 import "../agents/agent-hierarchy.css";
 import "../harness/native-harness.css";
+import "./agents-network-access.css";
 
 /**
  * What the row says about the thread's network rules without opening them.

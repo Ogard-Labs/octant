@@ -441,7 +441,7 @@ describe("Local provider usage history", () => {
     expect(ticks).toEqual(["$0", "$0.0005", "$0.001", "$0.0015"]);
   });
 
-  it("ranks each model with a bar for its share", async () => {
+  it("orders models by the selected measure, each with its share and no rank or bar", async () => {
     const base = history();
     const model = base.models[0];
     if (model === undefined) throw new Error("Expected a fixture model");
@@ -455,10 +455,10 @@ describe("Local provider usage history", () => {
     const table = await screen.findByRole("table", { name: "Usage by model" });
     await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
     const rows = within(table).getAllByRole("row");
-    expect(rows[1]).toHaveTextContent(/^1.*Large.*80\.0%/);
-    expect(rows[2]).toHaveTextContent(/^2.*Small.*20\.0%/);
-    const bars = container.querySelectorAll<HTMLElement>(".provider-history__share-fill");
-    expect(bars[0]?.style.width).toBe("80%");
+    expect(rows[1]).toHaveTextContent(/Large.*80\.0%/);
+    expect(rows[2]).toHaveTextContent(/Small.*20\.0%/);
+    expect(rows[1]?.textContent).not.toMatch(/^\d/);
+    expect(container.querySelector(".provider-history__share-fill")).toBeNull();
   });
 
   it("names each model in words, with its id in the tooltip", async () => {
@@ -631,9 +631,9 @@ describe("Local provider usage history", () => {
         }}
       />,
     );
-    expect(
-      await screen.findByText("History could not be read. Refresh to try again."),
-    ).toBeVisible();
+    expect(await screen.findByText("History could not be read.")).toBeVisible();
+    // The notice carries its own way back.
+    expect(screen.getByRole("button", { name: "Try again" })).toBeEnabled();
     expect(screen.queryByText("Loading activity…")).not.toBeInTheDocument();
     expect(screen.queryByText("Unavailable")).not.toBeInTheDocument();
     expect(screen.queryByText("Processed tokens")).not.toBeInTheDocument();

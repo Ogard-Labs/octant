@@ -336,7 +336,9 @@ lead with a clock and the wake time directly below the title. Put **Last active*
 and the age of the conversation activity recorded at snooze time beneath it
 in quieter ink. Omit that line when the time is unknown. Keep state badges
 separate. Keep the hover card closed while the row's context menu is open
-so it cannot cover the submenu arrows, and while a notice shows, which
+so it cannot cover the submenu arrows; the row keeps the pointer's wash
+meanwhile, so a long list shows which thread the menu acts on. Keep it
+closed too while a notice shows, which
 stands over everything at the window's top and would cover the card. The card
 names the thread's model as the composer does ("Atlas Large"), after its
 provider's glyph, never the provider's name and the rest of the model's
@@ -459,7 +461,7 @@ The age reads now, 12m, 5h, 3d, 2w, 52w, 2y, flooring each unit and never
 longer than three characters; it updates once a minute from one shared clock
 and carries the full date and time as its tooltip and accessible label. It
 counts from when the thread last moved for real, a message, a turn, a wake or
-a move, and never from a pin, a rename or a snooze
+a move, and never from a pin, a rename, a snooze or the Undo of a Settle
 ([Workspace](workspace.md#thread-visibility-and-completion)). It is
 13px meta ink at the default interface size, right-aligned in a slot that
 scales with the type and fits the actions, so a title never moves
@@ -571,7 +573,11 @@ sidebar the issue key truncates first, so its "+N" and the counts after it stay
 whole; its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
-beside the sidebar. At 960px and below, where the side panel is a sheet, it
+beside the sidebar. A row that arrives under a pointer at rest (a pin or a
+settle reorders the list, the list scrolls) is not pointed at: no card opens
+until the pointer moves again, while a row reached with the keys still opens
+its own. A card that opened by itself after a pin covered the list the person
+was still reading. At 960px and below, where the side panel is a sheet, it
 opens under its row instead (over it when the row is near the list's foot), as
 wide as the row: beside the sidebar it lay over the thread's text. A card
 open while the window crosses 960px closes until its row is approached again,
@@ -732,16 +738,18 @@ through it.
 
 **The list's order.** The list, the default arrangement, leads with its pins.
 While any thread is pinned or a coordinator is listed, they stand first under
-a **Pinned** heading and the rest follows under a **Threads** heading: the
+a **Pinned** heading and the rest follows, 16px further down and with no
+heading of its own
+([Workspace](workspace.md#navigation-and-projects)): the
 rows that wait on the person first, then every other thread by activity,
-newest first, where a pin, a rename and a snooze are not activity
+newest first, where a pin, a rename, a snooze and the Undo of a Settle are not activity
 ([Workspace](workspace.md#thread-visibility-and-completion)). With nothing
-pinned there is no heading at all and the upper list is one run of rows. Each
-of the two headings shows its count and folds, and the window remembers the
+pinned there is no heading at all and the upper list is one run of rows. The
+**Pinned** heading shows its count and folds, and the window remembers the
 fold. This changes the decision of 2026-12-07 on one point (maintainer
 decision, 2026-12-20). The list then had no heading at all, and its pins
 followed the rows that wait on the person, unmarked, so a pin showed nothing.
-The cost is two headings in a list that had none, and that a row waiting on
+The cost is a heading in a list that had none, and that a row waiting on
 the person stands under the pins rather than first; with nothing pinned
 neither applies. In the list without status headings, threads passively
 waiting on a pull request follow running turns in Working. A result or
@@ -813,14 +821,18 @@ repeatable `project` key before the host's cap
 Typing on abandons the request in flight. Each thread is one row, and the
 whole row is one target. The Project mark and name share the first line
 with the state or, in its absence, the age. The title is one line at full
-width, cut at its end as the list's rows cut it (wrapped to two, a result
-stood three lines among results of two). Mark the matching words in the
+width in the List row's title size and weight, cut at its end as the list's
+rows cut it (wrapped to two, a result stood three lines among results of two;
+a smaller title made the same thread read two ways in the list and in its
+results). Mark the matching words in the
 Project's name only on a row that matched nothing else (the window finds them
 there, since a thread found by its Project alone otherwise showed no mark and
 did not say why it was listed; marked on every row of a query that named the
 Project, six marks pointed at nothing), in the title and in up to two
 excerpts, each with its source named (`Tool output`, `Canvas`, `Imported`),
-and "+N more matches" for the rest of the host's answer. A line above the rows
+and "+N more matches" for the rest of the host's answer. A row with no
+excerpt keeps one excerpt line's room, so the results stand at one height
+(rows of 80px and 61px in one list read as two kinds). A line above the rows
 counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
 off). Archived threads follow under their own heading, and a cut-off answer
 ends with More matches, which opens the full search with the text. The count,
@@ -894,7 +906,7 @@ same two, as **List** and **Projects**
 ([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
 every arrangement, with the list's quiet heading under it, so choosing
 an arrangement moves nothing but the list. The list's headings, **Pinned**
-and **Threads** and the status headings when the person turns them on, carry
+and the status headings when the person turns them on, carry
 their count in meta ink after the label ("Needs you 2"). A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
@@ -1024,7 +1036,8 @@ bot, Automations a calendar clock, and Artifacts layers. The Image generator
 has no place on the rail, in More or in the account menu: it opens from the
 Artifacts header and the command palette ([Canvas](canvas.md)), so one way in
 is not listed twice; a saved arrangement that still names it loads with the
-entry skipped.
+entry skipped. Its page is Artifacts', so while it shows the rail marks
+Artifacts, or More when Artifacts waits there.
 To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 
@@ -1175,7 +1188,9 @@ panel's does.
    that took the whole pane it hid the very thread being inspected, at 900
    wide the whole workspace. Where Environment does take the thread's
    place (a workspace with no pane of its own), **Back to thread** and a
-   live count of pending requests lead back to the complete decisions. A row of the
+   live count of pending requests lead back to the complete decisions. Over
+   a page that is not a thread the row names that page (**Back to Git**),
+   because Back returns to what was in view. A row of the
    inspector that opens a tool in that pane (Commit or push, Create pull
    request) closes the inspector, because the tool opens under it and could
    not be seen.
@@ -1461,6 +1476,8 @@ listing and the first five requests under the repository name. **Show N more**
 reveals the rest here and in the empty panel. Search covers the whole listing
 without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
+Its rows are the shared 28px menu rows, as in the tab row's "…" menu beside
+it: 32px rows there drew two row heights in two neighbouring menus.
 A tool the thread cannot use yet stays disabled with its reason. A tool
 already open shows a check in a slot every row keeps, and is described as open:
 the word "Open" on every row of a panel with every tool open said nothing, and
@@ -1783,9 +1800,15 @@ folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
 "partly included" when only some of it is staged). Ticking a file stages it and
 clearing it unstages it, each through the same `stage-git` and `unstage-git`
 operations and approvals the pane always used; a head checkbox includes or
-leaves out every file. **Discard changes** sits on a tracked file's row and
-asks before it discards. Above the list, under the header, the commit message
-has a small **Suggest** that drafts one, then **Commit** (primary, naming how
+leaves out every file. **Discard changes** sits on a tracked file's row, over
+its state word at the row's trailing edge while the pointer or keyboard is on
+it, and asks before it discards: the words, the head's "None included" and the
+buttons above all end on one edge, where a column kept empty for Discard put
+the words 36px inside it. The list's head ("2 changed files") and "Commit
+message" are the page's two heads, the detail size and medium weight in the
+secondary ink. Above the
+list, under the header, the commit message has a small **Suggest** that drafts
+one, then **Commit** (primary, naming how
 many files go in) and **Push** (outline, naming the remote), both the ordinary
 28px buttons. Under the list (which keeps at most two fifths of the room) the
 chosen file's lines fill the pane to its foot, drawn by Review's diff view from
@@ -1965,10 +1988,21 @@ whole address in the row's tooltip: "bun · server on port 47861" over
 the renderer a listener's process name, inferred framework, working folder,
 Project label and port, never its command line or script. Both lists draw a plain 16px
 mark, as the Pull requests list does, not a raised tile. Recent pages pair a title and address with the
-age at the trailing edge. With neither list the page centres **Start browser**,
-disabled until an address is entered. The address and start action both name
+age at the trailing edge. With neither list the page centres **Start browser**.
+Pressed before an address is entered it puts the caret in the address field and
+opens nothing: an empty state's one action is never a dead, disabled button.
+The address and start action both name
 the visible note about thread isolation and who shares the page as their
 accessible description. Opening the tool or a blank page starts no session.
+A page that did not load says so in the notice row under the toolbar with its
+address, the likely reason and **Try again** ("Nothing answered at
+127.0.0.1:9. Check the address, or that its server is running.") for as long as
+the page shows that failure, the tab shown again after another tool included.
+The host's read of the page says only that an action failed, so the window
+remembers which page's load failed, where it was going and the page it failed
+on. Once the agent has moved that page on, a failure of its own keeps the
+host's words: naming the person's old address there offered Try again on a
+load nobody had just made.
 
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
 Browser pane or in the page itself, opens one row between the toolbar and the
@@ -2069,7 +2103,9 @@ is a named button like Filters, since an unnamed sliders mark beside Refresh
 said nothing. Its popover sets the labels in one column and the switches in
 the next, so both switches start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
 the toolbar rather than leaving it; a chosen status in it is a filled chip
-and one left out is its outline.
+and one left out is its outline. Its chips, selects and Reset filters are all
+28px, so Reset's words sit on the selects' line. The search is 20rem wide, as
+on the page tables.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
 lane's card there (project and age, title, one line of status, the footer).
@@ -2101,7 +2137,8 @@ The card uses the in-page card fill (`--octant-card-surface`), the shared depth
 shadow and sheen, a hairline, `--oct-radius-md` and 12px of padding, and takes
 the row's hover wash over its whole shape under the pointer. On the page's card
 token the cards stood darker than the page in dark and read as holes, and an
-underlined title was the only sign of the pointer. Its first line pairs the Project mark and name with the
+underlined title was the only sign of the pointer. The title takes no
+underline of its own: the wash is the one sign. Its first line pairs the Project mark and name with the
 age. The title leads into live activity (a turning arc and the latest subagent
 line, or "Working…"), or the [waiting request](workspace.md#boards-and-integrations).
 Active runs, failing checks and linked pull request previews follow. The
@@ -2163,8 +2200,12 @@ reads its host, mode, Project, and the model that answers, in that order. It
 does not print a stored ISO timestamp or a provider instance id.
 
 Zen's own chrome is one dock and one sheet. The dock is a row of keys, each
-named in a tooltip and to assistive technology: Threads, Add, Navigator,
-Appearance, then Hide and Exit Zen after a divider. At most three of them are
+named to assistive technology: Threads, Add, Navigator,
+Appearance, then Hide and Exit Zen after a divider. A glyph alone is named in a
+tooltip too; a key that shows its name has none, since Threads' tooltip only
+said it again. The Threads sheet names a thread's lifecycle only when it is not
+active: "Active" on every row read beside the sidebar's "Working" as a claim
+about the turn. At most three of them are
 glyphs alone (Navigator, Appearance and Hide); the folded dock shows Show
 Navigator bar as a glyph and Exit Zen in words. Asking the Navigator lives
 in the Navigator panel, which shows the conversation as a thread under the
@@ -2349,7 +2390,11 @@ default size, the number aligns with its first line and metadata uses 13px.
 The repository, author, age and any
 link and stack marks follow. Controls take the bottom line, with checks and
 any separate blocker at the start and Pin, watch and More at the end where
-available. They wrap before clipping. Inactive actions appear on hover,
+available. They wrap before clipping. Pin, watch and More are 28px row actions. An
+open row nothing else marks shows its checks there as a quiet chip ("No
+checks" when none reported), so a draft is as tall as the rows beside it. While
+a search narrows the list its count keeps the total and adds how many match
+("5 pull requests · none match"): "0 pull requests" read as a Project with none. Inactive actions appear on hover,
 keyboard focus or selection and stay visible on touch and narrow layouts.
 A pinned request or active watch keeps its mark. A checks popover replaces
 the corresponding status, including the success mark. Checks have their own
@@ -2614,7 +2659,9 @@ with their words; nothing is cut and no mark folds to a bare glyph (in the
 2026-12-18). A file's header ends with its own "…" menu: Continue on phone
 waits there at every width, and below 500px Attribute lines joins it, so the
 change, Open and Discard keep one row under the path (Discard was left alone
-on a second row in the sheet). Hunks use the existing diff
+on a second row in the sheet). The header's buttons (Open, Attribute lines,
+Discard, the "…" menu, Provider checkpoint) are the ordinary 28px row actions,
+as every header's controls are. Hunks use the existing diff
 colours and line numbers in meta ink. An added and a removed line are tinted
 with one strength of their own diff inks (13% in light, 20% in dark), so the
 pair weighs the same in both themes; on the general success and danger washes an
@@ -2729,19 +2776,24 @@ under a soft glow of the accent. The card is a floating surface (the shared reci
 `components.css`, 336px wide) at `--oct-z-floating`: over the page, under a
 notice or a menu. It holds a picture of the feature, a label ("2 of 5 · Projects"
 in the accent text colour), a title, one or two short lines, then at the
-trailing edge a quiet Back (absent on the first step) and a filled Next (Done
-on the last). The label is the one place the step is said: a row of progress
+trailing edge an outlined Back (absent on the first step) and a filled Next (Done
+on the last); as a ghost, Back read as bare text beside the outlined Back of first run
+and every dialog. The label is the one place the step is said: a row of progress
 dots at the foot said it a second time. Both buttons are
 the shared button at its default 28px (the small step drew Next as a tight
 pill); a Close button stands in the card's corner. The picture is drawn from rows, chips and lines over a faint dotted
 grid, in ink and the accent, so it follows the theme in both schemes. The card
 never covers the control it points at (with its ring), the account row, the
-start screen's question or the composer (at 900 the Projects card lay over the
-composer's top row): on its
-side of the control it slides along until it clears, and a side where nothing
-clears is passed over. It stands 16px clear of the ring (the composer's card
+start screen's question, the composer (at 900 the Projects card lay over the
+composer's top row) or the suggestions under it: on its
+side of the control it slides along until it clears, above or below the
+control it may also step out past a row that spans its side, and a side where
+nothing clears is passed over. It stands 16px clear of the ring (the composer's card
 sat 10px above it), and the first card stands beside the sidebar, its top level
-with New thread, because below that button it covered the thread rows. It takes the desktop's dense float fill, so no text shows
+with New thread, because below that button it covered the thread rows. The
+composer's card stands under the start screen's composer and its suggestions
+(it covered their row), where the window is empty (above it the card covered the composer's notice, and slid aside it
+covered the sidebar at 900), and above a thread's composer, which ends the pane. It takes the desktop's dense float fill, so no text shows
 through it.
 
 | Step | Points at                                               | Says                                                                    |

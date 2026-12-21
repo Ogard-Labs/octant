@@ -255,7 +255,6 @@ export function UsageDashboard(props: UsageDashboardProps) {
           aria-controls="usage-dashboard-filters"
           aria-expanded={filtersOpen}
           onClick={() => setFiltersOpen((current) => !current)}
-          size="sm"
           type="button"
           variant="ghost"
         >
@@ -294,7 +293,7 @@ export function UsageDashboard(props: UsageDashboardProps) {
               <span>Export</span>
             </>
           }
-          triggerClassName={octantButtonClassName({ variant: "ghost", size: "sm" })}
+          triggerClassName={octantButtonClassName({ variant: "ghost" })}
           triggerLabel="Export usage"
           value=""
         />
@@ -1016,7 +1015,7 @@ function UsageControls(props: UsageControlsProps) {
             <div className="surface-row__control">
               {/* These two delete records; they were styled exactly like the
                   Export buttons above them. */}
-              <OctantButton onClick={props.onRetain} size="sm" type="button" variant="destructive">
+              <OctantButton onClick={props.onRetain} type="button" variant="destructive">
                 <Trash2 aria-hidden="true" size={16} /> Purge older than 30 days
               </OctantButton>
             </div>
@@ -1029,7 +1028,7 @@ function UsageControls(props: UsageControlsProps) {
               </span>
             </div>
             <div className="surface-row__control">
-              <OctantButton onClick={props.onReset} size="sm" type="button" variant="destructive">
+              <OctantButton onClick={props.onReset} type="button" variant="destructive">
                 <Trash2 aria-hidden="true" size={16} /> Reset all usage
               </OctantButton>
             </div>

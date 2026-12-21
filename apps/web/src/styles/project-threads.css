@@ -646,12 +646,13 @@
   flex: 1 1 auto;
 }
 
-/* The Snoozed and Settled shelves pair count + chevron on the right edge like
-   every other sidebar group heading. */
+/* The Snoozed and Settled shelves are headings of the list like Pinned and
+   Working: the navigation group role (12px, medium), the count and chevron
+   paired at the right edge. At 13px regular they read as a second kind of
+   heading in one list. */
 .project-shelf > summary {
   gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-regular);
+  font-size: var(--oct-type-section-head);
 }
 
 .project-shelf > summary > svg {
@@ -686,14 +687,9 @@
 }
 
 /* Working, Snoozed and Settled are headings of one foot, so the later ones
-   take the group heading's gaps and weight rather than a shelf's. */
+   take the group heading's gap rather than a shelf's. */
 .sidebar-live-dock > .project-shelf {
   margin-top: var(--oct-space-2);
-}
-
-.sidebar-live-dock > .project-shelf > summary {
-  gap: var(--oct-space-1);
-  font-weight: var(--oct-weight-regular);
 }
 
 /* When Snoozed has the foot to itself, scroll just the rows. This keeps the

@@ -1,0 +1,21 @@
+/* A flow board below the width that draws its screens at 100% keeps their
+   height and narrows to the picture's own width, then scrolls sideways
+   rather than shrinking them (at 900 they drew at 64%, their words about 8px;
+   at the 16:9 box's width they opened 200px in, the second screen cut). In a
+   thread the board keeps the picture's proportions and has no floor. */
+.canvas-flow-board__scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.canvas-flow-board__scroll > .canvas-board__svg {
+  display: block;
+  width: 100%;
+  min-width: var(--canvas-flow-picture-width, 0);
+  min-height: var(--canvas-flow-picture-height, 0);
+}
+
+.canvas-view--thread .canvas-flow-board__scroll > .canvas-board__svg {
+  min-width: 0;
+  min-height: 0;
+}

@@ -1090,8 +1090,10 @@ Appearance offers **Flat**, **Subtle** (default) and **Raised**. Subtle adds
 a narrow top highlight, a short contact shadow and a soft drop. Raised strengthens
 them. Flat removes those effects. Increased contrast and forced colours use
 flat depth without overwriting the preference. The sheet takes the treatment
-at its perimeter only. Selected thread and work rows, in-page cards and board
-cards take the card treatment. Menus and previews keep their own floating
+at its perimeter only. The selected thread row, in-page cards and board
+cards take the card treatment. A work list's selected row (pull requests,
+issues, Linear) is the flat selection wash: raised, the pull request list was
+the one of the three that drew its row as a card. Menus and previews keep their own floating
 shadow even at Flat. The composer and its decision cards keep their own paint.
 
 | Level      | What                                                                   | Fill                                                       | Edge and shadow                                   |
@@ -1656,8 +1658,8 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-The list is one flat run by default, under a **Pinned** heading and a
-**Threads** heading when something is pinned; with Settings › Sidebar › Headings in the
+The list is one flat run by default, with its pins first under a **Pinned**
+heading when something is pinned and the rest 16px below them, unheaded; with Settings › Sidebar › Headings in the
 thread list on, it is grouped by status. A heading ("Idle 6", "Working 7") is 13px in the
 secondary ink with its count in the muted ink, and keeps its fold. With
 Headings off the unpinned rows stay one run whatever Projects they hold, and every row
@@ -1954,7 +1956,10 @@ is costly to render mounts only while open.
   `OctantDialogFooter` (`reason`, `reasonId`, `leading`, the answers as
   children), in `OctantDialogParts.tsx`; see [Dialogs and sheets](#dialogs-and-sheets).
 - **Do** use `--octant-dialog-width` for wider dialogs (560px for a form with a
-  sentence-wide field or a list to search) and the compact Snooze chooser.
+  sentence-wide field or a list to search; 820px only for a chooser that sets
+  its list beside what it has chosen, as Clone's repositories and their
+  folders, since two readable columns do not fit in 560) and the compact
+  Snooze chooser.
   **Don't** override the shared viewport clamp, title size or answer height.
 
 ### OctantDialogPresence
@@ -2106,10 +2111,14 @@ is costly to render mounts only while open.
 - **Purpose.** A number with minus and plus. With `field` it is a plain
   right-aligned number field instead (the shared field, 28px, 88px wide, the
   unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
-  Settings row uses it. In Settings every number field keeps a 32px slot after
-  it, unit or not, so every number on a page ends on one edge and the units
-  read down one column: kept only in groups with a unit, it put Limits' fields
-  at 1160 in one group and 1200 in the next. Units are short and spelled one
+  Settings row uses it. In Settings its unit stands inside it, in a slot at
+  its trailing end that every number field keeps, unit or not, as wide as the
+  longest unit with 4px on each side and growing with the text size, as the
+  number's room does (a fixed 32px left "lines" touching the field's edge, and
+  a fixed 88px cut "10000" at the largest size), so the field ends on the content edge with the selects and
+  switches, every number on a page ends on one x and the units read down one
+  column: with the slot after the field, the fields ended at 1160 beside
+  controls ending at 1200. Units are short and spelled one
   way (s, min, hr, d, px, %). The row's title does not repeat the unit; the
   field's spoken name carries it. A number typed past the range is kept to it
   when it is committed, and the range ("Up to 99", "At least 8 px") is said
@@ -2249,7 +2258,10 @@ is costly to render mounts only while open.
   primary ink under Mono and Increased contrast) with the thumb in
   `--oct-accent-on`.
 - **States.** Keyboard focus mixes the same edge into the control hover fill
-  when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
+  when off and uses `--oct-focus-edge-on-accent` when on, which a Settings
+  switch resolves from its thumb's ink (`--oct-accent-on` at 62%), so the edge
+  stands off the track whatever fills it: from the primary's foreground it was
+  white on the light grey an on switch takes behind another window in dark. Unfocused desktop
   windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically,
   and there an off switch's thumb takes `--octant-text-muted`, so on stays the
   stronger state in both themes (its near-black thumb outweighed the stepped-back
@@ -2281,7 +2293,9 @@ is costly to render mounts only while open.
 ### OctantTextarea
 
 - **Purpose.** A multi-line field. At least 52px, 8px padding, the field paint
-  and type of `OctantInput`; it grows with its content.
+  and type of `OctantInput`; it grows with its content. New plan's Steps stop
+  at five lines and scroll inside: grown without end, each line moved the
+  centred dialog's top.
 - **Composer.** Given `composer-input` it drops the field recipe; `.composer-input`
   owns its 12px padding, its one-line 44px minimum, its 180px maximum and its
   placeholder in the meta ink.
@@ -2500,9 +2514,14 @@ the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
 what it will do. A group label stands 12px under the group before it and 6px
 over its first row; a row's end holds keys only, and what a command does (a
 sentence, a snooze target) is its second line in the meta ink, 44px as a
-described menu row. A search with no match draws "No commands match." (in the
+described menu row. The commands for the thread in front (Pin, Settle, the
+snooze times, Archive) name no thread: each acts on the one in front, and its
+title under ten rows read every thread twice. A search with no match draws "No commands match." (in the
 New thread list "No Projects match.") with a link **Clear search** where the
-rows were, and the footer drops the keys that would act on a row. The palette's
+rows were, starting at the rows' words, and the footer drops the keys that
+would act on a row. The New thread Project list's rows are the palette's
+described rows, the Project's 16px mark in the icon column, each 44px: padded
+on their own they stood 51px and 52px and their words 12px right of that line. The palette's
 footer shows the keys that move (↑ ↓) and close
 (Esc): a line naming where its commands came from told a person nothing they
 could act on. The composer's typeaheads (`/`, `@`, `#`) are floats like
@@ -3014,15 +3033,20 @@ The kit is `settings/primitives.tsx`; contents are in
   is 288px on every page, since a model's name does not fit 180 and sized to
   its text each ended at its own x. A slider's track is 180px with its
   readout in a fixed slot after it, so tracks end on one edge (a readout with
-  its unit as a word, "16 shades", widens every slot of its group). A select's
-  list is as wide as the select. Every button in a row stands at 28px, whatever
-  size it asks for. A field's problem is said under that field
+  its unit as a word, "16 shades", widens every slot of its group, whose
+  readouts then start at their tracks). A select's
+  list is as wide as the select; a model chooser opens the model picker, whose
+  frame starts at the chooser's left edge. Every button in a row stands at
+  28px, whatever size it asks for. A field's problem is said under that field
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
   last row. A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
-  row is off. A folded
+  row is off, a switch of it that is on drawn as the off switch with its knob
+  kept at the on side (only dimmed, it looked like an on switch in a window
+  behind another). A folded
   section's title reads at the row label's size and regular weight, as every
-  other fold's does. A compact row is
+  other fold's does, and its head takes the row hover wash over its whole
+  rail, as a row a person presses does. A compact row is
   36px, one line. The detail is one sentence, wrapped so no word stands alone
   on its last line (with More beside it the sentence is inline and the page's
   paragraph rule did not reach it); what the row has to say beyond it
@@ -3095,8 +3119,14 @@ block and one footer now serve them all:
   in view on a bar with a hairline). Its leading edge holds the one line that
   says why the acting answer is held back, in the detail role, with the
   answer's `aria-describedby` on it; nothing else in the dialog says it.
+- **Height.** A dialog is as tall as its content. A dialog with steps keeps
+  its tallest step's height, and one whose list changes while the person
+  types keeps one height, with its "No <things> match." line and a Clear
+  search link where the first row would be: a dialog that shrank under the
+  pointer moved its answers away from the press.
 - **What is wrong.** A wrong or missing value gets one red line under its own
-  field (`OctantFieldError`, with the field's `aria-invalid`), shown when the
+  field (`OctantFieldError`, with the field's `aria-invalid`, whose red edge
+  holds while the person types in it), shown when the
   person leaves the field or presses the acting answer (at once for a
   character the value can never hold, such as a space in a branch name) and
   gone as soon as the value is valid. A required field the person has not
@@ -3195,6 +3225,13 @@ block and one footer now serve them all:
   Chat's first state, drawn by the chat transcript, takes the same line
   (`dockModules/side-chat-dock.css`). A loading
   line stays at the top inset, where the content it stands in for begins.
+  Every tool that reads the thread's checkout (Files, Terminal, Review, Tests,
+  Run and debug) draws one state when it cannot: **This checkout can't be
+  read**, the reason in one sentence, and one action, **Try again** where
+  reading again can help (Files, Review, Run and debug) and **Use the
+  Project's checkout** where the checkout is out of reach and only moving the
+  thread helps (Terminal, Tests). `code/CheckoutUnreadable.tsx` draws it. Why:
+  four titles and three kinds of action said one fact four ways.
   `styles/panels.css` and `styles/dock.css` hold these rules and a contract
   test pins them.
 - Use Badge for status labels, Empty for empty states, Skeleton for loading; add
@@ -3276,7 +3313,17 @@ pass or redesign leaves these rules intact. If the lock in
   each other, and leave with the card (maintainer decision, 2026-12-18: card,
   note field, queue line and composer were four blocks at the foot of a
   thread; now there are two). The queue with no card stays above the
-  composer.
+  composer. Its line opens and folds the messages with one quiet (ghost)
+  button at the answers' 28px, **Show** or **Hide** after a chevron that
+  turns with the fold, named "Show queued messages" or "Hide queued
+  messages" and saying whether it is expanded; **Pause queue** in that line
+  takes the same 28px, so the line is one height. Open, the messages scroll
+  inside a height of their own, about three one-line messages with their
+  Send now row (17rem) and less in a short window (60% of the window less
+  23rem, at least 5rem), so the card neither scrolls nor squeezes the
+  request; the edge they scroll past fades (maintainer decision, 2026-12-21: a 24px button of bare
+  grey text read as a label, and opening two messages took the card from
+  229px to 420px, which moved the request up the thread).
 - **Answers.** One button family: full buttons at least 28px tall, 8px
   apart, one shape. Deny and every longer-lived grant take the one outline
   button, and the one answer that proceeds is the solid ink (maintainer
@@ -3604,7 +3651,7 @@ float with its one hairline outline, `--octant-shadow-pop`) on the dialog's
 ground, solid in the desktop app, 336px wide, at `--oct-z-floating`. It holds a
 picture of the feature drawn from rows, chips and lines over a faint dot grid
 in ink and the accent; a label "n of N · Topic" in 12px accent text; a title in
-the dialog-part role (15/600); one or two lines of detail; a ghost Back
+the dialog-part role (15/600); one or two lines of detail; an outlined Back
 (absent on the first step) and a default Next (Done last) at the trailing
 edge, both at the default 28px step, and a 24px Close. The label is the one
 place the step is said: progress dots at the foot said it twice. It is a non-modal dialog: focus starts on Next, Escape closes, Left and

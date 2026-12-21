@@ -451,12 +451,12 @@ describe("WorkspaceView welcome", () => {
     const onCreateChat = vi.fn();
     render(<WorkspaceView {...propsFor(tab)} mode="chat" onCreateChat={onCreateChat} />);
 
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(
       within(welcome).getByRole("textbox", { name: "First message" }),
       "From this pane",
     );
-    await user.click(within(welcome).getByRole("button", { name: "Start chat" }));
+    await user.click(within(welcome).getByRole("button", { name: "Create thread" }));
 
     expect(onCreateChat).toHaveBeenCalledWith("From this pane", undefined, ids.pane);
   });

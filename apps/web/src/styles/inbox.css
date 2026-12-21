@@ -84,7 +84,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1) var(--oct-space-3);
-  padding: 0 var(--oct-space-4) var(--oct-space-2);
+  /* The chips start under the tabs, on the content's left edge: 16px in, they
+     stood off the line the tabs above them start on. */
+  padding: 0 var(--oct-space-4) var(--oct-space-2) 0;
   border-bottom: 1px solid var(--oct-border-faint);
 }
 

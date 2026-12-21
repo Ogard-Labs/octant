@@ -35,7 +35,7 @@ import { formatDay } from "./usageHistoryPresentation";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
-import { SettingsFold } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
 
 export interface TurnDiagnosticsWorkspaceProps {
   /** `hostHealth` adds the Host health section; without it the section is left out. */
@@ -565,7 +565,7 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
         title={`Show every ${label}`}
       >
         <div className="usage-table-scroll">
-          <table aria-label={`Turns by ${label}`} className="usage-table">
+          <table aria-label={`Turns by ${label}`} className="usage-table usage-table--figures">
             <thead>
               <tr>
                 <th scope="col">{label === "hour" ? "Hour (UTC)" : "Day"}</th>
@@ -694,9 +694,7 @@ function FailureSection({ report }: { readonly report: TurnDiagnosticsReport }) 
   return (
     <SurfaceSection label="Failures by cause">
       {report.failureGroups.length === 0 ? (
-        <p className="usage-workspace__note turn-diagnostics__card">
-          No provider reported a failure in this range.
-        </p>
+        <EmptyLine>No provider reported a failure in this range.</EmptyLine>
       ) : (
         <div className="usage-table-scroll">
           <table aria-label="Failures by cause" className="usage-table">
@@ -757,7 +755,7 @@ function ToolSection({ report }: { readonly report: TurnDiagnosticsReport }) {
         </p>
       ) : null}
       <div className="usage-table-scroll">
-        <table aria-label="Tool reliability" className="usage-table">
+        <table aria-label="Tool reliability" className="usage-table usage-table--figures">
           <thead>
             <tr>
               <th scope="col">Tool</th>
@@ -807,7 +805,7 @@ function PressureSection({ report }: { readonly report: TurnDiagnosticsReport })
         ))}
         <Figure label="Rate-limit warnings" value={totals.rateLimitWarnings.toLocaleString("en")} />
         <Figure
-          label="Turns that ran out of allowance"
+          label="Out of allowance"
           value={totals.rateLimitExhaustedTurns.toLocaleString("en")}
         />
         <Figure label="Approval requests" value={totals.approvalRequests.toLocaleString("en")} />
@@ -887,7 +885,6 @@ function TroubledTurnSection(props: {
                       <OctantButton
                         aria-label={`Open the thread of the turn that ended ${when(turn.endedAt)}`}
                         onClick={() => props.onOpenSubject?.(subjectType, turn.threadId)}
-                        size="sm"
                         type="button"
                         variant="ghost"
                       >
@@ -917,12 +914,16 @@ function SamePromptSection(props: {
   const when = useWhen();
   const { samePrompt } = props.report;
   return (
-    <SurfaceSection label="Same prompt">
+    <SurfaceSection
+      label="Same prompt"
+      {...(samePrompt.length === 0
+        ? {
+            note: "When the same prompt runs on two models, their speed, tokens, and cost appear here side by side.",
+          }
+        : {})}
+    >
       {samePrompt.length === 0 ? (
-        <p className="usage-workspace__note turn-diagnostics__card">
-          No prompt in this range was sent to more than one model. When the same prompt runs on two
-          models, their speed, tokens, and cost appear here side by side.
-        </p>
+        <EmptyLine>No prompt in this range was sent to more than one model.</EmptyLine>
       ) : (
         <>
           <p className="usage-workspace__note">
@@ -939,7 +940,6 @@ function SamePromptSection(props: {
                     <OctantButton
                       aria-label={`Open the thread that last sent the prompt of ${when(entry.lastSentAt)}`}
                       onClick={() => props.onOpenSubject?.(subjectType, entry.threadId)}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -1035,6 +1035,19 @@ function CacheMissSection({ report }: { readonly report: TurnDiagnosticsReport }
         </table>
       </div>
     </SurfaceSection>
+  );
+}
+
+/**
+ * A section with nothing to list says so as every empty Settings group does:
+ * one grey line as a one-row group. A 13px note in a card of its own was a
+ * second empty look on the page.
+ */
+function EmptyLine(props: { readonly children: ReactNode }) {
+  return (
+    <div className="settings-card-section settings-card-section--open">
+      <SettingsEmptyRow>{props.children}</SettingsEmptyRow>
+    </div>
   );
 }
 

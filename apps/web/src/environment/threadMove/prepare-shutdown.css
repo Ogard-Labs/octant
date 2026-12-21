@@ -1,6 +1,7 @@
+/* A form with a list: the frame's 560px and its 640px cap, the list
+   scrolling inside it when the computer has many threads. */
 .project-dialog.prepare-shutdown {
-  --octant-dialog-width: 640px;
-  --octant-dialog-height: 90vh;
+  --octant-dialog-width: 560px;
 }
 
 .prepare-shutdown .move-thread__list {
@@ -26,8 +27,10 @@
 
 /* A thread is one checkbox row at the menu row's height, as the rows of the
    grant dialog stand: with the move dialog's 8px inset and 4px gap they
-   stood 40px apart. A row that holds a chooser or a review grows to it. */
+   stood 40px apart. A row that holds a chooser or a review grows to it. Its
+   checkbox stands on the content's edge under the mode's name, not 8px in. */
 .prepare-shutdown .move-thread__choice {
   min-height: var(--oct-menu-row-h);
   padding-block: var(--oct-space-1);
+  padding-inline: 0;
 }

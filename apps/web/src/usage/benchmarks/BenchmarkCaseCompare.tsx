@@ -148,7 +148,6 @@ function CompareCell(props: {
         {cell.threadId === undefined || props.onOpenSubject === undefined ? null : (
           <OctantButton
             onClick={() => props.onOpenSubject?.(subjectType, String(cell.threadId))}
-            size="sm"
             type="button"
             variant="ghost"
           >
@@ -398,9 +397,8 @@ function StarControl(props: {
       <OctantButton
         disabled={stars === undefined || pending}
         onClick={() => void save()}
-        size="sm"
         type="button"
-        variant="outline"
+        variant="secondary"
       >
         {props.cell.rating === undefined ? "Save rating" : "Replace rating"}
       </OctantButton>

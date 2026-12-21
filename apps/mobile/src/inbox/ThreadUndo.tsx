@@ -47,7 +47,8 @@ function Undo(props: {
       if (transport === undefined) return UNREACHABLE;
       return change.verb === "archived"
         ? restoreArchivedMobileThread({ transport, row })
-        : setMobileThreadRest({ transport, row, action: { kind: "reopen" } });
+        : // The Undo of a Settle leaves the row's place and age as they were.
+          setMobileThreadRest({ transport, row, action: { kind: "reopen", undoesSettle: true } });
     });
     const [first] = refused;
     if (first !== undefined) Alert.alert(change.text, first);

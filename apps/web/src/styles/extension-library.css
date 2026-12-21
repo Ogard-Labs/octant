@@ -288,8 +288,14 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   border-color: var(--oct-fg-strong);
 }
 
-.library__empty {
-  padding: var(--oct-space-8) var(--oct-space-4);
+/* No match is the card's one grey row, on the rows' inset and under the same
+   hairline as the category rows it stands in for. */
+.library__none {
+  margin: 0 calc(-1 * var(--oct-space-4)) calc(-1 * var(--oct-space-4));
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
 /* Detail */

@@ -157,6 +157,12 @@ export class ShellServiceError extends Error {
   }
 }
 
+// New windows start on the same composer as New thread. Keep the historical
+// layout default intact for replay and never reinterpret a saved workspace.
+function newWindowWorkspace(windowId: WindowId): WindowWorkspace {
+  return { ...defaultWindowWorkspace(windowId), activeMode: "code" };
+}
+
 export class ShellService implements ShellServiceApi {
   readonly #persistence: PersistenceService;
   readonly #readWorkThread: ShellServiceOptions["readWorkThread"];
@@ -693,7 +699,7 @@ export class ShellService implements ShellServiceApi {
               reconcilePaneContexts(
                 reconcileContextWithProjects(
                   reconcileProjectTabs(
-                    projectedWorkspace?.workspace ?? defaultWindowWorkspace(windowId),
+                    projectedWorkspace?.workspace ?? newWindowWorkspace(windowId),
                     this.#persistence,
                   ),
                   this.#persistence,
@@ -753,7 +759,7 @@ export class ShellService implements ShellServiceApi {
         return this.#replaceSettings(command.settings, command.expectedVersion, [
           reconcileWorkspaceWithSettings(
             this.#persistence.readWindowWorkspace(command.windowId)?.workspace ??
-              defaultWindowWorkspace(command.windowId),
+              newWindowWorkspace(command.windowId),
             this.#storedSettings(),
           ),
         ]);
@@ -787,7 +793,7 @@ export class ShellService implements ShellServiceApi {
       const current = reconcileWorkspaceWithSettings(
         reconcilePaneContexts(
           reconcileContextWithProjects(
-            projected?.workspace ?? defaultWindowWorkspace(command.windowId),
+            projected?.workspace ?? newWindowWorkspace(command.windowId),
             this.#persistence,
             this.#serverCodeProjects,
           ),

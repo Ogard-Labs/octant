@@ -95,9 +95,8 @@ export function BenchmarkLiveGrid(props: BenchmarkLiveGridProps) {
           <OctantButton
             disabled={props.cancelPending}
             onClick={props.onCancel}
-            size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             Cancel run
           </OctantButton>

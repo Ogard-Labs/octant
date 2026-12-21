@@ -17,6 +17,8 @@ import {
   type CodeDebugSessionCall,
   type CodeDebugSessionResult,
 } from "@octant/contracts/code-debug";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -514,13 +516,63 @@ describe("Run and debug panel", () => {
         threadId={threadId}
       />,
     );
+    const line = await screen.findByText(/^Switch one on in Skills & Extensions, then/);
+    const state = line.closest<HTMLElement>("[role=status]") ?? line;
+    expect(state).toHaveTextContent("Switch one on in Skills & Extensions, then check again.");
+    // One button, the place the sentence names; Check again is the sentence's link.
     expect(
-      await screen.findByText("Switch one on in Skills & Extensions, then check again."),
-    ).toBeVisible();
+      within(state)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["check again", "Open Skills & Extensions"]);
     await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
     expect(onOpenExtensions).toHaveBeenCalledTimes(1);
     const before = vi.mocked(client.configurations).mock.calls.length;
-    await user.click(screen.getByRole("button", { name: "Check again" }));
+    await user.click(screen.getByRole("button", { name: "check again" }));
+    await waitFor(() =>
+      expect(vi.mocked(client.configurations).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+
+  it("draws check again as a word of its sentence, not a padded button", () => {
+    const styles = readFileSync(resolve(process.cwd(), "src/styles/debug.css"), "utf8");
+    const selector =
+      '.run-debug__body > .shell-state [data-slot="empty-description"] > [data-variant="link"] {';
+    const rule = styles.slice(styles.indexOf(selector));
+    const body = rule.slice(0, rule.indexOf("}"));
+    expect(styles).toContain(selector);
+    expect(body).toContain("height: auto;");
+    expect(body).toContain("padding: 0;");
+    expect(body).toContain("font-size: inherit;");
+  });
+
+  it("says a checkout it cannot reach as every checkout tool does, with Try again", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeHost();
+    vi.mocked(client.configurations).mockResolvedValue({
+      status: "refused",
+      reason: "checkout-unavailable",
+    } as never);
+    render(
+      <RunDebugPanel
+        checkoutId={checkoutId}
+        client={client}
+        store={new CodeDebugWindowState()}
+        threadId={threadId}
+      />,
+    );
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByRole("heading", { name: "This checkout can't be read" }),
+    ).toBeVisible();
+    expect(alert).toHaveTextContent("Octant can't reach the thread's checkout right now.");
+    expect(screen.queryByText("This thread cannot debug a program")).not.toBeInTheDocument();
+    // The state's own Try again is the one way to read again: no refresh mark beside it.
+    expect(
+      screen.queryByRole("button", { name: "Refresh configurations" }),
+    ).not.toBeInTheDocument();
+    const before = vi.mocked(client.configurations).mock.calls.length;
+    await user.click(within(alert).getByRole("button", { name: "Try again" }));
     await waitFor(() =>
       expect(vi.mocked(client.configurations).mock.calls.length).toBeGreaterThan(before),
     );

@@ -69,6 +69,25 @@ describe("ComposerPoolControl", () => {
     expect(onApply).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the switch on while the editor it opened asks for the models, and off again on cancel", async () => {
+    const user = userEvent.setup();
+    const onApply = vi.fn(async () => true);
+    render(<ComposerPoolControl model={readyModel()} onApply={onApply} />);
+    const toggle = screen.getByRole("switch", { name: "Multiple models" });
+    expect(toggle).not.toBeChecked();
+
+    await user.click(toggle);
+    const editor = await screen.findByRole("dialog", { name: "Use multiple models" });
+    expect(editor).toBeVisible();
+    // What the person just chose, from the moment the editor opens.
+    expect(screen.getByRole("switch", { name: "Multiple models" })).toBeChecked();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Use multiple models" })).toBeNull();
+    expect(screen.getByRole("switch", { name: "Multiple models" })).not.toBeChecked();
+    expect(onApply).not.toHaveBeenCalled();
+  });
+
   it("shows an honest loading state before eligible models arrive", () => {
     render(<ComposerPoolControl model={{ kind: "loading" }} onApply={vi.fn()} />);
     const trigger = screen.getByRole("button", { name: "Use multiple models" });
@@ -154,7 +173,7 @@ describe("ComposerPoolControl", () => {
     });
     render(<ComposerPoolControl model={model} onApply={vi.fn(async () => true)} />);
     await user.click(screen.getByRole("button", { name: "Use multiple models" }));
-    const gone = await screen.findByRole("checkbox", { name: "OpenAI gateway — model-gone" });
+    const gone = await screen.findByRole("checkbox", { name: "OpenAI gateway — Model Gone" });
     expect(gone).toBeDisabled();
     expect(screen.getByText("Model is no longer listed by the provider.")).toBeVisible();
   });

@@ -6,9 +6,11 @@
   gap: var(--oct-space-5);
 }
 
+/* The count stands beside the word it counts, as a Home tile's does: at the
+   far edge of a wide page it stood 1,000px from its heading. */
 .active-work__head {
   display: flex;
-  justify-content: space-between;
+  gap: var(--oct-space-2);
   padding: 0 var(--oct-space-2) var(--oct-space-1);
 }
 

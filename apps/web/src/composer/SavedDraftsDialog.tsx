@@ -72,6 +72,11 @@ export function SavedDraftsDialog(props: {
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0;
   }, [query]);
+  // The rows' room keeps the height the whole list took when the person began
+  // to type, so the hint and the dialog's foot stay put as matches fall away.
+  // It is read at that keystroke: the list is not laid out when this mounts.
+  const [rowsHeight, setRowsHeight] = useState<number>();
+  const rowsRoom = query === "" || rowsHeight === undefined ? undefined : { minHeight: rowsHeight };
 
   const results = props.entries.flatMap((entry) => {
     const project = projectName(entry.source);
@@ -150,14 +155,18 @@ export function SavedDraftsDialog(props: {
               placeholder="Search drafts or projects…"
               ref={input}
               value={filter}
-              onChange={(e) => setFilter(e.currentTarget.value)}
+              onChange={(e) => {
+                if (query === "") setRowsHeight(list.current?.offsetHeight);
+                setFilter(e.currentTarget.value);
+              }}
               onKeyDown={onDraftKeyDown}
             />
-            {/* The field's own clear, not the browser's blue one. */}
+            {/* The field's own clear, not the browser's blue one, named Clear
+                apart from the no-match line's Clear search. */}
             {filter === "" ? null : (
               <OctantIconButton
                 className="saved-drafts__clear"
-                label="Clear search"
+                label="Clear"
                 onClick={clearSearch}
                 size="icon-sm"
                 type="button"
@@ -167,14 +176,14 @@ export function SavedDraftsDialog(props: {
             )}
           </div>
           {results.length === 0 ? (
-            <div className="saved-drafts__empty">
+            <div className="saved-drafts__empty" style={rowsRoom}>
               <p role="status">No saved drafts match.</p>
               <OctantButton onClick={clearSearch} type="button" variant="link">
                 Clear search
               </OctantButton>
             </div>
           ) : (
-            <ul className="saved-drafts__list" ref={list}>
+            <ul className="saved-drafts__list" ref={list} style={rowsRoom}>
               {results.map(({ entry, label, project, reason, action }) => {
                 const id = titleId + entry.id;
                 const name = project ? `“${label}” from ${project}` : `“${label}”`;

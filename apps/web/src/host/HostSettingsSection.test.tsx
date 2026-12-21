@@ -623,6 +623,9 @@ describe("HostSettingsSection", () => {
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
     const label = await screen.findByLabelText("Backup label");
+    // The field shows the form a label takes and underlines no word as misspelt.
+    expect(label).toHaveAttribute("placeholder", "before-upgrade");
+    expect(label).toHaveAttribute("spellcheck", "false");
     fireEvent.change(label, { target: { value: "Before Upgrade" } });
     expect(label).toHaveAttribute("aria-invalid", "true");
     expect(label).toHaveAccessibleDescription(/lowercase letters and digits/);

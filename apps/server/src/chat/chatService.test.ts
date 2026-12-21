@@ -407,6 +407,7 @@ function openFixture(options?: {
   /** How long a Stop on a shared-process provider waits for the runtime to confirm it. */
   readonly stopConfirmationMs?: number;
   readonly hiddenThreadIds?: () => ReadonlySet<string>;
+  readonly navigatorThreadId?: () => ChatThreadId | undefined;
   readonly octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly personMemoryBlock?: ChatServiceOptions["personMemoryBlock"];
   readonly markTurnTyped?: ChatServiceOptions["markTurnTyped"];
@@ -925,6 +926,9 @@ function openFixture(options?: {
       ? {}
       : { contextMaintenanceShutdownTimeoutMs: options.contextMaintenanceShutdownTimeoutMs }),
     ...(options?.hiddenThreadIds === undefined ? {} : { hiddenThreadIds: options.hiddenThreadIds }),
+    ...(options?.navigatorThreadId === undefined
+      ? {}
+      : { navigatorThreadId: options.navigatorThreadId }),
     ...(options?.octantInstructionBlocks === undefined
       ? {}
       : { octantInstructionBlocks: options.octantInstructionBlocks }),
@@ -13288,6 +13292,30 @@ describe("completing and snoozing a Chat thread", () => {
     expect(service.read(thread.id).thread).not.toHaveProperty("completedAt");
   });
 
+  it("keeps Navigator out of automatic settling and archiving after binding", async () => {
+    let bound: ChatThreadId | undefined;
+    const { service, persistence } = openFixture({ navigatorThreadId: () => bound });
+    const thread = await createThread(service);
+    bound = thread.id;
+    const timer = { afterDays: 7, now: "2099-01-01T00:00:00.000Z" };
+    const before = persistence.journal.headSequence();
+    expect(
+      service.settleInactiveThread(thread.id, {
+        ...timer,
+        readLastActivityAt: () => thread.createdAt,
+      }),
+    ).toMatchObject({ status: "skipped" });
+    expect(persistence.journal.headSequence()).toBe(before);
+    // An older host may already have marked the bound thread complete.
+    await service.execute({
+      kind: "complete-chat-thread",
+      threadId: thread.id,
+      expectedVersion: thread.version,
+    });
+    expect(service.archiveCompletedThread(thread.id, timer)).toMatchObject({ status: "skipped" });
+    expect(service.read(thread.id).thread.lifecycle).toBe("active");
+  });
+
   it("archives a completed thread on the host's timer only once its completion is old enough", async () => {
     const { service } = openFixture();
     const thread = await createThread(service);
@@ -13526,6 +13554,88 @@ describe("a Chat thread a person only renamed, pinned or snoozed", () => {
     await finishParkedTurn(service, threadId);
     expect(thread().updatedAt).toBe(answeredAt);
     expect(threadActivityTime(thread())).toBe(answeredAt);
+  });
+});
+
+describe("an Undo of a Chat thread's Settle", () => {
+  const settledAt = "2026-07-19T22:20:00.000Z";
+  const answeredAt = "2026-07-19T22:30:00.000Z";
+  const undoneAt = "2026-07-19T22:40:00.000Z";
+
+  async function settledThread(clock: { current: string }) {
+    const fixture = openFixture({ clock: () => clock.current });
+    const created = await fixture.service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Settled, then taken back",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    const threadId = created.thread.id;
+    clock.current = settledAt;
+    await fixture.service.execute({
+      kind: "complete-chat-thread",
+      threadId,
+      expectedVersion: created.thread.version,
+    });
+    const thread = () => fixture.service.read(threadId).thread;
+    const reopen = async (undoesSettle: true | undefined) => {
+      clock.current = undoneAt;
+      await fixture.service.execute({
+        kind: "reopen-chat-thread",
+        threadId,
+        expectedVersion: thread().version,
+        ...(undoesSettle === undefined ? {} : { undoesSettle }),
+      });
+      return thread();
+    };
+    return { ...fixture, threadId, thread, reopen };
+  }
+
+  it("puts the thread back where it was, and a replay of the journal gives the same time", async () => {
+    const clock = { current: now };
+    const { persistence, threadId, thread, reopen } = await settledThread(clock);
+    expect(threadActivityTime(thread())).toBe(settledAt);
+    // The sidebar's row carries the Settle's record, as it carries a quiet update.
+    expect(
+      readChatNavigation(persistence.connection).find((row) => row.id === threadId)?.settledFrom,
+    ).toEqual({ at: settledAt, activityAt: now });
+
+    const reopened = await reopen(true);
+    expect(reopened).not.toHaveProperty("completedAt");
+    expect(reopened.updatedAt).toBe(undoneAt);
+    expect(threadActivityTime(reopened)).toBe(now);
+    expect(
+      readChatNavigation(persistence.connection).find((row) => row.id === threadId),
+    ).toMatchObject({ updatedAt: undoneAt, quietUpdate: { at: undoneAt, activityAt: now } });
+
+    rebuildProjection({
+      connection: persistence.connection,
+      journal: persistence.journal,
+      projection: new ChatProjection(),
+      clock: () => undoneAt,
+    });
+    expect(thread()).toEqual(reopened);
+    expect(threadActivityTime(thread())).toBe(now);
+  });
+
+  it("counts a reopen without the marker as activity, as a deliberate Un-settle and an older client send it", async () => {
+    const clock = { current: now };
+    const { reopen } = await settledThread(clock);
+    expect(threadActivityTime(await reopen(undefined))).toBe(undoneAt);
+  });
+
+  it("counts the Undo as activity once a message reached the thread after the Settle", async () => {
+    const clock = { current: now };
+    const { service, threadId, thread, reopen } = await settledThread(clock);
+    clock.current = answeredAt;
+    await service.execute({
+      kind: "send-chat-turn",
+      threadId,
+      expectedVersion: thread().version,
+      prompt: "One more thing.",
+    });
+    await finishParkedTurn(service, threadId);
+    expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
   });
 });
 

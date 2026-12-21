@@ -2174,15 +2174,28 @@ the composer (a provider's question or a tool approval, in Code and in Chat), an
 which opens the bubbles in place (and **Hide** folds them again), and the line
 is the card's last row, under its answers and the note field (maintainer
 decision, 2026-12-18): card, note field, queue line and composer were four
-stacked blocks at the foot of the thread, and now they are two. A held queue never folds. With nothing asking above it,
+stacked blocks at the foot of the thread, and now they are two. **Show** and
+**Hide** are one quiet button at the answers' 28px with a chevron that turns
+with the fold, named "Show queued messages" or "Hide queued messages" and
+saying whether it is expanded; **Pause queue** in that line takes the same
+28px (above the composer it keeps its 24px). Open inside the card, the bubbles scroll within
+about three one-line messages with their Send now row (17rem), less in a short
+window (60% of the window less 23rem, at least 5rem, so the card neither
+scrolls nor squeezes the request), with the scrolled edge fading, and every message and its
+**Send now** stays reachable from the keyboard (maintainer decision,
+2026-12-21: opening two messages took the card from 229px to 420px and moved
+the request up the thread). A held queue never folds. With nothing asking above it,
 the queue stands one turn's space under the last reply, as a person's message
 would: the transcript's foot alone, without the composer's own top margin,
 which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
 then the host's reason and recovery instructions beside **Resume queue**.
 A queue held because the person stopped the turn is not a fault: one quiet
-line in the meta ink reads "1 message waiting", then "Nothing is sent until
+line in the meta ink reads "1 message in queue", then "Nothing is sent until
 you resume.", beside one outline **Resume** at the 28px of every answer, with
-no danger colour, and the transcript's "You stopped this turn" says why.
+no danger colour, and the transcript's "You stopped this turn" says why. The
+count reads the same folded, open and stopped (maintainer decision,
+2026-12-21: the card's line said "in queue" and the stopped queue "waiting"
+for the same messages); only a hold that needs action says "held".
 The interruption stays in the transcript and is also announced with the
 hold. **Send now** stays unavailable throughout the hold. While a delivery is being confirmed the
 person can **Check queue** instead. If the host cannot read a message, the

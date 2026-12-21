@@ -69,7 +69,10 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     // queued messages over it, which the ring took in though the words
     // speak only of the box.
     targets: [".composer .thread-composer__surface", ".composer"],
-    sides: ["above", "left"],
+    // Under the start screen's composer the window is empty; above it the card
+    // covered the composer's notice or, slid aside, the sidebar's rows. In a
+    // thread the composer ends the pane, so the card goes above it there.
+    sides: ["below", "above", "left"],
   },
   {
     id: "settings",
@@ -238,6 +241,16 @@ export function placeTourCard(
     keepClear.every((other) => !overlaps({ ...spot, ...card }, other));
   // Slides a spot along its side's free axis to the nearest place that clears
   // everything: tucked just above or just below each rectangle in the way.
+  // Above or below the control it may also step further out, past a row that
+  // spans its side (the start screen's suggestions under the composer).
+  const inside = (spot: TourCardPlacement) =>
+    spot.top >= MARGIN && spot.top + card.height <= viewport.height - MARGIN;
+  // A stepped spot stays on its own side of the control: past a rectangle on
+  // the far side, a card meant for below would land above the control.
+  const onOwnSide = (side: keyof typeof options) => (spot: TourCardPlacement) =>
+    side === "below"
+      ? spot.top >= target.top + target.height
+      : spot.top + card.height <= target.top;
   const slide = (side: keyof typeof options, spot: TourCardPlacement) => {
     if (cleared(spot)) return spot;
     const vertical = side === "right" || side === "left";
@@ -250,7 +263,14 @@ export function placeTourCard(
         : [
             { left: clampX(other.left - GAP - card.width), top: spot.top },
             { left: clampX(other.left + other.width + GAP), top: spot.top },
-          ],
+            ...[
+              {
+                left: spot.left,
+                top:
+                  side === "below" ? other.top + other.height + GAP : other.top - GAP - card.height,
+              },
+            ].filter(onOwnSide(side)),
+          ].filter(inside),
     );
     const distance = (candidate: TourCardPlacement) =>
       Math.abs(candidate.left - spot.left) + Math.abs(candidate.top - spot.top);

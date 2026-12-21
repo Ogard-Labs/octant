@@ -215,26 +215,27 @@ export function BulkBabysitDialog(props: {
     >
       {/* What starting does stands under the title, where it is read before
           the list; the footer's line is only ever why the start waits. */}
+      {/* One list of what can start: a request with no linked thread has no
+          checkbox to tick, so the title block's one detail line counts it. A
+          second line under the title was a second detail line. */}
       <OctantDialogHeader
         title={title}
         titleId={titleId}
-        description={
+        description={[
           props.threadId === undefined
             ? `Each thread repairs its ${one} until it is ready to merge.`
             : // From a thread's own /babysit that thread repairs them all.
-              `This thread repairs each ${one} until it is ready to merge.`
-        }
+              `This thread repairs each ${one} until it is ready to merge.`,
+          ...(unlinked === 0
+            ? []
+            : [
+                unlinked === 1
+                  ? `1 ${noun} has no linked Code thread and is not listed.`
+                  : `${unlinked} ${noun}s have no linked Code thread and are not listed.`,
+              ]),
+        ].join(" ")}
         descriptionId={descriptionId}
       />
-      {/* One list of what can start: a request with no linked thread has no
-          checkbox to tick, so it is counted in one sentence instead. */}
-      {unlinked > 0 && (
-        <p className="octant-confirmation__description">
-          {unlinked === 1
-            ? `1 ${noun} has no linked Code thread and is not listed.`
-            : `${unlinked} ${noun}s have no linked Code thread and are not listed.`}
-        </p>
-      )}
       <div className="pr-page__watch-choices">
         {linked.map((row) => {
           const key = projectPullRequestKey(row);

@@ -3578,7 +3578,8 @@ export function useCodeController(options: CodeControllerOptions) {
     [restCommand],
   );
   const reopenThread = useCallback(
-    (threadId: CodeThreadId) => restCommand(threadId, reopenCodeThread),
+    (threadId: CodeThreadId, options?: { readonly undoesSettle?: true }) =>
+      restCommand(threadId, (thread) => reopenCodeThread(thread, options)),
     [restCommand],
   );
   const markThreadDone = useCallback(

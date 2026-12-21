@@ -465,6 +465,7 @@ export type RemoteDependencies = {
   > &
   Pick<WorkRequestStateWiring, "workRequestRuntime" | "workRequestService"> & {
     readonly chatService: ChatService;
+    readonly navigatorThreadId: () => string | undefined;
     /** Work's thread actions and launch host, which another member's agent acts through here. */
     readonly workThreadActionsSlot?: WorkThreadActionsSlot;
     /** The Code route service a delegated Code thread is created and started through. */
@@ -3133,6 +3134,7 @@ export function wireRemote(deps: RemoteDependencies) {
   const threadRetention = new ThreadRetentionService({
     connection: persistence.connection,
     journal: persistence.journal,
+    navigatorThreadId: deps.navigatorThreadId,
     clock: () => new Date().toISOString(),
     uuid: randomUUID,
     listWorkThreads: () =>

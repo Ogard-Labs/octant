@@ -6,7 +6,7 @@ import type {
   HostDataMapOutboundCategory,
   HostDataMapProject,
 } from "@octant/contracts/host-data-map";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, Fragment, useContext, type ReactNode } from "react";
 import {
   SettingsCompactRow,
   SettingsFactList,
@@ -212,7 +212,7 @@ function NamedLocationList(props: {
 
 function OutboundList(props: { readonly categories: ReadonlyArray<HostDataMapOutboundCategory> }) {
   return (
-    <div>
+    <div className="host-data-map__outbound">
       <h3 className="host-data-map__subheading">What leaves this computer</h3>
       <SettingsFactList
         facts={props.categories.map((category) => ({
@@ -225,9 +225,11 @@ function OutboundList(props: { readonly categories: ReadonlyArray<HostDataMapOut
 }
 
 /**
- * A path a person reads, in the ordinary face on one line: from the data
- * folder down where it lies under it, whole in its tooltip. A place the host
- * could not verify says so.
+ * A path a person reads, in the ordinary face: from the data folder down where
+ * it lies under it, whole in its tooltip. One too long for its line breaks
+ * after a slash, never inside a name: cut with an ellipsis, a bound folder's
+ * path was shown whole nowhere on the page. A place the host could not verify
+ * says so.
  */
 function LocationValue(props: { readonly location: HostDataMapLocation }) {
   const folder = useContext(DataFolder);
@@ -237,9 +239,17 @@ function LocationValue(props: { readonly location: HostDataMapLocation }) {
     folder !== undefined && path.startsWith(`${folder}/`)
       ? `${folder.slice(folder.lastIndexOf("/") + 1)}/${path.slice(folder.length + 1)}`
       : path;
+  // Each name with its slash is one unit; a line may break only between them.
+  const parts = shown.split("/");
+  const last = parts.length - 1;
   return (
     <span className="host-data-map__place" title={path}>
-      {shown}
+      {parts.map((part, index) => (
+        <Fragment key={index}>
+          <span className="host-data-map__segment">{index === last ? part : `${part}/`}</span>
+          {index === last ? null : <wbr />}
+        </Fragment>
+      ))}
     </span>
   );
 }

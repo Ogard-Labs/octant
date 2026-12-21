@@ -20,6 +20,7 @@ import {
   compareThreadBoardActivityDescending,
   deriveThreadBoardStatus,
 } from "@octant/domain/thread-board-policy";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { evaluateWorkDeliverySatisfaction } from "@octant/domain/work-delivery-policy";
 
 const ALL_BOARD_STATUSES: readonly WorkBoardStatus[] = ["ready", "in-progress", "waiting", "done"];
@@ -266,7 +267,12 @@ function buildCard(
     recovering: recovery.kind === "recovering",
   });
   const blockingReason = activity.blockingReason ?? waitingReasonLabel(derivation.reason);
-  const lastActivity = latestTimestamp(entry.thread.updatedAt, evidence.lastMeaningfulActivityAt);
+  // A pin, a rename, a snooze or an Undo of a Settle stamps `updatedAt` but is
+  // not activity, so the card reads the thread's activity time as lists do.
+  const lastActivity = latestTimestamp(
+    threadActivityTime(entry.thread),
+    evidence.lastMeaningfulActivityAt,
+  );
   const workingDirectory = entry.thread.workingDirectory ?? DEFAULT_WORKING_DIRECTORY;
   return {
     threadId: entry.thread.id,

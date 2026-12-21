@@ -330,7 +330,8 @@ describe("WorkThreadBoard", () => {
     const meta = article.querySelector(".board-card-meta");
     if (meta === null) throw new Error("Expected the card footer");
     expect(meta).toHaveTextContent("Studio");
-    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/\d+d/);
+    // One age scale for every thread: days up to a week, then weeks, then years.
+    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/^\d+[dwy]$/);
     expect(meta.querySelector(".board-card-meta__branch")).toBeNull();
     expect(meta.querySelector(".board-card-meta__diff")).toBeNull();
     // Folder, model, artifacts, citations, and delivery wait for the list view.

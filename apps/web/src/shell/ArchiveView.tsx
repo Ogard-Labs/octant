@@ -1,3 +1,4 @@
+import "../styles/archive-view.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
   ChatArchivedThreads,
@@ -317,12 +318,12 @@ export function ArchiveView(props: ArchiveViewProps) {
       ) : (
         <ul className="surface-list">
           {entries.map((entry) => (
-            <li className="surface-row" key={rowKey(entry)}>
+            <li className="surface-row archive-view__item" key={rowKey(entry)}>
               <OctantButton
                 className="archive-view__row"
                 onClick={() => props.onOpenThread(entry)}
                 type="button"
-                variant="ghost"
+                variant="bare"
               >
                 <span className="surface-row__copy">
                   <span className="oct-row-label">{entry.title}</span>
@@ -337,7 +338,6 @@ export function ArchiveView(props: ArchiveViewProps) {
                     aria-label={`Restore ${entry.title}`}
                     disabled={restoring.has(rowKey(entry))}
                     onClick={() => restore(entry)}
-                    size="sm"
                     type="button"
                     variant="secondary"
                   >

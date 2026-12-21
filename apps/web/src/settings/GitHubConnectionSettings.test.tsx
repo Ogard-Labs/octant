@@ -190,19 +190,47 @@ describe("GitHubConnectionSettings", () => {
     expect(revokeLink).toHaveAttribute("href", "https://github.com/settings/applications");
   });
 
-  it("keeps advanced diagnostics behind an explicit disclosure", async () => {
+  it("keeps diagnostics in a fold until it is opened", async () => {
+    const user = userEvent.setup();
     render(<GitHubConnectionSettings client={makeClient()} />);
     await screen.findByText("octocat");
-    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
+    await user.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
-    expect(screen.queryByText("read:org")).not.toBeInTheDocument();
-    const disclosure = screen.getByRole("button", { name: "Advanced diagnostics" });
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(disclosure);
-    expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("read:org")).toBeInTheDocument();
-    expect(screen.getByText("repo")).toBeInTheDocument();
-    expect(screen.getByText("https")).toBeInTheDocument();
+    expect(screen.getByText("read:org")).not.toBeVisible();
+    await user.click(screen.getByText("Diagnostics", { selector: ".setfold__title" }));
+    expect(screen.getByText("read:org")).toBeVisible();
+    expect(screen.getByText("repo")).toBeVisible();
+    expect(screen.getByText("https")).toBeVisible();
+  });
+
+  it("opens Manage as rows of the account's own card, with Log out last in a group of its own", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<GitHubConnectionSettings client={makeClient()} />);
+    await screen.findByText("octocat");
+    const card = container.querySelector<HTMLElement>("#settings-github");
+    expect(screen.queryByRole("button", { name: "Refresh status" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Manage GitHub" }));
+
+    // No section head inside the card: only the service's own name heads it.
+    expect(card?.querySelectorAll("h2")).toHaveLength(1);
+    const groups = card?.querySelectorAll(":scope > .setgroup") ?? [];
+    expect(groups).toHaveLength(2);
+    const [account, destructive] = [...groups];
+    // What Octant can read opens by itself while a read is unavailable, and says why.
+    expect(account).toHaveTextContent("What Octant can read");
+    expect(account).toHaveTextContent("3 of 4 available");
+    expect(screen.getByText("Grant read:project to enable Projects metadata.")).toBeVisible();
+    expect(account).toContainElement(screen.getByRole("button", { name: "Refresh status" }));
+    expect(account).toContainElement(
+      screen.getByRole("button", { name: "Enable Projects metadata" }),
+    );
+    expect(account).toHaveTextContent("Diagnostics");
+    expect(destructive).toContainElement(
+      screen.getByRole("button", { name: "Log out on this computer" }),
+    );
+    expect(destructive).toContainElement(
+      screen.getByRole("link", { name: /GitHub application settings/ }),
+    );
   });
 
   it("offers confirmed removal so an insecure credential can be set up again", async () => {
@@ -287,27 +315,39 @@ describe("GitHubConnectionSettings", () => {
     refresh.focus();
     expect(refresh).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Enable Projects metadata" })).toHaveFocus();
-    await user.tab();
+    const enable = screen.getByRole("button", { name: "Enable Projects metadata" });
+    expect(enable).toHaveFocus();
     // Diagnostics comes before the page's destructive group, which sits last.
-    expect(screen.getByRole("button", { name: "Advanced diagnostics" })).toHaveFocus();
+    // Its head is a summary: a browser stops on it, this driver's Tab passes
+    // over it, so its place is read from the document.
+    const diagnostics = screen.getByText("Diagnostics", { selector: ".setfold__title" });
+    const head = diagnostics.closest("summary");
+    const link = screen.getByRole("link", { name: /GitHub application settings/ });
+    if (head === null) throw new Error("Expected the Diagnostics fold's head");
+    expect(enable.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(head.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     await user.tab();
-    expect(screen.getByRole("link", { name: /GitHub application settings/ })).toHaveFocus();
+    expect(link).toHaveFocus();
+    // More about Log out is a summary too, between the link and the button.
+    const more = screen.getByLabelText("More about Log out");
+    const logOut = screen.getByRole("button", { name: "Log out on this computer" });
+    expect(link.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(more.compareDocumentPosition(logOut) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     await user.tab();
-    expect(screen.getByRole("button", { name: "Log out on this computer" })).toHaveFocus();
-    screen.getByRole("button", { name: "Advanced diagnostics" }).focus();
+    expect(logOut).toHaveFocus();
 
-    await user.keyboard("{Enter}");
-    expect(screen.getByText("read:org")).toBeInTheDocument();
+    await user.click(diagnostics);
+    expect(screen.getByText("read:org")).toBeVisible();
   });
 
   // Zoom / contrast / motion coverage is documented through the owned
-  // stylesheet because jsdom does not apply media queries: the shared fact
-  // rows and the capability rows collapse to one column in narrow layouts,
-  // values wrap for 200% zoom reflow, and the section declares no animation
-  // so reduced motion holds by construction.
+  // stylesheets because jsdom does not apply media queries: the shared fact
+  // rows collapse to one column in narrow layouts, as do the Settings rows
+  // the capabilities and profiles are, values wrap for 200% zoom reflow, and
+  // the section declares no animation so reduced motion holds by construction.
   it("keeps the section readable in narrow layouts, at 200% zoom, and under motion settings", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    const rowStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8");
     const factStyles = styles.slice(styles.indexOf(".settings-fact-list"));
     const githubStyles = styles.slice(
       styles.indexOf(".github-settings"),
@@ -318,8 +358,8 @@ describe("GitHubConnectionSettings", () => {
       /@media \(max-width: 720px\)[\s\S]*?\.settings-fact-list__row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(factStyles).toContain("overflow-wrap: anywhere");
-    expect(githubStyles).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*?\.github-settings__capabilities > li\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+    expect(rowStyles).toMatch(
+      /@media \(max-width: 560px\) \{(?:[^{}]|\{[^{}]*\})*?\.setrow \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).not.toContain("animation");
   });

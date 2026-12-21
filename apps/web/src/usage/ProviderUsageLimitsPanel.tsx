@@ -941,7 +941,7 @@ function EntryDetails({
   return (
     <div className="provider-limits__details">
       {entry.status === "failed" ? (
-        <div className="provider-limits__warning">
+        <div className="provider-limits__failed">
           <p>{limits === undefined ? "Refresh failed" : "Stale · refresh failed"}</p>
           {entry.failure.retryAt === undefined ? null : (
             <p>Retry after {formatTime(entry.failure.retryAt, timestampFormat)}</p>

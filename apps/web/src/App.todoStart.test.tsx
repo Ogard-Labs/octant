@@ -164,7 +164,7 @@ describe("starting a thread from a to-do", () => {
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
       await act(() => vi.dynamicImportSettled());
-      const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+      const draft = await screen.findByRole("region", { name: "New thread" });
       const input = within(draft).getByRole("textbox", { name: "First message" });
       await waitFor(() => expect(input).toHaveValue("Draft the launch post\n\nKeep it short."));
       await act(() => vi.dynamicImportSettled());
@@ -214,7 +214,7 @@ describe("starting a thread from a to-do", () => {
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
 
-      const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+      const draft = await screen.findByRole("region", { name: "New thread" });
       expect(within(draft).getByText("From to-do")).toBeVisible();
       const prompt = within(draft).getByRole("textbox", { name: "First message" });
       await waitFor(() => expect(prompt).toHaveValue("Draft the launch post\n\nKeep it short."));
@@ -266,7 +266,7 @@ describe("starting a thread from a to-do", () => {
       await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
-      return screen.findByRole("region", { name: "New Octant Chat thread" });
+      return screen.findByRole("region", { name: "New thread" });
     };
 
     let draft = await startIntoChat();
@@ -283,7 +283,7 @@ describe("starting a thread from a to-do", () => {
     // New thread returns to an unsent draft as it stands, so the person
     // leaves it for another by discarding it first.
     await user.keyboard("{Control>}n{/Control}");
-    draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    draft = await screen.findByRole("region", { name: "New thread" });
     expect(within(draft).getByText("From to-do")).toBeVisible();
     await user.click(await within(draft).findByRole("button", { name: "Draft actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "Discard draft" }));
@@ -293,12 +293,10 @@ describe("starting a thread from a to-do", () => {
         { name: "Discard" },
       ),
     );
-    await waitFor(() =>
-      expect(screen.queryByRole("region", { name: "New Octant Chat thread" })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole("region", { name: "New thread" })).toBeNull());
     await openUnfiledChatDraft(user);
     await act(() => vi.dynamicImportSettled());
-    draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unrelated");
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
 
@@ -326,12 +324,12 @@ describe("starting a thread from a to-do", () => {
       />,
     );
     await openUnfiledChatDraft(user);
-    await screen.findByRole("region", { name: "New Octant Chat thread" });
+    await screen.findByRole("region", { name: "New thread" });
 
     await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
     await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
-    const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    const draft = await screen.findByRole("region", { name: "New thread" });
     expect(await within(draft).findByText("From to-do")).toBeVisible();
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
 
@@ -356,7 +354,7 @@ describe("starting a thread from a to-do", () => {
       />,
     );
     await openUnfiledChatDraft(user);
-    const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    const draft = await screen.findByRole("region", { name: "New thread" });
     await user.type(within(draft).getByRole("textbox", { name: "First message" }), "Unsent notes");
 
     await user.click(await screen.findByRole("button", { name: /^To-dos/ }));
@@ -364,7 +362,7 @@ describe("starting a thread from a to-do", () => {
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
     await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
 
-    const keptDraft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+    const keptDraft = await screen.findByRole("region", { name: "New thread" });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(within(keptDraft).getByRole("textbox", { name: "First message" })).toHaveValue(
       "Unsent notes",
@@ -416,7 +414,7 @@ describe("starting a thread from a to-do", () => {
         />,
       );
       await openUnfiledChatDraft(user);
-      const draft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+      const draft = await screen.findByRole("region", { name: "New thread" });
       await user.type(
         within(draft).getByRole("textbox", { name: "First message" }),
         "Unsent notes",
@@ -427,7 +425,7 @@ describe("starting a thread from a to-do", () => {
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
       await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
 
-      const keptDraft = await screen.findByRole("region", { name: "New Octant Chat thread" });
+      const keptDraft = await screen.findByRole("region", { name: "New thread" });
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(within(keptDraft).getByRole("textbox", { name: "First message" })).toHaveValue(
         "Unsent notes",

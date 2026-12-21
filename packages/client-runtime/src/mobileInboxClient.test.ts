@@ -29,6 +29,7 @@ import {
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
 import { uploadMobileChatAttachment } from "./mobileAttachmentClient";
+import { decodeThreadListPage } from "@octant/contracts/thread-list";
 
 const hostId = "11111111-1111-4111-8111-111111111111";
 const now = "2026-08-05T10:00:00.000Z";
@@ -1129,6 +1130,33 @@ describe("mobileInboxClient", () => {
       modelOptionValues: { effort: "high" },
     });
     expect(changed.modelId).toBe("model-b");
+  });
+
+  it("keeps what a Settle recorded for its Undo on a listed row, and leaves it off a row without one", () => {
+    const settledAt = "2026-12-21T10:00:00.000Z";
+    const settledFrom = { at: settledAt, activityAt: "2026-12-18T09:00:00.000Z" };
+    const listed = (threadId: string, extra: object) => ({
+      mode: "work",
+      threadId,
+      title: threadId,
+      lifecycle: "active",
+      updatedAt: settledAt,
+      version: 2,
+      completedAt: settledAt,
+      ...extra,
+    });
+    const rows = mobileRowsFromThreadList(
+      "11111111-1111-4111-8111-111111111111",
+      decodeThreadListPage({
+        version: 1,
+        shelf: "settled",
+        rows: [listed("recorded", { settledFrom }), listed("settled-on-an-older-host", {})],
+      }),
+    );
+    expect(rows.find((row) => row.threadId === "recorded")?.settledFrom).toEqual(settledFrom);
+    expect(rows.find((row) => row.threadId === "settled-on-an-older-host")).not.toHaveProperty(
+      "settledFrom",
+    );
   });
 
   it("preserves coordinator and worker metadata on Code and Work inbox rows", () => {

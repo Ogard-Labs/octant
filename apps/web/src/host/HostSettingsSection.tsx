@@ -468,7 +468,10 @@ export function HostSettingsSection({
               <>
                 Stop or restart Octant's background service on the chosen computer.
                 {lifecycleSentences.plain.map((sentence) => (
-                  <Fragment key={sentence}> {sentence}</Fragment>
+                  <Fragment key={sentence}>
+                    {" "}
+                    <UnbrokenWords text={sentence} />
+                  </Fragment>
                 ))}
               </>
             }
@@ -662,10 +665,15 @@ export function HostDataSettingsSection({
                 {...(backupLabelValid
                   ? {}
                   : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
+                autoCapitalize="off"
+                autoComplete="off"
                 id={backupLabelId}
                 maxLength={64}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                placeholder="Label (optional)"
+                // The placeholder shows the form a label takes; a word that is
+                // not one is no misspelling to underline.
+                placeholder="before-upgrade"
+                spellCheck={false}
                 value={backupLabel}
               />
               <OctantButton
@@ -1362,6 +1370,26 @@ function CommandWords({ text }: { readonly text: string }) {
             <Fragment key={index}>{part}</Fragment>
           ),
         )}
+    </>
+  );
+}
+
+/**
+ * A host's sentence with each hyphenated word kept on one line: the row broke
+ * "per-user" after its hyphen, leaving "user" to start the next line.
+ */
+function UnbrokenWords({ text }: { readonly text: string }) {
+  return (
+    <>
+      {text.split(/(\S+-\S+)/).map((part, index) =>
+        index % 2 === 1 ? (
+          <span className="host-settings__word" key={index}>
+            {part}
+          </span>
+        ) : (
+          <Fragment key={index}>{part}</Fragment>
+        ),
+      )}
     </>
   );
 }

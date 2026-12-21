@@ -16,7 +16,7 @@ import { readableModelId } from "../providers/providerModelLabel";
 import { ProviderUsageHistoryChart } from "./ProviderUsageHistoryChart";
 import { UsageInfoMark } from "./UsageInfoMark";
 import { UsageTokenBar } from "./UsageTokenBar";
-import { SettingsSection } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
 import "./providerUsageHistory.css";
 
 type Range = "24h" | "7d" | "30d" | "90d";
@@ -301,11 +301,36 @@ export function ProviderUsageHistoryWorkspace(props: {
                       : ""}
           </p>
           {failedEmpty ? (
-            <OctantAlert tone="danger">
-              History could not be read. Refresh to try again.
+            // The notice carries its own way back, so nobody has to find the
+            // refresh mark at the toolbar's end.
+            <OctantAlert
+              action={
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => setRevision((value) => value + 1)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Try again
+                </OctantButton>
+              }
+              tone="danger"
+            >
+              <p>History could not be read.</p>
             </OctantAlert>
           ) : null}
-          {failedEmpty ? null : (
+          {failedEmpty ? null : nothingRecorded && props.embedded === true ? (
+            // In Settings an empty period is the one grey line of every empty
+            // Settings group, where the Overview's figures would be.
+            <SettingsSection ariaLabel="Usage overview" title="Overview">
+              <SettingsEmptyRow>
+                {(data?.coverage.length ?? 0) === 0
+                  ? "No usage in this period."
+                  : "No usage in this period. Try a longer period, or check the source coverage below."}
+              </SettingsEmptyRow>
+            </SettingsSection>
+          ) : (
             <HistoryBlock
               ariaLabel="Usage overview"
               busy={busy}
@@ -518,10 +543,9 @@ export function ProviderUsageHistoryWorkspace(props: {
                     </thead>
                     <tbody>
                       {breakdown === "model"
-                        ? modelRows.map((row, index) => (
+                        ? modelRows.map((row) => (
                             <HistoryRow
                               key={row.key}
-                              rank={index + 1}
                               label={readableModelId(row.label)}
                               id={row.label}
                               providerKey={row.providerKey}
@@ -613,8 +637,6 @@ function HistoryRow(props: {
   readonly label: string;
   /** The raw id a name in words stands for, kept in the tooltip. */
   readonly id?: string;
-  /** A model's place by the selected measure; days keep their own order. */
-  readonly rank?: number;
   readonly providerKey?: string;
   readonly tokens: number;
   readonly cost: number | undefined;
@@ -622,42 +644,28 @@ function HistoryRow(props: {
   readonly total: number | undefined;
 }) {
   const share = shareOf(props.metric === "tokens" ? props.tokens : props.cost, props.total);
-  const providerColor =
-    props.providerKey === undefined ? undefined : swatchStyle(props.providerKey);
+  // A model's share is its Share figure alone: a rank before the name and a
+  // bar under it said the same thing twice, and a provider's colour can be too
+  // dark to see on the dark ground.
   return (
     <tr>
       <th scope="row">
-        <div className="provider-history__model-cell">
-          {props.rank === undefined ? null : (
-            <span className="provider-history__rank">{props.rank}</span>
-          )}
-          <div className="provider-history__model-main">
-            <span
-              className="provider-history__model-label"
-              {...(props.id === undefined || props.id === props.label ? {} : { title: props.id })}
-            >
-              {props.providerKey === undefined ? null : (
-                <span title={props.providerKey}>
-                  <ProviderGlyph
-                    driverKind={historyProviderDriverKind(props.providerKey)}
-                    displayName={props.providerKey}
-                    size={14}
-                  />
-                  <span className="sr-only">{props.providerKey}: </span>
-                </span>
-              )}
-              {props.label}
+        <span
+          className="provider-history__model-label"
+          {...(props.id === undefined || props.id === props.label ? {} : { title: props.id })}
+        >
+          {props.providerKey === undefined ? null : (
+            <span title={props.providerKey}>
+              <ProviderGlyph
+                driverKind={historyProviderDriverKind(props.providerKey)}
+                displayName={props.providerKey}
+                size={14}
+              />
+              <span className="sr-only">{props.providerKey}: </span>
             </span>
-            {props.rank === undefined || share === undefined ? null : (
-              <span className="provider-history__share" aria-hidden="true" style={providerColor}>
-                <span
-                  className="provider-history__share-fill"
-                  style={{ width: `${Math.min(100, share * 100)}%` }}
-                />
-              </span>
-            )}
-          </div>
-        </div>
+          )}
+          {props.label}
+        </span>
       </th>
       <td>{props.cost === undefined ? "—" : dollars(props.cost)}</td>
       <td>

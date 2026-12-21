@@ -116,7 +116,7 @@ describe("handing off a thread", () => {
           expect.objectContaining({ kind: "heading", text: "Objective" }),
           expect.objectContaining({ kind: "rich-text", text: "Ship it." }),
           expect.objectContaining({ kind: "heading", text: "How to continue" }),
-          expect.objectContaining({ kind: "rich-text", text: "• Run the tests." }),
+          expect.objectContaining({ kind: "rich-text", text: "- Run the tests." }),
         ],
       }),
     );

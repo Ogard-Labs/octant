@@ -1565,7 +1565,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   }
 
   return (
-    <section aria-label={`New ${presentation.eyebrow} thread`} className="draft-thread">
+    <section aria-label="New thread" className="draft-thread">
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading />

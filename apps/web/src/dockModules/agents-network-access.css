@@ -1,0 +1,8 @@
+/* The Network access value is a row action: the 28px ghost face every other
+   control in the Agents tool stands at, so its hover wash and focus ring match
+   Pause's. At the line's own height it was a 22px pill with its ring drawn
+   tight on the words. The words keep their inline size and weight. */
+dd > .agents-network-access {
+  height: var(--oct-rail-button-h);
+  min-height: var(--oct-rail-button-h);
+}

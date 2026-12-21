@@ -845,6 +845,27 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
     ]);
   });
 
+  it("names a wrong folder name under its field and as the reason Review waits, ahead of the missing folder", async () => {
+    renderOnboarding({
+      chooseDestination: vi.fn(async () => ({ receiptId: RECEIPT_ID, displayName: "Repos" })),
+      initialMode: "bulk",
+    });
+    fireEvent.click(await screen.findByText("octant/repo-1"));
+    const review = screen.getByRole("button", { name: "Review clone plan (1)" });
+    expect(review).toHaveAccessibleDescription("Choose a destination folder to continue.");
+
+    const name = screen.getByRole("textbox", { name: "Subfolder name for octant/repo-1" });
+    fireEvent.change(name, { target: { value: "bad/name with spaces" } });
+    // A slash or a space can never stand in a folder name, so it is said at once.
+    expect(name).toHaveAttribute("aria-invalid", "true");
+    expect(name).toHaveAccessibleDescription(/^Use 1–100 letters/);
+    expect(review).toHaveAccessibleDescription("Fix the folder name of octant/repo-1.");
+
+    fireEvent.change(name, { target: { value: "repo-one" } });
+    expect(name).not.toHaveAttribute("aria-invalid");
+    expect(review).toHaveAccessibleDescription("Choose a destination folder to continue.");
+  });
+
   it("leaves a confirmed batch running on the host when the dialog closes, and shows it again on reopening", async () => {
     const commands: GithubCloneCommand[] = [];
     const running = operation({

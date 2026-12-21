@@ -4,6 +4,7 @@ import { AggregateVersion, GlobalSequence, UtcTimestamp } from "./events";
 import { ThreadReadStateFields } from "./threadReadPositions";
 import {
   ThreadActivityFields,
+  ThreadReopenFields,
   ThreadRestFields,
   ThreadLimitedFields,
   ThreadTurnFailedFields,
@@ -355,6 +356,8 @@ export type SetWorkThreadAutoSettleCommand = typeof SetWorkThreadAutoSettleComma
 export const ReopenWorkThreadCommand = Schema.Struct({
   kind: Schema.Literal("reopen-work-thread"),
   ...WorkThreadCommandFields,
+  /** An Undo of the Settle just made; see {@link ThreadReopenFields}. */
+  ...ThreadReopenFields,
 });
 export type ReopenWorkThreadCommand = typeof ReopenWorkThreadCommand.Type;
 /** Hide the thread until `until`; the host refuses a wake time that is not ahead. */

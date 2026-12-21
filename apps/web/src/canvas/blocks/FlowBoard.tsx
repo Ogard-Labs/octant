@@ -1,3 +1,4 @@
+import "../../styles/canvas-flow-board.css";
 import type { CanvasBlock, CanvasFlowBlock, CanvasMockupBlock } from "@octant/contracts/canvas";
 import {
   CANVAS_MOCKUP_DEVICE_NAME,
@@ -170,12 +171,17 @@ export function FlowBoard(props: FlowBoardProps) {
   const viewHeight = drawn === undefined ? fullHeight : drawn.bottom - drawn.top + FIT_MARGIN * 2;
   const viewBox = `${viewport.x} ${viewport.y + drawnTop} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
   // The box keeps the scale a 16:9 box drew the whole layout at, and is only
-  // as tall as the drawn screens need.
+  // as tall as the drawn screens need. Narrower than that box it keeps the
+  // screens' height at 100% and narrows to the picture's own width, past
+  // which it scrolls sideways.
+  const naturalWidth = Math.max(viewWidth, (fullHeight * 16) / 9);
   const boardStyle =
     drawn === undefined
       ? undefined
       : ({
-          "--canvas-flow-crop-ratio": `${String(Math.max(viewWidth, (fullHeight * 16) / 9))} / ${String(viewHeight)}`,
+          "--canvas-flow-crop-ratio": `${String(naturalWidth)} / ${String(viewHeight)}`,
+          "--canvas-flow-picture-height": `${String(viewHeight)}px`,
+          "--canvas-flow-picture-width": `${String(viewWidth)}px`,
         } as CSSProperties);
   const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
   const editable = props.layoutRuntime !== undefined && !pending;
@@ -365,110 +371,114 @@ export function FlowBoard(props: FlowBoardProps) {
           </OctantButton>
         </BoardZoomControls>
       </div>
-      <svg
-        className="canvas-board__svg"
-        role="presentation"
-        onPointerCancel={onPointerUp}
-        onPointerDown={onBackgroundPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        ref={svgRef}
-        style={boardStyle}
-        viewBox={viewBox}
-      >
-        <defs>
-          <marker
-            className="canvas-block__diagram-arrowhead"
-            id={`${markerScope}-arrow`}
-            markerHeight={8}
-            markerWidth={8}
-            orient="auto-start-reverse"
-            refX={9}
-            refY={5}
-            viewBox="0 0 10 10"
-          >
-            <path d="M 0 0 L 10 5 L 0 10 z" />
-          </marker>
-        </defs>
-        {layout.edges.map((edge) => {
-          // The label sits at the route's middle, offset above the line, so it
-          // reads between the screens it joins rather than over either.
-          const first = edge.points[0];
-          const last = edge.points.at(-1);
-          const labelX =
-            first === undefined || last === undefined ? 0 : first.x + (last.x - first.x) / 2;
-          const labelY =
-            first === undefined || last === undefined ? 0 : first.y + (last.y - first.y) / 2 - 6;
-          return (
-            <g key={edge.edgeId} data-edge-id={edge.edgeId}>
-              <polyline
-                className="canvas-block__diagram-edge canvas-flow-board__edge"
-                data-tone={edge.tone}
-                markerEnd={`url(#${markerScope}-arrow)`}
-                points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
-              />
-              {edge.label === undefined ? null : (
-                <text className="canvas-block__diagram-edge-label" x={labelX} y={labelY}>
-                  {edge.label}
-                </text>
-              )}
-            </g>
-          );
-        })}
-        {layout.screens.map((screen) => (
-          <foreignObject
-            height={screen.height + FLOW_SCREEN_LABEL_ALLOWANCE}
-            key={screen.screenId}
-            width={screen.width}
-            x={screen.x}
-            y={screen.y}
-          >
-            <div
-              aria-label={`${screen.label} screen`}
-              className="canvas-flow-board__screen"
-              data-screen-id={screen.screenId}
-              data-source={screen.source}
-              onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
-              onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
-              role={editable ? "button" : undefined}
-              // The layout's box sets where the edges join: its mid-height. A
-              // design frame fills the box; a mockup frame is as tall as its
-              // content and centred on that mid-height, so the arrow still
-              // meets its side without four fifths of an empty phone below.
-              style={{ "--canvas-flow-screen-h": `${String(screen.height)}px` } as CSSProperties}
-              tabIndex={editable ? 0 : undefined}
+      {/* At its natural scale the board scrolls sideways in a narrow column
+          rather than shrinking its screens until their words cannot be read. */}
+      <div className="canvas-flow-board__scroll">
+        <svg
+          className="canvas-board__svg"
+          role="presentation"
+          onPointerCancel={onPointerUp}
+          onPointerDown={onBackgroundPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          ref={svgRef}
+          style={boardStyle}
+          viewBox={viewBox}
+        >
+          <defs>
+            <marker
+              className="canvas-block__diagram-arrowhead"
+              id={`${markerScope}-arrow`}
+              markerHeight={8}
+              markerWidth={8}
+              orient="auto-start-reverse"
+              refX={9}
+              refY={5}
+              viewBox="0 0 10 10"
             >
-              {screen.source === "mockup" ? (
-                <MockupScreen
-                  blockId={screen.blockId}
-                  blocks={props.blocks}
-                  {...(screen.variantId === undefined ? {} : { variantId: screen.variantId })}
+              <path d="M 0 0 L 10 5 L 0 10 z" />
+            </marker>
+          </defs>
+          {layout.edges.map((edge) => {
+            // The label sits at the route's middle, offset above the line, so it
+            // reads between the screens it joins rather than over either.
+            const first = edge.points[0];
+            const last = edge.points.at(-1);
+            const labelX =
+              first === undefined || last === undefined ? 0 : first.x + (last.x - first.x) / 2;
+            const labelY =
+              first === undefined || last === undefined ? 0 : first.y + (last.y - first.y) / 2 - 6;
+            return (
+              <g key={edge.edgeId} data-edge-id={edge.edgeId}>
+                <polyline
+                  className="canvas-block__diagram-edge canvas-flow-board__edge"
+                  data-tone={edge.tone}
+                  markerEnd={`url(#${markerScope}-arrow)`}
+                  points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
                 />
-              ) : (
-                <DesignScreen
-                  {...(props.designAssetRuntime === undefined
-                    ? {}
-                    : { assetRuntime: props.designAssetRuntime })}
-                  blockId={screen.blockId}
-                  blocks={props.blocks}
-                  {...(screen.frameId === undefined ? {} : { frameId: screen.frameId })}
-                  height={screen.height}
-                  scale={screen.scale}
-                  width={screen.width}
-                />
-              )}
-              {screenNamedInFrame(screen, props.blocks) ? null : (
-                <span className="canvas-flow-board__screen-label">{screen.label}</span>
-              )}
-              {callouts.get(screen.screenId) === undefined ? null : (
-                <span aria-hidden="true" className="canvas-flow-board__callout">
-                  {String(callouts.get(screen.screenId))}
-                </span>
-              )}
-            </div>
-          </foreignObject>
-        ))}
-      </svg>
+                {edge.label === undefined ? null : (
+                  <text className="canvas-block__diagram-edge-label" x={labelX} y={labelY}>
+                    {edge.label}
+                  </text>
+                )}
+              </g>
+            );
+          })}
+          {layout.screens.map((screen) => (
+            <foreignObject
+              height={screen.height + FLOW_SCREEN_LABEL_ALLOWANCE}
+              key={screen.screenId}
+              width={screen.width}
+              x={screen.x}
+              y={screen.y}
+            >
+              <div
+                aria-label={`${screen.label} screen`}
+                className="canvas-flow-board__screen"
+                data-screen-id={screen.screenId}
+                data-source={screen.source}
+                onKeyDown={(event) => onScreenKeyDown(event, screen.screenId)}
+                onPointerDown={(event) => onScreenPointerDown(event, screen.screenId)}
+                role={editable ? "button" : undefined}
+                // The layout's box sets where the edges join: its mid-height. A
+                // design frame fills the box; a mockup frame is as tall as its
+                // content and centred on that mid-height, so the arrow still
+                // meets its side without four fifths of an empty phone below.
+                style={{ "--canvas-flow-screen-h": `${String(screen.height)}px` } as CSSProperties}
+                tabIndex={editable ? 0 : undefined}
+              >
+                {screen.source === "mockup" ? (
+                  <MockupScreen
+                    blockId={screen.blockId}
+                    blocks={props.blocks}
+                    {...(screen.variantId === undefined ? {} : { variantId: screen.variantId })}
+                  />
+                ) : (
+                  <DesignScreen
+                    {...(props.designAssetRuntime === undefined
+                      ? {}
+                      : { assetRuntime: props.designAssetRuntime })}
+                    blockId={screen.blockId}
+                    blocks={props.blocks}
+                    {...(screen.frameId === undefined ? {} : { frameId: screen.frameId })}
+                    height={screen.height}
+                    scale={screen.scale}
+                    width={screen.width}
+                  />
+                )}
+                {screenNamedInFrame(screen, props.blocks) ? null : (
+                  <span className="canvas-flow-board__screen-label">{screen.label}</span>
+                )}
+                {callouts.get(screen.screenId) === undefined ? null : (
+                  <span aria-hidden="true" className="canvas-flow-board__callout">
+                    {String(callouts.get(screen.screenId))}
+                  </span>
+                )}
+              </div>
+            </foreignObject>
+          ))}
+        </svg>
+      </div>
       {(props.block.annotations ?? []).length === 0 ? null : (
         <ol className="canvas-flow-board__callouts" aria-label={`Callouts on ${props.block.title}`}>
           {(props.block.annotations ?? []).map((annotation, index) => (

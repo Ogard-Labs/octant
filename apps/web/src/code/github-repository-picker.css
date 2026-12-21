@@ -28,6 +28,26 @@
   min-width: 0;
 }
 
+/* In a dialog the search is the shared 28px field with its edge, the glyph
+   inside it: the popup's borderless 32px search stood apart from the edged
+   name and folder fields beside it. */
+.github-picker__search--framed {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.github-picker__search--framed > svg {
+  position: absolute;
+  inset-inline-start: var(--oct-space-2);
+  color: var(--oct-meta);
+  pointer-events: none;
+}
+
+.github-picker__search--framed > input {
+  padding-inline-start: var(--oct-space-8);
+}
+
 /* A field in a dialog, not a popup's search: its placeholder is the shared
    hint ink the other fields use, not the typed text's. */
 .github-picker__search.octant-popover-search input::placeholder {

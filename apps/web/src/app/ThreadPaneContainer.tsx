@@ -1235,9 +1235,13 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         })
                       }
                       onCanvasReferencesObserved={noteCanvasReferences}
-                      onThreadHandedOff={(threadId: string, outcome: ThreadHandOffOutcome) => {
+                      onThreadHandedOff={(
+                        threadId: string,
+                        outcome: ThreadHandOffOutcome,
+                        mode: OctantMode = "chat",
+                      ) => {
                         if (outcome.kind === "handed-off") {
-                          noteHandedOffDocument("chat", threadId, outcome.canvasId);
+                          noteHandedOffDocument(mode, threadId, outcome.canvasId);
                         }
                       }}
                       onOpenCanvas={(entry) =>

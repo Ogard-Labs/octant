@@ -25,7 +25,13 @@
   min-height: 0;
 }
 
+/* The rows share three columns: every file name, then every snippet from
+   one left edge after the widest name, then the Enter hint. A snippet that
+   followed its own name, or ended at the row's end, made a ragged column. */
 .code-search-dialog__body > .command-palette__results {
+  display: grid;
+  grid-template-columns: fit-content(60%) minmax(0, 1fr) auto;
+  align-content: start;
   min-height: 0;
   max-height: none;
   flex: 1 1 auto;
@@ -35,24 +41,37 @@
   display: none;
 }
 
-.code-search-dialog__body > .command-palette__empty {
-  margin: 0;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  text-align: start;
-}
-
-.code-search-dialog__count {
-  margin: 0;
+/* The count stands over the rows on the field's inset. With no rows, the one
+   line (what to type, no match and Clear search) takes the first row's place
+   and height, not a place of its own above the empty room. */
+.code-search-dialog__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--oct-space-2);
+  min-height: var(--oct-space-6);
   padding: var(--oct-space-2) var(--oct-space-4) 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-/* A row is one line, never shrunk below its content: in the capped list a
-   snippet that wrapped to two lines ran over the file name and the rows
-   round it. The snippet is cut at the row's end and said whole in its
-   tooltip; the file name is never cut. */
+.code-search-dialog__status[data-line] {
+  min-height: calc(var(--oct-space-8) + var(--oct-menu-row-h));
+  padding-top: var(--oct-space-8);
+  font-size: var(--oct-text-detail);
+}
+
+.code-search-dialog__status > p {
+  margin: 0;
+}
+
+/* A row is one line on the list's columns, never shrunk below its content:
+   a snippet is cut at its column's end and said whole in its tooltip; the
+   file name is never cut. */
 .code-search-dialog__body .command-palette__result {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   flex: none;
 }
 
@@ -60,19 +79,15 @@
    line of its own above it. */
 .code-search-dialog__body .command-palette__result-title {
   display: inline-flex;
-  flex: none;
   min-width: 0;
-  max-width: 70%;
   align-items: center;
   gap: var(--oct-space-2);
   white-space: nowrap;
 }
 
 .code-search-dialog__body .command-palette__result-detail {
-  flex: 1 1 0;
   min-width: 0;
   overflow: hidden;
-  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

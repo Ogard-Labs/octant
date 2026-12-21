@@ -58,6 +58,22 @@ describe("Code thread commands", () => {
     expect(command).toMatchObject({ kind, expectedVersion: thread.version });
   });
 
+  it("marks the Undo of a Settle only where the host recorded that Settle", () => {
+    const at = decodeUtcTimestamp("2026-07-21T13:00:00.000Z");
+    const settled: CodeThread = {
+      ...thread,
+      completedAt: at,
+      settledFrom: { at, activityAt: thread.updatedAt },
+    };
+    expect(reopenCodeThread(settled, { undoesSettle: true })).toMatchObject({
+      undoesSettle: true,
+    });
+    // A host that predates the mark records no Settle, and would refuse the field.
+    const unrecorded = reopenCodeThread({ ...thread, completedAt: at }, { undoesSettle: true });
+    expect(unrecorded).not.toHaveProperty("undoesSettle");
+    expect(reopenCodeThread(settled)).not.toHaveProperty("undoesSettle");
+  });
+
   it("finds a thread by its branded identifier", () => {
     expect(findCodeThread([thread], String(thread.id) as CodeThread["id"])).toBe(thread);
   });

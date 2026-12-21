@@ -127,7 +127,13 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
           </label>
         </div>
       )}
-      {visibleProjects.length === 0 ? (
+      {visibleProjects.length === 0 && filtered ? (
+        // No match stands where the rows would, under the search, as Artifacts'
+        // does; only a page with no Project centres its line in the page's box.
+        <div className="projects-directory__no-match">
+          <OctantEmpty layout="line" {...emptyProps} />
+        </div>
+      ) : visibleProjects.length === 0 ? (
         <OctantEmpty layout="line" {...emptyProps} />
       ) : (
         <div className="projects-table">

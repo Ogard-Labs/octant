@@ -10,7 +10,8 @@ const VIEWS: ReadonlyArray<{ readonly id: CodeProjectDestination; readonly label
 /**
  * The switch between a Code Project's two views. It stands in the pane's
  * header after the Project's name, where a thread's title is, so the name
- * keeps its place whichever of the Project's views or threads is open.
+ * keeps its place whichever of the Project's views or threads is open. It is a
+ * tray: 24px segments in a 28px well.
  */
 export function ProjectViewsSwitch(props: {
   readonly current: CodeProjectDestination;
@@ -32,7 +33,7 @@ export function ProjectViewsSwitch(props: {
           aria-current={view.id === props.current ? "page" : undefined}
           key={view.id}
           onClick={() => props.onSelect(view.id)}
-          size="xs"
+          size="sm"
           type="button"
           variant={view.id === props.current ? "secondary" : "ghost"}
         >

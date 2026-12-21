@@ -53,10 +53,11 @@
   gap: var(--oct-space-3);
   container-type: inline-size;
 }
-/* With drafts to search, the top stands where the full list would put it, so
-   filtering shortens the list under the field and the dialog does not jump
-   (centred, its top moved from 277 to 323 as the list shrank). */
-.saved-drafts:has(.saved-drafts__search) {
+/* The top stands where the full list would put it, with drafts or without,
+   so filtering shortens the list under the field and the dialog does not jump
+   (centred, its top moved from 277 to 323 as the list shrank), and it opens
+   in one place whether anything is saved. */
+.saved-drafts {
   align-self: flex-start;
   margin-top: max(0px, calc((100vh - 48px - 168px - min(48vh, 26rem)) / 2));
 }
@@ -95,18 +96,20 @@
   position: absolute;
   inset-inline-end: 2px;
 }
+/* The rows' wash reaches 8px past the content's edges, so a draft's words
+   and its delete mark stand on the 16px inset the field and the hint use. */
 .saved-drafts__list {
   min-height: min(4rem, 28vh);
   max-height: min(48vh, 26rem);
   list-style: none;
   overflow: auto;
   padding: 0;
-  margin: 0;
+  margin: 0 calc(-1 * var(--oct-space-2));
   overscroll-behavior: contain;
 }
 .saved-drafts__list li {
   border-radius: var(--oct-radius-md);
-  padding-inline-end: var(--oct-space-1);
+  padding-inline-end: var(--oct-space-2);
 }
 .saved-drafts__list li:is(:hover, :focus-within) {
   background: var(--octant-selection);
@@ -177,15 +180,15 @@
   border-block-start: 1px solid var(--oct-hairline);
   overflow-wrap: anywhere;
 }
-/* No match: one line where the rows were, at the rows' inset, with Clear
-   search after it; the field and the hint stay where they are. */
+/* No match: one line where the rows were, on the content's edge with the
+   rows' words, with Clear search after it; the field and the hint stay. */
 .saved-drafts__empty {
   display: flex;
   flex-wrap: wrap;
+  align-content: flex-start;
   align-items: center;
   gap: var(--oct-space-2);
   min-height: var(--oct-menu-row-h);
-  padding-inline: var(--oct-space-2);
   font-size: var(--oct-text-detail);
 }
 .saved-drafts__empty > p {

@@ -563,7 +563,7 @@ describe("CodeFilesViewer", () => {
     mount({ listingFails: true });
     const state = await screen.findByRole("alert");
     expect(state).toHaveTextContent("This checkout can't be read");
-    expect(state).toHaveTextContent("Code checkout is unavailable.");
+    expect(state).toHaveTextContent("Octant can't reach the thread's checkout right now.");
     expect(within(state).getByRole("button", { name: "Try again" })).toBeVisible();
     // No tree to browse and no file to choose: the pane says so, and the
     // stylesheet takes the tab row and the viewer's own column away.

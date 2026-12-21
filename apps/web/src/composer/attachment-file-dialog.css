@@ -116,9 +116,10 @@
   display: contents;
 }
 
+/* The zoom group stands 8px from the count, the gap between the answers. */
 .octant-dialog__lead .pdf-attachment__controls {
   flex-wrap: nowrap;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
 }
 
 .octant-dialog__lead .pdf-attachment__controls .attachment-file-dialog__note {
