@@ -26618,13 +26618,19 @@ describe("continuing a Code turn a restart cut off", () => {
   });
 
   it.each([
-    ["leaves a turn the shutdown cut off open for the harness, as a crash does", false, []],
+    ["leaves a turn the shutdown cut off open for the harness, as a crash does", "running", []],
     [
       "still tells the harness a turn its person stopped before the shutdown ended",
-      true,
+      "stopped",
       ["ended"],
     ],
-  ] as const)("%s", async (_, stoppedFirst, expected) => {
+    ["still tells the harness a turn that failed before the shutdown ended", "failed", ["ended"]],
+    [
+      "still tells the harness a turn that finished before the shutdown ended",
+      "completed",
+      ["ended"],
+    ],
+  ] as const)("%s", async (_, before, expected) => {
     const first = provider();
     const settled = Promise.withResolvers<void>();
     const harness: string[] = [];
@@ -26641,13 +26647,26 @@ describe("continuing a Code turn a restart cut off", () => {
     try {
       await host.runtime.execute(windowId, start(61));
       await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
-      if (stoppedFirst) {
+      if (before === "stopped") {
         await host.runtime.execute(windowId, {
           kind: "cancel-provider-turn",
           operationId: operationId(62),
           threadId,
           checkoutId,
         });
+      }
+      if (before === "failed" || before === "completed") {
+        await Effect.runPromise(
+          Queue.offer(
+            first.queue,
+            before === "failed"
+              ? providerEvent({ kind: "failed", message: "Provider failed." })
+              : providerEvent({ kind: "completed" }),
+          ),
+        );
+        // The turn ended on its own, before the shutdown began.
+        await settled.promise;
+        await vi.waitFor(() => expect(harness).toEqual(["ended"]));
       }
       // The driver answers the shutdown's interrupt at once, while the
       // journal is still open: the turn's end reaches the harness in time.
@@ -26660,7 +26679,8 @@ describe("continuing a Code turn a restart cut off", () => {
       await host.runtime.close();
       await settled.promise;
       // A cut-off turn stays open for the harness, as a crash leaves it, so
-      // the next start asks for recovery; a person's Stop still ended it.
+      // the next start asks for recovery; a person's Stop, a failure or a
+      // finish before the shutdown still ended it, once.
       expect(harness).toEqual(expected);
     } finally {
       host.close();
