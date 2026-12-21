@@ -924,10 +924,7 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
           {/* That some actions always ask is what every profile shares, so
               it is the fold's closed line and its first sentence, not a
               loose note between the SSH notice and the list. */}
-          <SettingsFold
-            state={SHIELD_SERVERS_ALWAYS_ASK_STATE}
-            title="What each profile allows"
-          >
+          <SettingsFold state={SHIELD_SERVERS_ALWAYS_ASK_STATE} title="What each profile allows">
             <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
             <ul className="shield-servers__profiles">
               {PROFILE_ORDER.map((id) => (
