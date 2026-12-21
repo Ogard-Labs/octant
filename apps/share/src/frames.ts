@@ -366,8 +366,10 @@ export function handleFrame(
   // A token minted for a static frame never opens the script policy, and a
   // running token only opens a design that declared it runs script.
   if (mode === "running" && block.runsScript !== true) return plain(404, "Not found", refused);
-  // Nor one that names a kit library, which this service does not hold.
-  if (mode === "running" && (block.libraries?.length ?? 0) > 0) {
+  // Nor one that names a kit library, which this service does not hold, or
+  // one that reads the Canvas's tables and sheets, whose values only the host
+  // writes into a page.
+  if (mode === "running" && ((block.libraries?.length ?? 0) > 0 || (block.data?.length ?? 0) > 0)) {
     return plain(404, "Not found", refused);
   }
   const requestedFrameId = url.searchParams.get("f") ?? undefined;

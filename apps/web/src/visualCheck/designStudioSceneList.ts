@@ -16,6 +16,8 @@ export const DESIGN_STUDIO_RUN_SCENE = "design-studio-run";
 export const DESIGN_STUDIO_EXPLORE_SCENE = "design-studio-explore";
 /** The code the phone app reads to open the design's thread. */
 export const DESIGN_STUDIO_PHONE_SCENE = "design-studio-phone";
+/** An animation running on the desktop app's surface, offering to record it to a video. */
+export const DESIGN_RECORDING_SCENE = "design-recording";
 
 /**
  * Design Studio's ways to work with the agent and hand a design on, kept apart
@@ -47,4 +49,5 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   },
   { id: DESIGN_STUDIO_EXPLORE_SCENE, waitFor: '[role="dialog"]', narrow: true },
   { id: DESIGN_STUDIO_PHONE_SCENE, waitFor: '[data-testid="design-studio-phone-qr"]' },
+  { id: DESIGN_RECORDING_SCENE, waitFor: '[data-testid="design-record"]', narrow: true },
 ];

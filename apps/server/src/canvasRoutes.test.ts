@@ -2263,6 +2263,14 @@ describe("canvas routes", () => {
       ],
     };
     const still = { ...checkout, blockId: "still" as never, runsScript: undefined };
+    // The table the prototype reads, from this same version.
+    const sales = {
+      blockId: "sales" as never,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table" as const,
+      columns: [{ id: "offer" as never, label: "Offer", type: "text" as const }],
+      rows: [["Spring sale"]],
+    };
     const inlineVisual = {
       blockId: "inline-visual" as never,
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -2285,7 +2293,15 @@ describe("canvas routes", () => {
         ...current,
         versionId: versionId as never,
         sequence: 2,
-        definition: { ...current.definition, blocks: [checkout, still, inlineVisual] },
+        definition: {
+          ...current.definition,
+          blocks: [
+            { ...checkout, data: [{ name: "sales", blockId: "sales" as never }] },
+            still,
+            inlineVisual,
+            sales,
+          ],
+        },
       },
     });
     const store = new WindowAuthorityStore();
@@ -2399,6 +2415,10 @@ describe("canvas routes", () => {
     expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="');
     expect(html).not.toContain("octant-asset:");
     expect(html).toMatch(/id="done" data-start/);
+    // The table it reads is written in as values, ahead of its own script.
+    expect(html).toContain('Object.defineProperty(window, "octant"');
+    expect(html.indexOf("Spring sale")).toBeGreaterThan(-1);
+    expect(html.indexOf("Spring sale")).toBeLessThan(html.indexOf("function pay()"));
     expect(resolveDesignAssets).toHaveBeenCalledWith(
       expect.objectContaining({ blockId: "checkout" }),
       expect.objectContaining({ mode: "chat", projectId, threadId }),

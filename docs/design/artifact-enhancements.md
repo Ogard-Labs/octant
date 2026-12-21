@@ -3,8 +3,10 @@
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, and 3, the generator and library, are fully built, and
 so are phase 8's deck parts (the PowerPoint export, the deck PDF, and
-selectable slide text) and phase 9's library kit and brand on running designs;
-nothing else here is.** [Canvas](canvas.md),
+selectable slide text), phase 9's library kit and brand on running designs,
+phases 11 and 12's Design Studio parts, phase 13's whiteboard, and phase 14's
+motion, recording, and running designs that read the Canvas's own tables and
+sheets; nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -541,9 +543,11 @@ as a single running design, shown with Play, for a person who brings one.
   fields, and print, exports, and shares draw every state in order.
 - **Explorables.** A visualization that needs its own interaction (a simulation,
   a custom D3 graphic) is a running design built with the library kit. It may
-  read the Canvas's own sheets and tables through the bridge, read-only, so it
-  stays in step with the numbers. That read is a new bridge capability, and the
-  threat model is updated for it before it is built.
+  read the Canvas's own sheets and tables, read-only, so it stays in step with
+  the numbers. That read is built (phase 14), after its threat model update
+  (F25). It is not a request over the bridge: the host writes the values into
+  the page when it draws it, from the version the reader may read, so the page
+  asks for nothing and the bridge gains no message.
 
 ## Diagrams and boards
 
@@ -637,7 +641,12 @@ clickable app and a handoff to code.
   sending to a paired phone remains.
 - **Record a walkthrough.** Play and Run can be recorded to a video file in the
   host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
-  the library check, so a prototype can be shown where it cannot run.
+  the library check, so a prototype can be shown where it cannot run. Run in
+  the desktop app is built
+  ([Canvas: Motion, recording, and the Canvas's own data](canvas.md#motion-recording-and-the-canvass-own-data)),
+  with the runtime's own media recorder on the canvas the desktop paints, which
+  writes MP4 or WebM itself, so no muxer or other dependency was needed. Play,
+  and Run in a browser, whose sandboxed frame the window cannot read, remain.
 
 **Handing off**
 
@@ -655,7 +664,8 @@ clickable app and a handoff to code.
 _Rationale:_ every studio capability is either an edit the host already knows
 how to journal (layer edits, directions, comments, flows) or a running page
 under today's containment. Nothing here gives a frame new authority except the
-read-only data bridge for explorables, which waits for its threat model update.
+Canvas's own tables and sheets for explorables and data apps, which the host
+writes into the page as frozen values (threat model F25, built in phase 14).
 
 ## New artifact kinds
 
@@ -674,10 +684,12 @@ board remains.
   chart) is a running design with a timeline, built with the animation library
   in the kit, and exported to video by the same recording path as a prototype
   walkthrough. It sits in the library as a video artifact, with its source kept
-  so an agent can revise it.
-- **Data apps.** A prototype that reads the Canvas's own sheets through the
-  read-only bridge, so a small calculator, planner, or explorer works on the
-  person's real numbers without leaving the document.
+  so an agent can revise it. Built in phase 14: a running design's `motion`
+  gives its length, and Record video in the desktop app records it.
+- **Data apps.** A prototype that reads the Canvas's own sheets, read-only, so
+  a small calculator, planner, or explorer works on the person's real numbers
+  without leaving the document. Built in phase 14 as a running design's
+  `data`.
 
 ## Media and the rest
 
@@ -792,8 +804,13 @@ that changes what people can do links a user guide PR.
     with no new dependency. Images on a board, waterfall, bullet, and slope
     charts, data stories, the formula bar, named ranges, summaries, and chart
     from a selection remain.
-14. **Motion, recording, explorables, and data apps,** after the threat model
-    update for the read-only data bridge.
+14. **Motion, recording, explorables, and data apps (built),** after the
+    threat model update (F25 and F26). Motion at Canvas schema 46, with no
+    share version, and the Canvas's own tables and sheets in a running design
+    at Canvas schema 47 and share version 28. No new dependency: recording uses
+    the runtime's own media recorder instead of WebCodecs and a muxer, and the
+    data is written into the page as values rather than asked for over the
+    bridge. Recording Play, and recording in a browser, remain.
 
 ## Decisions
 

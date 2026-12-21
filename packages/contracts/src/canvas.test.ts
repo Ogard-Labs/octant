@@ -61,6 +61,8 @@ import {
   CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION,
   CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_SCHEMA_VERSION,
+  CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
+  CANVAS_DESIGN_DATA_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -2394,8 +2396,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBeGreaterThan(CANVAS_LOOKS_SCHEMA_VERSION);
     // The deck kit and the running kit follow the choice candidates, in turn.
-    // Design components, React prototypes, and whiteboards come later, and
-    // the newest is the current version.
+    // Design components, React prototypes, whiteboards, a design's motion,
+    // and a design's data come later, and the newest is the current version.
     expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBe(36);
     expect(CANVAS_DECK_KIT_SCHEMA_VERSION).toBe(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION + 1);
     expect(CANVAS_RUNNING_KIT_SCHEMA_VERSION).toBe(CANVAS_DECK_KIT_SCHEMA_VERSION + 1);
@@ -2404,7 +2406,57 @@ describe("tabs and columns layout groups", () => {
       CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION + 1,
     );
     expect(CANVAS_WHITEBOARD_SCHEMA_VERSION).toBe(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_SCHEMA_VERSION);
+    expect(CANVAS_DESIGN_MOTION_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_SCHEMA_VERSION + 1);
+    expect(CANVAS_DESIGN_DATA_SCHEMA_VERSION).toBe(CANVAS_DESIGN_MOTION_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION);
+  });
+
+  it("gates a design's motion at version 46 and its data at version 47", () => {
+    const running = {
+      blockId: "teaser",
+      kind: "design",
+      title: "Teaser",
+      size: "desktop",
+      runsScript: true,
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Hello</h1>" }],
+    };
+    const sales = {
+      blockId: "sales",
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const document = (blocks: ReadonlyArray<Record<string, unknown>>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: blocks.map((block) => ({ ...block, schemaVersion })),
+    });
+    const animated = { ...running, motion: { seconds: 12 } };
+    expect(decodeCanvasDefinition(document([animated], 46)).blocks[0]).toMatchObject({
+      motion: { seconds: 12 },
+    });
+    expect(() => decodeCanvasDefinition(document([animated], 45))).toThrow(
+      "A design's motion requires Canvas schema version 46.",
+    );
+    for (const seconds of [0, 61, 2.5]) {
+      expect(() =>
+        decodeCanvasDefinition(document([{ ...running, motion: { seconds } }], 46)),
+      ).toThrow();
+    }
+    const reading = { ...running, data: [{ name: "sales", blockId: "sales" }] };
+    expect(decodeCanvasDefinition(document([sales, reading], 47)).blocks[1]).toMatchObject({
+      data: [{ name: "sales", blockId: "sales" }],
+    });
+    expect(() => decodeCanvasDefinition(document([sales, reading], 46))).toThrow(
+      "A design that reads the Canvas's tables and sheets requires Canvas schema version 47.",
+    );
+    for (const name of ["Sales", "1st", "sales data", ""]) {
+      expect(() =>
+        decodeCanvasDefinition(
+          document([sales, { ...running, data: [{ name, blockId: "sales" }] }], 47),
+        ),
+      ).toThrow();
+    }
   });
 
   it("gates a running design's brand and kit libraries at version 38", () => {

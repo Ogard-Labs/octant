@@ -1,17 +1,23 @@
 import {
+  CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
+  decodeCanvasDefinition,
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import { redrawDesignComponentInstances } from "@octant/domain";
 import type { ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
+import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
+import { CanvasDocument } from "../canvas/CanvasDocument";
+import { chatProvenance } from "../canvas/test-fixtures";
 import { DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
 import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
 import {
+  DESIGN_RECORDING_SCENE,
   DESIGN_STUDIO_AGENT_MENU_SCENE,
   DESIGN_STUDIO_ASK_SCENE,
   DESIGN_STUDIO_ASSETS_SCENE,
@@ -202,6 +208,81 @@ function ComponentsScene() {
   );
 }
 
+/**
+ * The desktop app's prototype host, as much as the recording scene needs: it
+ * opens the page and answers for it with a heartbeat every second, so the
+ * prototype stays running while its picture is taken. It paints nothing.
+ */
+function installRecordingSceneHost(): void {
+  const host = window as { octantHost?: unknown };
+  if (host.octantHost !== undefined) return;
+  const listeners = new Set<(event: unknown) => void>();
+  const nothing = (): void => undefined;
+  host.octantHost = {
+    setProviderCredential: nothing,
+    providerCredentialStatus: nothing,
+    clearProviderCredential: nothing,
+    listProviderApiKeys: nothing,
+    addProviderApiKey: nothing,
+    prepareCanvasPrototypeSurface: async () => ({ status: "ready" }),
+    subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    openCanvasPrototype: async ({ surfaceId }: { readonly surfaceId: string }) => {
+      const beat = () => {
+        for (const listener of listeners) {
+          listener({
+            kind: "bridge",
+            surfaceId,
+            payload: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "heartbeat" },
+          });
+        }
+      };
+      window.setInterval(beat, 1_000);
+      queueMicrotask(beat);
+      return { status: "open" };
+    },
+    sendCanvasPrototypeInput: async () => undefined,
+    resizeCanvasPrototype: async () => undefined,
+    acknowledgeCanvasPrototypeFrame: async () => undefined,
+    closeCanvasPrototype: async () => undefined,
+  };
+}
+
+/** A product teaser: an animation eight seconds long, run on the desktop surface. */
+const teaser = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Launch teaser",
+  provenance: chatProvenance,
+  sourceManifest: [],
+  blocks: [
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "teaser",
+      kind: "design",
+      title: "Launch teaser",
+      size: "phone",
+      runsScript: true,
+      motion: { seconds: 8 },
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<main><h1>Plan the trip together</h1></main><script>document.querySelector("h1").animate([{ opacity: 0 }, { opacity: 1 }], 800);</script>',
+        },
+      ],
+    },
+  ],
+});
+
+const desktopRun: DesignRunRuntime = {
+  start: async () => ({ kind: "ready", url: "about:blank" }),
+  contained: true,
+  drawnIn: "desktop-surface",
+  runsOnOpen: true,
+};
+
 export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_AGENT_MENU_SCENE,
@@ -247,5 +328,13 @@ export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_PHONE_SCENE,
     render: () => <StudioPhoneDialog link={HOST.phoneLink ?? ""} onClose={noop} />,
+  },
+  {
+    id: DESIGN_RECORDING_SCENE,
+    render: () => {
+      installRecordingSceneHost();
+      return <CanvasDocument definition={teaser} designRunRuntime={desktopRun} />;
+    },
+    settled: drawn('[data-testid="design-record"]'),
   },
 ];

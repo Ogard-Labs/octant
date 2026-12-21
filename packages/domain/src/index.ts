@@ -101,6 +101,7 @@ export * from "./canvasDirectionPolicy";
 export * from "./canvasDesignPolicy";
 export * from "./canvasDesignLayerPolicy";
 export * from "./canvasDesignComponents";
+export * from "./canvasDesignData";
 export * from "./canvasDesignJsx";
 export * from "./canvasDesignFrameKit";
 export * from "./canvasLooks";

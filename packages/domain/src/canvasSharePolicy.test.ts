@@ -828,8 +828,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(27);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(45);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(47);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
@@ -845,6 +845,46 @@ describe("Canvas share policy", () => {
     expect(JSON.stringify(receipt.document)).not.toContain(captureId);
     expect(JSON.stringify(receipt.document)).not.toContain("Open with the demo.");
     expect(JSON.stringify(receipt.document)).not.toContain('class=\\"chip\\"');
+  });
+
+  it("shares the tables a running design reads and leaves its motion behind", () => {
+    const sales = {
+      blockId: "sales",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const teaser = {
+      ...onboardingFlowExample,
+      runsScript: true,
+      motion: { seconds: 8 },
+      data: [{ name: "sales", blockId: "sales" }],
+    };
+    const receipt = exportStaticDocument({
+      request: {
+        ...request,
+        consent: { ...request.consent, acknowledgedMarkupSharedAsWritten: true },
+      },
+      current: {
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          provenance: { ...current.definition.provenance, mode: "work" },
+          blocks: [sales, teaser],
+        },
+      },
+      context,
+    });
+    const document = decodeCanvasStaticExportDocument(receipt.document);
+    expect(document.blocks[1]).toMatchObject({
+      kind: "design",
+      runsScript: true,
+      data: [{ name: "sales", blockId: "sales" }],
+    });
+    expect(document.blocks[1]).not.toHaveProperty("motion");
   });
 
   it("refuses a brand value that could load something, and never lets private notes block or leave with a share", () => {

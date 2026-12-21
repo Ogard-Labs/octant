@@ -927,6 +927,30 @@ describe("share service", () => {
     expect(before).not.toContain("?run=scene");
     const asked = await (await fetch(`${kitted.url}?run=scene`)).text();
     expect(asked).not.toContain("<iframe");
+
+    const reading = await create(
+      createBody([
+        {
+          blockId: "sales",
+          schemaVersion: 47,
+          kind: "table",
+          columns: [{ id: "month", label: "Month", type: "text" }],
+          rows: [["May"]],
+        },
+        design({
+          blockId: "calculator",
+          schemaVersion: 47,
+          runsScript: true,
+          data: [{ name: "sales", blockId: "sales" }],
+        }),
+      ]),
+    );
+    const shown = await (await fetch(reading.url)).text();
+    expect(shown).toContain(
+      "This prototype reads this Canvas's own tables and sheets, which this link cannot run.",
+    );
+    expect(shown).not.toContain("?run=calculator");
+    expect(await (await fetch(`${reading.url}?run=calculator`)).text()).not.toContain("<iframe");
   });
 
   test("serves frames only for a valid token, under the static or running policy", async () => {

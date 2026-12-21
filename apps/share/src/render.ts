@@ -381,6 +381,10 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
       names.join(", "),
     )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.</p>`;
   }
+  // Only the host writes a table's or a sheet's values into a running page.
+  if ((block.data?.length ?? 0) > 0) {
+    return `${heading(2, block.title)}${titles}<p class="note">This prototype reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.</p>`;
+  }
   if (ctx.runBlockId === id) {
     const activeFrame =
       ctx.runFrameId === undefined

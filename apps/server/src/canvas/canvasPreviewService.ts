@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { ProviderToolImage } from "@octant/contracts";
 import {
+  canvasDesignPageData,
   defaultWorkspaceFrameTheme,
   effectiveCanvasPresentation,
   referencedBundledDesignFonts,
@@ -304,6 +305,7 @@ export function createCanvasPreviewService(
                   block.theme === "workspace"
                     ? defaultWorkspaceFrameTheme(request.theme)
                     : undefined,
+                  canvasDesignPageData(block, definition.blocks),
                 ),
               };
             }),

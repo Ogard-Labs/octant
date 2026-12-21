@@ -66,6 +66,7 @@ import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./
 import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
 import { designDeclaredFamilies } from "@octant/domain/canvas-design-frame-kit";
 import type { DesignFrameThemeValues } from "@octant/domain";
+import { canvasDesignPageData, type CanvasDesignPageData } from "@octant/domain/canvas-design-data";
 import { CanvasExportImages, renderCanvasDesignExportFrames } from "./canvasDesignPage";
 import {
   drawCanvasExportChart,
@@ -488,6 +489,7 @@ function renderDocument(
           options.frameTheme,
           options.images,
           options.designFonts?.get(String(block.blockId)),
+          canvasDesignPageData(block, definition.blocks),
         ) ?? piecesFor(block, palette))
       : block.kind === "mockup" && format === "html" && options.pictures !== "reading"
         ? mockupPagePieces(block)
@@ -657,6 +659,7 @@ function flowSitePieces(
       options.frameTheme,
       options.images,
       options.designFonts?.get(String(design.blockId)),
+      canvasDesignPageData(design, blocks),
     );
     const chosen = frames?.[index];
     if (chosen === undefined) continue;
@@ -719,8 +722,9 @@ function flowPieces(
   theme: DesignFrameThemeValues | undefined,
   images: CanvasExportImages | undefined,
   fonts: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined,
+  data: CanvasDesignPageData,
 ): ReadonlyArray<Piece> | undefined {
-  const frames = renderCanvasDesignExportFrames(block, theme, images, fonts);
+  const frames = renderCanvasDesignExportFrames(block, theme, images, fonts, data);
   if (frames === undefined) return undefined;
   // The file says so when an image that resolved was left out for size, so
   // a placeholder in it is not mistaken for a missing image.

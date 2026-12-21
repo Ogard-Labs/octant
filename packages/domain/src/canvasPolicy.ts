@@ -228,6 +228,7 @@ export type CanvasPolicyRejectionCode =
   | "diagram-group-depth-exceeded"
   | "design-brand-refused"
   | "design-library-refused"
+  | "design-data-refused"
   | "flow-screens-budget-exceeded"
   | "flow-edges-budget-exceeded"
   | "duplicate-flow-screen"
@@ -1114,7 +1115,10 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "swimlane") validateSwimlane(block);
     if (block.kind === "mindmap") validateMindmap(block);
     if (block.kind === "mockup") validateMockup(block, definition.schemaVersion);
-    if (block.kind === "design") validateDesign(block, definition.provenance.mode);
+    if (block.kind === "design") {
+      validateDesign(block, definition.provenance.mode);
+      validateDesignData(block, definition.blocks);
+    }
     if (block.kind === "image") validateImageSource(block, definition.provenance.mode);
     if (block.kind === "flow") validateFlow(block, definition.blocks);
     if (block.kind === "deck") validateDeck(block, definition.blocks);
@@ -1397,6 +1401,14 @@ function validateDesign(
       `Canvas design ${block.blockId} runs script at a device size; leave out theme "workspace" and style it in the design.`,
     );
   }
+  // Motion is how long a recording of the running page lasts, so a design
+  // that runs nothing has nothing to record.
+  if (block.motion !== undefined && !runsScript) {
+    reject(
+      "design-run-refused",
+      `Canvas design ${block.blockId} sets motion but runs no script; set runsScript to animate it.`,
+    );
+  }
   validateDesignBrand(block);
   validateDesignLibraries(block);
   const assetIds = new Set<string>();
@@ -1459,6 +1471,43 @@ function validateDesign(
     }
   }
   validateDesignComponents(block, assetIds);
+}
+
+/**
+ * A running design may read the Canvas's own tables and sheets, each under a
+ * name its script asks for. The host writes their values into the page when
+ * it is drawn, so each source must be a table or a sheet in this same
+ * Canvas, named once, and only a page that runs a script can read them.
+ */
+function validateDesignData(
+  block: Extract<CanvasBlock, { readonly kind: "design" }>,
+  blocks: ReadonlyArray<CanvasBlock>,
+): void {
+  const sources = block.data ?? [];
+  if (sources.length === 0) return;
+  if (block.runsScript !== true) {
+    reject(
+      "design-data-refused",
+      `Canvas design ${block.blockId} reads tables or sheets but runs no script; set runsScript to read them.`,
+    );
+  }
+  const names = new Set<string>();
+  for (const source of sources) {
+    if (names.has(source.name)) {
+      reject(
+        "design-data-refused",
+        `Canvas design ${block.blockId} names the data source ${source.name} twice.`,
+      );
+    }
+    names.add(source.name);
+    const target = blocks.find((candidate) => candidate.blockId === source.blockId);
+    if (target === undefined || (target.kind !== "table" && target.kind !== "spreadsheet")) {
+      reject(
+        "design-data-refused",
+        `Canvas design ${block.blockId} data source ${source.name} must name a table or a sheet in this Canvas.`,
+      );
+    }
+  }
 }
 
 /**

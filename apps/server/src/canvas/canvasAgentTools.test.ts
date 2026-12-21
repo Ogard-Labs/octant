@@ -2354,6 +2354,19 @@ describe("createCanvasAgentTools", () => {
     expect(definition.properties).toHaveProperty("designEdits");
   });
 
+  it("teaches an agent to make an animation and to read the Canvas's tables from a prototype", async () => {
+    const { set } = tools();
+    const described = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "describe", blockKinds: ["design"] }),
+    });
+    const { guidance } = described.result as { guidance: Record<string, string> };
+    expect(guidance.design).toContain('"motion": {"seconds": 8}');
+    expect(guidance.design).toContain("prefers-reduced-motion");
+    expect(guidance.design).toContain('octant.data("sales")');
+    expect(guidance.design).toContain("the page cannot change them");
+  });
+
   it("reports a refusal from the Canvas service rather than a silent success", async () => {
     const { set } = tools({
       canvas: {

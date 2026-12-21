@@ -21,10 +21,13 @@ import { CANVAS_NETWORK_PROXY_PATH_PREFIX } from "@octant/contracts/canvas-netwo
 import { CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES } from "@octant/contracts/connector-apps";
 import type { CanvasStaticExportDocument } from "@octant/contracts/canvas-share";
 import {
+  canvasDesignDataScript,
+  canvasSharedDesignPageData,
   defaultWorkspaceFrameTheme,
   designBrandStyleTags,
   designDeclaredFamilies,
   renderWorkspaceThemeStyleTags,
+  type CanvasDesignPageData,
   type DesignFrameThemeValues,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
@@ -118,6 +121,12 @@ export interface CanvasDesignRunGrant {
    * image, since the reader's authority is the snapshot's, not the thread's.
    */
   readonly sharedAssets?: ReadonlyArray<CanvasDesignAssetResolution>;
+  /**
+   * The values of the tables and sheets the design reads, taken when the
+   * ticket was issued from the same version (or snapshot) the reader was
+   * allowed to read. The page holds them and asks for nothing more.
+   */
+  readonly data?: CanvasDesignPageData;
   /**
    * A local window asked for this page while its Canvas's **Allow network**
    * switch was on. Only such a ticket can be served with a proxy path; a
@@ -267,6 +276,10 @@ export function issueSharedDesignRun(
       // page draws them from the bytes the snapshot carries.
       block: block as CanvasDesignBlock,
       sharedAssets,
+      // A shared design reads the snapshot's own tables and sheets, as shared.
+      ...(block.data === undefined
+        ? {}
+        : { data: canvasSharedDesignPageData(block, document.blocks) }),
       ...(issuedTo === undefined ? {} : { issuedTo }),
     }),
   );
@@ -558,6 +571,22 @@ function renderDesignFontFaceStyles(
 }
 
 /**
+ * The script that gives a design reading the Canvas's tables and sheets their
+ * values, written after the kit and before the author's markup. A design
+ * handed no values still gets the reader, which finds none, so its script
+ * meets a missing source rather than a missing reader.
+ */
+function designDataScripts(
+  block: CanvasDesignBlock,
+  data: CanvasDesignPageData | undefined,
+): ReadonlyArray<string> {
+  const declared = block.data ?? [];
+  if (block.runsScript !== true || declared.length === 0) return [];
+  const written = data ?? { sources: {}, leftOut: declared.map((source) => source.name) };
+  return [`<script>${canvasDesignDataScript(written)}</script>`];
+}
+
+/**
  * The page for one running design. Declared images the host resolved are
  * written in as `data:` images, and any other is a placeholder, so the page
  * requests nothing, unless it is handed a `networkBase`: then its script may
@@ -566,7 +595,8 @@ function renderDesignFontFaceStyles(
  * static brand frame does. The kit libraries it names are written in after
  * the bridge and before its markup, each matched to its pin; when one cannot
  * be, the page says so in place of the design, whose script never runs
- * without the library it was written for.
+ * without the library it was written for. The tables and sheets it reads
+ * follow the kit, as values, and count toward the page's cap.
  */
 export function renderCanvasDesignPage(
   design: CanvasDesignBlock,
@@ -575,6 +605,7 @@ export function renderCanvasDesignPage(
   networkBase?: string,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
   frameTheme?: DesignFrameThemeValues,
+  data?: CanvasDesignPageData,
 ): string {
   // Scripts written as JSX are written into the page as plain script.
   const block = canvasDesignWithoutJsx(design);
@@ -629,6 +660,7 @@ export function renderCanvasDesignPage(
     `<script>${BRIDGE_SCRIPT}</script>`,
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
     ...kit.scripts.map((script) => `<script>${script}</script>`),
+    ...designDataScripts(block, data),
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     pageThemeStyles,
@@ -705,6 +737,7 @@ export function renderCanvasDesignExportFrames(
   theme?: DesignFrameThemeValues,
   images?: CanvasExportImages,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
+  data?: CanvasDesignPageData,
 ): ReadonlyArray<CanvasDesignExportFrame> | undefined {
   // An exported page runs where no host can turn its JSX into script later.
   const block = canvasDesignWithoutJsx(design);
@@ -751,6 +784,7 @@ export function renderCanvasDesignExportFrames(
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
       `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
       ...(kit?.status === "ready" ? kit.scripts.map((script) => `<script>${script}</script>`) : []),
+      ...designDataScripts(block, data),
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,
       ...(fontStyles.length === 0 ? [] : [fontStyles]),

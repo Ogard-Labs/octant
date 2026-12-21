@@ -65,6 +65,7 @@ import type { EventActor, UtcTimestamp } from "@octant/contracts";
 import {
   buildCanvasDeckPptx,
   CANVAS_DECK_SLIDE_SIZE,
+  canvasDesignPageData,
   canvasDeckSlideBlocks,
   canvasDeckSlideTitle,
   canvasExportPictureFileNames,
@@ -906,6 +907,8 @@ export class CanvasExportService {
             designAssets.find((entry) => entry.blockId === id)?.assets ?? [],
             undefined,
             designFonts?.get(id),
+            undefined,
+            canvasDesignPageData(block, subject.definition.blocks),
           ),
         };
       });
@@ -1193,6 +1196,7 @@ function pictureSubject(
           frameTheme,
           undefined,
           designFonts?.get(String(block.blockId)),
+          canvasDesignPageData(block, document.blocks),
         );
         if (pages === undefined) {
           return refused(
@@ -1226,6 +1230,7 @@ function pictureSubject(
       frameTheme,
       undefined,
       designFonts?.get(String(block.blockId)),
+      canvasDesignPageData(block, document.blocks),
     );
     if (pages === undefined) {
       return refused(
@@ -1262,6 +1267,8 @@ function pictureSubject(
           [],
           undefined,
           designFonts?.get(String(block.blockId)),
+          undefined,
+          canvasDesignPageData(block, definition.blocks),
         ),
       })),
   };

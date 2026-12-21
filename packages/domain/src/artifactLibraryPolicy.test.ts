@@ -62,6 +62,13 @@ describe("reading what an artifact is", () => {
     ).toBe("mixed");
   });
 
+  it("calls an animation a video, and keeps a running prototype a prototype", () => {
+    expect(
+      artifactKindForBlocks([{ kind: "design", runsScript: true, motion: { seconds: 8 } }]),
+    ).toBe("video");
+    expect(artifactKindForBlocks([{ kind: "design", runsScript: true }])).toBe("prototype");
+  });
+
   it("treats a page of headings and links as a document rather than as nothing", () => {
     expect(
       artifactKindForBlocks([{ kind: "heading" }, { kind: "link" }, { kind: "divider" }]),

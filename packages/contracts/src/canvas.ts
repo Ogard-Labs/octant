@@ -372,6 +372,12 @@ export const CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION = 44;
 // on an open board, with connectors between them and labelled sections that
 // group them.
 export const CANVAS_WHITEBOARD_SCHEMA_VERSION = 45;
+// Version 46 lets a running design say it is an animation (`motion`): how many
+// seconds it plays, which a recording takes whole.
+export const CANVAS_DESIGN_MOTION_SCHEMA_VERSION = 46;
+// Version 47 lets a running design read the Canvas's own tables and sheets
+// (`data`): the host writes their values into the page it serves, read-only.
+export const CANVAS_DESIGN_DATA_SCHEMA_VERSION = 47;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -2920,6 +2926,34 @@ export function canvasDesignMarkupHasJsx(markup: string): boolean {
 
 export const CANVAS_MAX_DESIGN_COMPONENTS = 24;
 export const CANVAS_MAX_DESIGN_COMPONENT_EXPOSES = 8;
+// An animation is a short piece: a minute holds an explainer or a teaser.
+export const CANVAS_MAX_DESIGN_MOTION_SECONDS = 60;
+export const CANVAS_MAX_DESIGN_DATA_SOURCES = 8;
+
+/**
+ * A running design that is an animation, from version 46: it plays for
+ * `seconds` from the moment it starts, and a recording of it takes exactly
+ * that long. The page itself draws the motion, with the kit's animation
+ * library or its own script; the field tells the host how long it lasts.
+ */
+export const CanvasDesignMotion = Schema.Struct({
+  seconds: Schema.Int.check(
+    Schema.isBetween({ minimum: 1, maximum: CANVAS_MAX_DESIGN_MOTION_SECONDS }),
+  ),
+});
+export type CanvasDesignMotion = typeof CanvasDesignMotion.Type;
+
+/**
+ * A table or sheet of the same Canvas that a running design reads, from
+ * version 47, under the `name` its script asks for (`octant.data(name)`). The
+ * host writes the block's values into the page when it draws it; the page can
+ * read them and change nothing.
+ */
+export const CanvasDesignDataSource = Schema.Struct({
+  name: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]{0,39}$/)),
+  blockId: CanvasBlockId,
+});
+export type CanvasDesignDataSource = typeof CanvasDesignDataSource.Type;
 
 /**
  * A component of a design, from version 43: markup with named slots
@@ -2967,6 +3001,15 @@ export const CanvasDesignBlock = Schema.Struct({
     Schema.Array(CanvasDesignComponent).check(
       Schema.isMinLength(1),
       Schema.isMaxLength(CANVAS_MAX_DESIGN_COMPONENTS),
+    ),
+  ),
+  /** A running design that is an animation, from version 46. */
+  motion: Schema.optional(CanvasDesignMotion),
+  /** The tables and sheets a running design reads, from version 47. */
+  data: Schema.optional(
+    Schema.Array(CanvasDesignDataSource).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_DESIGN_DATA_SOURCES),
     ),
   ),
   frames: Schema.Array(CanvasDesignFrame).check(
@@ -4740,7 +4783,27 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: ofKind("whiteboard"),
     requirement: `Whiteboard blocks require Canvas schema version ${String(CANVAS_WHITEBOARD_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesMotion),
+    requirement: `A design's motion requires Canvas schema version ${String(CANVAS_DESIGN_MOTION_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_DESIGN_DATA_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignReadsData),
+    requirement: `A design that reads the Canvas's tables and sheets requires Canvas schema version ${String(CANVAS_DESIGN_DATA_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a design says it is an animation, which schema version 46 introduced. */
+export function canvasDesignUsesMotion(block: Record<string, unknown>): boolean {
+  return block.kind === "design" && block.motion !== undefined;
+}
+
+/** Whether a design reads the Canvas's tables or sheets, which schema version 47 introduced. */
+export function canvasDesignReadsData(block: Record<string, unknown>): boolean {
+  return block.kind === "design" && block.data !== undefined;
+}
 
 /** Whether a design defines components, which schema version 43 introduced. */
 export function canvasDesignUsesComponents(block: Record<string, unknown>): boolean {

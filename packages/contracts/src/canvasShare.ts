@@ -80,6 +80,8 @@ import {
   CanvasDesignTheme,
   CANVAS_DESIGN_KIT_LIBRARIES,
   CanvasDesignKitLibrary,
+  CANVAS_MAX_DESIGN_DATA_SOURCES,
+  CanvasDesignDataSource,
   CanvasDiagramLayoutKind,
   canvasChoiceUsesDecisionForm,
   canvasFlowUsesAnnotations,
@@ -246,9 +248,16 @@ export const CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT = `React in the kit requi
 // leaves as drawn data, the same as a diagram.
 export const CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION = 27;
 export const CANVAS_SHARE_WHITEBOARD_REQUIREMENT = `Whiteboard blocks require Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 27 as const;
+// Version 28 accompanies Canvas schema version 47: a shared running design
+// names the tables and sheets it reads, which leave with the share as blocks
+// of their own, so the authenticated viewer writes the share's own values
+// into its page. A design's motion (Canvas version 46) stays behind: a share
+// runs the page, and only a recording needs to know how long it plays.
+export const CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION = 28;
+export const CANVAS_SHARE_DESIGN_DATA_REQUIREMENT = `A design that reads the Canvas's tables and sheets requires Canvas share version ${String(CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 28 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 45 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 47 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -276,6 +285,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   24,
   25,
   26,
+  27,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1208,6 +1218,13 @@ export const CanvasStaticExportBlock = Schema.Union([
         Schema.isMaxLength(CANVAS_DESIGN_KIT_LIBRARIES.length),
       ),
     ),
+    /** From share version 28, the tables and sheets a running design reads. */
+    data: Schema.optional(
+      Schema.Array(CanvasDesignDataSource).check(
+        Schema.isMinLength(1),
+        Schema.isMaxLength(CANVAS_MAX_DESIGN_DATA_SOURCES),
+      ),
+    ),
     styles: Schema.optional(CanvasDesignMarkup),
     frames: Schema.Array(CanvasDesignFrame).check(
       Schema.isMinLength(1),
@@ -1685,6 +1702,10 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareWhiteboardIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_WHITEBOARD_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareDesignDataIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DESIGN_DATA_REQUIREMENT },
+    ),
   );
 
 /** Whether a share's blocks fit its version: a running design's brand or libraries need share version 24. */
@@ -1699,6 +1720,17 @@ export function canvasShareRunningKitIsAdmitted(
         block.kind === "design" &&
         (block.libraries !== undefined || (block.runsScript === true && block.brand !== undefined)),
     )
+  );
+}
+
+/** Whether a share's blocks fit its version: a design that reads data needs share version 28. */
+export function canvasShareDesignDataIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "design" && block.data !== undefined)
   );
 }
 

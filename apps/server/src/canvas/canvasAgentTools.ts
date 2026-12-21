@@ -5,7 +5,9 @@ import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
   CANVAS_MAX_DESIGN_ASSETS,
+  CANVAS_MAX_DESIGN_DATA_SOURCES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
+  CANVAS_MAX_DESIGN_MOTION_SECONDS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
   decodeCanvasBlock,
@@ -777,6 +779,12 @@ const PREVIEW_GUIDE =
 const DESIGN_PROTOTYPE_GUIDANCE =
   'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace at a device size (style it yourself, or give it "theme": "brand" and a brand, which Octant writes into its page as it does for a static design). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded. For 3D, a custom data graphic, or animation, name libraries from Octant\'s offline kit in "libraries": "three" (three.js 0.187.0, the global THREE), "d3" (D3 7.9.2, d3), "anime" (anime.js 5.1.0, anime), and "react" (React 19.3.1, the globals React and ReactDOM, with ReactDOM.createRoot). Octant writes each into the page before your script, so read the global and never load them yourself; nothing else is admitted. They load nothing either, so build geometry, data, and textures in the script. A scene that repaints the whole page every frame reaches the desktop app at about 16 frames a second at 1920x1080, so keep what moves small. With "react" named, write a script as JSX in <script type="text/jsx">: Octant turns it into React.createElement calls as it writes the page and changes nothing else, so use no import or export, read React and ReactDOM as globals, and mount with ReactDOM.createRoot(element).render(<App />). A JSX error comes back from preview like any other error.';
 
+/**
+ * How a running design becomes an animation the person records, and how it
+ * reads the Canvas's own tables and sheets. It is sent with describe only.
+ */
+const DESIGN_MOTION_DATA_GUIDANCE = `For an animation (an explainer, a product teaser, an animated chart), make a running design that plays by itself from the moment the page loads and give it "motion": {"seconds": 8}, its length in whole seconds, at most ${String(CANVAS_MAX_DESIGN_MOTION_SECONDS)}. In the desktop app the person records it to a video of exactly that length, and the library lists it as a video. Under prefers-reduced-motion, show its last state without moving. For a calculator, planner, or explorer that works on the person's own numbers, name each table or sheet of this Canvas it reads in "data": [{"name": "sales", "blockId": "the table's block id"}] (lowercase names, at most ${String(CANVAS_MAX_DESIGN_DATA_SOURCES)}) and read it in the script with octant.data("sales"). A table arrives as {kind: "table", columns, rows}, each row an object keyed by column id; a sheet as {kind: "sheet", title, sheets: [{name, columns, rows}]}, with its formulas already worked out. The values are a frozen copy taken when the page is drawn, and the page cannot change them; revise the table or sheet to change the numbers.`;
+
 /** How a design defines a component once and places it many times. */
 const DESIGN_COMPONENT_GUIDANCE =
   'For a part that repeats (a card, a button, a list row, a nav item), define it once in the design\'s "components": [{ "componentId": "card", "name": "Card", "html": one element of static markup, "exposes": ["background", "width"] }], mark each element that holds text the copies differ in with data-octant-slot="title" and the like, and place a copy in a frame as that element with data-octant-component="card", a data-octant-id of its own, and its own text in each slot. Octant draws every copy again from its component whenever the Canvas is saved: a copy keeps its slots\' content and the style properties its component exposes, and takes everything else, so change a component\'s html once to change every copy. Write a copy\'s slots and exposed styles only; a component holds no script and places no other component, and a copy sits inside no other copy. Remove data-octant-component from a copy to make it ordinary markup again.';
@@ -861,6 +869,7 @@ function describedGuidance(
             designAssetGuidance(mode, chatOwner),
             DESIGN_COMPONENT_GUIDANCE,
             DESIGN_PROTOTYPE_GUIDANCE,
+            DESIGN_MOTION_DATA_GUIDANCE,
             DESIGN_APP_WINDOW_GUIDANCE,
             ...(brandGuidance === undefined ? [] : [brandGuidance]),
           ].join(" ")

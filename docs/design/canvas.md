@@ -353,7 +353,11 @@ them, because a frame holds its instances as drawn, and needs no new share
 version), and at version 44 (share version 26) `react` among a running
 design's libraries and a script written as JSX (see
 [The library kit](#the-library-kit)), and at version 45 (share version 27)
-the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), so a
+the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), and at
+version 46 a running design's `motion` (a share drops it and needs no new
+share version), and at version 47 (share version 28) the tables and sheets a
+running design reads, its `data` (see
+[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
@@ -3200,6 +3204,60 @@ The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-mode
 libraries and their globals, tells the agent never to load them itself, and
 says a running page reaches the screen at about 16 frames a second at
 1920×1080, so what moves should stay small.
+
+### Motion, recording, and the Canvas's own data
+
+**Motion.** From Canvas schema version 46
+(`CANVAS_DESIGN_MOTION_SCHEMA_VERSION`) a running design may be an animation:
+`motion: { seconds }`, a whole number from 1 to 60, says how long it plays
+from the moment its page loads. The page draws the motion itself, with the
+kit's animation library or its own script, and should show its last state
+without moving under `prefers-reduced-motion`. Motion is refused on a design
+that runs no script (`design-run-refused`). The artifact library lists a
+Canvas whose defining block is such a design as a video. A share leaves
+`motion` behind and needs no new share version, because only a recording
+reads it.
+
+**Recording.** In the desktop app a running prototype is drawn on Octant's
+own canvas, and its controls hold **Record** beside **Stop**. Recording uses
+the runtime's own media recorder on that canvas, at no more than 30 frames a
+second, as MP4 where the runtime writes it and WebM otherwise, so it adds no
+dependency and no muxer. **Stop recording**, stopping the prototype, or five
+minutes end it, and the video is saved through the window's download as
+`<title> recording.mp4`, with a line naming the file. A design with motion offers
+**Record video** instead, which runs it again from its start and records
+exactly its `seconds`. While it records, the status beside the controls reads
+**Recording** in the danger role. A browser draws a running prototype in a
+sandboxed frame whose pixels the window cannot read, so recording is not
+offered there; a person records in the desktop app.
+
+**The Canvas's own data.** From Canvas schema version 47 (share version 28;
+`CANVAS_DESIGN_DATA_SCHEMA_VERSION` and
+`CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION`) a running design may read up to
+eight tables and sheets of the same Canvas: `data: [{ name, blockId }]`, each
+name lowercase letters, digits, and hyphens, starting with a letter, at most
+40 characters. The domain policy refuses a source that is not a table or a
+sheet of this Canvas, a name used twice, and `data` on a design that runs no
+script (`design-data-refused`). The host reads the values when it issues the
+page's ticket, from the version the reader was just allowed to read (or the
+shared snapshot's own blocks), works a sheet's formulas out itself, and writes
+one script into the page after the kit and before the author's markup. The
+page reads `octant.data(name)`: a table as `{ kind: "table", columns, rows }`,
+each row an object keyed by column id, and a sheet as
+`{ kind: "sheet", title, sheets: [{ name, columns, rows }] }`; every value is
+frozen, and an undeclared name answers `undefined`. Nothing is asked at run
+time and nothing goes back: to change the numbers, revise the table or sheet,
+and the next run reads the new version. The values count toward the page's
+8 MiB and are at most 2 MiB together; a source over that, or one whose block
+is gone, is left out and the page's console says which. The preview, picture
+exports, and an HTML export write the values of the version they draw. The
+public share service writes no host values into a page, so a public link draws
+such a design as its title and a note that the link cannot run it, as it does
+one that names a kit library.
+
+The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+(F25, F26) holds these rules. The `describe` guide for designs tells the agent
+how to give an animation its length and how to read a table or a sheet.
 
 ### Allow network
 

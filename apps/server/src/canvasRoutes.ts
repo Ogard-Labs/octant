@@ -22,6 +22,7 @@ import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
   buildCanvasDocx,
   buildCanvasSpreadsheetXlsx,
+  canvasDesignPageData,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
@@ -3807,6 +3808,9 @@ async function issueDesignRun(
     startFrameId: String(startFrameId),
     block,
     provenance: definition.provenance,
+    // The tables and sheets it reads come from this same version, which the
+    // reader was just allowed to read.
+    ...(block.data === undefined ? {} : { data: canvasDesignPageData(block, definition.blocks) }),
     // A paired device's page never carries the mark, whatever the switch says:
     // the proxy answers on this machine's loopback host, for a frame here.
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
@@ -4147,6 +4151,7 @@ async function serveDesignPage(
       networkBase,
       fonts,
       grant.frameTheme,
+      grant.data,
     ),
     {
       status: 200,

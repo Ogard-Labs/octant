@@ -3705,6 +3705,51 @@ describe("design fields and nested diagram groups", () => {
     );
   });
 
+  it("admits motion and the Canvas's tables and sheets on a running design only", () => {
+    const running = { ...onboardingFlowExample, runsScript: true };
+    const sales = {
+      blockId: "sales",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const heading = {
+      blockId: "intro",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "heading",
+      level: 2,
+      text: "Intro",
+    };
+    expect(() =>
+      validateCanvasDefinition(withBlocks([{ ...running, motion: { seconds: 8 } }])),
+    ).not.toThrow();
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([{ ...onboardingFlowExample, motion: { seconds: 8 } }]),
+        ),
+      "design-run-refused",
+    );
+    const reading = (data: ReadonlyArray<Record<string, unknown>>, runsScript = true) =>
+      withBlocks([sales, heading, { ...onboardingFlowExample, runsScript, data }]);
+    expect(() =>
+      validateCanvasDefinition(reading([{ name: "sales", blockId: "sales" }])),
+    ).not.toThrow();
+    for (const refused of [
+      reading([{ name: "sales", blockId: "sales" }], false),
+      reading([
+        { name: "sales", blockId: "sales" },
+        { name: "sales", blockId: "sales" },
+      ]),
+      reading([{ name: "intro", blockId: "intro" }]),
+      reading([{ name: "gone", blockId: "missing" }]),
+      reading([{ name: "self", blockId: "onboarding-flow" }]),
+    ]) {
+      expectPolicyCode(() => validateCanvasDefinition(refused), "design-data-refused");
+    }
+  });
+
   it("admits kit libraries on a running design only, each once, from version 38", () => {
     const running = (libraries: ReadonlyArray<string>) => ({
       ...onboardingFlowExample,

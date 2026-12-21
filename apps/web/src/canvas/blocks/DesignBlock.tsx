@@ -17,6 +17,7 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   Maximize,
   Minimize,
   Pencil,
@@ -70,6 +71,14 @@ import {
   type DesignRunRuntime,
 } from "./designRunningFrame";
 import { DesktopPrototypeSurface } from "./DesktopPrototypeSurface";
+import {
+  DESIGN_RECORDING_MAX_SECONDS,
+  designRecordingFileName,
+  designRecordingSupported,
+  saveDesignRecording,
+  startDesignRecording,
+  type DesignRecording,
+} from "../designRecording";
 import { extractDesignOctantIds } from "@octant/domain";
 import type { CanvasPreviewStressState } from "../canvasPreviewState";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
@@ -1393,6 +1402,12 @@ const STOPPED_TEXT: Record<Exclude<RunStopReason["kind"], "refused">, string> = 
   flooded: "Stopped because the prototype sent too many messages.",
 };
 
+/** Where a recording of the running page stands. */
+type RecordingState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "recording" }
+  | { readonly kind: "done"; readonly message: string };
+
 /**
  * A design that runs its own script: a prototype a person can click through
  * with state. Its page is served by the host for a single-use ticket. In the
@@ -1402,7 +1417,9 @@ const STOPPED_TEXT: Record<Exclude<RunStopReason["kind"], "refused">, string> = 
  * running and holds Stop, which the page cannot reach. It is removed and shown
  * as stopped when it misses its heartbeat or loads a second page. In the thread
  * it starts only when the person presses Run; the sidebar may start it when it
- * is shown.
+ * is shown. In the desktop app it can be recorded to a video file: a design
+ * with motion records from a fresh start for exactly its length, and any other
+ * until the person stops the recording.
  */
 function RunningDesignBlock({
   block,
@@ -1483,6 +1500,67 @@ function RunningDesignBlock({
 
   const onDesktopSurface = runtime?.drawnIn === "desktop-surface";
 
+  // Recording reads the desktop surface's own canvas, so it is offered only
+  // there, and only where the runtime records video.
+  const [recordable] = useState(designRecordingSupported);
+  const canRecord = onDesktopSurface && recordable;
+  const [recording, setRecording] = useState<RecordingState>({ kind: "idle" });
+  const recorder = useRef<DesignRecording | undefined>(undefined);
+  // An animation is recorded from a fresh start, for exactly its length.
+  const recordOnStart = useRef<number | undefined>(undefined);
+  const beginRecording = useCallback(
+    (seconds: number) => {
+      const surface = frameRef.current;
+      const started =
+        surface instanceof HTMLCanvasElement ? startDesignRecording(surface, seconds) : undefined;
+      if (started === undefined) {
+        setRecording({ kind: "done", message: "Octant could not record this prototype." });
+        return;
+      }
+      recorder.current = started;
+      setRecording({ kind: "recording" });
+      void started.outcome.then((outcome) => {
+        if (recorder.current === started) recorder.current = undefined;
+        if (outcome.kind === "failed") {
+          setRecording({ kind: "done", message: "Octant could not record this prototype." });
+          return;
+        }
+        const fileName = designRecordingFileName(block.title, outcome.extension);
+        setRecording({
+          kind: "done",
+          message: saveDesignRecording(outcome.video, fileName)
+            ? `Saved ${fileName}.`
+            : "This window cannot save files.",
+        });
+      });
+    },
+    [block.title],
+  );
+  const record = () => {
+    if (block.motion === undefined) {
+      beginRecording(DESIGN_RECORDING_MAX_SECONDS);
+      return;
+    }
+    recordOnStart.current = block.motion.seconds;
+    void run();
+  };
+  // A recording ends with the run it records; a run that did not start
+  // leaves nothing waiting to be recorded.
+  useEffect(() => {
+    if (state.kind === "running") {
+      const seconds = recordOnStart.current;
+      recordOnStart.current = undefined;
+      if (seconds !== undefined) beginRecording(seconds);
+      return;
+    }
+    recorder.current?.stop();
+    if (state.kind !== "starting") recordOnStart.current = undefined;
+  }, [beginRecording, state]);
+  useEffect(() => {
+    const held = recorder;
+    return () => held.current?.stop();
+  }, []);
+
   // Keep workspace-themed running visuals synced with dark/light/theme changes.
   // In a browser iframe, post the new CSS tokens directly so in-frame tab or
   // toggle state survives intact; on the desktop prototype surface, re-render
@@ -1553,11 +1631,47 @@ function RunningDesignBlock({
     <div className="canvas-design__run">
       {state.kind === "running" ? (
         <>
-          <span className="canvas-design__running" role="status">
-            <OctantStatusDot small tone="success" />
-            Running
+          <span
+            className="canvas-design__running"
+            data-recording={recording.kind === "recording" ? "true" : undefined}
+            role="status"
+          >
+            {recording.kind === "recording" ? (
+              <>
+                <OctantStatusDot live small tone="danger" />
+                Recording
+              </>
+            ) : (
+              <>
+                <OctantStatusDot small tone="success" />
+                Running
+              </>
+            )}
           </span>
           {block.size === "document" ? null : <FullscreenButton fullscreen={fullscreen} />}
+          {!canRecord ? null : recording.kind === "recording" ? (
+            <OctantButton
+              data-testid="design-stop-recording"
+              onClick={() => recorder.current?.stop()}
+              size="sm"
+              type="button"
+              variant={inlineVisual ? "ghost" : "secondary"}
+            >
+              <Stop aria-hidden="true" size={16} />
+              Stop recording
+            </OctantButton>
+          ) : (
+            <OctantButton
+              data-testid="design-record"
+              onClick={record}
+              size="sm"
+              type="button"
+              variant={inlineVisual ? "ghost" : "secondary"}
+            >
+              <CircleDot aria-hidden="true" size={16} />
+              {block.motion === undefined ? "Record" : "Record video"}
+            </OctantButton>
+          )}
           <OctantButton
             onClick={() => {
               stop({ kind: "stopped" });
@@ -1632,6 +1746,11 @@ function RunningDesignBlock({
           prototype holds. Octant does not block that in a browser.
         </p>
       )}
+      {recording.kind === "done" ? (
+        <p className="canvas-design__notice" role="status">
+          {recording.message}
+        </p>
+      ) : null}
       {state.kind === "stopped" ? (
         <p className="canvas-design__notice" role="status">
           {state.why.kind === "refused" ? state.why.reason : STOPPED_TEXT[state.why.kind]}

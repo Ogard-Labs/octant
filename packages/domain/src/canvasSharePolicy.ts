@@ -348,7 +348,9 @@ function sharedDesign(
   // A share carries no declared face, so a brand that names one falls back
   // to the faces after it in each stack, as a reader without it would see.
   // Components stay behind: their instances are already drawn in the frames.
-  const { assets: declared, fonts, components: _components, ...unfaced } = block;
+  // Motion stays behind too: it says how long a recording lasts, and a reader
+  // of a share records nothing.
+  const { assets: declared, fonts, components: _components, motion: _motion, ...unfaced } = block;
   const design =
     unfaced.brand === undefined || fonts === undefined
       ? unfaced

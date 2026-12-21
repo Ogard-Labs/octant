@@ -255,6 +255,114 @@ describe("a running design's brand and kit libraries", () => {
   });
 });
 
+describe("a running design that reads the Canvas's tables and sheets", () => {
+  const calculator = (overrides: Record<string, unknown> = {}): CanvasDesignBlock =>
+    ({
+      blockId: "calculator",
+      kind: "design",
+      title: "Calculator",
+      size: "phone",
+      runsScript: true,
+      data: [{ name: "sales", blockId: "sales" }],
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<output id="total"></output><script>total.value = octant.data("sales").rows.length;</script>',
+        },
+      ],
+      ...overrides,
+    }) as unknown as CanvasDesignBlock;
+  const data = {
+    sources: {
+      sales: {
+        kind: "table" as const,
+        columns: [{ id: "month", label: "Month", type: "text" }],
+        rows: [{ month: "</script><script>alert(1)</script>" }],
+      },
+    },
+    leftOut: [],
+  };
+
+  it("writes the values after the kit and before the design's markup, and no closing tag", () => {
+    const page = renderCanvasDesignPage(
+      calculator({ libraries: ["d3"] }),
+      "start",
+      [],
+      undefined,
+      undefined,
+      undefined,
+      data,
+    );
+    const kit = page.indexOf("https://d3js.org v7.9.2");
+    const reader = page.indexOf('Object.defineProperty(window, "octant"');
+    const markup = page.indexOf('id="total"');
+    expect([kit > -1, kit < reader, reader < markup]).toEqual([true, true, true]);
+    expect(page).not.toContain("<script>alert(1)");
+    expect(page).toContain("\\u003c/script>\\u003cscript>alert(1)");
+    // The page's policy is the running one: the values ask the host for nothing.
+    expect(canvasDesignPageHeaders("text/html")["content-security-policy"]).toBe(
+      CANVAS_DESIGN_PAGE_POLICY,
+    );
+  });
+
+  it("gives a reader that finds nothing when no values were handed over, and none to a design that reads none", () => {
+    const empty = renderCanvasDesignPage(calculator(), "start", []);
+    expect(empty).toContain('Object.defineProperty(window, "octant"');
+    expect(empty).toContain("Octant left out the data source");
+    const plain = renderCanvasDesignPage(
+      calculator({ data: undefined }),
+      "start",
+      [],
+      undefined,
+      undefined,
+      undefined,
+      data,
+    );
+    expect(plain).not.toContain('Object.defineProperty(window, "octant"');
+  });
+
+  it("carries the values into an exported running page", () => {
+    const [frame] =
+      renderCanvasDesignExportFrames(calculator(), undefined, undefined, undefined, data) ?? [];
+    expect(frame?.sandbox).toBe("allow-scripts");
+    expect(frame?.page).toContain('Object.defineProperty(window, "octant"');
+    expect(frame?.page).not.toContain("<script>alert(1)");
+  });
+
+  it("reads a shared snapshot's own tables when the ticket is issued", () => {
+    const tickets = new CanvasDesignRunTickets();
+    const page = issueSharedDesignRun(
+      tickets,
+      {
+        canvasId: "11111111-1111-4111-8111-111111111111",
+        versionId: "22222222-2222-4222-8222-222222222222",
+        blocks: [
+          {
+            blockId: "sales",
+            kind: "table",
+            columns: [{ id: "month", label: "Month", type: "text" }],
+            rows: [["May"]],
+          },
+          calculator(),
+        ],
+      } as never,
+      { blockId: "calculator" as never },
+    );
+    const grant = designGrant(tickets.redeem(page?.split("ticket=")[1] ?? ""));
+    expect(grant?.data).toEqual({
+      sources: {
+        sales: {
+          kind: "table",
+          columns: [{ id: "month", label: "Month", type: "text" }],
+          rows: [{ month: "May" }],
+        },
+      },
+      leftOut: [],
+    });
+  });
+});
+
 describe("a running design's page with its Canvas's network on", () => {
   const base = canvasDesignPageNetworkBase("http://127.0.0.1:4455", "t".repeat(43));
 
