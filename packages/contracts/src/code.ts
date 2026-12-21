@@ -2131,6 +2131,8 @@ export const CodeWorktreeRemoteFactsRetrieved = Schema.Struct({
   kind: Schema.Literal("worktree-remote-facts-retrieved"),
   projectId: ProjectId,
   facts: CodeWorktreeRemoteFacts,
+  /** The host observed a plain folder with no linked Git checkouts. Absence proves nothing. */
+  plainFolder: Schema.optional(Schema.Literal(true)),
 });
 export type CodeWorktreeRemoteFactsRetrieved = typeof CodeWorktreeRemoteFactsRetrieved.Type;
 /** The most names one read returns; a repository with more is `truncated` and the composer falls back to the id name. */

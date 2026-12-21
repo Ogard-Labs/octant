@@ -128,6 +128,7 @@ import { PermissionModePicker } from "../PermissionModePicker";
 import { CodeWhereControl, type CodeWhereControlProps } from "./CodeWhereControl";
 import { CodeWorktreeSourceControl } from "./CodeWorktreeSourceControl";
 import { useCodeWorktreeSourcePreview } from "./useCodeWorktreeSourcePreview";
+import type { ComposerWorktreeRemoteFacts } from "./useWorktreeRemoteFacts";
 import { clipboardHasImage } from "../../chat/composerImagePaste";
 import {
   selectedModelReadsImages,
@@ -275,7 +276,7 @@ export interface CodeComposerAdapterProps {
    * and never rewrites the Project setting.
    */
   readonly newThreadWorkspace?: CodeNewThreadWorkspace;
-  readonly worktreeRemoteFacts?: WorktreeRemoteFacts;
+  readonly worktreeRemoteFacts?: ComposerWorktreeRemoteFacts;
   readonly worktreeResolution?: WorktreeSourceResolution;
   readonly execute?: (
     command: CodeCommand,
@@ -336,6 +337,10 @@ export interface CodeComposerSubmitInput {
   readonly baseBranchAssumed?: true;
   /** The workspace this one thread starts in, after any per-thread override. */
   readonly workspace: CodeNewThreadWorkspace;
+  /** Only a remembered default may fall back to a plain folder discovered during preparation. */
+  readonly worktreeFromDefault?: true;
+  /** The composer hid checkout choices because the host observed a plain folder. */
+  readonly observedPlainFolder?: true;
   /**
    * Selected repository IDs when starting a multi-repository managed worktree
    * set. Omitted for single-repository Projects so wire shape stays identical.
@@ -384,6 +389,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   const server = props.server;
   const isServer = server !== undefined;
   const isScratch = props.allowNoProject === true && props.projectId === undefined && !isServer;
+  const plainFolder =
+    !isServer && props.projectId !== undefined && props.worktreeRemoteFacts?.plainFolder === true;
+  const withoutGit = isScratch || plainFolder;
   const providerGroups = useMemo(
     () => (isServer ? serverCodeThreadProviderGroups(props.providerGroups) : props.providerGroups),
     [props.providerGroups, isServer],
@@ -661,24 +669,33 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // A thread on a server starts in the bound folder unless the person picks a
   // new worktree, which is then made on the server; a remembered habit is
   // this host's, so it does not choose for a server.
-  const workspace: CodeNewThreadWorkspace = isScratch
+  const requestedWorkspace: CodeNewThreadWorkspace = isScratch
     ? "current-checkout"
     : isServer
       ? (workspaceOverride ?? "current-checkout")
       : (workspaceOverride ?? props.newThreadWorkspace ?? DEFAULT_CODE_NEW_THREAD_WORKSPACE);
+  // A picked branch, source or worktree must survive a late observation so
+  // we can refuse it. A remembered default alone can yield to a plain folder.
+  const worktreeFromDefault =
+    requestedWorkspace === "managed-worktree" &&
+    workspaceOverride === undefined &&
+    !baseBranchChosen.current &&
+    startFromOriginOverride === undefined;
+  const workspace = plainFolder && worktreeFromDefault ? "current-checkout" : requestedWorkspace;
+  const worktreeUnavailable = plainFolder && workspace === "managed-worktree";
   const effectiveWorktreeSettings = useMemo(
     () => resolveWorktreeSettingsForProject(props.worktreeSettings, props.projectId),
     [props.worktreeSettings, props.projectId],
   );
   const startFromOrigin =
-    !isScratch &&
+    !withoutGit &&
     (startFromOriginOverride ??
       defaultStartFromOrigin(worktreeRemoteFacts, effectiveWorktreeSettings.startFromOrigin));
   const [worktreeRemote, setWorktreeRemote] = useState<string | undefined>(
     storedCheckout?.worktreeRemote ??
       (preferredRemote.status === "selected" ? preferredRemote.remoteName : undefined),
   );
-  const resolvedWorktreeRemote = isScratch
+  const resolvedWorktreeRemote = withoutGit
     ? "origin"
     : (worktreeRemote ??
       (preferredRemote.status === "selected"
@@ -692,7 +709,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
    * preview stays off rather than previewing a branch nobody picked, and the
    * delivery target is only proposed once there is something true to propose.
    */
-  const resolvedBaseBranch = isScratch || baseBranch.trim() === "" ? undefined : baseBranch.trim();
+  const resolvedBaseBranch = withoutGit || baseBranch.trim() === "" ? undefined : baseBranch.trim();
   /**
    * What a submitted delivery target names as its base.
    *
@@ -777,6 +794,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     !props.creating &&
     !submitting &&
     !atMenu.resolving &&
+    !worktreeUnavailable &&
     serverRefusal === undefined;
   const stash = useNewTaskComposerStash({
     mode: "code",
@@ -873,7 +891,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     drafts.writeExtensionReceipts(draftScope, extensionDraft.stagedReceipts);
   }, [drafts, draftScope, extensionDraft.stagedReceipts, threadMentions.chips]);
   const loadWorktreeRefs = useCallback(() => {
-    if (projectId === undefined || execute === undefined) return;
+    if (plainFolder || projectId === undefined || execute === undefined) return;
     const requestedProjectId = projectId;
     setRefsLoading(true);
     // A host may answer synchronously, and one that cannot list refs at all
@@ -891,7 +909,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       .finally(() => {
         if (requestedProjectId === projectIdRef.current) setRefsLoading(false);
       });
-  }, [projectId, execute]);
+  }, [plainFolder, projectId, execute]);
   // Every name a new branch must not collide with, read apart from the display
   // list above, which stops at 200 entries. Until it is read, or when the host
   // cannot read all of it, nothing proves a generated name is free.
@@ -901,7 +919,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     readonly complete: boolean;
   }>();
   const loadBranchNames = useCallback(() => {
-    if (projectId === undefined || execute === undefined) return;
+    if (plainFolder || projectId === undefined || execute === undefined) return;
     const requestedProjectId = projectId;
     void Promise.resolve(
       execute({ kind: "list-code-worktree-branch-names", projectId: requestedProjectId }),
@@ -915,7 +933,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         );
       })
       .catch(() => undefined);
-  }, [projectId, execute]);
+  }, [plainFolder, projectId, execute]);
   useEffect(() => {
     loadBranchNames();
   }, [loadBranchNames]);
@@ -1039,6 +1057,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       }
       // What the person typed outranks an answer still on its way.
       stopSuggestion();
+      if (name !== derivedBranch) setWorkspaceOverride("managed-worktree");
       setBranchChoice(name === derivedBranch ? undefined : { name, scope: choiceScope });
       return undefined;
     },
@@ -1066,6 +1085,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     ) {
       return;
     }
+    setWorkspaceOverride("managed-worktree");
     suggestionCall.current?.abort();
     const call = new AbortController();
     suggestionCall.current = call;
@@ -1142,9 +1162,9 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       String(each.modelId) !== String(primaryModel.modelId),
   );
   const startsInBackground = props.startsInBackground === true;
-  // Each additional model needs a worktree. A scratch folder has no repository.
+  // Each additional model needs a worktree.
   const fanOutOffered =
-    !isScratch &&
+    !withoutGit &&
     startsInBackground &&
     props.fixedPrompt === undefined &&
     primaryModel !== undefined;
@@ -1242,6 +1262,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         },
         ...(resolvedBaseBranch === undefined ? { baseBranchAssumed: true as const } : {}),
         workspace,
+        ...(plainFolder ? { observedPlainFolder: true as const } : {}),
+        ...(workspace === "managed-worktree" && worktreeFromDefault && !fanningOut
+          ? { worktreeFromDefault: true as const }
+          : {}),
         worktreeSource: {
           startFromOrigin,
           remoteName: resolvedWorktreeRemote,
@@ -1367,6 +1391,8 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       isServer,
       isScratch,
       workspace,
+      plainFolder,
+      worktreeFromDefault,
       baseRepository,
       baseBranch,
       worktreeBranch,
@@ -1491,7 +1517,10 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
       <CodeWorktreeSourceControl
         branch={resolvedBaseBranch ?? "Default branch"}
         {...(props.execute !== undefined ? { onRefresh: sourcePreview.refresh } : {})}
-        onSelectRemote={setWorktreeRemote}
+        onSelectRemote={(remote) => {
+          setWorkspaceOverride("managed-worktree");
+          setWorktreeRemote(remote);
+        }}
         onStartFromOriginChange={setStartFromOriginOverride}
         remoteFacts={worktreeRemoteFacts}
         resolution={
@@ -1507,6 +1536,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
   // A draft explicitly targeting a branch or worktree must still say where it will run.
   const branchControl =
     hasProject &&
+    !plainFolder &&
     (developerControls ||
       workspace === "managed-worktree" ||
       branchChoice !== undefined ||
@@ -1606,6 +1636,25 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                       key: "project-unavailable",
                       tone: "warning" as const,
                       text: "That Project is unavailable. Pick another.",
+                    },
+                  ]
+                : []),
+              ...(worktreeUnavailable
+                ? [
+                    {
+                      key: "worktree-unavailable",
+                      tone: "warning" as const,
+                      text: "This folder has no Git repository for the requested worktree.",
+                      action: (
+                        <OctantButton
+                          onClick={() => setWorkspaceOverride("current-checkout")}
+                          size="sm"
+                          type="button"
+                          variant="ghost"
+                        >
+                          Use Project folder
+                        </OctantButton>
+                      ),
                     },
                   ]
                 : []),
@@ -1935,7 +1984,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
                         : { selectedProviderInstanceId: props.selectedProviderInstanceId })}
                     />
                   </span>
-                  {isScratch ? null : props.poolControl}
+                  {withoutGit ? null : props.poolControl}
                 </>
               ),
               approval: (

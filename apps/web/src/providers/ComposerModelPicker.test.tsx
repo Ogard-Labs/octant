@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { requestThreadControl } from "../composer/threadControlNavigation";
+import { toolsOffGroups } from "../composer/toolsOffStart";
 import {
   ComposerControlProvider,
   useComposerControlRegistry,
@@ -1399,6 +1400,50 @@ describe("ComposerModelPicker", () => {
 
     expect(screen.getByRole("button", { name: "Provider and model" })).toBeDisabled();
   });
+
+  const geminiBase = "https://generativelanguage.googleapis.com/v1beta/";
+  it.each([
+    { baseUrl: geminiBase, protocol: "auto", selectable: false },
+    { baseUrl: geminiBase + "openai/", protocol: "responses", selectable: false },
+    { baseUrl: geminiBase + "openai", protocol: "auto", selectable: true },
+    { baseUrl: geminiBase + "openai/", protocol: "chat-completions", selectable: true },
+    { baseUrl: "https://gateway.example/v1/", protocol: "responses", selectable: true },
+  ])(
+    "shows whether Tools off can use a Gemini model with $protocol at $baseUrl",
+    async ({ baseUrl, protocol, selectable }) => {
+      const user = userEvent.setup();
+      const onSelect = vi.fn();
+      const account = decodeProviderInstance({
+        ...endpointInstance("openai-compatible", providerA, "Gemini"),
+        configuration: {
+          kind: "openai-compatible-http",
+          baseUrl,
+          authentication: "bearer",
+          protocol,
+          manualModelIds: [],
+        },
+      });
+      const gemini = model(decodeProviderModelId("gemini-2.5-flash"), "Gemini Flash");
+      const chat = buildModelPickerGroups({
+        instances: [account],
+        observedByInstance: new Map([[providerA, observation(providerA, [gemini])]]),
+        mode: "chat",
+      });
+      render(<ComposerModelPicker groups={toolsOffGroups(chat)} onSelect={onSelect} />);
+      await user.click(screen.getByRole("button", { name: "Provider and model" }));
+      const option = await screen.findByRole("option", { name: gemini.displayName });
+      if (selectable) {
+        await user.click(option);
+        expect(onSelect).toHaveBeenCalledWith({
+          providerInstanceId: providerA,
+          modelId: gemini.id,
+        });
+      } else {
+        expect(option).toBeDisabled();
+        expect(option.title).toMatch(/Gemini.*OpenAI-compatible.*Chat Completions/);
+      }
+    },
+  );
 
   it("shows a compact Chat only badge instead of repeating tool-call warnings", async () => {
     const user = userEvent.setup();

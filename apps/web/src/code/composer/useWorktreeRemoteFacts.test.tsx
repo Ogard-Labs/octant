@@ -82,6 +82,26 @@ describe("useWorktreeRemoteFacts", () => {
     expect(result.current.remoteFacts).toBeUndefined();
   });
 
+  it("drops a confirmed plain folder while the next Project's observation is pending", async () => {
+    const execute = vi.fn(async (command: CodeCommand): Promise<CodeCommandResult | undefined> => {
+      if (command.kind !== "get-worktree-remote-facts") return undefined;
+      if (command.projectId === projectId2) return new Promise<undefined>(() => undefined);
+      return {
+        kind: "worktree-remote-facts-retrieved",
+        projectId,
+        facts: { remotes: [] },
+        plainFolder: true,
+      };
+    });
+    const { result, rerender } = renderHook(
+      (id: ProjectId) => useWorktreeRemoteFacts({ execute, projectId: id }),
+      { initialProps: projectId },
+    );
+    await waitFor(() => expect(result.current.remoteFacts?.plainFolder).toBe(true));
+    rerender(projectId2);
+    expect(result.current.remoteFacts).toBeUndefined();
+  });
+
   it("D3-fix: aborts the stale in-flight request when the project changes, proving real cancellation", async () => {
     // The first request for projectId hangs until its AbortSignal is aborted.
     // When the project changes to projectId2, the hook must abort the first
