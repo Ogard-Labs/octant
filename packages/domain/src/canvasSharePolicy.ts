@@ -14,7 +14,6 @@ import {
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
   CANVAS_SHARE_MAX_IMAGES,
   CANVAS_SHARE_SCHEMA_VERSION,
-  CANVAS_SHARE_SHEET_ROWS_MAX,
   CanvasShareImageRef,
   decodeCanvasStaticExportRequest,
   type CanvasShareDocumentSetup,
@@ -34,6 +33,7 @@ import {
 } from "./canvasSpreadsheetSummary";
 import {
   CANVAS_MAX_SPREADSHEET_ROWS,
+  CANVAS_SHEET_READING_MAX_ROWS,
   canvasBrandScheme,
   canvasImageBlockAssets,
   decodeCanvasBlockId,
@@ -1057,7 +1057,7 @@ function withSharedSheetRows(
     if (!sharedSheets.has(String(source.blockId))) return block;
     const drill = canvasSheetReadingRows(reader, live);
     if (drill === undefined) return block;
-    if (drill.rows.length > CANVAS_SHARE_SHEET_ROWS_MAX) return block;
+    if (drill.rows.length > CANVAS_SHEET_READING_MAX_ROWS) return block;
     if (block.kind === "table" && drill.rows.length !== block.rows.length) return block;
     const [first, ...rest] = drill.columns.map((column) => ({
       id: column.id,

@@ -1,6 +1,7 @@
 import {
   CANVAS_MAX_TABLE_COLUMNS,
   CANVAS_MAX_TABLE_ROWS,
+  CANVAS_SHEET_READING_MAX_ROWS,
   type CanvasBlock,
   type CanvasMetricBlock,
   type CanvasScalar,
@@ -24,9 +25,6 @@ import { spreadsheetTotalOf } from "./canvasSpreadsheetSheetTools";
  * behind it, which a reader opens under the block. Nothing here changes the
  * sheet; the host stores what the sheet reads each time it saves the Canvas.
  */
-
-/** The most rows behind a reading a reader opens at once, as a chart's drill bounds them. */
-export const CANVAS_SHEET_READING_MAX_ROWS = 500;
 
 interface BoundRange {
   readonly book: CanvasSpreadsheetBlock;

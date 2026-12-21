@@ -140,6 +140,7 @@ import {
   CANVAS_MAX_FIGURE_CAPTION_LENGTH,
   CanvasDocumentSetup,
   CanvasDocumentStatus,
+  CANVAS_SHEET_READING_MAX_ROWS,
   type CanvasDefinition,
   type CanvasVersion,
 } from "./canvas";
@@ -328,8 +329,6 @@ export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS = CANVAS_MAX_SPREADSHEET_R
 // snapshot's reader opens them without a sheet. A public link carries none.
 export const CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION = 35;
 export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or table require Canvas share version ${String(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION)}.`;
-/** The most rows behind one metric or table a share carries; past it, none. */
-export const CANVAS_SHARE_SHEET_ROWS_MAX = 500;
 
 export const CANVAS_SHARE_SCHEMA_VERSION = 35 as const;
 // The newest Canvas block version a share at this version names.
@@ -699,7 +698,7 @@ const ExportSheetRows = Schema.Struct({
       ),
       cells: Schema.Array(ExportScalar).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS)),
     }),
-  ).check(Schema.isMaxLength(CANVAS_SHARE_SHEET_ROWS_MAX)),
+  ).check(Schema.isMaxLength(CANVAS_SHEET_READING_MAX_ROWS)),
 }).check(
   Schema.makeFilter((rows) =>
     rows.rows.every((row) => row.cells.length === rows.columns.length)

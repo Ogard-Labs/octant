@@ -466,6 +466,11 @@ export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 52;
 // the sheet whenever it saves the Canvas, so the stored value and rows are the
 // sheet's, and a reader can open the rows behind them.
 export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 53;
+/**
+ * The most rows behind one metric or table a reader opens and a share
+ * carries, as a chart's drill bounds them; past it, none.
+ */
+export const CANVAS_SHEET_READING_MAX_ROWS = 500;
 // Version 54 lets a document's prose name a file of the Canvas's own Project
 // inline, as a Markdown link to `octant:file/<path>`, the path relative to the
 // Project's folder. A reader the host lets open the Project's files opens it
