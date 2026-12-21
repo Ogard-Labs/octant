@@ -478,11 +478,26 @@ describe("ProviderSettingsView", () => {
     expect(status).toHaveTextContent("");
   });
 
+  it("offers the name's Save only once the name is edited", async () => {
+    const user = userEvent.setup();
+    renderExpanded(<ProviderSettingsView {...fixture()} />);
+
+    const save = { name: "Save name for Existing CLI" };
+    expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
+    const input = screen.getByLabelText("Display name for Existing CLI");
+    await user.type(input, " 2");
+    expect(screen.getByRole("button", save)).toBeInTheDocument();
+    await user.clear(input);
+    await user.type(input, "Existing CLI");
+    expect(screen.queryByRole("button", save)).not.toBeInTheDocument();
+  });
+
   it("leaves rename feedback empty when saving fails", async () => {
     const user = userEvent.setup();
     const props = fixture({ onRename: vi.fn(async () => false) });
     renderExpanded(<ProviderSettingsView {...props} />);
 
+    await user.type(screen.getByLabelText("Display name for Existing CLI"), " 2");
     await user.click(screen.getByRole("button", { name: "Save name for Existing CLI" }));
 
     expect(screen.getByRole("status", { name: /rename status/i })).toHaveTextContent("");
@@ -494,12 +509,14 @@ describe("ProviderSettingsView", () => {
     const props = fixture({ onRename });
     renderExpanded(<ProviderSettingsView {...props} />);
 
-    const save = screen.getByRole("button", { name: "Save name for Existing CLI" });
-    await user.click(save);
+    const input = screen.getByLabelText("Display name for Existing CLI");
+    await user.type(input, " 2");
+    await user.click(screen.getByRole("button", { name: "Save name for Existing CLI" }));
     const status = await screen.findByRole("status", { name: /rename status/i });
     expect(status).toHaveTextContent("Saved");
 
-    await user.click(save);
+    await user.type(input, "{Enter}");
+    await waitFor(() => expect(onRename).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(status).toHaveTextContent(""));
   });
 

@@ -1085,9 +1085,10 @@ Every fact in them (Connection details, Integration, Capabilities) is one
 layout: its name at the start in the secondary ink and its value on the
 content edge, since "Process: Running" in two columns beside label and value
 rows was two layouts in one card. Configure's fields take the wide 288px
-column with Save beside the field it saves, inside that column, so every field
-starts and ends on the column's edges (a 288px name field with Save after it
-ended 57px short of the paths under it). Agent-eligible models are rows
+column, so every field starts and ends on the column's edges; the name's own
+Save shows beside it, inside that column, only once the name is edited (Enter
+saves too), since shown at rest it ended the name 57px short of the paths under
+it and put a second Save in the section. Agent-eligible models are rows
 named in words with a switch, the provider under the name and the id in its
 tooltip, under one plain sentence.
 Both folds are fold rows of the provider's

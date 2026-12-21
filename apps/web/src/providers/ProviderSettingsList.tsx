@@ -891,6 +891,7 @@ function ProviderRow(props: ProviderRowProps) {
   const [configurationOpen, setConfigurationOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(props.needsAttention);
   const [renameSaved, setRenameSaved] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [locating, setLocating] = useState(false);
   const [signInRequest, setSignInRequest] = useState(0);
   const [located, setLocated] = useState<Exclude<LocateBinaryOutcome, { kind: "cancelled" }>>();
@@ -1494,7 +1495,9 @@ function ProviderRow(props: ProviderRowProps) {
                   void props
                     .onRename(props.instance.id, String(data.get("displayName") ?? ""))
                     .then((ok) => {
-                      if (ok) setRenameSaved(true);
+                      if (!ok) return;
+                      setRenameSaved(true);
+                      setRenaming(false);
                     });
                 }}
               >
@@ -1504,8 +1507,10 @@ function ProviderRow(props: ProviderRowProps) {
                   scope="host"
                   settingId={`provider-${props.instance.id}-display-name`}
                 >
-                  {/* Save sits beside the name it saves. On a line of its own
-                      under the field it was an orphan halfway across the row. */}
+                  {/* The name's own Save shows once the name is edited, beside
+                      it: shown at rest it ended the name 57px short of the
+                      fields under it, and put two Saves in one section with
+                      the provider's own. Enter saves too. */}
                   <span className="provider-card__rename-actions">
                     <span
                       aria-label="Rename status"
@@ -1521,18 +1526,23 @@ function ProviderRow(props: ProviderRowProps) {
                       defaultValue={props.instance.displayName}
                       id={`provider-${props.instance.id}-display-name-control`}
                       name="displayName"
-                      onChange={() => setRenameSaved(false)}
+                      onChange={(event) => {
+                        setRenameSaved(false);
+                        setRenaming(event.currentTarget.value !== props.instance.displayName);
+                      }}
                       required
                     />
-                    <OctantButton
-                      disabled={disabled}
-                      type="submit"
-                      variant="secondary"
-                      size="sm"
-                      aria-label={`Save name for ${props.instance.displayName}`}
-                    >
-                      Save
-                    </OctantButton>
+                    {renaming ? (
+                      <OctantButton
+                        disabled={disabled}
+                        type="submit"
+                        variant="secondary"
+                        size="sm"
+                        aria-label={`Save name for ${props.instance.displayName}`}
+                      >
+                        Save
+                      </OctantButton>
+                    ) : null}
                   </span>
                 </SettingRow>
               </form>

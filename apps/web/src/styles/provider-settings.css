@@ -7,9 +7,11 @@
   border-top: 0;
 }
 
+/* Sections stand 24px apart, as on every Settings page: at 16px the sections
+   after Model endpoints read closer than the ones above them. */
 #settings-providers {
   display: grid;
-  gap: 16px;
+  gap: var(--oct-space-6);
 }
 
 /* Discovery is an open section of .setrow candidates (octant.css); only the
@@ -1260,9 +1262,10 @@
 }
 
 /* A field with its Save beside it shares that column with the button, so the
-   pair starts and ends where every other field does: a 288px name field with
-   Save after it ended 57px short of the paths under it. "Saved" stands just
-   before the column, where it moves nothing. */
+   pair starts and ends where every other field does. The name's Save shows
+   only once the name is edited, so at rest the name ends where the paths
+   under it do. "Saved" stands just before the column, where it moves
+   nothing. */
 .prov-details .provider-details__section--configuration .provider-card__rename-actions {
   position: relative;
   width: calc(1.6 * var(--oct-settings-control));
@@ -1287,6 +1290,19 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
+}
+
+/* Configure's name and the provider's own fields are two forms but one run
+   of rows: the section's gap between them opened a blank under the name that
+   no other row has. A row's label keeps the row label's ink there, though the
+   name's is a label element, which the older form-label rule painted in the
+   secondary ink. */
+.prov-details .provider-details__section--configuration > form + form {
+  margin-top: calc(-1 * var(--oct-space-4));
+}
+
+.settings-view .provider-card__edit label.setrow-label {
+  color: var(--octant-text-primary);
 }
 
 /* One fact layout for a provider's details: the name at the start in the
