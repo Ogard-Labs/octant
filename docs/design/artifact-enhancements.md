@@ -417,8 +417,8 @@ share version 31.
 - **Summaries.** A summary table groups a sheet's rows by one or two columns and
   totals, counts, or averages the rest, recomputed by a pure function in
   `packages/domain` whenever the sheet changes. _Built in phase 13:_ up to four
-  a sheet, drawn under it with a row over every group, in the order the groups
-  first appear. A share carries each one as the table the host computed. An
+  a sheet, drawn under it with a row over every group, the first column's groups
+  in the order they first appear and each one's second-column groups within it. A share carries each one as the table the host computed. An
   XLSX file leaves them out, because a workbook would hold them as a pivot
   table.
 - **Chart from a selection.** A selected range offers **Chart this**, which adds

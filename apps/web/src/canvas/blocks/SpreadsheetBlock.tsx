@@ -1556,11 +1556,6 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         </table>
       </div>
 
-      <SpreadsheetSummaries
-        sheet={storedSheet}
-        {...(editRuntime === undefined ? {} : { onRemove: removeSummary })}
-      />
-
       <div className="canvas-spreadsheet__tabs" role="tablist" aria-label="Sheets">
         {evaluated.sheets.map((sheet) => {
           const active = String(sheet.sheetId) === String(activeSheet.sheetId);
@@ -1630,6 +1625,12 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
           </>
         ) : null}
       </div>
+
+      {/* A sheet's summaries follow its tabs, which stay with the grid they switch. */}
+      <SpreadsheetSummaries
+        sheet={storedSheet}
+        {...(editRuntime === undefined ? {} : { onRemove: removeSummary })}
+      />
     </div>
   );
 }

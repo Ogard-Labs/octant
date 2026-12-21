@@ -61,12 +61,26 @@ export type SpreadsheetSummarySheet = Omit<CanvasSpreadsheetSheet, "summaries"> 
     | undefined;
 };
 
+/**
+ * The longest title or heading a summary computes, as long as a Canvas label
+ * and a share's label may be: a longer one ends in an ellipsis, so the grid,
+ * every export, and a share read the same words.
+ */
+export const SPREADSHEET_SUMMARY_LABEL_MAX = 512;
+
+function clippedLabel(text: string): string {
+  const characters = [...text];
+  return characters.length <= SPREADSHEET_SUMMARY_LABEL_MAX
+    ? text
+    : `${characters.slice(0, SPREADSHEET_SUMMARY_LABEL_MAX - 1).join("")}\u2026`;
+}
+
 /** A value heading: the total's word and the column it reads ("Total of Cost"). */
 export function spreadsheetSummaryValueHeading(
   total: CanvasSpreadsheetTotal,
   column: CanvasSpreadsheetColumn,
 ): string {
-  return `${spreadsheetTotalLabel(total)} of ${column.label}`;
+  return clippedLabel(`${spreadsheetTotalLabel(total)} of ${column.label}`);
 }
 
 /**
@@ -94,10 +108,12 @@ function groupValue(value: CanvasScalar): CanvasScalar {
  * One summary of a sheet as a table, or undefined when it reads a column the
  * sheet no longer holds.
  *
- * Groups keep the order their first row has in the sheet, so a summary reads
- * the same on every computer and follows the order the person wrote; sorting
- * by a language's alphabet would differ between computers. Cells group by
- * what they read, so `1` and `"1"` are one group.
+ * Groups follow the order of the sheet's rows, column by column: the groups
+ * of the first column in the order their first row has, then within each the
+ * second column's groups the same way, with a blank last at each level. So a
+ * summary reads the same on every computer and follows the order the person
+ * wrote; sorting by a language's alphabet would differ between computers.
+ * Cells group by what they read, so `1` and `"1"` are one group.
  */
 export function spreadsheetSummaryTable(
   sheet: Omit<CanvasSpreadsheetSheet, "summaries">,
@@ -117,17 +133,40 @@ export function spreadsheetSummaryTable(
     spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col]);
 
   const order: string[] = [];
-  const members = new Map<string, { readonly keys: ReadonlyArray<CanvasScalar>; rows: number[] }>();
+  const members = new Map<
+    string,
+    { readonly keys: ReadonlyArray<CanvasScalar>; readonly rank: number[]; rows: number[] }
+  >();
+  // Where each run of leading group values first appears, so a group sorts
+  // by its first column's first row, then by its own first row within that.
+  const firstRow = new Map<string, number>();
   sheet.rows.forEach((_row, index) => {
     const keys = groups.map((col) => groupValue(read(index, col)));
-    const key = JSON.stringify(keys.map((value) => String(value)));
+    const words = keys.map((value) => String(value));
+    const key = JSON.stringify(words);
     const found = members.get(key);
-    if (found === undefined) {
-      order.push(key);
-      members.set(key, { keys, rows: [index] });
-    } else {
+    if (found !== undefined) {
       found.rows.push(index);
+      return;
     }
+    const rank = words.map((_word, level) => {
+      const prefix = JSON.stringify(words.slice(0, level + 1));
+      const first = firstRow.get(prefix) ?? index;
+      firstRow.set(prefix, first);
+      return keys[level] === SPREADSHEET_SUMMARY_BLANK ? Number.POSITIVE_INFINITY : first;
+    });
+    order.push(key);
+    members.set(key, { keys, rank, rows: [index] });
+  });
+  const rankOf = (key: string) => members.get(key)?.rank ?? [];
+  order.sort((a, b) => {
+    const left = rankOf(a);
+    const right = rankOf(b);
+    for (let level = 0; level < left.length; level += 1) {
+      const difference = (left[level] ?? 0) - (right[level] ?? 0);
+      if (difference !== 0 && !Number.isNaN(difference)) return difference;
+    }
+    return 0;
   });
   const totalsOver = (rows: ReadonlyArray<number>) =>
     values.map((value) =>
@@ -140,7 +179,9 @@ export function spreadsheetSummaryTable(
   const valueLabels = [...new Set(valueColumns.map((column) => column.label))];
   const title =
     summary.title ??
-    `${joinWords(valueLabels)} by ${joinWords(groupColumns.map((column) => column.label))}`;
+    clippedLabel(
+      `${joinWords(valueLabels)} by ${joinWords(groupColumns.map((column) => column.label))}`,
+    );
   return {
     summaryId: String(summary.summaryId),
     title,

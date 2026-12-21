@@ -519,6 +519,11 @@ describe("a sheet's view, names, and summaries", () => {
       ["South", "80"],
       ["All rows", "260"],
     ]);
+    // The sheet's tabs stay with its grid; its summaries follow them.
+    expect(
+      getByRole("tablist", { name: "Sheets" }).compareDocumentPosition(summary) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     fireEvent.click(getByRole("button", { name: "Remove the summary Cost by Team" }));
     expect(updates.at(-1)?.sheets[0]).not.toHaveProperty("summaries");

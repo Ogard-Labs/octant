@@ -1121,17 +1121,23 @@ and the envelope, refused every sheet with a cell.
   group with the totals row's `sum`, `average`, `count`, `min`, and `max`.
   **Summarize** groups by the selection's first column and sums each column
   after it that holds numbers, or counts it otherwise; a selection of one
-  column counts its rows. A summary is drawn under its sheet as a table: the
-  groups in the order they first appear, a blank as `(blank)`, each value
-  headed as its total ("Total of Cost", "Average of Hours") in its column's
-  format, and an **All rows** row that totals every row. A summary with no
-  title is named for what it measures ("Cost by Team"). It is computed from
+  column counts its rows. A summary is drawn after its sheet's tabs as a
+  table: the first column's groups in the order they first appear, each with
+  its second column's groups in the order they first appear within it, a
+  blank as `(blank)` and last at each level, each value headed as its total
+  ("Total of Cost", "Average of Hours") in its column's format, and an
+  **All rows** row that totals every row. A summary with no title is named
+  for what it measures ("Cost by Team"). A computed title or heading longer
+  than a label's 512 characters ends in an ellipsis, so the grid, the
+  exports, and a share read the same words. It is computed from
   the stored rows, so a view does not change it. A share, a PDF, a Word
   file, HTML, and Markdown write each summary as its table; an XLSX file
   leaves summaries out, as it would need a pivot table, and reopening the
   file gives the sheet back without them. Why first appearance, not sorted:
   the person's own order of the rows is usually the order that matters, such
-  as months or a pipeline's stages.
+  as months or a pipeline's stages. Nesting the second column under the first
+  keeps each first-column group together, where the order of whole pairs
+  would scatter them.
 - **Checks.** `preview` reports a sheet's formula errors, by count and cell,
   and a column whose name is only its letter or a placeholder such as
   "Column 3" or "Untitled". They are warnings.

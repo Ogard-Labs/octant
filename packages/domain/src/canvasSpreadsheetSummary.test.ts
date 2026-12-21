@@ -9,6 +9,7 @@ import { evaluateCanvasSpreadsheet } from "./canvasSpreadsheetFormula";
 import {
   SPREADSHEET_SUMMARY_ALL_ROWS,
   SPREADSHEET_SUMMARY_BLANK,
+  SPREADSHEET_SUMMARY_LABEL_MAX,
   spreadsheetSelectionSummary,
   spreadsheetSummaryTable,
   spreadsheetSummaryTables,
@@ -97,15 +98,62 @@ describe("a sheet's summaries", () => {
       title: "Seats by team and plan",
       columns: ["Team", "Plan", "Total of Cost"],
       groupColumns: 2,
+      // The first column's groups in the order their first row has, each
+      // with its own second-column groups in turn, and a blank last.
       rows: [
         ["North", "Pro", 120],
-        ["South", "Team", 80],
         ["North", "Team", 60],
-        [SPREADSHEET_SUMMARY_BLANK, "Pro", 40],
+        ["South", "Team", 80],
         ["South", "Pro", 110],
+        [SPREADSHEET_SUMMARY_BLANK, "Pro", 40],
       ],
       total: [SPREADSHEET_SUMMARY_ALL_ROWS, null, 410],
     });
+  });
+
+  it("puts a blank second-column group last within its first-column group", () => {
+    const sheet = plans({
+      summaries: [
+        {
+          summaryId: "by-plan-team",
+          groupBy: ["plan", "team"],
+          values: [{ columnId: "cost", total: "sum" }],
+        },
+      ],
+    });
+    const [table] = spreadsheetSummaryTables(sheet);
+    expect(table?.rows.map((row) => [row[0], row[1]])).toEqual([
+      ["Pro", "North"],
+      ["Pro", "South"],
+      ["Pro", SPREADSHEET_SUMMARY_BLANK],
+      ["Team", "South"],
+      ["Team", "North"],
+    ]);
+  });
+
+  it("ends a computed title or heading longer than a label may be in an ellipsis", () => {
+    const wide = plans({
+      columns: [
+        { id: "team", label: "Team", type: "text" },
+        { id: "plan", label: "Plan", type: "text" },
+        { id: "cost", label: "Cost", type: "currency", currencyCode: "USD" },
+        { id: "hours", label: "x".repeat(510), type: "number" },
+      ],
+      summaries: [
+        {
+          summaryId: "long",
+          groupBy: ["team"],
+          values: [{ columnId: "hours", total: "average" }],
+        },
+      ],
+    });
+    const [table] = spreadsheetSummaryTables(wide);
+    const heading = table?.columns[1] ?? "";
+    expect([...heading]).toHaveLength(SPREADSHEET_SUMMARY_LABEL_MAX);
+    expect(heading.startsWith("Average of xxx")).toBe(true);
+    expect(heading.endsWith("x\u2026")).toBe(true);
+    expect([...(table?.title ?? "")]).toHaveLength(SPREADSHEET_SUMMARY_LABEL_MAX);
+    expect(table?.title.endsWith("\u2026")).toBe(true);
   });
 
   it("draws nothing for a summary that reads a column the sheet no longer holds", () => {
