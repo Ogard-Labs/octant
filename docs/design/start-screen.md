@@ -519,7 +519,11 @@ what it holds: it is the same while it loads, when it is empty, partly filled
 and full (maintainer decision, 2026-12-03, accepting blank space in a sparse
 tile). Every placed widget has its box from the first frame, in the stored
 order, and a read changes only what its slots say. No tile is added or removed
-while the page is open except by the person arranging the board.
+while the page is open except by the person arranging the board. Scrolled, the
+grid comes to rest on its top or on a row of tiles 16px under the header
+(proximity snapping, off while arranging): the header keeps no fill
+([DESIGN.md: Page shell](../../DESIGN.md#page-shell)), and a tile stopped at
+the scroller's edge was cut through its name.
 
 **Initial grid.** Customize starts with Needs you (Wide), Working now (Small),
 Usage (Small), Your pull requests (Wide), Today (Wide), Recent work (Small),
@@ -545,7 +549,9 @@ the desktop app."), so nothing moves when the cause clears.
 
 A saved grid uses the shared [in-page card](../../DESIGN.md#octantcard) with a
 hairline that takes no room, the large radius, no frost and no shadow.
-Its 36px head holds the widget's glyph, name and measured list count. A
+Its 36px head holds the widget's glyph, name and measured list count, one
+neutral chip; a list with no rows shows no count, since its sentence already
+says so, and a bare "0" beside another tile's chip read as two kinds of count. A
 plugin's widget adds " · {plugin}" after its name so its controls never pass
 as Octant's. The heading opens the place that owns the list when it has
 rows. A reason and a useful next step can wrap into
@@ -566,7 +572,10 @@ of three host-drawn pieces:
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
-  its slot. A pinned thread's line keeps its age whole and cuts the facts
+  its slot. A Code thread the agent finished that waits for the person to
+  confirm reads **Finished**, as its Board reason ("Finished, waiting for you
+  to confirm") does; **Waiting** is kept for one that waits on an answer or a decision. A pinned
+  thread's line keeps its age whole and cuts the facts
   before it, so the chip beside a narrow row cuts a branch rather than
   reading "22m" as "2…".
 - **Figures** show up to four facts, two to a row in a narrow tile. At 44rem
