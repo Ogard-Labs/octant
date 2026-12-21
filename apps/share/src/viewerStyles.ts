@@ -1,9 +1,61 @@
+import { CANVAS_MAX_DECK_BUILDS } from "./shareKit.ts";
+
 // An image's focus point, in steps of 5%, as the custom properties its
 // `object-position` reads: the share admits no style attribute.
 const FOCUS_RULES = Array.from({ length: 21 }, (_, index) => {
   const at = String(index * 5);
   return `.focus-x-${at} { --focus-x: ${at}%; }\n.focus-y-${at} { --focus-y: ${at}%; }`;
 }).join("\n");
+
+const BUILD_STEPS = Array.from({ length: CANVAS_MAX_DECK_BUILDS }, (_, index) => index + 1);
+
+// A slide's builds, stepped by the address without script. The slide's own
+// address is its start, with nothing built; each build is a mark ahead of the
+// slide that the address can name. A built element carries the build that
+// shows it, so what is still to come is hidden, and what arrives with the
+// step enters, unless the reader reduces motion. A design slide is a static
+// frame per step, and the finished one wherever no step is named.
+const BUILD_RULES = [
+  ".deck-step { display: block; scroll-margin-top: 1rem; }",
+  ".deck-stage:has(.deck-step:target) .deck-slide:not(:has(> .deck-step:target)) { display: none; }",
+  '.deck-slide:target > .deck-nav[data-step]:not([data-step="0"]) { display: none; }',
+  ...BUILD_STEPS.map(
+    (step) =>
+      `.deck-step[data-step="${String(step)}"]:target ~ .deck-nav[data-step="${String(step)}"] { display: flex; }`,
+  ),
+  ".deck-nav__build { color: var(--muted); font-variant-numeric: tabular-nums; }",
+  ".deck-slide:target [data-build] { visibility: hidden; }",
+  ...BUILD_STEPS.filter((step) => step < CANVAS_MAX_DECK_BUILDS).map(
+    (step) =>
+      `.deck-step[data-step="${String(step)}"]:target ~ .deck-slide__canvas :is(${BUILD_STEPS.filter(
+        (later) => later > step,
+      )
+        .map((later) => `[data-build="${String(later)}"]`)
+        .join(", ")}) { visibility: hidden; }`,
+  ),
+  ".deck-frame-step { display: none; }",
+  ".deck-frame-final { display: block; }",
+  ".deck-slide:is(:target, :has(> .deck-step:target)) .deck-frame-step { display: none; }",
+  '.deck-slide:target .deck-frame-step[data-frame-step="0"] { display: block; }',
+  ...BUILD_STEPS.map(
+    (step) =>
+      `.deck-step[data-step="${String(step)}"]:target ~ .deck-slide__canvas .deck-frame-step[data-frame-step="${String(step)}"] { display: block; }`,
+  ),
+  "@media (prefers-reduced-motion: no-preference) {",
+  '  [data-entrance="fade"] { --share-build: share-build-fade; }',
+  '  [data-entrance="rise"] { --share-build: share-build-rise; }',
+  '  [data-entrance="scale"] { --share-build: share-build-scale; }',
+  '  [data-entrance="wipe"] { --share-build: share-build-wipe; }',
+  ...BUILD_STEPS.map(
+    (step) =>
+      `  .deck-step[data-step="${String(step)}"]:target ~ .deck-slide__canvas [data-build="${String(step)}"] { animation: var(--share-build, none) 300ms cubic-bezier(0.22, 1, 0.36, 1) both; }`,
+  ),
+  "  @keyframes share-build-fade { from { opacity: 0; } }",
+  "  @keyframes share-build-rise { from { opacity: 0; translate: 0 24px; } }",
+  "  @keyframes share-build-scale { from { opacity: 0; scale: 0.92; } }",
+  "  @keyframes share-build-wipe { from { clip-path: inset(0 100% 0 0); } }",
+  "}",
+].join("\n");
 
 /** The one first-party stylesheet the viewer loads: no font service, no import, no image. */
 export const VIEWER_CSS = `
@@ -205,6 +257,7 @@ ${FOCUS_RULES}
 .deck-nav { display: none; justify-content: space-between; align-items: center; margin-top: 0.75rem; }
 .deck-stage:has(.deck-slide:target) .deck-slide:not(:target) { display: none; }
 .deck-slide:target .deck-nav { display: flex; }
+${BUILD_RULES}
 @supports not (scale: tan(atan2(1px, 1px))) {
   .deck-slide__canvas { aspect-ratio: auto; }
   .deck-slide__picture { position: static; width: 100%; height: auto; aspect-ratio: 16 / 9; scale: none; }

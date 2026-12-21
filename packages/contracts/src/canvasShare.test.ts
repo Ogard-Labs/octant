@@ -9,6 +9,7 @@ import {
   CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
   CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+  CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
@@ -745,11 +746,7 @@ describe("Canvas share contracts", () => {
     const refusedKinds = new Set(["action"]);
     const flattened = new Set([
       "deck.slides[].notes",
-      // A share draws each slide as its last step shows it.
-      "deck.slides[].builds",
-      "deck.slides[].builds[].anchor",
-      "deck.slides[].builds[].entrance",
-      // A public link moves between slides by its links, without motion.
+      // A share moves between slides by its links, without motion.
       "deck.transition",
       // The moment a poster shows is of video bytes that never leave.
       "video.posterAt",
@@ -1580,7 +1577,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
@@ -1687,7 +1684,40 @@ describe("the deck kit in a share", () => {
     ).toThrow(/23/);
   });
 
-  it("refuses a slide's builds and a deck's transition, which stay on the host", () => {
+  it("carries a slide's builds from share version 33 and refuses them before it", () => {
+    const withBuilds = deck({
+      slides: [
+        { slideId: "a", blockId: "one", builds: [{ anchor: "x", entrance: "fade" }] },
+        { slideId: "b", blockId: "two" },
+      ],
+    });
+    const decoded = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
+      blocks: [metric("one"), metric("two"), withBuilds],
+    });
+    const shared = decoded.blocks.find((block) => block.kind === "deck");
+    expect(shared?.kind === "deck" ? shared.slides[0]?.builds : undefined).toEqual([
+      { anchor: "x", entrance: "fade" },
+    ]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION - 1,
+        blocks: [metric("one"), metric("two"), withBuilds],
+      }),
+    ).toThrow();
+    // The transition still stays on the host.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
+        blocks: [metric("one"), metric("two"), deck({ transition: "fade" })],
+      }),
+    ).toThrow();
+  });
+
+  it("refuses a deck's transition, and a slide's builds at the deck kit's version", () => {
     expect(() =>
       decodeCanvasStaticExportDocument({
         ...document,

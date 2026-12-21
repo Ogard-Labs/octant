@@ -408,6 +408,16 @@ function blocksReadByDesigns(blocks: ReadonlyArray<CanvasBlock>): ReadonlySet<st
   return read;
 }
 
+/**
+ * The tables a share holds. A table's rows leave as their cells without the
+ * ids a slide's builds name, so a slide showing one leaves without builds.
+ */
+function tablesOf(blocks: ReadonlyArray<CanvasBlock>): ReadonlySet<string> {
+  return new Set(
+    blocks.filter((block) => block.kind === "table").map((block) => String(block.blockId)),
+  );
+}
+
 function totalsRowId(rows: ReadonlyArray<CanvasSpreadsheetRow>): CanvasSpreadsheetRow["id"] {
   const taken = new Set(rows.map((row) => String(row.id)));
   let id = "totals";
@@ -487,6 +497,7 @@ function sanitizeBlock(
   markupAcknowledged: boolean,
   images: SharedImages,
   readByDesigns: ReadonlySet<string>,
+  rowsWithoutIds: ReadonlySet<string> = new Set(),
 ): CanvasStaticExportBlock {
   // Drop live source ids from reference-like blocks so the offline snapshot
   // cannot be used to re-resolve host-local authority later.
@@ -589,10 +600,16 @@ function sanitizeBlock(
       return sharedDesign(block, images);
     case "deck": {
       // A deck's notes are the presenter's, which never leave the host. Its
-      // builds and transition stay too: a share draws each slide as its last
-      // step shows it, and moves between slides without motion.
+      // transition stays too: a share moves between slides without motion.
+      // A slide's builds leave (share version 33), so a share steps through
+      // them as Present does, except on a table, whose rows leave without
+      // the ids a build names: that slide is drawn finished.
       const { transition: _transition, ...rest } = block;
-      const slides = block.slides.map(({ notes: _notes, builds: _builds, ...slide }) => slide);
+      const slides = block.slides.map(({ notes: _notes, builds, ...slide }) =>
+        builds === undefined || rowsWithoutIds.has(String(slide.blockId))
+          ? slide
+          : { ...slide, builds },
+      );
       const shared = { ...rest, slides };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
@@ -805,9 +822,10 @@ export function canvasShareImagesFor(
 ): ReadonlyArray<CanvasShareImage> {
   const images = new SharedImages(resolved);
   const readByDesigns = blocksReadByDesigns(definition.blocks);
+  const rowsWithoutIds = tablesOf(definition.blocks);
   for (const block of definition.blocks) {
     try {
-      sanitizeBlock(block, true, images, readByDesigns);
+      sanitizeBlock(block, true, images, readByDesigns, rowsWithoutIds);
     } catch {
       // The share refuses this block; what it would have shown never leaves.
     }
@@ -923,8 +941,11 @@ export function buildCanvasStaticExportDocument(input: {
   const active = activeShareBlocks(definition);
   const prose = canvasDocumentProse(active);
   const readByDesigns = blocksReadByDesigns(active);
+  const rowsWithoutIds = tablesOf(active);
   const blocks = documentShareBlocks(active, prose).map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
+    sharedBlockVersion(
+      sanitizeBlock(block, markupAcknowledged, images, readByDesigns, rowsWithoutIds),
+    ),
   );
   const documentSetup = sharedDocumentSetup(definition, prose);
   assertNoSecretShape(definition.title, "title");
@@ -1015,8 +1036,11 @@ export function buildCanvasPublicShareDocument(input: {
   const images = new SharedImages(input.images ?? new Map());
   const prose = canvasDocumentProse(activeBlocks);
   const readByDesigns = blocksReadByDesigns(activeBlocks);
+  const rowsWithoutIds = tablesOf(activeBlocks);
   const blocks = documentShareBlocks(activeBlocks, prose).map((block) =>
-    sharedBlockVersion(sanitizeBlock(block, input.markupAcknowledged, images, readByDesigns)),
+    sharedBlockVersion(
+      sanitizeBlock(block, input.markupAcknowledged, images, readByDesigns, rowsWithoutIds),
+    ),
   );
   const look = sharedLook(definition.designSystem);
   const documentSetup = sharedDocumentSetup(definition, prose);

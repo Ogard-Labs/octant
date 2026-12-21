@@ -1,5 +1,7 @@
 import {
   CANVAS_DESIGN_VIEWPORT,
+  CANVAS_MAX_DECK_BUILDS,
+  canvasDeckBuildStyles,
   type CanvasStaticExportBlock,
   DESIGN_FRAME_KIT,
   type CanvasShareImage,
@@ -177,6 +179,12 @@ export interface RenderDesignFramePageOptions {
   readonly look?: Readonly<Record<string, string>>;
   /** Where a bundled face's file is served, for the faces a brand names. */
   readonly faceAddress?: (file: string) => string;
+  /**
+   * A deck slide's builds and the step to draw them at: the build rules go
+   * after the author's stylesheet and the step on the page's root, as the
+   * app writes them into a slide, so the page still runs nothing.
+   */
+  readonly builds?: { readonly styles: string; readonly step: number };
 }
 
 /**
@@ -247,9 +255,12 @@ export function renderDesignFramePage(
       return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(frame.html, "html")}</div>`;
     })
     .join("");
+  const builds = options?.builds;
   return [
     "<!doctype html>",
-    '<html><head><meta charset="utf-8">',
+    builds === undefined
+      ? '<html><head><meta charset="utf-8">'
+      : `<html data-octant-step="${String(builds.step)}"><head><meta charset="utf-8">`,
     `<meta name="viewport" content="width=${viewport === undefined ? "device-width" : String(viewport.width)}">`,
     '<meta name="robots" content="noindex, nofollow">',
     `<title>${escapeHtml(block.title)}</title>`,
@@ -262,6 +273,7 @@ export function renderDesignFramePage(
         : `<style>${UNTHEMED_PAGE}</style>`,
     // A stylesheet that closes its element would let author text become markup.
     `<style>${styles.replace(/<\/style/gi, "<\\/style")}</style>`,
+    builds === undefined ? "" : `<style>${builds.styles}</style>`,
     `</head><body>${frames}</body></html>`,
   ].join("");
 }
@@ -379,6 +391,7 @@ export function handleFrame(
   ) {
     return plain(404, "Not found", refused);
   }
+  const builds = mode === "static" ? slideBuilds(share.document.blocks, blockId, url) : undefined;
   const base = `/f/${id}/${encodeURIComponent(blockId)}/images/`;
   const imageToken = encodeURIComponent(mintFrameImageToken(key, id, share.revision, blockId, now));
   const imagePrefix = images.length === 0 ? "" : `${new URL(ctx.usercontentOrigin).origin}${base}`;
@@ -396,6 +409,7 @@ export function handleFrame(
       ...(requestedFrameId === undefined ? {} : { frameId: requestedFrameId }),
       ...(look === undefined ? {} : { look }),
       ...(facePrefix === "" ? {} : { faceAddress: (file: string) => `${facePrefix}${file}` }),
+      ...(builds === undefined ? {} : { builds }),
     }),
     {
       status: 200,
@@ -409,6 +423,34 @@ export function handleFrame(
       },
     },
   );
+}
+
+/**
+ * The builds a static frame is drawn at, from its address: the deck slide
+ * that shows this design (`slide`) and how many of its builds are shown
+ * (`step`). Neither is signed, and neither needs to be: they only choose
+ * among the builds the share carries for a frame the token already opens.
+ * Anything else draws the frame finished.
+ */
+function slideBuilds(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  blockId: string,
+  url: URL,
+): { readonly styles: string; readonly step: number } | undefined {
+  const slideId = url.searchParams.get("slide");
+  const stepText = url.searchParams.get("step");
+  if (slideId === null || stepText === null || !/^\d{1,2}$/.test(stepText)) return undefined;
+  const step = Number(stepText);
+  for (const block of blocks) {
+    if (block.kind !== "deck") continue;
+    const slide = block.slides.find(
+      (candidate) => String(candidate.slideId) === slideId && String(candidate.blockId) === blockId,
+    );
+    const builds = slide?.builds ?? [];
+    if (builds.length === 0 || step > Math.min(builds.length, CANVAS_MAX_DECK_BUILDS)) continue;
+    return { styles: canvasDeckBuildStyles(builds), step };
+  }
+  return undefined;
 }
 
 /**

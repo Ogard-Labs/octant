@@ -510,6 +510,72 @@ describe("Canvas share policy", () => {
     expect(JSON.stringify(receipt.document)).not.toContain("Pause here");
   });
 
+  it("shares a slide's builds but not the deck's transition or a table row's builds", () => {
+    const chartBlock = {
+      blockId: "trend",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      series: [
+        { seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] },
+        { seriesId: "t", label: "Trials", points: [{ x: "Q1", y: 5 }] },
+      ],
+    };
+    const tableBlock = {
+      blockId: "rows",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "name", label: "Name", type: "text" }],
+      rows: [{ id: "first", cells: ["Ada"] }],
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "deck",
+      title: "Review",
+      transition: "fade",
+      slides: [
+        {
+          slideId: "one",
+          blockId: "trend",
+          builds: [{ anchor: "s" }, { anchor: "t", entrance: "rise" }],
+        },
+        { slideId: "two", blockId: "rows", builds: [{ anchor: "first" }] },
+      ],
+    };
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [chartBlock, tableBlock, deck],
+        },
+      }),
+      context,
+    });
+    const shared = receipt.document.blocks.find((block) => block.blockId === "talk");
+    const { transition: _transition, ...withoutTransition } = deck;
+    expect(shared).toEqual({
+      ...withoutTransition,
+      schemaVersion: Math.min(deck.schemaVersion, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION),
+      slides: [
+        {
+          slideId: "one",
+          blockId: "trend",
+          builds: [{ anchor: "s" }, { anchor: "t", entrance: "rise" }],
+        },
+        { slideId: "two", blockId: "rows" },
+      ],
+    });
+    // An older share version cannot carry the builds.
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...receipt.document, schemaVersion: 32 }),
+    ).toThrow();
+  });
+
   it("shares a dashboard with the blocks it places, so a reader draws the same grid", () => {
     const blocks = [...opsDashboardExample];
     const receipt = exportStaticDocument({
@@ -1004,7 +1070,7 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(51);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);

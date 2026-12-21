@@ -1916,7 +1916,12 @@ export record it cannot read, as it skips any. A share carries the
 deck whole at share version 14 except its
 notes, which a shared deck walks without; from share version 23 it carries
 each slide's title, takeaway, and layout and the deck's header and footer, and
-never its builds or transition, so a share draws each slide finished; the `data-deck` recipe starts from
+never its transition; from share version 33 it carries each slide's builds,
+except a build on a table row, whose rows a share carries without their ids,
+so the share viewer's Present steps through them and the public link steps
+through them by its links
+([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
+A share before version 33 draws each slide finished; the `data-deck` recipe starts from
 the document's own numbers. Share versions 12 (flow), 13 (mockup library), and
 14 (deck) each need the share kit synced and the public share service deployed
 before a desktop release publishes them, as
@@ -1984,8 +1989,10 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   starting step on the page's root (`data-octant-step`) in the page itself, so
   its first paint is never the finished slide, then sets each later step on
   the live page, so the frame still runs nothing; a design slide with builds is drawn `allow-same-origin` for that,
-  never with `allow-scripts`. The thumbnails, exports, and shares draw every
-  slide finished.
+  never with `allow-scripts`. The thumbnails and exports draw every slide
+  finished. A share carries the builds from share version 33 (a table row's
+  builds stay behind), and the share viewer's Present steps through them as
+  this one does.
 - **Transitions.** A deck may cross its slides with `transition` `none` (the
   default), `fade`, or `push` (in the direction Present moved). A build step
   never transitions.

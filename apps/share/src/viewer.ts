@@ -190,7 +190,7 @@ function renderShare(
         { label: figure.label, caption: figure.caption },
       ]),
     ),
-    frameAddress: (blockId, mode, frameId) =>
+    frameAddress: (blockId, mode, frameId, step) =>
       `${ctx.usercontentOrigin}/f/${id}/${encodeURIComponent(blockId)}?t=${mintFrameToken(
         key,
         id,
@@ -198,7 +198,11 @@ function renderShare(
         blockId,
         mode,
         now,
-      )}${frameId === undefined ? "" : `&f=${encodeURIComponent(frameId)}`}`,
+      )}${frameId === undefined ? "" : `&f=${encodeURIComponent(frameId)}`}${
+        step === undefined
+          ? ""
+          : `&slide=${encodeURIComponent(step.slideId)}&step=${String(step.step)}`
+      }`,
   });
   return page(
     ctx,

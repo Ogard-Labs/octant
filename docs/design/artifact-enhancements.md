@@ -128,8 +128,9 @@ interactive slides remain for phase 9:
   too.
 - **Decks.** A deck is drawn as a sequence of slides with previous and next
   links and a slide list, each slide a fragment shown with `:target`, so no
-  script runs. Builds are drawn in their final state, there are no
-  transitions, and notes are never carried, as today.
+  script runs. From share version 33 a slide's builds step by links too,
+  each build a fragment of its own; there are no transitions, and notes are
+  never carried.
 - **Interactive slides** show their still and a **Run** link, the rule designs
   that run script already follow there.
 - **What leaves the host** and **Viewer safety** in
@@ -437,17 +438,18 @@ entrances, transitions, the presenter view, Propose a deck's layouts, and
 decks on the public link
 ([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view),
 [Canvas visuals: Design frame kit](canvas-visuals.md#design-frame-kit)). Where
-it differs from the plan below: shares, the authenticated share viewer
-included, draw every slide finished with no transition, because a share
-carries no builds; the presenter view also runs in a browser, as a pop-up the
+it differs from the plan below: shares draw no transition, and carry a
+slide's builds from share version 33 (except a table row's, whose rows leave
+without their ids), so the share viewer's Present steps through them and the
+public link steps through them by its links; the presenter view also runs in a browser, as a pop-up the
 presenter moves to the other display; and a typed slide's sheet is laid out at
 half the slide's pixels in the app's type scale. Phase 8 built the
 PowerPoint export and the deck PDF at one 16:9 page per slide, with
 selectable text where print keeps the slide as drawn
 ([Canvas: Deck blocks](canvas.md#deck-blocks)); the PowerPoint file holds
 the deck's slides alone, and the designs a deck does not place stay in the
-PNG and PDF forms. Still to come: interactive slides (phase 9), builds in
-the share viewer, and decks on the phone, which draws them as before.
+PNG and PDF forms. Still to come: interactive slides (phase 9) and decks on
+the phone, which draws them as before.
 
 A deck already presents design frames, mockup variants, and data blocks
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). A beautiful deck also needs the
@@ -779,7 +781,7 @@ public share service without script ([Public links](#public-links)).
 | ----------------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | --------------------------- | ------------------------------------ |
 | Looks and dark scheme               | Yes                  | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes                         | Word and Excel styles; PPTX pictures |
 | Slide kit and typed slides          | Yes                  | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes                         | PPTX pictures                        |
-| Builds and transitions              | Yes                  | Final state                                   | Builds; no transition                         | Final state                       | Final state                 | Final state                 | Final state                          |
+| Builds and transitions              | Yes                  | Final state                                   | Builds; no transition                         | Builds by links; no transition    | Final state                 | Final state                 | Final state                          |
 | Interactive slides                  | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still                       | Still                                |
 | Editor engine                       | Yes                  | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged                   | Unchanged                            |
 | Figures and footnotes               | Yes                  | Phase decides: notes after the block at least | Yes                                           | Yes                               | Yes                         | Yes                         | Word footnotes and captions          |
@@ -819,8 +821,9 @@ that changes what people can do links a user guide PR.
    kit's page sections, typed slides in layouts (diagrams included), builds
    with entrances (diagram nodes and edges included), transitions, presenter
    view, image focus, video posters, decks on the public link, and deck and
-   diagram checks. No new dependency. Builds in the share viewer and decks on
-   the phone remain ([Presentations](#presentations)).
+   diagram checks. No new dependency. Builds in the share viewer and on the
+   public link followed at share version 33. Decks on the phone remain
+   ([Presentations](#presentations)).
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider
    picker, authoring guides, reference pictures, and the current Project, the

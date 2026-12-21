@@ -165,6 +165,33 @@ describe("a public share document", () => {
     ).toThrow("A picture on a whiteboard requires Canvas share version 32.");
   });
 
+  it("carries a slide's builds only from share version 33", () => {
+    const metric = (blockId: string) => ({
+      blockId,
+      schemaVersion: 37,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    });
+    const deck = {
+      blockId: "talk",
+      schemaVersion: 37,
+      kind: "deck",
+      title: "Review",
+      slides: [
+        { slideId: "a", blockId: "one", builds: [{ anchor: "x", entrance: "rise" }] },
+        { slideId: "b", blockId: "two" },
+      ],
+    };
+    const blocks = [metric("one"), metric("two"), deck];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 32, blocks }),
+    ).toThrow("A slide's builds require Canvas share version 33.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

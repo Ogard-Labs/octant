@@ -19,6 +19,8 @@ import {
   CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH,
   CANVAS_MAX_DECK_SLIDE_TITLE_LENGTH,
   CANVAS_DECK_LEGACY_SLIDE_KINDS,
+  CANVAS_MAX_DECK_BUILDS,
+  CanvasDeckBuild,
   CanvasDeckSlideLayout,
   CanvasImageAspect,
   CanvasImageFocus,
@@ -241,9 +243,10 @@ export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
 export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
 // Version 23 accompanies Canvas schema version 37: a shared deck carries each
 // slide's title, takeaway, and layout, the deck's header and footer, and an
-// image its focus and aspect. A slide's builds and the deck's transition stay
-// behind: a share draws each slide as its last step shows it, and a public
-// link moves between slides by its links without motion. A video's poster
+// image its focus and aspect. A slide's builds (until share version 33) and
+// the deck's transition stay behind: a share draws each slide as its last
+// step shows it, and a public link moves between slides by its links without
+// motion. A video's poster
 // moment stays too, with the video bytes it names.
 export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
 export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
@@ -300,7 +303,15 @@ export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries req
 // draws it in the board's picture instead of in the list.
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION = 32;
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 32 as const;
+// Version 33 carries a deck slide's builds, with no Canvas version of its
+// own: Canvas version 37 brought them. The authenticated viewer's Present
+// steps through them as the window's does, and a public link steps through
+// them by its links without script. A build naming a table row stays
+// behind with the row's id, and the deck's transition stays too: a share
+// moves between slides without motion.
+export const CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION = 33;
+export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require Canvas share version ${String(CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 33 as const;
 // The newest Canvas block version a share at this version names.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 51 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
@@ -335,6 +346,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   29,
   30,
   31,
+  32,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1369,8 +1381,9 @@ export const CanvasStaticExportBlock = Schema.Union([
   }), // A deck carries references and the presenter's notes never leave, so a
   // shared deck walks its slides without the notes panel. From share version
   // 23 a slide carries its title, takeaway, and layout and the deck its
-  // running header and footer; builds and the transition stay behind, because
-  // a share draws each slide as its last step shows it.
+  // running header and footer, and from share version 33 its builds; the
+  // transition stays behind, because a share moves between slides without
+  // motion.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("deck"),
@@ -1390,6 +1403,12 @@ export const CanvasStaticExportBlock = Schema.Union([
           ExportLabel.check(Schema.isMaxLength(CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH)),
         ),
         layout: Schema.optional(CanvasDeckSlideLayout),
+        builds: Schema.optional(
+          Schema.Array(CanvasDeckBuild).check(
+            Schema.isMinLength(1),
+            Schema.isMaxLength(CANVAS_MAX_DECK_BUILDS),
+          ),
+        ),
       }),
     ).check(Schema.isMinLength(2), Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES)),
   }), // A choice leaves as its questions. It carries no answer, and the reader
@@ -1886,7 +1905,24 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareWhiteboardImagesIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareDeckBuildsIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DECK_BUILDS_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a slide's builds need share version 33. */
+export function canvasShareDeckBuildsIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION ||
+    !blocks.some(
+      (block) => block.kind === "deck" && block.slides.some((slide) => slide.builds !== undefined),
+    )
+  );
+}
 
 /** Whether a share's blocks fit its version: a picture on a board needs share version 32. */
 export function canvasShareWhiteboardImagesIsAdmitted(

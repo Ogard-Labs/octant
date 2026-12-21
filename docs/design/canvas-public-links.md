@@ -190,8 +190,10 @@ uses:
   A design system without a scheme is not carried, as before;
 - a deck's slides as the Canvas draws them at share version 23: each slide's
   title, takeaway, and layout and the deck's header and footer, and an
-  image's focus and aspect. A slide's builds, the deck's transition, a
-  video's poster moment, and the presenter's notes never leave;
+  image's focus and aspect. A slide's builds leave at share version 33,
+  except a build on a table row, since a shared table's rows leave without
+  their ids. The deck's transition, a video's poster moment, and the
+  presenter's notes never leave;
 - a running design's brand and the names of the kit libraries it uses, at
   share version 24, and `react` among those names at share version 26. The
   libraries themselves never leave; the names only tell the viewer what it
@@ -459,7 +461,24 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   page's own rules, since the viewer admits no style attribute. A running
   design slide shows a note in its place until interactive slides arrive. A typed slide is its
   block in its layout with the deck's header and footer and its position.
-  Every slide is drawn finished and there is no motion between slides. An
+  A slide with builds steps through them by links as well. Each build is a
+  mark of its own ahead of the slide (`#<deck>--<slide>~<n>`), and the
+  slide's own address is its start, with nothing built. The stylesheet hides
+  what is still to come and shows that step's Previous and Next, which read
+  "Build 2 of 3"; Next takes the next build, then the next slide at its
+  start, and Previous takes a build back, then shows the slide before
+  finished, as Present does. On a typed slide each element a build shows
+  carries its build (`data-build`) and entrance, read from the slide's block
+  by the same rule Present reveals it with; it enters with its step over
+  300 ms, and at once for a reader who reduces motion. A design slide with
+  builds is one static frame for each step, which the service draws with the
+  build rules after the author's stylesheet and the step on the page's root,
+  as the app draws a slide, so the frame still runs nothing. The slide and
+  step in such a frame's address are not signed and need not be: they only
+  choose among the builds the share carries for a frame its token already
+  opens, and any other value draws the frame finished. A running design
+  slide's builds are not drawn. Wherever no step is named every slide is
+  drawn finished, and there is no motion between slides. An
   image crops about its focus at its aspect, written as the viewer's own
   classes rather than a style attribute, so `style-src 'self'` holds. When
   printed, every slide prints on its own page.

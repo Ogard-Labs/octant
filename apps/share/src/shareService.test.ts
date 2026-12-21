@@ -2428,8 +2428,95 @@ describe("shared decks", () => {
     expect(css).toContain(
       ".deck-stage:has(.deck-slide:target) .deck-slide:not(:target) { display: none; }",
     );
-    // A public link moves between slides without motion.
-    expect(css).not.toContain("animation");
+    // A public link moves between slides without motion; only a build enters,
+    // and only for a reader who has not asked for less motion.
+    expect(css).not.toContain("transition");
+    const motion = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+    expect(motion).toBeGreaterThan(0);
+    expect(css.indexOf("animation")).toBeGreaterThan(motion);
+  });
+
+  test("steps through a slide's builds by its links, without script", async () => {
+    start();
+    const system = {
+      blockId: "system",
+      schemaVersion: 37,
+      kind: "diagram",
+      nodes: [
+        { nodeId: "web", label: "Web" },
+        { nodeId: "api", label: "API" },
+      ],
+      edges: [{ edgeId: "web-api", source: "web", target: "api" }],
+    };
+    const built = {
+      ...deck,
+      slides: [
+        {
+          slideId: "s1",
+          blockId: "slides",
+          frameId: "intro",
+          builds: [{ anchor: "headline", entrance: "fade" }],
+        },
+        {
+          slideId: "s2",
+          blockId: "system",
+          title: "How a request travels",
+          builds: [{ anchor: "web" }, { anchor: "api", entrance: "rise" }],
+        },
+        { slideId: "s3", blockId: "slides", frameId: "close" },
+      ],
+    };
+    const withAnchor = {
+      ...slides,
+      frames: slides.frames.map((frame) =>
+        frame.frameId === "intro"
+          ? {
+              ...frame,
+              html: '<section class="oct-slide"><h1 data-octant-id="headline">Q4</h1></section>',
+            }
+          : frame,
+      ),
+    };
+    const created = await create(createBody([withAnchor, system, built]));
+    const html = await (await fetch(created.url)).text();
+    expect(html.toLowerCase()).not.toContain("<script");
+    // The slide's own address is its start; each build is a mark the address names.
+    expect(html).toContain('<i class="deck-step" id="review--s2~1" data-step="1"></i>');
+    expect(html).toContain('<i class="deck-step" id="review--s2~2" data-step="2"></i>');
+    // Each element arrives with its build, the edge once both its ends are shown.
+    expect(html).toContain('<li data-build="1" data-entrance="appear">Web</li>');
+    expect(html).toContain('<li data-build="2" data-entrance="rise">API</li>');
+    expect(html).toContain('<li data-build="2" data-entrance="rise">Web → API</li>');
+    // Next takes the next build, then the next slide; Previous takes one back,
+    // then shows the slide before finished.
+    expect(html).toContain(
+      '<nav class="deck-nav" data-step="0" aria-label="Slide 2"><a rel="prev" href="#review--s1~1">Previous</a>',
+    );
+    expect(html).toContain(
+      '<span class="deck-nav__build">Build 1 of 2</span><a rel="next" href="#review--s2~2">Next</a>',
+    );
+    expect(html).toContain(
+      '<span class="deck-nav__build">Build 2 of 2</span><a rel="next" href="#review--s3">Next</a>',
+    );
+    // A design slide is a static frame for each build, and the finished one by default.
+    const frames = [
+      ...html.matchAll(/<iframe class="deck-slide__picture deck-frame-step[^>]*>/g),
+    ].map((match) => match[0]);
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toContain("deck-frame-final");
+    const stepZero = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
+    expect(stepZero).toContain("&slide=s1&step=0");
+    const page = await (await fetch(stepZero)).text();
+    expect(page).toContain('<html data-octant-step="0">');
+    expect(page).toContain('[data-octant-id="headline"] { visibility: hidden; animation: none; }');
+    // A step the slide does not have draws the frame finished.
+    const beyond = await (await fetch(stepZero.replace("&step=0", "&step=5"))).text();
+    expect(beyond).not.toContain("data-octant-step");
+    const css = await (await fetch(`${service?.publicUrl}/static/viewer.css`)).text();
+    expect(css).toContain(
+      '.deck-step[data-step="1"]:target ~ .deck-slide__canvas :is([data-build="2"], [data-build="3"], [data-build="4"], [data-build="5"], [data-build="6"], [data-build="7"], [data-build="8"], [data-build="9"], [data-build="10"], [data-build="11"], [data-build="12"]) { visibility: hidden; }',
+    );
+    expect(css).toContain(".deck-slide:target [data-build] { visibility: hidden; }");
   });
 
   test("lays a design slide out at its own size, fitted whole and centred on the slide", async () => {
