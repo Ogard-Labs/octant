@@ -1,3 +1,4 @@
+import { pullRequestDescriptionDraft } from "./projectPullRequestReviewWiring";
 import { projectPullRequestKey } from "../code/projectPullRequestKey";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { WorkflowRunTarget } from "../automation/workflows/workflowRunsAccess";
@@ -884,6 +885,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
           : {
               loadActionContext: codeClient.readProjectPullRequestActionContext.bind(codeClient),
               act: codeClient.actOnProjectPullRequest.bind(codeClient),
+              draftDescription: pullRequestDescriptionDraft(codeClient),
             })}
         {...(codeClient.setProjectPullRequestMergeWhenReady === undefined
           ? {}

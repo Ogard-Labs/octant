@@ -87,6 +87,29 @@ const definition = {
 } as const;
 
 describe("Code operation contracts", () => {
+  it("accepts an exact review head and base only when drafting a pull request", () => {
+    const reviewedPullRequest = {
+      headBranch: "feature/upper",
+      baseBranch: "feature/lower",
+      headSha: "a".repeat(40),
+    };
+    const command = {
+      ...scope,
+      kind: "draft-git-text",
+      purpose: "pull-request",
+      reviewedPullRequest,
+    };
+    expect(decodeCodeOperationCommand(command)).toEqual(command);
+    expect(() => decodeCodeOperationCommand({ ...command, purpose: "commit-message" })).toThrow();
+    for (const invalid of [{ headSha: "HEAD" }, { baseBranch: "main~1" }, { headBranch: "a...b" }])
+      expect(() =>
+        decodeCodeOperationCommand({
+          ...command,
+          reviewedPullRequest: { ...reviewedPullRequest, ...invalid },
+        }),
+      ).toThrow();
+  });
+
   it.each(["stale-state", "unlisted-path", "untracked-path"] as const)(
     "preserves a discard refusal for %s through the result contract",
     (reason) => {
@@ -868,6 +891,26 @@ describe("Code operation contracts", () => {
         failure: { category: "failed", message: "x".repeat(8_193) },
       }),
     ).toThrow();
+  });
+
+  it("replays a created pull request with or without a recorded opener", () => {
+    const created = {
+      kind: "pull-request-state",
+      operationId: ids.operation,
+      state: "created",
+      number: 7,
+      url: "https://github.com/acme/app/pull/7",
+      headRepository: "acme/app",
+      headBranch: "feature/contracts",
+      baseRepository: "acme/app",
+      baseBranch: "main",
+    };
+    expect(decodeCodeOperationResult(created)).toEqual(created);
+    for (const openedBy of ["agent", "person"]) {
+      const result = { ...created, openedBy };
+      expect(decodeCodeOperationResult(result)).toEqual(result);
+      expect(() => decodeCodeOperationResult({ ...result, state: "existing" })).toThrow();
+    }
   });
 
   it("a created or existing merge request result says it is GitLab's, and a GitHub one is unchanged", () => {

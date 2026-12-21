@@ -522,6 +522,7 @@ function buildStack(options: {
           projectId: String(projectId),
           title: "Feature thread",
           repository: threadRepo,
+          checkoutId: "30000000-0000-4000-8000-000000000001",
           deliveryBranch: "feature/work",
           pullRequestNumbers: options.prNumbers ?? [
             { number: 42, observedAt: "2026-11-19T11:50:00.000Z" },

@@ -23,6 +23,7 @@ import { BrowserToolApprovalService } from "../browser/browserToolApprovalServic
 import { BROWSER_OPERATION_EFFECT } from "../browser/browserToolOperations";
 import { BROWSER_CALL_OF_EACH_OPERATION } from "../browser/browserToolPlanCalls.test-support";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import type { PullRequestTemplateRead } from "./pullRequestTemplate";
 import type { PullRequestWatchOutcome } from "./pullRequestWatchPort";
 import type {
   PullRequestCiConfirmation,
@@ -4679,6 +4680,7 @@ describe("the pull request as an agent tool", () => {
       /** Git's stderr for a push that failed. */
       readonly pushFailed?: string;
       readonly labels?: "added" | "label-not-found";
+      readonly template?: PullRequestTemplateRead;
       readonly strict?: boolean;
       /** A named head this repository holds in another worktree. */
       readonly namedHead?: { readonly defaultBranch: boolean };
@@ -4768,6 +4770,8 @@ describe("the pull request as an agent tool", () => {
       executeOperation,
       terminal: { read: async () => ({}) as never },
       pullRequestApproval: { request, requestCreate },
+      pullRequestTemplate: async () =>
+        git.template ?? { status: "unavailable", reason: "unreadable" },
       remoteBranchHead,
       ...(git.namedHead === undefined
         ? {}
@@ -5076,6 +5080,77 @@ describe("the pull request as an agent tool", () => {
       { kind: "approved", approvalId: labelsApprovalId },
     ]);
   });
+
+  it("reads the base template in Plan without asking and rejects extra arguments", async () => {
+    const baseRef = "refs/remotes/origin/main";
+    const path = "PULL_REQUEST_TEMPLATE.md";
+    const read = (template: PullRequestTemplateRead) => {
+      const { tools, request } = pullRequestTools(
+        { executionPolicy: "plan" },
+        "approved",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { template },
+      );
+      return {
+        request,
+        run: (args = {}) =>
+          tools.execute({
+            name: CODE_PULL_REQUEST_TOOL_NAME,
+            inputJson: JSON.stringify({ operation: "template", ...args }),
+          }),
+      };
+    };
+    const found = read({ status: "found", baseRef, path, text: "## Why" });
+    expect(await found.run()).toMatchObject({
+      isError: false,
+      result: { status: "found", baseRef, path, template: "## Why" },
+    });
+    expect(await found.run({ number: 12 })).toMatchObject({ isError: true });
+    expect(found.request).not.toHaveBeenCalled();
+    expect(await read({ status: "none", baseRef }).run()).toMatchObject({
+      isError: false,
+      result: { status: "none", baseRef, note: "The base branch has no pull request template." },
+    });
+    expect(await read({ status: "unavailable", reason: "base-not-fetched" }).run()).toMatchObject({
+      isError: true,
+      result: {
+        error: "pull-request-template-unavailable",
+        message: expect.stringContaining("not in this checkout"),
+      },
+    });
+  });
+
+  it.each([true, false])(
+    "keeps linked issues in an update before the approval decision (Strict %s)",
+    async (strict) => {
+      const { tools, request, executeOperation } = pullRequestTools(
+        { executionPolicy: "approval-gated" },
+        "approved",
+        undefined,
+        undefined,
+        undefined,
+        () => [
+          { forge: "github", owner: "octant", repository: "octant", number: 12 },
+          { forge: "linear", identifier: "ENG-7", issueId: "lin-1" },
+        ],
+        { strict },
+      );
+      await tools.execute({
+        name: CODE_PULL_REQUEST_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "update", body: "New details." }),
+      });
+      const final = expect.objectContaining({
+        kind: "update-pull-request",
+        body: "New details.\n\nFixes #12\nFixes ENG-7",
+      });
+      expect(executeOperation).toHaveBeenCalledWith(windowId, final);
+      if (strict) expect(request).toHaveBeenCalledWith(final, undefined);
+      else expect(request).not.toHaveBeenCalled();
+    },
+  );
 
   it("names each linked issue as fixed in the body of the pull request it opens", async () => {
     const { tools, executeOperation } = pullRequestTools(
