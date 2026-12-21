@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { decodeCanvasBlock, type CanvasChartBlock } from "@octant/contracts/canvas";
+import {
+  canvasChartStoryIssue,
+  decodeCanvasBlock,
+  type CanvasChartBlock,
+} from "@octant/contracts/canvas";
 import { planMixStoryExample } from "./canvasChartExamples";
 import {
   canvasChartStoryState,
@@ -129,6 +133,63 @@ describe("a chart's data story", () => {
     expect(state.block.series[0]?.points.find((point) => point.x === "Q3")?.note).toBe(
       "Shared workspaces",
     );
+  });
+});
+
+describe("a data story over a long chart", () => {
+  it("reads each reading's place a bounded number of times a step, not once per reading", () => {
+    // Every read of a reading's place is counted, so the test measures work
+    // rather than time: reading the axis again for each reading would read
+    // two 400-reading series about 2 * 800 * 800 times a step.
+    let reads = 0;
+    const readings = (count: number) =>
+      Array.from({ length: count }, (_, index) => {
+        const x = `Week ${String(index + 1)}`;
+        return {
+          get x() {
+            reads += 1;
+            return x;
+          },
+          y: index,
+        };
+      });
+    const count = 400;
+    const block = {
+      blockId: "weeks",
+      kind: "chart",
+      chartType: "line",
+      title: "Weekly sign-ups",
+      series: [
+        { seriesId: "team", label: "Team", points: readings(count) },
+        { seriesId: "pro", label: "Pro", points: readings(count) },
+      ],
+      story: [
+        {
+          stepId: "early",
+          label: "Early",
+          text: "The first weeks.",
+          range: { from: "Week 1", to: "Week 100" },
+        },
+        {
+          stepId: "late",
+          label: "Late",
+          text: "The last weeks.",
+          range: { from: "Week 300", to: "Week 400" },
+          note: { seriesId: "team", x: "Week 350", text: "Launch" },
+        },
+      ],
+    } as unknown as CanvasChartBlock;
+    const bound = 20 * 2 * count;
+
+    reads = 0;
+    expect(canvasChartStoryIssue(block)).toBeUndefined();
+    expect(reads).toBeLessThan(bound);
+
+    reads = 0;
+    const [early, late] = canvasChartStoryStates(block);
+    expect(reads).toBeLessThan(bound);
+    expect(early?.block.series.map((series) => series.points.length)).toEqual([100, 100]);
+    expect(late?.block.series.map((series) => series.points.length)).toEqual([101, 101]);
   });
 });
 

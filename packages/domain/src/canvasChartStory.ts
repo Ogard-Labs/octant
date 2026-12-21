@@ -1,4 +1,9 @@
-import { canvasChartStoryRangeHolds, type CanvasChartStoryStep } from "@octant/contracts/canvas";
+import {
+  canvasChartStoryAxis,
+  canvasChartStoryRangeTest,
+  type CanvasChartStoryAxis,
+  type CanvasChartStoryStep,
+} from "@octant/contracts/canvas";
 
 /**
  * How a chart's data story sets the chart's state at each step, worked out
@@ -44,7 +49,10 @@ export interface CanvasChartStoryState<B> {
 export function canvasChartStoryStates<B extends StoryChart>(
   block: B,
 ): ReadonlyArray<CanvasChartStoryState<B>> {
-  return (block.story ?? []).map((step, index) => canvasChartStoryState(block, step, index));
+  // The axis is read once a chart and each range once a step, so a story
+  // over a long chart costs its readings once a step rather than their square.
+  const axis = canvasChartStoryAxis(block.series);
+  return (block.story ?? []).map((step, index) => storyState(block, axis, step, index));
 }
 
 /** The chart as one step of its story draws it. */
@@ -53,13 +61,20 @@ export function canvasChartStoryState<B extends StoryChart>(
   step: CanvasChartStoryStep,
   index: number,
 ): CanvasChartStoryState<B> {
+  return storyState(block, canvasChartStoryAxis(block.series), step, index);
+}
+
+function storyState<B extends StoryChart>(
+  block: B,
+  axis: CanvasChartStoryAxis,
+  step: CanvasChartStoryStep,
+  index: number,
+): CanvasChartStoryState<B> {
   const range = step.range;
   const note = step.note;
+  const holds = range === undefined ? undefined : canvasChartStoryRangeTest(axis, range);
   const series = block.series.map((item): StorySeries => {
-    const kept =
-      range === undefined
-        ? item.points
-        : item.points.filter((point) => canvasChartStoryRangeHolds(block.series, range, point.x));
+    const kept = holds === undefined ? item.points : item.points.filter((point) => holds(point.x));
     const noted =
       note === undefined || note.seriesId !== item.seriesId
         ? kept

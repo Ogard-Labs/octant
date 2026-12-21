@@ -1719,6 +1719,7 @@ export function canvasChartStoryIssue(block: {
   const stepIds = new Set(story.map((step) => step.stepId));
   if (stepIds.size !== story.length) return "A data story lists each step once.";
   const series = new Map(block.series.map((item) => [item.seriesId, item]));
+  const axis = canvasChartStoryAxis(block.series);
   for (const step of story) {
     const highlight = step.highlight ?? [];
     if (new Set(highlight).size !== highlight.length) {
@@ -1728,7 +1729,7 @@ export function canvasChartStoryIssue(block: {
       return "A story step highlights only series the chart holds.";
     }
     const range = step.range;
-    if (range !== undefined && !canvasChartStoryRangeFits(block.series, range)) {
+    if (range !== undefined && !canvasChartStoryRangeFits(block.series, axis, range)) {
       return "A story step's range runs from one reading's category or x value to a later one, and keeps a reading of every series.";
     }
     const note = step.note;
@@ -1740,7 +1741,7 @@ export function canvasChartStoryIssue(block: {
       ) {
         return "A story step's note sits on a reading the chart holds.";
       }
-      if (range !== undefined && !canvasChartStoryRangeHolds(block.series, range, note.x)) {
+      if (range !== undefined && !canvasChartStoryRangeTest(axis, range)(note.x)) {
         return "A story step's note sits on a reading inside its range.";
       }
     }
@@ -1748,70 +1749,78 @@ export function canvasChartStoryIssue(block: {
   return undefined;
 }
 
-/**
- * The categories along a chart's axis, in the order its series first list
- * them, so a range over named categories reads from one place to another.
- */
-function storyCategoryOrder(
-  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
-): ReadonlyMap<string, number> {
-  const order = new Map<string, number>();
-  for (const item of series) {
-    for (const point of item.points) {
-      const key = categoryKey(point.x);
-      if (!order.has(key)) order.set(key, order.size);
-    }
-  }
-  return order;
-}
+type StorySeries = ReadonlyArray<{
+  readonly points: ReadonlyArray<{ readonly x: number | string }>;
+}>;
 
-/** Whether every reading of a chart sits on a number, so a range reads as an interval. */
-function storyAxisIsNumeric(
-  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
-): boolean {
-  return series.every((item) => item.points.every((point) => typeof point.x === "number"));
-}
+type StoryRange = { readonly from: number | string; readonly to: number | string };
 
 /**
- * Whether a reading at `x` falls inside a story range: between two numbers on
- * a numeric axis, or between two categories' places along the axis, both
- * ends included.
+ * A chart's axis as a story range reads it, worked out once a chart: whether
+ * every reading sits on a number, so a range reads as an interval, and
+ * otherwise each category's place along the axis in the order its series
+ * first list them, so a range over named categories reads from one place to
+ * another.
  */
-export function canvasChartStoryRangeHolds(
-  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
-  range: { readonly from: number | string; readonly to: number | string },
-  x: number | string,
-): boolean {
-  if (storyAxisIsNumeric(series)) {
-    if (typeof range.from !== "number" || typeof range.to !== "number" || typeof x !== "number") {
-      return false;
+export interface CanvasChartStoryAxis {
+  readonly numeric: boolean;
+  readonly places: ReadonlyMap<string, number>;
+}
+
+export function canvasChartStoryAxis(series: StorySeries): CanvasChartStoryAxis {
+  const numeric = series.every((item) => item.points.every((point) => typeof point.x === "number"));
+  const places = new Map<string, number>();
+  if (!numeric) {
+    for (const item of series) {
+      for (const point of item.points) {
+        const key = categoryKey(point.x);
+        if (!places.has(key)) places.set(key, places.size);
+      }
     }
-    return x >= range.from && x <= range.to;
   }
-  const order = storyCategoryOrder(series);
-  const from = order.get(categoryKey(range.from));
-  const to = order.get(categoryKey(range.to));
-  const at = order.get(categoryKey(x));
-  if (from === undefined || to === undefined || at === undefined) return false;
-  return at >= from && at <= to;
+  return { numeric, places };
+}
+
+/**
+ * Whether a reading at `x` falls inside a story range, worked out once a
+ * range on an axis from `canvasChartStoryAxis`: between two numbers on a
+ * numeric axis, or between two categories' places along the axis, both ends
+ * included. Each reading then costs one lookup, so a story over a long chart
+ * is read in time that grows with its readings rather than their square.
+ */
+export function canvasChartStoryRangeTest(
+  axis: CanvasChartStoryAxis,
+  range: StoryRange,
+): (x: number | string) => boolean {
+  if (axis.numeric) {
+    const { from, to } = range;
+    if (typeof from !== "number" || typeof to !== "number") return () => false;
+    return (x) => typeof x === "number" && x >= from && x <= to;
+  }
+  const from = axis.places.get(categoryKey(range.from));
+  const to = axis.places.get(categoryKey(range.to));
+  if (from === undefined || to === undefined) return () => false;
+  return (x) => {
+    const at = axis.places.get(categoryKey(x));
+    return at !== undefined && at >= from && at <= to;
+  };
 }
 
 function canvasChartStoryRangeFits(
-  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
-  range: { readonly from: number | string; readonly to: number | string },
+  series: StorySeries,
+  axis: CanvasChartStoryAxis,
+  range: StoryRange,
 ): boolean {
-  if (storyAxisIsNumeric(series)) {
+  if (axis.numeric) {
     if (typeof range.from !== "number" || typeof range.to !== "number") return false;
     if (range.from >= range.to) return false;
   } else {
-    const order = storyCategoryOrder(series);
-    const from = order.get(categoryKey(range.from));
-    const to = order.get(categoryKey(range.to));
+    const from = axis.places.get(categoryKey(range.from));
+    const to = axis.places.get(categoryKey(range.to));
     if (from === undefined || to === undefined || from >= to) return false;
   }
-  return series.every((item) =>
-    item.points.some((point) => canvasChartStoryRangeHolds(series, range, point.x)),
-  );
+  const holds = canvasChartStoryRangeTest(axis, range);
+  return series.every((item) => item.points.some((point) => holds(point.x)));
 }
 
 export const CanvasChartSourceSheet = Schema.Struct({
