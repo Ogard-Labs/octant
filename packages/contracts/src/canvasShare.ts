@@ -144,6 +144,7 @@ import {
   CanvasDocumentSetup,
   CanvasDocumentStatus,
   CANVAS_SHEET_READING_MAX_ROWS,
+  CANVAS_SHEET_READINGS_SCHEMA_VERSION,
   type CanvasDefinition,
   type CanvasVersion,
 } from "./canvas";
@@ -337,7 +338,8 @@ export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit require
 // nothing. It is carried only beside the JSX it stands for, and holds none.
 export const CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION = 36;
 export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires Canvas share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
-// Version 37 accompanies Canvas schema version 55: a range of cells in a
+// Version 37 accompanies the Canvas version of cell formats
+// (`CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION`): a range of cells in a
 // format of its own, which the share viewer reads its numbers in. A public
 // link writes a sheet's values as the host worked them out, as it always has.
 export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 37;
@@ -356,15 +358,18 @@ export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES = 64;
 /** The most points of one chart a shared dashboard's filters name. */
 export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS = CANVAS_MAX_SPREADSHEET_ROWS;
 
-// Version 39 accompanies Canvas schema version 56: a metric or table drawn
+// Version 39 accompanies the Canvas version of sheet readings
+// (`CANVAS_SHEET_READINGS_SCHEMA_VERSION`): a metric or table drawn
 // from a sheet leaves with the rows behind it, as the host read them, so a
 // snapshot's reader opens them without a sheet. A public link carries none.
 export const CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION = 39;
 export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or table require Canvas share version ${String(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION)}.`;
 
 export const CANVAS_SHARE_SCHEMA_VERSION = 39 as const;
-// The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 56 as const;
+// The newest Canvas block version a share at this version names: sheet
+// readings. The Canvas versions after it, a Project file named inline and the
+// Canvas's own setting for how its agent edits, add nothing a share carries.
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = CANVAS_SHEET_READINGS_SCHEMA_VERSION;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
