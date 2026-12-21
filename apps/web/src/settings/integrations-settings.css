@@ -33,3 +33,14 @@
 .settings-view .integration-card__danger[hidden] {
   display: none;
 }
+
+/* A read or a diagnostic is a label and its value on one line: with no
+   sentence under it, the row's empty second line pushed the label 4px above
+   its value. */
+.settings-view .integration-card__rows .setrow:has(> .setrow-hint:empty) {
+  grid-template-rows: auto;
+}
+
+.settings-view .integration-card__rows .setrow > .setrow-hint:empty {
+  display: none;
+}
