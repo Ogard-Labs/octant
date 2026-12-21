@@ -153,8 +153,25 @@ describe("canvasDesignLayerPolicy", () => {
     const html = `<section data-octant-id="root"><p data-octant-id="subcopy">Describe the UI, bento card, or layout in your thread — fast &amp; reliable editing with zero truncation past 64 characters.</p></section>`;
     const layers = readDesignFrameLayers(html);
     const subcopy = layers.find((layer) => layer.id === "subcopy");
-    expect(subcopy?.textPreview).toHaveLength(64);
+    expect(subcopy?.textPreview).toBe(
+      "Describe the UI, bento card, or layout in your thread — fast &…",
+    );
+    expect(subcopy?.readingText).toBe(longText);
     expect(subcopy?.textContent).toBe(longText);
+  });
+
+  it("reads a layer as its own text, or as the text of the layers inside it, each apart", () => {
+    const layers = readDesignFrameLayers(
+      '<div data-octant-id="card"><h3 data-octant-id="name">Shared</h3><p data-octant-id="body">Everyone <b>edits</b> one plan.</p></div>',
+    );
+    const read = (id: string) => layers.find((layer) => layer.id === id);
+    expect(read("card")).toMatchObject({
+      textPreview: "Shared Everyone edits one plan.",
+      readingText: "Shared Everyone edits one plan.",
+    });
+    // Inline markup stays part of the sentence it sits in.
+    expect(read("body")?.textPreview).toBe("Everyone edits one plan.");
+    expect(read("name")?.textPreview).toBe("Shared");
   });
 
   it("preserves case-sensitive CSS custom property names across parseInlineStyle and set-style", () => {

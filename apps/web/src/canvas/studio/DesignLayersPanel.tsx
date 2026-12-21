@@ -177,6 +177,8 @@ export function DesignLayersPanel({
                   style={{ paddingLeft: `${String(8 + Math.min(layer.depth, 6) * 12)}px` }}
                 >
                   <OctantButton
+                    // The row shows the text shortened; its name reads it whole.
+                    aria-label={`${layer.tag} ${layer.readingText ?? layer.label}`}
                     className="design-studio__row-main"
                     data-testid={`design-layer-select-${layer.id}`}
                     onClick={() => onSelectLayer(layer.id)}

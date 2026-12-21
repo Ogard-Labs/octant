@@ -217,12 +217,15 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   color: var(--oct-muted);
 }
 
+/* One column no wider than the panel, so a long label shortens with an
+   ellipsis instead of widening its row past the panel's edge. */
 .design-studio__frame-list,
 .design-studio__layer-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
 }
 
@@ -230,6 +233,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   display: flex;
   align-items: center;
   gap: var(--oct-space-1);
+  min-width: 0;
   min-height: 28px;
   padding: var(--oct-space-1);
   border-radius: var(--oct-radius-sm);
@@ -261,6 +265,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__row-label {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -290,6 +296,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__tag {
+  flex: none;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   padding: 0 var(--oct-space-1);

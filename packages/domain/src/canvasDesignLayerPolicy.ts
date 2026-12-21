@@ -184,7 +184,14 @@ export interface DesignLayerSummary {
   readonly hidden: boolean;
   /** Previous authored inline `display` value stashed in `data-octant-display` while hidden. */
   readonly savedDisplay?: string;
+  /**
+   * The layer's text as a row shows it, at most 64 characters with an
+   * ellipsis: its own text where it has any, otherwise the text of the
+   * layers inside it, each apart from the next.
+   */
   readonly textPreview?: string;
+  /** The same text in full, for the row's accessible name. */
+  readonly readingText?: string;
   /** Full HTML-decoded text content for inspector editing (never truncated like `textPreview`). */
   readonly textContent?: string;
   readonly childIds: ReadonlyArray<string>;
@@ -1333,6 +1340,27 @@ function extractRawText(node: DesignHtmlNode): string {
   return node.children.map(extractRawText).join("");
 }
 
+const LAYER_PREVIEW_LENGTH = 64;
+
+function textPieces(node: DesignHtmlNode): ReadonlyArray<string> {
+  if (node.kind === "text") return [unescapeHtmlEntities(node.text)];
+  if (node.kind === "comment") return [];
+  if (node.tag.toLowerCase() === "style" || node.tag.toLowerCase() === "script") return [];
+  return node.children.flatMap(textPieces);
+}
+
+/**
+ * A layer's text as a person reads it in the Layers panel. A layer with text
+ * of its own reads as its text, inline markup and all, as a heading or a
+ * paragraph does; a layer that only holds others reads as their text, each
+ * piece apart, so "Shared" and "Everyone edits one plan." do not run together.
+ */
+function layerReadingText(node: DesignHtmlNode & { readonly kind: "element" }): string {
+  const ownText = node.children.some((child) => child.kind === "text" && child.text.trim() !== "");
+  const text = ownText ? extractRawText(node) : textPieces(node).join(" ");
+  return text.replace(/\s+/g, " ").trim();
+}
+
 /**
  * Read the flat ordered layer hierarchy for a design frame so both the Design
  * Studio Layers panel and agent tools inspect the same layer tree.
@@ -1362,8 +1390,13 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
           /^hidden(?:\s*!\s*important)?$/i.test(styles["visibility"] ?? "");
         const savedDisplay = getAttr(node, "data-octant-display")?.trim();
         const textContent = lowerTag === "svg" ? "" : extractRawText(node);
-        const textPreviewRaw = textContent.replace(/\s+/g, " ").trim();
-        const textPreview = textPreviewRaw.length > 0 ? textPreviewRaw.slice(0, 64) : undefined;
+        const readingText = lowerTag === "svg" ? "" : layerReadingText(node);
+        const textPreview =
+          readingText.length === 0
+            ? undefined
+            : readingText.length <= LAYER_PREVIEW_LENGTH
+              ? readingText
+              : `${readingText.slice(0, LAYER_PREVIEW_LENGTH - 1).trimEnd()}…`;
         const placeholderIndex = summaries.length;
         const label =
           textPreview !== undefined && textPreview.length <= 28
@@ -1377,7 +1410,7 @@ export function readDesignFrameLayers(html: string): ReadonlyArray<DesignLayerSu
           ...(parentId === undefined ? {} : { parentId }),
           hidden,
           ...(savedDisplay === undefined || savedDisplay.length === 0 ? {} : { savedDisplay }),
-          ...(textPreview === undefined ? {} : { textPreview }),
+          ...(textPreview === undefined ? {} : { textPreview, readingText }),
           ...(textContent.length === 0 ? {} : { textContent }),
           childIds: [],
           styles,
