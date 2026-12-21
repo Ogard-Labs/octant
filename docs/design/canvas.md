@@ -3417,8 +3417,13 @@ names, and is then kept as one pending suggestion: the Canvas as the revision
 would leave it, the head it was made against, the agent, its turn and prompt,
 and the changes between them. A change is a block added, removed, or changed,
 the order of the blocks, or the Canvas's own fields (its title, look, page,
-and directions). The suggestion is journaled as `canvas.suggestion-proposed@1`
-in a `canvas-suggestions` aggregate of its own, never as a version, so the
+and directions). A block is changed only when its own settings are. What a
+chart, metric, or table reads from a sheet follows the sheet, so it is never
+a decision of its own: the version the person's decisions make reads the
+sheet they kept. A design in the brand theme that a new look redraws is part
+of the look's change, so a design always wears the look the Canvas keeps.
+The suggestion is journaled as `canvas.suggestion-proposed@1` in a
+`canvas-suggestions` aggregate of its own, never as a version, so the
 Canvas, its history, its sync, and everything read from a version stay as
 they were. A Canvas holds at most one suggestion. While one waits, the agent's
 `read` shows the Canvas as the agent left it, and its next revision builds on

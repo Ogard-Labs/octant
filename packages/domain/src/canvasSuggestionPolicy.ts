@@ -23,6 +23,7 @@ import {
 } from "@octant/contracts/canvas-suggestion";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { CanvasDiagramLayoutRevisionAdmitResult } from "./canvasBoardPolicy";
+import { canvasDesignWearingLook } from "./canvasDesignSystemPolicy";
 import { assertCanvasVersionAppend } from "./canvasLifecyclePolicy";
 import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
 import { computeCanvasCheckpointDiff } from "./canvasRevisionPolicy";
@@ -61,13 +62,55 @@ const blockChangeId = (block: Pick<CanvasBlock, "blockId">): string =>
   `block:${String(block.blockId)}`;
 
 /**
+ * A block as its own settings leave it. A chart, metric or table that reads a
+ * sheet of the same Canvas stores what the sheet reads, written in whenever
+ * the Canvas is checked; those values follow the sheet, whose change is
+ * decided on its own, so they are never a decision of the reading block's.
+ */
+function ownSettings(block: CanvasBlock): unknown {
+  if (block.kind === "chart" && block.sourceSheet !== undefined) {
+    const { series: _series, ...own } = block;
+    return own;
+  }
+  if (block.kind === "metric" && block.sourceSheet !== undefined) {
+    const { value: _value, ...own } = block;
+    return own;
+  }
+  if (block.kind === "table" && block.sourceSheet !== undefined) {
+    const { columns: _columns, rows: _rows, ...own } = block;
+    return own;
+  }
+  return block;
+}
+
+type Look = CanvasDefinition["designSystem"];
+
+/**
+ * A design drawn in the brand theme, moved from the look it wore to the one
+ * the Canvas wears, as a look change redraws it. The redraw belongs to the
+ * look change, so a design never wears a look the Canvas does not. Moving to
+ * no look leaves it as it is, as removing a look does.
+ */
+function wearing(block: CanvasBlock, from: Look, to: Look): CanvasBlock {
+  if (to === undefined || sameValue(from, to)) return block;
+  return canvasDesignWearingLook(block, to, from);
+}
+
+interface ComposedBlock {
+  readonly block: CanvasBlock;
+  /** Which side the block was taken from, so it can wear the composed look. */
+  readonly from: "base" | "proposed";
+}
+
+/**
  * Put each block `include` picks into `result` after the nearest block before
  * it in `source` that `result` already holds, or first when none does. Walking
  * `source` in order keeps a run of picked blocks in its own order.
  */
 function insertAfterPredecessor(
-  result: Array<CanvasBlock>,
+  result: Array<ComposedBlock>,
   source: ReadonlyArray<CanvasBlock>,
+  from: ComposedBlock["from"],
   include: (block: CanvasBlock) => boolean,
 ): void {
   source.forEach((block, index) => {
@@ -77,14 +120,14 @@ function insertAfterPredecessor(
       const previous = source[before];
       if (previous === undefined) continue;
       const position = result.findIndex(
-        (candidate) => String(candidate.blockId) === String(previous.blockId),
+        (candidate) => String(candidate.block.blockId) === String(previous.blockId),
       );
       if (position !== -1) {
         at = position + 1;
         break;
       }
     }
-    result.splice(at, 0, block);
+    result.splice(at, 0, { block, from });
   });
 }
 
@@ -98,26 +141,32 @@ function composeBlocks(
   base: ReadonlyArray<CanvasBlock>,
   proposed: ReadonlyArray<CanvasBlock>,
   accepts: (changeId: string) => boolean,
-): Array<CanvasBlock> {
+): Array<ComposedBlock> {
   const baseById = new Map(base.map((block) => [String(block.blockId), block]));
   const proposedById = new Map(proposed.map((block) => [String(block.blockId), block]));
   const skeleton = accepts("order") ? proposed : base;
-  const result: Array<CanvasBlock> = [];
+  const result: Array<ComposedBlock> = [];
   for (const block of skeleton) {
     const id = String(block.blockId);
     const before = baseById.get(id);
     const after = proposedById.get(id);
     if (before === undefined || after === undefined) continue;
-    result.push(accepts(blockChangeId(block)) ? after : before);
+    result.push(
+      accepts(blockChangeId(block))
+        ? { block: after, from: "proposed" }
+        : { block: before, from: "base" },
+    );
   }
   insertAfterPredecessor(
     result,
     base,
+    "base",
     (block) => !proposedById.has(String(block.blockId)) && !accepts(blockChangeId(block)),
   );
   insertAfterPredecessor(
     result,
     proposed,
+    "proposed",
     (block) => !baseById.has(String(block.blockId)) && accepts(blockChangeId(block)),
   );
   return result;
@@ -127,7 +176,9 @@ function composeBlocks(
  * The changes between the head and what the agent suggested, each one the
  * person can decide alone: the Canvas's own fields first, then the order of
  * the blocks both hold, then each block added, removed or changed, in the
- * order a reader meets them (a removed block where it stood).
+ * order a reader meets them (a removed block where it stood). A block is
+ * changed only when its own settings are: what it reads from a sheet follows
+ * the sheet, and a design's redraw in a new look follows the look.
  */
 export function canvasSuggestionChanges(
   base: CanvasDefinition,
@@ -153,7 +204,7 @@ export function canvasSuggestionChanges(
       .map((block) => blockChangeId(block)),
   );
   const reading = composeBlocks(base.blocks, proposed.blocks, (changeId) => !removed.has(changeId));
-  for (const block of reading) {
+  for (const { block } of reading) {
     const id = String(block.blockId);
     const before = baseById.get(id);
     const after = proposedById.get(id);
@@ -161,7 +212,12 @@ export function canvasSuggestionChanges(
       changes.push({ changeId: blockChangeId(block), kind: "added", blockId: block.blockId });
     } else if (after === undefined) {
       changes.push({ changeId: blockChangeId(block), kind: "removed", blockId: block.blockId });
-    } else if (!sameValue(before, after)) {
+    } else if (
+      !sameValue(
+        ownSettings(wearing(before, base.designSystem, proposed.designSystem)),
+        ownSettings(after),
+      )
+    ) {
       changes.push({ changeId: blockChangeId(block), kind: "changed", blockId: block.blockId });
     }
   }
@@ -171,7 +227,10 @@ export function canvasSuggestionChanges(
 /**
  * The Canvas the head becomes with the accepted changes of a suggestion. It
  * keeps the head's setting and sources and takes the revision's provenance,
- * since the version it becomes is the agent's. The caller validates it.
+ * since the version it becomes is the agent's. Every design in the brand
+ * theme wears the look the Canvas keeps, whichever side it came from. The
+ * caller validates it, which reads every sheet-bound block from the sheet
+ * kept, so those values follow the sheet's decision.
  */
 export function composeCanvasSuggestion(
   base: CanvasDefinition,
@@ -198,7 +257,14 @@ export function composeCanvasSuggestion(
     ...own,
     schemaVersion: CANVAS_SCHEMA_VERSION,
     provenance: proposed.provenance,
-    blocks: composeBlocks(base.blocks, proposed.blocks, (changeId) => accepted.has(changeId)),
+    blocks: composeBlocks(base.blocks, proposed.blocks, (changeId) => accepted.has(changeId)).map(
+      ({ block, from }) =>
+        wearing(
+          block,
+          from === "base" ? base.designSystem : proposed.designSystem,
+          takesCanvas ? proposed.designSystem : base.designSystem,
+        ),
+    ),
   };
 }
 

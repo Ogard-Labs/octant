@@ -20,6 +20,8 @@ import {
   composeCanvasSuggestion,
   type CanvasSuggestionState,
 } from "./canvasSuggestionPolicy";
+import { applyCanvasDesignSystem } from "./canvasDesignSystemPolicy";
+import { validateCanvasDefinition } from "./canvasPolicy";
 
 const ids = {
   canvas: "11111111-1111-4111-8111-111111111111",
@@ -215,6 +217,134 @@ describe("composing the accepted changes", () => {
     expect(composeCanvasSuggestion(base, proposed, new Set(["canvas"])).title).toBe(
       "Plan, revised",
     );
+  });
+});
+
+describe("what a block reads from a sheet, and a design's redraw in a new look", () => {
+  const book = (cost: number) => ({
+    blockId: "book",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "spreadsheet",
+    title: "Budget",
+    sheets: [
+      {
+        sheetId: "spend",
+        name: "Spend",
+        columns: [
+          { id: "team", label: "Team", type: "text" },
+          { id: "cost", label: "Cost", type: "number" },
+        ],
+        rows: [{ id: "design", cells: ["Design", cost] }],
+      },
+    ],
+  });
+  const total = (label: string) => ({
+    blockId: "total",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "metric",
+    label,
+    value: 0,
+    sourceSheet: { blockId: "book", sheetId: "spend", range: "B1" },
+  });
+  // Checked as the host checks every revision, which reads the metric's value.
+  const reading = (cost: number, label: string, actor: typeof person | typeof agent = person) =>
+    validateCanvasDefinition(definition([book(cost), total(label)], {}, actor));
+  const metricOf = (result: ReturnType<typeof decide>) => {
+    if (result.kind !== "accepted") throw new Error(result.message);
+    return result.version?.definition.blocks.find((block) => String(block.blockId) === "total");
+  };
+
+  it("leaves a metric out of the changes when only the sheet it reads changed", () => {
+    const from = reading(100, "Design cost");
+    const to = reading(200, "Design cost", agent);
+    expect(to.blocks[1]).toMatchObject({ value: 200 });
+    expect(canvasSuggestionChanges(from, to)).toEqual([
+      { changeId: "block:book", kind: "changed", blockId: "book" },
+    ]);
+    const accepted = decide(
+      pendingState(to, from),
+      { kind: "change", changeId: "block:book" },
+      "accepted",
+      head(from),
+    );
+    expect(metricOf(accepted)).toMatchObject({ label: "Design cost", value: 200 });
+  });
+
+  it("reads the value from the sheet the person kept, whichever way they decide the metric", () => {
+    const from = reading(100, "Design cost");
+    const to = reading(200, "Cost of design", agent);
+    expect(canvasSuggestionChanges(from, to).map((change) => change.changeId)).toEqual([
+      "block:book",
+      "block:total",
+    ]);
+    const decideBoth = (sheet: "accepted" | "rejected", metric: "accepted" | "rejected") => {
+      let state = pendingState(to, from);
+      state = applied(
+        state,
+        decide(state, { kind: "change", changeId: "block:book" }, sheet, head(from)),
+      );
+      return decide(state, { kind: "change", changeId: "block:total" }, metric, head(from));
+    };
+    // The sheet is kept and the metric's own change rejected: the old label
+    // reads the new sheet.
+    expect(metricOf(decideBoth("accepted", "rejected"))).toMatchObject({
+      label: "Design cost",
+      value: 200,
+    });
+    // The other way round: the new label reads the sheet as it was.
+    expect(metricOf(decideBoth("rejected", "accepted"))).toMatchObject({
+      label: "Cost of design",
+      value: 100,
+    });
+  });
+
+  const acme = { name: "Acme", source: "DESIGN.md", brand: { "color-primary": "#1a73e8" } };
+  const site = {
+    name: "Site",
+    source: "apps/site/DESIGN.md",
+    brand: { "color-primary": "#7c3aed" },
+  };
+  const cover = (html: string) => ({
+    blockId: "cover",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "design",
+    title: "Cover",
+    size: "slide",
+    theme: "brand",
+    brand: acme.brand,
+    frames: [{ frameId: "one", title: "One", html }],
+  });
+  const inAcme = definition([cover("<h1>Launch</h1>")], { designSystem: acme });
+  // The agent's revision names a new look, which redraws the brand designs.
+  const inSite = (html: string) =>
+    applyCanvasDesignSystem(definition([cover(html)], { designSystem: acme }, agent), site);
+  const coverOf = (accepted: ReadonlyArray<string>, to: CanvasDefinition) =>
+    (composeCanvasSuggestion(inAcme, to, new Set(accepted)).blocks as ReadonlyArray<unknown>)[0];
+
+  it("decides a design's redraw with the look that caused it", () => {
+    const to = inSite("<h1>Launch</h1>");
+    expect(to.blocks[0]).toMatchObject({ brand: site.brand });
+    expect(canvasSuggestionChanges(inAcme, to)).toEqual([{ changeId: "canvas", kind: "canvas" }]);
+    expect(coverOf(["canvas"], to)).toMatchObject({ brand: site.brand });
+    expect(coverOf([], to)).toMatchObject({ brand: acme.brand });
+  });
+
+  it("keeps a design in the look the Canvas keeps when its own change is decided apart", () => {
+    const to = inSite("<h1>Launch day</h1>");
+    expect(canvasSuggestionChanges(inAcme, to).map((change) => change.changeId)).toEqual([
+      "canvas",
+      "block:cover",
+    ]);
+    // The design's change accepted and the look rejected: the new frame in the old look.
+    expect(coverOf(["block:cover"], to)).toMatchObject({
+      brand: acme.brand,
+      frames: [{ html: "<h1>Launch day</h1>" }],
+    });
+    // The look accepted and the design's change rejected: the old frame in the new look.
+    expect(coverOf(["canvas"], to)).toMatchObject({
+      brand: site.brand,
+      frames: [{ html: "<h1>Launch</h1>" }],
+    });
   });
 });
 
