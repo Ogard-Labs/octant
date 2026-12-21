@@ -190,19 +190,47 @@ describe("GitHubConnectionSettings", () => {
     expect(revokeLink).toHaveAttribute("href", "https://github.com/settings/applications");
   });
 
-  it("keeps advanced diagnostics behind an explicit disclosure", async () => {
+  it("keeps diagnostics in a fold until it is opened", async () => {
+    const user = userEvent.setup();
     render(<GitHubConnectionSettings client={makeClient()} />);
     await screen.findByText("octocat");
-    fireEvent.click(screen.getByRole("button", { name: "Manage GitHub" }));
+    await user.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
-    expect(screen.queryByText("read:org")).not.toBeInTheDocument();
-    const disclosure = screen.getByRole("button", { name: "Advanced diagnostics" });
-    expect(disclosure).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(disclosure);
-    expect(disclosure).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("read:org")).toBeInTheDocument();
-    expect(screen.getByText("repo")).toBeInTheDocument();
-    expect(screen.getByText("https")).toBeInTheDocument();
+    expect(screen.getByText("read:org")).not.toBeVisible();
+    await user.click(screen.getByText("Diagnostics", { selector: ".setfold__title" }));
+    expect(screen.getByText("read:org")).toBeVisible();
+    expect(screen.getByText("repo")).toBeVisible();
+    expect(screen.getByText("https")).toBeVisible();
+  });
+
+  it("opens Manage as rows of the account's own card, with Log out last in a group of its own", async () => {
+    const user = userEvent.setup();
+    const { container } = render(<GitHubConnectionSettings client={makeClient()} />);
+    await screen.findByText("octocat");
+    const card = container.querySelector<HTMLElement>("#settings-github");
+    expect(screen.getByRole("button", { name: "Refresh status" })).not.toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Manage GitHub" }));
+
+    // No section head inside the card: only the service's own name heads it.
+    expect(card?.querySelectorAll("h2")).toHaveLength(1);
+    const groups = card?.querySelectorAll(":scope > .setgroup") ?? [];
+    expect(groups).toHaveLength(2);
+    const [account, destructive] = [...groups];
+    // What Octant can read opens by itself while a read is unavailable, and says why.
+    expect(account).toHaveTextContent("What Octant can read");
+    expect(account).toHaveTextContent("3 of 4 available");
+    expect(screen.getByText("Grant read:project to enable Projects metadata.")).toBeVisible();
+    expect(account).toContainElement(screen.getByRole("button", { name: "Refresh status" }));
+    expect(account).toContainElement(
+      screen.getByRole("button", { name: "Enable Projects metadata" }),
+    );
+    expect(account).toHaveTextContent("Diagnostics");
+    expect(destructive).toContainElement(
+      screen.getByRole("button", { name: "Log out on this computer" }),
+    );
+    expect(destructive).toContainElement(
+      screen.getByRole("link", { name: /GitHub application settings/ }),
+    );
   });
 
   it("offers confirmed removal so an insecure credential can be set up again", async () => {
@@ -290,15 +318,17 @@ describe("GitHubConnectionSettings", () => {
     expect(screen.getByRole("button", { name: "Enable Projects metadata" })).toHaveFocus();
     await user.tab();
     // Diagnostics comes before the page's destructive group, which sits last.
-    expect(screen.getByRole("button", { name: "Advanced diagnostics" })).toHaveFocus();
+    const diagnostics = screen.getByText("Diagnostics", { selector: ".setfold__title" });
+    expect(diagnostics.closest("summary")).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: /GitHub application settings/ })).toHaveFocus();
     await user.tab();
+    expect(screen.getByLabelText("More about Log out")).toHaveFocus();
+    await user.tab();
     expect(screen.getByRole("button", { name: "Log out on this computer" })).toHaveFocus();
-    screen.getByRole("button", { name: "Advanced diagnostics" }).focus();
 
-    await user.keyboard("{Enter}");
-    expect(screen.getByText("read:org")).toBeInTheDocument();
+    await user.click(diagnostics);
+    expect(screen.getByText("read:org")).toBeVisible();
   });
 
   // Zoom / contrast / motion coverage is documented through the owned

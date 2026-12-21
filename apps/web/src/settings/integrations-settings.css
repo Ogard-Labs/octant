@@ -1,0 +1,35 @@
+/* Integrations: rules only this Settings page uses, loaded with Settings
+   rather than at start-up. */
+
+/* What Manage opens as rows (`IntegrationServiceCard` `rows`) is the card's
+   own group: the rows follow the account under the group's hairline, on the
+   page's edges, with no head or edge of their own. Four section heads on an
+   indented edge behind a rule read as a page inside the page. */
+.settings-view .integration-card__rows:not([hidden]) {
+  display: contents;
+  border-radius: inherit;
+}
+
+.settings-view .integration-card__rows > * {
+  background-image: linear-gradient(var(--oct-hairline), var(--oct-hairline));
+  background-repeat: no-repeat;
+  background-position: var(--oct-settings-row-inset) 0;
+  background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
+}
+
+/* The last row rounds where the card does, so a fold's hover wash keeps the
+   card's corner. */
+.settings-view .integration-card__rows > :last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+/* The destructive rows are a group of their own, last, 12px under the card's
+   group as a note stands under its label. */
+.settings-view .integration-card__danger {
+  margin-top: var(--oct-space-3);
+}
+
+.settings-view .integration-card__danger[hidden] {
+  display: none;
+}

@@ -151,12 +151,22 @@ GitLab, then Linear. A card is headed by the service's name and says in one
 line whose account Octant reads or **Not connected**, on the row's own edge as
 every row label is (a service mark before it set the account 32px in, an edge
 of its own); it offers one
-main action (**Connect** while nothing is connected) and **Manage**, which
-opens the service's other sections under the card, each headed for what it
-holds (Connection, Signed-in profiles, What Octant can read, Diagnostics, Log
-out). Manage opens by itself while the service needs the person: a sign-in
-under way, a command that failed, an account list that could not be read, or a
-link to one of its settings. GitLab's card wraps its sections unchanged. No line
+main action (**Connect** while nothing is connected) and **Manage**. Manage
+opens the account's rows in the card's own group, under the account and on
+the page's edges, with no section head inside the card and at most one fold
+level: GitHub's are the one-time code while a sign-in is under way, **What
+Octant can read** and **Signed-in profiles** as folds whose closed line says
+what they hold ("All available", "3 of 4 available", "2 profiles"; a read that
+is not available opens its fold, with why), **Connection** as a row (Refresh
+status, Enable Projects metadata), **Diagnostics** as a fold (the Git protocol
+and the granted scopes), and **Log out** last in a group of its own, its
+sentence naming where the authorization is revoked on GitHub. Four section
+heads on an indented edge behind a rule read as a page inside the page, and a
+head with a lone menu under it as a section with nothing in it. Manage opens
+by itself while the service needs the person: a sign-in under way, a command
+that failed, an account list that could not be read, or a link to one of its
+settings. GitLab's and Linear's cards still open headed sections under the
+card until their rows move into the card's group the same way. No line
 names an environment variable: where Linear sign-in is not set up on this
 computer, the card says so and points to a personal API key. A plugin switched
 off takes its card with it.
