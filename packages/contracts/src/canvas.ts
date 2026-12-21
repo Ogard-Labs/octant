@@ -258,6 +258,15 @@ export const CANVAS_MAX_BULLET_BANDS = 3;
 // A slope chart names every series at both ends. Past two dozen the end
 // labels stack into a column taller than the plot.
 export const CANVAS_MAX_SLOPE_SERIES = 24;
+// A data story walks one chart through a short argument. One step is a chart
+// with a caption; past twelve the reader loses the thread, and a print draws
+// the chart once per step.
+export const CANVAS_MIN_CHART_STORY_STEPS = 2;
+export const CANVAS_MAX_CHART_STORY_STEPS = 12;
+// A step names its point in a few words and makes it in a short paragraph
+// beside the pinned chart.
+export const CANVAS_MAX_CHART_STORY_LABEL_LENGTH = 80;
+export const CANVAS_MAX_CHART_STORY_TEXT_LENGTH = 600;
 // A dashboard is a glance, not a second document: at most 24 cells on a grid
 // of at most four columns, so a wide window shows six rows of tiles and a
 // phone a single column it can still scroll through.
@@ -425,6 +434,11 @@ export const CANVAS_DESIGN_DATA_SCHEMA_VERSION = 47;
 // and a slope chart (series of exactly two readings at the same two
 // categories). Each is drawn from a pure layout in `packages/domain`.
 export const CANVAS_CHANGE_CHARTS_SCHEMA_VERSION = 48;
+// Version 49 lets a chart tell a data story (`story`): two to twelve steps,
+// each a short text the chart is pinned beside, that set the chart's state as
+// the reader reaches it (series it highlights, a range it zooms to, a note on
+// one reading). The host draws each state from those fields; nothing runs.
+export const CANVAS_CHART_STORY_SCHEMA_VERSION = 49;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -1052,6 +1066,14 @@ export function canvasChartUsesChangeTypes(block: {
   );
 }
 
+/** Whether a block is a chart that tells a data story, which schema version 49 introduced. */
+export function canvasChartTellsStory(block: {
+  readonly kind?: unknown;
+  readonly story?: unknown;
+}): boolean {
+  return block.kind === "chart" && block.story !== undefined;
+}
+
 /** Whether a block is a chart of a type introduced at the flow-charts version. */
 export function canvasChartUsesFlowTypes(block: {
   readonly kind?: unknown;
@@ -1562,6 +1584,184 @@ function alignedSeriesIssue(
   return undefined;
 }
 
+/**
+ * One step of a chart's data story: a short text the chart is pinned beside,
+ * and the state the chart takes while the reader is on it. `highlight` keeps
+ * the hue on the named series and draws the rest in the muted ink; `range`
+ * zooms to the readings from one category or x value to another, both ends
+ * included; `note` writes a short callout on one reading. A step that sets
+ * none of them shows the whole chart as written.
+ */
+export const CanvasChartStoryStep = Schema.Struct({
+  stepId: boundedToken("CanvasChartStoryStepId"),
+  label: boundedNonEmptyText(CANVAS_MAX_CHART_STORY_LABEL_LENGTH),
+  text: boundedNonEmptyText(CANVAS_MAX_CHART_STORY_TEXT_LENGTH),
+  highlight: Schema.optional(
+    Schema.Array(boundedToken("CanvasSeriesId")).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_SERIES),
+    ),
+  ),
+  range: Schema.optional(
+    Schema.Struct({
+      from: Schema.Union([FiniteNumber, CanvasText]),
+      to: Schema.Union([FiniteNumber, CanvasText]),
+    }),
+  ),
+  note: Schema.optional(
+    Schema.Struct({
+      seriesId: boundedToken("CanvasSeriesId"),
+      x: Schema.Union([FiniteNumber, CanvasText]),
+      text: boundedNonEmptyText(CANVAS_MAX_CHART_NOTE_LENGTH),
+    }),
+  ),
+});
+export type CanvasChartStoryStep = typeof CanvasChartStoryStep.Type;
+
+// A story steps a chart along one axis of categories or x values, with a
+// callout on a reading, so it is told on the charts that carry callouts and
+// read left to right or top to bottom.
+const CHART_TYPES_WITH_STORY: ReadonlySet<string> = new Set([
+  "line",
+  "area",
+  "scatter",
+  "bar",
+  "grouped-bar",
+]);
+
+/**
+ * Why a chart's data story does not fit the chart, or undefined when it does.
+ * Every step names series, readings, and categories the chart holds, a range
+ * keeps at least one reading of every series, and a note sits inside its
+ * step's range.
+ */
+export function canvasChartStoryIssue(block: {
+  readonly chartType: string;
+  readonly series: ReadonlyArray<{
+    readonly seriesId: string;
+    readonly points: ReadonlyArray<{ readonly x: number | string }>;
+  }>;
+  readonly smallMultiples?: true | undefined;
+  readonly story?:
+    | ReadonlyArray<{
+        readonly stepId: string;
+        readonly highlight?: ReadonlyArray<string> | undefined;
+        readonly range?:
+          | { readonly from: number | string; readonly to: number | string }
+          | undefined;
+        readonly note?: { readonly seriesId: string; readonly x: number | string } | undefined;
+      }>
+    | undefined;
+}): string | undefined {
+  const story = block.story;
+  if (story === undefined) return undefined;
+  if (!CHART_TYPES_WITH_STORY.has(block.chartType)) {
+    return "Only a line, area, scatter, bar, or grouped bar chart tells a data story.";
+  }
+  if (block.smallMultiples !== undefined) {
+    return "A chart that tells a data story draws its series together rather than as small multiples.";
+  }
+  if (story.length < CANVAS_MIN_CHART_STORY_STEPS || story.length > CANVAS_MAX_CHART_STORY_STEPS) {
+    return `A data story has ${String(CANVAS_MIN_CHART_STORY_STEPS)} to ${String(CANVAS_MAX_CHART_STORY_STEPS)} steps.`;
+  }
+  const stepIds = new Set(story.map((step) => step.stepId));
+  if (stepIds.size !== story.length) return "A data story lists each step once.";
+  const series = new Map(block.series.map((item) => [item.seriesId, item]));
+  for (const step of story) {
+    const highlight = step.highlight ?? [];
+    if (new Set(highlight).size !== highlight.length) {
+      return "A story step highlights each series once.";
+    }
+    if (highlight.some((seriesId) => !series.has(seriesId))) {
+      return "A story step highlights only series the chart holds.";
+    }
+    const range = step.range;
+    if (range !== undefined && !canvasChartStoryRangeFits(block.series, range)) {
+      return "A story step's range runs from one reading's category or x value to a later one, and keeps a reading of every series.";
+    }
+    const note = step.note;
+    if (note !== undefined) {
+      const noted = series.get(note.seriesId);
+      if (
+        noted === undefined ||
+        !noted.points.some((point) => categoryKey(point.x) === categoryKey(note.x))
+      ) {
+        return "A story step's note sits on a reading the chart holds.";
+      }
+      if (range !== undefined && !canvasChartStoryRangeHolds(block.series, range, note.x)) {
+        return "A story step's note sits on a reading inside its range.";
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The categories along a chart's axis, in the order its series first list
+ * them, so a range over named categories reads from one place to another.
+ */
+function storyCategoryOrder(
+  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
+): ReadonlyMap<string, number> {
+  const order = new Map<string, number>();
+  for (const item of series) {
+    for (const point of item.points) {
+      const key = categoryKey(point.x);
+      if (!order.has(key)) order.set(key, order.size);
+    }
+  }
+  return order;
+}
+
+/** Whether every reading of a chart sits on a number, so a range reads as an interval. */
+function storyAxisIsNumeric(
+  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
+): boolean {
+  return series.every((item) => item.points.every((point) => typeof point.x === "number"));
+}
+
+/**
+ * Whether a reading at `x` falls inside a story range: between two numbers on
+ * a numeric axis, or between two categories' places along the axis, both
+ * ends included.
+ */
+export function canvasChartStoryRangeHolds(
+  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
+  range: { readonly from: number | string; readonly to: number | string },
+  x: number | string,
+): boolean {
+  if (storyAxisIsNumeric(series)) {
+    if (typeof range.from !== "number" || typeof range.to !== "number" || typeof x !== "number") {
+      return false;
+    }
+    return x >= range.from && x <= range.to;
+  }
+  const order = storyCategoryOrder(series);
+  const from = order.get(categoryKey(range.from));
+  const to = order.get(categoryKey(range.to));
+  const at = order.get(categoryKey(x));
+  if (from === undefined || to === undefined || at === undefined) return false;
+  return at >= from && at <= to;
+}
+
+function canvasChartStoryRangeFits(
+  series: ReadonlyArray<{ readonly points: ReadonlyArray<{ readonly x: number | string }> }>,
+  range: { readonly from: number | string; readonly to: number | string },
+): boolean {
+  if (storyAxisIsNumeric(series)) {
+    if (typeof range.from !== "number" || typeof range.to !== "number") return false;
+    if (range.from >= range.to) return false;
+  } else {
+    const order = storyCategoryOrder(series);
+    const from = order.get(categoryKey(range.from));
+    const to = order.get(categoryKey(range.to));
+    if (from === undefined || to === undefined || from >= to) return false;
+  }
+  return series.every((item) =>
+    item.points.some((point) => canvasChartStoryRangeHolds(series, range, point.x)),
+  );
+}
+
 export const CanvasChartSourceSheet = Schema.Struct({
   blockId: CanvasBlockId,
   sheetId: boundedToken("CanvasSpreadsheetSheetId"),
@@ -1611,6 +1811,13 @@ export const CanvasChartBlock = Schema.Struct({
   valueLabels: Schema.optional(Schema.Literal(true)),
   /** A line, area, or bar chart draws each series as a small chart, on shared axes. */
   smallMultiples: Schema.optional(Schema.Literal(true)),
+  /** A data story: steps of text the chart is pinned beside, each setting its state. */
+  story: Schema.optional(
+    Schema.Array(CanvasChartStoryStep).check(
+      Schema.isMinLength(CANVAS_MIN_CHART_STORY_STEPS),
+      Schema.isMaxLength(CANVAS_MAX_CHART_STORY_STEPS),
+    ),
+  ),
 })
 
   .check(
@@ -1625,9 +1832,14 @@ export const CanvasChartBlock = Schema.Struct({
       if (block.sourceSheet !== undefined && CHART_TYPES_WITHOUT_SHEET.has(block.chartType)) {
         return "A waterfall, bullet, or slope chart holds its own readings rather than reading a sheet.";
       }
+      if (block.sourceSheet !== undefined && block.story !== undefined) {
+        return "A chart that tells a data story holds its own readings rather than reading a sheet.";
+      }
       if (block.sourceSheet !== undefined) return true;
       const issue = canvasChartSeriesIssue(block);
-      return issue === undefined ? true : `Chart series do not match the chart type. ${issue}`;
+      if (issue !== undefined) return `Chart series do not match the chart type. ${issue}`;
+      const story = canvasChartStoryIssue(block);
+      return story === undefined ? true : `The chart's data story does not fit it. ${story}`;
     }),
   );
 export type CanvasChartBlock = typeof CanvasChartBlock.Type;
@@ -5093,6 +5305,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChartUsesChangeTypes),
     requirement: `Waterfall, bullet, and slope charts require Canvas schema version ${String(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_CHART_STORY_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasChartTellsStory),
+    requirement: `A chart's data story requires Canvas schema version ${String(CANVAS_CHART_STORY_SCHEMA_VERSION)}.`,
   },
 ];
 

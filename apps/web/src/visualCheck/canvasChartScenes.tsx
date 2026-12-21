@@ -2,7 +2,7 @@ import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts
 import { chartExampleBlocks } from "@octant/domain";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { CANVAS_CHANGE_CHARTS_SCENE } from "./canvasChartSceneList";
+import { CANVAS_CHANGE_CHARTS_SCENE, CANVAS_DATA_STORY_SCENE } from "./canvasChartSceneList";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -24,10 +24,41 @@ const changeCharts = decodeCanvasDefinition({
   ),
 });
 
+/**
+ * The worked data story: a paragraph before it, the chart pinned beside its
+ * three steps with the first one current, and a paragraph after it.
+ */
+const dataStory = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Plans in 2026",
+  provenance: chatProvenance,
+  sourceManifest: [],
+  blocks: [
+    {
+      blockId: "intro",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "How the paying accounts moved between plans over the year.",
+    },
+    ...chartExampleBlocks().filter((block) => String(block.blockId) === "plan-mix-story"),
+    {
+      blockId: "outro",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "Next quarter we price Team for larger groups.",
+    },
+  ],
+});
+
 export const CANVAS_CHART_RENDERERS = [
   {
     id: CANVAS_CHANGE_CHARTS_SCENE,
     render: () => <CanvasDocument definition={changeCharts} />,
     settled: drawn('.canvas-block__chart--slope svg[role="img"]'),
+  },
+  {
+    id: CANVAS_DATA_STORY_SCENE,
+    render: () => <CanvasDocument definition={dataStory} />,
+    settled: drawn('.canvas-story .canvas-block__chart--line svg[role="img"]'),
   },
 ];

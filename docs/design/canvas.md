@@ -367,7 +367,8 @@ share version), and at version 47 (share version 28) the tables and sheets a
 running design reads, its `data` (see
 [Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)),
 and at version 48 (share version 29) the waterfall, bullet, and slope chart
-types (see [Charts and dashboards](#charts-and-dashboards)), so a
+types, and at version 49 (share version 30) a chart's data `story` (see
+[Charts and dashboards](#charts-and-dashboards)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1383,6 +1384,45 @@ Its totals take neutral ink, and every change is written with its sign, so
 colour never carries the meaning alone. An older reader refuses these types
 as a declared future version, and a share before version 29 refuses them.
 
+From Canvas schema version 49 (share version 30) a chart may tell a data
+story. Its `story` lists 2 to 12 steps. Each step has a `stepId`, a `label`
+of at most 80 characters, and a `text` of at most 600, and may set the state
+the chart takes while the reader is on it:
+
+- `highlight` names series the step keeps in their hue. The rest draw in the
+  neutral ink, as an emphasized bar draws its neighbours.
+- `range` zooms to the readings from one category or x value to another,
+  both ends included. On a numeric axis it is an interval of numbers. On a
+  category axis it runs from one category's place to a later one's, in the
+  order the series first list them. It keeps at least one reading of every
+  series.
+- `note` writes a callout of at most 40 characters on one reading of one
+  series, inside the step's range. It takes the place of that reading's own
+  note for the step.
+
+A step that sets none of them shows the whole chart. Only a line, area,
+scatter, bar, or grouped bar chart tells a story, since a story steps one
+axis and writes callouts. The chart holds its own readings, so a step's
+series, range, and note are checked when the chart is written. A chart that
+reads a sheet or draws small multiples refuses a story. The tradeoff is that
+a story over live sheet figures copies them into the chart. The decode names
+each refusal.
+
+The document pins the chart beside the steps. The step crossing the middle
+of the view is the one being read, and the chart takes its state. Moving to a
+step's label with the keyboard or the pointer does the same. A line under the
+chart says which step it shows and what that step does, such as "Step 2 of 3
+Shows Q2 through Q4. Notes Team at Q3: Shared workspaces". It is announced
+politely, so the state never rests on colour or position alone. The whole
+chart's readings follow the story once. On a slide or in a thumbnail the
+chart draws as written, because a still block has no reader scrolling.
+Printing the window, the HTML and PDF export, and the Markdown export draw
+every step in order. Each step has its label, its text, the chart in its
+state, and the line that says what the state shows. A public link writes the
+steps in order under the chart's readings table, each with that line. The
+host draws every state from these typed fields through
+`canvasChartStoryStates` in `packages/domain`. Nothing runs in the document.
+
 `preview` reports what a reader of a chart would trip over
 (`canvasChartChecks`): a chart with no title stating its finding, more than six
 series on a chart other than a pie, donut, funnel, or sankey, and a pie or
@@ -2009,7 +2049,8 @@ and the `map` block with share version 21 (Canvas version 34),
 and a [look](#looks) and a brand's look fields with share version 22
 (Canvas version 35), and a finished document's header, figure numbers, and
 notes with share version 25 (Canvas version 39), and the waterfall, bullet,
-and slope charts with share version 29 (Canvas version 48), so a share
+and slope charts with share version 29 (Canvas version 48), and a chart's
+data story with share version 30 (Canvas version 49), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

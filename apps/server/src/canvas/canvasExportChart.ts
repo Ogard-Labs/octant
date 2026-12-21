@@ -142,6 +142,23 @@ export function seriesColor(index: number, palette: ExportPalette = EXPORT_SERIE
   return palette[index % palette.length] ?? EXPORT_INK;
 }
 
+/**
+ * The palette a data story's step draws with: each highlighted series in its
+ * own colour and the rest in the axis ink, which a look remaps as it does the
+ * axis, so the step's series stand out on every scheme. One entry per series,
+ * so a chart of more than six series keeps each one's place.
+ */
+export function canvasExportStoryPalette(
+  series: ReadonlyArray<{ readonly seriesId: string }>,
+  highlight: ReadonlySet<string> | undefined,
+  palette: ExportPalette = EXPORT_SERIES_COLORS,
+): ExportPalette {
+  if (highlight === undefined) return palette;
+  return series.map((item, index) =>
+    highlight.has(String(item.seriesId)) ? seriesColor(index, palette) : AXIS,
+  );
+}
+
 function seriesDash(index: number): string | undefined {
   return SERIES_DASHES[index % SERIES_DASHES.length];
 }

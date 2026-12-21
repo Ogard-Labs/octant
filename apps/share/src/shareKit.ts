@@ -67,6 +67,7 @@ export {
 export { canvasBulletBandReading, canvasBulletRows } from "@octant/domain/canvas-bullet-layout";
 export { canvasSlopeReadings } from "@octant/domain/canvas-slope-layout";
 export { canvasWaterfallSteps } from "@octant/domain/canvas-waterfall-layout";
+export { canvasChartStoryStateReading } from "@octant/domain/canvas-chart-story";
 export { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 export {
   layoutCanvasWhiteboard,

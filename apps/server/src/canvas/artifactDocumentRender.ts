@@ -73,6 +73,10 @@ import { layoutCanvasDiagram } from "@octant/domain/canvas-diagram-layout";
 import { layoutCanvasPlanGantt } from "@octant/domain/canvas-plan-gantt-layout";
 import { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 import { whiteboardOutline } from "@octant/domain/canvas-whiteboard-layout";
+import {
+  canvasChartStoryStateReading,
+  canvasChartStoryStates,
+} from "@octant/domain/canvas-chart-story";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
 import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
@@ -91,6 +95,7 @@ import {
   type CanvasExportLegendEntry,
   EXPORT_SERIES_COLORS,
   canvasExportChangeChartReadings,
+  canvasExportStoryPalette,
   exportSeriesPalette,
   type ExportPalette,
 } from "./canvasExportChart";
@@ -993,6 +998,34 @@ function piecesFor(
           ? []
           : [{ kind: "paragraph" as const, text: reading(block.subtitle) }]),
       ];
+      if (block.story !== undefined) {
+        // A data story is drawn step by step, as on paper: each step's text,
+        // the chart in that step's state, and what the step does to it in
+        // words; the whole chart's readings follow once.
+        const steps = canvasChartStoryStates(block).flatMap((state): ReadonlyArray<Piece> => {
+          const drawing = drawCanvasExportChart(
+            state.block,
+            reading,
+            canvasExportStoryPalette(block.series, state.highlight, palette),
+          );
+          return [
+            {
+              kind: "heading",
+              level: 5,
+              text: reading(`${String(state.index + 1)}. ${state.step.label}`),
+            },
+            { kind: "paragraph", text: reading(state.step.text) },
+            ...(drawing === undefined
+              ? []
+              : [{ kind: "drawing" as const, ...drawing, yieldsToReading: true as const }]),
+            {
+              kind: "paragraph",
+              text: reading(canvasChartStoryStateReading(block, state.step)),
+            },
+          ];
+        });
+        return [...heading, ...steps, { kind: "data", pieces: [{ kind: "list", items }] }];
+      }
       return [
         ...heading,
         ...pictured(drawCanvasExportChart(block, reading, palette), [{ kind: "list", items }]),

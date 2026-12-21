@@ -230,7 +230,11 @@ uses:
   ([Charts and dashboards](canvas.md#charts-and-dashboards)). The service
   writes each one as its readings table: a waterfall's steps with the change
   and the running total, a bullet's rows with the goal, the share of it,
-  and the band, and a slope's series with both readings and the change.
+  and the band, and a slope's series with both readings and the change;
+- a chart's data story at share version 30. The service writes the steps in
+  order under the chart's readings table, each with its label, its text, and
+  a line that says what the step shows (the series it highlights, the range
+  it zooms to, and its note), since the link draws the chart as data.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

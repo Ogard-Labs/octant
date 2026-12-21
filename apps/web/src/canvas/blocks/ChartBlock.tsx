@@ -48,6 +48,7 @@ import {
   isChangeChart,
 } from "./ChangeCharts";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { ChartStory } from "./ChartStory";
 import { CopyDataButton, CopyPictureButton } from "./CanvasCopyButtons";
 import { useCanvasStill } from "./canvasStill";
 
@@ -132,7 +133,7 @@ function markInteraction(
 
 export function ChartBlock({
   block,
-  onDrill: drill,
+  onDrill,
 }: {
   readonly block: CanvasChartBlock;
   /**
@@ -141,6 +142,56 @@ export function ChartBlock({
    * its marks asks for it.
    */
   readonly onDrill?: (categoryIndex: number) => void;
+}) {
+  // A chart that tells a data story holds its own readings, so it has no
+  // rows to open; the story draws the chart in each step's state.
+  if (block.story !== undefined) {
+    return (
+      <ChartStory
+        block={block}
+        data={(still) => <ChartData block={block} still={still} />}
+        figure={(chart, highlight, heading) => (
+          <ChartFigure
+            block={chart}
+            data={false}
+            dimmed={dimmedSeries(chart, highlight)}
+            heading={heading}
+          />
+        )}
+      />
+    );
+  }
+  return <ChartFigure block={block} {...(onDrill === undefined ? {} : { onDrill })} />;
+}
+
+/** The series a story step leaves out of its highlight, which draw in the muted ink. */
+function dimmedSeries(
+  block: CanvasChartBlock,
+  highlight: ReadonlySet<string> | undefined,
+): ReadonlySet<string> | undefined {
+  if (highlight === undefined) return undefined;
+  return new Set(
+    block.series
+      .map((series) => String(series.seriesId))
+      .filter((seriesId) => !highlight.has(seriesId)),
+  );
+}
+
+function ChartFigure({
+  block,
+  onDrill: drill,
+  dimmed,
+  heading = true,
+  data = true,
+}: {
+  readonly block: CanvasChartBlock;
+  readonly onDrill?: (categoryIndex: number) => void;
+  /** Series drawn in the muted ink, so the rest keep their hue. */
+  readonly dimmed?: ReadonlySet<string> | undefined;
+  /** Whether the chart's title and subtitle head it. */
+  readonly heading?: boolean;
+  /** Whether the readings follow it; a story writes them once under every step. */
+  readonly data?: boolean;
 }) {
   // A still chart (a slide) draws every series with a plain key: no mark
   // takes focus, no key hides a series, no category opens its rows, and its
@@ -175,7 +226,7 @@ export function ChartBlock({
       data-drill={onDrill === undefined ? undefined : "true"}
       ref={figureRef}
     >
-      <ChartHeading block={block} />
+      {heading ? <ChartHeading block={block} /> : null}
       {canvasChartDrawsSmallMultiples(block) ? (
         <SmallMultiples
           block={block}
@@ -186,6 +237,7 @@ export function ChartBlock({
       ) : block.orientation === "horizontal" ? (
         <HorizontalBarChart
           block={block}
+          dimmed={dimmed}
           hidden={hidden}
           width={width}
           {...(onDrill === undefined ? {} : { onDrill })}
@@ -193,6 +245,7 @@ export function ChartBlock({
       ) : isCartesian(block.chartType) ? (
         <CartesianChart
           block={block}
+          dimmed={dimmed}
           hidden={hidden}
           width={width}
           {...(onDrill === undefined ? {} : { onDrill })}
@@ -221,6 +274,7 @@ export function ChartBlock({
           says what its coloured bars mean. */}
       <ChartLegend
         block={block}
+        dimmed={dimmed}
         hidden={hidden}
         onToggle={toggle}
         still={still}
@@ -236,7 +290,7 @@ export function ChartBlock({
           )
         }
       />
-      <ChartData block={block} still={still} />
+      {data ? <ChartData block={block} still={still} /> : null}
     </figure>
   );
 }
@@ -417,6 +471,7 @@ function SmallMultiples({
 function CartesianChart({
   block,
   hidden,
+  dimmed,
   width,
   onDrill,
   axisValues,
@@ -424,6 +479,8 @@ function CartesianChart({
 }: {
   readonly block: CanvasChartBlock;
   readonly hidden: ReadonlySet<string>;
+  /** Series a story step leaves out of its highlight. */
+  readonly dimmed?: ReadonlySet<string> | undefined;
   readonly width: number;
   readonly onDrill?: (categoryIndex: number) => void;
   /** The readings the value axis spans, when it is shared with other small charts. */
@@ -653,6 +710,7 @@ function CartesianChart({
               return (
                 <g
                   className={mark}
+                  data-dimmed={dimmed?.has(item.series.seriesId) === true ? "true" : undefined}
                   data-series={series}
                   data-series-id={item.series.seriesId}
                   key={item.series.seriesId}
@@ -685,6 +743,7 @@ function CartesianChart({
             return (
               <g
                 className={seriesClass(item.index)}
+                data-dimmed={dimmed?.has(item.series.seriesId) === true ? "true" : undefined}
                 data-series={series}
                 data-series-id={item.series.seriesId}
                 key={item.series.seriesId}
@@ -807,11 +866,14 @@ function CartesianChart({
 function HorizontalBarChart({
   block,
   hidden,
+  dimmed,
   width,
   onDrill,
 }: {
   readonly block: CanvasChartBlock;
   readonly hidden: ReadonlySet<string>;
+  /** Series a story step leaves out of its highlight. */
+  readonly dimmed?: ReadonlySet<string> | undefined;
   readonly width: number;
   readonly onDrill?: (categoryIndex: number) => void;
 }) {
@@ -900,6 +962,7 @@ function HorizontalBarChart({
               <rect
                 className={`canvas-block__chart-mark canvas-chart__bar ${seriesClass(bar.seriesIndex)}`}
                 data-active={hover === bar.categoryIndex ? "true" : undefined}
+                data-dimmed={dimmed?.has(bar.seriesId) === true ? "true" : undefined}
                 data-muted={bar.muted ? "true" : undefined}
                 data-series={String(bar.seriesIndex % 6)}
                 data-series-id={bar.seriesId}
@@ -1460,12 +1523,15 @@ function Axis({ categories }: { readonly categories: ReadonlyArray<ChartCategory
 
 function ChartLegend({
   block,
+  dimmed,
   hidden,
   onToggle,
   seriesToggles,
   still,
 }: {
   readonly block: CanvasChartBlock;
+  /** Series a story step leaves out of its highlight, keyed in the muted ink too. */
+  readonly dimmed?: ReadonlySet<string> | undefined;
   readonly hidden: ReadonlySet<string>;
   readonly onToggle: (id: string) => void;
   readonly seriesToggles: boolean;
@@ -1480,7 +1546,7 @@ function ChartLegend({
   return (
     <ul className="chart-legend">
       {items.map((item) => (
-        <li key={item.id}>
+        <li data-dimmed={dimmed?.has(item.id) === true ? "true" : undefined} key={item.id}>
           {still ? (
             <span className="canvas-block__chart-legend-item">
               <span aria-hidden="true" className={item.keyClass} data-series={item.seriesAttr} />

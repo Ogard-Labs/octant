@@ -607,6 +607,47 @@ describe("funnel, radar, and sankey charts", () => {
   });
 });
 
+describe("a chart's data story", () => {
+  it("pins the chart beside its steps and takes a step's state when the reader moves to it", async () => {
+    const user = userEvent.setup();
+    const story = chartExampleBlocks().find((block) => String(block.blockId) === "plan-mix-story");
+    if (story === undefined) throw new Error("Story example is missing.");
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [story] }} />);
+
+    const steps = screen.getByRole("list", { name: "Story steps" });
+    const [first, second] = within(steps).getAllByRole("button");
+    if (first === undefined || second === undefined) throw new Error("Story steps are missing.");
+    expect(
+      within(steps)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["Pro led as the year began", "Team caught up in the summer", "Team now leads"]);
+    expect(first).toHaveAttribute("aria-current", "step");
+    expect(screen.getByText(/Step 1 of 3/).parentElement).toHaveTextContent(
+      "Step 1 of 3 Highlights Pro.",
+    );
+    // The first step keeps the hue on Pro and draws Team in the muted ink.
+    expect(document.querySelector("svg [data-series-id='team']")).toHaveAttribute(
+      "data-dimmed",
+      "true",
+    );
+    expect(document.querySelector("svg [data-series-id='pro']")).not.toHaveAttribute("data-dimmed");
+
+    await user.click(second);
+    expect(second).toHaveAttribute("aria-current", "step");
+    expect(first).not.toHaveAttribute("aria-current");
+    expect(screen.getByText(/Step 2 of 3/).parentElement).toHaveTextContent(
+      "Step 2 of 3 Shows Q2 through Q4. Notes Team at Q3: Shared workspaces",
+    );
+    expect(document.querySelector("svg [data-dimmed]")).toBeNull();
+    expect(document.querySelector(".canvas-chart__note")).toHaveTextContent("Shared workspaces");
+    // One chart is drawn, zoomed to the step's range, and the readings of the
+    // whole chart are written once under the story.
+    expect(screen.getAllByRole("img", { name: /line chart/ })).toHaveLength(1);
+    expect(screen.getAllByText("View chart data")).toHaveLength(1);
+  });
+});
+
 describe("drilling into a chart drawn from a sheet", () => {
   const sheet = decodeCanvasBlock({
     schemaVersion: CANVAS_SCHEMA_VERSION,

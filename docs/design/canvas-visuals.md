@@ -423,6 +423,20 @@ slope's legend toggles its series. Under forced colours a waterfall's totals
 and a bullet's bands fall to `GrayText` and the target to `CanvasText`, so
 the shapes stay apart without their fills.
 
+**Data stories.** A story's steps stand in one track with a 2px edge in the
+grid ink at their left. Each is 40% of the view tall, so one crosses the
+middle at a time; the last is only as tall as its text. A step's label is the
+small size at the strong weight, and its text the small size at the reading
+line height. A step waits in the meta ink, and the step being read takes the
+text ink and an edge in it. Each label is a bare button with the shared focus
+edge. The chart is pinned to the top of the view on the card's surface. In a
+Canvas at least 44rem wide the steps take the left two fifths and the chart
+the right three. Under the chart a line in the meta ink and the extra-small
+size says which step it shows, the count in the secondary ink. A step that
+highlights series draws the other series' marks and keys in the text ink at
+24%. Under forced colours the current step's edge is `Highlight` and the other
+series are `GrayText`. On paper each step is kept whole on a page.
+
 **Review screenshots.** An image block that carries a finding leads its
 caption with a badge (the design system's badge in the status tone, label in
 the code font) and a title at the detail size and strong weight in the

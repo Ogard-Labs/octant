@@ -2,6 +2,8 @@ import type { SceneMeta } from "./sceneList";
 
 /** A waterfall, a bullet chart, and a slope chart on one Canvas. */
 export const CANVAS_CHANGE_CHARTS_SCENE = "canvas-change-charts";
+/** A chart that tells a data story, pinned beside its steps. */
+export const CANVAS_DATA_STORY_SCENE = "canvas-data-story";
 
 /**
  * The chart scenes, kept apart from the components that draw them so the
@@ -10,4 +12,5 @@ export const CANVAS_CHANGE_CHARTS_SCENE = "canvas-change-charts";
  */
 export const CANVAS_CHART_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_CHANGE_CHARTS_SCENE, narrow: true },
+  { id: CANVAS_DATA_STORY_SCENE, narrow: true },
 ];

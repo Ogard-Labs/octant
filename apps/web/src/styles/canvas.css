@@ -1150,6 +1150,114 @@
   stroke-width: 1;
 }
 
+/* A data story pins its chart beside the steps. In a narrow Canvas the chart
+   sticks to the top and the steps pass under it; from 44rem the steps take
+   the left track and the chart the right. Each step stands tall enough that
+   one crosses the middle of the view at a time, and the step being read
+   takes the text ink and an edge in it; the others wait in the meta ink. */
+
+.canvas-story {
+  container-type: inline-size;
+  margin: 0;
+}
+
+.canvas-story__grid {
+  display: grid;
+  gap: var(--oct-space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.canvas-story__pin {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  align-self: start;
+  padding-block: var(--oct-space-2);
+  background: var(--octant-card, var(--oct-surface));
+}
+
+.canvas-story__pin > .canvas-block__chart {
+  margin: 0;
+}
+
+.canvas-story__steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-story__step {
+  min-height: 40vh;
+  padding: var(--oct-space-3) 0 var(--oct-space-3) var(--oct-space-3);
+  border-left: 2px solid var(--oct-chart-grid, var(--oct-border));
+  color: var(--oct-meta);
+}
+
+.canvas-story__step:last-child {
+  min-height: 0;
+}
+
+.canvas-story__step[data-active="true"] {
+  border-left-color: var(--oct-fg);
+  color: var(--oct-fg);
+}
+
+.canvas-story__label {
+  display: block;
+  padding: 0;
+  color: inherit;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  text-align: left;
+}
+
+.canvas-story__text {
+  margin: var(--oct-space-1) 0 0;
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-reading);
+}
+
+.canvas-story__state {
+  margin: var(--oct-space-2) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-story__count {
+  color: var(--oct-fg-2);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-story__frame + .canvas-story__frame {
+  margin-top: var(--oct-space-6);
+}
+
+@container (min-width: 44rem) {
+  .canvas-story__grid {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    grid-template-areas: "steps pin";
+  }
+
+  .canvas-story__pin {
+    grid-area: pin;
+    background: none;
+  }
+
+  .canvas-story__steps {
+    grid-area: steps;
+  }
+}
+
+/* A story step's highlight keeps the hue on its series and draws the rest in
+   the neutral ink, as an emphasized bar draws its neighbours. */
+
+.canvas-block__chart [data-dimmed="true"],
+.canvas-block__chart [data-dimmed="true"] * {
+  --oct-ser: color-mix(in oklab, var(--oct-fg) 24%, transparent);
+}
+
 /* A sankey chain longer than the column holds draws at its own width and
    scrolls sideways rather than stacking its columns on each other. */
 
@@ -6692,6 +6800,16 @@
     stroke: CanvasText;
   }
 
+  /* The step being read keeps its edge in the system's highlight. */
+  .canvas-story__step[data-active="true"] {
+    border-left-color: Highlight;
+  }
+
+  .canvas-block__chart [data-dimmed="true"],
+  .canvas-block__chart [data-dimmed="true"] * {
+    --oct-ser: GrayText;
+  }
+
   .canvas-chart__note {
     fill: CanvasText;
     stroke: Canvas;
@@ -7542,6 +7660,10 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 
   .canvas-view .canvas-block[data-block-kind="heading"] {
     break-after: avoid;
+  }
+
+  .canvas-view .canvas-story__frame {
+    break-inside: avoid;
   }
 
   .canvas-view[data-cover="true"] > .canvas-view__header {

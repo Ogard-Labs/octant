@@ -382,6 +382,37 @@ describe("rendering a canvas as a document", () => {
     expect(html.body).toContain("Fall");
   });
 
+  it("draws a data story step by step, each with the chart in its state, and the readings once", () => {
+    const story = chartExampleBlocks().find((block) => String(block.blockId) === "plan-mix-story");
+    if (story === undefined) throw new Error("Story example is missing.");
+    const markdown = renderArtifactMarkdown(definition([story]));
+    if (markdown.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(markdown.body).toContain("##### 1. Pro led as the year began");
+    expect(markdown.body).toContain("Highlights Pro.");
+    expect(markdown.body).toContain("##### 2. Team caught up in the summer");
+    expect(markdown.body).toContain("Shows Q2 through Q4. Notes Team at Q3: Shared workspaces");
+    expect(markdown.body).toContain("##### 3. Team now leads");
+    // The steps come in order, and the whole chart's readings follow once.
+    expect(markdown.body.indexOf("##### 1.")).toBeLessThan(markdown.body.indexOf("##### 2."));
+    expect(markdown.body.indexOf("##### 2.")).toBeLessThan(markdown.body.indexOf("##### 3."));
+    expect(markdown.body.split("- Team: Q1 = 410")).toHaveLength(2);
+    const html = renderArtifactHtml(definition([story]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    const steps = html.body.split("<h5>").slice(1);
+    expect(steps).toHaveLength(3);
+    const team = `stroke="${EXPORT_SERIES_COLORS[0] ?? ""}"`;
+    const pro = `stroke="${EXPORT_SERIES_COLORS[1] ?? ""}"`;
+    // The first step keeps the hue on Pro, the last on Team, and the middle
+    // step, which highlights nothing, on both, with its note on the picture.
+    expect(steps[0]).toContain(pro);
+    expect(steps[0]).not.toContain(team);
+    expect(steps[1]).toContain(team);
+    expect(steps[1]).toContain(pro);
+    expect(steps[1]).toMatch(/<text[^>]*>Shared workspaces<\/text>/);
+    expect(steps[2]).toContain(team);
+    expect(steps[2]).not.toContain(pro);
+  });
+
   it("writes a chart's title, subtitle, and callouts into the file and onto its picture", () => {
     const blocks = ["line", "bar"].map((chartType) => {
       const block = chartExampleBlocks().find((candidate) => candidate.chartType === chartType);

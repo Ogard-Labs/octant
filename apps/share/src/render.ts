@@ -1,6 +1,7 @@
 import {
   canvasBulletBandReading,
   canvasBulletRows,
+  canvasChartStoryStateReading,
   canvasSlopeReadings,
   canvasWaterfallSteps,
   CANVAS_DESIGN_VIEWPORT,
@@ -155,6 +156,24 @@ function changeChartTable(
     default:
       return undefined;
   }
+}
+
+/**
+ * A chart's data story as the link writes it: every step in order, its label,
+ * its text, and what it does to the chart in words, under the readings table
+ * the steps refer to. The link draws no picture, so the words carry each
+ * state, as a printed story carries them under each picture.
+ */
+function chartStory(block: Extract<Block, { readonly kind: "chart" }>): string {
+  const story = block.story;
+  if (story === undefined || story.length === 0) return "";
+  const steps = story.map(
+    (step) =>
+      `<li><p><strong>${e(step.label)}</strong></p><p>${e(step.text)}</p><p class="note">${e(
+        canvasChartStoryStateReading(block, step),
+      )}</p></li>`,
+  );
+  return `<ol class="story">${steps.join("")}</ol>`;
 }
 
 function list(items: ReadonlyArray<string>, ordered = false): string {
@@ -759,7 +778,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
       }
       const change = changeChartTable(block, caption);
       if (change !== undefined) return change;
-      return table(
+      return `${table(
         ["Series", "X", "Y"],
         block.series.flatMap((series) =>
           series.points.map((point) => [
@@ -769,7 +788,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
           ]),
         ),
         caption,
-      );
+      )}${chartStory(block)}`;
     }
     case "timeline":
       return list(

@@ -249,6 +249,63 @@ export const monthlyGrowthExample = {
 };
 
 /**
+ * A data story: the chart pinned beside three steps that walk the reader
+ * from where the year began to where it ended, highlighting one plan, then
+ * zooming to the quarters it turned in with a note on the launch.
+ */
+export const planMixStoryExample = {
+  blockId: "plan-mix-story",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "line" as const,
+  title: "Team plans overtook Pro in the second half",
+  subtitle: "Paying accounts by plan at the end of each quarter, 2026",
+  series: [
+    {
+      seriesId: "team",
+      label: "Team",
+      points: [
+        { x: "Q1", y: 410 },
+        { x: "Q2", y: 520 },
+        { x: "Q3", y: 760 },
+        { x: "Q4", y: 980 },
+      ],
+    },
+    {
+      seriesId: "pro",
+      label: "Pro",
+      points: [
+        { x: "Q1", y: 690 },
+        { x: "Q2", y: 720 },
+        { x: "Q3", y: 740 },
+        { x: "Q4", y: 760 },
+      ],
+    },
+  ],
+  story: [
+    {
+      stepId: "start",
+      label: "Pro led as the year began",
+      text: "At the end of the first quarter Pro held 690 paying accounts, against 410 on Team.",
+      highlight: ["pro"],
+    },
+    {
+      stepId: "turn",
+      label: "Team caught up in the summer",
+      text: "Shared workspaces launched in July, and Team added 240 accounts in one quarter.",
+      range: { from: "Q2", to: "Q4" },
+      note: { seriesId: "team", x: "Q3", text: "Shared workspaces" },
+    },
+    {
+      stepId: "now",
+      label: "Team now leads",
+      text: "By December Team held 980 accounts, 220 more than Pro.",
+      highlight: ["team"],
+    },
+  ],
+};
+
+/**
  * A benchmark judged against its frame budgets: bars on their side so the
  * operation names read whole, a log scale because the readings span three
  * orders of magnitude, each value written at its bar, and the bars past the
@@ -389,6 +446,7 @@ export const chartExamples = [
   profitBridgeExample,
   regionTargetsExample,
   satisfactionShiftExample,
+  planMixStoryExample,
   latencyBudgetExample,
 ] as const;
 

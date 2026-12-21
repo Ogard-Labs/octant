@@ -62,6 +62,9 @@ h1, h2, h3, h4, h5, h6 { line-height: 1.25; margin: 2rem 0 0.75rem; }
 h1 { font-size: 2rem; margin-top: 0; }
 a { color: var(--accent); }
 .meta, .note { color: var(--muted); font-size: 0.875rem; }
+.story { margin: 1rem 0; padding-left: 1.25rem; }
+.story > li + li { margin-top: 1rem; }
+.story p { margin: 0.25rem 0; }
 .subtitle { margin: -0.25rem 0 0.5rem; font-size: 1.125rem; color: var(--muted); }
 .byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem; color: var(--muted); font-size: 0.875rem; }
 .caption { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.875rem; }

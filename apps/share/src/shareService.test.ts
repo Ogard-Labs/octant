@@ -775,6 +775,50 @@ describe("share service", () => {
     expect(page).toContain("<td>Free</td><td>8</td><td>6</td><td>\u22122</td><td>\u221225%</td>");
   });
 
+  test("writes a chart's data story in order under its readings, each step with what it shows", async () => {
+    start();
+    const created = await create(
+      createBody([
+        {
+          blockId: "plans",
+          schemaVersion: 49,
+          kind: "chart",
+          chartType: "line",
+          series: [
+            {
+              seriesId: "team",
+              label: "Team",
+              points: [
+                { x: "Q1", y: 410 },
+                { x: "Q2", y: 520 },
+                { x: "Q3", y: 760 },
+              ],
+            },
+          ],
+          story: [
+            { stepId: "start", label: "Where it began", text: "Team began small." },
+            {
+              stepId: "turn",
+              label: "Where it turned",
+              text: "Team grew <fast>.",
+              range: { from: "Q2", to: "Q3" },
+              note: { seriesId: "team", x: "Q3", text: "Launch" },
+            },
+          ],
+        },
+      ]),
+    );
+    const page = await (await fetch(created.url)).text();
+    expect(page).toContain("<td>Team</td><td>Q1</td><td>410</td>");
+    expect(page).toContain(
+      '<ol class="story"><li><p><strong>Where it began</strong></p><p>Team began small.</p><p class="note">Shows every reading.</p></li>',
+    );
+    // A step's text is written as text, never as markup.
+    expect(page).toContain("<p>Team grew &lt;fast&gt;.</p>");
+    expect(page).toContain('<p class="note">Shows Q2 through Q3. Notes Team at Q3: Launch</p>');
+    expect(page.indexOf("Where it began")).toBeLessThan(page.indexOf("Where it turned"));
+  });
+
   test("draws a static design as an empty-sandbox frame on the user-content origin", async () => {
     start();
     const created = await create(createBody([heading, design()]));

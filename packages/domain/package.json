@@ -79,6 +79,7 @@
     "./canvas-waterfall-layout": "./src/canvasWaterfallLayout.ts",
     "./canvas-bullet-layout": "./src/canvasBulletLayout.ts",
     "./canvas-slope-layout": "./src/canvasSlopeLayout.ts",
+    "./canvas-chart-story": "./src/canvasChartStory.ts",
     "./canvas-dashboard-layout": "./src/canvasDashboardLayout.ts",
     "./canvas-document-policy": "./src/canvasDocumentPolicy.ts",
     "./canvas-spreadsheet-sheet-tools": "./src/canvasSpreadsheetSheetTools.ts",

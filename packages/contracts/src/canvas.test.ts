@@ -66,6 +66,8 @@ import {
   CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
   CANVAS_DESIGN_DATA_SCHEMA_VERSION,
   CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+  CANVAS_CHART_STORY_SCHEMA_VERSION,
+  CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
   CANVAS_MAX_WATERFALL_STEPS,
@@ -2424,7 +2426,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_DESIGN_MOTION_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_SCHEMA_VERSION + 1);
     expect(CANVAS_DESIGN_DATA_SCHEMA_VERSION).toBe(CANVAS_DESIGN_MOTION_SCHEMA_VERSION + 1);
     expect(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION);
+    expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -3917,6 +3920,183 @@ describe("waterfall, bullet, and slope charts at version 48", () => {
     ).toThrow(/holds its own readings rather than reading a sheet/);
     // A unit follows every reading on these charts, as on a bar chart.
     expect(decodeCanvasBlock({ ...bullet, unit: "k" })).toMatchObject({ unit: "k" });
+  });
+});
+
+describe("a chart's data story at version 49", () => {
+  const chart = {
+    blockId: "plans",
+    schemaVersion: CANVAS_CHART_STORY_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "line" as const,
+    series: [
+      {
+        seriesId: "team",
+        label: "Team",
+        points: [
+          { x: "Q1", y: 410 },
+          { x: "Q2", y: 520 },
+          { x: "Q3", y: 760 },
+          { x: "Q4", y: 980 },
+        ],
+      },
+      {
+        seriesId: "pro",
+        label: "Pro",
+        points: [
+          { x: "Q1", y: 690 },
+          { x: "Q2", y: 720 },
+          { x: "Q3", y: 740 },
+          { x: "Q4", y: 760 },
+        ],
+      },
+    ],
+    story: [
+      { stepId: "start", label: "Pro led", text: "Pro began ahead.", highlight: ["pro"] },
+      {
+        stepId: "turn",
+        label: "Team caught up",
+        text: "Team grew through the summer.",
+        range: { from: "Q2", to: "Q4" },
+        note: { seriesId: "team", x: "Q3", text: "Launch" },
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_CHART_STORY_SCHEMA_VERSION,
+    title: "Plans",
+    provenance,
+    sourceManifest: [],
+  } as const;
+  const withStep = (step: Record<string, unknown>) => ({
+    ...chart,
+    story: [chart.story[0], { stepId: "next", label: "Next", text: "Then.", ...step }],
+  });
+
+  it("decodes a story at version 49 and refuses it in a document that declares 48", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [chart] }).blocks).toEqual([chart]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 48,
+        blocks: [{ ...chart, schemaVersion: 48 }],
+      }),
+    ).toThrow("A chart's data story requires Canvas schema version 49.");
+  });
+
+  it("tells a story only on a line, area, scatter, bar, or grouped bar chart of its own readings", () => {
+    expect(() =>
+      decodeCanvasBlock({
+        ...chart,
+        chartType: "pie",
+        series: [chart.series[0]],
+        story: [
+          { stepId: "a", label: "A", text: "A." },
+          { stepId: "b", label: "B", text: "B." },
+        ],
+      }),
+    ).toThrow(/Only a line, area, scatter, bar, or grouped bar chart tells a data story/);
+    expect(() => decodeCanvasBlock({ ...chart, smallMultiples: true })).toThrow(
+      /rather than as small multiples/,
+    );
+    expect(() =>
+      decodeCanvasBlock({
+        ...chart,
+        series: [],
+        sourceSheet: {
+          blockId: "sheet",
+          sheetId: "main",
+          categoryRange: "A2:A5",
+          series: [{ label: "Team", valueRange: "B2:B5" }],
+        },
+      }),
+    ).toThrow(/tells a data story holds its own readings/);
+  });
+
+  it("holds a story to two to twelve steps, each listed once", () => {
+    expect(() => decodeCanvasBlock({ ...chart, story: [chart.story[0]] })).toThrow();
+    const many = Array.from({ length: CANVAS_MAX_CHART_STORY_STEPS + 1 }, (_value, index) => ({
+      stepId: `s${String(index)}`,
+      label: "Step",
+      text: "Text.",
+    }));
+    expect(() => decodeCanvasBlock({ ...chart, story: many })).toThrow();
+    expect(() =>
+      decodeCanvasBlock({
+        ...chart,
+        story: [chart.story[0], { ...chart.story[1], stepId: "start" }],
+      }),
+    ).toThrow(/lists each step once/);
+  });
+
+  it("names only series, categories, and readings the chart holds", () => {
+    expect(() => decodeCanvasBlock(withStep({ highlight: ["free"] }))).toThrow(
+      /highlights only series the chart holds/,
+    );
+    expect(() => decodeCanvasBlock(withStep({ highlight: ["team", "team"] }))).toThrow(
+      /highlights each series once/,
+    );
+    for (const range of [
+      { from: "Q4", to: "Q2" },
+      { from: "Q2", to: "Q2" },
+      { from: "Q0", to: "Q2" },
+      { from: 1, to: 2 },
+    ]) {
+      expect(() => decodeCanvasBlock(withStep({ range }))).toThrow(/story step's range/);
+    }
+    expect(() =>
+      decodeCanvasBlock(withStep({ note: { seriesId: "team", x: "Q9", text: "Gone" } })),
+    ).toThrow(/note sits on a reading the chart holds/);
+    expect(() =>
+      decodeCanvasBlock(
+        withStep({
+          range: { from: "Q3", to: "Q4" },
+          note: { seriesId: "pro", x: "Q1", text: "Before" },
+        }),
+      ),
+    ).toThrow(/note sits on a reading inside its range/);
+  });
+
+  it("reads a range over numbers as an interval that keeps a reading of every series", () => {
+    const numeric = {
+      ...chart,
+      chartType: "scatter" as const,
+      series: [
+        {
+          seriesId: "a",
+          label: "A",
+          points: [
+            { x: 1, y: 2 },
+            { x: 4, y: 3 },
+          ],
+        },
+        {
+          seriesId: "b",
+          label: "B",
+          points: [
+            { x: 2, y: 5 },
+            { x: 9, y: 1 },
+          ],
+        },
+      ],
+      story: [
+        { stepId: "all", label: "All", text: "Every reading." },
+        { stepId: "early", label: "Early", text: "The first readings.", range: { from: 0, to: 3 } },
+      ],
+    };
+    expect(decodeCanvasBlock(numeric)).toMatchObject({ story: numeric.story });
+    expect(() =>
+      decodeCanvasBlock({
+        ...numeric,
+        story: [numeric.story[0], { ...numeric.story[1], range: { from: 0, to: 1.5 } }],
+      }),
+    ).toThrow(/keeps a reading of every series/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...numeric,
+        story: [numeric.story[0], { ...numeric.story[1], range: { from: "Q1", to: "Q2" } }],
+      }),
+    ).toThrow(/story step's range/);
   });
 });
 
