@@ -566,7 +566,21 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
               )}
             </div>
             {rows.length === 0 ? (
-              <p className="endpoint-models__none">No models match.</p>
+              // The filter can empty the list as the search can, so the way
+              // back clears both and is named for what is set.
+              <p className="endpoint-models__none" role="status">
+                No models match.{" "}
+                <OctantButton
+                  onClick={() => {
+                    setQuery("");
+                    setFilter("all");
+                  }}
+                  type="button"
+                  variant="link"
+                >
+                  {filter === "all" ? "Clear search" : "Clear filters"}
+                </OctantButton>
+              </p>
             ) : (
               <ul aria-label={`${instance.displayName} models`} className="endpoint-models__list">
                 {rows.map((model) => {

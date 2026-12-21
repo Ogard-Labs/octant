@@ -5781,6 +5781,31 @@ describe("where Settings lists each provider kind", () => {
     ]);
   });
 
+  it("says no model matches with the way back to the whole list", async () => {
+    const user = userEvent.setup();
+    renderExpanded(
+      <ModelEndpointSettingsView
+        {...fixture({ instance: httpProvider(), observed: observation() })}
+      />,
+    );
+    const search = screen.getByRole("searchbox", { name: "Search Private gateway models" });
+    const list = () => screen.queryByRole("list", { name: "Private gateway models" });
+
+    await user.type(search, "missing model");
+    expect(list()).toBeNull();
+    expect(screen.getByText("No models match.")).toHaveTextContent("No models match. Clear search");
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(search).toHaveValue("");
+    expect(list()).not.toBeNull();
+
+    // Nothing is hidden, so the filter alone empties the list.
+    await user.click(screen.getByRole("button", { name: "Hidden 0" }));
+    expect(list()).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(list()).not.toBeNull();
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("never says anything about a key on an endpoint that sends none", () => {
     renderExpanded(
       <ModelEndpointSettingsView

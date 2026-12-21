@@ -165,8 +165,8 @@ heads on an indented edge behind a rule read as a page inside the page, and a
 head with a lone menu under it as a section with nothing in it. Manage opens
 by itself while the service needs the person: a sign-in under way, a command
 that failed, an account list that could not be read, or a link to one of its
-settings. GitLab's and Linear's cards still open headed sections under the
-card until their rows move into the card's group the same way. No line
+settings. GitLab's and Linear's Manage opens headed sections under the
+card. No line
 names an environment variable: where Linear sign-in is not set up on this
 computer, the card says so and points to a personal API key. A plugin switched
 off takes its card with it.

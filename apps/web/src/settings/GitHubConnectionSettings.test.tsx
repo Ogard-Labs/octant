@@ -332,12 +332,13 @@ describe("GitHubConnectionSettings", () => {
   });
 
   // Zoom / contrast / motion coverage is documented through the owned
-  // stylesheet because jsdom does not apply media queries: the shared fact
-  // rows and the capability rows collapse to one column in narrow layouts,
-  // values wrap for 200% zoom reflow, and the section declares no animation
-  // so reduced motion holds by construction.
+  // stylesheets because jsdom does not apply media queries: the shared fact
+  // rows collapse to one column in narrow layouts, as do the Settings rows
+  // the capabilities and profiles are, values wrap for 200% zoom reflow, and
+  // the section declares no animation so reduced motion holds by construction.
   it("keeps the section readable in narrow layouts, at 200% zoom, and under motion settings", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
+    const rowStyles = readFileSync(resolve(process.cwd(), "src/styles/octant.css"), "utf8");
     const factStyles = styles.slice(styles.indexOf(".settings-fact-list"));
     const githubStyles = styles.slice(
       styles.indexOf(".github-settings"),
@@ -348,8 +349,8 @@ describe("GitHubConnectionSettings", () => {
       /@media \(max-width: 720px\)[\s\S]*?\.settings-fact-list__row\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(factStyles).toContain("overflow-wrap: anywhere");
-    expect(githubStyles).toMatch(
-      /@media \(max-width: 720px\)[\s\S]*?\.github-settings__capabilities > li\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\);/,
+    expect(rowStyles).toMatch(
+      /@media \(max-width: 560px\) \{(?:[^{}]|\{[^{}]*\})*?\.setrow \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     );
     expect(githubStyles).not.toContain("animation");
   });

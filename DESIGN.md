@@ -2995,7 +2995,8 @@ The kit is `settings/primitives.tsx`; contents are in
   frame starts at the chooser's left edge. Every button in a row stands at
   28px, whatever size it asks for. A field's problem is said under that field
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
-  last row. A row that matters only while the row above it is on
+  last row, and the field keeps its red edge while the person types in it.
+  A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
   row is off, a switch of it that is on keeping its place on a faint track
   (only dimmed, it looked like an on switch in a window behind

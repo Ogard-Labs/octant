@@ -3070,7 +3070,6 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
-.github-settings__note,
 .gitlab-settings__note,
 .linear-settings__note {
   margin: 0;
@@ -3086,34 +3085,9 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
-/* Each GitHub capability is a row: what it is on the left, whether it is
-   available at the control edge, and the remediation under the label. */
-.github-settings__capabilities {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.github-settings__capabilities > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: var(--oct-space-6);
-  min-height: 44px;
-  padding: var(--oct-space-3) 0;
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.github-settings__capabilities > li > .github-settings__note {
-  grid-column: 1;
-  margin-top: 2px;
-}
-
+/* Whether a GitHub capability or profile is usable, said at its row's control
+   edge. */
 .github-settings__capability-state {
-  grid-column: 2;
-  grid-row: 1 / -1;
   font-size: var(--oct-text-detail);
 }
 
@@ -3123,17 +3097,6 @@ html[data-octant-increased-contrast="true"]
 
 .github-settings__capability-state--unavailable {
   color: var(--oct-meta);
-}
-
-@media (max-width: 720px) {
-  .github-settings__capabilities > li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .github-settings__capability-state {
-    grid-column: 1;
-    grid-row: auto;
-  }
 }
 
 /* One GitLab host per row: host and state, then the server's sentence and the
@@ -3180,13 +3143,6 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-fg);
 }
 
-.github-settings__device-flow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 /* A code the user retypes elsewhere, so it reads in the mono face. */
 .github-settings__device-code {
   font-family: var(--oct-font-mono);
@@ -3203,20 +3159,6 @@ html[data-octant-increased-contrast="true"]
   padding: 0;
   list-style: none;
   text-align: end;
-}
-
-/* The disclosure is the section's label row: one name for the group and
-   the control that opens it, not a heading repeated by a button. */
-.github-settings__diagnostics-trigger {
-  padding-inline: 0;
-}
-
-.github-settings__diagnostics-trigger > svg {
-  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
-}
-
-.github-settings__diagnostics-trigger[aria-expanded="true"] > svg {
-  transform: rotate(180deg);
 }
 
 .host-data-map {
@@ -3267,8 +3209,7 @@ html[data-octant-increased-contrast="true"]
   }
 }
 
-.host-settings__note,
-.github-settings__note {
+.host-settings__note {
   max-width: 68ch;
 }
 
@@ -4628,13 +4569,6 @@ html[data-octant-increased-contrast="true"]
 
 /* Lists of reported items inside a card: the hairline comes from the card
    rather than from each item. */
-.settings-view .github-settings__capabilities > li {
-  min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-top: 0;
-  border-bottom: 0;
-}
-
 .settings-view .federated-hosts-lifecycle__list > .setrow {
   padding-inline: var(--oct-space-4);
   border-top: 0;
@@ -5073,6 +5007,14 @@ html[data-octant-increased-contrast="true"]
   min-height: 0;
   padding: 0;
   place-items: center;
+}
+
+/* Pointing at a swatch washes its 28px behind the dot, as pointing at an icon
+   button does. The wash keeps the control's own corners: a full round is kept
+   for the dot. The rule is here, with Settings, so the start-up stylesheet
+   carries no class for one page's hover. */
+.settings-accent__swatch:hover {
+  background-color: var(--oct-fill-3);
 }
 
 .settings-accent__dot {
@@ -5976,6 +5918,14 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
+}
+
+/* A refused value keeps its danger edge while the person types in it, on
+   every Settings page. The pointer's focus edge (octant.css) outweighs the
+   shared invalid edge (components.css), so a backup label with a capital
+   lost its red edge while its red line showed. */
+.settings-view .oct-field[aria-invalid="true"]:focus {
+  border-color: var(--destructive);
 }
 
 /* The error line under a Settings field (`OctantFieldError`, with the field's
