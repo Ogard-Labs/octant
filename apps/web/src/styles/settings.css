@@ -5874,11 +5874,16 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   color: var(--octant-text-secondary);
 }
 
-/* Its switch steps back with it: one that is on keeps its place on a faint
-   track, so it never reads as on while the row above is off. Only dimmed,
-   it looked like an on switch in a window behind another. */
+/* Its switch steps back with it: one that is on is the off switch, track and
+   knob, with the knob kept at the on side, so it never reads as on while the
+   row above is off. Only dimmed, it looked like an on switch in a window
+   behind another; with a white knob on a faint track the knob measured 1.8:1
+   in light and 2.2:1 in dark, and in the secondary ink, under the disabled
+   opacity, 2.7:1. */
 .settings-view .setrow[data-dependent="inactive"] .octant-switch[data-slot="switch"][data-checked] {
-  --oct-accent: color-mix(in srgb, var(--octant-text-secondary) 36%, var(--octant-control));
+  --oct-accent: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
+  --oct-accent-on: var(--octant-text-strong);
+  border-color: var(--octant-divider-strong);
 }
 
 /* A switch that is on inverts its focus edge to its thumb's ink. From the
