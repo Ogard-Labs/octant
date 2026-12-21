@@ -231,6 +231,13 @@
   border-top: 1px solid var(--oct-hairline);
 }
 
+/* A list's name with no line under it spans its row, so it stands level with
+   Save; in the row's first grid line it sat 8px above Save's middle. */
+#settings-permissions .safe-networks__list > .setrow:not(:has(> .setrow-hint)) > .setrow-label {
+  grid-row: 1 / -1;
+  align-self: center;
+}
+
 /* A Project picker is a row in a fold that also holds that Project's list:
    the fold pads both once, so the select ends on the list's edge. */
 #settings-permissions .safe-networks__picker > .setrow,

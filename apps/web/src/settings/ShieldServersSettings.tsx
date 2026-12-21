@@ -945,11 +945,12 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
             }
             title="Project"
           >
-            <p className="shield-servers__note">{SHIELD_PROJECT_SERVERS_NOTE}</p>
-            {/* The picker is a row like every Settings control: its label at
-                the start, the 180px select at the row's end. */}
+            {/* The picker is a row like every Settings control: its label and
+                the fold's sentence at the start, the 180px select at the
+                row's end. */}
             <div className="shield-servers__picker">
               <SettingRow
+                description={SHIELD_PROJECT_SERVERS_NOTE}
                 htmlFor={pickerId}
                 label="Project"
                 scope="host"

@@ -197,7 +197,9 @@ function PlaceList(props: PlaceListProps) {
           end the row, so no field has a label above it. */}
       <div className="setrow">
         <span className="setrow-label">{props.label}</span>
-        <p className="setrow-hint">{hint}</p>
+        {/* No hint line while there is nothing to count, so the name stands
+            level with Save. */}
+        {hint === "" ? null : <p className="setrow-hint">{hint}</p>}
         <div className="setrow-control">
           <OctantButton
             disabled={props.busy || !dirty}
@@ -639,14 +641,12 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
             state="Choose a Project to see or give it a list of its own"
             title="Project"
           >
-            <p className="oct-meta">
-              A Project follows the every-Project list unless you give it a list of its own.
-            </p>
-            {/* The picker is a row like every Settings control: its label at
-                the start, the 180px select at the row's end, never a label
-                above a field. */}
+            {/* The picker is a row like every Settings control: its label and
+                the fold's sentence at the start, the 180px select at the
+                row's end, never a label above a field. */}
             <div className="safe-networks__picker">
               <SettingRow
+                description="A Project follows the every-Project list unless you give it a list of its own."
                 htmlFor={pickerId}
                 label="Project"
                 scope="host"

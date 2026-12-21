@@ -1541,8 +1541,10 @@ switch that is off by default (maintainer decision, 2026-11-14), a sentence sayi
 and a note that a change applies to the next runtime started; then an intro
 sentence, the **Every
 Project** list, a **Project** fold whose picker is a row (its label at the
-start, the 180px select at the row's end, never a label above it) and that says
-whether the chosen Project follows the every-Project list or has its own (with
+start, the 180px select at the row's end, never a label above it, and under its
+label the sentence that a Project follows the every-Project list unless given
+one of its own, which loose in the fold above the row read as a stray line) and
+that says whether the chosen Project follows the every-Project list or has its own (with
 **Use its own list** and **Follow every-Project list**), and **Recently
 refused**. A place row shows its
 kind in the meta role, its value in the code font, an optional port, and a
@@ -1550,7 +1552,8 @@ quiet Remove. Each list is rows like every Settings list: it opens with a row
 naming it and its count, with Save at that row's end (Save sends the whole
 list); an empty list is the one grey line "No places trusted." where its places
 would be, since a count of none in the hint under the name was a third empty
-look on the page; and it ends with an **Add a place** row whose Kind, value, optional Port
+look on the page, and the row naming that list then has no line under its name,
+so the name stands level with Save; and it ends with an **Add a place** row whose Kind, value, optional Port
 and Add place end the row (Kind and value 180px, as every select and add field
 in Settings, the port 88px), their names spoken rather than printed above them,
 because labels over full-width fields were a second form style on a page of
@@ -1571,7 +1574,7 @@ agent is running and the servers or the one line "No servers registered.";
 actions always ask, opening to the whole sentence (lock-out and destructive
 actions always ask) and one line per profile (Read-only, Operate, Admin), since
 that sentence standing loose between the notice and the empty line read as a
-third block. Its **Project** picker is a row, as Safe networks' is. A server row shows `user@alias` in the code font, its
+third block. Its **Project** picker is a row, as Safe networks' is, with the sentence that a Project's own list replaces the account list under its label. A server row shows `user@alias` in the code font, its
 profile, its runbook path, how many deploys it has, and "Key Octant keeps"
 when it signs in with one, with quiet Change and Remove, and **Show key** for
 such a server. Show key opens a line under the row: "Add this line to
