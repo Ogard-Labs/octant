@@ -287,11 +287,25 @@ export function WhiteboardBlock(props: {
       : undefined;
   useEffect(() => setDraft(undefined), [selection]);
 
-  const scale = (): number => {
+  // A pointer's move in board units. The board fits its view by width or by
+  // height, whichever is tighter, and the workspace may scale it too, so the
+  // move goes through the board's screen matrix; its offset cancels out of a
+  // distance. Without one (a test DOM), the drawn box gives the tighter axis.
+  const boardDistance = (dx: number, dy: number): WhiteboardPoint => {
     const svg = svgRef.current;
-    if (svg === null) return 1;
+    if (svg === null) return { x: dx, y: dy };
+    const matrix = typeof svg.getScreenCTM === "function" ? svg.getScreenCTM() : null;
+    if (matrix !== null) {
+      const inverse = matrix.inverse();
+      return { x: inverse.a * dx + inverse.c * dy, y: inverse.b * dx + inverse.d * dy };
+    }
     const rect = svg.getBoundingClientRect();
-    return rect.width === 0 ? 1 : viewWidth / viewport.zoom / rect.width;
+    if (rect.width === 0 || rect.height === 0) return { x: dx, y: dy };
+    const factor = Math.max(
+      viewWidth / viewport.zoom / rect.width,
+      viewHeight / viewport.zoom / rect.height,
+    );
+    return { x: dx * factor, y: dy * factor };
   };
 
   const zoomBy = useCallback(
@@ -397,13 +411,8 @@ export function WhiteboardBlock(props: {
     startDrag(event, "pan", undefined, { x: viewport.x, y: viewport.y });
   };
 
-  const dragOffset = (drag: Drag, event: PointerEvent<SVGElement>): WhiteboardPoint => {
-    const factor = scale();
-    return {
-      x: (event.clientX - drag.startClientX) * factor,
-      y: (event.clientY - drag.startClientY) * factor,
-    };
-  };
+  const dragOffset = (drag: Drag, event: PointerEvent<SVGElement>): WhiteboardPoint =>
+    boardDistance(event.clientX - drag.startClientX, event.clientY - drag.startClientY);
 
   const onPointerMove = (event: PointerEvent<SVGElement>) => {
     const drag = dragRef.current;

@@ -67,6 +67,59 @@ describe("WhiteboardBlock", () => {
     expect(itemAt(savedBoard(onUpdateBlock), "draft")).toMatchObject({ x: 690, y: 258 });
   });
 
+  it("moves a note as far as the pointer on a board fitted by its height", () => {
+    const { onUpdateBlock, runtime } = editing();
+    const { container } = render(
+      <WhiteboardBlock block={onboardingWorkshopWhiteboardExample()} editRuntime={runtime} />,
+    );
+    const svg = container.querySelector<SVGSVGElement>(".canvas-whiteboard__svg");
+    if (svg === null) throw new Error("Expected the board.");
+    const [, , width = 0, height = 0] = (svg.getAttribute("viewBox") ?? "").split(" ").map(Number);
+    // Drawn at its full width but half its height, the board is fitted by its
+    // height: each screen pixel is two board units, not the one its width
+    // alone would give.
+    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      top: 0,
+      left: 0,
+      width,
+      height: height / 2,
+      right: width,
+      bottom: height / 2,
+      toJSON: () => ({}),
+    });
+    const note = screen.getByRole("button", { name: "Note: Draft the sample Project" });
+
+    fireEvent.pointerDown(note, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(note, { clientX: 140, clientY: 130, pointerId: 1 });
+    fireEvent.pointerUp(note, { clientX: 140, clientY: 130, pointerId: 1 });
+
+    expect(itemAt(savedBoard(onUpdateBlock), "draft")).toMatchObject({ x: 730, y: 288 });
+  });
+
+  it("moves a note through the board's screen matrix where the window has one", () => {
+    const { onUpdateBlock, runtime } = editing();
+    const { container } = render(
+      <WhiteboardBlock block={onboardingWorkshopWhiteboardExample()} editRuntime={runtime} />,
+    );
+    const svg = container.querySelector<SVGSVGElement>(".canvas-whiteboard__svg");
+    if (svg === null) throw new Error("Expected the board.");
+    // Three board units to a screen pixel, as a board fitted by its height
+    // inside a scaled workspace might draw.
+    Object.defineProperty(svg, "getScreenCTM", {
+      configurable: true,
+      value: () => ({ inverse: () => ({ a: 3, b: 0, c: 0, d: 3, e: -500, f: -500 }) }),
+    });
+    const note = screen.getByRole("button", { name: "Note: Draft the sample Project" });
+
+    fireEvent.pointerDown(note, { button: 0, clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(note, { clientX: 110, clientY: 120, pointerId: 1 });
+    fireEvent.pointerUp(note, { clientX: 110, clientY: 120, pointerId: 1 });
+
+    expect(itemAt(savedBoard(onUpdateBlock), "draft")).toMatchObject({ x: 680, y: 288 });
+  });
+
   it("nudges a focused note with the arrow keys", async () => {
     const user = userEvent.setup();
     const { onUpdateBlock, runtime } = editing();
