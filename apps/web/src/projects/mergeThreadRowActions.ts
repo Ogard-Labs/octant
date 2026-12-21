@@ -52,7 +52,8 @@ export function mergeThreadRowActions(
       : {}),
     ...(either("onHandOffThread")
       ? {
-          onHandOffThread: (id: string, title: string) => pick(id).onHandOffThread?.(id, title),
+          onHandOffThread: (id: string, title: string, projectId: string | undefined) =>
+            pick(id).onHandOffThread?.(id, title, projectId),
         }
       : {}),
     ...(either("onLeaveNoTrace")

@@ -516,12 +516,16 @@ a list ran onto one line). **Hand off…** opens one dialog wherever it is
 chosen, in a Chat or Code thread's Thread actions and in a row's More alike (a
 row once wrote the document at once with only a notice): it says what is
 written (what the thread is about, what was done and what is left), that it
-is kept as a Canvas of the thread and opens beside it, and confirms with **Write hand-off**; a thread outside a Project is told so
-there, with **Move to Project…** in place of a hand-off the host would refuse,
-and focus starts on it, the one step that leads on (on Cancel the dialog read as
-nothing to do). It is the footer's one solid button, last, after an outlined
-Cancel and an outlined, held **Write hand-off** (2026-12-18: outlined and
-focused it read as a grey third look beside a faded solid). A refusal stays in
+is kept as a Canvas of the thread and opens beside it, and confirms with
+**Write hand-off**; a thread outside a Project is told so there, before
+anything is written, from its own menu and from its row alike. Where the
+window can move the thread (its own menu) **Move to Project…** stands in place
+of a hand-off the host would refuse, and focus starts on it, the one step that
+leads on (on Cancel the dialog read as nothing to do); a row, which has no
+move for a thread outside a Project, holds **Write hand-off** under the same
+sentence. **Move to Project…** is the footer's one solid button, last, after
+an outlined Cancel, and **Write hand-off** is not offered beside them
+(2026-12-18: held there it read as a grey third look). A refusal stays in
 the dialog. Hand off is authorized exactly as export is: an unreadable
 thread is refused identically, and a paired device may hand off only threads
 it may read. The dock follows the active

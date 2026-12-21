@@ -1072,7 +1072,7 @@ describe("ProjectThreadRows", () => {
     await userEvent.hover(await screen.findByRole("menuitem", { name: "More" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
 
-    expect(onHandOffThread).toHaveBeenCalledWith("thread-one", "Controller foundation");
+    expect(onHandOffThread).toHaveBeenCalledWith("thread-one", "Controller foundation", undefined);
   });
 
   it("moves a thread to another Project from its own right-click menu, only where the row can move", async () => {

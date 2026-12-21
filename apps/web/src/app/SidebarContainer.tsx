@@ -84,7 +84,6 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
 import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
-import { ThreadHandOffDialog } from "../thread/ThreadHandOffDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
@@ -95,6 +94,12 @@ import type { ShellNavigationModel } from "./shellNavigationModel";
 const ShareAsLinkSteps = lazy(() =>
   import("../chat/ShareAsLinkSteps").then(({ ShareAsLinkSteps }) => ({
     default: ShareAsLinkSteps,
+  })),
+);
+// Hand off's dialog loads when a row asks for it, not with the window.
+const ThreadHandOffDialog = lazy(() =>
+  import("../thread/ThreadHandOffDialog").then(({ ThreadHandOffDialog }) => ({
+    default: ThreadHandOffDialog,
   })),
 );
 const PairedComputersSidebarGroup = lazy(() =>
@@ -286,6 +291,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
   const [handingOff, setHandingOff] = useState<{
     readonly mode: OctantMode;
     readonly threadId: string;
+    readonly inProject: boolean;
   }>();
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
@@ -443,9 +449,13 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const handOffThreadFromRow = (
       mode: OctantMode,
-    ): ((threadId: string, title: string) => void) | undefined => {
+    ): ((threadId: string, title: string, projectId: string | undefined) => void) | undefined => {
       if (threadHandOffClient === undefined) return undefined;
-      return (threadId) => setHandingOff({ mode, threadId });
+      // A Chat thread can stand outside a Project, and the dialog says so
+      // before anything is written, as the thread's own menu does. A Code or
+      // Work row is taken as filed; a refusal from the host reads in the dialog.
+      return (threadId, _title, projectId) =>
+        setHandingOff({ mode, threadId, inProject: mode !== "chat" || projectId !== undefined });
     };
     // Settle, reopen, snooze, wake, pin and Mark done are shared with the
     // command palette and with rows dragged within the sidebar.
@@ -892,21 +902,24 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         </OctantConfirmDialog>
       )}
       {handingOff === undefined || threadHandOffClient === undefined ? null : (
-        <ThreadHandOffDialog
-          client={threadHandOffClient}
-          mode={handingOff.mode}
-          threadId={handingOff.threadId}
-          onCancel={() => setHandingOff(undefined)}
-          onHandedOff={(outcome) => {
-            setHandingOff(undefined);
-            actions.setWindowNotice({
-              title: "Hand-off document",
-              detail: threadHandOffMessage(outcome),
-              tone: "success",
-            });
-            actions.noteHandedOffDocument(handingOff.mode, handingOff.threadId, outcome.canvasId);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ThreadHandOffDialog
+            client={threadHandOffClient}
+            inProject={handingOff.inProject}
+            mode={handingOff.mode}
+            threadId={handingOff.threadId}
+            onCancel={() => setHandingOff(undefined)}
+            onHandedOff={(outcome) => {
+              setHandingOff(undefined);
+              actions.setWindowNotice({
+                title: "Hand-off document",
+                detail: threadHandOffMessage(outcome),
+                tone: "success",
+              });
+              actions.noteHandedOffDocument(handingOff.mode, handingOff.threadId, outcome.canvasId);
+            }}
+          />
+        </Suspense>
       )}
       <ThreadVideoArchiveConfirmation
         archive={archive}
