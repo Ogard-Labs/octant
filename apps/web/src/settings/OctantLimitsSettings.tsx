@@ -210,7 +210,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "coordinators-per-project",
           label: "Coordinators per Project",
           description:
-            "How many coordinator threads one Code Project may have, including the coordinator designated for board surveys.",
+            "How many coordinators a Project for general threads can have, including the one that surveys the board.",
           more: "Lowering it stops no coordinator that already exists.",
           defaultValue: MAX_COORDINATORS_PER_PROJECT,
           max: MAX_COORDINATORS_PER_PROJECT_SETTING,
@@ -511,7 +511,7 @@ export function OctantLimitsSettings(props: {
         <div className="setgroup">
           <SettingRow
             description="An automation an agent suggests while its thread runs at Full access starts enabled, with no card."
-            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on. Outside Strict, one asked for in a Chat that has read outside content waits for your card. Below Full access a suggested one starts paused, or waits for your card under Strict."
+            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on. Outside Strict, one requested in a text conversation that has read outside content waits for your card. Below Full access a suggested one starts paused, or waits for your card under Strict."
             focused={props.focusedSetting === settingId("agent-routines-start-active")}
             label="Start agent-created automations active at Full access"
             scope="host"

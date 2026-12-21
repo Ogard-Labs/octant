@@ -273,7 +273,7 @@ describe("Linear issue browser", () => {
     renderBrowser({ onStartThread });
     await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
     const article = await screen.findByRole("article", { name: "ENG-12" });
-    await user.click(within(article).getByRole("button", { name: "Start a Code thread" }));
+    await user.click(within(article).getByRole("button", { name: "Start a thread" }));
     expect(onStartThread).toHaveBeenCalledWith({
       id: row.id,
       identifier: "ENG-12",

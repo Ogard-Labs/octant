@@ -37,8 +37,8 @@ export interface SandboxRestrictionsSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 const defaultScopes: ReadonlyArray<SandboxSettingsScope> = [
-  { id: "code", label: "Settings · Code", scope: { kind: "settings", mode: "code" } },
-  { id: "work", label: "Settings · Work", scope: { kind: "settings", mode: "work" } },
+  { id: "code", label: "General threads", scope: { kind: "settings", mode: "code" } },
+  { id: "work", label: "Older folder threads", scope: { kind: "settings", mode: "work" } },
 ];
 /**
  * The characters of a scope's name that two lines of its 180px list hold.

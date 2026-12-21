@@ -1198,7 +1198,7 @@ function ActiveSectionContent({
           )}
           {props.workSettings === undefined ? (
             <p className="settings-view__empty" role="status">
-              Work settings are unavailable on this computer.
+              Settings for older folder threads are unavailable on this computer.
             </p>
           ) : (
             <WorkSettingsView
@@ -1598,7 +1598,7 @@ function ActiveSectionContent({
                   <div className="setgroup">
                     <SettingRow
                       description="Lets Claude Code use your signed-in browser through its installed extension."
-                      more="Applies to subscription accounts on this computer in Work and Code with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
+                      more="Applies to subscription accounts on this computer for general and older folder threads with native MCP enabled, outside Strict, Plan and sandboxed sessions. Claude handles the connection and site permissions. Changes apply to new sessions."
                       focused={focusedSetting === settingId("claude-in-chrome")}
                       label="Claude in Chrome"
                       scope="host"
@@ -2105,7 +2105,7 @@ function ActiveSectionContent({
           <SettingsSection title="Tool-call records">
             <div className="setgroup">
               <SettingRow
-                description="Keeps a bounded copy of what each Chat and Work tool call was given and returned, to show in its tool row."
+                description="Shows a limited copy of each tool call’s input and output in text conversations and older folder threads."
                 more="Kept on this computer outside the journal, with keys redacted, and removed when its thread is purged. Off keeps no new records; the ones already kept stay until their threads go."
                 focused={focusedSetting === settingId("tool-call-records")}
                 label="Keep tool inputs and outputs"
@@ -4324,19 +4324,17 @@ function MaintenanceSection({
   return (
     <SettingsSection id="settings-maintenance" title="Maintenance">
       <div className="setgroup">
-        {/* Each row names what it resets and its button says only Reset:
-            "Reset active mode layout" on the row and again on its button
-            said it twice. The spoken name keeps the whole phrase. */}
+        {/* The row names what Reset acts on. The spoken name keeps the whole phrase. */}
         <SettingRow
-          description="Puts this mode's panes, sidebar and dock back to their defaults."
-          more="Threads and data are kept."
+          description="Replaces the panes in this workspace with one start pane."
+          more="Your threads and other layouts are kept. Sidebar and dock settings stay the same."
           focused={focusedSetting === settingId("reset-layout")}
-          label="This mode's layout"
+          label="Pane layout"
           scope="app"
           settingId="reset-layout"
         >
           <OctantButton
-            aria-label="Reset this mode's layout"
+            aria-label="Reset pane layout"
             className="settings-view__action"
             onClick={props.onResetLayout}
             type="button"
