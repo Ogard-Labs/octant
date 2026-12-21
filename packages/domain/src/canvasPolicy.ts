@@ -83,6 +83,7 @@ import {
   type CanvasMockupComponent,
   type CanvasMockupNode,
   CanvasVersion,
+  canvasImageBlockDrawsPicture,
   canvasTableRowCells,
   canvasTableRowId,
   decodeCanvasDefinition,
@@ -3200,7 +3201,10 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
  * item to itself, draws as a stray mark rather than a relation. A picture
  * names an image block the Canvas holds, once: the board draws that block in
  * place of the list, so a name that holds no image would draw nothing, and a
- * second item naming it would draw one picture twice.
+ * second item naming it would draw one picture twice. The board draws only
+ * the picture and reads it as its alt text, so it places no image block that
+ * carries a figure, caption, or badge, which it would drop without a word,
+ * and none that draws no picture, which would leave an empty frame.
  */
 function validateWhiteboard(
   block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>,
@@ -3227,6 +3231,23 @@ function validateWhiteboard(
       reject(
         "whiteboard-image-refused",
         `Canvas whiteboard ${block.blockId} places image ${imageId} twice; a picture is placed once.`,
+      );
+    }
+    const carried = [
+      target.figure === undefined ? undefined : "figure",
+      target.caption === undefined ? undefined : "caption",
+      target.badge === undefined ? undefined : "badge",
+    ].filter((name) => name !== undefined);
+    if (carried.length > 0) {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places image ${imageId}, which carries a ${carried.join(" and a ")} the board cannot show: remove it from the image block, or keep the image in the document instead of on the board.`,
+      );
+    }
+    if (!canvasImageBlockDrawsPicture(target)) {
+      reject(
+        "whiteboard-image-refused",
+        `Canvas whiteboard ${block.blockId} places image ${imageId}, which draws no picture: a board places a generated, kept, or captured image, so keep this one in the document.`,
       );
     }
     pictures.add(imageId);

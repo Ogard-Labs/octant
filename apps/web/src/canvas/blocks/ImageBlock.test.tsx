@@ -62,6 +62,14 @@ describe("an image block a whiteboard places", () => {
   afterEach(cleanup);
 
   it("draws once, in the board, and not again where the block sits", async () => {
+    // A board places a bare picture: an image with a caption stays in the document.
+    const placed = decodeCanvasBlock({
+      blockId: "cover",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "11111111-1111-4111-8111-111111111111",
+      alt: "A lighthouse at dusk",
+    });
     const board = decodeCanvasBlock({
       blockId: "board",
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -83,7 +91,7 @@ describe("an image block a whiteboard places", () => {
     ]);
     const { container } = render(
       <CanvasDocument
-        definition={{ ...canvasFixture, blocks: [cover, board] }}
+        definition={{ ...canvasFixture, blocks: [placed, board] }}
         designAssetRuntime={{ resolve }}
       />,
     );
@@ -92,7 +100,7 @@ describe("an image block a whiteboard places", () => {
     );
     expect(screen.getByRole("button", { name: "Image: A lighthouse at dusk" })).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
-    expect(screen.queryByText("Cover art")).toBeNull();
+    expect(resolve).toHaveBeenCalledWith("cover");
   });
 });
 

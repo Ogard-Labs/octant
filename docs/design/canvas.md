@@ -2201,11 +2201,16 @@ toward its edge budget.
 `image` block of the same Canvas and gives it a box; the board draws that
 block's picture whole inside the box, centred over a faint frame, and the
 block reads in the board instead of again where it sits in the document.
-The picture's source, alt text, and caption stay on the image block, so it
-resolves under the version's provenance, is kept, captured, or generated,
-and is checked exactly as an [Image block](#image-block) is; the board item
-holds only the name and the box. The policy refuses a name that holds no
-image block and a board that places one image twice
+The picture's source and alt text stay on the image block, so it resolves
+under the version's provenance, is kept, captured, or generated, and is
+checked exactly as an [Image block](#image-block) is; the board item holds
+only the name and the box. The board draws only the picture, so it places a
+bare one: the policy refuses an image block that carries a figure, caption,
+or badge, which the board would drop without a word, and one that draws no
+picture (a source's description), which would leave an empty frame. The
+refusal tells the agent to remove the figure, caption, or badge from the
+image block, or to keep the image in the document. It also refuses a name
+that holds no image block and a board that places one image twice
 (`whiteboard-image-refused`); an image placed by two boards, or by a board
 and a dashboard, group, flow, or deck, is a block placed twice
 (`block-placed-twice`). A picture has no words of its own: the board's list

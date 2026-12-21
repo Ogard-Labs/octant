@@ -5530,6 +5530,48 @@ describe("whiteboard validation", () => {
       expect(validated.blocks.map((block) => block.kind)).toEqual(["whiteboard", "image"]);
     });
 
+    it("refuses an image that carries a figure, caption, or badge, and says what to remove", () => {
+      const refusal = (image: Record<string, unknown>) => {
+        try {
+          validateCanvasDefinition(withBlocks([withPictures(picture("sketch")), image]));
+        } catch (error) {
+          expect(error).toBeInstanceOf(CanvasPolicyRejected);
+          expect((error as CanvasPolicyRejected).code).toBe("whiteboard-image-refused");
+          return (error as CanvasPolicyRejected).message;
+        }
+        throw new Error("expected a refusal");
+      };
+      expect(refusal({ ...sketch, caption: "The first screen" })).toContain(
+        "carries a caption the board cannot show: remove it from the image block, or keep the image in the document",
+      );
+      expect(refusal({ ...sketch, badge: { label: "Draft", tone: "neutral" } })).toContain(
+        "carries a badge",
+      );
+      expect(
+        refusal({ ...sketch, figure: { caption: "The first screen" }, caption: "Below" }),
+      ).toContain("carries a figure and a caption");
+    });
+
+    it("refuses an image that draws no picture, and keeps it in the document", () => {
+      const described = {
+        blockId: "described",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "image",
+        alt: "The screen as the source describes it",
+        sourceId: ids.source,
+      };
+      try {
+        validateCanvasDefinition(withBlocks([withPictures(picture("described")), described]));
+        throw new Error("expected a refusal");
+      } catch (error) {
+        expect(error).toBeInstanceOf(CanvasPolicyRejected);
+        expect((error as CanvasPolicyRejected).code).toBe("whiteboard-image-refused");
+        expect((error as CanvasPolicyRejected).message).toContain(
+          "draws no picture: a board places a generated, kept, or captured image, so keep this one in the document",
+        );
+      }
+    });
+
     it("refuses a picture that names no image block", () => {
       expectPolicyCode(
         () => validateCanvasDefinition(withBlocks([withPictures(picture("ghost")), sketch])),
