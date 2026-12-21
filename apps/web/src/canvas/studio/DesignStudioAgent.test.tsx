@@ -158,6 +158,7 @@ describe("Design Studio with the agent", () => {
     });
     fireEvent.click(screen.getByTestId("design-studio-ask-send"));
     expect(ask).toHaveBeenCalledWith({
+      askId: expect.any(String),
       blockId: "site",
       prompt: "Make the headline calmer",
       picks: [{ kind: "frame", frameId: "hero" }],
@@ -191,6 +192,45 @@ describe("Design Studio with the agent", () => {
     fireEvent.click(screen.getByTestId("design-studio-ask-send"));
     expect(await screen.findByText("This computer refused the message: thread busy.")).toBeTruthy();
     expect(screen.getByTestId("design-studio-ask").textContent).toContain("Pricing");
+  });
+
+  it("retries an ask the host never answered under the same id, and lets go of it when the ask changes or closes", async () => {
+    const ask = vi.fn(async (_request: { readonly askId: string; readonly prompt: string }) => ({
+      status: "refused" as const,
+      message: "This computer did not confirm the message.",
+      unconfirmed: true as const,
+    }));
+    const forgetAsk = vi.fn();
+    render(
+      withHost(
+        { ask, forgetAsk },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    fireEvent.click(screen.getByTestId("design-studio-frame-label-hero"), { shiftKey: true });
+    const input = screen.getByTestId("design-studio-ask-input");
+    const press = async (times: number) => {
+      fireEvent.click(screen.getByTestId("design-studio-ask-send"));
+      await waitFor(() => {
+        expect(ask).toHaveBeenCalledTimes(times);
+        expect(screen.getByTestId("design-studio-ask-send")).not.toBeDisabled();
+      });
+    };
+    fireEvent.change(input, { target: { value: "Calmer" } });
+    await press(1);
+    await press(2);
+    const [first, retry] = ask.mock.calls.map(([request]) => request.askId);
+    expect(retry).toBe(first);
+    expect(forgetAsk).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "Calmer still" } });
+    await press(3);
+    const changed = ask.mock.calls[2]?.[0].askId;
+    expect(changed).not.toBe(first);
+    expect(forgetAsk).toHaveBeenCalledWith(first);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Ask" }));
+    expect(forgetAsk).toHaveBeenLastCalledWith(changed);
   });
 
   it("asks for a critique from the agent menu and says where the findings arrive", async () => {
@@ -297,6 +337,81 @@ describe("Design Studio with the agent", () => {
     expect(screen.getByRole("button", { name: "#cta → Pricing" })).toBeTruthy();
   });
 
+  it("sets the motion a link enters its frame with, and names it on that frame, in Prototype", async () => {
+    const user = userEvent.setup();
+    let current = design();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { rerender } = render(
+      <DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />,
+    );
+    fireEvent.click(screen.getByTestId("design-layer-select-cta"));
+    fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));
+    expect(screen.queryByTestId("design-studio-entrance-pricing")).toBeNull();
+    await user.click(screen.getByRole("combobox", { name: "How Play moves to Pricing" }));
+    await user.click(await screen.findByRole("option", { name: "Push" }));
+    expect(current.frames[0]?.html).toMatch(/href="#pricing"[^>]*data-octant-transition="push"/);
+
+    rerender(<DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />);
+    expect(screen.getByRole("button", { name: "#cta → Pricing · Push" })).toBeTruthy();
+    expect(screen.getByTestId("design-studio-entrance-pricing").textContent).toBe("Push in");
+
+    await user.click(screen.getByRole("combobox", { name: "How Play moves to Pricing" }));
+    await user.click(await screen.findByRole("option", { name: "Cut" }));
+    expect(current.frames[0]?.html).not.toContain("data-octant-transition");
+    expect(current.frames[0]?.html).toContain('href="#pricing"');
+  });
+
+  it("links the selected layer to the frame chosen from its handle, and Esc ends the choice", () => {
+    let current = design();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const { container } = render(
+      <DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />,
+    );
+    // The page is laid out as a browser would, so the selected layer has a box.
+    const doc = container.querySelector<HTMLIFrameElement>(
+      '[data-studio-frame="hero"] iframe',
+    )?.contentDocument;
+    if (doc === null || doc === undefined) throw new Error("Expected the hero frame's page.");
+    doc.body.innerHTML = `<div class="octant-frame">${current.frames[0]?.html ?? ""}</div>`;
+    const headline = doc.querySelector('[data-octant-id="headline"]');
+    if (headline === null) throw new Error("Expected the headline.");
+    Object.defineProperty(headline, "getBoundingClientRect", {
+      value: () => ({
+        left: 20,
+        top: 20,
+        right: 220,
+        bottom: 80,
+        width: 200,
+        height: 60,
+        x: 20,
+        y: 20,
+        toJSON: () => ({}),
+      }),
+    });
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    // Outside Prototype the layer carries no link handle.
+    expect(screen.queryByTestId("design-studio-connect-handle")).toBeNull();
+    fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));
+
+    const handle = screen.getByRole("button", { name: "Link #headline to a frame" });
+    fireEvent.click(handle);
+    expect(handle.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByText(/drop it on one, or choose Link here/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Link to Pricing" })).toBeTruthy();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Link to Pricing" })).toBeNull();
+    expect(onUpdateBlock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Link #headline to a frame" }));
+    fireEvent.click(screen.getByRole("button", { name: "Link to Pricing" }));
+    expect(current.frames[0]?.html).toMatch(/data-octant-id="headline-link"[^>]*href="#pricing"/);
+    expect(screen.queryByRole("button", { name: "Link to Pricing" })).toBeNull();
+  });
+
   it("lists the Canvas's pages and opens the one chosen", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
@@ -324,6 +439,75 @@ describe("Design Studio with the agent", () => {
     await user.click(screen.getByRole("button", { name: "Pages, Site open" }));
     await user.click(await screen.findByRole("menuitem", { name: "New page" }));
     expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it("copies the open frame as a PNG and opens Export on it from Hand off", async () => {
+    const user = userEvent.setup();
+    const copyFrame = vi.fn(async () => "Copied Hero as a PNG.");
+    const exportFrames = vi.fn();
+    render(
+      withHost(
+        { copyFrame, exportFrames },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Copy as PNG" }));
+    expect(copyFrame).toHaveBeenCalledWith({ blockId: "site", frameId: "hero" });
+    expect(await screen.findByText("Copied Hero as a PNG.")).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export this frame…" }));
+    expect(exportFrames).toHaveBeenCalledWith({ blockId: "site", frameIds: ["hero"] });
+  });
+
+  it("sends the design to a paired phone from Hand off", async () => {
+    const user = userEvent.setup();
+    const sendToPhone = vi.fn();
+    render(
+      withHost(
+        { sendToPhone },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Continue on phone…" }));
+    expect(sendToPhone).toHaveBeenCalledWith({ blockId: "site" });
+  });
+
+  it("chooses no frames of a running design to export, since it exports whole", async () => {
+    const user = userEvent.setup();
+    render(
+      withHost(
+        { copyFrame: vi.fn(async () => ""), exportFrames: vi.fn() },
+        <DesignStudio
+          assetUrls={new Map()}
+          block={running()}
+          onUpdateBlock={vi.fn()}
+          runView={<div />}
+        />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(await screen.findByRole("menuitem", { name: "Copy as PNG" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Export this frame…" })).toBeNull();
+  });
+
+  it("offers no frame picture or frame export for a document-size design, which exports whole", async () => {
+    const user = userEvent.setup();
+    render(
+      withHost(
+        { copyFrame: vi.fn(async () => ""), exportFrames: vi.fn() },
+        <DesignStudio
+          assetUrls={new Map()}
+          block={design({ size: "document" })}
+          onUpdateBlock={vi.fn()}
+        />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(await screen.findByRole("menuitem", { name: "Print this frame…" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Copy as PNG" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Export this frame…" })).toBeNull();
   });
 
   it("offers no agent menu where the Canvas cannot reach its thread", () => {

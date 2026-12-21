@@ -5,7 +5,7 @@ import {
   type ThreadPendingRequest,
   type WaitingAsk,
 } from "@octant/contracts";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { buildFederatedReadItem, type FederatedReadItem } from "./hostFederationMergedReads";
 
 /** What a paired computer's Code thread shows in this window's lists. */
@@ -43,10 +43,17 @@ export function pairedComputerReadItems(input: {
   readonly pendingRequests: PendingRequestList | undefined;
 }): ReadonlyArray<PairedComputerReadItem> {
   const runtime = new Map(input.navigation.runtime.map((entry) => [String(entry.threadId), entry]));
+  const lastTurns = lastTurnTimes(input.navigation.activity);
   const threads = input.navigation.threads
     .filter((thread) => thread.lifecycle === "active")
     .map((thread) => {
       const live = runtime.get(String(thread.id));
+      // A turn is journaled beside the thread, so its last turn is listed apart.
+      const movedAt = threadActivityTime({
+        updatedAt: thread.updatedAt,
+        quietUpdate: thread.quietUpdate,
+        lastTurnAt: lastTurns.get(String(thread.id)),
+      });
       const payload: PairedComputerThreadPayload = {
         mode: "code",
         threadId: String(thread.id),
@@ -57,7 +64,7 @@ export function pairedComputerReadItems(input: {
             : live?.executing === true
               ? "working"
               : "idle",
-        updatedAt: threadActivityTime(thread),
+        updatedAt: movedAt,
       };
       return withoutPresentation(
         buildFederatedReadItem({
@@ -66,7 +73,7 @@ export function pairedComputerReadItems(input: {
           kind: "thread",
           hostDisplayName: "",
           title: thread.title,
-          sortKey: threadActivityTime(thread),
+          sortKey: movedAt,
           tags: ["code"],
           payload,
         }),

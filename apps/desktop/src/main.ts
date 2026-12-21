@@ -131,7 +131,9 @@ import {
   type IpcMainInvokeEvent,
   type MenuItemConstructorOptions,
   type WebContents,
+  type WebFrameMain,
 } from "electron";
+import { appWindowDisplayMediaHandler } from "./appWindowDisplayMedia";
 import {
   CredentialStoreFailure,
   desktopIdentity,
@@ -1928,6 +1930,29 @@ const secondaryWindowLifecycles = new Set<
 >();
 const trustedRendererRequests = createTrustedRendererRequestRegistry();
 let trustedRendererRequestHeadersInstalled = false;
+let appWindowDisplayMediaInstalled = false;
+
+/**
+ * Recording Play, or a design run in an app window, captures that window's
+ * own page and nothing else (see `appWindowDisplayMedia.ts`): the session
+ * grants the asking window's top-level page, as video, on a press, and
+ * refuses every other ask with no stream.
+ */
+function installAppWindowDisplayMedia(): void {
+  if (appWindowDisplayMediaInstalled) return;
+  appWindowDisplayMediaInstalled = true;
+  session.defaultSession.setDisplayMediaRequestHandler(
+    appWindowDisplayMediaHandler<WebFrameMain>((frame) => {
+      const contents = electronWebContents.fromFrame(frame);
+      return (
+        contents !== undefined &&
+        trustedRendererRequests.get(contents.id) !== undefined &&
+        currentRendererNavigationPolicy().allows(frame.url)
+      );
+    }),
+    { useSystemPicker: false },
+  );
+}
 
 async function refreshDesktopProjectWindowAuthorityAfterHostRestart(options: {
   readonly host: LocalHostDescriptor;
@@ -2059,6 +2084,7 @@ function registerTrustedRendererRequestContext(
   },
 ): void {
   installTrustedRendererRequestHeaders();
+  installAppWindowDisplayMedia();
   const developmentOrigin =
     input.developmentUrl === undefined ? undefined : safeOrigin(input.developmentUrl);
   const webContentsId = window.webContents.id;

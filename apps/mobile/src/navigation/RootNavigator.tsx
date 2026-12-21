@@ -146,6 +146,7 @@ interface PadOpenThread {
   readonly focusTurnId?: string | undefined;
   readonly focusDiff?: MobileStackParams["thread"]["focusDiff"];
   readonly focusMessage?: MobileStackParams["thread"]["focusMessage"];
+  readonly focusDesign?: MobileStackParams["thread"]["focusDesign"];
   readonly focusNonce: number;
 }
 
@@ -204,6 +205,7 @@ function PadOpenThreadView(props: {
       focusNonce={focusNonce}
       focusMessage={props.open.focusMessage}
       focusDiff={props.open.focusDiff}
+      focusDesign={props.open.focusDesign}
       focusTurnId={focusTurnId}
       inspectorHost={props.inspectorHost}
       key={threadKey(row)}
@@ -533,6 +535,7 @@ function ThreadRoute({ navigation, route }: ScreenProps<"thread">) {
       key={`${row.hostId}:${row.mode}:${row.threadId}`}
       focusMessage={route.params.focusMessage}
       focusDiff={route.params.focusDiff}
+      focusDesign={route.params.focusDesign}
       focusTurnId={route.params.focusTurnId}
       focusNonce={route.params.focusNonce}
       decisionReview={
@@ -1337,6 +1340,7 @@ function MobileNavigator(props: RootNavigatorProps) {
       focusTurnId?: string,
       focusDiff?: MobileStackParams["thread"]["focusDiff"],
       focusMessage?: MobileStackParams["thread"]["focusMessage"],
+      focusDesign?: MobileStackParams["thread"]["focusDesign"],
     ) => {
       padThreadNonce.current += 1;
       // The thread beside, opened again, moves over to be the main one.
@@ -1348,6 +1352,7 @@ function MobileNavigator(props: RootNavigatorProps) {
         focusTurnId,
         focusDiff,
         focusMessage,
+        focusDesign,
         focusNonce: padThreadNonce.current,
       });
       setPadPlace((current) => (current === "inbox" ? "inbox" : "threads"));
@@ -1739,6 +1744,7 @@ function MobileNavigator(props: RootNavigatorProps) {
                     params.focusTurnId,
                     params.focusDiff,
                     params.focusMessage,
+                    params.focusDesign,
                   );
                 else if (navigation.isReady())
                   navigation.navigate("threads", {

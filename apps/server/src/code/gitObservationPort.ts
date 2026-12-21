@@ -75,6 +75,12 @@ export type GitObservationResult =
   | { readonly status: "unavailable" }
   | { readonly status: "failed" };
 
+export type GitCommittedTextResult =
+  | { readonly status: "found"; readonly path: string; readonly text: string }
+  | { readonly status: "absent" }
+  | { readonly status: "no-ref" }
+  | { readonly status: "unavailable" };
+
 /** One named slice of a checkout's changes: the paths in it, and its diff. */
 export type GitScopedDiffResult =
   | {
@@ -143,6 +149,8 @@ interface CommandResult {
   readonly exitCode: number;
   readonly stdout: string;
   readonly utf8Valid?: boolean;
+  /** Preserve the original blob bytes for strict decoding and object verification. */
+  readonly blobBytes?: Uint8Array;
 }
 
 export interface GitObservationDependencies {
@@ -174,6 +182,7 @@ const liveDependencies: GitObservationDependencies = {
             exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
             stdout: stdout.toString("utf8"),
             utf8Valid: isUtf8(stdout),
+            ...(args.includes("cat-file") ? { blobBytes: stdout } : {}),
           });
         },
       );
@@ -437,13 +446,19 @@ export class GitObservationPort {
       readonly scope:
         | { readonly kind: "staged" }
         | { readonly kind: "unstaged" }
-        | { readonly kind: "branch"; readonly baseRef: string };
+        | { readonly kind: "branch"; readonly baseRef: string; readonly headOid?: string };
       readonly ignoreWhitespace?: boolean;
       /** Exact native bytes/header identities for hunk mutation; never whitespace-normalized. */
       readonly canonicalHunks?: boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitScopedDiffResult> {
+    if (
+      input.scope.kind === "branch" &&
+      input.scope.headOid !== undefined &&
+      !GIT_OBJECT_ID.test(input.scope.headOid)
+    )
+      return { status: "unavailable" };
     if (input.canonicalHunks === true && input.ignoreWhitespace === true)
       return { status: "unavailable" };
     if (!Number.isSafeInteger(this.#maxDiffBytes) || this.#maxDiffBytes < 1)
@@ -462,7 +477,7 @@ export class GitObservationPort {
         ? ["--cached"]
         : input.scope.kind === "unstaged"
           ? []
-          : [`${input.scope.baseRef}...HEAD`];
+          : [`${input.scope.baseRef}...${input.scope.headOid ?? "HEAD"}`];
     const run = (args: readonly string[]) => this.#run(["-C", checkoutRoot, ...args], signal);
     try {
       const base = [
@@ -496,6 +511,90 @@ export class GitObservationPort {
           .filter((path) => path.length > 0),
         diff: boundUtf8(text.stdout, this.#maxDiffBytes),
       };
+    } catch {
+      return { status: "unavailable" };
+    }
+  }
+
+  /** Walk the resolved tree by object id. A missing object in a partial clone
+   * must never cause Git to contact the promisor remote. */
+  async readCommittedTextFile(
+    input: {
+      readonly checkoutRoot: string;
+      readonly ref: string;
+      readonly paths: readonly string[];
+      readonly maxBytes: number;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitCommittedTextResult> {
+    const { ref, maxBytes } = input;
+    if (!validRevision(ref) || !Number.isSafeInteger(maxBytes) || maxBytes < 0 || this.#onServer)
+      return { status: "unavailable" };
+    try {
+      const root = await this.#dependencies.realpath(input.checkoutRoot);
+      const run = (...args: string[]) =>
+        this.#run(["-C", root, "--no-replace-objects", ...args], signal, { localOnly: true });
+      // Even a fully qualified missing ref can be guessed as a tag or branch
+      // called "refs/remotes/…". Pin the exact ref before peeling its tree.
+      let revision = ref;
+      if (ref.startsWith("refs/")) {
+        const exact = await run("show-ref", "--verify", "--hash", ref);
+        if (exact.exitCode !== 0) return { status: "no-ref" };
+        revision = exact.stdout.trim();
+        if (!OBJECT_ID_PATTERN.test(revision)) return { status: "unavailable" };
+      }
+      const resolved = await run("rev-parse", "--verify", "--quiet", revision + "^{tree}");
+      if (resolved.exitCode !== 0) return { status: "no-ref" };
+      const tree = resolved.stdout.trim();
+      if (!OBJECT_ID_PATTERN.test(tree)) return { status: "unavailable" };
+      const listings = new Map<string, string[]>();
+      for (const path of input.paths) {
+        const segments = path.split("/");
+        const names: string[] = [];
+        let id = tree;
+        for (const part of segments) {
+          let entries = listings.get(id);
+          if (!entries) {
+            const listed = await run("ls-tree", "-lz", id);
+            if (listed.exitCode !== 0) return { status: "unavailable" };
+            entries = listed.stdout.split("\0");
+            listings.set(id, entries);
+          }
+          const entry = entries.find(
+            (line) => line.slice(line.indexOf("\t") + 1).toLowerCase() === part.toLowerCase(),
+          );
+          if (!entry) break;
+          const tab = entry.indexOf("\t");
+          const [mode, type, object, size] = entry.slice(0, tab).split(/ +/);
+          if (!object || !OBJECT_ID_PATTERN.test(object)) return { status: "unavailable" };
+          names.push(entry.slice(tab + 1));
+          if (names.length < segments.length) {
+            if (type !== "tree") break;
+            id = object;
+            continue;
+          }
+          if (type !== "blob" || (mode !== "100644" && mode !== "100755")) break;
+          if (!size || !/^[0-9]+$/.test(size) || Number(size) > maxBytes)
+            return { status: "absent" };
+          const blob = await run("cat-file", "blob", object);
+          if (blob.exitCode !== 0) return { status: "unavailable" };
+          const bytes = blob.blobBytes ?? Buffer.from(blob.stdout);
+          if (blob.utf8Valid === false || bytes.includes(0) || bytes.byteLength !== Number(size))
+            return { status: "absent" };
+          const hash = createHash(object.length === 64 ? "sha256" : "sha1")
+            .update("blob " + size + "\0")
+            .update(bytes)
+            .digest("hex");
+          if (hash !== object) return { status: "absent" };
+          try {
+            const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            return { status: "found", path: names.join("/"), text };
+          } catch {
+            return { status: "absent" };
+          }
+        }
+      }
+      return { status: "absent" };
     } catch {
       return { status: "unavailable" };
     }
@@ -1103,7 +1202,7 @@ export class GitObservationPort {
       const result = await this.#run(
         ["-C", checkoutRoot, "merge-tree", "--write-tree", "--end-of-options", baseOid, headOid],
         signal,
-        quarantine,
+        { quarantine },
       );
       // `merge-tree --write-tree` exits 0 for a clean merge and 1 for conflicts.
       // Anything else is a Git that could not answer — an older one, or a
@@ -1121,7 +1220,7 @@ export class GitObservationPort {
   async #run(
     args: readonly string[],
     parentSignal?: AbortSignal,
-    quarantine?: string,
+    { quarantine, localOnly }: { quarantine?: string; localOnly?: boolean } = {},
   ): Promise<CommandResult> {
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -1164,6 +1263,7 @@ export class GitObservationPort {
         {
           ...createGitCommandEnvironment(process.env),
           ...launch.environment,
+          ...(localOnly ? { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } : {}),
           ...(quarantine === undefined ? {} : { GIT_OBJECT_DIRECTORY: quarantine }),
         },
         controller.signal,

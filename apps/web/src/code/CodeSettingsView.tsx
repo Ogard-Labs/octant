@@ -22,6 +22,7 @@ import {
   type CoordinatorWorkerListing,
   type CoordinatorWorkerListingByProject,
   type PermissionMode,
+  type ProjectId,
   type SettingsSettingId,
 } from "@octant/contracts";
 import { permissionModeOf, threadAccessOf } from "@octant/domain/guardrail-policy";
@@ -70,6 +71,8 @@ export interface CodeSettingsUpdate {
   readonly restartContinuation?: boolean;
   /** Absent keeps the stored choice; a present value replaces it. */
   readonly worktrees?: CodeWorktreeSettings;
+  /** Local window only. Omitting the list preserves every Project's choice. */
+  readonly cloneEnvFilesProjectIds?: ReadonlyArray<ProjectId>;
   /** Absent keeps the stored choice. */
   readonly windowsTerminalShell?: WindowsTerminalShell;
 }

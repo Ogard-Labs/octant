@@ -227,6 +227,7 @@ export interface ThreadPaneContainerProps {
   readonly canOpenCrossContextInNewWindow: boolean;
   readonly canvasRevisionsById?: WorkspaceViewProps["canvasRevisionsById"];
   readonly chatController: ChatController;
+  readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   /** Work's Strict default in Settings. */
@@ -345,6 +346,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
     canOpenCrossContextInNewWindow,
     canvasRevisionsById,
     chatController,
+    chatProviderGroups,
     chatReadCursorStore,
     workDefaultStrict,
     codeController,
@@ -1253,6 +1255,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                         })
                       }
                       draftProviderGroups={draftProviderGroups}
+                      chatProviderGroups={chatProviderGroups}
                       codeProviderGroups={codeProviderGroups}
                       workProviderGroups={workProviderGroups}
                       liveThreadTitles={liveThreadTitles}

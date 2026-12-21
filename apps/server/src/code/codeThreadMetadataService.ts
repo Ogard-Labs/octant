@@ -29,6 +29,7 @@ import {
   type DeliveryPullRequestEvidence,
   type DeliveryTargetEvidence,
 } from "@octant/domain/delivery-target-policy";
+import { latestCodeTurnActivity } from "@octant/domain/code-thread-activity-policy";
 import { splitRepositoryName, type PullRequestLinkReader } from "./pullRequestLinkService";
 
 /**
@@ -205,8 +206,10 @@ export class CodeThreadMetadataService {
     const childAgents = historyFresh
       ? summarizeChildAgents(history.frames)
       : (previous?.childAgents ?? emptyChildAgents());
+    // The thread's turns only. Every frame used to count, so a window that
+    // reopened a thread and read its checkout made the card read "now".
     const lastMeaningfulActivityAt = historyFresh
-      ? latestActivity(history.frames)
+      ? (latestCodeTurnActivity(history.frames) ?? null)
       : (previous?.lastMeaningfulActivityAt ?? null);
     const investigationDelivered = historyFresh ? hasCompletedProviderTurn(history.frames) : false;
 
@@ -575,14 +578,6 @@ function emptyChildAgents(): CodeThreadChildAgentSummary {
   return { active: 0, completed: 0, failed: 0, unacknowledgedResults: 0 };
 }
 
-function latestActivity(frames: readonly CodeOperationEventFrame[]): ActivityTimestamp | null {
-  let latest: ActivityTimestamp | null = null;
-  for (const frame of frames) {
-    if (latest === null || frame.occurredAt > latest) latest = frame.occurredAt;
-  }
-  return latest;
-}
-
 /**
  * An `investigation-result` outcome is only delivered by a completed provider
  * conversation turn — never by a completed terminal/test/git operation. A
@@ -648,6 +643,7 @@ export const MAX_CODE_THREAD_TOUCHED_ISSUES = 100;
  * and where `gh` resolves a number a tool call read without naming one.
  */
 export interface CodeThreadKnownPullRequest {
+  readonly openedBy?: "person" | "agent";
   readonly number: number;
   readonly observedAt: string;
   readonly repository?: {
@@ -700,8 +696,13 @@ export function pullRequestIdentitiesFromHistory(
         ? `#${String(entry.number)}`
         : `${entry.repository.host}/${entry.repository.owner.toLowerCase()}/${entry.repository.name.toLowerCase()}#${String(entry.number)}`;
     if (evidence === "worked") worked.add(key);
+    const openedBy = latest.get(key)?.openedBy ?? entry.openedBy;
     latest.delete(key);
-    latest.set(key, worked.has(key) ? entry : { ...entry, viewedOnly: true });
+    latest.set(key, {
+      ...entry,
+      ...(openedBy === undefined ? {} : { openedBy }),
+      ...(worked.has(key) ? {} : { viewedOnly: true }),
+    });
   };
   for (const frame of history.frames) {
     const event = frame.event;
@@ -739,7 +740,13 @@ export function pullRequestIdentitiesFromHistory(
       (result.state === "created" || result.state === "existing" || result.state === "merged") &&
       result.forge === undefined
     ) {
-      note({ number: result.number, observedAt: frame.occurredAt });
+      note({
+        number: result.number,
+        observedAt: frame.occurredAt,
+        ...(result.state === "created" && result.openedBy !== undefined
+          ? { openedBy: result.openedBy }
+          : {}),
+      });
     }
   }
   // Reversed first, so entries noted at the same instant keep journal order,

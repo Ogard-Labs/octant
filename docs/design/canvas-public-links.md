@@ -268,7 +268,12 @@ uses:
   of the share's images and within their budget
   ([Interactive slides](canvas.md#interactive-slides)). A still past the
   budget, or one the host cannot draw, stays behind, and the slide reads as
-  its title. The design leaves as any running design does.
+  its title. The design leaves as any running design does;
+- a flow without its edges' transitions ([Flow blocks](canvas.md#flow-blocks)).
+  The motion stays behind as a deck's transition does, so a block of Canvas
+  version 54 leaves named as version 53 and needs no share version of its own.
+  A design frame's link leaves with its `data-octant-transition` attribute,
+  which the service's frame pages ignore, so a link there is a cut.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

@@ -293,4 +293,75 @@ describe("frame links", () => {
     });
     expect(parseDesignLayerOp({ op: "link", targetId: "title" })).toMatchObject({ ok: false });
   });
+
+  it("names how a link moves to its frame, keeps it when the link moves, and drops it with the link", () => {
+    const pushed = applyDesignFrameLayerOps({
+      frame: frame(page),
+      ops: [{ op: "link", targetId: "title", frameId: "detail", transition: "push" }],
+    });
+    expect(pushed.ok).toBe(true);
+    if (!pushed.ok) return;
+    expect(pushed.frame.html).toContain(
+      '<a data-octant-id="title-link" data-octant-link="" href="#detail" data-octant-transition="push" style=',
+    );
+    expect(readDesignFrameLinks(pushed.frame.html)).toContainEqual({
+      layerId: "title",
+      frameId: "detail",
+      transition: "push",
+    });
+
+    // A move that names no motion keeps the one the link has.
+    const moved = applyDesignFrameLayerOps({
+      frame: pushed.frame,
+      ops: [{ op: "link", targetId: "title", frameId: "summary" }],
+    });
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(readDesignFrameLinks(moved.frame.html)).toContainEqual({
+      layerId: "title",
+      frameId: "summary",
+      transition: "push",
+    });
+
+    // A cut takes the motion off; an author's own link takes it too.
+    const cut = applyDesignFrameLayerOps({
+      frame: moved.frame,
+      ops: [
+        { op: "link", targetId: "title", frameId: "summary", transition: null },
+        { op: "link", targetId: "cta", frameId: "checkout", transition: "fade" },
+      ],
+    });
+    expect(cut.ok).toBe(true);
+    if (!cut.ok) return;
+    expect(readDesignFrameLinks(cut.frame.html)).toEqual([
+      { layerId: "title", frameId: "summary" },
+      { layerId: "cta", frameId: "checkout", transition: "fade" },
+    ]);
+
+    // Removing the author's link removes its motion with its address.
+    const unlinked = applyDesignFrameLayerOps({
+      frame: cut.frame,
+      ops: [{ op: "link", targetId: "cta", frameId: null }],
+    });
+    expect(unlinked.ok).toBe(true);
+    if (unlinked.ok) expect(unlinked.frame.html).not.toContain("data-octant-transition");
+  });
+
+  it("refuses a motion Octant does not draw, and a motion with no frame to move to", () => {
+    expect(
+      parseDesignLayerOp({ op: "link", targetId: "title", frameId: "a", transition: "push" }),
+    ).toEqual({
+      ok: true,
+      op: { op: "link", targetId: "title", frameId: "a", transition: "push" },
+    });
+    expect(
+      parseDesignLayerOp({ op: "link", targetId: "title", frameId: "a", transition: null }),
+    ).toEqual({ ok: true, op: { op: "link", targetId: "title", frameId: "a", transition: null } });
+    expect(
+      parseDesignLayerOp({ op: "link", targetId: "title", frameId: "a", transition: "spin" }),
+    ).toMatchObject({ ok: false });
+    expect(
+      parseDesignLayerOp({ op: "link", targetId: "title", frameId: null, transition: "fade" }),
+    ).toMatchObject({ ok: false });
+  });
 });

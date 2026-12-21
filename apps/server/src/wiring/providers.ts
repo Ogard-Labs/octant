@@ -100,6 +100,8 @@ import {
   observeManagedWorktreeExecutionIdentity,
 } from "../code/managedWorktreeNodePorts";
 import { resolveWorktreeSettingsForProject } from "@octant/domain/code-worktree-cleanup-policy";
+import { createCopyOnWriteClonePort } from "../code/copyOnWriteClone";
+import { WorktreeDependencyClones } from "../code/worktreeDependencyClones";
 import { ManagedWorktreeReclaimService } from "../code/managedWorktreeReclaim";
 import { ManagedWorktreeService } from "../code/managedWorktreeService";
 import { ManagedWorktreeSetService } from "../code/managedWorktreeSetService";
@@ -2022,7 +2024,23 @@ export function wireProviders(deps: ProvidersDependencies) {
         () => false,
       ),
     );
+    const clones = new WorktreeDependencyClones({
+      port: createCopyOnWriteClonePort(),
+      clock: () => new Date().toISOString(),
+      choices: (projectId) => {
+        const settings = persistence.readCodeSettings()?.settings;
+        return {
+          dependencies:
+            resolveWorktreeSettingsForProject(settings?.worktrees, projectId).cloneDependencies !==
+            false,
+          envFiles:
+            settings?.cloneEnvFilesProjectIds?.some((id) => String(id) === String(projectId)) ===
+            true,
+        };
+      },
+    });
     const worktreePreparation = new WorktreePreparationService({
+      readDependencyClone: (id) => clones.read(id),
       processRecovery: preparationRecovered ? "ready" : "uncertain",
       journal: persistence.journal,
       loadReceipt: (id) =>
@@ -2117,6 +2135,7 @@ export function wireProviders(deps: ProvidersDependencies) {
         projectId,
       ).location;
     const managedWorktreeService = new ManagedWorktreeService({
+      cloneDependencies: (input) => clones.cloneInto(input),
       setupRecipe: setupRecipeForProject,
       grants: managedRootGrants,
       receipts: managedWorktreeReceipts,
@@ -2127,6 +2146,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       now: Date.now,
     });
     const managedWorktreeSetService = new ManagedWorktreeSetService({
+      cloneDependencies: (input) => clones.cloneInto(input),
       setupRecipe: setupRecipeForProject,
       grants: managedRootGrants,
       setReceipts: managedWorktreeSetReceipts,
@@ -2266,6 +2286,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const forkFileWriter = new GitMutationPort();
     const managedCodeThreadCreation = createManagedCodeThreadCreationPort({
       readProject: (projectId) => persistence.readProject(projectId),
+      runDependencyClone: (id, clone) => worktreePreparation.runDependencyClone(id, clone),
       service: managedWorktreeService,
       setService: managedWorktreeSetService,
       repository: managedWorktreePorts.repository,

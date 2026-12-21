@@ -64,6 +64,7 @@ import { openSqlite } from "../persistence/sqlitePort";
 import {
   readCodeThread,
   readCodeFileReference,
+  readCodeThreadActivity,
   readCodeThreads,
   readListedCodeThreads,
   readCodePlannerDesignation,
@@ -3046,6 +3047,7 @@ describe("CodeService commands", () => {
       Object.assign(fixture.persistence, {
         journal,
         readCodeThread: (id: CodeThreadId) => readCodeThread(connection, id),
+        readCodeThreadActivity: () => readCodeThreadActivity(connection),
         readCodeThreads: () => readCodeThreads(connection),
         readListedCodeThreads: () => readListedCodeThreads(connection),
         readProject: (id: ProjectId) => ({ ...project, id }),
@@ -3171,6 +3173,26 @@ describe("CodeService commands", () => {
           projectReportSequence: expect.any(Number),
         }),
       );
+      // The conversation runs a turn of its own. Its reports are added to the
+      // row, so the row still carries the time that turn moved it.
+      const conversationTurn = randomUUID();
+      const turnedAt = "2026-07-21T08:00:00.000Z";
+      append("code-operation", conversationTurn, 0, "code.operation-event-recorded@1", {
+        threadId: first.thread.id,
+        operationId: conversationTurn,
+        cursor: 1,
+        occurredAt: turnedAt,
+        event: { kind: "runtime-turn-started", trigger: "person-message" },
+      });
+      for (const read of [host.service.navigation, host.service.bootstrap]) {
+        expect((await read.call(host.service, ids.window)).activity).toContainEqual(
+          expect.objectContaining({
+            threadId: first.thread.id,
+            projectReportSequence: expect.any(Number),
+            lastTurnAt: turnedAt,
+          }),
+        );
+      }
       await expect(
         host.service.execute(ids.window, {
           kind: "read-code-project-report-page",
@@ -3549,6 +3571,35 @@ describe("CodeService commands", () => {
     });
     if (back.kind !== "settings-updated") throw new Error("settings were not updated");
     expect(back.settings.windowsTerminalShell).toBeUndefined();
+  });
+
+  it("keeps the .env opt-in across other settings and worktree saves until a window clears it", async () => {
+    const fixture = serviceFixture();
+    const update = async (
+      expectedVersion: number,
+      change: {
+        readonly cloneEnvFilesProjectIds?: ReadonlyArray<typeof ids.project>;
+        readonly worktrees?: { readonly cloneDependencies: boolean };
+      },
+    ) => {
+      const result = await fixture.service.execute(ids.window, {
+        kind: "update-code-settings",
+        defaultExecutionPolicy: "approval-gated",
+        defaultPermissionPersistence: "current-session",
+        expectedVersion,
+        ...change,
+      });
+      if (result.kind !== "settings-updated") throw new Error("settings were not updated");
+      fixture.persistence.readCodeSettings.mockReturnValue({ settings: result.settings } as never);
+      return result.settings;
+    };
+    const chosen = { cloneEnvFilesProjectIds: [ids.project] };
+    expect(await update(0, chosen)).toMatchObject(chosen);
+    expect(await update(1, {})).toMatchObject(chosen);
+    expect(await update(2, { worktrees: { cloneDependencies: false } })).toMatchObject(chosen);
+    const cleared = await update(3, { cloneEnvFilesProjectIds: [] });
+    expect(cleared).not.toHaveProperty("cloneEnvFilesProjectIds");
+    expect(cleared.worktrees?.cloneDependencies).toBe(false);
   });
 
   it("stores worktree naming and cleanup choices, keeps them across later default changes, and stores nothing for the defaults", async () => {

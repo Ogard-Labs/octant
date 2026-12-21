@@ -841,7 +841,9 @@ of the snapshot.
 
 **Recent work** combines Code cards with the Chat and Work rows the window
 lists, newest activity first. A card keeps its Project, branch and delivery
-state. A delayed or refused card read leaves the other rows available.
+state. Its age, and so its place, is the one the thread's sidebar row shows
+([Workspace: one age on every surface](workspace.md#thread-visibility-and-completion)).
+A delayed or refused card read leaves the other rows available.
 Threads running or waiting on the person are left out because they appear on
 Home already. The overview also checks the local requests in Needs you,
 since a finished turn can leave a decision after its thread goes idle.

@@ -18,6 +18,7 @@ import {
   decodeCanvasVersionId,
   type CanvasBlock,
   type CanvasDefinition,
+  type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import {
   CANVAS_EXPORT_APPROVAL_TTL_MS,
@@ -56,7 +57,12 @@ import {
   type CanvasExportTargetBinding,
 } from "./canvasExportService";
 import { createCanvasExportFilePort } from "./canvasExportFilePort";
-import type { CanvasExportPictureRequest, CanvasExportRenderer } from "./canvasPreviewRenderer";
+import {
+  CANVAS_PICTURE_DRAWINGS_WAITING,
+  createPlaywrightCanvasPreviewRenderer,
+  type CanvasExportPictureRequest,
+  type CanvasExportRenderer,
+} from "./canvasPreviewRenderer";
 import {
   canvasExportTargetBindings,
   type CanvasExportTargetRegistration,
@@ -521,6 +527,540 @@ describe("canvas export service", () => {
     const pdf = await service.prepare(pictureRequest("pdf"), true);
     if (pdf.kind !== "approval") throw new Error("expected an approval");
     expect(pdf.card.pages).toBe(3);
+    connection.close();
+  });
+
+  it("draws one frame still for the window that asked, journaling nothing", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [
+          { frameId: "home", title: "Home", html: "<h1>Home</h1>" },
+          { frameId: "about", title: "About", html: "<h1>About</h1>" },
+        ],
+      },
+      {
+        blockId: "app",
+        schemaVersion: 26,
+        kind: "design",
+        title: "App",
+        size: "phone",
+        theme: "none",
+        runsScript: true,
+        frames: [{ frameId: "start", title: "Start", html: "<h1>Start</h1>" }],
+      },
+      {
+        blockId: "page",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Page",
+        size: "document",
+        theme: "none",
+        frames: [{ frameId: "body", title: "Body", html: "<h1>Body</h1>" }],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const { service, eventStore, connection } = harness(undefined, {
+      doc,
+      renderer: fakeRenderer(requests),
+    });
+    // A document-size design has no frame of a fixed size to draw.
+    expect(
+      await service.framePicture({
+        canvasId,
+        versionId,
+        blockId: "page",
+        frameId: "body",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({
+      kind: "refused",
+      code: "unavailable",
+      message: "A document-size design has no frame picture. Export it whole.",
+    });
+    expect(requests).toEqual([]);
+    const picture = await service.framePicture({
+      canvasId,
+      versionId,
+      blockId: "site",
+      frameId: "about",
+      frameTheme: undefined,
+    });
+    expect(picture).toMatchObject({ kind: "picture", title: "About" });
+    expect(requests[0]?.format).toBe("png");
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    expect(subject.frames).toHaveLength(1);
+    expect(subject.frames[0]).toMatchObject({ sandbox: "", width: 390, height: 844 });
+    expect(subject.frames[0]?.page).toContain("About");
+    expect(subject.frames[0]?.page).not.toContain("Home");
+    // A running design is drawn as Studio's Design draws it: still.
+    const still = await service.framePicture({
+      canvasId,
+      versionId,
+      blockId: "app",
+      frameId: "start",
+      frameTheme: undefined,
+    });
+    expect(still.kind).toBe("picture");
+    const running = requests[1]?.subject;
+    if (running?.kind !== "frames") throw new Error("expected a frames subject");
+    expect(running.frames[0]?.sandbox).toBe("");
+    expect(
+      await service.framePicture({
+        canvasId,
+        versionId,
+        blockId: "site",
+        frameId: "missing",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "refused", code: "unavailable" });
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
+  it("says why this computer drew no frame picture: busy with others, or past its deadline", async () => {
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    // The renderer gives every picture its turn and its deadline; a frame
+    // picture says which one it met, as a slide and an export do.
+    for (const [reason, message] of [
+      ["busy", "This computer is drawing other pictures. Try again in a moment."],
+      ["timed-out", "The browser took too long to draw this frame."],
+    ] as const) {
+      const { service, eventStore, connection } = harness(undefined, {
+        doc,
+        renderer: {
+          available: async () => true,
+          renderPictures: async () => ({ kind: "unavailable", reason }),
+        },
+      });
+      expect(
+        await service.framePicture({
+          canvasId,
+          versionId,
+          blockId: "site",
+          frameId: "home",
+          frameTheme: undefined,
+        }),
+      ).toEqual({ kind: "refused", code: "unavailable", message });
+      expect(eventStore.replay()).toEqual([]);
+      connection.close();
+    }
+  });
+
+  it("exports only the chosen frames of one design, in its order, and journals which", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [
+          { frameId: "home", title: "Home", html: "<h1>Home</h1>" },
+          { frameId: "about", title: "About", html: "<h1>About</h1>" },
+          { frameId: "pricing", title: "Pricing", html: "<h1>Pricing</h1>" },
+        ],
+      },
+      {
+        blockId: "app",
+        schemaVersion: 26,
+        kind: "design",
+        title: "App",
+        size: "phone",
+        theme: "none",
+        runsScript: true,
+        frames: [{ frameId: "start", title: "Start", html: "<h1>Start</h1>" }],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const { folder, registration } = exportFolder();
+    const { service, eventStore, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests) },
+    );
+    const chosen = (format: "png" | "pdf", blockId: string, frameIds: ReadonlyArray<string>) =>
+      decodeCanvasExportPrepareRequest({
+        ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+        format,
+        frames: { blockId, frameIds },
+      });
+
+    const prepared = await service.prepare(chosen("png", "site", ["pricing", "home"]), true);
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    // Drawn in the design's order, and nothing else on the Canvas beside them.
+    expect(subject.frames.map((frame) => frame.page.includes('id="home"'))).toEqual([true, false]);
+    expect(subject.frames[1]?.page).toContain('id="pricing"');
+    expect(subject.frames.some((frame) => frame.page.includes('id="about"'))).toBe(false);
+    expect(prepared.card.frames).toEqual({ blockId: "site", frameIds: ["pricing", "home"] });
+    expect(prepared.card.drawsDesignFrames).toBe(true);
+    expect(prepared.card.files).toHaveLength(2);
+
+    const exported = await service.decide({
+      canvasId,
+      approvalId: prepared.card.approvalId,
+      decision: "approved",
+      permitted: true,
+      actor: localActor,
+    });
+    expect(exported.kind).toBe("exported");
+    expect(readdirSync(folder)).toHaveLength(2);
+    expect(eventStore.replay()[0]?.frames).toEqual({
+      blockId: "site",
+      frameIds: ["pricing", "home"],
+    });
+
+    const pdf = await service.prepare(chosen("pdf", "site", ["about"]), true);
+    if (pdf.kind !== "approval") throw new Error("expected an approval");
+    expect(pdf.card.pages).toBe(1);
+
+    // A running design is one program, and a frame must be the design's own.
+    expect(await service.prepare(chosen("png", "app", ["start"]), true)).toMatchObject({
+      kind: "refused",
+      code: "refused",
+    });
+    expect(await service.prepare(chosen("png", "site", ["missing"]), true)).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+    // Only a picture of frames chooses some.
+    expect(() =>
+      decodeCanvasExportPrepareRequest({
+        ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+        format: "html",
+        frames: { blockId: "site", frameIds: ["home"] },
+      }),
+    ).toThrow();
+    expect(() => chosen("png", "site", ["home", "home"])).toThrow();
+    connection.close();
+  });
+
+  it("draws a frame's images in its picture, a chosen-frames export, and a whole design's export", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      assets: [{ assetId: "shot", source: { kind: "project-file", path: "screens/home.png" } }],
+      frames: [
+        { frameId: "home", title: "Home", html: '<img src="octant-asset:shot" alt="Home">' },
+        { frameId: "about", title: "About", html: "<h1>About</h1>" },
+      ],
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site]),
+      blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const resolveDesignAssets = vi.fn(async () => [
+      {
+        assetId: "shot" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: "iVBORw0KGgo=",
+      },
+    ]);
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests), resolveDesignAssets },
+    );
+    // Copy as PNG and the marks picture draw one frame through this.
+    expect(
+      await service.framePicture({
+        canvasId,
+        versionId: doc.versionId,
+        blockId: "site",
+        frameId: "home",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "picture" });
+    const chosen = decodeCanvasExportPrepareRequest({
+      ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+      format: "pdf",
+      frames: { blockId: "site", frameIds: ["home"] },
+    });
+    expect(await service.prepare(chosen, true)).toMatchObject({ kind: "approval" });
+    expect(await service.prepare(pictureRequest("png"), true)).toMatchObject({
+      kind: "approval",
+    });
+    expect(requests).toHaveLength(3);
+    for (const request of requests) {
+      if (request.subject.kind !== "frames") throw new Error("expected a frames subject");
+      const home = request.subject.frames[0]?.page ?? "";
+      expect(home).toContain('id="home"');
+      // The image the person sees, not the dashed placeholder drawn in its place.
+      expect(home).toContain("data:image/png;base64,iVBORw0KGgo=");
+      expect(home).not.toContain("data:image/svg+xml;base64,");
+    }
+    expect(resolveDesignAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ blockId: "site" }),
+      doc.definition?.provenance,
+      { canvasId, versionId: doc.versionId, marks: "labelled" },
+    );
+    connection.close();
+  });
+
+  it("draws a frame picture in the one turn every picture shares, and says when that turn is full", async () => {
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site]),
+      blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const waiting: Array<() => void> = [];
+    let drawing = 0;
+    let mostAtOnce = 0;
+    // The renderer's own turn, with a browser that holds until the test lets
+    // it go and then fails, so no real browser starts.
+    const renderer = createPlaywrightCanvasPreviewRenderer({
+      webAssetsPath: "/nonexistent/web/dist",
+      executableCandidates: ["/nonexistent/chromium"],
+      executable: async () => true,
+      launch: async () => {
+        drawing += 1;
+        mostAtOnce = Math.max(mostAtOnce, drawing);
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        drawing -= 1;
+        throw new Error("Let go by the test.");
+      },
+    });
+    const { registration } = exportFolder();
+    const { service, eventStore, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer },
+    );
+    const draw = () =>
+      service.framePicture({
+        canvasId,
+        versionId: doc.versionId,
+        blockId: "site",
+        frameId: "home",
+        frameTheme: undefined,
+      });
+    const asked = Array.from({ length: CANVAS_PICTURE_DRAWINGS_WAITING + 1 }, draw);
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    // One draws and the rest wait for it, so one more frame picture is
+    // refused at once, with the reason the person reads.
+    expect(await draw()).toEqual({
+      kind: "refused",
+      code: "unavailable",
+      message: "This computer is drawing other pictures. Try again in a moment.",
+    });
+    // The turn is the one an export's or a slide's picture takes too.
+    await expect(
+      renderer.renderPictures({
+        format: "png",
+        theme: "light",
+        subject: {
+          kind: "frames",
+          frames: [{ page: "<p>a</p>", sandbox: "", width: 10, height: 10 }],
+        },
+      }),
+    ).resolves.toEqual({ kind: "unavailable", reason: "busy" });
+    // Each waits for the one before it to end.
+    for (let turn = 1; turn <= asked.length; turn += 1) {
+      await vi.waitFor(() => expect(waiting).toHaveLength(turn));
+      waiting[turn - 1]?.();
+    }
+    for (const outcome of await Promise.all(asked)) {
+      expect(outcome).toEqual({
+        kind: "refused",
+        code: "unavailable",
+        message: "The browser could not draw this frame.",
+      });
+    }
+    expect(mostAtOnce).toBe(1);
+    // With none waiting, the next is drawn rather than refused as busy.
+    const next = draw();
+    await vi.waitFor(() => expect(waiting).toHaveLength(asked.length + 1));
+    waiting.at(-1)?.();
+    expect(await next).toMatchObject({
+      kind: "refused",
+      message: "The browser could not draw this frame.",
+    });
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
+  it("gives each page of a multi-frame export its own image budget, resolving only the images drawn", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    // Three images, each too large to share one picture's budget with
+    // another, but each well within a page's own.
+    const big = "A".repeat(3_000_000);
+    const screens = ["one", "two", "three"];
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      assets: screens.map((id) => ({
+        assetId: id,
+        source: { kind: "project-file", path: `screens/${id}.png` },
+      })),
+      frames: screens.map((id) => ({
+        frameId: id,
+        title: id,
+        html: `<img src="octant-asset:${id}" alt="${id}">`,
+      })),
+    };
+    // A second design the chosen frames leave out, whose image nothing draws.
+    const other = {
+      blockId: "other",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Other",
+      size: "phone",
+      theme: "none",
+      assets: [{ assetId: "unused", source: { kind: "project-file", path: "screens/unused.png" } }],
+      frames: [{ frameId: "x", title: "X", html: '<img src="octant-asset:unused" alt="X">' }],
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site, other]),
+      blocks: [site, other] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const resolveDesignAssets = vi.fn(
+      async (block: Pick<CanvasDesignBlock, "blockId" | "assets">) =>
+        (block.assets ?? []).map((asset) => ({
+          assetId: asset.assetId,
+          status: "resolved" as const,
+          mediaType: "image/png" as const,
+          data: big,
+        })),
+    );
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests), resolveDesignAssets },
+    );
+    const chosen = decodeCanvasExportPrepareRequest({
+      ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+      format: "pdf",
+      frames: { blockId: "site", frameIds: screens },
+    });
+    const prepared = await service.prepare(chosen, true);
+    expect(prepared).toMatchObject({ kind: "approval" });
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    expect(prepared.card.imagesLeftOut).toBeUndefined();
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    expect(subject.frames).toHaveLength(3);
+    for (const frame of subject.frames) {
+      expect(frame.page).toContain(`data:image/png;base64,${big.slice(0, 64)}`);
+      expect(frame.page).not.toContain("data:image/svg+xml;base64,");
+    }
+    // Only the drawn design's named images are resolved.
+    expect(resolveDesignAssets).toHaveBeenCalledTimes(1);
+    expect(resolveDesignAssets.mock.calls[0]?.[0].blockId).toBe("site");
+
+    // One chosen frame resolves the one image it names.
+    resolveDesignAssets.mockClear();
+    const one = decodeCanvasExportPrepareRequest({
+      ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+      format: "png",
+      frames: { blockId: "site", frameIds: ["two"] },
+    });
+    expect(await service.prepare(one, true)).toMatchObject({ kind: "approval" });
+    expect(resolveDesignAssets.mock.calls.map(([block]) => block.assets)).toEqual([
+      [site.assets[1]],
+    ]);
+    connection.close();
+  });
+
+  it("says how many images an export left out once its pages pass the export's own bound", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    // Five pages of one image each fit a page apiece; together they pass
+    // the four pages' worth an export may carry, so the last is left out.
+    const big = "A".repeat(5_000_000);
+    const screens = ["a", "b", "c", "d", "e"];
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      assets: [{ assetId: "shot", source: { kind: "project-file", path: "screens/shot.png" } }],
+      frames: screens.map((id) => ({
+        frameId: id,
+        title: id,
+        html: '<img src="octant-asset:shot" alt="Shot">',
+      })),
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site]),
+      blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const resolveDesignAssets = vi.fn(async () => [
+      {
+        assetId: "shot" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: big,
+      },
+    ]);
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests), resolveDesignAssets },
+    );
+    const prepared = await service.prepare(pictureRequest("pdf"), true);
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    expect(prepared.card.imagesLeftOut).toBe(1);
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    const drawn = subject.frames.map((frame) =>
+      frame.page.includes(`data:image/png;base64,${big.slice(0, 64)}`),
+    );
+    expect(drawn).toEqual([true, true, true, true, false]);
     connection.close();
   });
 

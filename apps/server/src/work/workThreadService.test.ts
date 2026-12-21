@@ -352,6 +352,34 @@ describe("WorkThreadService", () => {
     expect(bootstrap.activity).toEqual([{ threadId: allowed.id, lastSequence: 41 }]);
   });
 
+  it("lists when each thread's latest turn last moved, which the thread's own record does not follow", async () => {
+    const turned = thread();
+    const untouched = thread({ id: "72000000-0000-4000-8000-000000000011" as never });
+    const lastTurnAt = "2026-07-27T08:00:00.000Z" as UtcTimestamp;
+    const fixture = serviceFixture({
+      threads: [turned, untouched],
+      turnProjection: {
+        listForThread: vi.fn(() => []),
+        lastSequenceOf: (threadId) => (threadId === turned.id ? 41 : undefined),
+        latestForThread: (threadId) =>
+          threadId === turned.id ? ({ updatedAt: lastTurnAt } as never) : undefined,
+      },
+      observeRuntime: async () => ({ executing: false }),
+    });
+
+    // The record still says when the thread was last changed as a thread.
+    expect(turned.updatedAt < lastTurnAt).toBe(true);
+    const navigation = await fixture.service.navigation(ids.window);
+    expect(navigation.runtime).toEqual([
+      { threadId: turned.id, executing: false, lastSequence: 41, lastTurnAt },
+      { threadId: untouched.id, executing: false },
+    ]);
+    // A bootstrap lists it on the same rows, and not a second time in its activity.
+    const bootstrap = await fixture.service.bootstrap(ids.window);
+    expect(bootstrap.runtime).toEqual(navigation.runtime);
+    expect(bootstrap.activity).toEqual([{ threadId: turned.id, lastSequence: 41 }]);
+  });
+
   it("marks only the Project's newest open thread when a status date is due", async () => {
     const older = thread();
     const newest = thread({
@@ -4430,6 +4458,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         executing: false,
         limited: { resetsAt: "2026-07-19T13:00:00.000Z" },
         stoppedTurnId: "72000000-0000-4000-8000-0000000000b2",
+        lastTurnAt: turn.updatedAt,
       },
     ]);
     expect((await fixture.service.bootstrap(ids.window)).runtime).toEqual(navigation.runtime);
@@ -4472,7 +4501,9 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
 
     const navigation = await fixture.service.navigation(ids.window);
-    expect(navigation.runtime).toEqual([{ threadId: ids.thread, executing: false }]);
+    expect(navigation.runtime).toEqual([
+      { threadId: ids.thread, executing: false, lastTurnAt: turn.updatedAt },
+    ]);
   });
 
   it("drops the limit from the navigation row once a later turn resumes the thread", async () => {
@@ -4490,7 +4521,9 @@ describe("scheduling a Work thread's usage-limit resume", () => {
     });
 
     const navigation = await fixture.service.navigation(ids.window);
-    expect(navigation.runtime).toEqual([{ threadId: ids.thread, executing: true }]);
+    expect(navigation.runtime).toEqual([
+      { threadId: ids.thread, executing: true, lastTurnAt: resumed.updatedAt },
+    ]);
   });
 
   const stoppedTurn = (
@@ -4524,6 +4557,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         executing: false,
         latestTurnFailed: true,
         stoppedTurnId: "72000000-0000-4000-8000-0000000000d1",
+        lastTurnAt: failed.updatedAt,
       },
     ]);
 
@@ -4533,7 +4567,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
       observeRuntime: () => ({ executing: true }),
     });
     expect((await replaced.service.navigation(ids.window)).runtime).toEqual([
-      { threadId: ids.thread, executing: true },
+      { threadId: ids.thread, executing: true, lastTurnAt: failed.updatedAt },
     ]);
   });
 
@@ -4559,7 +4593,7 @@ describe("scheduling a Work thread's usage-limit resume", () => {
         observeRuntime: () => ({ executing: false }),
       });
       expect((await fixture.service.navigation(ids.window)).runtime).toEqual([
-        { threadId: ids.thread, executing: false },
+        { threadId: ids.thread, executing: false, lastTurnAt: turn.updatedAt },
       ]);
     }
   });

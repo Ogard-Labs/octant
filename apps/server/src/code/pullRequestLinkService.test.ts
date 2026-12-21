@@ -1080,6 +1080,7 @@ describe("pull request link identity and backfill", () => {
             projectId: String(projectId),
             title: "Linked thread",
             repository: { owner: "octant", name: "octant" },
+            checkoutId: "30000000-0000-4000-8000-000000000001",
             deliveryBranch: "feature/linked",
             pullRequestNumbers: [],
           },

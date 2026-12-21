@@ -35,7 +35,7 @@ import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
-import { ThreadRowMenu } from "./ThreadRowMenu";
+import { ThreadRowMenu, type ThreadRowMenuProps } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useThreadRowAction } from "./useThreadRowAction";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
@@ -71,6 +71,10 @@ export const LARGE_TEXT = 1.4;
 /** The system's menu acts on a held row; the row itself does nothing with it. */
 function holdForSystemMenu(): void {}
 
+function WithoutMenu(props: ThreadRowMenuProps) {
+  return props.children({});
+}
+
 /**
  * One thread in any list. By default a thread still in play is a
  * full row: its Project's letters, its title with its age in a column of its
@@ -96,6 +100,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
   readonly hidden?: ReadonlyArray<MobileThreadDetail> | undefined;
   readonly last: boolean;
   readonly onOpen: (row: MobileInboxRow) => void;
+  /** Absent outside Select mode. Independent of the thread open on the stage. */
+  readonly checked?: boolean | undefined;
+  readonly onSelect?: ((row: MobileInboxRow) => void) | undefined;
   /** Highlighted as the thread open in the iPad workbench's stage. */
   readonly selected?: boolean | undefined;
   /** Rounded, inset row geometry inside the iPad workbench's sidebar. */
@@ -114,7 +121,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const { health } = useMobileSession();
   const showProject = !hidden?.includes("project");
-  const selected = props.selected === true;
+  const selecting = props.checked !== undefined;
+  const selected = selecting ? props.checked === true : props.selected === true;
+  const Menu = selecting ? WithoutMenu : ThreadRowMenu;
   const inset = props.inset === true;
   const { colors: themeColors } = useTheme();
   // A selected row's fill stands off the page, and the meta ink read 4.32:1 on
@@ -213,6 +222,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
           borderRadius: radii.pill,
           backgroundColor: colors.accent,
         },
+        choice: { alignSelf: "center", marginRight: 12 },
         badge: {
           width: mark,
           height: mark,
@@ -344,12 +354,13 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const stateGlyphName = THREAD_ROW_PRESENTATION[state.kind].glyph;
   const pullRequests = hidden?.includes("pullRequest") ? undefined : row.pullRequests;
   const expandable =
-    project !== undefined ||
-    place.length > 0 ||
-    provider !== undefined ||
-    roleLabel !== undefined ||
-    branch !== undefined ||
-    pullRequests !== undefined;
+    !selecting &&
+    (project !== undefined ||
+      place.length > 0 ||
+      provider !== undefined ||
+      roleLabel !== undefined ||
+      branch !== undefined ||
+      pullRequests !== undefined);
   const detailed = expanded && expandable;
   const showDetails = detailed || (!slim && !compact);
   // The pull request's own state colours its glyph and number; its checks and
@@ -369,6 +380,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const leading: SwipeAction[] = [];
   const trailing: SwipeAction[] = [];
   if (
+    !selecting &&
     canChange &&
     !busy &&
     row.status !== "archived" &&
@@ -449,7 +461,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
       surfaceColor={inset ? colors.sidebar : undefined}
       trailing={trailing}
     >
-      <ThreadRowMenu
+      <Menu
+        onSelect={props.onSelect === undefined ? undefined : () => props.onSelect?.(row)}
         onChanged={changed}
         onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
         row={row}
@@ -457,9 +470,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
       >
         {({ onLongPress, onOffer }) => (
           <Pressable
-            accessibilityActions={[{ name: "longpress", label: "Thread actions" }]}
+            accessibilityActions={selecting ? [] : [{ name: "longpress", label: "Thread actions" }]}
             accessibilityLabel={[
               title,
+              props.checked === false ? "not selected" : "",
               row.unread === true ? MOBILE_COPY.unread : "",
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
@@ -473,13 +487,14 @@ export const ThreadRow = memo(function ThreadRow(props: {
               .join(", ")}
             accessibilityRole="button"
             accessibilityState={{ selected }}
+            aria-selected={selected}
             onAccessibilityAction={onOffer}
             // Where the system's menu answers a long press, the row still claims
             // the hold, so letting go never also opens the thread: on a slow iOS
             // Simulator the release reached the row while the menu was open, and
             // the thread opened under it.
-            onLongPress={onLongPress ?? holdForSystemMenu}
-            onPress={() => props.onOpen(row)}
+            onLongPress={selecting ? undefined : (onLongPress ?? holdForSystemMenu)}
+            onPress={() => (selecting ? props.onSelect?.(row) : props.onOpen(row))}
             style={({ pressed }) => [
               styles.row,
               selected ? styles.selected : null,
@@ -493,7 +508,23 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 testID={`mobile-thread-row-unread-${row.mode}-${row.threadId}`}
               />
             ) : null}
-            {!showProject ? null : picture !== undefined ? (
+            {selecting ? (
+              <View style={styles.choice}>
+                <Icon
+                  color={selected ? colors.accent : colors.textTertiary}
+                  name={
+                    Platform.OS === "android"
+                      ? selected
+                        ? "checkbox"
+                        : "square-outline"
+                      : selected
+                        ? "checkmark-circle"
+                        : "radio-button-off"
+                  }
+                  size={24}
+                />
+              </View>
+            ) : !showProject ? null : picture !== undefined ? (
               <View style={[styles.badge, slim ? styles.quiet : null]}>
                 <Image
                   accessibilityIgnoresInvertColors
@@ -615,7 +646,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
             )}
           </Pressable>
         )}
-      </ThreadRowMenu>
+      </Menu>
       {expandable ? (
         <Pressable
           accessibilityRole="button"

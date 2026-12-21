@@ -1,7 +1,11 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
+  continuationDestination,
+  DesktopContinuation,
   decodeDesktopContinuationCommand,
   decodeDesktopContinuationTarget,
+  decodeDesktopOffer,
 } from "./continueOnDesktop";
 
 const threadId = "30000000-0000-4000-8000-000000000001";
@@ -73,4 +77,43 @@ it("binds a message to its turn and an exact changed line to its side and snapsh
     })),
   ])
     expect(() => decodeDesktopContinuationTarget(invalid)).toThrow();
+});
+
+it("names a design on a thread for a window to send, and never for a phone", () => {
+  const canvas = { canvasId: threadId, blockId: "site" };
+  const design = { mode: "work", threadId, canvas };
+  expect(decodeDesktopContinuationTarget(design)).toEqual(design);
+  expect(continuationDestination(decodeDesktopContinuationTarget(design))).toBe("design");
+  const offer = { kind: "offer", deviceId: turnId, target: design };
+  expect(decodeDesktopContinuationCommand(offer)).toEqual(offer);
+  // A design goes as a place alone, never with a draft; a thread may carry one.
+  expect(() => decodeDesktopContinuationCommand({ ...offer, draftText: "Look" })).toThrow();
+  expect(
+    decodeDesktopContinuationCommand({
+      kind: "offer",
+      deviceId: turnId,
+      target: { mode: "work", threadId },
+      draftText: "Look",
+    }),
+  ).toMatchObject({ draftText: "Look" });
+  expect(() =>
+    Schema.decodeUnknownSync(DesktopContinuation)({
+      target: design,
+      title: "Site",
+      draftText: "Look",
+    }),
+  ).toThrow();
+  for (const invalid of [
+    { ...design, turnId },
+    { mode: "code", threadId, diff, canvas },
+    { ...design, canvas: { ...canvas, blockId: "" } },
+    { ...design, canvas: { ...canvas, blockId: "../site" } },
+    { ...design, canvas: { ...canvas, canvasId: "not-a-canvas" } },
+    { ...design, canvas: { ...canvas, frameId: "home" } },
+  ])
+    expect(() => decodeDesktopContinuationTarget(invalid)).toThrow();
+  // A phone sends the computer a thread, a turn or a file, never a design.
+  expect(() => decodeDesktopOffer(design)).toThrow();
+  expect(() => decodeDesktopOffer({ kind: "offer", target: design, draftText: "hi" })).toThrow();
+  expect(decodeDesktopOffer({ mode: "work", threadId })).toEqual({ mode: "work", threadId });
 });

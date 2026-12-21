@@ -1062,7 +1062,7 @@
       }
     },
     "thread-list": {
-      "bytes": 1445309,
+      "bytes": 1557309,
       "statements": 97,
       "plans": {
         "24839e35aa7f": {
@@ -1501,7 +1501,7 @@
       "plans": {}
     },
     "work-bootstrap": {
-      "bytes": 759579,
+      "bytes": 815579,
       "statements": 17,
       "plans": {
         "4f89e9cf1e0b": {
@@ -1550,7 +1550,7 @@
       }
     },
     "work-navigation": {
-      "bytes": 642048,
+      "bytes": 690874,
       "statements": 25,
       "plans": {
         "4f89e9cf1e0b": {

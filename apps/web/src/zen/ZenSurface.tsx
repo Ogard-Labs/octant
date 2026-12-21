@@ -17,6 +17,7 @@ import {
 } from "../ui/icons";
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -67,7 +68,7 @@ import {
   UNSUPPORTED_NAVIGATOR_ASSISTANT,
   type NavigatorAssistantController,
 } from "../navigator/useNavigatorAssistant";
-import { threadAgeAgo } from "../projects/threadRowShortAge";
+import { ListedThreadActivityContext, threadAgeAgo } from "../projects/threadRowShortAge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -318,6 +319,7 @@ function useZenEffectiveAppearance(appearance: ZenAppearance): ZenAppearance {
 }
 
 export function ZenSurface(props: ZenSurfaceProps) {
+  const listedAt = useContext(ListedThreadActivityContext);
   const navigatorAssistant = props.navigatorAssistant ?? UNSUPPORTED_NAVIGATOR_ASSISTANT;
   // What a turn's tool calls did to this space is Zen's to read; the
   // conversation itself is the host's. Kept in a ref so the panel's settled
@@ -991,6 +993,12 @@ export function ZenSurface(props: ZenSurfaceProps) {
       <div className="zen-surface__canvas" data-interacting={interaction?.kind}>
         {laidOut.map((element) => {
           const threadCard = element.kind === "thread" ? resolveThreadCard(element) : undefined;
+          // The thread's own last move, as its sidebar row ages it.
+          const threadAt =
+            threadCard?.entry === undefined
+              ? undefined
+              : (listedAt.get(String(threadCard.entry.threadId)) ??
+                threadCard.entry.recentActivityAt);
           const title =
             element.kind === "terminal" || element.kind === "project-terminal"
               ? `Terminal · ${element.title ?? "Terminal"}`
@@ -1051,11 +1059,9 @@ export function ZenSurface(props: ZenSurfaceProps) {
                 {/* How long ago this thread last moved, beside its name. A
                     person supervising several cards reads that before
                     anything in the body. */}
-                {threadCard?.entry === undefined ? null : (
+                {threadAt === undefined ? null : (
                   <span className="zen-el-state">
-                    <time dateTime={threadCard.entry.recentActivityAt}>
-                      {threadAgeAgo(threadCard.entry.recentActivityAt)}
-                    </time>
+                    <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
                   </span>
                 )}
                 <span className="zen-el-gap" />

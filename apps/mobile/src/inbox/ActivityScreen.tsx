@@ -25,6 +25,7 @@ import {
 } from "./computerActivity";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadList } from "./ThreadList";
+import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { threadRowInk } from "./threadRowPresentation";
@@ -135,9 +136,11 @@ export function ActivityScreen(props: {
     selectStatus(undefined);
     selectCollection(undefined);
   };
+  const selection = useThreadSelection(items);
   return (
     <ScreenBody style={styles.fill} testID="mobile-activity">
       <ScreenHeader
+        selection={selection}
         title={
           overview
             ? formatScreenshotSafeLabel(project?.name ?? collection?.name ?? "Project")
@@ -160,6 +163,7 @@ export function ActivityScreen(props: {
         ]}
       />
       <ThreadList
+        selection={selection}
         contentContainerStyle={styles.content}
         hiddenDetails={hidden}
         items={items}

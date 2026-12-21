@@ -37,6 +37,7 @@ import {
   type CanvasBlockId,
   type CanvasDefinition,
   type CanvasDesignAssetsOutcome,
+  type CanvasDesignBlock,
   type CanvasPlanTask,
   type CanvasPlanTaskStatus,
   type CanvasId,
@@ -118,7 +119,7 @@ import type {
   CanvasHtmlFileRequest,
   CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
-import { CanvasExportPanel } from "./CanvasExportPanel";
+import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { CanvasPublicLinksSection } from "./CanvasPublicLinksSection";
 import { CanvasSharePanel } from "./CanvasSharePanel";
@@ -151,6 +152,7 @@ import {
   buildDesignStudioHost,
   designStudioNewPage,
   designStudioPages,
+  type HeldStudioAsk,
 } from "./studio/designStudioHostValue";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
@@ -163,18 +165,30 @@ import {
 } from "./references/useCanvasInlineReferences";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
+  designFrameDimensions,
   readWorkspaceFrameTheme,
   withWorkspaceFrameTheme,
   type DesignAssetRuntime,
   type DesignFontRuntime,
 } from "./blocks/designDocument";
 import {
+  canvasFramePicture,
   copyCanvasHtml,
   deckSlidePictures,
   deckSlideStills,
+  drawCanvasFrame,
   printCanvasHtml,
   saveCanvasHtmlFile,
 } from "./canvasHtmlFile";
+import { copyPngToClipboard } from "./canvasCopyOut";
+import { createCanvasTurnPictures } from "./canvasTurnPictures";
+import { studioExportFrames } from "./studio/studioExportFrames";
+import {
+  stageStudioMarksPictures,
+  studioMarksInk,
+  studioMarksPicture,
+} from "./studio/studioMarksPicture";
+import type { StudioMark } from "./studio/studioTypes";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
@@ -190,6 +204,8 @@ import { createCanvasActionRuntime } from "./canvasActionRuntime";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
 import { useHomePinning, type HomePinningPort } from "../home/homePinningContext";
 import { WindowNoticeContext } from "../shell/windowNotice";
+import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
@@ -248,6 +264,13 @@ export interface CanvasWorkspaceTabProps {
    * authority, and the host refuses it when the person cannot reach the thread.
    */
   readonly queueClient?: ThreadMessageQueueClient;
+  /**
+   * Where the owning thread's composer stages pictures, reached with this
+   * window's capability. With it Design Studio sends a picture of the
+   * person's marks beside their description; without it the marks travel as
+   * text alone.
+   */
+  readonly threadServer?: { readonly serverUrl: string; readonly windowCapability: string };
   readonly tab: Extract<WorkspaceTab, { readonly kind: "canvas" }>;
   readonly onPinCanvasInFocusZone?: (request: {
     readonly canvasId: CanvasId;
@@ -265,8 +288,10 @@ export interface CanvasWorkspaceTabProps {
     readonly prompt: string;
   }) => void;
   /**
-   * The models a Design Studio direction may run on: the Canvas's mode's own
-   * providers. Absent, Studio offers no directions.
+   * The picker's groups for the Canvas's own mode, which is its owning
+   * thread's: the models a Design Studio direction may run on, and the word
+   * on whether the thread's model reads a picture. Absent, Studio offers no
+   * directions and sends marks as text unless Sees images can describe them.
    */
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   /** Opens a Canvas the document names, once the host has said this window may. */
@@ -316,6 +341,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const contextHomePinning = useHomePinning();
   const homePinning = props.homePinning ?? contextHomePinning;
   const emitWindowNotice = useContext(WindowNoticeContext);
+  const chooseContinuationPhone = useContext(PhoneContinuationContext);
   const [homePinStatus, setHomePinStatus] = useState<string | undefined>(undefined);
   const [definition, setDefinition] = useState<CanvasDefinition | undefined>(undefined);
   const [message, setMessage] = useState("Loading canvas…");
@@ -385,6 +411,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // on whichever destination is first ready. The revision re-reads the links
   // each time the Share dialog opens, so an export made meanwhile shows up.
   const [exportTargetId, setExportTargetId] = useState<string | undefined>(undefined);
+  // Studio opens Export on the frames the person chose; any other way in, and
+  // closing the dialog, exports the whole Canvas again.
+  const [exportFrames, setExportFrames] = useState<CanvasExportPanelFrames | undefined>(undefined);
+  useEffect(() => {
+    if (dialog !== "export") setExportFrames(undefined);
+  }, [dialog]);
   const [publicLinksRevision, setPublicLinksRevision] = useState(0);
   useEffect(() => {
     if (dialog === "share") setPublicLinksRevision((value) => value + 1);
@@ -901,6 +933,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // drags the version that exists.
   const layoutRuntime = useMemo<DiagramBoardLayoutRuntime | undefined>(() => {
     const reviseDiagramLayout = props.client?.reviseDiagramLayout;
+    const reviseFlowDocument = props.client?.reviseDocument;
     if (
       reviseDiagramLayout === undefined ||
       reviseBase === null ||
@@ -956,6 +989,63 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }
         return { kind: "denied", message: result.message };
       },
+      // A link drawn on a flow's board is the person's own document edit:
+      // the host checks the flow still holds every screen it joins, and
+      // refuses the edit before it writes anything.
+      ...(reviseFlowDocument === undefined
+        ? {}
+        : {
+            onReviseFlowEdges: async (blockId, edges) => {
+              const commitClient = props.client;
+              const commitCanvasId = props.tab.canvasId;
+              const baseDefinition = definitionRef.current;
+              if (baseDefinition === undefined) {
+                return { kind: "denied", message: "The Canvas is still loading. Try again." };
+              }
+              const blocks = baseDefinition.blocks.map((block) =>
+                String(block.blockId) === String(blockId) && block.kind === "flow"
+                  ? { ...block, edges: [...edges] }
+                  : block,
+              );
+              const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+              noteLocalVersionId(String(nextVersionId));
+              const result = await reviseFlowDocument({
+                kind: "canvas-document-revise",
+                canvasId: commitCanvasId,
+                versionId: nextVersionId,
+                blocks,
+                actor: LOCAL_PERSON,
+                expectedSequence,
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+              });
+              if (result.kind === "accepted") {
+                await reloadOrReconcileAcceptedVersion({
+                  client: commitClient,
+                  canvasId: commitCanvasId,
+                  versionId: result.versionId,
+                  sequence: result.sequence,
+                  savedDefinition: { ...baseDefinition, blocks },
+                });
+                return { kind: "accepted" };
+              }
+              if (result.denialCode === "stale-version") {
+                const loaded = await loadCanvas();
+                if (loaded.kind !== "unavailable") {
+                  await loadHistory();
+                  await loadExportOffers();
+                }
+                return {
+                  kind: "denied",
+                  message:
+                    loaded.kind === "ready"
+                      ? "The flow changed on this computer and was reloaded. Link it again."
+                      : "The flow changed on this computer, but reloading it failed. Try again.",
+                };
+              }
+              return { kind: "denied", message: result.message };
+            },
+          }),
     };
   }, [
     expectedSequence,
@@ -1632,6 +1722,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // The file reaches only this window, so it names no destination and needs
   // no card; like an HTML export it carries the theme designs are drawn in.
   const htmlFile = props.client?.htmlFile;
+  // The host draws a frame's picture for this computer's own windows alone,
+  // and only their client carries the call, so a paired device is offered no
+  // copy or marks picture the host would refuse.
+  const framePicture = props.client?.framePicture;
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
@@ -1876,6 +1970,20 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     expectedSequence >= headSequence;
   const studioProjectId = props.tab.projectId;
   const onStartCodeTask = props.onStartPlanTask;
+  const threadServerUrl = props.threadServer?.serverUrl;
+  const threadServerCapability = props.threadServer?.windowCapability;
+  // Asks the host never confirmed, kept with their pictures for a retry.
+  const [heldStudioAsks] = useState(() => new Map<string, HeldStudioAsk>());
+  const turnPictures = useMemo(
+    () =>
+      threadServerUrl === undefined || threadServerCapability === undefined
+        ? undefined
+        : createCanvasTurnPictures({
+            serverUrl: threadServerUrl,
+            windowCapability: threadServerCapability,
+          }),
+    [threadServerCapability, threadServerUrl],
+  );
   const editStudio = editSession.edit;
   const flushStudio = editSession.flush;
   // The Project design system's component catalog, read once a Studio opens
@@ -1934,7 +2042,71 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       mode: reviseBase?.mode ?? props.tab.mode,
       activeBlockId: String(activeStudioPage.blockId),
       onSelectPage: setStudioPageId,
+      heldAsks: heldStudioAsks,
       ...(systemComponents === undefined ? {} : { systemComponents }),
+      // Export reads the Canvas's current version, so only Studio on it
+      // offers to export some of its frames.
+      ...(isHeadSelected &&
+      props.client?.prepareExport !== undefined &&
+      props.client.decideExport !== undefined
+        ? {
+            exportFrames: (request: {
+              readonly blockId: string;
+              readonly frameIds: ReadonlyArray<string>;
+            }) => {
+              const chosen = studioExportFrames(shownDefinition, request);
+              if (chosen === undefined) return;
+              void (async () => {
+                if (!(await flushStudio())) return;
+                await loadExportOffers();
+                setExportFrames(chosen);
+                setExportTargetId(undefined);
+                setDialog("export");
+              })();
+            },
+          }
+        : {}),
+      ...(framePicture === undefined
+        ? {}
+        : {
+            copyFrame: (request: { readonly blockId: string; readonly frameId: string }) => {
+              const block = shownDefinition.blocks.find(
+                (entry): entry is CanvasDesignBlock =>
+                  entry.kind === "design" && String(entry.blockId) === request.blockId,
+              );
+              const frame = block?.frames.find(
+                (entry) => String(entry.frameId) === request.frameId,
+              );
+              if (block === undefined || frame === undefined) {
+                return Promise.resolve("That frame is no longer in the design.");
+              }
+              // The clipboard is handed the picture while the host still
+              // draws it, so the copy stays inside the click that asked.
+              let refusal: string | undefined;
+              const png = async () => {
+                if (isHeadSelected && !(await flushStudio())) throw new Error("Not saved.");
+                const drawn = await drawCanvasFrame(framePicture, {
+                  schemaVersion: 1,
+                  kind: "canvas-html-file",
+                  canvasId: props.tab.canvasId,
+                  versionId: selectedVersionIdRef.current ?? selectedVersionId,
+                  frame: { blockId: block.blockId, frameId: frame.frameId },
+                  frameTheme: readWorkspaceFrameTheme(document.documentElement),
+                });
+                if (drawn.kind === "refused") {
+                  refusal = drawn.message;
+                  throw new Error(drawn.message);
+                }
+                return drawn.picture;
+              };
+              // A refusal the host gave is said as the host said it.
+              return copyPngToClipboard(png).then((copied) =>
+                copied
+                  ? `Copied ${frame.title} as a PNG.`
+                  : (refusal ?? `${frame.title} could not be copied as a PNG.`),
+              );
+            },
+          }),
       ...(studioEditable
         ? {
             settle,
@@ -1992,9 +2164,78 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 attemptKey: turn.attemptKey,
                 canvasSelection: first,
                 moreSelections: more,
+                ...(turn.attachmentIds === undefined ? {} : { attachmentIds: turn.attachmentIds }),
               });
             },
+            ...(turnPictures === undefined || framePicture === undefined
+              ? {}
+              : {
+                  stageMarksPictures: (request: {
+                    readonly versionId: CanvasVersionId;
+                    readonly block: CanvasDesignBlock;
+                    readonly marks: ReadonlyArray<StudioMark>;
+                  }) => {
+                    const frameOf = (frameId: string) =>
+                      request.block.frames.find((frame) => String(frame.frameId) === frameId);
+                    const where = {
+                      mode: reviseBase.mode,
+                      threadId: String(reviseBase.originThreadId),
+                    };
+                    const ink = studioMarksInk();
+                    // The picker's word for the thread's model, from the
+                    // Canvas's own mode; with none, the model counts as one
+                    // that cannot read a picture, as the host counts it.
+                    const groups = props.providerGroups ?? [];
+                    return stageStudioMarksPictures(
+                      {
+                        // A model that cannot read the picture, with nothing
+                        // to describe it, gets the marks as text alone.
+                        takesPictures: () => turnPictures.takesPictures({ ...where, groups }),
+                        framePicture: (frameId) => {
+                          const frame = frameOf(frameId);
+                          return frame === undefined
+                            ? Promise.resolve(undefined)
+                            : canvasFramePicture(framePicture, {
+                                schemaVersion: 1,
+                                kind: "canvas-html-file",
+                                canvasId: props.tab.canvasId,
+                                versionId: request.versionId,
+                                frame: { blockId: request.block.blockId, frameId: frame.frameId },
+                                frameTheme: readWorkspaceFrameTheme(document.documentElement),
+                              });
+                        },
+                        frameWidth: (frameId) =>
+                          designFrameDimensions(request.block, frameOf(frameId)).width,
+                        draw: (input) => studioMarksPicture({ ...input, colours: ink }),
+                        upload: (picture) => turnPictures.upload({ ...where, ...picture }),
+                        discard: (attachmentId) => turnPictures.discard({ ...where, attachmentId }),
+                      },
+                      {
+                        frameTitle: (frameId) => frameOf(frameId)?.title ?? "Frame",
+                        marks: request.marks,
+                      },
+                    );
+                  },
+                }),
             phoneLink: `octant://hosts/${encodeURIComponent(String(reviseBase.hostId))}/threads/${reviseBase.mode}/${encodeURIComponent(String(reviseBase.originThreadId))}`,
+            // A phone paired with this computer opens a design this computer
+            // holds; the phone reads it under its own pairing.
+            ...(chooseContinuationPhone === undefined ||
+            String(reviseBase.hostId) !== String(LOCAL_HOST_ID)
+              ? {}
+              : {
+                  sendToPhone: (request: { readonly blockId: string }) => {
+                    void (async () => {
+                      // The phone reads the saved Canvas, so it gets the edits made so far.
+                      if (!(await flushStudio())) return;
+                      chooseContinuationPhone({
+                        mode: reviseBase.mode,
+                        threadId: String(reviseBase.originThreadId),
+                        canvas: { canvasId: String(props.tab.canvasId), blockId: request.blockId },
+                      });
+                    })();
+                  },
+                }),
             ...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups }),
           }
         : {}),
@@ -2007,17 +2248,24 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     });
   }, [
     activeStudioPage,
+    chooseContinuationPhone,
     shownDefinition,
     editStudio,
     expectedSequence,
     flushStudio,
+    heldStudioAsks,
+    isHeadSelected,
+    loadExportOffers,
     onStartCodeTask,
+    props.client,
     props.providerGroups,
     props.tab.canvasId,
     props.tab.mode,
     studioQueue,
     reviseBase,
     selectedVersionId,
+    framePicture,
+    turnPictures,
     studioCanSend,
     studioEditable,
     studioPages,
@@ -3694,8 +3942,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             props.client?.prepareExport !== undefined &&
             props.client.decideExport !== undefined ? (
               <CanvasExportPanel
-                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}`}
+                key={`${String(exportOffers.canvasId)}:${String(exportOffers.versionId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}
+                {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
                 offers={exportOffers}
                 onClose={() => setDialog(undefined)}

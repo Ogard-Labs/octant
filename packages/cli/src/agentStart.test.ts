@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import * as agentThreads from "./agentThread";
 import type { AgentThreadSnapshot } from "./agentThread";
-import { readAgentThreadState } from "./agentStart";
+import { listRecentAgentThreads, readAgentThreadState } from "./agentStart";
 import type { LocalControlRequest, OpenedLocalControlSession } from "./localControl";
 
 const threadId = "00000000-0000-4000-8000-000000000001";
@@ -131,5 +131,111 @@ describe("terminal thread status", () => {
       },
     });
     port.mockRestore();
+  });
+});
+
+describe("recent threads in the terminal", () => {
+  it("orders Code threads by their last turn, which a thread's record does not follow", async () => {
+    const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`;
+    const turned = "00000000-0000-4000-8000-000000000011";
+    const read = "00000000-0000-4000-8000-000000000012";
+    const codeThread = (id: string, title: string, updatedAt: string) => ({
+      id,
+      projectId,
+      bindingRevisionId: "00000000-0000-4000-8000-000000000004",
+      repositoryId: `repo_${"a".repeat(64)}`,
+      checkoutId: "00000000-0000-4000-8000-000000000005",
+      title,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      executionPolicy: "approval-gated",
+      permissionPersistence: "current-session",
+      deliveryTarget: {
+        branchIntent: "feature/ages",
+        remoteName: "origin",
+        proposedBaseRepository: "acme/app",
+        proposedBaseBranch: "main",
+        outcomeKind: "local-implementation",
+        confirmedAt: at(1),
+      },
+      version: 1,
+      createdAt: at(1),
+      updatedAt,
+    });
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) =>
+        request.path === "/api/code/navigation"
+          ? {
+              status: 200,
+              body: {
+                threads: [
+                  codeThread(turned, "Turned since", at(1)),
+                  codeThread(read, "Only read since", at(2)),
+                ],
+                // The later sequence is a window reading the second thread's checkout.
+                activity: [
+                  { threadId: turned, lastSequence: 4, lastTurnAt: at(5) },
+                  { threadId: read, lastSequence: 9 },
+                ],
+                runtime: [],
+              },
+            }
+          : { status: 404, body: {} },
+    };
+    const project = { id: projectId, name: "Repo", type: "code" } as never;
+
+    const rows = await listRecentAgentThreads(session, { projects: [project], project });
+
+    expect(rows.map((row) => [row.title, row.updatedAt])).toEqual([
+      ["Turned since", at(5)],
+      ["Only read since", at(2)],
+    ]);
+  });
+
+  it("orders Work threads by their last turn, which a thread's record does not follow", async () => {
+    const at = (day: number) => `2026-11-${String(day).padStart(2, "0")}T12:00:00.000Z`;
+    const turned = "00000000-0000-4000-8000-000000000021";
+    const quiet = "00000000-0000-4000-8000-000000000022";
+    const workThread = (id: string, title: string, updatedAt: string) => ({
+      id,
+      projectId,
+      title,
+      lifecycle: "active",
+      providerInstanceId: "00000000-0000-4000-8000-000000000006",
+      modelId: "model",
+      version: 1,
+      createdAt: at(1),
+      updatedAt,
+    });
+    const session: OpenedLocalControlSession = {
+      kind: "opened",
+      windowId: "test",
+      close: async () => undefined,
+      send: async (request) =>
+        request.path === "/api/work/threads/bootstrap"
+          ? {
+              status: 200,
+              body: {
+                threads: [
+                  workThread(turned, "Turned since", at(1)),
+                  workThread(quiet, "Renamed since", at(2)),
+                ],
+                runtime: [{ threadId: turned, executing: false, lastTurnAt: at(5) }],
+              },
+            }
+          : { status: 404, body: {} },
+    };
+    const project = { id: projectId, name: "Notes", type: "work" } as never;
+
+    const rows = await listRecentAgentThreads(session, { projects: [project], project });
+
+    expect(rows.map((row) => [row.title, row.updatedAt])).toEqual([
+      ["Turned since", at(5)],
+      ["Renamed since", at(2)],
+    ]);
   });
 });

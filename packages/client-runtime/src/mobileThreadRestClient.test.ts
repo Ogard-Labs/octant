@@ -21,6 +21,37 @@ function recordingTransport(answer: () => Response) {
 }
 
 describe("changing a thread's place in the list from the phone", () => {
+  it("keeps the settle record for Undo even if the thread leaves the list", async () => {
+    const at = "2026-12-21T10:00:00.000Z";
+    const settledFrom = { at, activityAt: "2026-12-18T09:00:00.000Z" };
+    const { transport } = recordingTransport(() =>
+      Response.json({
+        kind: "thread-updated",
+        thread: {
+          id: threadId,
+          title: "Schedule",
+          lifecycle: "active",
+          providerInstanceId: "10000000-0000-4000-8000-000000000001",
+          modelId: "model-a",
+          researchEnabled: false,
+          researchRouting: "automatic",
+          personalityInstructions: "Be calm.",
+          createdAt: settledFrom.activityAt,
+          updatedAt: at,
+          completedAt: at,
+          settledFrom,
+          version: 5,
+        },
+      }),
+    );
+    const result = await setMobileThreadRest({
+      transport,
+      row: { mode: "chat", threadId, version: 4 },
+      action: { kind: "put-away" },
+    });
+    expect(result).toEqual({ status: "done", version: 5, settledFrom });
+  });
+
   it("snoozes a Work thread with the version the phone read", async () => {
     const { transport, sent } = recordingTransport(
       () => new Response(JSON.stringify({ message: "Snoozing is paused." }), { status: 400 }),

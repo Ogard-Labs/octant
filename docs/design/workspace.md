@@ -1226,11 +1226,71 @@ writes none and would refuse a field it does not know; there the Undo sends the
 plain reopen and brings the thread back as activity. A refused Undo is never
 sent again unmarked, so a stale or lost answer cannot turn it into activity.
 
-**One way to word a thread's age.** The sidebar row and its card, Home's Recent
+**A Code thread's age follows its turns** (maintainer decision, 2026-12-21).
+A Code turn is journaled as operation events beside its thread, so the
+thread's `updatedAt` stands still however many turns run, and a row that read
+that time alone stayed `3d` after three turns that day. The same journal also
+holds everything a window makes the host record without a turn (a Git, review
+or pull request read each time the thread is open, a terminal's output), so
+the Board, which dated a card by the thread's latest operation event, showed a
+thread as fresh because someone had looked at it. The host therefore keeps
+each Code thread's **last turn** on its own: the time of the newest operation
+event that is the conversation moving. That is a turn starting, what the agent
+writes, runs and plans in it, a child agent's activity, an approval asked,
+reviewed or answered, a question asked or answered, a Stop, and the turn's own
+result. It is not a tool's result beside the thread (the reads a window
+repeats, a commit, a test run), a terminal's output or state, usage or a limit
+arriving, a session being readied or adopted, what the host records about a
+turn's changed files, a loop or stall notice, a question the host closes
+unanswered when its turn ends, or what the host writes when it starts again:
+the operation state of a turn the restart cut off and the result of a turn it
+never sent (`codeOperationEventIsTurnActivity`, a domain rule with no default,
+so a new event kind must be placed).
+
+A Code thread's activity time is the later of its record's activity time and
+its last turn (`threadActivityTime`), on every client: the desktop sidebar
+and the surfaces that read it, the phone and the terminal client. The Board's
+last activity, a snooze's `lastActivityAt` and the inactivity sweep read the
+last turn as well. So opening a Code thread, or a window that keeps it open,
+no longer makes its card look recent, no longer restarts the **Settle after no
+activity** window and no longer changes what a snoozed row says; a thread
+whose only use was its Git pane or terminal counts from its record. Unread
+marks still follow the thread's latest journaled position, as
+[Thread data](thread-data.md) describes, and worktree cleanup still counts
+every journaled event, which can only keep a checkout longer. The projection
+keeps the time of the turn event latest in the journal (`last_turn_at`, beside
+the position), and a rebuild gives the same value. Threads that existed before
+it are filled once, by the same rule, by the store migration that adds the
+column, through the journal's thread and kind indexes rather than by replaying
+the Code projection. The reads that list
+a Code thread carry it ([host reads](host-reads-and-commands.md#sidebar-navigation-reads)),
+and a host that predates it sends none, so its rows age from the record as
+before.
+
+**A Work thread's age follows its turns too** (maintainer decision,
+2026-12-21). A Work turn is journaled beside its thread as well and leaves an
+active thread's `updatedAt` alone. The host already kept when a Work thread's
+latest turn last moved, and the Board's card, the inactivity sweep and a
+snooze's `lastActivityAt` read it. The reads that list a Work thread now carry
+it too, as `lastTurnAt` on the thread's runtime row, and every client ages and
+orders a Work row by the later of its record's activity time and that time, as
+it does a Code row. A Work thread's last turn is its latest turn's own update
+time. Unlike a Code thread's, it also moves when the host notes a loop or a
+stall in the turn and when it settles a turn a restart cut off. The Board, the
+sweep and a snooze have read it that way since before the list did, and the
+list reads the same time so that they agree.
+
+**One age on every surface.** The sidebar row and its card, Home's Recent
 work and Pinned threads, Active work, the Board's cards, the dock's running
-threads and Zen word a thread's age with the row's short form (`now`, `5m`,
-`3h`, `2d`, `1w`; a card's longer words add "ago"), so one age never reads
-`10d` in one place and `1w` in the next.
+threads and Zen read a thread's age from its activity time as the window
+lists it, and word it with the row's short form (`now`, `5m`, `3h`, `2d`, `1w`;
+a card's longer words add "ago"), so one age never reads `10d` in one place
+and `1w` in the next. Recent work, Active work and the Board's lanes order by
+that time. A time a page's own read carries (a board card's last activity, an
+Active work row's, Zen's catalogue time) stands in only for a thread the
+window does not list. A Work card's own time also counts a helper agent's
+later update, a goal edit and a pending request. Where the window lists the
+thread, the card shows the listed time instead, so the card and the row agree.
 
 **Choosing a snooze.** Only a thread still on the Snoozed shelf offers
 **Wake**. As soon as the time passes or the thread wakes early, its menus,
@@ -1279,11 +1339,25 @@ until the dialog closes. Check again on submit and send the resulting UTC
 instant through each thread's usual command. Back, Cancel and Escape send
 nothing.
 
-A heading-wide settle (the phone's **Settle all N** on Finished and
-Idle) sends one settle command per thread, one after another, so each thread's
-own refusals and version apply and a running or asking thread is refused in the
-host's words; it has one Undo that re-opens exactly the threads that settled.
-It adds no host command, and the settle rules above are unchanged.
+**Selecting threads on the phone.** In Threads, Inbox, a counted list or
+Activity, **Select** offers only what every checked row allows. The choices
+are Settle or Un-settle, Snooze or Wake, Mark as read or Mark as unread, and
+Archive under More. A Read only computer or a Tools off thread limits the
+whole selection to the applicable read mark. Read marks use the usual
+per-computer read outbox for Mark as read and stay on the phone for Mark as
+unread. A heading-wide settle (**Settle all N** on Finished and Idle) skips
+the rows that allow only read marks.
+
+Both a selection and a heading-wide settle send each thread's usual command
+with its own version, one after another. This adds no host command. A refusal
+or an unreachable computer leaves the other threads to proceed. One notice
+reports the count changed and refused, naming up to five refusals. One
+**Undo** reopens only the threads successfully settled, wakes only the ones
+snoozed or restores only the ones archived. Use the returned version whenever
+available. After a reopen, restore a previous pin with the post-reopen
+version. A refused step ends that thread's Undo and reports the reason while
+the rest continue. Read marks, Wake, Un-settle and wholly refused actions
+leave no Undo. The settle rules above are unchanged.
 
 **A thread is not settled before its side tasks and child work are done**
 (maintainer decision, 2026-11-25). The host decides this for every way of
@@ -1340,7 +1414,8 @@ question and a pending approval hold the thread. It runs once at start and hourl
 while the host runs, so it survives a restart and needs no open window. A pass
 reads activity once per mode in a single grouped query and never reads a
 thread's `updatedAt`, which a sort or a rename moves. Activity is the latest
-journaled event of a Chat or Code thread and the latest turn of a Work thread.
+journaled event of a Chat thread, the last turn of a Code thread (above; a
+window reading its checkout is not one) and the latest turn of a Work thread.
 A message sent from a queued follow-up counts as activity once it is sent, and a
 queued follow-up not yet sent holds the thread. Also held are a thread whose
 finished turn closed with an ask the person has not answered, a thread with a
@@ -3710,6 +3785,14 @@ read-state sync):
 | chat-navigation | statements | 10      | 11        | the read-position lookup                                     |
 | thread-list     | bytes      | none    | 1,445,309 | first budget, with the person's read state on each row       |
 | thread-list     | statements | none    | 41,272    | first budget, including the read-position lookup per mode    |
+
+The thread list's bytes were raised once more, from 1,445,309 to 1,501,309, for
+a Code thread's last turn on its row: 40 bytes on each row that carries one
+(maintainer decision, 2026-12-21). A Work thread's last turn on its row costs
+the same, and raised three budgets to their measured values (maintainer
+decision, 2026-12-21): work-navigation bytes from 642,048 to 690,874,
+work-bootstrap bytes from 759,579 to 815,579 and thread-list bytes from
+1,501,309 to 1,557,309.
 
 Each of these reads also records the plan of the read-position lookup
 (`SELECT thread_id, read_through, marked_unread FROM

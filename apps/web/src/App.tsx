@@ -241,6 +241,7 @@ import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./proje
 import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
+import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
 import type {
@@ -292,7 +293,7 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import {
   enforceSidebarBackgroundAccessibility,
@@ -764,7 +765,7 @@ import { resolveZenTerminalPinTarget, zenPinnedThreadIds } from "./zen/zenThread
 import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
-import { useWorkThreadNavigation } from "./work/useWorkThreadNavigation";
+import { useWorkThreadNavigation, workLastTurnTimes } from "./work/useWorkThreadNavigation";
 import { createWorkReadCursorStore } from "./work/workReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
 import {
@@ -7922,6 +7923,20 @@ function LaunchedShell(
     () => workingNowThreads.filter(({ mode, thread }) => mode !== "code" && thread.pinned === true),
     [workingNowThreads],
   );
+  // When each listed thread last moved: every page that ages a thread reads it.
+  const listedThreadActivity = useMemo(
+    () =>
+      new Map(
+        [
+          ...navigationModel.markedChatNavigation,
+          ...navigationModel.workProjectThreads,
+          ...navigationModel.codeProjectThreads,
+        ].flatMap(({ threadId, updatedAt }) =>
+          updatedAt === undefined ? [] : [[threadId, updatedAt] as const],
+        ),
+      ),
+    [navigationModel],
+  );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () => projectNamesWithNoProject(projectController.allProjects),
@@ -9343,6 +9358,11 @@ function LaunchedShell(
       </main>
     );
   }
+  // A Code or Work turn leaves its thread's record where it was; its last turn is listed apart.
+  const codeSearchLastTurns = searchOpen
+    ? lastTurnTimes(codeController.bootstrap?.activity ?? [])
+    : undefined;
+  const workSearchLastTurns = searchOpen ? workLastTurnTimes(workNavigation.bootstrap) : undefined;
   // Only assemble the cross-Project list while the dialog is open. The
   // archive reads take precedence over earlier bootstrap lifecycle data.
   const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen
@@ -9382,7 +9402,11 @@ function LaunchedShell(
               title: thread.title,
               ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
               lifecycle: thread.lifecycle,
-              updatedAt: threadActivityTime(thread),
+              updatedAt: threadActivityTime<string>({
+                updatedAt: thread.updatedAt,
+                quietUpdate: thread.quietUpdate,
+                lastTurnAt: workSearchLastTurns?.get(String(thread.id)),
+              }),
             }))
           : []),
         ...[
@@ -9408,7 +9432,11 @@ function LaunchedShell(
           // Search only distinguishes live from archived, so a running thread
           // stays listed as active rather than being hidden or mislabelled.
           lifecycle: thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
-          updatedAt: threadActivityTime(thread),
+          updatedAt: threadActivityTime({
+            updatedAt: thread.updatedAt,
+            quietUpdate: thread.quietUpdate,
+            lastTurnAt: codeSearchLastTurns?.get(String(thread.id)),
+          }),
         })),
       ];
   const threadSearchListing = combinedThreadListing([
@@ -12966,6 +12994,7 @@ function LaunchedShell(
                       threadBrowserPages={threadBrowserPages}
                       canvasRevisionsById={canvasRevisionsById}
                       chatController={chatController}
+                      chatProviderGroups={chatProviderGroups}
                       chatReadCursorStore={chatReadCursorStore}
                       clients={launchedClients}
                       {...(workSettings.settings?.defaultStrict === true
@@ -13096,10 +13125,12 @@ function LaunchedShell(
                     launchableBottomPanelSurfaces={launchableBottomPanelSurfaces}
                     bottomPanelTabs={bottomPanelTabs}
                     canvasRevisionsByThread={canvasRevisionsByThread}
+                    chatProviderGroups={chatProviderGroups}
                     chatReadCursorStore={chatReadCursorStore}
                     clients={launchedClients}
                     codeNavigationRevision={machineChanges.codeNavigation}
                     codeProviderGroups={codeProviderGroups}
+                    workProviderGroups={workProviderGroups}
                     {...(toolsReadCodeController && activeCodeThreadId !== undefined
                       ? { codeThreadControllers, codeThreadId: activeCodeThreadId }
                       : {})}
@@ -14265,9 +14296,15 @@ function LaunchedShell(
                                                                                                             draftComputers
                                                                                                           }
                                                                                                         >
-                                                                                                          {
-                                                                                                            shell
-                                                                                                          }
+                                                                                                          <ListedThreadActivityContext
+                                                                                                            value={
+                                                                                                              listedThreadActivity
+                                                                                                            }
+                                                                                                          >
+                                                                                                            {
+                                                                                                              shell
+                                                                                                            }
+                                                                                                          </ListedThreadActivityContext>
                                                                                                         </CodeDraftComputerContext.Provider>
                                                                                                       </PrepareShutdownContext.Provider>
                                                                                                     </ThreadPlacementContext.Provider>

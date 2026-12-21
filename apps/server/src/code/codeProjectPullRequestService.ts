@@ -51,12 +51,13 @@ import {
   MAX_PULL_REQUEST_CHECK_RUNS,
   UtcTimestamp as UtcTimestampSchema,
 } from "@octant/contracts";
-import { decodeCodeThreadId } from "@octant/contracts/code";
+import { decodeCodeCheckoutId, decodeCodeThreadId } from "@octant/contracts/code";
 import {
   boundActivePullRequestRefresh,
   CODE_PROJECT_PULL_REQUEST_MAX_PULL_REQUESTS,
   matchLinkedThreadsToPullRequest,
   threadOnlyViewedPullRequest,
+  threadOpenedPullRequestByPerson,
   threadUnlinkedPullRequest,
   type CodeProjectLinkedThreadFact,
 } from "@octant/domain/code-project-pull-request-policy";
@@ -762,6 +763,8 @@ export class CodeProjectPullRequestService {
         linkedThreads.every(
           (linked, index) =>
             linked.viewedOnly === row.linkedThreads[index]?.viewedOnly &&
+            linked.openedByPerson?.checkoutId ===
+              row.linkedThreads[index]?.openedByPerson?.checkoutId &&
             linked.title === row.linkedThreads[index]?.title,
         );
       return unchanged ? row : { ...row, linkedThreads };
@@ -3471,13 +3474,17 @@ export class CodeProjectPullRequestService {
     projectId: ProjectId,
     pullRequest: Parameters<typeof threadOnlyViewedPullRequest>[1],
   ): CodeProjectPullRequestLinkedThread {
-    const viewedOnly = threadOnlyViewedPullRequest(thread, pullRequest, (left, right) =>
-      this.#areSameRepository(projectId, left, right),
-    );
+    const same: Parameters<typeof threadOnlyViewedPullRequest>[2] = (left, right) =>
+      this.#areSameRepository(projectId, left, right);
+    const viewedOnly = threadOnlyViewedPullRequest(thread, pullRequest, same);
+    const byPerson = threadOpenedPullRequestByPerson(thread, pullRequest, same);
     return {
       threadId: decodeCodeThreadId(thread.threadId),
       title: thread.title,
       ...(viewedOnly ? { viewedOnly: true as const } : {}),
+      ...(byPerson
+        ? { openedByPerson: { checkoutId: decodeCodeCheckoutId(thread.checkoutId) } }
+        : {}),
     };
   }
 

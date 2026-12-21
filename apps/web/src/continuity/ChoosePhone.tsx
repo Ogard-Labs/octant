@@ -35,7 +35,12 @@ export default function ChoosePhone({
       active.current = undefined;
     };
   }, [client]);
-  const [draft] = useState(() => composerThreadDrafts.read(location.mode, location.threadId)?.text);
+  // A design travels alone; the thread's draft stays with the thread.
+  const [draft] = useState(() =>
+    location.canvas === undefined
+      ? composerThreadDrafts.read(location.mode, location.threadId)?.text
+      : undefined,
+  );
   const [includeDraft, setIncludeDraft] = useState(false);
   const [workspace, setWorkspace] = useState<WorkspaceContinuity>();
   const update = useMemo(
@@ -116,19 +121,23 @@ export default function ChoosePhone({
         <>
           <p>
             Choose a phone to open{" "}
-            {location.diff
-              ? "the diff for " +
-                location.diff.path +
-                (location.diff.line
-                  ? " · " + location.diff.line.side + " line " + location.diff.line.number
-                  : "")
-              : location.turnId
-                ? "this message"
-                : "this thread"}
+            {location.canvas
+              ? "this design"
+              : location.diff
+                ? "the diff for " +
+                  location.diff.path +
+                  (location.diff.line
+                    ? " · " + location.diff.line.side + " line " + location.diff.line.number
+                    : "")
+                : location.turnId
+                  ? "this message"
+                  : "this thread"}
             .
-            {includeDraft
-              ? " Only text is copied. Nothing is sent to the conversation."
-              : " Your draft stays here."}
+            {location.canvas
+              ? " The phone shows it from this computer, as it shows this thread's other Canvases."
+              : includeDraft
+                ? " Only text is copied. Nothing is sent to the conversation."
+                : " Your draft stays here."}
           </p>
           {draft?.trim() && (
             <label>
@@ -161,7 +170,8 @@ export default function ChoosePhone({
           )}
         </>
       )}
-      {workspace && onResume && !sending && (
+      {/* A design is a place on a Canvas, not a Project and view to remember. */}
+      {workspace && onResume && !sending && location.canvas === undefined && (
         <>
           <label>
             <OctantCheckbox

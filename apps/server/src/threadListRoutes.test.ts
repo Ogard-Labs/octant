@@ -31,6 +31,8 @@ interface Seed {
   readonly snoozeUntil?: UtcTimestamp;
   readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly settledFrom?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
+  /** A Code thread's last turn as its activity entry lists it, a Work thread's as its runtime row does. */
+  readonly lastTurnAt?: UtcTimestamp;
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
@@ -141,7 +143,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
         threads: ofMode("work")
           .filter((seed) => seed.lifecycle !== "archived")
           .map(thread),
-        runtime: ofMode("work").map(runtime),
+        runtime: ofMode("work").map((seed) => ({
+          ...runtime(seed),
+          ...(seed.lastTurnAt === undefined ? {} : { lastTurnAt: seed.lastTurnAt }),
+        })),
         coordinatorThreadIds: ofMode("work")
           .filter((seed) => seed.coordinator)
           .map((seed) => seed.id),
@@ -154,7 +159,11 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
           .filter((seed) => seed.lifecycle !== "archived")
           .map(thread),
         runtime: ofMode("code").map(runtime),
-        activity: ofMode("code").map((seed) => ({ threadId: seed.id, lastSequence: sequence(7) })),
+        activity: ofMode("code").map((seed) => ({
+          threadId: seed.id,
+          lastSequence: sequence(7),
+          ...(seed.lastTurnAt === undefined ? {} : { lastTurnAt: seed.lastTurnAt }),
+        })),
         plannerThreadIds: ofMode("code")
           .filter((seed) => seed.coordinator)
           .map((seed) => seed.id),
@@ -416,6 +425,39 @@ describe("thread list", () => {
     expect(keys(page)).toEqual(["chat:chat-pinned", "work:work-untouched"]);
     expect(page.rows[0]?.quietUpdate).toEqual({ at: pinnedAt, activityAt: lastMoved });
     expect(page.rows[1]).not.toHaveProperty("quietUpdate");
+  });
+
+  it("carries a Code or Work thread's last turn, which its update time does not follow", async () => {
+    const made = iso(NOW - 72 * HOUR);
+    const lastTurn = iso(NOW - 5 * 60_000);
+    const seeds: Seed[] = [
+      {
+        id: "code-worked",
+        mode: "code",
+        lifecycle: "active",
+        updatedAt: made,
+        lastTurnAt: lastTurn,
+      },
+      { id: "code-only-read", mode: "code", lifecycle: "active", updatedAt: made },
+      {
+        id: "work-worked",
+        mode: "work",
+        lifecycle: "active",
+        updatedAt: made,
+        lastTurnAt: lastTurn,
+      },
+      { id: "work-untouched", mode: "work", lifecycle: "active", updatedAt: made },
+      { id: "chat", mode: "chat", lifecycle: "active", updatedAt: made },
+    ];
+    const page = await read(await route(seeds)(localRequest()));
+    const row = (id: string) => page.rows.find((entry) => entry.threadId === id);
+    // The record stood still through three days of turns; the row says when
+    // the last one moved, and a reader ages the row by the later of the two.
+    expect(row("code-worked")).toMatchObject({ updatedAt: made, lastTurnAt: lastTurn });
+    expect(row("code-only-read")).not.toHaveProperty("lastTurnAt");
+    expect(row("work-worked")).toMatchObject({ updatedAt: made, lastTurnAt: lastTurn });
+    expect(row("work-untouched")).not.toHaveProperty("lastTurnAt");
+    expect(row("chat")).not.toHaveProperty("lastTurnAt");
   });
 
   it("carries what a Settle recorded for its Undo, so a phone may ask to keep the row's age", async () => {

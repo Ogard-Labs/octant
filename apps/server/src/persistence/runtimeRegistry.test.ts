@@ -895,6 +895,20 @@ describe("createPhase1RuntimeRegistries", () => {
     ).toThrow(EventPayloadInvalid);
   });
 
+  it("leaves Bots off and preserves other opt-ins when replaying settings saved before Bots", () => {
+    const registry = createPhase1RuntimeRegistries().events;
+    const { botsEnabled: _bots, ...previous } = validSettingsPayload().settings;
+    const settings = {
+      ...previous,
+      browserPageToolsEnabled: true,
+      cloudMachineProvisioningEnabled: true,
+    };
+
+    expect(registry.decodePersisted("shell.settings-replaced", 1, { settings })).toEqual({
+      settings: { ...settings, botsEnabled: false },
+    });
+  });
+
   it("keeps a hidden thread stats line hidden when settings are replayed", () => {
     const registry = createPhase1RuntimeRegistries().events;
     const settings = {

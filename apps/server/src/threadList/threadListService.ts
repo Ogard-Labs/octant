@@ -56,6 +56,8 @@ interface RuntimeFacts {
   readonly latestTurnFailed?: true | undefined;
   readonly waitingSince?: UtcTimestamp | undefined;
   readonly lastSequence?: GlobalSequence | undefined;
+  /** When the thread's latest turn last moved; a Work runtime row carries it. */
+  readonly lastTurnAt?: UtcTimestamp | undefined;
   readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries | undefined;
 }
 
@@ -80,6 +82,7 @@ interface CodeNavigationRead {
   readonly activity: ReadonlyArray<{
     readonly threadId: string;
     readonly lastSequence: GlobalSequence;
+    readonly lastTurnAt?: UtcTimestamp | undefined;
   }>;
   readonly plannerThreadIds?: ReadonlyArray<string> | undefined;
 }
@@ -365,11 +368,12 @@ export class ThreadListService {
     }
     const code = await this.#sources.code.navigation(windowId);
     const reports = new Map(code.runtime.map((row) => [String(row.threadId), row] as const));
-    const activity = new Map(code.activity.map((row) => [String(row.threadId), row.lastSequence]));
+    const activity = new Map(code.activity.map((row) => [String(row.threadId), row]));
     const planners = new Set((code.plannerThreadIds ?? []).map(String));
     return code.threads.flatMap((thread) => {
       const report = reports.get(String(thread.id));
-      const lastSequence = activity.get(String(thread.id));
+      const moved = activity.get(String(thread.id));
+      const lastSequence = moved?.lastSequence;
       return candidate(
         "code",
         thread,
@@ -378,6 +382,9 @@ export class ThreadListService {
         {
           ...(planners.has(String(thread.id)) ? { coordinator: true as const } : {}),
           ...(lastSequence === undefined ? {} : { lastSequence }),
+          // A turn leaves the thread's own `updatedAt` where it was, so the
+          // row carries when its last turn moved for the reader to age it by.
+          ...(moved?.lastTurnAt === undefined ? {} : { lastTurnAt: moved.lastTurnAt }),
         },
       );
     });
@@ -447,6 +454,7 @@ function candidate(
     ...(report?.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report?.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),
     ...(report?.lastSequence === undefined ? {} : { lastSequence: report.lastSequence }),
+    ...(report?.lastTurnAt === undefined ? {} : { lastTurnAt: report.lastTurnAt }),
     ...(report?.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
     ...(report?.limited === undefined ? {} : { limited: report.limited }),
     ...(report?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),

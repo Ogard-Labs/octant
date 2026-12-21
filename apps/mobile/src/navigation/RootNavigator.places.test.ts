@@ -225,6 +225,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
       readonly inspectorHost?: import("../inbox/ThreadScreen").ThreadInspectorHost | undefined;
       readonly focusTurnId?: string;
       readonly focusMessage?: { readonly role: string };
+      readonly focusDesign?: { readonly canvasId: string; readonly blockId: string };
       readonly selected?: MobileInboxRow;
       readonly decisionReview?: import("../inbox/NextThreadBar").DecisionReviewControl | undefined;
       readonly stageBar?: import("./StageHeaderBar").StageBarControls;
@@ -254,6 +255,7 @@ vi.mock("../inbox/ThreadScreen", async () => {
             "data-testid": "thread",
             "data-turn": props.focusTurnId,
             "data-role": props.focusMessage?.role,
+            "data-design": props.focusDesign && props.focusDesign.blockId,
             "data-host": props.selected?.hostId,
           },
           props.selected?.threadId,
@@ -649,6 +651,73 @@ describe("the phone's navigation", () => {
     expect(tabs).toEqual(["Threads", "Inbox", "Pull requests", "Settings"]);
     // The thread list is the first thing shown, with To-dos in its bar.
     expect(seen("mobile-threads")).toBeDefined();
+  });
+
+  it("toggles threads without opening them, drops folded rows and exits on leaving the list", async () => {
+    const { folded } = livePlaceListState.threads.read();
+    context.session = {
+      ...session,
+      hosts: session.hosts.map((host) => ({ ...host, keyId: "selection" })),
+      transports: session.hosts.map(
+        ({ hostId }): MobileRemoteTransport => ({
+          hostId,
+          authenticatedFetch: async ({ path }) =>
+            path === "/api/remote/auth/device" ? pairedDevice(hostId) : Response.json({}),
+        }),
+      ),
+    };
+    try {
+      context.rows = [
+        row("first", { version: 2 }),
+        row("other", { version: 4, hostId: laptop, live: "working" }),
+      ];
+      await render();
+      await press("mobile-header-more");
+      await press("mobile-header-more-page-mobile-thread-select");
+      const count = () => seen("mobile-selection-count")?.textContent;
+      expect(count()).toBe("0 selected");
+      await press("mobile-home-thread-row-code-first");
+      expect(count()).toBe("1 selected");
+      expect(seen("thread")).toBeUndefined();
+      await press("mobile-home-thread-row-code-first");
+      expect(count()).toBe("0 selected");
+      await press("mobile-selection-all");
+      expect(count()).toBe("2 selected");
+      expect(seen("mobile-selection-put-away")).toBeUndefined();
+      await press("mobile-home-group-working-toggle");
+      expect(count()).toBe("1 selected");
+      expect(seen("mobile-selection-put-away")).toBeDefined();
+      await press("mobile-home-group-working-toggle");
+      expect(count()).toBe("1 selected");
+      await press("mobile-tab-inbox");
+      await press("mobile-tab-threads");
+      expect(count()).toBeUndefined();
+    } finally {
+      act(() => livePlaceListState.threads.keep({ folded }));
+    }
+  });
+
+  it("keeps the iPad's open thread separate from the selection across computers", async () => {
+    const width = document.documentElement.clientWidth;
+    await resize(1024);
+    try {
+      context.rows = [row("same", { version: 1 }), row("same", { hostId: laptop, version: 2 })];
+      await render();
+      await press("mobile-home-thread-row-code-same");
+      const open = seen("thread")?.dataset.host;
+      await press("mobile-sidebar-list-menu");
+      await press("mobile-sidebar-list-menu-list-select");
+      expect(seen("mobile-selection-count")?.textContent).toBe("0 selected");
+      await press("mobile-home-thread-row-code-same");
+      expect(seen("mobile-selection-count")?.textContent).toBe("1 selected");
+      await press("mobile-selection-all");
+      expect(seen("mobile-selection-count")?.textContent).toBe("2 selected");
+      await press("mobile-selection-done");
+      expect(seen("mobile-selection-count")).toBeUndefined();
+      expect(seen("thread")?.dataset.host).toBe(open);
+    } finally {
+      await resize(width);
+    }
   });
 
   it("keeps hidden places reachable and carries promoted pages and their selection across a fold", async () => {
@@ -1412,6 +1481,40 @@ describe("the phone's navigation", () => {
       } else expect(seen("thread")).toBeUndefined();
     },
   );
+
+  it("opens a design the computer sent on its thread, and offers no draft with it", async () => {
+    const requestId = "33333333-3333-4333-8333-333333333333";
+    const target = {
+      mode: "work",
+      threadId: laptop,
+      canvas: { canvasId: studio, blockId: "site" },
+    };
+    const answers: unknown[] = [];
+    const paired: MobileRemoteTransport = {
+      hostId: studio,
+      authenticatedFetch: async (input) => {
+        if (input.path !== "/api/threads/continue-on-phone") return Response.json({});
+        if (input.method === "GET")
+          return Response.json({ requestId, destination: "design", title: "Review" });
+        answers.push(JSON.parse(String(input.body)));
+        return Response.json({ title: "Review", target });
+      },
+    };
+    context.session = {
+      ...session,
+      hosts: [{ hostId: studio, label: "Studio", hostKeyFingerprint: "key" }],
+      health: [{ hostId: studio, kind: "ready" }],
+      transports: [paired],
+      transportForHost: () => paired,
+    };
+    await render();
+    expect(seen("mobile-phone-continuation")?.textContent).toContain("Design");
+    expect(seen("mobile-phone-continuation-open-with-draft")).toBeUndefined();
+    await press("mobile-phone-continuation-open");
+    expect(answers).toEqual([{ kind: "open", requestId }]);
+    expect(seen("thread")?.textContent).toBe(laptop);
+    expect(seen("thread")?.dataset.design).toBe("site");
+  });
 
   it("opens a tapped thread notification on that thread, and Back returns to its list", async () => {
     const consumed = vi.fn();

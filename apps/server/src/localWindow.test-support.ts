@@ -6,9 +6,9 @@ import { makePersistenceLive, Persistence } from "./persistence/persistenceServi
 import { startOctantServer, type ServeOptions } from "./server";
 
 const origin = "http://127.0.0.1:13773";
-export type LocalTestWindow = Awaited<ReturnType<typeof openWindow>>;
+export type LocalTestWindow = Awaited<ReturnType<typeof openTestWindow>>;
 
-async function openWindow(dispatch: ServeOptions["fetch"], desktopBridgeSecret: string) {
+export async function openTestWindow(dispatch: ServeOptions["fetch"], desktopBridgeSecret: string) {
   const windowId = randomUUID();
   const capability = randomBytes(32).toString("base64url");
   const rendererIdentity = randomBytes(32).toString("base64url");
@@ -23,23 +23,23 @@ async function openWindow(dispatch: ServeOptions["fetch"], desktopBridgeSecret: 
     }),
   );
   expect(registered.status).toBe(204);
+  const request = (path: string, init?: RequestInit) => {
+    const input = new Request(origin + path, init);
+    input.headers.set("x-octant-window-capability", capability);
+    input.headers.set("x-octant-renderer-identity", rendererIdentity);
+    return dispatch(input);
+  };
   async function json(
     path: string,
     method: "GET" | "POST" = "GET",
     body?: unknown,
     expectedStatus?: number,
   ) {
-    const response = await dispatch(
-      new Request(origin + path, {
-        method,
-        headers: {
-          "content-type": "application/json",
-          "x-octant-window-capability": capability,
-          "x-octant-renderer-identity": rendererIdentity,
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-    );
+    const response = await request(path, {
+      method,
+      headers: { "content-type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
     const result: unknown = await response.json();
     expect(
       expectedStatus === undefined ? response.ok : response.status === expectedStatus,
@@ -47,13 +47,23 @@ async function openWindow(dispatch: ServeOptions["fetch"], desktopBridgeSecret: 
     ).toBe(true);
     return result;
   }
-  return { windowId, json };
+  const admin = (path: string, body: object) =>
+    request("/api/desktop/remote/" + path, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-octant-desktop-secret": desktopBridgeSecret,
+      },
+      body: JSON.stringify(body),
+    });
+  return { windowId, json, admin, request };
 }
 
 // Each scope owns a new server and SQLite connection. Only the data directory survives.
 export function withLocalWindow<T>(
   dataDirectory: string,
   run: (window: LocalTestWindow, journal: Journal) => Promise<T>,
+  codeFileHelperPath?: string,
 ) {
   return Effect.runPromise(
     Effect.scoped(
@@ -65,6 +75,7 @@ export function withLocalWindow<T>(
           hostname: "127.0.0.1",
           port: 0,
           desktopBridgeSecret,
+          ...(codeFileHelperPath === undefined ? {} : { codeFileHelperPath }),
           serve: ({ fetch }) => {
             dispatch = fetch;
             return { url: new URL(origin), stop() {} };
@@ -72,7 +83,7 @@ export function withLocalWindow<T>(
         });
         return yield* Effect.promise(async () => {
           if (!dispatch) throw new Error("The host did not register its routes.");
-          return run(await openWindow(dispatch, desktopBridgeSecret), journal);
+          return run(await openTestWindow(dispatch, desktopBridgeSecret), journal);
         });
       }),
     ).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),

@@ -11,10 +11,11 @@ function database() {
   const connection = openNodeSqlite(":memory:");
   connection.exec(`
     CREATE TABLE event_journal (global_sequence INTEGER PRIMARY KEY, occurred_at TEXT NOT NULL);
-    CREATE TABLE code_thread_activity_projection (thread_id TEXT PRIMARY KEY, last_sequence INTEGER NOT NULL);
+    CREATE TABLE code_thread_activity_projection (thread_id TEXT PRIMARY KEY, last_sequence INTEGER NOT NULL, last_turn_at TEXT);
     CREATE TABLE chat_attempt_projection (attempt_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, last_sequence INTEGER NOT NULL);
     INSERT INTO event_journal VALUES (1, '2026-09-01T10:00:00.000Z'), (2, '2026-09-05T10:00:00.000Z'), (3, '2026-09-09T10:00:00.000Z');
-    INSERT INTO code_thread_activity_projection VALUES ('code-a', 2), ('code-b', 3);
+    INSERT INTO code_thread_activity_projection VALUES
+      ('code-a', 3, '2026-09-05T10:00:00.000Z'), ('code-b', 3, '2026-09-09T10:00:00.000Z'), ('code-looked-at', 3, NULL);
     INSERT INTO chat_attempt_projection VALUES ('one', 'chat-a', 1), ('two', 'chat-a', 3), ('three', 'chat-b', 2);
   `);
   return connection;
@@ -55,6 +56,16 @@ describe("quiet-thread activity reads", () => {
       ]),
     );
     expect(prepared).toHaveLength(1);
+  });
+
+  it("counts a Code thread's last turn, not a later read of its checkout", () => {
+    const connection = database();
+    // code-a's newest operation event (sequence 3, 9 September) is a read a
+    // window made; its last turn moved on 5 September.
+    expect(readCodeThreadActivityTime(connection, "code-a")).toBe("2026-09-05T10:00:00.000Z");
+    // A thread a window only ever read has no activity at all.
+    expect(readCodeThreadActivityTimes(connection).has("code-looked-at")).toBe(false);
+    expect(readCodeThreadActivityTime(connection, "code-looked-at")).toBeUndefined();
   });
 
   it("reads one thread's latest activity, and none for a thread that never ran", () => {

@@ -1447,6 +1447,8 @@ describe("restarts around a workflow's Code turn, restart continuation and the p
     const writes = refused;
     await host.boot.recovered;
     expect(codeEnds(host, step.operationId)).toEqual([]);
+    // The stop left the step's harness turn open, so the window offers Resume.
+    expect((await harnessSession(host, step.threadId))?.status).toBe("recovery-required");
     // The person resumes the thread and sends a turn of their own, which the next restart cuts off.
     await resumeHarnessFromWindow(host, step.threadId);
     const person = await sendPersonTurn(host, step.threadId, `${PERSON_MARKER} Carry on.`);

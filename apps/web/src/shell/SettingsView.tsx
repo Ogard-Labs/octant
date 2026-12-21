@@ -327,6 +327,7 @@ const LazyRemoteComputerProviderScope = lazy(async () => ({
 }));
 
 export interface SettingsViewProps {
+  readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
   readonly chatController?: ChatController;
@@ -509,6 +510,8 @@ export function SettingsView(props: SettingsViewProps) {
   const capabilities: SettingsNativeCapabilities = {
     nativeBoundsAvailable: props.nativeBoundsAvailable,
     sidebarVibrancySupported: props.sidebarVibrancySupported,
+    envFileCloningOffered:
+      props.offerEnvFileCloning === true && (props.codeProjects?.length ?? 0) > 0,
     worktreeListsAvailable: props.archivedWorktreesClient !== undefined,
     diskCleanupAvailable: props.diskCleanupClient !== undefined,
   };
@@ -3880,6 +3883,7 @@ function WorktreesSection({ focusedSetting, props, capabilities }: AppearanceSec
     <div className="settings-code-stack" id="settings-worktrees">
       {props.codeController?.bootstrap === undefined ? null : (
         <CodeWorktreeSettingsSection
+          offerEnvFileCloning={capabilities.envFileCloningOffered === true}
           codeProjects={props.codeProjects}
           focusedSetting={focusedSetting}
           onUpdate={props.codeController.updateSettings}

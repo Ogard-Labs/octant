@@ -186,7 +186,7 @@ describe("test selection for a pull request", () => {
       "docs/design/workspace.md",
       "scripts/initial-renderer-budget.json",
     ]);
-    expect(macos).toEqual({ desktop: false, server: false });
+    expect(macos).toEqual({ desktop: false, server: false, recording: false });
     expect([...jobs].sort()).toEqual(["desktop", "web"]);
     expect(selectCiTests(["scripts/initial-renderer-budget.json"]).jobs).toEqual([]);
     expect(
@@ -196,7 +196,7 @@ describe("test selection for a pull request", () => {
 
   it("runs the server, process and native checks without testing the renderer", () => {
     const { jobs, macos } = selectCiTests(["apps/server/src/chat/chatService.ts"]);
-    expect(macos).toEqual({ desktop: false, server: true });
+    expect(macos).toEqual({ desktop: false, server: true, recording: false });
     expect(jobs).toEqual(
       expect.arrayContaining([
         "server",
@@ -218,7 +218,7 @@ describe("test selection for a pull request", () => {
       "packages/provider-sdk/src/index.ts",
       "apps/share/src/main.ts",
     ]);
-    expect(macos).toEqual({ desktop: true, server: true });
+    expect(macos).toEqual({ desktop: true, server: true, recording: false });
     expect(jobs).toEqual(
       expect.arrayContaining(["server", "web", "packages", "share-image", "desktop"]),
     );
@@ -236,20 +236,34 @@ describe("test selection for a pull request", () => {
     const desktop = "apps/desktop/src/main.ts";
     const plan = selectCiTests([desktop]);
     expect(plan.jobs).toContain("desktop");
-    expect(plan.macos).toEqual({ desktop: true, server: false });
+    expect(plan.macos).toEqual({ desktop: true, server: false, recording: false });
     for (const files of [
       [desktop, "apps/server/src/main.ts"],
       ["apps/desktop/native/sandbox-scope/OctantSandboxScope.c"],
     ]) {
-      expect(selectCiTests(files).macos).toEqual({ desktop: true, server: true });
+      expect(selectCiTests(files).macos).toEqual({ desktop: true, server: true, recording: false });
     }
+  });
+
+  it.each([
+    "apps/web/src/canvas/tabRecording.ts",
+    "apps/web/src/canvas/TabRecordControls.tsx",
+    "apps/web/src/canvas/designRecording.ts",
+  ])("records a player in a real Chrome on macOS when %s changes", (file) => {
+    const plan = selectCiTests([file]);
+    expect(plan.jobs).toContain("desktop");
+    expect(plan.macos).toEqual({ desktop: false, server: false, recording: true });
+  });
+
+  it("leaves the recording check off for the recording's own unit tests", () => {
+    expect(selectCiTests(["apps/web/src/canvas/tabRecording.test.ts"]).macos.recording).toBe(false);
   });
 
   it("selects just the phone suite for an isolated mobile change", () => {
     expect(selectCiTests(["apps/mobile/src/App.tsx"])).toEqual({
       jobs: ["packages"],
       filters: "--filter=@octant/mobile",
-      macos: { desktop: false, server: false },
+      macos: { desktop: false, server: false, recording: false },
     });
   });
 
@@ -279,7 +293,7 @@ describe("test selection for a pull request", () => {
 
   it("falls back to all suites for missing diffs, shared tooling, manifest changes and unknown paths", () => {
     const full = selectCiTests([]);
-    expect(full.macos).toEqual({ desktop: true, server: true });
+    expect(full.macos).toEqual({ desktop: true, server: true, recording: true });
     expect(full.jobs).toEqual(
       expect.arrayContaining([
         "web",

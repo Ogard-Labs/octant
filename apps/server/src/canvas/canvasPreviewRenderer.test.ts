@@ -12,6 +12,7 @@ import {
   CANVAS_PICTURE_DRAWINGS_WAITING,
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
+  canvasExportPrintSheetsPage,
   canvasExportSheetsPage,
   canvasPreviewAssetPath,
   canvasPreviewDesignPageIndex,
@@ -449,7 +450,7 @@ describe("picture export of a design", () => {
   ];
 
   /** A browser whose pages record what they are asked to do. */
-  function recordingBrowser(log: string[]) {
+  function recordingBrowser(log: string[], printsAsDrawn: ReadonlyArray<boolean> = []) {
     let tabs = 0;
     const newPage = async () => {
       const id = `tab${String(tabs)}`;
@@ -457,7 +458,22 @@ describe("picture export of a design", () => {
       log.push(`open ${id}`);
       return {
         goto: async () => undefined,
-        evaluate: async () => undefined,
+        waitForFunction: async (_check: unknown, selector: unknown) => {
+          log.push(`${id} settle ${String(selector)}`);
+        },
+        evaluate: async (fn: { readonly name: string }, arg: unknown) => {
+          if (fn.name === "readSlidesPrintAsDrawn") {
+            log.push(`${id} read print`);
+            return printsAsDrawn;
+          }
+          if (fn.name === "placeDeckPrintPictures") {
+            const placed = arg as { readonly slides: ReadonlyArray<string | null> };
+            log.push(
+              `${id} place ${placed.slides.map((slide) => (slide === null ? "drawn" : "picture")).join(" ")}`,
+            );
+          }
+          return undefined;
+        },
         waitForTimeout: async () => undefined,
         locator: () => ({
           nth: (index: number) => ({
@@ -485,7 +501,11 @@ describe("picture export of a design", () => {
     };
   }
 
-  async function exportAs(format: "png" | "pdf", log: string[]) {
+  async function exportAs(
+    format: "png" | "pdf",
+    log: string[],
+    printsAsDrawn: ReadonlyArray<boolean> = [],
+  ) {
     const assets = await mkdtemp(join(tmpdir(), "octant-canvas-export-"));
     try {
       const renderer = createPlaywrightCanvasPreviewRenderer({
@@ -493,7 +513,7 @@ describe("picture export of a design", () => {
         executableCandidates: ["/nonexistent/chromium"],
         executable: async () => true,
         // The fake carries only the calls an export makes.
-        launch: async () => recordingBrowser(log) as never,
+        launch: async () => recordingBrowser(log, printsAsDrawn) as never,
       });
       return await renderer.renderPictures({
         format,
@@ -505,20 +525,20 @@ describe("picture export of a design", () => {
     }
   }
 
-  it("prints a PDF from a page of the frames' pictures instead of from the live frames", async () => {
+  it("prints a frame print keeps as drawn from the page itself, and only the others as pictures", async () => {
     const log: string[] = [];
-    await expect(exportAs("pdf", log)).resolves.toEqual({
+    await expect(exportAs("pdf", log, [true, false])).resolves.toEqual({
       kind: "rendered",
       files: [new Uint8Array([37])],
     });
     expect(log).toEqual([
       "scale 2",
       "open tab0",
-      "tab0 screenshot 0",
+      "tab0 settle .octant-sheet",
+      "tab0 read print",
       "tab0 screenshot 1",
-      "open tab1",
-      "tab1 setContent images",
-      "tab1 pdf",
+      "tab0 place drawn picture",
+      "tab0 pdf",
     ]);
   });
 
@@ -723,13 +743,33 @@ describe("picture export of a design", () => {
     });
   });
 
-  it("holds each frame's picture inline, with no frame and no way to load anything", () => {
-    const page = canvasExportSheetsPage(frames, [new Uint8Array([1, 2]), new Uint8Array([3])]);
-    expect(page).not.toContain("<iframe");
-    expect(page).toContain("data:image/png;base64,AQI=");
-    expect(page).toContain("img-src data:");
-    expect(page).not.toContain("frame-src");
-    expect(canvasExportSheetsPage(frames)).toContain("<iframe");
+  it("writes a frame that runs nothing into its sheet for print, same-origin and still scriptless", () => {
+    const exported =
+      '<!doctype html><html><head><meta charset="utf-8"><title>"a" & b</title></head><body><p>a</p></body></html>';
+    const page = canvasExportPrintSheetsPage([
+      { page: exported, sandbox: "", width: 390, height: 844 },
+      { page: "<p>b</p>", sandbox: "allow-scripts", width: 390, height: 844 },
+    ]);
+    expect(page).toContain('<iframe sandbox="allow-same-origin" srcdoc="');
+    // The frame's colours are exact ahead of its own rules, and its quotes
+    // cannot end the attribute.
+    expect(page).toContain(
+      "<meta charset=&quot;utf-8&quot;><style>:root { print-color-adjust: exact; -webkit-print-color-adjust: exact; }</style><title>&quot;a&quot; &amp; b</title>",
+    );
+    expect(page).not.toContain('<title>"a"');
+    // A running frame stays the served page, sandboxed to its scripts.
+    expect(page).toContain('<iframe sandbox="allow-scripts" src="/design-page/1"');
+    expect(page).not.toContain("allow-scripts allow-same-origin");
+    expect(page).toContain("img-src data:; font-src data:; frame-src 'self'");
+    expect(page).not.toContain("script-src");
+    expect(page).toContain("print-color-adjust: exact");
+  });
+
+  it("serves each frame on the picture sheets page, which loads nothing else", () => {
+    const page = canvasExportSheetsPage(frames);
+    expect(page).toContain('<iframe sandbox="" src="/design-page/1"');
+    expect(page).toContain("default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'");
+    expect(page).not.toContain("img-src");
   });
 
   it("injects workspace theme tokens, semantic aliases, and the 8px html gutter ahead of author styles for standalone HTML previews", () => {

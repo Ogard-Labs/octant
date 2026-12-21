@@ -33,6 +33,7 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { AwayRecap } from "./AwayRecap";
 import { ThreadUndo } from "./ThreadUndo";
 import { ThreadList } from "./ThreadList";
+import { useThreadSelection } from "./useThreadSelection";
 import { filterThreads, type ThreadRoleFilter } from "./threadFilters";
 import {
   arrangeMobileThreads,
@@ -324,10 +325,12 @@ export function ThreadsScreen(props: {
   const projectId =
     heldProject === "all" ? "all" : `${heldProject.hostId}:${heldProject.projectId}`;
 
+  const selection = useThreadSelection(listItems);
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-threads">
       {embedded ? null : (
         <ScreenHeader
+          selection={selection}
           actions={[
             ...(props.onOpenActivity
               ? [
@@ -361,6 +364,7 @@ export function ThreadsScreen(props: {
         />
       )}
       <ThreadList
+        selection={selection}
         hiddenDetails={hiddenDetails}
         contentContainerStyle={styles.content}
         header={

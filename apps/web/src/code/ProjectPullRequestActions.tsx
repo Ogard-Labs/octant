@@ -15,6 +15,12 @@ import { reviewLineComments, type PullRequestLineDraft } from "./pullRequestLine
 /** The person's own actions on a pull request, before the pane names its target. */
 export type ProjectPullRequestPersonAction =
   | {
+      readonly kind: "edit";
+      readonly body: string;
+      readonly expectedBodySha256?: string;
+      readonly expectedUpdatedAt?: string;
+    }
+  | {
       readonly kind: "labels";
       readonly add: ReadonlyArray<string>;
       readonly remove: ReadonlyArray<string>;
@@ -616,6 +622,7 @@ export const GITLAB_QUICK_ACTION =
 /** Every text an action would send, for the quick-action check. */
 export function actionTexts(action: ProjectPullRequestPersonAction): ReadonlyArray<string> {
   switch (action.kind) {
+    case "edit":
     case "comment":
     case "reply":
       return [action.body];

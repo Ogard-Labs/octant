@@ -1,5 +1,7 @@
 import type { OwnerUnlockNotGiven, PullRequestReviewClient } from "@octant/client-runtime";
 import {
+  type CodeCheckoutId,
+  type CodeOperationResult,
   type CodeProjectPullRequestActionContext,
   type CodeProjectPullRequestActionOutcome,
   type CodeProjectPullRequestDetailObserved,
@@ -14,6 +16,7 @@ import {
   type CodeThreadId,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
+import type { CodeGitDraftReview } from "@octant/contracts/code-operations";
 import { Activity, GitBranch, MessageSquare, RefreshCw } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -22,6 +25,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { PullRequestStatePill } from "./PullRequestStatePill";
 import { pullRequestReference } from "./pullRequestListView";
 import type { CodeThreadRestOutcome } from "./useCodeController";
+import { PullRequestDescriptionRedraft } from "./PullRequestDescriptionRedraft";
 import { PullRequestMarkdown } from "./pullRequestMarkdown";
 import { CodeBlock } from "../transcript/CodeBlock";
 import "./project-pull-request-review.css";
@@ -63,6 +67,11 @@ export interface ProjectPullRequestReviewPaneProps {
     headSha: string,
   ) => Promise<CodeProjectPullRequestMergeOutcome | OwnerUnlockNotGiven>;
   readonly onRefresh?: () => void;
+  readonly onRedraftDescription?: (scope: {
+    readonly threadId: CodeThreadId;
+    readonly checkoutId: CodeCheckoutId;
+    readonly reviewedPullRequest: CodeGitDraftReview;
+  }) => Promise<CodeOperationResult>;
   /**
    * The person's own labels, comment, review reply, close, and reopen; absent
    * where the host has no such actions.
@@ -558,18 +567,20 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
           <h2>Description</h2>
           {stale("description") ? <StaleTag section="description" /> : null}
         </header>
-        {detail.description.length === 0 ? (
-          <p role="status">No description provided.</p>
-        ) : (
-          <>
-            <PullRequestMarkdown body={detail.description} className="code-pr-review__prose" />
-            <OctantCollapsible className="code-pr-review__source" summary="Original description">
-              <div className="code-pr-review__diff">
-                <CodeBlock code={detail.description} language="markdown" />
-              </div>
-            </OctantCollapsible>
-          </>
-        )}
+        <PullRequestDescriptionRedraft review={props}>
+          {detail.description.length === 0 ? (
+            <p role="status">No description provided.</p>
+          ) : (
+            <>
+              <PullRequestMarkdown body={detail.description} className="code-pr-review__prose" />
+              <OctantCollapsible className="code-pr-review__source" summary="Original description">
+                <div className="code-pr-review__diff">
+                  <CodeBlock code={detail.description} language="markdown" />
+                </div>
+              </OctantCollapsible>
+            </>
+          )}
+        </PullRequestDescriptionRedraft>
       </section>
 
       <section aria-label="Pull request commits" className="code-pr-review__section">

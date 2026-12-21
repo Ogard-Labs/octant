@@ -83,7 +83,8 @@
     "smoke:browser-download-manifest-ui": "bun scripts/smoke-browser-download-manifest-ui.ts",
     "smoke:browser-download-source": "bun scripts/smoke-browser-download-source.ts",
     "smoke:browser-find-zoom": "bun scripts/smoke-browser-find-zoom.ts",
-    "smoke:browser-local-navigation": "bun scripts/smoke-browser-local-navigation.ts"
+    "smoke:browser-local-navigation": "bun scripts/smoke-browser-local-navigation.ts",
+    "smoke:tab-recording": "bun scripts/smoke-tab-recording.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

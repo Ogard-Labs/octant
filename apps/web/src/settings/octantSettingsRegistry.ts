@@ -856,6 +856,20 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "worktree start from origin remote upstream base branch fetch latest commit local",
         },
         {
+          id: settingId("code-worktree-clone-dependencies"),
+          label: "Clone dependencies into new worktrees",
+          scope: "app",
+          keywords:
+            "worktree clone dependencies node_modules Pods .turbo .next cache APFS copy-on-write Mac",
+        },
+        {
+          id: settingId("code-worktree-clone-env-files"),
+          label: "Also clone .env files",
+          scope: "project",
+          nativeRequired: "envFileCloningOffered",
+          keywords: "worktree clone .env files ignored local Project environment",
+        },
+        {
           id: settingId("code-background-fetch"),
           label: "Fetch in the background",
           scope: "app",

@@ -8,7 +8,7 @@ import type {
 } from "@react-navigation/native-stack";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
-import type { ScreenHeaderAction } from "./ScreenHeader";
+import type { ScreenHeader as ScreenHeaderComponent, ScreenHeaderAction } from "./ScreenHeader";
 
 const native = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
@@ -23,6 +23,7 @@ vi.mock("react-native", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
   Platform: native.platform,
 }));
+vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({
     setOptions: (options: NativeStackNavigationOptions) => {
@@ -89,12 +90,9 @@ afterEach(() => {
   native.frameWidth = 402;
 });
 
-async function render(props: {
-  readonly title: string;
-  readonly place?: boolean;
-  readonly subtitle?: string;
-  readonly actions?: ReadonlyArray<ScreenHeaderAction>;
-}): Promise<NativeStackNavigationOptions> {
+async function render(
+  props: Parameters<typeof ScreenHeaderComponent>[0],
+): Promise<NativeStackNavigationOptions> {
   const { ScreenHeader } = await import("./ScreenHeader");
   root = createRoot(document.createElement("div"));
   await act(async () =>
@@ -120,6 +118,32 @@ function titleWidth(options: NativeStackNavigationOptions): ViewStyle["maxWidth"
   const element = item.element as ReactElement<{ readonly style: ViewStyle }>;
   return StyleSheet.flatten(element.props.style)?.maxWidth;
 }
+
+it("offers Select even on a list with no other actions, then puts the count between Select All and Done", async () => {
+  const selection = { active: false, count: 0, start: vi.fn(), all: vi.fn(), end: vi.fn() };
+  const [menu] = barItems(await render({ title: "Working", selection }));
+  if (menu?.type !== "menu") throw new Error("The list has no menu.");
+  const [select] = menu.menu.items;
+  if (select?.type !== "action") throw new Error("The menu has no action.");
+  expect(select.label).toBe("Select");
+  select.onPress();
+  expect(selection.start).toHaveBeenCalledOnce();
+  act(() => root?.unmount());
+  const options = await render({
+    title: "Working",
+    selection: { ...selection, active: true, count: 3 },
+  });
+  expect(options.headerTitle).toBe("3 selected");
+  expect(options.headerBackVisible).toBe(false);
+  const [all] = options.unstable_headerLeftItems?.(BAR) ?? [];
+  const [done] = barItems(options);
+  if (all?.type !== "button" || done?.type !== "button") throw new Error("Missing controls.");
+  expect([all.label, done.label]).toEqual(["Select All", "Done"]);
+  all.onPress();
+  done.onPress();
+  expect(selection.all).toHaveBeenCalledOnce();
+  expect(selection.end).toHaveBeenCalledOnce();
+});
 
 it("folds a thread's actions after the first into one system menu that reaches each of them", async () => {
   const options = await render({

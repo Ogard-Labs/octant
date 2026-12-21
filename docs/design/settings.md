@@ -1480,8 +1480,17 @@ other row's control; Change… opens the path field and a desktop **Browse…** 
 and live status/path preview—missing folders are created automatically on first
 worktree when their parent/mount is present, and unmounted external drives are
 reported and refused—while existing worktrees stay where they are; **Start
-from remote**, a switch on by default; **Fetch in the background**, the
-shared number field with "s" in its unit slot, how often every Project's remote
+from remote**, a switch on by default, and **Clone dependencies into new
+worktrees**, also on by default and following Scope. On a Mac the latter
+clones Git-ignored `node_modules`, `Pods`, `.turbo` and `.next/cache` on the
+same APFS volume before setup. **Also clone .env files** appears only for a
+selected Project at a window on this computer. It is off by default and
+independent of both dependency cloning and **Use its own settings**. The
+agent can read the cloned Git-ignored `.env` and `.env.*` files. Keys,
+certificates, credentials and protected files stay excluded. Both kinds of
+clone count as ignored files for automatic cleanup. See
+[Dependency clone](code-worktrees.md#project-actions-hooks-and-worktree-setup).
+Creation continues with **Fetch in the background**, the shared number field with "s" in its unit slot, how often every Project's remote
 is fetched, 30 unless changed and 0 for off;
 and **Pull the default branch**, a switch off by default that also follows the
 Scope; see [Background fetch and

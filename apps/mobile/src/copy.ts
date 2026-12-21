@@ -174,6 +174,9 @@ export const MOBILE_COPY = {
   threadDetails: "Thread details",
   /** The bar's one menu holding a screen's actions after its first. */
   screenMoreActions: "More",
+  selectThreads: "Select",
+  selectAllThreads: "Select All",
+  threadsSelected: (count: number): string => `${count} selected`,
   threadViews: "Views",
   threadViewsAndPanes: "Views and panes",
   toolCallsOne: "1 tool call",

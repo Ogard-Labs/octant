@@ -175,6 +175,12 @@ import {
 } from "./gitObservationPort";
 import { GitService } from "./gitService";
 import {
+  readPullRequestTemplate,
+  templateBaseRefs,
+  type PullRequestTemplateRead,
+} from "./pullRequestTemplate";
+import { withLinkedIssueReferences } from "@octant/domain/tracker-issue-write-policy";
+import {
   CodeOperationEventStore,
   MAX_CODE_OPERATION_REPLAY_LIMIT,
   type CodeConversationWindowRead,
@@ -790,7 +796,7 @@ export interface CodeOperationRuntimeOptions {
    */
   readonly repositoryTestDiscovery?: Pick<RepositoryTestDiscoveryService, "discover">;
   readonly gitObservationPort?: Pick<GitObservationPort, "observe"> &
-    Partial<Pick<GitObservationPort, "readCapturedFile">> &
+    Partial<Pick<GitObservationPort, "readCapturedFile" | "readCommittedTextFile">> &
     Partial<
       Pick<
         GitObservationPort,
@@ -1379,7 +1385,10 @@ export interface CodeOperationRuntimeOptions {
   /** Reads the `#thread` mentions a turn names, on that turn's own principal. */
   readonly resolveThreadMentionContext?: CodeOperationServiceOptions["resolveThreadMentionContext"];
   readonly resolveSideChatReturns?: CodeOperationServiceOptions["resolveSideChatReturns"];
-  readonly projectForge?: CodeOperationServiceOptions["projectForge"];
+  readonly projectForge?: (
+    projectId: CodeThread["projectId"],
+    lookup?: "local",
+  ) => Promise<"gitlab" | undefined>;
   readonly gitlabMergeRequests?: CodeOperationServiceOptions["gitlabMergeRequests"];
   readonly resolvePullRequestLineNotesAuthorship?: CodeOperationServiceOptions["resolvePullRequestLineNotesAuthorship"];
   /** Reads the `@file` mentions a turn names against this thread's bound root. */
@@ -2043,11 +2052,7 @@ export function createCodeOperationRuntime(
   const gitService = new GitService(observation, mutation);
   const git = {
     ...codeOperationGitPort(gitService),
-    draft: (input: {
-      readonly thread: CodeThread;
-      readonly checkoutRoot: string;
-      readonly purpose: "commit-message" | "pull-request";
-    }) => draftDeliveryText(options, gitService, input),
+    draft: (input) => draftDeliveryText(options, gitService, input),
   } satisfies CodeOperationGitPort;
   const pullRequests = options.pullRequestPort ?? createPullRequestPort(options);
   const reviewFindings = new ReviewFindingService({
@@ -9089,6 +9094,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             requestCreate: (commands, signal) =>
               this.#askPullRequestCreateApproval(active, commands, signal),
           },
+          pullRequestTemplate: async (signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable", reason: "unreadable" }
+              : threadPullRequestTemplate(this.#options, this.#git, active, signal),
           // A server thread's Git runs on its server, which this host's Git
           // cannot read; `create` then pushes and lets Git answer.
           remoteBranchHead: async (input, signal) =>
@@ -10245,8 +10254,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             diagnostics: { ...endedTurn.diagnostics, hostRequestedInput },
           };
         }
+        // A turn the shutdown cut off before it journaled how it ended is left
+        // as a crash leaves it, for the harness as for its own record: the
+        // harness turn stays open, so the next start reads the session as
+        // needing recovery. Reported here, its end settled that turn whenever
+        // it reached the journal before the journal closed, and a restart read
+        // the same cut-off session as idle or as needing recovery by timing.
+        const leftForRestart =
+          active.shutDown === true &&
+          (active.lastPersistedState === undefined || active.lastPersistedState === "running");
         try {
-          this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
+          if (!leftForRestart) this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
         } catch {
           // The harness's own record of the turn's end is its bookkeeping. A
           // turn still running when the host stops ends after the journal
@@ -12103,19 +12121,28 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
 async function draftDeliveryText(
   options: CodeOperationRuntimeOptions,
   git: GitService,
-  input: {
-    readonly thread: CodeThread;
-    readonly checkoutRoot: string;
-    readonly purpose: "commit-message" | "pull-request";
-  },
+  input: GitDraftInput,
 ): Promise<CodeGitDraftResult> {
   const observed = await git.observe(input.checkoutRoot);
   if (observed.status !== "ready") return { status: "unavailable" };
+  const review = input.reviewedPullRequest;
+  if (
+    review !== undefined &&
+    (observed.head.kind !== "branch" ||
+      observed.head.name !== review.headBranch ||
+      observed.head.oid !== review.headSha)
+  )
+    return { status: "unavailable" };
   // Each purpose gets the changes it is actually about. The working-tree diff
   // is neither: it would let a commit message describe unstaged work that the
   // commit will not carry, and it would call a branch whose changes are already
   // committed empty.
-  const scoped = await readDraftDiff(git, observed, input);
+  const scoped = await readDraftDiff(
+    git,
+    observed,
+    input,
+    options.admittedGithubHosts?.() ?? new Set(),
+  );
   if (scoped.status !== "ready" || scoped.paths.length === 0) return { status: "unavailable" };
   if (scoped.diff.text.trim().length === 0) return { status: "unavailable" };
   const instance = options.readProviderInstance?.(input.thread.providerInstanceId);
@@ -12125,7 +12152,11 @@ async function draftDeliveryText(
   if (driver === undefined) return { status: "unavailable" };
   const diff = boundedDiff(scoped.diff.text);
   const paths = scoped.paths;
-  return draftGitText(
+  const template =
+    input.purpose === "pull-request"
+      ? await threadPullRequestTemplate(options, git, input)
+      : undefined;
+  const draft = await draftGitText(
     {
       driver,
       instanceId: input.thread.providerInstanceId,
@@ -12139,7 +12170,52 @@ async function draftDeliveryText(
       diff: diff.text,
       diffTruncated: diff.truncated || scoped.diff.truncated,
       paths,
+      ...(template?.status === "found" ? { template } : {}),
     },
+  );
+  if (input.purpose !== "pull-request" || draft.status !== "drafted") return draft;
+  const issues = options.linkedIssues?.(input.thread.id) ?? [];
+  if (issues.length === 0) return draft;
+  const body = withLinkedIssueReferences({
+    body: draft.body ?? "",
+    issues,
+    baseRepository: input.thread.deliveryTarget.proposedBaseRepository,
+    baseHost: (await options.repositoryHost?.(input.thread.projectId)) ?? "github.com",
+  });
+  return body.length === 0 ? draft : { ...draft, body };
+}
+
+type GitDraftInput = Parameters<NonNullable<CodeOperationGitPort["draft"]>>[0];
+
+function draftTarget({
+  thread,
+  reviewedPullRequest,
+}: Pick<GitDraftInput, "thread" | "reviewedPullRequest">) {
+  // A stack or a retarget can change the base after the thread was created.
+  return reviewedPullRequest === undefined
+    ? thread.deliveryTarget
+    : { ...thread.deliveryTarget, proposedBaseBranch: reviewedPullRequest.baseBranch };
+}
+
+async function threadPullRequestTemplate(
+  options: CodeOperationRuntimeOptions,
+  git: GitService,
+  input: Omit<GitDraftInput, "purpose">,
+  signal?: AbortSignal,
+): Promise<PullRequestTemplateRead> {
+  // The usual tool lookup can contact GitLab. Template discovery stays local.
+  const forge = await options
+    .projectForge?.(input.thread.projectId, "local")
+    .catch(() => "unknown");
+  if (forge !== undefined) return { status: "unavailable", reason: "unreadable" };
+  return readPullRequestTemplate(
+    git,
+    {
+      checkoutRoot: input.checkoutRoot,
+      target: draftTarget(input),
+      admittedHosts: options.admittedGithubHosts?.() ?? new Set(),
+    },
+    signal,
   );
 }
 
@@ -12155,21 +12231,27 @@ async function draftDeliveryText(
 async function readDraftDiff(
   git: GitService,
   observed: Extract<GitObservationResult, { readonly status: "ready" }>,
-  input: {
-    readonly thread: CodeThread;
-    readonly checkoutRoot: string;
-    readonly purpose: "commit-message" | "pull-request";
-  },
+  input: GitDraftInput,
+  admittedHosts: ReadonlySet<string>,
 ): Promise<GitScopedDiffResult> {
   const checkoutRoot = observed.checkoutRoot;
   if (input.purpose === "commit-message")
     return await git.readDiff({ checkoutRoot, scope: { kind: "staged" } });
-  const target = input.thread.deliveryTarget;
-  for (const baseRef of [
-    `${target.remoteName}/${target.proposedBaseBranch}`,
-    target.proposedBaseBranch,
-  ]) {
-    const result = await git.readDiff({ checkoutRoot, scope: { kind: "branch", baseRef } });
+  const target = draftTarget(input);
+  // A fork may push to origin but fetch the base only from upstream.
+  // Use the same repository and remote precedence as template discovery.
+  for (const baseRef of templateBaseRefs(target, observed.remotes, admittedHosts)) {
+    // Keep both Git reads on the reviewed commit even if HEAD moves after observation.
+    const result = await git.readDiff({
+      checkoutRoot,
+      scope: {
+        kind: "branch",
+        baseRef,
+        ...(input.reviewedPullRequest === undefined
+          ? {}
+          : { headOid: input.reviewedPullRequest.headSha }),
+      },
+    });
     if (result.status === "ready") return result;
   }
   return { status: "unavailable" };

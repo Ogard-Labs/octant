@@ -42,6 +42,9 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
     <>
       <MenuView
         actions={[
+          ...(props.onSelect === undefined
+            ? []
+            : [{ id: "select", title: MOBILE_COPY.selectThreads } satisfies MenuAction]),
           ...(openBeside === undefined
             ? []
             : [{ id: OPEN_BESIDE_ACTION, title: MOBILE_COPY.openBeside } satisfies MenuAction]),
@@ -70,6 +73,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
         ]}
         colorScheme={scheme}
         onPressAction={({ nativeEvent }) => {
+          if (nativeEvent.event === "select") {
+            props.onSelect?.();
+            return;
+          }
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
             openBeside?.();
             return;
@@ -104,6 +111,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       {open ? (
         <ThreadRowActionsSheet
           onChanged={props.onChanged}
+          onSelect={props.onSelect}
           onClose={() => {
             setOpen(false);
             setRenaming(false);

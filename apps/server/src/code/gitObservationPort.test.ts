@@ -16,6 +16,10 @@ import { dirname, join, sep } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
 import { GitObservationPort, type GitObservation } from "./gitObservationPort";
+import {
+  GITHUB_PULL_REQUEST_TEMPLATE_PATHS,
+  PULL_REQUEST_TEMPLATE_MAX_BYTES,
+} from "./pullRequestTemplate";
 
 const directories: string[] = [];
 
@@ -35,6 +39,110 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
+  it("keeps the reviewed paths and diff on the pinned commit after a branch switch", async () => {
+    const checkoutRoot = createRepository();
+    const port = new GitObservationPort(confinedOptions());
+    git(checkoutRoot, "checkout", "-b", "feature/upper");
+    writeFileSync(join(checkoutRoot, "upper.md"), "upper change\n");
+    git(checkoutRoot, "add", "upper.md");
+    git(checkoutRoot, "commit", "-m", "upper");
+    const headOid = gitOutput(checkoutRoot, "rev-parse", "HEAD").trim();
+    git(checkoutRoot, "checkout", "main");
+    const scope = { kind: "branch", baseRef: "refs/heads/main", headOid } as const;
+    await expect(port.readDiff({ checkoutRoot, scope })).resolves.toMatchObject({
+      status: "ready",
+      paths: ["upper.md"],
+      diff: { text: expect.stringContaining("+upper change") },
+    });
+    await expect(
+      port.readDiff({ checkoutRoot, scope: { ...scope, headOid: "HEAD" } }),
+    ).resolves.toMatchObject({ status: "unavailable" });
+  });
+
+  describe("reading committed text", () => {
+    function setup() {
+      const checkoutRoot = createRepository();
+      const ref = "refs/remotes/origin/main";
+      const port = new GitObservationPort(confinedOptions());
+      const input = {
+        checkoutRoot,
+        ref,
+        paths: GITHUB_PULL_REQUEST_TEMPLATE_PATHS,
+        maxBytes: PULL_REQUEST_TEMPLATE_MAX_BYTES,
+      };
+      const commit = (path: string, content: string | Buffer) => {
+        const file = join(checkoutRoot, path);
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(file, content);
+        git(checkoutRoot, "add", "--", path);
+        git(checkoutRoot, "commit", "-m", "template");
+        git(checkoutRoot, "update-ref", ref, "HEAD");
+      };
+      return { checkoutRoot, input, commit, read: () => port.readCommittedTextFile(input) };
+    }
+
+    it("reads the base tree case-insensitively and ignores staged and unstaged replacements", async () => {
+      const { checkoutRoot, commit, read } = setup();
+      const path = ".GitHub/PULL_REQUEST_TEMPLATE.MD";
+      const text = "ø".repeat(8192);
+      commit(path, text);
+      writeFileSync(join(checkoutRoot, path), "index");
+      git(checkoutRoot, "add", "--", path);
+      writeFileSync(join(checkoutRoot, path), "worktree");
+      expect(await read()).toEqual({ status: "found", path, text });
+    });
+
+    it("prefers .github, then root, then docs and ignores the multiple-template folder", async () => {
+      const { commit, read } = setup();
+      commit(".github/PULL_REQUEST_TEMPLATE/one.md", "one");
+      expect(await read()).toEqual({ status: "absent" });
+      for (const path of [...GITHUB_PULL_REQUEST_TEMPLATE_PATHS].reverse()) {
+        commit(path, path);
+        expect(await read()).toEqual({ status: "found", path, text: path });
+      }
+    });
+
+    it("ignores files found only on another branch, in the index or in the worktree", async () => {
+      const { checkoutRoot, input, read } = setup();
+      git(checkoutRoot, "update-ref", input.ref, "HEAD");
+      git(checkoutRoot, "switch", "-c", "feature");
+      writeFileSync(join(checkoutRoot, "pull_request_template.md"), "other");
+      expect(await read()).toEqual({ status: "absent" });
+      git(checkoutRoot, "add", ".");
+      expect(await read()).toEqual({ status: "absent" });
+      git(checkoutRoot, "commit", "-m", "other");
+      expect(await read()).toEqual({ status: "absent" });
+    });
+
+    it("does not fall through to a second template for oversize, NUL, invalid UTF-8 or corrupt blobs", async () => {
+      const { commit, read, input } = setup();
+      commit("pull_request_template.md", "fallback");
+      const path = ".github/pull_request_template.md";
+      for (const body of ["ø".repeat(8193), "a\0b", Buffer.from([0xff])]) {
+        commit(path, body);
+        expect(await read()).toEqual({ status: "absent" });
+      }
+      commit(path, "abc");
+      const corrupt = recordingPort(
+        () => {},
+        (args) => (args.includes("cat-file") ? { exitCode: 0, stdout: "def" } : undefined),
+      );
+      expect(await corrupt.readCommittedTextFile(input)).toEqual({ status: "absent" });
+    });
+
+    it("reports a missing base ref and rejects revision expressions and option names", async () => {
+      const { checkoutRoot, input, read } = setup();
+      expect(await read()).toEqual({ status: "no-ref" });
+      git(checkoutRoot, "tag", input.ref);
+      expect(await read()).toEqual({ status: "no-ref" });
+      const port = new GitObservationPort(confinedOptions());
+      for (const ref of ["--help", "HEAD:README.md", "main~1"])
+        expect(await port.readCommittedTextFile({ ...input, ref })).toEqual({
+          status: "unavailable",
+        });
+    });
+  });
+
   it("reads a single saved edit from immutable trees after subsequent changes and rejects links and path patterns", async () => {
     const checkoutRoot = createRepository();
     const from = gitOutput(checkoutRoot, "write-tree").trim();

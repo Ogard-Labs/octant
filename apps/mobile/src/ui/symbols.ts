@@ -59,6 +59,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "document-text-outline": "doc.text",
   "ellipse-outline": "circle.dotted",
   "ellipsis-horizontal": "ellipsis",
+  "ellipsis-vertical": "ellipsis",
   // Content brought in from outside Octant: an arrow into a box, as on the desktop.
   "enter-outline": "square.and.arrow.down",
   "expand-outline": "arrow.up.left.and.arrow.down.right",

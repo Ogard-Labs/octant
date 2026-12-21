@@ -249,6 +249,27 @@ describe("Code aggregate contracts", () => {
     ).toThrow();
   });
 
+  it("decodes settings saved before dependency cloning and the new Project choices", () => {
+    const settings = {
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+      version: 1,
+      updatedAt: now,
+    };
+    const project = "10000000-0000-4000-8000-000000000001";
+    const worktrees = {
+      cloneDependencies: false,
+      byProject: { [project]: { cloneDependencies: true } },
+    };
+    expect(decodeCodeSettings(settings)).not.toHaveProperty("worktrees");
+    expect(decodeCodeSettings(settings)).not.toHaveProperty("cloneEnvFilesProjectIds");
+    const choices = { worktrees, cloneEnvFilesProjectIds: [project] };
+    expect(decodeCodeSettings({ ...settings, ...choices })).toMatchObject(choices);
+    expect(() =>
+      decodeCodeSettings({ ...settings, cloneEnvFilesProjectIds: Array(257).fill(project) }),
+    ).toThrow();
+  });
+
   it("replays worktree settings stored before they existed, and refuses a prefix Git would reject", () => {
     const settings = {
       defaultExecutionPolicy: "approval-gated",
@@ -823,6 +844,25 @@ describe("Code aggregate contracts", () => {
     ).toThrow();
     expect(() =>
       codeContracts.decodeCodeThreadActivity({ threadId: ids.thread, lastSequence: -1 }),
+    ).toThrow();
+    // When the thread's last turn moved: absent for a thread a window only
+    // read, and a canonical UTC stamp when present.
+    expect(
+      codeContracts.decodeCodeThreadActivity({
+        threadId: ids.thread,
+        lastSequence: 4,
+        lastTurnAt: "2026-07-20T22:00:00.000Z",
+      }).lastTurnAt,
+    ).toBe("2026-07-20T22:00:00.000Z");
+    expect(
+      codeContracts.decodeCodeThreadActivity({ threadId: ids.thread, lastSequence: 4 }),
+    ).not.toHaveProperty("lastTurnAt");
+    expect(() =>
+      codeContracts.decodeCodeThreadActivity({
+        threadId: ids.thread,
+        lastSequence: 4,
+        lastTurnAt: "2026-07-20",
+      }),
     ).toThrow();
     expect(() =>
       codeContracts.decodeCodeThreadActivity({

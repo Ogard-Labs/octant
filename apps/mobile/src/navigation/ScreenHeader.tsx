@@ -11,6 +11,7 @@ import type {
 } from "@react-navigation/native-stack";
 import type { ParamListBase } from "@react-navigation/native";
 import { MOBILE_COPY } from "../copy";
+import { ActionMenu } from "../ui/ActionMenu";
 import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { ToolbarButton } from "../ui/NativeChrome";
 import type { MobileIconName } from "../ui/IconButton";
@@ -102,6 +103,13 @@ export function ScreenHeader(props: {
   readonly place?: boolean;
   readonly subtitle?: string | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction>;
+  readonly selection?: {
+    readonly active: boolean;
+    readonly count: number;
+    readonly all: () => void;
+    readonly end: () => void;
+    readonly start: () => void;
+  };
   readonly search?: {
     readonly placeholder: string;
     readonly onChangeText: (text: string) => void;
@@ -124,7 +132,21 @@ export function ScreenHeader(props: {
   // title of a thread pushed from Home, so every title stands there.
   const pad = Platform.OS === "ios" && Platform.isPad;
   const leadingTitles = hasLiquidGlass() && (subtitle !== undefined || pad);
-  const { buttons, menu } = barActions(actions ?? [], props.place === true);
+  const { selection } = props;
+  const select: ScreenHeaderAction[] =
+    selection === undefined
+      ? []
+      : [
+          {
+            icon: "checkmark-circle-outline",
+            label: MOBILE_COPY.selectThreads,
+            testID: "mobile-thread-select",
+            onPress: selection.start,
+          },
+        ];
+  const ordinary = barActions(actions ?? [], props.place === true);
+  const { buttons } = ordinary;
+  const menu = [...select, ...ordinary.menu];
   const items = buttons.length + (menu.length === 0 ? 0 : 1);
   const [menuOpen, setMenuOpen] = useState(false);
   // The bar is as wide as the stack it belongs to, which in a split layout is a
@@ -161,8 +183,8 @@ export function ScreenHeader(props: {
   // The header keeps its options until what it shows changes. Handing the
   // native search field new ones on each keystroke is needless work, so the
   // handlers are read when they run.
-  const handlers = useRef({ actions, search });
-  handlers.current = { actions, search };
+  const handlers = useRef({ actions, search, selection });
+  handlers.current = { actions: [...select, ...(actions ?? [])], search, selection };
   // The native field keeps its own text. Clearing a search from its pill left
   // the old words in the field, and the next keystroke brought them back, so
   // a text the screen sets is handed to the field through its commands.
@@ -187,6 +209,7 @@ export function ScreenHeader(props: {
     title,
     subtitle,
     placeholder: search?.placeholder,
+    selecting: selection === undefined ? undefined : selection.active ? selection.count : null,
     actions: actions?.map(({ label, icon, disabled, testID }) => ({
       label,
       icon,
@@ -283,7 +306,7 @@ export function ScreenHeader(props: {
         ? { unstable_headerRightItems: barItems }
         : {
             headerRight: () =>
-              buttons.length === 0 ? null : (
+              items === 0 ? null : (
                 <View style={styles.actions}>
                   {buttons.map((action) => (
                     <ToolbarButton
@@ -295,7 +318,19 @@ export function ScreenHeader(props: {
                       {...(action.testID === undefined ? {} : { testID: action.testID })}
                     />
                   ))}
-                  {menu.length === 0 ? null : (
+                  {menu.length === 0 ? null : Platform.OS === "android" && selection ? (
+                    <ActionMenu
+                      label={MOBILE_COPY.screenMoreActions}
+                      icon="ellipsis-vertical"
+                      items={menu.map((action) => ({
+                        id: action.testID ?? action.label,
+                        label: action.label,
+                        disabled: action.disabled === true,
+                        onPress: () => run(action.label),
+                      }))}
+                      testID="mobile-header-more"
+                    />
+                  ) : (
                     <ToolbarButton
                       accessibilityLabel={MOBILE_COPY.screenMoreActions}
                       icon="ellipsis-horizontal"
@@ -347,12 +382,48 @@ export function ScreenHeader(props: {
             },
           }),
     };
-    navigation.setOptions(options);
+    if (selection === undefined) navigation.setOptions(options);
+    else if (!ios) {
+      // Android and the browser draw the contextual bar with the list.
+      navigation.setOptions({ ...options, headerShown: !selection.active });
+    } else if (selection.active) {
+      navigation.setOptions({
+        ...options,
+        headerTitle: MOBILE_COPY.threadsSelected(selection.count),
+        headerLargeTitleEnabled: false,
+        headerBackVisible: false,
+        unstable_headerLeftItems: () => [
+          {
+            type: "button",
+            label: MOBILE_COPY.selectAllThreads,
+            identifier: "mobile-selection-all",
+            onPress: () => handlers.current.selection?.all(),
+          },
+        ],
+        unstable_headerRightItems: () => [
+          {
+            type: "button",
+            label: "Done",
+            identifier: "mobile-selection-done",
+            onPress: () => handlers.current.selection?.end(),
+          },
+        ],
+      });
+    } else {
+      // setOptions merges with the previous bar. Restore each overridden item.
+      navigation.setOptions({
+        headerTitle: title,
+        headerLargeTitleEnabled: props.place === true && !leading,
+        headerBackVisible: true,
+        unstable_headerLeftItems: () => [],
+        ...options,
+      });
+    }
     // `shown` stands for every value the options draw, `buttons` and `menu` included.
   }, [leading, leadingTitles, navigation, shown, styles]);
   // iOS lists the folded actions in the bar's own menu and draws nothing here:
   // the system finds the list under its bar only as the screen's first view.
-  if (ios || menu.length === 0) return null;
+  if (ios || menu.length === 0 || (Platform.OS === "android" && selection)) return null;
   return (
     <MoreMenuSheet
       label={MOBILE_COPY.screenMoreActions}

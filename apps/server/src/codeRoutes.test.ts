@@ -1270,6 +1270,66 @@ describe("Code routes", () => {
     expect(execute).toHaveBeenCalledOnce();
   });
 
+  it("lets only a window on this computer change Also clone .env files", async () => {
+    const execute = vi.fn(async () => ({ kind: "settings-updated" }));
+    const route = routeFixture({ execute });
+    const remoteDeviceId = "00000000-0000-4000-8000-000000000940";
+    const command = {
+      kind: "update-code-settings",
+      expectedVersion: 1,
+      defaultExecutionPolicy: "approval-gated",
+      defaultPermissionPersistence: "current-session",
+    };
+    const send = (change: object) =>
+      request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...command, ...change }),
+      });
+    const paired = { admittedBy: "host-person", origin: "https://octant.invalid" } as const;
+    const from = (
+      change: object,
+      principal: {
+        readonly origin: string;
+        readonly admittedBy: "host-person" | "hub-roster";
+      },
+    ) => {
+      const remote = send(change);
+      bindPrincipalRouteContext(remote, {
+        principal: createRemoteDevicePrincipal({
+          hostId: "local" as never,
+          deviceId: remoteDeviceId as never,
+          credentialGeneration: 1,
+          protocolVersion: 1,
+          capabilityDigest: "b".repeat(64),
+          sessionId: "00000000-0000-4000-8000-000000000941" as never,
+          ...principal,
+        }),
+        scopeId: remoteDeviceId as never,
+      });
+      return remote;
+    };
+    for (const principal of [
+      paired,
+      { ...paired, admittedBy: "hub-roster" },
+      { ...paired, origin: AGENT_ACCESS_ORIGIN },
+    ] as const) {
+      for (const cloneEnvFilesProjectIds of [[projectId], []]) {
+        const response = await route(from({ cloneEnvFilesProjectIds }, principal));
+        expect(response?.status).toBe(403);
+        expect(await response?.json()).toMatchObject({
+          message: "Also clone .env files is set at a window on this computer.",
+        });
+      }
+    }
+    expect(execute).not.toHaveBeenCalled();
+    expect((await route(send({ cloneEnvFilesProjectIds: [projectId] })))?.status).toBe(200);
+    expect((await route(from({ worktrees: { cloneDependencies: false } }, paired)))?.status).toBe(
+      200,
+    );
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it("refuses a paired device turning on Claude artifacts for a thread, and lets it choose Canvas", async () => {
     const execute = vi.fn(async () => ({ kind: "thread-updated" }));
     const route = routeFixture({ execute });

@@ -69,6 +69,22 @@ describe("buildWorkThreadNavigation", () => {
     ]);
   });
 
+  it("ages a Work row by its last turn, which the thread's record does not follow", () => {
+    const active = workThread();
+    const lastTurnAt = "2026-08-04T09:30:00.000Z";
+    const updatedAt = (runtime: Parameters<typeof buildWorkThreadNavigation>[1]) =>
+      buildWorkThreadNavigation([active], runtime)[0]?.updatedAt;
+
+    // The record is three days old; the host lists the last turn apart.
+    expect(updatedAt([{ threadId, executing: false, lastTurnAt }])).toBe(lastTurnAt);
+    // A thread that never ran a turn, and an older host, list none.
+    expect(updatedAt([{ threadId, executing: false }])).toBe(active.updatedAt);
+    // A turn older than the record does not move the row back.
+    expect(
+      updatedAt([{ threadId, executing: false, lastTurnAt: "2026-07-30T09:30:00.000Z" }]),
+    ).toBe(active.updatedAt);
+  });
+
   it("carries a running turn's start time and latest step onto the Work row", () => {
     const active = workThread();
     const [row] = buildWorkThreadNavigation(
@@ -496,6 +512,22 @@ describe("Work threads' read state", () => {
     rerender({ watched: String(otherId) });
     position = 12;
     await waitFor(() => expect(result.current.navigation[0]?.unread).toBe(true));
+    unmount();
+  });
+
+  it("ages the row by the last turn a bootstrap lists on its runtime row", async () => {
+    const lastTurnAt = "2026-08-04T09:30:00.000Z";
+    const bootstrap = vi.fn(async () =>
+      decodeWorkThreadBootstrap({
+        threads: [workThread()],
+        runtime: [{ threadId, executing: false, lastSequence: 9, lastTurnAt }],
+      }),
+    );
+    const { result, unmount } = renderHook(() =>
+      useWorkThreadNavigation({ bootstrap, navigation: bootstrap }, { navigationRefreshMs: 0 }),
+    );
+
+    await waitFor(() => expect(result.current.navigation[0]?.updatedAt).toBe(lastTurnAt));
     unmount();
   });
 

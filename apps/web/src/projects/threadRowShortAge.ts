@@ -2,6 +2,7 @@ import {
   INDEFINITE_SNOOZE_UNTIL,
   snoozeClockOptions,
 } from "@octant/domain/thread-completion-policy";
+import { createContext, useContext } from "react";
 import { timestampFormatHour12, type TimestampFormatPreference } from "../theme/timestampFormat";
 
 export function threadWakeTitle(
@@ -50,4 +51,21 @@ export function threadRowShortAge(
 export function threadAgeAgo(updatedAt: string | undefined, now?: number): string | undefined {
   const age = threadRowShortAge(updatedAt, now);
   return age === undefined ? undefined : age === "now" ? "just now" : `${age} ago`;
+}
+
+/**
+ * When each thread the window lists last moved, by thread id: the activity
+ * time its sidebar row ages by. A page that shows a thread's age reads it here
+ * first, so the page and the sidebar never give one thread two ages; the
+ * page's own time (a board card's, a host's) stands in only for a thread the
+ * window does not list.
+ */
+export const ListedThreadActivityContext = createContext<ReadonlyMap<string, string>>(new Map());
+
+/** The time a thread's age counts from on any page: the listed time, else the page's own. */
+export function useThreadAgeAt(
+  threadId: string,
+  pageTime: string | null | undefined,
+): string | undefined {
+  return useContext(ListedThreadActivityContext).get(threadId) ?? pageTime ?? undefined;
 }

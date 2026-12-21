@@ -12,7 +12,7 @@ import {
   decodeHostAnswer,
 } from "@octant/contracts";
 import { PendingRequest } from "@octant/contracts/pending-requests";
-import { threadActivityTime } from "@octant/domain";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain";
 import {
   archiveAgentThread as archiveThread,
   restoreAgentThread as restoreThread,
@@ -449,6 +449,7 @@ export async function listRecentAgentThreads(
       readonly projectId?: unknown;
       readonly updatedAt: string;
       readonly quietUpdate?: { readonly at: string; readonly activityAt: string } | undefined;
+      readonly lastTurnAt?: string | undefined;
     },
   ): AgentThreadRow => {
     const projectName =
@@ -458,7 +459,8 @@ export async function listRecentAgentThreads(
       mode,
       title: thread.title,
       ...(projectName === undefined ? {} : { projectName }),
-      // When the thread last moved: a pin, a rename or a snooze is not that.
+      // When the thread last moved: a pin, a rename or a snooze is not that,
+      // and a Code or Work thread's last turn is, which its record does not follow.
       updatedAt: threadActivityTime(thread),
     };
   };
@@ -466,18 +468,22 @@ export async function listRecentAgentThreads(
   if (input.project === undefined || input.project.type === "code") {
     const response = await session.send({ path: "/api/code/navigation", method: "GET" });
     if (response.status === 200) {
-      for (const thread of decodeHostAnswer(CodeNavigation)(response.body).threads) {
+      const navigation = decodeHostAnswer(CodeNavigation)(response.body);
+      const lastTurns = lastTurnTimes<string>(navigation.activity);
+      for (const thread of navigation.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("code", thread));
+          rows.push(row("code", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
       }
     }
   }
   if (input.project === undefined || input.project.type === "work") {
     const response = await session.send({ path: "/api/work/threads/bootstrap", method: "GET" });
     if (response.status === 200) {
-      for (const thread of decodeHostAnswer(WorkThreadBootstrap)(response.body).threads) {
+      const bootstrap = decodeHostAnswer(WorkThreadBootstrap)(response.body);
+      const lastTurns = lastTurnTimes<string>(bootstrap.runtime);
+      for (const thread of bootstrap.threads) {
         if (thread.lifecycle === "active" && inScope(String(thread.projectId)))
-          rows.push(row("work", thread));
+          rows.push(row("work", { ...thread, lastTurnAt: lastTurns.get(String(thread.id)) }));
       }
     }
   }

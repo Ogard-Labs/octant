@@ -1315,6 +1315,7 @@ describe("extended octant_pull_request tool operations", () => {
     turnWindowId: WindowId = windowId,
     strict?: boolean,
     standingMerge?: () => "project" | "routine" | undefined,
+    linkedIssues?: () => ReadonlyArray<LinkedIssueRef>,
   ) {
     const t = makeThread({ executionPolicy });
     const extended: CodePullRequestExtendedPort = {
@@ -1370,6 +1371,7 @@ describe("extended octant_pull_request tool operations", () => {
       pullRequestApproval: { request: vi.fn() },
       pullRequestExtended: extended,
       pullRequestExtendedApproval: { request: askExtended },
+      ...(linkedIssues === undefined ? {} : { linkedIssues }),
       ...(strict === undefined ? {} : { strict: () => strict }),
       ...(standingMerge === undefined ? {} : { standingMerge }),
     });
@@ -1377,6 +1379,28 @@ describe("extended octant_pull_request tool operations", () => {
       tools.execute({ name: CODE_PULL_REQUEST_TOOL_NAME, inputJson: JSON.stringify(input) });
     return { run, extended, askExtended };
   }
+
+  it("shows and sends closing lines with reviewer changes but leaves numbered bodies alone", async () => {
+    const { run, extended, askExtended } = setup(
+      "approval-gated",
+      windowId,
+      true,
+      undefined,
+      () => [{ forge: "github", owner: "octant", repository: "core", number: 12 }],
+    );
+    await run({ operation: "update", body: "Updated.", requestReviewers: ["alice"] });
+    const body = "Updated.\n\nFixes #12";
+    expect(askExtended).toHaveBeenCalledWith(expect.stringContaining(body), undefined);
+    expect(extended.updateExtended).toHaveBeenCalledWith(
+      expect.objectContaining({ body }),
+      undefined,
+    );
+    await run({ operation: "update", number: 42, body: "Updated." });
+    expect(extended.updateExtended).toHaveBeenLastCalledWith(
+      expect.objectContaining({ number: 42, body: "Updated." }),
+      undefined,
+    );
+  });
 
   it("admits read, list, and list-linked in Plan mode while refusing mutations", async () => {
     const { run, extended } = setup("plan");

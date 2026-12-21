@@ -1,6 +1,6 @@
 import { useId, useState, type MouseEvent } from "react";
-import type { CanvasDesignBlock } from "@octant/contracts/canvas";
-import { readDesignFrameLinks } from "@octant/domain";
+import type { CanvasDesignBlock, CanvasFlowTransition } from "@octant/contracts/canvas";
+import { canvasFlowTransitionName, readDesignFrameLinks } from "@octant/domain";
 import {
   Bell,
   Calendar,
@@ -346,11 +346,18 @@ export function StudioAssetsPanel({
 }
 
 const NO_LINK = "";
+const CUT = "cut";
+const MOTION_OPTIONS: ReadonlyArray<{ readonly id: string; readonly label: string }> = [
+  { id: CUT, label: "Cut" },
+  { id: "fade", label: canvasFlowTransitionName("fade") },
+  { id: "push", label: canvasFlowTransitionName("push") },
+];
 
 /**
  * The Prototype panel: connect the selected layer to a frame, so a click on
  * it in Play goes there, written as a fragment link the static tier already
- * follows; and the design's links, listed by frame.
+ * follows, with the motion Play moves there with; and the design's links,
+ * listed by frame. The artboard draws the same link from the layer's handle.
  */
 export function StudioPrototypePanel({
   block,
@@ -362,7 +369,11 @@ export function StudioPrototypePanel({
   readonly block: CanvasDesignBlock;
   readonly activeFrameId: string;
   readonly selectedLayerId?: string;
-  readonly onLink: (layerId: string, frameId: string | null) => void;
+  readonly onLink: (
+    layerId: string,
+    frameId: string | null,
+    transition?: CanvasFlowTransition | null,
+  ) => void;
   readonly onSelectLayer: (frameId: string, layerId: string) => void;
 }) {
   const activeFrame = block.frames.find((frame) => String(frame.frameId) === activeFrameId);
@@ -400,13 +411,37 @@ export function StudioPrototypePanel({
             A running design links frames in its own script; ask the agent to wire it.
           </p>
         ) : (
-          <OctantSelectField
-            aria-label={`Frame a click on #${selectedLayerId} opens`}
-            data-testid="design-studio-link-target"
-            onValueChange={(value) => onLink(selectedLayerId, value === NO_LINK ? null : value)}
-            options={options}
-            value={current?.frameId ?? NO_LINK}
-          />
+          <>
+            <OctantSelectField
+              aria-label={`Frame a click on #${selectedLayerId} opens`}
+              data-testid="design-studio-link-target"
+              onValueChange={(value) => onLink(selectedLayerId, value === NO_LINK ? null : value)}
+              options={options}
+              value={current?.frameId ?? NO_LINK}
+            />
+            {current === undefined ? (
+              <p className="design-studio__panel-note">
+                Or drag the link handle on the layer to a frame.
+              </p>
+            ) : (
+              <label className="design-studio__field">
+                <span>Moves in with</span>
+                <OctantSelectField
+                  aria-label={`How Play moves to ${title(current.frameId)}`}
+                  data-testid="design-studio-link-motion"
+                  onValueChange={(value) =>
+                    onLink(
+                      selectedLayerId,
+                      current.frameId,
+                      value === "fade" || value === "push" ? value : null,
+                    )
+                  }
+                  options={MOTION_OPTIONS}
+                  value={current.transition ?? CUT}
+                />
+              </label>
+            )}
+          </>
         )}
       </section>
       <section className="design-studio__section design-studio__section--grow">
@@ -427,7 +462,7 @@ export function StudioPrototypePanel({
                   type="button"
                   variant="ghost"
                 >
-                  {`#${link.layerId} → ${title(link.frameId)}`}
+                  {`#${link.layerId} → ${title(link.frameId)}${link.transition === undefined ? "" : ` · ${canvasFlowTransitionName(link.transition)}`}`}
                 </OctantButton>
               </li>
             ))}

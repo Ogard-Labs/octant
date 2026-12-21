@@ -1,6 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import {
@@ -37,6 +45,8 @@ import {
   resolveCodeThreadExtraFolders,
   withProjectExtraFolders,
 } from "./codeProjectFolderRoot";
+import { createFakeCopyOnWriteClonePort } from "./copyOnWriteClone.test-support";
+import { WorktreeDependencyClones } from "./worktreeDependencyClones";
 import { findInitializedSubmodules } from "./hostGitReads";
 import { removeHostWorktree } from "./hostWorktreeRemoval";
 import { ManagedRootGrantStore } from "./managedRootGrantStore";
@@ -1156,4 +1166,57 @@ describe("ManagedWorktreeSetService and multi-repository worktree lifecycle", ()
     await f.setReceipts.transitionMember(linkedMember.receiptId, "cleanup-pending");
     expect(await preparation.context(turn)).toBeUndefined();
   });
+
+  it.each([false, true])(
+    "clones each member's own dependencies and keeps the set ready on failure: %s",
+    async (fail) => {
+      const f = await createMultiRepoFixture();
+      const signal = new AbortController().signal;
+      for (const repo of [f.repoA, f.repoB]) {
+        writeFileSync(join(repo, ".gitignore"), "node_modules/\n");
+        mkdirSync(join(repo, "node_modules"));
+        writeFileSync(join(repo, "node_modules", "source"), basename(repo));
+      }
+      const clones = new WorktreeDependencyClones({
+        port: createFakeCopyOnWriteClonePort(fail ? { failOn: "node_modules" } : {}),
+        choices: () => ({ dependencies: true, envFiles: false }),
+        clock: () => new Date().toISOString(),
+      });
+      const states: string[] = [];
+      const service = new ManagedWorktreeSetService({
+        ...f.ports,
+        grants: f.grants,
+        setReceipts: f.setReceipts,
+        authority: f.authority,
+        cloneDependencies: async (input) => {
+          const receipt = await f.setReceipts.loadMember(input.receiptId);
+          if (receipt !== undefined) states.push(receipt.state);
+          return clones.cloneInto(input);
+        },
+      });
+      const planned = await service.planCreation(f.creationInput(), signal);
+      if (planned.status !== "planned") throw new Error("expected planned");
+      const created = await service.create(
+        {
+          ...f.creationInput(),
+          grantIdsByRepositoryId: new Map(
+            planned.members.map((member) => [String(member.repositoryId), member.grant.grantId]),
+          ),
+        },
+        signal,
+      );
+      if (created.status !== "ready") throw new Error("expected ready");
+      expect(states).toEqual([]);
+      await created.cloneDependencies?.();
+      expect(states).toEqual(["ready", "ready"]);
+      expect(created.members).toHaveLength(2);
+      for (const member of created.members) {
+        expect(member.state).toBe("ready");
+        expect(clones.read(member.receiptId)?.state).toBe(fail ? "failed" : "cloned");
+        const target = join(member.canonicalWorktreePath, "node_modules", "source");
+        if (fail) expect(existsSync(target)).toBe(false);
+        else expect(readFileSync(target, "utf8")).toBe(basename(member.canonicalRepositoryPath));
+      }
+    },
+  );
 });

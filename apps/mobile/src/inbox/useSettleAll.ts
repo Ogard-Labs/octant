@@ -4,34 +4,35 @@ import { setMobileThreadRest, type MobileInboxRow } from "@octant/client-runtime
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { useMobileThreadActions } from "./MobileThreadsContext";
-import { settleAllSummary, settleableRows, settleThreads } from "./threadRowActions";
+import { settleableRows } from "./threadRowActions";
+import { runThreadChanges, selectionNotice } from "./threadChanges";
 
 /**
  * Settles every thread under a heading, each with its own command and version,
  * and leaves one Undo that re-opens exactly the ones the host settled.
  */
 export function useSettleAll(): (rows: ReadonlyArray<MobileInboxRow>) => void {
-  const { offerUndo, refresh, transportFor } = useMobileThreadActions();
+  const { showThreadNotice, refresh, transportFor } = useMobileThreadActions();
   return useCallback(
     (rows) => {
       void (async () => {
-        const outcome = await settleThreads(rows, async (row) => {
+        const outcome = await runThreadChanges(rows, async (row) => {
           const transport = transportFor(row.hostId);
           return transport === undefined
             ? { status: "refused", message: "This computer is not connected." }
             : setMobileThreadRest({ transport, row, action: { kind: "put-away" } });
         });
-        const summary = settleAllSummary(outcome);
-        if (outcome.settled.length > 0) {
+        const { text, undo } = selectionNotice("put-away", outcome);
+        if (undo !== undefined) {
           hapticSuccess();
-          offerUndo({ verb: "settled", text: summary, rows: outcome.settled });
+          showThreadNotice({ text, undo });
         } else {
           hapticFailure();
         }
         // Each refused thread is named with the host's words, up to five.
         if (outcome.refused.length > 0)
           Alert.alert(
-            summary,
+            text,
             outcome.refused
               .slice(0, 5)
               .map((entry) => `${formatScreenshotSafeLabel(entry.row.title)}: ${entry.message}`)
@@ -40,7 +41,7 @@ export function useSettleAll(): (rows: ReadonlyArray<MobileInboxRow>) => void {
         await refresh();
       })();
     },
-    [offerUndo, refresh, transportFor],
+    [showThreadNotice, refresh, transportFor],
   );
 }
 
