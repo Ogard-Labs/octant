@@ -88,7 +88,12 @@ describe("a running page's bridge asked for Present's step", () => {
    */
   function bridgeIn(pageTakes: (step: string) => boolean) {
     const html = renderCanvasDesignPage(checkout("<p>Cart</p>"), "cart", []);
-    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    // The bridge is the page's first script, read out by position.
+    const opens = html.indexOf("<script>");
+    const closes = html.indexOf("</script>", opens);
+    expect(opens).toBeGreaterThanOrEqual(0);
+    expect(closes).toBeGreaterThan(opens);
+    const script = html.slice(opens + "<script>".length, closes);
     const posted: Array<Record<string, unknown>> = [];
     const listeners = new Map<string, Array<(event: unknown) => void>>();
     class Asked {
