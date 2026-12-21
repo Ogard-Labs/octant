@@ -225,7 +225,7 @@ export function studioGenerateImagePrompt(input: {
 export interface StudioSystemComponent {
   readonly id: string;
   readonly name: string;
-  readonly description?: string;
+  readonly description?: string | undefined;
   readonly states: ReadonlyArray<string>;
   readonly props: ReadonlyArray<string>;
 }

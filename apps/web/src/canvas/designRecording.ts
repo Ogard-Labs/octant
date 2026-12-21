@@ -122,11 +122,16 @@ export function designRecordingFileName(title: string, extension: "mp4" | "webm"
   return `${stem.length === 0 ? "Prototype" : stem} recording.${extension}`;
 }
 
-/** Saves the video through the window's own download, on this computer. */
+/**
+ * Saves the video through the window's own download, on this computer.
+ * Returns whether the download started; a window that cannot save, or a
+ * save that fails, answers `false` rather than throwing, so the recording
+ * ends with a line the person can read.
+ */
 export function saveDesignRecording(video: Blob, fileName: string): boolean {
-  if (typeof URL.createObjectURL !== "function") return false;
-  const url = URL.createObjectURL(video);
+  let url: string | undefined;
   try {
+    url = URL.createObjectURL(video);
     const anchor = document.createElement("a");
     anchor.href = url;
     anchor.download = fileName;
@@ -135,9 +140,12 @@ export function saveDesignRecording(video: Blob, fileName: string): boolean {
     anchor.click();
     anchor.remove();
     return true;
+  } catch {
+    return false;
   } finally {
     // The download has its own copy once it starts; a moment later the
     // address is let go.
-    setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    const made = url;
+    if (made !== undefined) setTimeout(() => URL.revokeObjectURL(made), 1_000);
   }
 }

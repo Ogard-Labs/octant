@@ -3731,8 +3731,14 @@ describe("design fields and nested diagram groups", () => {
         ),
       "design-run-refused",
     );
+    // A design that runs no script leaves runsScript out: the schema admits
+    // only true, so policy is what refuses its data.
     const reading = (data: ReadonlyArray<Record<string, unknown>>, runsScript = true) =>
-      withBlocks([sales, heading, { ...onboardingFlowExample, runsScript, data }]);
+      withBlocks([
+        sales,
+        heading,
+        { ...onboardingFlowExample, ...(runsScript ? { runsScript: true } : {}), data },
+      ]);
     expect(() =>
       validateCanvasDefinition(reading([{ name: "sales", blockId: "sales" }])),
     ).not.toThrow();

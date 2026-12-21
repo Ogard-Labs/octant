@@ -1519,20 +1519,26 @@ function RunningDesignBlock({
       }
       recorder.current = started;
       setRecording({ kind: "recording" });
-      void started.outcome.then((outcome) => {
-        if (recorder.current === started) recorder.current = undefined;
-        if (outcome.kind === "failed") {
-          setRecording({ kind: "done", message: "Octant could not record this prototype." });
-          return;
-        }
-        const fileName = designRecordingFileName(block.title, outcome.extension);
-        setRecording({
-          kind: "done",
-          message: saveDesignRecording(outcome.video, fileName)
-            ? `Saved ${fileName}.`
-            : "This window cannot save files.",
+      // A recording that ends as the block closes is still saved: it is the
+      // person's work, and only the line saying so has nowhere to show.
+      void started.outcome
+        .then((outcome) => {
+          if (recorder.current === started) recorder.current = undefined;
+          if (outcome.kind === "failed") {
+            setRecording({ kind: "done", message: "Octant could not record this prototype." });
+            return;
+          }
+          const fileName = designRecordingFileName(block.title, outcome.extension);
+          setRecording({
+            kind: "done",
+            message: saveDesignRecording(outcome.video, fileName)
+              ? `Saved ${fileName}.`
+              : "Octant could not save the recording.",
+          });
+        })
+        .catch(() => {
+          setRecording({ kind: "done", message: "Octant could not save the recording." });
         });
-      });
     },
     [block.title],
   );

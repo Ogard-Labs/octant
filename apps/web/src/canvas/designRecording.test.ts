@@ -1,5 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { designRecordingFileName, designRecordingFormat } from "./designRecording";
+import { describe, expect, it, vi } from "vitest";
+import {
+  designRecordingFileName,
+  designRecordingFormat,
+  saveDesignRecording,
+} from "./designRecording";
 
 describe("recording a prototype", () => {
   it("asks for MP4 first and falls back to WebM", () => {
@@ -21,5 +25,17 @@ describe("recording a prototype", () => {
     );
     expect(designRecordingFileName("  \u0000  ", "mp4")).toBe("Prototype recording.mp4");
     expect(designRecordingFileName("x".repeat(200), "mp4")).toBe(`${"x".repeat(80)} recording.mp4`);
+  });
+
+  it("answers that nothing was saved, rather than throwing, when the window refuses the save", () => {
+    const refuse = vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      throw new TypeError("This window holds no such file.");
+    });
+    try {
+      expect(saveDesignRecording(new Blob(["frame"]), "Checkout recording.mp4")).toBe(false);
+      expect(refuse).toHaveBeenCalledTimes(1);
+    } finally {
+      refuse.mockRestore();
+    }
   });
 });

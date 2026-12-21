@@ -3222,9 +3222,10 @@ reads it.
 own canvas, and its controls hold **Record** beside **Stop**. Recording uses
 the runtime's own media recorder on that canvas, at no more than 30 frames a
 second, as MP4 where the runtime writes it and WebM otherwise, so it adds no
-dependency and no muxer. **Stop recording**, stopping the prototype, or five
-minutes end it, and the video is saved through the window's download as
-`<title> recording.mp4`, with a line naming the file. A design with motion offers
+dependency and no muxer. **Stop recording**, stopping the prototype, closing
+its block, or five minutes end it, and the video is saved through the window's
+download as `<title> recording.mp4`, with a line naming the file, or a line
+saying the window refused the save. A design with motion offers
 **Record video** instead, which runs it again from its start and records
 exactly its `seconds`. While it records, the status beside the controls reads
 **Recording** in the danger role. A browser draws a running prototype in a

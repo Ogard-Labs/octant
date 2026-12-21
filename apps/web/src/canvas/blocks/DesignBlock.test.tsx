@@ -1509,11 +1509,8 @@ describe("recording a running prototype in the desktop app", () => {
       configurable: true,
       value: () => ({ getTracks: () => [{ stop: () => undefined }] }),
     });
-    Object.defineProperty(URL, "createObjectURL", {
-      configurable: true,
-      value: vi.fn(() => "blob:recording"),
-    });
-    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
     return vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
   }
 
@@ -1531,11 +1528,14 @@ describe("recording a running prototype in the desktop app", () => {
     return run;
   }
 
-  afterEach(() => {
+  afterEach(async () => {
+    // A recording still running ends as its block closes and saves what it
+    // holds, so the block closes, and that save settles, while the stubbed
+    // download is still in place.
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
     recorders.length = 0;
     delete (HTMLCanvasElement.prototype as { captureStream?: unknown }).captureStream;
-    delete (URL as { createObjectURL?: unknown }).createObjectURL;
-    delete (URL as { revokeObjectURL?: unknown }).revokeObjectURL;
     vi.restoreAllMocks();
   });
 
@@ -1569,6 +1569,21 @@ describe("recording a running prototype in the desktop app", () => {
     expect(run.start).toHaveBeenCalledTimes(2);
     expect(recorders).toHaveLength(1);
     expect(timers).toHaveBeenCalledWith(expect.any(Function), 4_000);
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByText("Saved Checkout recording.mp4.")).toBeTruthy();
+  });
+
+  it("says so when the window refuses to save the recording", async () => {
+    recordable();
+    vi.spyOn(URL, "createObjectURL").mockImplementation(() => {
+      throw new TypeError("This window holds no such file.");
+    });
+    runOn("desktop-surface");
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByText("Octant could not save the recording.")).toBeTruthy();
   });
 
   it("is not offered in a browser frame, whose pixels the window cannot read, or where nothing records", async () => {
