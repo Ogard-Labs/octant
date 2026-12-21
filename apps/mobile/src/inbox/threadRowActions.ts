@@ -110,7 +110,7 @@ export function threadRowActions(
                 },
           ),
         ];
-  if (options.watchOnly === true) return readMark;
+  if (options.watchOnly === true || row.toolsOff) return readMark;
   return [
     snoozeOffer(row, shelf, lifecycle, awaitingInput, now),
     settleOffer(shelf, lifecycle, row.live === "working", awaitingInput),
@@ -202,7 +202,7 @@ export function settleableRows(
   rows: ReadonlyArray<MobileInboxRow>,
   standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
 ): ReadonlyArray<MobileInboxRow> {
-  return rows.filter((row) => standingOf(row.hostId)?.accessLevel !== "read-only");
+  return rows.filter((row) => !row.toolsOff && standingOf(row.hostId)?.accessLevel !== "read-only");
 }
 
 /** The sentence a heading-wide settle ends on, such as `Settled 37 · 3 refused`. */

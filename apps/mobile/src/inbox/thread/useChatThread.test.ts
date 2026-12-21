@@ -17,6 +17,11 @@ const runtimeMocks = vi.hoisted(() => ({
   loadMobileChatTail: vi.fn(),
   loadMobileEarlierChatTurns: vi.fn(),
   runChatEventLoop: vi.fn(),
+  sendMobileChatTurn: vi.fn(),
+  retryMobileChatTurn: vi.fn(),
+  interruptMobileChatTurn: vi.fn(),
+  latestActiveChatAttempt: vi.fn(),
+  latestRetryableChatAttempt: vi.fn(),
 }));
 
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
@@ -27,8 +32,11 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     ...current,
     turns: [...page.turns, ...current.turns],
   }),
-  latestActiveChatAttempt: () => undefined,
-  latestRetryableChatAttempt: () => undefined,
+  sendMobileChatTurn: runtimeMocks.sendMobileChatTurn,
+  retryMobileChatTurn: runtimeMocks.retryMobileChatTurn,
+  interruptMobileChatTurn: runtimeMocks.interruptMobileChatTurn,
+  latestActiveChatAttempt: runtimeMocks.latestActiveChatAttempt,
+  latestRetryableChatAttempt: runtimeMocks.latestRetryableChatAttempt,
   latestUsageLimitedChatAttempt: () => undefined,
 }));
 
@@ -81,32 +89,90 @@ function render(
   modelOptions: Parameters<typeof useChatThread>[0]["modelOptions"] = [],
 ) {
   const guard = createSelectedThreadGuard();
-  guard.select("host:chat-1");
   const latest: { current: ReturnType<typeof useChatThread> | undefined } = { current: undefined };
-  function Harness() {
+  const seen = vi.fn();
+  function Harness({ hostId }: { readonly hostId: string }) {
+    const identity = `${hostId}:chat-1`;
+    guard.select(identity);
     latest.current = useChatThread({
-      transport,
-      target: { identity: "host:chat-1", hostId: "host", threadId: "chat-1", mode: "chat" },
+      transport: hostId === transport.hostId ? transport : { ...transport, hostId },
+      target: { identity, hostId, threadId: "chat-1", mode: "chat" },
       guard,
       ui: { setBusy: () => undefined, setError: () => undefined },
       gate: { allowProductMutations: true, message: "" },
-      prompt: "",
+      prompt: "Follow up",
       typedScope: "thread:host:chat-1",
       setPrompt: () => undefined,
       modelOptions,
       ...(focusTurnId === undefined ? {} : { focusTurnId }),
     });
+    seen(hostId, latest.current.view);
     return null;
   }
   const root = createRoot(document.createElement("div"));
-  return { root, latest, mount: () => act(async () => root.render(createElement(Harness))) };
+  return {
+    root,
+    latest,
+    seen,
+    mount: (hostId = "host") => act(async () => root.render(createElement(Harness, { hostId }))),
+  };
 }
 
 beforeEach(() => {
+  runtimeMocks.latestActiveChatAttempt.mockReset();
+  runtimeMocks.latestRetryableChatAttempt.mockReset();
   runtimeMocks.loadMobileChatTail.mockReset();
   runtimeMocks.loadMobileEarlierChatTurns.mockReset();
   runtimeMocks.runChatEventLoop.mockReset();
   runtimeMocks.runChatEventLoop.mockReturnValue(new Promise(() => undefined));
+});
+
+it("never renders another computer's Tools off page when two thread IDs match", async () => {
+  const privateView = { ...view("first"), thread: { id: "chat-1", toolsOff: true } };
+  runtimeMocks.loadMobileChatTail.mockResolvedValue({ view: privateView, hasEarlier: false });
+  const { root, latest, mount, seen } = render();
+  try {
+    await mount();
+    await act(async () => latest.current?.refresh());
+    expect(seen).toHaveBeenCalledWith("host", privateView);
+    await mount("other");
+    expect(seen).toHaveBeenCalledWith("other", undefined);
+    expect(seen).not.toHaveBeenCalledWith("other", privateView);
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("reads Tools off turns but refuses ordinary Chat commands and model changes", async () => {
+  runtimeMocks.loadMobileChatTail.mockResolvedValue({
+    view: {
+      ...view("first"),
+      thread: { id: "chat-1", providerInstanceId: "p", modelId: "fixed", toolsOff: true },
+    },
+    hasEarlier: false,
+  });
+  runtimeMocks.latestActiveChatAttempt.mockReturnValue({ id: "active", turnId: "second" });
+  runtimeMocks.latestRetryableChatAttempt.mockReturnValue({ id: "failed", turnId: "first" });
+  const { root, latest, mount } = render();
+  await mount();
+  try {
+    await act(async () => latest.current?.refresh());
+    const chat = latest.current;
+    if (!chat) throw new Error("The thread did not load.");
+    expect(chat.view?.turns[0]?.id).toBe("first");
+    await act(async () => {
+      chat.setModelOptionId("q::other");
+      await chat.send({ toolCatalogHandoff: true });
+      await chat.retry();
+      await chat.stop();
+    });
+    expect(latest.current?.modelOptionId).toBeUndefined();
+    expect(runtimeMocks.sendMobileChatTurn).not.toHaveBeenCalled();
+    expect(runtimeMocks.retryMobileChatTurn).not.toHaveBeenCalled();
+    expect(runtimeMocks.interruptMobileChatTurn).not.toHaveBeenCalled();
+  } finally {
+    act(() => root.unmount());
+  }
 });
 
 it("keeps a pending Chat pick distinct from the host's settings when its sheet returns", async () => {

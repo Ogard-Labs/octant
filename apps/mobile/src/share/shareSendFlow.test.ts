@@ -142,6 +142,23 @@ describe("Send to… destination list, host eligibility, and mapping", () => {
     ]);
   });
 
+  it("hides Tools off destinations and refuses an existing selection before upload", async () => {
+    const row = { ...CHAT_ROW, toolsOff: true } as const;
+    const destinations = listShareDestinations({ hostId: row.hostId, rows: [row], query: "" });
+    expect(destinations.some((destination) => destination.kind === "thread")).toBe(false);
+    const authenticatedFetch = vi.fn();
+    const prepared = await prepareShareForThread({
+      hostLabel: HOST_READY.label,
+      health: { ...HOST_READY, origin: "https://a", kind: "ready" },
+      transport: { hostId: row.hostId, authenticatedFetch },
+      standing: { actsAsHostPerson: true },
+      row,
+      attachments: makeShare().attachments,
+    });
+    expect(prepared).toEqual({ status: "refused", message: MOBILE_COPY.toolsOffReadOnly });
+    expect(authenticatedFetch).not.toHaveBeenCalled();
+  });
+
   it("offers New chat, loaded threads, and bots in one union and searches across all loaded titles", () => {
     const bots = [
       { hostId: HOST_READY.hostId, botId: "bot-1", title: "Release helper", subtitle: "Ops bot" },

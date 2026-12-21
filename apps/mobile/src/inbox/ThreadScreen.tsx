@@ -289,6 +289,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     keptPages,
     lastStanding: standingKept,
     noteStanding,
+    noteToolsOff,
+    knownToolsOff,
     projectFor,
     projectName,
     refresh: refreshThreads,
@@ -509,7 +511,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // A view can shrink to a small card over the conversation, so the person can
   // read the reply and watch the page at once; a view always opens full size.
   const [viewFloating, setViewFloating] = useState(false);
-  const fullView = activeSurface !== "chat" && !viewFloating;
   const openSurface = (next: RemoteThreadSurfaceKind) => {
     setViewFloating(false);
     setSurface(next);
@@ -544,14 +545,73 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setPrompt: sentPrompt,
   });
 
+  const currentRow =
+    selected === undefined
+      ? undefined
+      : allThreadRows.find(
+          (row) =>
+            row.hostId === selected.hostId &&
+            row.mode === selected.mode &&
+            row.threadId === selected.threadId,
+        );
+  const listedToolsOff =
+    mode === "chat" &&
+    selected !== undefined &&
+    (selected.toolsOff === true ||
+      currentRow?.toolsOff === true ||
+      knownToolsOff?.(selected.hostId, selected.threadId) === true);
   const chat = useChatThread({
     ...shared(targetFor("chat")),
+    toolsOff: listedToolsOff,
     modelOptions: models.options,
     modelSession: staleGate.allowProductMutations ? sheetSession : undefined,
     ...(props.focusTurnId === undefined ? {} : { focusTurnId: props.focusTurnId }),
   });
   const work = useWorkThread(shared(targetFor("work")), props.focusTurnId);
   const code = useCodeThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
+  // Saved while read, and drawn from the saved page while the computer is out of reach.
+  const livePage = useMemo(() => {
+    if (selected === undefined) return undefined;
+    if (selected.mode === "chat")
+      return chat.view === undefined ? undefined : ({ mode: "chat", view: chat.view } as const);
+    if (selected.mode === "work")
+      return work.turns === undefined ? undefined : ({ mode: "work", turns: work.turns } as const);
+    return code.conversation === undefined
+      ? undefined
+      : ({ mode: "code", conversation: code.conversation } as const);
+  }, [chat.view, code.conversation, selected, work.turns]);
+  const unreachable = transport === undefined || hostHealthIsStale(selected?.hostId ?? "", health);
+  const saved = useKeptThreadPage({
+    selected,
+    keptPages: offlineDemo ? undefined : keptPages,
+    live: livePage,
+    unreachable,
+  });
+  const lastStanding = hostId === undefined ? undefined : standingKept(hostId);
+  const shownChat = saved.shown?.mode === "chat" ? saved.shown.view : chat.view;
+  const confirmedToolsOff = mode === "chat" && shownChat?.thread.toolsOff === true;
+  useEffect(() => {
+    if (
+      confirmedToolsOff &&
+      hostId !== undefined &&
+      threadId !== undefined &&
+      hostHealth !== "unauthorized"
+    )
+      noteToolsOff(hostId, threadId);
+  }, [confirmedToolsOff, hostHealth, hostId, noteToolsOff, threadId]);
+  const toolsOff = listedToolsOff || confirmedToolsOff;
+  // A search hit or older list can lack the flag. Wait for the thread itself,
+  // including a saved page, before offering a composer or accepting a share.
+  const checkingChat =
+    mode === "chat" && !toolsOff && !offlineDemo && !shownChat && (!unreachable || saved.checking);
+  const historyOnly = toolsOff || checkingChat;
+  const fullView = !historyOnly && activeSurface !== "chat" && !viewFloating;
+  const reader = unreachable ? lastStanding : standing;
+  const unavailable =
+    toolsOff &&
+    (hostHealth === "unauthorized" ||
+      !reader?.actsAsHostPerson ||
+      (reader.accessLevel !== undefined && reader.accessLevel !== "full"));
   const hasGitCheckout =
     mode === "code" &&
     String(code.thread?.id) === threadId &&
@@ -732,7 +792,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const turnActions = useThreadTurnActions({
     transport,
     target:
-      identity === undefined || hostId === undefined || threadId === undefined || mode === undefined
+      historyOnly ||
+      identity === undefined ||
+      hostId === undefined ||
+      threadId === undefined ||
+      mode === undefined
         ? undefined
         : { identity, hostId, threadId, mode },
     guard,
@@ -766,13 +830,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const receiveStagedAttachments = threadAttachments.receiveStagedAttachments;
   useEffect(() => {
     void handoffVersion;
-    if (selected === undefined) return;
+    if (selected === undefined || checkingChat) return;
     const handoff = takeThreadHandoff({
       hostId: selected.hostId,
       mode: selected.mode,
       threadId: selected.threadId,
     });
     if (handoff === undefined) return;
+    if (toolsOff) {
+      releaseStagedShare(handoff.shareId);
+      return;
+    }
     activeShareIdRef.current = handoff.shareId;
     if (handoff.text.trim().length > 0) {
       setPrompt((current) => {
@@ -785,7 +853,16 @@ export function ThreadScreen(props: ThreadScreenProps) {
     if (handoff.attachments.length > 0) {
       receiveStagedAttachments(handoff.attachments);
     }
-  }, [handoffVersion, receiveStagedAttachments, selected, takeThreadHandoff, typedScope]);
+  }, [
+    checkingChat,
+    handoffVersion,
+    receiveStagedAttachments,
+    releaseStagedShare,
+    selected,
+    takeThreadHandoff,
+    toolsOff,
+    typedScope,
+  ]);
   const attachFrom = (source: MobileAttachmentSource) => {
     if (offlineDemo || !composerAccess.editable) return;
     setAttachOpen(false);
@@ -840,7 +917,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
           ? `code:${String(code.thread?.version ?? 0)}:${String(code.conversation?.turns.length ?? 0)}:${code.conversation?.turns.at(-1)?.status ?? ""}`
           : undefined;
   // A read-only pairing has no composer, so it has nothing to attach to either.
-  const composerAccess = conversationComposerAccess(surfaces);
+  const composerAccess = historyOnly
+    ? { editable: false, reason: MOBILE_COPY.toolsOffReadOnly }
+    : conversationComposerAccess(surfaces);
   const attachProps =
     !offlineDemo &&
     composerAccess.editable &&
@@ -851,8 +930,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   // Only a computer that cannot be reached right now is written to for later;
   // one that rejected this phone, or that the phone may only watch, is not.
   // Which of the two it is, is what that computer last said of this session.
-  const lastStanding = hostId === undefined ? undefined : standingKept(hostId);
   const unreached =
+    !historyOnly &&
     !offlineDemo &&
     lastStanding !== undefined &&
     conversationComposerAccess(
@@ -873,7 +952,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     unansweredId?: string,
     mentionPaths?: ReadonlyArray<string>,
   ): boolean => {
-    if (selected === undefined) return false;
+    if (historyOnly || selected === undefined) return false;
     const keptMentions =
       (selected.mode === "work" || selected.mode === "code") &&
       mentionPaths !== undefined &&
@@ -974,7 +1053,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const turnLive = chat.activeAttempt !== undefined || workTurnLive || codeTurnLive;
   const turnControl = useTurnControl({
     ...shared(
-      identity === undefined ||
+      historyOnly ||
+        identity === undefined ||
         offlineDemo ||
         hostId === undefined ||
         threadId === undefined ||
@@ -982,7 +1062,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         ? undefined
         : { identity, hostId, threadId, mode },
     ),
-    live: turnLive,
+    live: !historyOnly && turnLive,
     stopTurn:
       !mayAct || transport === undefined
         ? undefined
@@ -1041,7 +1121,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const subagents = runningWorkTurn === undefined ? [] : turnSubagents(runningWorkTurn);
   const subagentsWorking = subagents.filter((agent) => agent.working).length;
   const threadAgents = useThreadSubagents({
-    transport,
+    transport: historyOnly ? undefined : transport,
     threadId: selected?.threadId,
     mode: selected?.mode,
     turnLive,
@@ -1063,7 +1143,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     outputLimitCheckedThreadRef.current = undefined;
   }, [selected?.hostId, selected?.mode, selected?.threadId]);
   useEffect(() => {
-    if (offlineDemo || transport === undefined || selected === undefined || turnLive) return;
+    if (historyOnly || offlineDemo || !transport || !selected || turnLive) return;
     let active = true;
     const threadKey = `${selected.hostId}:${selected.mode}:${selected.threadId}`;
     const delay = outputLimitCheckedThreadRef.current === threadKey ? 600 : 0;
@@ -1081,11 +1161,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
       active = false;
       clearTimeout(timer);
     };
-  }, [offlineDemo, outputLimitRevision, selected, transport, turnLive]);
+  }, [historyOnly, offlineDemo, outputLimitRevision, selected, transport, turnLive]);
   useEffect(() => {
     setOutsideContent(undefined);
     setOutsideContentOpen(false);
-    if (offlineDemo || transport === undefined || selected === undefined) return;
+    if (historyOnly || offlineDemo || transport === undefined || selected === undefined) return;
     const controller = new AbortController();
     const loadTaint = () => {
       void readMobileThreadExternalContent({
@@ -1108,7 +1188,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       stop();
       controller.abort();
     };
-  }, [offlineDemo, selected, transport]);
+  }, [historyOnly, offlineDemo, selected, transport]);
   const desktopDestination = useMobileDesktopDestination({
     transport: offlineDemo ? undefined : transport,
     mode: selected?.mode === "work" || selected?.mode === "code" ? selected.mode : undefined,
@@ -1365,13 +1445,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [typedScope],
   );
   const voice = useVoiceDictation({
-    transport: offlineDemo ? undefined : transport,
+    transport: historyOnly || offlineDemo ? undefined : transport,
     editable: composerEditable,
     appendToDraft,
   });
   const readAloud = useMobileReadAloud({
     transport: offlineDemo ? undefined : transport,
-    enabled: standing.actsAsHostPerson,
+    enabled: !historyOnly && standing.actsAsHostPerson,
     recording: voice?.state === "recording",
     onScreen: props.onScreen !== false,
   });
@@ -1403,28 +1483,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
     projectId: workCitedProjectId,
     checkoutId: codeCitedCheckoutId,
   });
-  // Saved while read, and drawn from the saved page while the computer is out of reach.
-  const livePage = useMemo(() => {
-    if (selected === undefined) return undefined;
-    if (selected.mode === "chat")
-      return chat.view === undefined ? undefined : ({ mode: "chat", view: chat.view } as const);
-    if (selected.mode === "work")
-      return work.turns === undefined ? undefined : ({ mode: "work", turns: work.turns } as const);
-    return code.conversation === undefined
-      ? undefined
-      : ({ mode: "code", conversation: code.conversation } as const);
-  }, [chat.view, code.conversation, selected, work.turns]);
-  const unreachable = transport === undefined || hostHealthIsStale(selected?.hostId ?? "", health);
-  const saved = useKeptThreadPage({
-    selected,
-    keptPages: offlineDemo ? undefined : keptPages,
-    live: livePage,
-    unreachable,
-  });
   // Offered only while the thread holds turns before the oldest one shown,
   // and not on a saved page, since loading them needs the computer.
   const earlier =
-    saved.shown !== undefined
+    unavailable || saved.shown !== undefined
       ? undefined
       : mode === "chat" && chat.hasEarlier
         ? { state: chat.earlier, onLoad: chat.loadEarlier }
@@ -1434,6 +1496,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
             ? { state: code.earlier, onLoad: code.loadEarlier }
             : undefined;
   const canActAsHostPerson =
+    !historyOnly &&
     !offlineDemo &&
     !watchingOnly &&
     !unreachable &&
@@ -1541,28 +1604,31 @@ export function ThreadScreen(props: ThreadScreenProps) {
     [props.focusTurnId],
   );
   const transcriptRows = useThreadTranscriptRows({
+    toolsOff,
     onContinueOnDesktop: continueTurn,
     ...(props.focusTurnId === undefined
       ? {}
       : { focus: { turnId: props.focusTurnId, message: props.focusMessage, onReplyOffset } }),
     // A read like the transcript's own, so the demo's sample thread draws its picture too.
-    ...(transport === undefined || mode === undefined || threadId === undefined
+    ...(historyOnly || transport === undefined || mode === undefined || threadId === undefined
       ? {}
       : { attachments: { transport, mode, threadId } }),
     // A connector app's page loads from the computer's own address, so the
     // offline demo, which has none, draws no app.
-    ...(offlineDemo ||
+    ...(historyOnly ||
+    offlineDemo ||
     transport === undefined ||
     selectedOrigin === undefined ||
     threadId === undefined
       ? {}
       : { connectorApps: { transport, origin: selectedOrigin, threadId } }),
-    ...(offlineDemo || transport === undefined || !standing.actsAsHostPerson || watchingOnly
+    ...(historyOnly || offlineDemo || !transport || !standing.actsAsHostPerson || watchingOnly
       ? {}
       : { toolRecordsTransport: transport }),
     // A saved page is read: nothing on it can be acted on.
-    allowProductMutations: saved.shown === undefined && staleGate.allowProductMutations,
-    chat: saved.shown?.mode === "chat" ? { ...chat, view: saved.shown.view } : chat,
+    allowProductMutations:
+      !historyOnly && saved.shown === undefined && staleGate.allowProductMutations,
+    chat: { ...chat, view: unavailable ? undefined : shownChat },
     earlier,
     codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
     modelOptions: models.options,
@@ -1570,11 +1636,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
     ...(offlineDemo || transport === undefined || !hasGitCheckout || saved.shown !== undefined
       ? {}
       : { onOpenReview: () => openPanes("review") }),
-    ...(citedFilesReady && saved.shown === undefined
+    ...(!historyOnly && citedFilesReady && saved.shown === undefined
       ? { onOpenCitedFile: (path: string) => void citedFiles.open(path) }
       : {}),
     replyDetail,
-    turnActionsFor: saved.shown === undefined ? turnActions.actionsFor : () => [],
+    turnActionsFor: !historyOnly && saved.shown === undefined ? turnActions.actionsFor : () => [],
     workTurns: saved.shown?.mode === "work" ? saved.shown.turns : work.turns,
   });
   const {
@@ -1593,8 +1659,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     rows: transcriptRows,
     list: listRef,
     earlier,
-    visible: !fullView && props.onScreen !== false,
+    visible: !unavailable && !fullView && props.onScreen !== false,
     live:
+      !unavailable &&
       selectedHost !== undefined &&
       hostHealth === "ready" &&
       transport !== undefined &&
@@ -1757,15 +1824,6 @@ export function ThreadScreen(props: ThreadScreenProps) {
       }),
     [focusedRows, health, selected],
   );
-  const currentRow =
-    selected === undefined
-      ? undefined
-      : allThreadRows.find(
-          (row) =>
-            row.hostId === selected.hostId &&
-            row.mode === selected.mode &&
-            row.threadId === selected.threadId,
-        );
   const justAnswered = useJustAnswered(currentRow);
   const checkedRow =
     transport !== undefined && currentLists?.has(transport) ? currentRow : undefined;
@@ -1831,6 +1889,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
               ? { kind: "details" }
               : undefined,
     restore: (sheet) => {
+      if (historyOnly) return checkingChat && !error ? "pending" : undefined;
       if (sheet.kind === "details") {
         setDetailsOpen(true);
         return;
@@ -1893,7 +1952,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     (checkedRow?.waitingAsk?.question === true ||
       chat.activeAttempt?.pendingQuestion !== undefined);
   const showChanges =
-    changes !== undefined && (changes.length > 0 || question || failingPull !== undefined);
+    !historyOnly &&
+    changes !== undefined &&
+    (changes.length > 0 || question || failingPull !== undefined);
   const onOpenThread = props.onOpenThread;
   const [answerFocus, setAnswerFocus] = useState<AnswerFocus>();
   const answering = answerFocus === "keyboard";
@@ -1916,11 +1977,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
         props.decisionReview?.onPress ??
         (nextThread === undefined ? undefined : () => onOpenThread(nextThread)),
       toggleInspector:
-        offlineDemo || transport === undefined || saved.shown !== undefined
+        historyOnly || offlineDemo || transport === undefined || saved.shown !== undefined
           ? undefined
           : () => setPanesOpen(!panesOpen),
-      stopTurn: triggerStop,
+      stopTurn: historyOnly ? undefined : triggerStop,
       send:
+        !historyOnly &&
         !inserting &&
         answerFocus === undefined &&
         (mode === "chat" || (!busy && !threadModelPicker.sheet.visible))
@@ -2146,7 +2208,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   );
 
   const inspectorPanel =
-    offlineDemo || transport === undefined || selected === undefined ? null : (
+    historyOnly || offlineDemo || transport === undefined || selected === undefined ? null : (
       <View
         style={{ flex: 1, backgroundColor: colors.sidebar }}
         testID="mobile-thread-inspector-panel"
@@ -2233,6 +2295,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
   }, [
     activePane,
+    historyOnly,
     hasGitCheckout,
     code.thread,
     colors,
@@ -2263,7 +2326,9 @@ export function ThreadScreen(props: ThreadScreenProps) {
     );
   }
 
-  const title = formatScreenshotSafeLabel(selected.title);
+  const title = unavailable
+    ? MOBILE_SCREEN_TITLES.thread
+    : formatScreenshotSafeLabel(selected.title);
   const projectLabel = projectName(selected);
   const project = projectLabel === undefined ? undefined : formatScreenshotSafeLabel(projectLabel);
   const effortLabel = chosenReasoningLabel(selectedModel?.settings, chat.modelOptionValues);
@@ -2361,7 +2426,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     });
   };
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
-    offlineDemo || transport === undefined
+    historyOnly || offlineDemo || transport === undefined
       ? []
       : [
           // What a thread is opened for leads, and stands in the bar itself.
@@ -2522,22 +2587,125 @@ export function ThreadScreen(props: ThreadScreenProps) {
       onOpen={() => onOpenThread(nextThread)}
     />
   );
+  const header =
+    props.stageBar !== undefined ? (
+      <StageHeaderBar
+        actions={headerActions}
+        controls={props.stageBar}
+        floating
+        next={next}
+        reading={reading}
+        subtitle={headerSubtitle}
+        title={title}
+      />
+    ) : (
+      <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
+    );
+  const transcriptProps = {
+    // A short thread sits against the composer, where its newest turn is.
+    alignItemsAtEnd: !fullView,
+    contentContainerStyle: styles.content,
+    data: fullView ? [] : transcriptRows,
+    // Leave the initial scroll to an explicit search or a returning reader.
+    initialScrollAtEnd: props.focusTurnId === undefined && !restoring,
+    keyboardOffset: insets.bottom,
+    scrollEnabled: !touchingSimulator,
+    maintainScrollAtEnd: props.focusTurnId === undefined && !restoring,
+    onScroll: noteScroll,
+    style: styles.scroll,
+  };
+  const jumpToLatest =
+    awayFromEnd && !fullView && !earlierCode ? (
+      <View pointerEvents="box-none" style={styles.jumpPlace}>
+        <KeyboardRoom leaves={insets.bottom}>
+          <JumpToLatest onPress={latest} />
+        </KeyboardRoom>
+      </View>
+    ) : null;
+  const notices = (
+    <View style={styles.composerColumn}>
+      {/* Outside the transcript, which opens at its newest turn. */}
+      {!unavailable && saved.shown !== undefined && saved.savedAt !== undefined ? (
+        <Text
+          style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
+          testID="mobile-thread-saved-page"
+        >
+          {toolsOff
+            ? `Saved ${relativeTimeLabel(saved.savedAt)}.`
+            : MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
+        </Text>
+      ) : null}
+      {connectionStatus.kind === "waiting-to-retry" || chat.reconnecting || liveReadsFailing ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={styles.connectionStatus}
+          testID="mobile-thread-connection-status"
+        >
+          {RECONNECTING_COPY}
+        </Text>
+      ) : connectionStatus.kind === "offline" ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={styles.connectionStatus}
+          testID="mobile-thread-connection-status"
+        >
+          Waiting for the network.
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  // Keep the same history, paging and reading position, without mounting any
+  // of the ordinary Chat action cards, composer, inspector or editing sheets.
+  if (historyOnly) {
+    return (
+      <ScreenBody style={styles.shell} testID="mobile-thread-screen">
+        {header}
+        {props.stageBar === undefined ? next : null}
+        <View style={styles.stage}>
+          <TranscriptList
+            ref={listRef}
+            {...transcriptProps}
+            ListFooterComponent={
+              <View style={styles.listEnds}>
+                {standing.checking || busy || saved.checking ? (
+                  <SkeletonRows plain rows={3} testID="mobile-thread-skeleton" />
+                ) : unavailable ? (
+                  <Text style={styles.help}>This conversation is unavailable.</Text>
+                ) : error ? (
+                  <Text style={styles.error}>{error}</Text>
+                ) : !shownChat && unreachable ? (
+                  <Text style={styles.help}>Reconnect to load this conversation.</Text>
+                ) : null}
+              </View>
+            }
+          />
+          {jumpToLatest}
+        </View>
+        {notices}
+        {toolsOff && !unavailable ? (
+          <View style={[styles.composerColumn, styles.pendingWrap]}>
+            <Text
+              accessibilityLiveRegion="polite"
+              testID="mobile-tools-off"
+              style={{ color: colors.textPrimary, fontSize: typography.body.fontSize }}
+            >
+              {MOBILE_COPY.toolsOffReadOnly}
+            </Text>
+            {shownChat ? (
+              <Text style={styles.connectionStatus}>
+                {`Fixed model · ${shownChat.thread.modelId}`}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+      </ScreenBody>
+    );
+  }
   return (
     <View style={{ flex: 1, flexDirection: "row" }}>
       <ScreenBody style={styles.shell} testID="mobile-thread-screen">
-        {props.stageBar !== undefined ? (
-          <StageHeaderBar
-            actions={headerActions}
-            controls={props.stageBar}
-            floating
-            next={next}
-            reading={reading}
-            subtitle={headerSubtitle}
-            title={title}
-          />
-        ) : (
-          <ScreenHeader actions={headerActions} subtitle={headerSubtitle} title={title} />
-        )}
+        {header}
         {props.stageBar !== undefined && fullView ? (
           <View style={{ height: stageBarTopInset + STAGE_BAR_HEIGHT }} />
         ) : null}
@@ -2598,14 +2766,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         <ReadAloudStage readAloud={readAloud.context} style={styles.stage}>
           <TranscriptList
             ref={listRef}
-            // A short thread sits against the composer, where its newest turn is.
-            alignItemsAtEnd={!fullView}
-            contentContainerStyle={styles.content}
-            data={fullView ? [] : transcriptRows}
-            // Leave the initial scroll to an explicit search or a returning reader.
-            initialScrollAtEnd={props.focusTurnId === undefined && !restoring}
-            keyboardOffset={insets.bottom}
-            scrollEnabled={!touchingSimulator}
+            {...transcriptProps}
             ListFooterComponent={
               fullView ? null : (
                 <View style={styles.listEnds}>
@@ -3015,19 +3176,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
                 ) : null}
               </View>
             }
-            maintainScrollAtEnd={props.focusTurnId === undefined && !restoring}
-            onScroll={noteScroll}
-            style={styles.scroll}
           />
-          {awayFromEnd &&
-          !fullView &&
-          !(selected.mode === "code" && code.conversation?.hasLater === true) ? (
-            <View pointerEvents="box-none" style={styles.jumpPlace}>
-              <KeyboardRoom leaves={insets.bottom}>
-                <JumpToLatest onPress={latest} />
-              </KeyboardRoom>
-            </View>
-          ) : null}
+          {jumpToLatest}
           {viewFloating &&
           activeSurface === "browser" &&
           !offlineDemo &&
@@ -3063,36 +3213,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
         {/* Everything at the foot rides on the keyboard together. */}
         <KeyboardRoom leaves={insets.bottom}>
-          <View style={styles.composerColumn}>
-            {/* Outside the transcript, which opens at its newest turn. */}
-            {saved.shown !== undefined && saved.savedAt !== undefined ? (
-              <Text
-                style={[styles.connectionStatus, { marginHorizontal: mobileSpacing.md }]}
-                testID="mobile-thread-saved-page"
-              >
-                {MOBILE_COPY.savedPage(relativeTimeLabel(saved.savedAt))}
-              </Text>
-            ) : null}
-            {connectionStatus.kind === "waiting-to-retry" ||
-            chat.reconnecting ||
-            liveReadsFailing ? (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={styles.connectionStatus}
-                testID="mobile-thread-connection-status"
-              >
-                {RECONNECTING_COPY}
-              </Text>
-            ) : connectionStatus.kind === "offline" ? (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={styles.connectionStatus}
-                testID="mobile-thread-connection-status"
-              >
-                Waiting for the network.
-              </Text>
-            ) : null}
-          </View>
+          {notices}
           {/* Hide the message controls while writing an answer without losing a draft. */}
           <View style={[styles.composerColumn, answering ? styles.hiddenComposer : null]}>
             {pendingAttachments.length > 0 ? (

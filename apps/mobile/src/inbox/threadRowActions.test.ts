@@ -91,6 +91,13 @@ describe("a thread row's actions", () => {
 });
 
 describe("a thread row's triage actions", () => {
+  it("keeps only read marks and skips Tools off in a bulk settle even at Full", () => {
+    const chat = row({ toolsOff: true, lastSequence: 4 });
+    const ordinary = row({ threadId: "ordinary" });
+    expect(said(chat)).toEqual(["Mark as unread"]);
+    expect(settleableRows([chat, ordinary], () => ({ accessLevel: "full" }))).toEqual([ordinary]);
+  });
+
   const more = (entry: MobileInboxRow) =>
     threadRowActions(entry, now).flatMap((offer) =>
       offer.kind === "choice" && offer.label === "More" ? offer.actions.map((a) => a.label) : [],

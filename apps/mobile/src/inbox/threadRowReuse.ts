@@ -1,5 +1,22 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 
+/** Keep the same read-only rules for the current, settled and archived lists. */
+export function visibleThreadRows(
+  rows: ReadonlyArray<MobileInboxRow>,
+  knownToolsOff: (hostId: string, threadId: string) => boolean,
+  actsAsHostPerson: (hostId: string) => boolean,
+): ReadonlyArray<MobileInboxRow> {
+  const visible: MobileInboxRow[] = [];
+  for (const row of rows) {
+    if (row.mode !== "chat" || (!row.toolsOff && !knownToolsOff(row.hostId, row.threadId))) {
+      visible.push(row);
+    } else if (actsAsHostPerson(row.hostId)) {
+      visible.push(row.toolsOff ? row : { ...row, toolsOff: true });
+    }
+  }
+  return visible;
+}
+
 /** Rows are plain data, so two with the same fields read the same to every screen. */
 function sameRow(left: MobileInboxRow, right: MobileInboxRow): boolean {
   const mine = Object.entries(left);

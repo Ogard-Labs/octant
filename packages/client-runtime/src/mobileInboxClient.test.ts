@@ -14,6 +14,7 @@ import {
   loadMobileChatThread,
   loadMobileChatTail,
   loadMobileEarlierChatTurns,
+  mobileRowsFromThreadList,
   normalizeMobileInbox,
   changeMobileChatProvider,
   createMobileChatThread,
@@ -160,6 +161,40 @@ const chatSettings = {
 } as const;
 
 describe("mobileInboxClient", () => {
+  it("keeps Tools off from either phone listing without inferring it for older Chats", () => {
+    const restricted = decodeChatThread({
+      ...chatThread,
+      id: "00000000-0000-4000-8000-000000000002",
+      toolsOff: true,
+      restartContinuationOff: true,
+    });
+    const bootstrap = normalizeMobileInbox({
+      hostId,
+      chatThreads: [chatThread, restricted],
+      workThreads: [],
+      codeThreads: [],
+    });
+    const row = {
+      mode: "chat",
+      lifecycle: "active",
+      title: chatThread.title,
+      updatedAt: chatThread.updatedAt,
+      version: chatThread.version,
+    } as const;
+    const listed = mobileRowsFromThreadList(hostId, {
+      version: 1,
+      shelf: "current",
+      rows: [
+        { ...row, threadId: chatThread.id },
+        { ...row, threadId: restricted.id, toolsOff: true },
+      ],
+    });
+    for (const rows of [bootstrap, listed]) {
+      expect(rows.find((row) => row.threadId === chatThread.id)).not.toHaveProperty("toolsOff");
+      expect(rows.find((row) => row.threadId === restricted.id)?.toolsOff).toBe(true);
+    }
+  });
+
   it("normalizes host-qualified rows and sorts by freshness desc", () => {
     const rows = normalizeMobileInbox({
       hostId,
