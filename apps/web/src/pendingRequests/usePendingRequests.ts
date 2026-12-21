@@ -58,6 +58,17 @@ export type PendingRequestRead =
       readonly read: number;
     };
 
+// Repeated failed reads must not wake the sidebar on every navigation notice.
+const UNAVAILABLE_DECISIONS: PendingRequestRead = {
+  status: "ready",
+  requests: [],
+  workflowQuestions: [],
+  asks: [],
+  lostOfferModes: EMPTY_LOST_OFFER_MODES,
+  read: 0,
+  unavailable: true,
+};
+
 /** A read one surface owns and lends to another, so both show one fetch. */
 export interface SharedPendingRequestRead {
   readonly read: PendingRequestRead;
@@ -113,17 +124,7 @@ export function usePendingRequests(
         : client.list(controller.signal);
     queue.current = createReadQueue(fetchList, controller.signal, (list) => {
       if (list === undefined) {
-        if (decisionScope !== undefined) {
-          setRead({
-            status: "ready",
-            requests: [],
-            workflowQuestions: [],
-            asks: [],
-            lostOfferModes: EMPTY_LOST_OFFER_MODES,
-            read: 0,
-            unavailable: true,
-          });
-        }
+        if (decisionScope !== undefined) setRead(UNAVAILABLE_DECISIONS);
         return;
       }
       const explicitRefresh = explicitRefreshRef.current;

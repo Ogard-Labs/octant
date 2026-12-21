@@ -54,10 +54,10 @@ export function inferDecisionSuggestions(reply: string): ReadonlyArray<InferredD
     }
     let privateLine = hidden.length > 0;
     for (const tag of line.matchAll(
-      /<!--|-->|<\/?(?:think|thinking|reasoning|pre|code|blockquote|script)\b/giu,
+      /<!--|--!?>|<\/?(?:think|thinking|reasoning|pre|code|blockquote|script)\b/giu,
     )) {
       privateLine = true;
-      const token = tag[0].toLowerCase();
+      const token = tag[0] === "--!>" ? "-->" : tag[0].toLowerCase();
       if (hidden.at(-1) === token) hidden.pop();
       else if (token === "<!--") hidden.push("-->");
       else if (token !== "-->" && !token.startsWith("</")) hidden.push(`</${token.slice(1)}`);

@@ -121,6 +121,16 @@ describe("Code turn decisions", () => {
     expect(await decisions.listForWindow(windowId)).toEqual([]);
   });
 
+  it("skips rewind lookups for listed threads without a completed provider turn", () => {
+    const { sources } = fixture({ message: [decisionBlock], newerTurn: "running" });
+    const rewoundTurnIds = vi.fn(() => new Set<string>());
+    const decisions = new CodeTurnDecisions({ ...sources, rewoundTurnIds });
+    expect(decisions.forThread(thread(), [])).toBeUndefined();
+    expect(decisions.forThread(thread(), sources.runtimeWorks().slice(1))).toBeUndefined();
+    expect(rewoundTurnIds).not.toHaveBeenCalled();
+    expect(sources.replay).not.toHaveBeenCalled();
+  });
+
   it("keeps older asks and excludes private reasoning from suggested questions", async () => {
     const question = "Should I update the guide?";
     const { decisions } = fixture({

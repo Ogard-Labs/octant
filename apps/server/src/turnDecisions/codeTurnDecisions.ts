@@ -167,6 +167,10 @@ export class CodeTurnDecisions {
     threadId: CodeThreadId,
     works: ReadonlyArray<ProjectedCodeRuntimeWork>,
   ): ReadonlyArray<ProjectedCodeRuntimeWork> {
+    // Only a completed provider turn can raise an ask. Avoid a journal lookup
+    // for every thread without one when the board reads its batched work.
+    if (!works.some(({ work }) => work.kind === "provider-turn" && work.state === "completed"))
+      return [];
     const removed = this.#sources.rewoundTurnIds?.(threadId);
     return removed === undefined || removed.size === 0
       ? works

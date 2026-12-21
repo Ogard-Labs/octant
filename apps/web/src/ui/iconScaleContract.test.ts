@@ -38,6 +38,7 @@ const RAIL_GLYPHS = new Set([
   "BotSparkle",
   "CalendarClock",
   "ChartNoAxesColumn",
+  "CircleHelp",
   "Code",
   "Ellipsis",
   "Folders",

@@ -41,6 +41,12 @@ describe("questions suggested from a completed reply", () => {
     ]);
   });
 
+  it.each(["-->", "--!>"])("resumes reading after a comment closed by %s", (close) => {
+    const ask = "Should I update the guide?";
+    const reply = ["<!--", "Should I publish this?", close, ask].join("\n");
+    expect(inferDecisionSuggestions(reply).map((item) => item.ask)).toEqual([ask]);
+  });
+
   it("never reads code, quotations, hidden reasoning or follow-up suggestions", () => {
     const ask = "Should I do this?";
     const reply = [
