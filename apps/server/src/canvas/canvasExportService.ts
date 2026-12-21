@@ -246,12 +246,6 @@ type FramePictureResult =
   | { readonly kind: "picture"; readonly title: string; readonly bytes: Uint8Array }
   | CanvasExportRefusal;
 
-/**
- * The frame pictures one host holds at once: the one being drawn and those
- * waiting their turn. Studio stages at most four for one message.
- */
-const FRAME_PICTURES_MAX_PENDING = 4;
-
 export class CanvasExportService {
   readonly #load: CanvasExportServiceOptions["load"];
   readonly #targets: CanvasExportServiceOptions["targets"];
@@ -278,9 +272,6 @@ export class CanvasExportService {
    * among those kept, until it ends, so none is ever dropped while it runs.
    */
   readonly #drawingSlides = new Map<string, Promise<DrawnSlides>>();
-  /** The frame picture last in line, and how many are drawn or waiting. */
-  #framePictureTurn: Promise<void> = Promise.resolve();
-  #framePicturesPending = 0;
 
   constructor(options: CanvasExportServiceOptions) {
     this.#load = options.load;
@@ -873,34 +864,19 @@ export class CanvasExportService {
    * It goes to no destination, so nothing is approved or journaled; the
    * caller has already run the same read check as opening the Canvas.
    *
-   * Each picture starts the browser, so pictures are drawn one at a time:
-   * a few more wait their turn, and any beyond that are refused.
+   * Each picture starts the browser, so it takes its turn with every other
+   * picture this computer draws, slides and exports alike: the renderer
+   * draws one at a time, keeps a few waiting, refuses any beyond them as
+   * busy, and gives each its deadline.
    */
   async framePicture(input: FramePictureInput): Promise<FramePictureResult> {
-    if (this.#framePicturesPending >= FRAME_PICTURES_MAX_PENDING) {
-      return refused("unavailable", "This host is drawing other pictures. Try again shortly.");
-    }
-    this.#framePicturesPending += 1;
-    const turn = this.#framePictureTurn.then(() => this.#drawFramePicture(input));
-    this.#framePictureTurn = turn.then(
-      () => undefined,
-      () => undefined,
-    );
-    try {
-      return await turn;
-    } finally {
-      this.#framePicturesPending -= 1;
-    }
-  }
-
-  async #drawFramePicture(input: FramePictureInput): Promise<FramePictureResult> {
     const loaded = this.#load(input.canvasId, input.versionId);
     if (loaded === undefined || String(loaded.versionId) !== String(input.versionId)) {
       return refused("unavailable", "Canvas is unavailable.");
     }
     const renderer = this.#renderer;
     if (renderer === undefined || !(await renderer.available())) {
-      return refused("unavailable", "This host has no browser to draw pictures with.");
+      return refused("unavailable", "This computer has no browser to draw pictures with.");
     }
     const source = loaded.blocks.find((block) => String(block.blockId) === input.blockId);
     if (source?.kind !== "design") {
@@ -932,7 +908,21 @@ export class CanvasExportService {
       theme: frameTheme?.scheme ?? "light",
       subject,
     });
-    const bytes = drawn.kind === "rendered" ? drawn.files[0] : undefined;
+    if (drawn.kind !== "rendered") {
+      return refused(
+        "unavailable",
+        drawn.reason === "no-browser"
+          ? "This computer has no browser to draw pictures with."
+          : drawn.reason === "no-renderer"
+            ? "This build carries no Canvas renderer to draw pictures with."
+            : drawn.reason === "busy"
+              ? "This computer is drawing other pictures. Try again in a moment."
+              : drawn.reason === "timed-out"
+                ? "The browser took too long to draw this frame."
+                : "The browser could not draw this frame.",
+      );
+    }
+    const bytes = drawn.files[0];
     if (bytes === undefined)
       return refused("unavailable", "The browser could not draw this frame.");
     return { kind: "picture", title: frame.title, bytes };

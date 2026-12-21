@@ -3774,13 +3774,14 @@ async function renderCanvasHtmlFileForReader(
   if (input.form === "frame-png" && input.frame !== undefined) {
     // A picture of one frame for this window alone, as Studio draws it. A
     // local window's read check above is the whole authority; nothing is
-    // journaled, and the export service draws one picture at a time.
+    // journaled, and the host's browser draws it in turn with every other
+    // picture it draws.
     const exportService = dependencies.canvasExportService;
     if (exportService === undefined) {
       return {
         kind: "refused",
         code: "unavailable",
-        message: "This host cannot draw pictures.",
+        message: "This computer cannot draw pictures.",
       };
     }
     const drawn = await exportService.framePicture({

@@ -624,6 +624,50 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("says why this computer drew no frame picture: busy with others, or past its deadline", async () => {
+    const blocks = [
+      {
+        blockId: "site",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Site",
+        size: "phone",
+        theme: "none",
+        frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition(blocks),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    // The renderer gives every picture its turn and its deadline; a frame
+    // picture says which one it met, as a slide and an export do.
+    for (const [reason, message] of [
+      ["busy", "This computer is drawing other pictures. Try again in a moment."],
+      ["timed-out", "The browser took too long to draw this frame."],
+    ] as const) {
+      const { service, eventStore, connection } = harness(undefined, {
+        doc,
+        renderer: {
+          available: async () => true,
+          renderPictures: async () => ({ kind: "unavailable", reason }),
+        },
+      });
+      expect(
+        await service.framePicture({
+          canvasId,
+          versionId,
+          blockId: "site",
+          frameId: "home",
+          frameTheme: undefined,
+        }),
+      ).toEqual({ kind: "refused", code: "unavailable", message });
+      expect(eventStore.replay()).toEqual([]);
+      connection.close();
+    }
+  });
+
   it("exports only the chosen frames of one design, in its order, and journals which", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const blocks = [

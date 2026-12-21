@@ -5499,9 +5499,16 @@ and a host with no browser to draw with refuses it as `unavailable`. Each
 picture starts the host's browser, so the form is answered only to a window
 on this computer, and a paired device that may read the Canvas is refused it
 as `unauthorized` before anything is read or drawn (its client carries no
-call for the form, so it never offers what the host refuses); the host draws
-one picture at a time, keeps at most three more waiting, and refuses any
-beyond them as `unavailable`. Its `slide-png` form draws one deck slide as a PNG under the same authorization, in the host's browser with the
+call for the form, so it never offers what the host refuses). A
+document-size design has no frame of a fixed size, and its frame picture is
+refused as `unavailable` before anything is drawn. A frame picture takes its
+turn with every other picture the host draws, slides, exports, and shares'
+stills included ([Deck blocks](#deck-blocks)): one at a time, four more
+waiting, one past those answered `unavailable`, "This computer is drawing
+other pictures. Try again in a moment.", and one still drawing after two
+minutes (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) closed and answered
+`unavailable`, "The browser took too long to draw this frame." Its
+`slide-png` form draws one deck slide as a PNG under the same authorization, in the host's browser with the
 network off as the PNG export draws it, and returns it the same way
 ([Deck blocks](#deck-blocks)).
 

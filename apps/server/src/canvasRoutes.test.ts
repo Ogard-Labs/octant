@@ -5158,7 +5158,7 @@ describe("paired device Canvas reads", () => {
     expect(await answer(browserless, local(pictureBody))).toMatchObject({
       kind: "refused",
       code: "unavailable",
-      message: "This host has no browser to draw pictures with.",
+      message: "This computer has no browser to draw pictures with.",
     });
   });
 });
