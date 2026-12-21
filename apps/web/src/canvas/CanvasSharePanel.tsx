@@ -475,9 +475,10 @@ export function CanvasSharePanel(props: CanvasSharePanelProps) {
  * `sourceId` authority, so it would (correctly) fail that check. Its block
  * union is the same first-party catalog minus those authority fields — none of
  * which the block components read — so the blocks render through the existing
- * `CanvasBlockRenderer` rather than a second renderer.
+ * `CanvasBlockRenderer` rather than a second renderer. Exported for the
+ * visual check, which draws a shared dashboard's filter pickers through it.
  */
-function SharedSnapshotView(props: {
+export function SharedSnapshotView(props: {
   readonly document: CanvasStaticExportDocument;
   readonly onClose: () => void;
   readonly designRun?: DesignRunRuntime;
