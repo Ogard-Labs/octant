@@ -566,7 +566,10 @@ const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
 /**
  * Two metrics and a table drawn from one sheet: a total over a range, one
  * cell, and a range as a table. The scene opens the first metric's rows,
- * which span the tile row under it with every column of the sheet.
+ * which span the tile row under it with every column of the sheet. A
+ * dashboard then sets a metric read from the sheet beside a taller chart,
+ * and the scene opens its rows too: the row of cells grows to hold them, so
+ * nothing runs under the next cell.
  */
 const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
   {
@@ -617,6 +620,40 @@ const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
     columns: [{ id: "account", label: "Account", type: "text" }],
     rows: [],
     sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "A1:C3" },
+  },
+  {
+    ...base,
+    blockId: "deal-sizes",
+    kind: "chart",
+    chartType: "bar",
+    title: "Harbor Labs leads",
+    series: [],
+    sourceSheet: {
+      blockId: "pipeline",
+      sheetId: "deals",
+      categoryRange: "A1:A3",
+      series: [{ label: "Value", valueRange: "C1:C3" }],
+    },
+  },
+  {
+    ...base,
+    blockId: "largest-value",
+    kind: "metric",
+    label: "Largest deal",
+    value: 0,
+    format: "compact",
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "C1:C3", total: "max" },
+  },
+  {
+    ...base,
+    blockId: "pipeline-board",
+    kind: "dashboard",
+    title: "Pipeline board",
+    columns: 2,
+    cells: [
+      { blockId: "deal-sizes", span: 1 },
+      { blockId: "largest-value", span: 1 },
+    ],
   },
 ];
 
@@ -1252,12 +1289,14 @@ export const CANVAS_LOOK_RENDERERS = [
     render: () => <CanvasLookPair blocks={SHEET_READING_BLOCKS} pair={FIGURE_PAIR} />,
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-sheet-reading__toggle')();
-      // Each look's first metric opens the rows behind it, as a reader would.
+      await drawn('.canvas-view[data-look="dark"] .canvas-dashboard svg')();
+      // Each look's first metric opens the rows behind it, as a reader would,
+      // and so does the metric in its dashboard.
       await actOnce(document.querySelector(".visual-check__looks"), async () => {
-        for (const metrics of document.querySelectorAll(".canvas-metrics")) {
+        for (const metrics of document.querySelectorAll(".canvas-metrics, .canvas-dashboard")) {
           metrics.querySelector<HTMLButtonElement>(".canvas-sheet-reading__toggle")?.click();
         }
-        await drawn('.canvas-view[data-look="dark"] .canvas-chart-drill')();
+        await drawn('.canvas-view[data-look="dark"] .canvas-dashboard .canvas-chart-drill')();
       });
       await facesLoaded();
     },
