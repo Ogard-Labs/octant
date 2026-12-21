@@ -5,7 +5,6 @@ import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent"
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
 import { highlightedSnippet } from "./highlightedSnippet";
-import type { ThreadSearchMatchRange } from "./threadSearchViewModel";
 import {
   optionId,
   optionKeys,
@@ -67,7 +66,6 @@ export function SidebarSearchResultsList(props: {
       onOpen={updating ? undefined : () => search.onOpen(each)}
       onPoint={updating ? undefined : () => cursor.setActiveKey(each.key)}
       open={each.key === search.openThreadKey}
-      query={search.query}
       row={each}
       state={search.stateOf?.(each)}
       {...(search.now === undefined ? {} : { now: search.now })}
@@ -119,49 +117,7 @@ export function SidebarSearchResultsList(props: {
   );
 }
 
-/**
- * Where the words searched for stand in a Project's name. The host marks
- * matches in a title and a message; a thread found by its Project's name alone
- * showed no mark at all, so the row did not say why it was listed. Only such a
- * row marks its Project (`projectMarks`): marked on every row the query named
- * the Project, six "Canvas fixtures" marks pointed at nothing.
- */
-export function projectNameMatches(
-  name: string,
-  query: string,
-): ReadonlyArray<ThreadSearchMatchRange> {
-  const lower = name.toLocaleLowerCase();
-  const found: Array<ThreadSearchMatchRange> = [];
-  for (const term of query.toLocaleLowerCase().split(/\s+/)) {
-    if (term === "") continue;
-    for (let at = lower.indexOf(term); at >= 0; at = lower.indexOf(term, at + term.length)) {
-      found.push({ start: at, end: at + term.length });
-    }
-  }
-  const ranges: Array<ThreadSearchMatchRange> = [];
-  for (const range of found.sort((left, right) => left.start - right.start)) {
-    const last = ranges.at(-1);
-    if (last !== undefined && range.start <= last.end) {
-      ranges[ranges.length - 1] = { start: last.start, end: Math.max(last.end, range.end) };
-    } else {
-      ranges.push(range);
-    }
-  }
-  return ranges;
-}
-
-/** The Project's marks, only on a row whose title and lines hold no match. */
-export function projectMarks(
-  row: Pick<SidebarSearchRow, "folderLabel" | "titleMatches" | "lines">,
-  query: string,
-): ReadonlyArray<ThreadSearchMatchRange> {
-  const matchedElsewhere =
-    row.titleMatches.length > 0 || row.lines.some((line) => line.matchRanges.length > 0);
-  return matchedElsewhere ? [] : projectNameMatches(row.folderLabel, query);
-}
-
 function SidebarSearchResult(props: {
-  readonly query: string;
   readonly row: SidebarSearchRow;
   readonly active: boolean;
   readonly open: boolean;
@@ -189,13 +145,9 @@ function SidebarSearchResult(props: {
           name={row.folderLabel}
           {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
         />
-        <span className="sidebar-search-result__folder">
-          {highlightedSnippet(
-            row.folderLabel,
-            projectMarks(row, props.query),
-            "sidebar-search-result__mark",
-          )}
-        </span>
+        {/* Unmarked: the words stand in the Project's name for all to read, and
+            a mark on every row the query named it pointed at nothing. */}
+        <span className="sidebar-search-result__folder">{row.folderLabel}</span>
         {state === undefined ? (
           age === undefined ? null : (
             <span className="sidebar-search-result__age">{age}</span>
@@ -217,6 +169,13 @@ function SidebarSearchResult(props: {
           {highlightedSnippet(line.text, line.matchRanges, "sidebar-search-result__mark")}
         </span>
       ))}
+      {/* A row with no matched line keeps that line's room, so every result
+          stands as tall as its neighbours. */}
+      {row.lines.length > 0 ? null : (
+        <span aria-hidden="true" className="sidebar-search-result__line">
+          {"\u00a0"}
+        </span>
+      )}
       {row.moreMatches === 0 ? null : (
         <span className="sidebar-search-result__more">
           {`+${row.moreMatches} more match${row.moreMatches === 1 ? "" : "es"}`}

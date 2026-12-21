@@ -83,19 +83,22 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
 }
 
 /* One line cut at its end, as the list's rows cut a title: wrapped to two, a
-   result stood three lines where its neighbours stood two. */
+   result stood three lines where its neighbours stood two. It is the List
+   row's title (15px medium), so the same thread reads one way in the list
+   and in its results. */
 .sidebar-search-result__title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
   line-height: var(--oct-line-label);
 }
 
 .sidebar-search-result[data-open="true"] .sidebar-search-result__title {
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
 }
 
 .sidebar-search-result__age,
