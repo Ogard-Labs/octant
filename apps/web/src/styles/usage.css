@@ -336,6 +336,14 @@
   width: 13%;
 }
 
+/* Its heads and the kind stay on one line: each needs a few pixels more than
+   its column, which its cell's inline padding holds, and "Request / s" broken
+   over two lines read as two words. */
+.usage-dashboard__table--consumers th,
+.usage-dashboard__table--consumers td:first-child {
+  white-space: nowrap;
+}
+
 .usage-dashboard__table td.usage-dashboard__subject {
   overflow: hidden;
   overflow-wrap: normal;

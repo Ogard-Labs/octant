@@ -419,3 +419,16 @@
 .settings-view .turn-diagnostics__report > .surface-section:not(:first-child) {
   margin-top: var(--oct-space-5);
 }
+
+/* A section whose list is empty keeps its head as close to the grey line as
+   a section with rows keeps it to its group: Settings' 24px rhythm between
+   cards reached the head through the line's open-card wrapper. */
+.settings-view .turn-diagnostics__report > .surface-section:has(> .settings-card-section--open) {
+  gap: var(--oct-space-2);
+}
+
+/* A section's note stands the section's own gap under its head, as Benchmarks
+   by model's does, not that gap and a margin of its own. */
+.settings-view .turn-diagnostics__report > .surface-section > .surface-section__note {
+  margin-top: 0;
+}
