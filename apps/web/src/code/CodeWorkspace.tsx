@@ -226,6 +226,8 @@ export interface CodeWorkspaceProps {
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  /** Told what a hand-off from the thread's header menu wrote. */
+  readonly onThreadHandedOff?: CodeThreadWorkspaceProps["onThreadHandedOff"];
   /** The Canvas cards the host lists for this thread, each time they are read. */
   readonly onCanvasReferencesObserved?: (
     threadId: string,
@@ -371,6 +373,9 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           : { onOpenGit: () => props.onOpenSurface?.("code-git") })}
         {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
         {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
+        {...(props.onThreadHandedOff === undefined
+          ? {}
+          : { onThreadHandedOff: props.onThreadHandedOff })}
         {...(props.onCanvasReferencesObserved === undefined
           ? {}
           : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}

@@ -75,6 +75,7 @@ export default function CodeWorkspaceTab(props: {
   readonly onOpenImageSettings?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  readonly onThreadHandedOff?: CodeWorkspaceProps["onThreadHandedOff"];
   readonly onCanvasReferencesObserved?: CodeWorkspaceProps["onCanvasReferencesObserved"];
   readonly onNewThreadInProject?: CodeWorkspaceProps["onNewThreadInProject"];
   readonly projectReport?: CodeWorkspaceProps["projectReport"];
@@ -285,6 +286,9 @@ export default function CodeWorkspaceTab(props: {
             : { onOpenImageSettings: props.onOpenImageSettings })}
           {...(props.hostId === undefined ? {} : { hostId: props.hostId })}
           {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
+          {...(props.onThreadHandedOff === undefined
+            ? {}
+            : { onThreadHandedOff: props.onThreadHandedOff })}
           {...(props.onCanvasReferencesObserved === undefined
             ? {}
             : { onCanvasReferencesObserved: props.onCanvasReferencesObserved })}

@@ -83,11 +83,8 @@ import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConf
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SHARE_AS_LINK_LEAD } from "../chat/shareAsLink";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
-import {
-  handOffThread,
-  threadHandOffMessage,
-  type resolveThreadHandOffClient,
-} from "../thread/threadHandOff";
+import { threadHandOffMessage, type resolveThreadHandOffClient } from "../thread/threadHandOff";
+import { ThreadHandOffDialog } from "../thread/ThreadHandOffDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
@@ -283,6 +280,11 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     readonly mode: OctantMode;
     readonly threadId: string;
   }>();
+  // Hand off asks first too, in the same dialog the thread's own menu opens.
+  const [handingOff, setHandingOff] = useState<{
+    readonly mode: OctantMode;
+    readonly threadId: string;
+  }>();
   const firstPartyPluginsEffective = useFirstPartyPluginsEffective();
   const {
     actions,
@@ -440,24 +442,8 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const handOffThreadFromRow = (
       mode: OctantMode,
     ): ((threadId: string, title: string) => void) | undefined => {
-      const client = threadHandOffClient;
-      if (client === undefined) return undefined;
-      return (threadId, title) => {
-        actions.setWindowNotice({
-          title: "Hand-off document",
-          detail: `Writing the hand-off document for ${title}…`,
-        });
-        void handOffThread(client, { mode, threadId }).then((outcome) => {
-          actions.setWindowNotice({
-            title: "Hand-off document",
-            detail: threadHandOffMessage(outcome),
-            tone: outcome.kind === "handed-off" ? "success" : "warning",
-          });
-          if (outcome.kind === "handed-off") {
-            actions.noteHandedOffDocument(mode, threadId, outcome.canvasId);
-          }
-        });
-      };
+      if (threadHandOffClient === undefined) return undefined;
+      return (threadId) => setHandingOff({ mode, threadId });
     };
     // Settle, reopen, snooze, wake, pin and Mark done are shared with the
     // command palette and with rows dragged within the sidebar.
@@ -902,6 +888,23 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         >
           {SHARE_AS_LINK_LEAD}
         </OctantConfirmDialog>
+      )}
+      {handingOff === undefined || threadHandOffClient === undefined ? null : (
+        <ThreadHandOffDialog
+          client={threadHandOffClient}
+          mode={handingOff.mode}
+          threadId={handingOff.threadId}
+          onCancel={() => setHandingOff(undefined)}
+          onHandedOff={(outcome) => {
+            setHandingOff(undefined);
+            actions.setWindowNotice({
+              title: "Hand-off document",
+              detail: threadHandOffMessage(outcome),
+              tone: "success",
+            });
+            actions.noteHandedOffDocument(handingOff.mode, handingOff.threadId, outcome.canvasId);
+          }}
+        />
       )}
       <ThreadVideoArchiveConfirmation
         archive={archive}

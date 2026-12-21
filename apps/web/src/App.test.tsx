@@ -2767,11 +2767,10 @@ describe("App", () => {
     expect(document.querySelector(".workspace-pane-actions")).toBeNull();
   });
 
-  it("hands off a sidebar thread without inserting operation text into the Project list", async () => {
-    // Fake timers from the start, so any timer the toast schedules is fake and
-    // the 8.2 s wait below elapses instantly. A real 8.2 s sleep outlived the
-    // default 5 s test timeout and left its act() scope open, which stopped the
-    // following tests in this file from rendering at all.
+  it("hands off a sidebar thread through the thread menu's dialog, writing nothing until confirmed", async () => {
+    // Fake timers from the start, so any timer the notice schedules is fake. A
+    // real wait outlived the default 5 s test timeout and left its act() scope
+    // open, which stopped the following tests in this file from rendering.
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     const handOff = deferred<Response>();
@@ -2808,15 +2807,17 @@ describe("App", () => {
     // test's stopped clock that guard never lifts.
     fireEvent.click(handOffAction);
 
-    const progress = await screen.findByText(
-      "Writing the hand-off document for Controller foundation…",
+    // The row asks first, in the dialog the thread's own menu opens, and
+    // writes nothing until the person confirms.
+    const dialog = await screen.findByRole("dialog", { name: "Hand off this thread" });
+    expect(within(dialog).getByText(/writes a hand-off document/)).toBeVisible();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "http://127.0.0.1:13773/api/threads/hand-off",
+      expect.anything(),
     );
-    expect(progress.closest(".toast")).not.toBeNull();
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(8200);
-    });
-    expect(progress).toBeVisible();
-    expect(within(projectsNavigation).queryByText(/Writing the hand-off document/)).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Write hand-off" }));
+    expect(await within(dialog).findByRole("button", { name: "Writing…" })).toBeVisible();
+    expect(within(projectsNavigation).queryByText(/hand-off document/)).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith(
       "http://127.0.0.1:13773/api/threads/hand-off",
       expect.objectContaining({

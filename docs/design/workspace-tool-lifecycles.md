@@ -503,10 +503,16 @@ rather than given an assumed scope. Hand off
 own provider for a six-section hand-off document in one tool-free request,
 keeps it as a Canvas of the thread, and opens that Canvas in the dock; a
 running turn, an unready provider, or a thread outside a Project is refused as
-an ordinary answer. In Chat, **Hand off…** in Thread actions first opens a
-dialog that says what is written (what the thread is about, what was done and
-what is left), that it is kept as a Canvas of the thread and opens beside it,
-and confirms with **Write hand-off**; a thread outside a Project is told so
+an ordinary answer. The provider's Markdown keeps its shape in the document:
+each fenced block is a code excerpt with its lines and indentation, a list or
+numbered steps stay one item per line in the rich text between headings, and
+the provider's top heading level sits one under the document's title, so no
+section is set larger than the title (flattened, a code block read as prose and
+a list ran onto one line). **Hand off…** opens one dialog wherever it is
+chosen, in a Chat or Code thread's Thread actions and in a row's More alike (a
+row once wrote the document at once with only a notice): it says what is
+written (what the thread is about, what was done and what is left), that it
+is kept as a Canvas of the thread and opens beside it, and confirms with **Write hand-off**; a thread outside a Project is told so
 there, with **Move to Project…** in place of a hand-off the host would refuse,
 and focus starts on it, the one step that leads on (on Cancel the dialog read as
 nothing to do). It is the footer's one solid button, last, after an outlined

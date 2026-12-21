@@ -114,14 +114,14 @@ describe("handing off a thread", () => {
     const blocks = threadHandOffDocumentBlocks(
       [
         "## Objective",
-        "Ship **the transcript** first.",
+        "Ship **the transcript** first, see [the plan](https://example.com/plan).",
         "",
         "## What is left",
         "- Evidence `bundle`",
         "- Provenance",
         "",
         "```",
-        "ignored fence",
+        "a fence the provider was told not to write",
         "```",
         "Then continue.",
       ].join("\n"),
@@ -131,13 +131,63 @@ describe("handing off a thread", () => {
       "rich-text",
       "heading",
       "rich-text",
-      "rich-text",
+      "code-excerpt",
       "rich-text",
     ]);
-    expect(blocks[1]).toMatchObject({ text: "Ship the transcript first." });
-    expect(blocks[3]).toMatchObject({ text: "• Evidence bundle\n• Provenance" });
-    // A fence the provider was told not to write keeps its text and loses its markers.
-    expect(blocks[4]).toMatchObject({ text: "ignored fence" });
+    // Emphasis and code marks stay, since a rich-text block renders Markdown; a
+    // link keeps its words and loses its address.
+    expect(blocks[1]).toMatchObject({ text: "Ship **the transcript** first, see the plan." });
+    expect(blocks[3]).toMatchObject({ text: "- Evidence `bundle`\n- Provenance" });
+    expect(blocks[4]).toMatchObject({
+      language: "text",
+      code: "a fence the provider was told not to write",
+    });
     expect(threadHandOffDocumentBlocks("\n\n")).toEqual([]);
+  });
+
+  it("keeps code blocks, lists and heading levels when a transcript becomes a hand-off document", () => {
+    const blocks = threadHandOffDocumentBlocks(
+      [
+        "# What I found",
+        "- `ThreadList` is keyed by mode.",
+        "- The **saved offset** is read first.",
+        "",
+        "```ts",
+        "export function restoreOffset(list: HTMLElement): void {",
+        "  requestAnimationFrame(() => {});",
+        "}",
+        "```",
+        "",
+        "1. Keep the scroller mounted.",
+        "2. Restore after the first layout.",
+        "",
+        "### Detail",
+        "The offset is clamped.",
+      ].join("\n"),
+    );
+    expect(blocks.map((block) => decodeCanvasBlock(block).kind)).toEqual([
+      "heading",
+      "rich-text",
+      "code-excerpt",
+      "rich-text",
+      "heading",
+      "rich-text",
+    ]);
+    // The document's title is its one first-level heading, so the provider's
+    // top level sits under it and deeper levels keep their distance.
+    expect(blocks[0]).toMatchObject({ level: 2, text: "What I found" });
+    expect(blocks[4]).toMatchObject({ level: 4, text: "Detail" });
+    // The list stays a list, one item per line.
+    expect(blocks[1]).toMatchObject({
+      text: "- `ThreadList` is keyed by mode.\n- The **saved offset** is read first.",
+    });
+    // The code keeps its lines and indentation.
+    expect(blocks[2]).toMatchObject({
+      language: "ts",
+      code: "export function restoreOffset(list: HTMLElement): void {\n  requestAnimationFrame(() => {});\n}",
+    });
+    expect(blocks[3]).toMatchObject({
+      text: "1. Keep the scroller mounted.\n2. Restore after the first layout.",
+    });
   });
 });

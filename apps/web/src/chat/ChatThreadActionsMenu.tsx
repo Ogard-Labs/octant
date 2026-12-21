@@ -7,13 +7,13 @@ import {
   Download,
   Ellipsis,
   FolderInput,
-  Handshake,
+  Forward,
   PanelsTopLeft,
   Share2,
   Upload,
   UserRoundCog,
 } from "../ui/icons";
-import { useId, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { SHARE_AS_LINK_LEAD } from "./shareAsLink";
 import { ShareAsLinkSteps } from "./ShareAsLinkSteps";
@@ -24,15 +24,10 @@ import {
 } from "../thread/threadExport";
 import { ThreadVideoArchiveConfirmation } from "../thread/ThreadVideoArchiveConfirmation";
 import type { ThreadVideoArchiveDownload } from "@octant/contracts/thread-export";
-import {
-  handOffThread,
-  resolveThreadHandOffClient,
-  threadHandOffMessage,
-} from "../thread/threadHandOff";
+import { resolveThreadHandOffClient, threadHandOffMessage } from "../thread/threadHandOff";
+import { ThreadHandOffDialog } from "../thread/ThreadHandOffDialog";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
-import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { buildChatMarkdownExport } from "./chatMarkdownExport";
@@ -107,7 +102,6 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
   const [preparing, setPreparing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [archive, setArchive] = useState<ThreadVideoArchiveDownload>();
-  const [handingOff, setHandingOff] = useState(false);
   // Share and Hand off each make something: the dialog says what before it
   // is made, and keeps a refusal beside the answer that caused it.
   const [confirming, setConfirming] = useState<"share" | "hand-off">();
@@ -223,27 +217,6 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
     setRefusal(undefined);
   }
 
-  function handOff() {
-    if (handOffClient === undefined || handingOff) return;
-    setHandingOff(true);
-    setRefusal(undefined);
-    void (async () => {
-      try {
-        const outcome = await handOffThread(handOffClient, {
-          mode: "chat",
-          threadId: String(props.view.thread.id),
-        });
-        if (outcome.kind === "handed-off") {
-          closeConfirmation();
-          setStatus(threadHandOffMessage(outcome));
-          props.onHandedOff?.(outcome);
-        } else setRefusal(threadHandOffMessage(outcome));
-      } finally {
-        setHandingOff(false);
-      }
-    })();
-  }
-
   function shareSnapshot() {
     const prepare = exportClient?.shareSnapshot;
     const open = props.onOpenCanvas;
@@ -297,7 +270,9 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
       ? []
       : [
           {
-            icon: <Handshake aria-hidden="true" size={16} />,
+            // The row menu's arrow: the handshake was the one heavy glyph
+            // among the menu's thin outlines.
+            icon: <Forward aria-hidden="true" size={16} />,
             label: "Hand off…",
             value: "hand-off",
           },
@@ -386,30 +361,27 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
           {SHARE_AS_LINK_LEAD}
         </OctantConfirmDialog>
       ) : null}
-      {confirming === "hand-off" && !inProject && props.moveToProject !== undefined ? (
-        <HandOffNeedsProject
+      {confirming === "hand-off" && handOffClient !== undefined ? (
+        <ThreadHandOffDialog
+          client={handOffClient}
+          inProject={inProject}
+          mode="chat"
+          threadId={String(props.view.thread.id)}
+          {...(props.moveToProject === undefined
+            ? {}
+            : {
+                onMoveToProject: () => {
+                  closeConfirmation();
+                  setMoveOpen(true);
+                },
+              })}
           onCancel={closeConfirmation}
-          onMove={() => {
+          onHandedOff={(outcome) => {
             closeConfirmation();
-            setMoveOpen(true);
+            setStatus(threadHandOffMessage(outcome));
+            props.onHandedOff?.(outcome);
           }}
         />
-      ) : confirming === "hand-off" ? (
-        <OctantConfirmDialog
-          title="Hand off this conversation"
-          confirmLabel={handingOff ? "Writing…" : "Write hand-off"}
-          pending={handingOff}
-          confirmDisabled={!inProject}
-          {...(refusal === undefined
-            ? {}
-            : { details: <OctantAlert tone="danger">{refusal}</OctantAlert> })}
-          onCancel={closeConfirmation}
-          onConfirm={handOff}
-        >
-          {inProject
-            ? "This conversation's model writes a hand-off document: what it is about, what was done and what is left. It is kept as a Canvas of the conversation and opens beside it, for whoever picks the work up."
-            : "A hand-off document is kept in the conversation's Project. Move the conversation into a Project first."}
-        </OctantConfirmDialog>
       ) : null}
       <OctantDialogPresence>
         {moveOpen && props.moveToProject !== undefined ? (
@@ -446,50 +418,6 @@ export function ChatThreadActionsMenu(props: ChatThreadActionsMenuProps) {
         </p>
       )}
     </div>
-  );
-}
-
-/**
- * Hand off for a conversation outside a Project: the one step that leads on is
- * moving it into one, so focus starts there rather than on Cancel. Write
- * hand-off is offered once the conversation is in a Project.
- */
-function HandOffNeedsProject(props: {
-  readonly onCancel: () => void;
-  readonly onMove: () => void;
-}) {
-  const titleId = useId();
-  const descriptionId = useId();
-  const move = useRef<HTMLButtonElement>(null);
-  return (
-    <OctantDialog
-      open
-      className="octant-confirmation"
-      label="Hand off this conversation"
-      labelledBy={titleId}
-      describedBy={descriptionId}
-      initialFocus={move}
-      onClose={props.onCancel}
-    >
-      <h2 className="octant-confirmation__title" id={titleId}>
-        Hand off this conversation
-      </h2>
-      <p className="octant-confirmation__description" id={descriptionId}>
-        A hand-off document is kept in the conversation&apos;s Project. Move the conversation into a
-        Project first.
-      </p>
-      <div className="octant-dialog__actions">
-        {/* Two looks: the way out outlined and the one step that leads on
-            solid. Write hand-off cannot be taken here, and the sentence above
-            says what comes first; held beside them it was a grey third look. */}
-        <OctantButton onClick={props.onCancel} type="button" variant="outline">
-          Cancel
-        </OctantButton>
-        <OctantButton ref={move} onClick={props.onMove} type="button">
-          Move to Project…
-        </OctantButton>
-      </div>
-    </OctantDialog>
   );
 }
 

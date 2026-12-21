@@ -159,74 +159,101 @@ function boundedTranscript(bundle: ThreadExportBundle): {
 
 /**
  * Markdown from the provider becomes the closed Canvas catalog: `#` lines are
- * headings, blank lines separate paragraphs, list items keep their bullet as
- * text. Inline emphasis marks are dropped rather than rendered, because a
- * rich-text block shows its text as written. Nothing else — no HTML and no
- * links — reaches the document.
+ * headings, a fenced block is a code excerpt, and everything between them is
+ * one rich-text block that keeps its Markdown, so lists, numbered steps,
+ * emphasis and inline code read in the document as they did in the thread. A
+ * rich-text block renders Markdown: flattening it here ran a list into one
+ * line and a code block into prose.
  *
- * A fence the provider was told not to write loses its markers and keeps its
- * text. The document is a summary a person reads, so prose the provider
- * wrongly fenced is worth more inside it than dropped from it.
+ * The document's title is its only first-level heading, so the provider's
+ * shallowest heading becomes the second level and deeper ones keep their
+ * distance from it; a `#` from the provider was set larger than the title.
+ * A Markdown link keeps its words and loses its address, as it did when the
+ * document was plain text; raw HTML is never rendered in a rich-text block.
  */
 export function threadHandOffDocumentBlocks(markdown: string): ReadonlyArray<CanvasBlock> {
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const levels: number[] = [];
+  let inFence = false;
+  for (const line of lines) {
+    if (/^\s*(`{3,}|~{3,})/.test(line)) inFence = !inFence;
+    const heading = inFence ? null : /^(#{1,6})\s+\S/.exec(line);
+    if (heading !== null) levels.push(heading[1]?.length ?? 2);
+  }
+  const shift = 2 - (levels.length === 0 ? 2 : Math.min(...levels));
   const blocks: CanvasBlock[] = [];
   let paragraph: string[] = [];
+  let fence: { readonly marker: string; readonly language: string; lines: string[] } | undefined;
   let counter = 0;
-  const push = (block: CanvasBlock) => {
-    blocks.push(block);
-  };
   const nextId = () => {
     counter += 1;
     return `hand-off-${String(counter)}`;
   };
   const flush = () => {
-    if (paragraph.length === 0) return;
-    const text = paragraph.join("\n").trim();
+    const text = paragraph.join("\n").replace(/^\n+|\s+$/g, "");
     paragraph = [];
-    if (text.length === 0) return;
-    push({
+    if (text.trim().length === 0) return;
+    blocks.push({
       blockId: nextId(),
       schemaVersion: 1,
       kind: "rich-text",
       text: text.slice(0, MAX_BLOCK_CHARS),
     } as CanvasBlock);
   };
-  for (const raw of markdown.replace(/\r\n?/g, "\n").split("\n")) {
-    const line = raw.replace(/```.*$/, "").trimEnd();
+  for (const raw of lines) {
+    const line = raw.trimEnd();
+    if (fence !== undefined) {
+      if (line.trim() === fence.marker) {
+        const code = fence.lines.join("\n").replace(/^\n+|\s+$/g, "");
+        if (code.length > 0) {
+          blocks.push({
+            blockId: nextId(),
+            schemaVersion: 1,
+            kind: "code-excerpt",
+            language: fence.language,
+            code: code.slice(0, MAX_BLOCK_CHARS),
+          } as CanvasBlock);
+        }
+        fence = undefined;
+      } else fence.lines.push(line);
+      continue;
+    }
+    const opening = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9][A-Za-z0-9._+-]*)?/.exec(line);
+    if (opening !== null) {
+      flush();
+      fence = {
+        marker: opening[1] ?? "```",
+        language: (opening[2] ?? "text").replace(/\+/g, "p").slice(0, 64),
+        lines: [],
+      };
+      continue;
+    }
     const heading = /^(#{1,6})\s+(.+)$/.exec(line);
     if (heading !== null) {
       flush();
-      const text = inlineText(heading[2] ?? "");
+      const text = headingText(heading[2] ?? "");
       if (text.length > 0) {
-        push({
+        blocks.push({
           blockId: nextId(),
           schemaVersion: 1,
           kind: "heading",
-          level: Math.min(6, Math.max(1, heading[1]?.length ?? 2)),
+          level: Math.min(6, Math.max(2, (heading[1]?.length ?? 2) + shift)),
           text: text.slice(0, MAX_BLOCK_CHARS),
         } as CanvasBlock);
       }
       continue;
     }
-    if (line.trim().length === 0) {
-      flush();
-      continue;
-    }
-    const item = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
-    if (item !== null) {
-      // A list item is its own line of the paragraph, bullet kept as text.
-      paragraph.push(`• ${inlineText(item[1] ?? "")}`);
-      continue;
-    }
-    paragraph.push(inlineText(line.trim()));
+    paragraph.push(withoutLinks(line));
   }
+  // A fence the provider never closed keeps its text as prose.
+  if (fence !== undefined) paragraph.push(...fence.lines);
   flush();
   if (blocks.length <= MAX_DOCUMENT_BLOCKS) return blocks;
   const head = blocks.slice(0, MAX_DOCUMENT_BLOCKS - 1);
   const tail = blocks
     .slice(MAX_DOCUMENT_BLOCKS - 1)
-    .map((block) => ("text" in block ? block.text : ""))
-    .join("\n")
+    .map((block) => ("text" in block ? block.text : "code" in block ? block.code : ""))
+    .join("\n\n")
     .slice(0, MAX_BLOCK_CHARS);
   return [
     ...head,
@@ -234,11 +261,18 @@ export function threadHandOffDocumentBlocks(markdown: string): ReadonlyArray<Can
   ];
 }
 
-function inlineText(text: string): string {
-  return text
+/** A link's words without its address; an image keeps its alternative text. */
+function withoutLinks(text: string): string {
+  return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+}
+
+/** A heading block shows its text as written, so its inline marks go. */
+function headingText(text: string): string {
+  return withoutLinks(text)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/\s+#+\s*$/, "")
     .trim();
 }
