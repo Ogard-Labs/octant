@@ -4,12 +4,11 @@
 2, decks and the kit, 3, the generator and library, 4, finished documents,
 5, the document editor, 6, sheets, 7, dashboards, 8, PowerPoint export and
 PDF for every artifact with selectable slides and design frames, 11 and 12,
-Design Studio, and 13, whiteboards, more charts, data stories, and sheet
-tools, are built, and so are parts of 9 (the library kit and brand on running
-designs), of 10 (quick starts, imports, addressing comments, and copying
-out), and of 14 (motion,
-recording in the desktop app, and running designs that read the Canvas's own
-tables and sheets); nothing else here is.** [Canvas](canvas.md),
+Design Studio, 13, whiteboards, more charts, data stories, and sheet
+tools, and 14, motion, recording, explorables, and data apps, are built, and
+so are parts of 9 (the library kit and brand on running designs) and of 10
+(quick starts, imports, addressing comments, and copying out); nothing else
+here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -38,7 +37,7 @@ well it responds:
 | Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                        | The share viewer offers no filters, and a metric or table has no rows to drill into.                                                                                                                            |
 | Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                        | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
 | Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                                                                                                                                                                                                                                                      | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
-| Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that the desktop app records to video.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Play is not recorded, and recording needs the desktop app.                                                                                                                                                      |
+| Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that Octant records to video, as it records Play and Run, in the desktop app and in a Chromium-based browser.                                                                                                                                                                                                                                                                                                                                                                                                                             | Another browser cannot crop its capture to the player, so it does not record.                                                                                                                                   |
 | Media and the rest     | Images (generated, Project, captured, kept) with a focus point, generated video with a poster moment, maps, plans with a Gantt view, coloured code excerpts and diffs, and choice blocks, all in the look's faces and roles.                                                                                                                                                                                                                                                                                                                                                                                                | Nothing this direction plans for them remains.                                                                                                                                                                  |
 
 ## Principles every phase keeps
@@ -714,12 +713,15 @@ clickable app and a handoff to code.
   authority: the phone opens the Canvas through its own read.
 - **Record a walkthrough.** Play and Run can be recorded to a video file in the
   host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
-  the library check, so a prototype can be shown where it cannot run. Run in
-  the desktop app is built
-  ([Canvas: Motion, recording, and the Canvas's own data](canvas.md#motion-recording-and-the-canvass-own-data)),
-  with the runtime's own media recorder on the canvas the desktop paints, which
-  writes MP4 or WebM itself, so no muxer or other dependency was needed. Play,
-  and Run in a browser, whose sandboxed frame the window cannot read, remain.
+  the library check, so a prototype can be shown where it cannot run. Built
+  ([Canvas: Motion, recording, and the Canvas's own data](canvas.md#motion-recording-and-the-canvass-own-data))
+  with the runtime's own media recorder, which writes MP4 or WebM itself, so no
+  muxer or other dependency was needed. Run in the desktop app records the
+  canvas the desktop paints. Play, and Run in a browser, whose sandboxed frame
+  the window cannot read, record the browser's capture of this tab once the
+  person picks it in the share prompt, cropped to the player with Region
+  Capture; only a Chromium-based browser, or the desktop app, can crop, and
+  elsewhere Record is off and says why.
 
 **Handing off**
 
@@ -763,7 +765,8 @@ stays in the document.
   in the kit, and exported to video by the same recording path as a prototype
   walkthrough. It sits in the library as a video artifact, with its source kept
   so an agent can revise it. Built in phase 14: a running design's `motion`
-  gives its length, and Record video in the desktop app records it.
+  gives its length, and Record video records it, in the desktop app and in a
+  Chromium-based browser.
 - **Data apps.** A prototype that reads the Canvas's own sheets, read-only, so
   a small calculator, planner, or explorer works on the person's real numbers
   without leaving the document. Built in phase 14 as a running design's
@@ -789,23 +792,24 @@ either draws the feature or draws the named fallback. The share viewer is the
 authenticated viewer of a shared snapshot. The public link is drawn by the
 public share service without script ([Public links](#public-links)).
 
-| Feature                             | Canvas and Present   | Phone                                         | Share viewer                                  | Public link                       | HTML export                 | PDF and PNG                 | Word, Excel, PowerPoint              |
-| ----------------------------------- | -------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | --------------------------- | ------------------------------------ |
-| Looks and dark scheme               | Yes                  | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes                         | Word and Excel styles; PPTX pictures |
-| Slide kit and typed slides          | Yes                  | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes                         | PPTX pictures                        |
-| Builds and transitions              | Yes                  | Final state                                   | Builds; no transition                         | Final state                       | Final state                 | Final state                 | Final state                          |
-| Interactive slides                  | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still                       | Still                                |
-| Editor engine                       | Yes                  | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged                   | Unchanged                            |
-| Figures and footnotes               | Yes                  | Phase decides: notes after the block at least | Yes                                           | Yes                               | Yes                         | Yes                         | Word footnotes and captions          |
-| Sheet validation and look           | Yes                  | Values and tones                              | Values and tones                              | Values and tones                  | Values and tones            | Yes                         | Excel validation and styles          |
-| Dashboard filters, drill            | Yes                  | No                                            | Starts unfiltered                             | Unfiltered                        | Unfiltered                  | Unfiltered                  | Unfiltered                           |
-| Suggestions                         | Yes, until accepted  | Accepted result only                          | Accepted result only                          | Accepted result only              | Accepted result only        | Accepted result only        | Accepted result only                 |
-| Whiteboards                         | Yes                  | Yes                                           | Yes                                           | Yes, drawn without script         | Yes                         | Yes                         | No                                   |
-| Studio components and interactions  | Yes                  | As drawn frames                               | As drawn frames                               | As drawn frames                   | Yes                         | Yes                         | PPTX pictures                        |
-| Flow and frame transitions          | Yes, in Play         | Cuts                                          | Cuts                                          | Cuts                              | A flow's site alone         | Still                       | Still                                |
-| Linking flow screens                | Yes, where editable  | The links, as drawn                           | The links, as drawn                           | The links, as drawn               | The site's links            | The links, as drawn         | Still                                |
-| React prototypes, motion, data apps | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still; motion also as video | Still                                |
-| Generated looks and templates       | Yes                  | Their artifacts, as above                     | As above                                      | As above                          | As above                    | As above                    | As above                             |
+| Feature                             | Canvas and Present                      | Phone                                         | Share viewer                                  | Public link                       | HTML export                 | PDF and PNG                 | Word, Excel, PowerPoint              |
+| ----------------------------------- | --------------------------------------- | --------------------------------------------- | --------------------------------------------- | --------------------------------- | --------------------------- | --------------------------- | ------------------------------------ |
+| Looks and dark scheme               | Yes                                     | Its native blocks take the look's roles       | Yes                                           | Yes, from a per-share stylesheet  | Yes                         | Yes                         | Word and Excel styles; PPTX pictures |
+| Slide kit and typed slides          | Yes                                     | Phase decides: frames or pictures             | Yes                                           | Yes, slides linked without script | Yes                         | Yes                         | PPTX pictures                        |
+| Builds and transitions              | Yes                                     | Final state                                   | Builds; no transition                         | Final state                       | Final state                 | Final state                 | Final state                          |
+| Interactive slides                  | After Run, contained                    | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still                       | Still                                |
+| Editor engine                       | Yes                                     | Reading only                                  | Reading only                                  | Unchanged                         | Unchanged                   | Unchanged                   | Unchanged                            |
+| Figures and footnotes               | Yes                                     | Phase decides: notes after the block at least | Yes                                           | Yes                               | Yes                         | Yes                         | Word footnotes and captions          |
+| Sheet validation and look           | Yes                                     | Values and tones                              | Values and tones                              | Values and tones                  | Values and tones            | Yes                         | Excel validation and styles          |
+| Dashboard filters, drill            | Yes                                     | No                                            | Starts unfiltered                             | Unfiltered                        | Unfiltered                  | Unfiltered                  | Unfiltered                           |
+| Suggestions                         | Yes, until accepted                     | Accepted result only                          | Accepted result only                          | Accepted result only              | Accepted result only        | Accepted result only        | Accepted result only                 |
+| Whiteboards                         | Yes                                     | Yes                                           | Yes                                           | Yes, drawn without script         | Yes                         | Yes                         | No                                   |
+| Studio components and interactions  | Yes                                     | As drawn frames                               | As drawn frames                               | As drawn frames                   | Yes                         | Yes                         | PPTX pictures                        |
+| Flow and frame transitions          | Yes, in Play                            | Cuts                                          | Cuts                                          | Cuts                              | A flow's site alone         | Still                       | Still                                |
+| Linking flow screens                | Yes, where editable                     | The links, as drawn                           | The links, as drawn                           | The links, as drawn               | The site's links            | The links, as drawn         | Still                                |
+| Recording Play and Run              | Yes; in a browser, a Chromium-based one | No                                            | As in Canvas, where it draws Play or Run      | No                                | No                          | No                          | No                                   |
+| React prototypes, motion, data apps | After Run, contained                    | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still; motion also as video | Still                                |
+| Generated looks and templates       | Yes                                     | Their artifacts, as above                     | As above                                      | As above                          | As above                    | As above                    | As above                             |
 
 ## Rejected
 
@@ -922,7 +926,9 @@ that changes what people can do links a user guide PR.
     at Canvas schema 47 and share version 28. No new dependency: recording uses
     the runtime's own media recorder instead of WebCodecs and a muxer, and the
     data is written into the page as values rather than asked for over the
-    bridge. Recording Play, and recording in a browser, remain.
+    bridge. The Design Studio finish records Play, and a design run in a
+    browser, through the browser's capture of this tab, cropped to the player
+    with Region Capture (F1 and F26 rewritten), at no schema version.
 
 ## Decisions
 

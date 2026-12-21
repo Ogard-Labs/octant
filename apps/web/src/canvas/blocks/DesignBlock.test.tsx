@@ -15,6 +15,9 @@ import { CANVAS_NETWORK_PAGE_RENEW_INTERVAL_MS } from "@octant/contracts/canvas-
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
+import { fakeTabCapture, type FakeTabCapture } from "../tabCapture.test-support";
+import { TAB_RECORDING_REFUSED, TAB_RECORDING_UNAVAILABLE } from "../tabRecording";
+import { TabCaptureContext } from "../TabRecordControls";
 import { canvasFixture } from "../test-fixtures";
 import { designAssetPlaceholder, type DesignAssetRuntime } from "./designDocument";
 import { DesignFrameView } from "./DesignBlock";
@@ -1586,18 +1589,136 @@ describe("recording a running prototype in the desktop app", () => {
     expect(await screen.findByText("Octant could not save the recording.")).toBeTruthy();
   });
 
-  it("is not offered in a browser frame, whose pixels the window cannot read, or where nothing records", async () => {
-    recordable();
-    runOn("frame");
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await screen.findByTitle("Checkout, running prototype");
-    expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
-    cleanup();
+  it("is not offered on the desktop surface where nothing records", async () => {
     vi.unstubAllGlobals();
     runOn("desktop-surface");
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     await screen.findByTitle("Checkout, running prototype");
     expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
+  });
+});
+
+describe("recording a prototype running in a browser frame", () => {
+  const recorders: Array<{ readonly mimeType: string }> = [];
+  class FakeRecorder extends EventTarget {
+    static isTypeSupported(mimeType: string): boolean {
+      return mimeType.startsWith("video/mp4");
+    }
+    state: "inactive" | "recording" = "inactive";
+    readonly mimeType: string;
+    constructor(_stream: unknown, options: { readonly mimeType: string }) {
+      super();
+      this.mimeType = options.mimeType;
+      recorders.push(this);
+    }
+    start(): void {
+      this.state = "recording";
+    }
+    stop(): void {
+      if (this.state === "inactive") return;
+      this.state = "inactive";
+      this.dispatchEvent(Object.assign(new Event("dataavailable"), { data: new Blob(["frame"]) }));
+      this.dispatchEvent(new Event("stop"));
+    }
+  }
+
+  /** A frame run in a browser whose tab capture the test describes. */
+  function runInBrowser(capture: FakeTabCapture | undefined, block = prototype()) {
+    vi.stubGlobal("MediaRecorder", FakeRecorder);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const run = runRuntime({ drawnIn: "frame" });
+    const page = (
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [block] }}
+        designRunRuntime={run.runtime}
+      />
+    );
+    render(
+      capture === undefined ? (
+        page
+      ) : (
+        <TabCaptureContext.Provider value={() => capture.port}>{page}</TabCaptureContext.Provider>
+      ),
+    );
+    return { run, click };
+  }
+
+  afterEach(async () => {
+    cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    recorders.length = 0;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it("records the frame through this tab's capture, cropped to the frame, and saves the video", async () => {
+    const capture = fakeTabCapture();
+    const { click } = runInBrowser(capture);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    const frame = await screen.findByTitle("Checkout, running prototype");
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    expect(await screen.findByRole("button", { name: "Stop recording" })).toBeTruthy();
+    expect(screen.getByText("Recording")).toBeTruthy();
+    expect(capture.asked).toHaveLength(1);
+    expect(capture.cropped).toEqual([frame]);
+    expect(recorders.map((recorder) => recorder.mimeType)).toEqual([
+      "video/mp4;codecs=avc1.42E01E",
+    ]);
+    fireEvent.click(screen.getByRole("button", { name: "Stop recording" }));
+    expect(await screen.findByText("Saved Checkout recording.mp4.")).toBeTruthy();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]);
+    // The prototype keeps running after its recording is saved.
+    expect(screen.getByText("Running")).toBeTruthy();
+  });
+
+  it("records an animation from a fresh start, for exactly its length, once the tab is picked", async () => {
+    const capture = fakeTabCapture();
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    const { run } = runInBrowser(capture, { ...prototype(), motion: { seconds: 4 } });
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    expect(run.start).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Record video" }));
+    expect(await screen.findByRole("button", { name: "Stop recording" })).toBeTruthy();
+    expect(run.start).toHaveBeenCalledTimes(2);
+    expect(capture.cropped).toEqual([screen.getByTitle("Checkout, running prototype")]);
+    expect(timers).toHaveBeenCalledWith(expect.any(Function), 4_000);
+  });
+
+  it("records nothing, and says so, when the person picks another tab", async () => {
+    const capture = fakeTabCapture({ picks: "other-tab" });
+    runInBrowser(capture);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    fireEvent.click(screen.getByRole("button", { name: "Record" }));
+    expect(await screen.findByText(TAB_RECORDING_REFUSED.notThisTab)).toBeTruthy();
+    expect(recorders).toEqual([]);
+    expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]);
+    expect(screen.getByRole("button", { name: "Record" })).toBeEnabled();
+  });
+
+  it("keeps Record off, and says why, in a browser that cannot record just the frame", async () => {
+    runInBrowser(fakeTabCapture({ crops: false }));
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    const record = screen.getByRole("button", { name: "Record" });
+    expect(record).toBeDisabled();
+    expect(record).toHaveAccessibleDescription(TAB_RECORDING_UNAVAILABLE.noCrop);
+  });
+
+  it("keeps Record off where the browser cannot capture a tab at all", async () => {
+    // jsdom, like a browser without the share prompt, has no display capture.
+    runInBrowser(undefined);
+    fireEvent.click(screen.getByRole("button", { name: "Run" }));
+    await screen.findByTitle("Checkout, running prototype");
+    const record = screen.getByRole("button", { name: "Record" });
+    expect(record).toBeDisabled();
+    expect(record).toHaveAccessibleDescription(TAB_RECORDING_UNAVAILABLE.noCapture);
   });
 });
 

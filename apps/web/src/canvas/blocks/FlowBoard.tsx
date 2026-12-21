@@ -50,6 +50,8 @@ import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
 import { MockupFrame, type MockupHotspots } from "./MockupBlock";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { useReducedMotion } from "./reducedMotion";
+import { DESIGN_RECORDING_MAX_SECONDS } from "../designRecording";
+import { TabRecordButton, TabRecordNote, useTabRecording } from "../TabRecordControls";
 
 /**
  * A flow block as a board: the screens it names, drawn at board scale and
@@ -1093,6 +1095,27 @@ function FlowPlayer(props: {
     [block, blocks],
   );
   const [stageRef, stage] = useSize();
+  // Play is recorded through the browser's capture of this tab, cropped to
+  // the stage, so the video holds the screens and nothing around them.
+  const stageElement = useRef<HTMLDivElement | null>(null);
+  const holdStage = useCallback(
+    (element: HTMLDivElement | null) => {
+      stageElement.current = element;
+      stageRef(element);
+    },
+    [stageRef],
+  );
+  const recorder = useTabRecording(block.title);
+  const recordNoteId = useId();
+  const recordPlay = () => {
+    void recorder
+      .capture()
+      .then((captured) =>
+        captured === undefined
+          ? undefined
+          : recorder.record(captured, stageElement.current, DESIGN_RECORDING_MAX_SECONDS),
+      );
+  };
   const fullscreen = useFullscreen<HTMLDivElement>();
   const sources = useMemo(() => flowScreenSources(block, blocks), [block, blocks]);
   const layout = useMemo(() => layoutCanvasFlow(block, sources), [block, sources]);
@@ -1281,6 +1304,7 @@ function FlowPlayer(props: {
               <RotateCcw aria-hidden="true" size={16} />
               Restart
             </OctantButton>
+            <TabRecordButton noteId={recordNoteId} onRecord={recordPlay} recorder={recorder} />
             <FullscreenButton fullscreen={fullscreen} />
             <OctantButton
               aria-label="Close"
@@ -1347,7 +1371,7 @@ function FlowPlayer(props: {
         <div
           className="canvas-flow-player__stage"
           data-overlay-depth={String(runtime.overlayStack.length)}
-          ref={stageRef}
+          ref={holdStage}
         >
           {box === undefined || screen === undefined ? null : (
             <div
@@ -1422,6 +1446,7 @@ function FlowPlayer(props: {
             </nav>
           )}
         </div>
+        <TabRecordNote className="canvas-record__note" id={recordNoteId} recorder={recorder} />
       </div>
     </OctantDialog>
   );

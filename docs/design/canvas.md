@@ -4069,9 +4069,37 @@ five minutes end it, and the video is saved through the window's download as
 the file, or a line saying the window refused the save. A design with motion
 offers **Record video** instead, which runs it again from its start and records
 exactly its `seconds`. While it records, the status beside the controls reads
-**Recording** in the danger role. A browser draws a running prototype in a
-sandboxed frame whose pixels the window cannot read, so recording is not offered
-there; a person records in the desktop app.
+**Recording** in the danger role.
+
+**Recording Play, and a design run in a browser.** A browser draws a running
+prototype in a sandboxed frame whose pixels the window cannot read, and Play
+draws a flow or a design in the window itself, so these are recorded through
+the browser's own capture of this tab, once the person allows it. **Record**
+sits in Play's bar beside **Restart**, for a flow and for a design that is not
+slides, and beside a design run in a browser frame (**Record video** for an
+animation, which captures first, then runs it again from its start). It opens
+the browser's share prompt, asking for this tab first, as video alone, with no
+switching away; nothing is recorded until the person picks this tab. The
+capture must be one picture of a browser tab with no sound, and Region Capture
+then crops it to the player's stage, or to the running frame, so nothing else
+on the page reaches the video. The crop takes only on a capture of the tab
+that holds the player, so it is also the check that the person picked this
+tab. Picking a window, a screen, or another tab, or closing the prompt, lets
+the capture go at once and says plainly that nothing was recorded and why.
+While it records, Play shows **Recording** beside **Stop recording**, and the
+browser shows its own sharing mark; the browser's **Stop sharing**, **Stop
+recording**, the end of the run, closing the player, or five minutes end it,
+and the video is saved as above. Only a browser with the share prompt, Region
+Capture, and a recorder that writes MP4 or WebM offers it, which today means a
+Chromium-based one; elsewhere **Record** is off, with the reason below the
+player: the browser cannot record a tab, cannot record just this player, or
+records no video Octant can save. In the desktop app the window's own session
+answers the prompt without the system picker: it grants the asking app
+window's own page, as video, on the person's press, and refuses a frame inside
+the page, any other page, an ask without a press, and any ask for sound, with
+no stream. The boundary is the [threat model](../security/canvas-html-frames-threat-model.md)'s
+F1 and F26. Recording reads no new field, so it takes no Canvas or share
+version.
 
 **The Canvas's own data.** From Canvas schema version 47 (share version 28;
 `CANVAS_DESIGN_DATA_SCHEMA_VERSION` and

@@ -5,8 +5,11 @@ import {
   type CanvasDefinition,
   type CanvasFlowBlock,
 } from "@octant/contracts/canvas";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
+import { FakeMediaRecorder, fakeTabCapture, type FakeTabCapture } from "../tabCapture.test-support";
+import { TAB_RECORDING_REFUSED, TAB_RECORDING_UNAVAILABLE } from "../tabRecording";
+import { TabCaptureContext } from "../TabRecordControls";
 import { canvasFixture } from "../test-fixtures";
 import { FlowBoard, flowDesignHotspotTarget, linkFlowScreens, retimeFlowEdge } from "./FlowBoard";
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
@@ -449,6 +452,82 @@ describe("flow click-through Play", () => {
     const board = screen.getByRole("group", { name: "Flow board" });
     // The board's screens hold no live hotspot; only Play itself is a button.
     expect(within(board).queryAllByRole("button", { name: "Go" })).toHaveLength(0);
+  });
+});
+
+describe("recording Play", () => {
+  afterEach(() => {
+    FakeMediaRecorder.made.length = 0;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Play in a browser whose tab capture the test describes, with a download that goes nowhere. */
+  async function play(capture: FakeTabCapture) {
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    render(
+      <TabCaptureContext.Provider value={() => capture.port}>
+        <FlowBoard block={flow} blocks={[searchMockup, resultsMockup]} />
+      </TabCaptureContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    const player = screen.getByRole("dialog", { name: "Playing Search flow" });
+    return { click, player, user };
+  }
+
+  it("records the player through this tab's capture once the person picks it, and saves the video", async () => {
+    const capture = fakeTabCapture();
+    const { click, player, user } = await play(capture);
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
+    expect(within(player).getByText("Recording")).toBeInTheDocument();
+    // Only the stage reaches the video: the crop is the player, not the page.
+    expect(capture.cropped).toHaveLength(1);
+    expect(capture.cropped[0]).toHaveClass("canvas-flow-player__stage");
+    expect(FakeMediaRecorder.made).toHaveLength(1);
+    // Moving through the flow is what the recording shows.
+    await user.click(await within(player).findByRole("button", { name: "Go" }));
+    expect(within(player).getByRole("tree", { name: "Results" })).toBeInTheDocument();
+    await user.click(stopRecording);
+    expect(await within(player).findByText("Saved Search flow recording.mp4.")).toBeInTheDocument();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]);
+    expect(within(player).getByRole("button", { name: "Record" })).toBeEnabled();
+  });
+
+  it.each(["window", "other-tab"] as const)(
+    "records nothing, and says so, when the person picks a %s",
+    async (picks) => {
+      const capture = fakeTabCapture({ picks });
+      const { player, user } = await play(capture);
+      await user.click(within(player).getByRole("button", { name: "Record" }));
+      expect(await within(player).findByText(TAB_RECORDING_REFUSED.notThisTab)).toBeInTheDocument();
+      expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]);
+      expect(FakeMediaRecorder.made).toEqual([]);
+    },
+  );
+
+  it("records nothing when the person closes the browser's prompt", async () => {
+    const { player, user } = await play(fakeTabCapture({ picks: "nothing" }));
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    expect(await within(player).findByText(TAB_RECORDING_REFUSED.dismissed)).toBeInTheDocument();
+    expect(FakeMediaRecorder.made).toEqual([]);
+  });
+
+  it("keeps Record off, and says why, in a browser that cannot record just the player", async () => {
+    const capture = fakeTabCapture({ crops: false });
+    const { player, user } = await play(capture);
+    const record = within(player).getByRole("button", { name: "Record" });
+    expect(record).toBeDisabled();
+    expect(record).toHaveAccessibleDescription(TAB_RECORDING_UNAVAILABLE.noCrop);
+    await user.click(record);
+    expect(capture.asked).toEqual([]);
   });
 });
 

@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -81,6 +82,8 @@ import {
   type DesignRecording,
 } from "../designRecording";
 import { extractDesignOctantIds } from "@octant/domain";
+import { TabRecordButton, TabRecordNote, useTabRecording } from "../TabRecordControls";
+import type { TabCapture } from "../tabRecording";
 import type { CanvasPreviewStressState } from "../canvasPreviewState";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 
@@ -816,6 +819,27 @@ function DesignPlayer({
   // of a page that runs no script.
   const [restarts, setRestarts] = useState(0);
   const [stageRef, stage] = useSize();
+  // Play is recorded through the browser's capture of this tab, cropped to
+  // the stage, so the video holds the design and nothing around it.
+  const stageElement = useRef<HTMLDivElement | null>(null);
+  const holdStage = useCallback(
+    (element: HTMLDivElement | null) => {
+      stageElement.current = element;
+      stageRef(element);
+    },
+    [stageRef],
+  );
+  const recorder = useTabRecording(block.title);
+  const recordNoteId = useId();
+  const recordPlay = () => {
+    void recorder
+      .capture()
+      .then((captured) =>
+        captured === undefined
+          ? undefined
+          : recorder.record(captured, stageElement.current, DESIGN_RECORDING_MAX_SECONDS),
+      );
+  };
   const fullscreen = useFullscreen<HTMLDivElement>();
   const current = block.frames[index];
   const last = block.frames.length - 1;
@@ -930,6 +954,9 @@ function DesignPlayer({
                 Restart
               </OctantButton>
             )}
+            {slides ? null : (
+              <TabRecordButton noteId={recordNoteId} onRecord={recordPlay} recorder={recorder} />
+            )}
             <FullscreenButton fullscreen={fullscreen} />
             <OctantButton
               aria-label="Close"
@@ -942,7 +969,7 @@ function DesignPlayer({
             </OctantButton>
           </div>
         </header>
-        <div className="canvas-design-player__stage" ref={stageRef}>
+        <div className="canvas-design-player__stage" ref={holdStage}>
           <div
             className="canvas-design-player__screen"
             style={{ width: viewport.width * scale, height: viewport.height * scale }}
@@ -999,6 +1026,9 @@ function DesignPlayer({
             )}
           </aside>
         ) : null}
+        {slides ? null : (
+          <TabRecordNote className="canvas-record__note" id={recordNoteId} recorder={recorder} />
+        )}
       </div>
     </OctantDialog>
   );
@@ -1505,10 +1535,29 @@ function RunningDesignBlock({
 
   const onDesktopSurface = runtime?.drawnIn === "desktop-surface";
 
-  // Recording reads the desktop surface's own canvas, so it is offered only
-  // there, and only where the runtime records video.
+  // On the desktop surface recording reads the surface's own canvas, where
+  // the runtime records video. In a browser frame it records the browser's
+  // capture of this tab, cropped to the frame, once the person allows it.
   const [recordable] = useState(designRecordingSupported);
   const canRecord = onDesktopSurface && recordable;
+  const tabRecorder = useTabRecording(block.title);
+  const tabRecordNoteId = useId();
+  // An animation recorded in a browser is captured on the press, then run
+  // again from its start, and recorded for its length once its frame is up.
+  const tabRecordOnStart = useRef<
+    { readonly capture: TabCapture; readonly seconds: number } | undefined
+  >(undefined);
+  const recordTab = () => {
+    void tabRecorder.capture().then((captured) => {
+      if (captured === undefined) return;
+      if (block.motion === undefined) {
+        void tabRecorder.record(captured, frameRef.current, DESIGN_RECORDING_MAX_SECONDS);
+        return;
+      }
+      tabRecordOnStart.current = { capture: captured, seconds: block.motion.seconds };
+      void run();
+    });
+  };
   const [recording, setRecording] = useState<RecordingState>({ kind: "idle" });
   const recorder = useRef<DesignRecording | undefined>(undefined);
   // An animation is recorded from a fresh start, for exactly its length.
@@ -1557,16 +1606,31 @@ function RunningDesignBlock({
   };
   // A recording ends with the run it records; a run that did not start
   // leaves nothing waiting to be recorded.
+  const recordTabFrame = tabRecorder.record;
+  const releaseTabCapture = tabRecorder.release;
+  const stopTabRecording = tabRecorder.stop;
   useEffect(() => {
     if (state.kind === "running") {
       const seconds = recordOnStart.current;
       recordOnStart.current = undefined;
       if (seconds !== undefined) beginRecording(seconds);
+      const waiting = tabRecordOnStart.current;
+      tabRecordOnStart.current = undefined;
+      if (waiting !== undefined) {
+        void recordTabFrame(waiting.capture, frameRef.current, waiting.seconds);
+      }
       return;
     }
     recorder.current?.stop();
-    if (state.kind !== "starting") recordOnStart.current = undefined;
-  }, [beginRecording, state]);
+    stopTabRecording();
+    if (state.kind !== "starting") {
+      recordOnStart.current = undefined;
+      // A run that did not start lets the capture it waited with go.
+      const waiting = tabRecordOnStart.current;
+      tabRecordOnStart.current = undefined;
+      if (waiting !== undefined) releaseTabCapture(waiting.capture);
+    }
+  }, [beginRecording, recordTabFrame, releaseTabCapture, state, stopTabRecording]);
   useEffect(() => {
     const held = recorder;
     return () => held.current?.stop();
@@ -1638,16 +1702,17 @@ function RunningDesignBlock({
   const leave = useCallback(() => stopButton.current?.focus(), []);
 
   const contained = runtime?.contained === true;
+  const recordingNow = recording.kind === "recording" || tabRecorder.state.kind === "recording";
   const runControls = (
     <div className="canvas-design__run">
       {state.kind === "running" ? (
         <>
           <span
             className="canvas-design__running"
-            data-recording={recording.kind === "recording" ? "true" : undefined}
+            data-recording={recordingNow ? "true" : undefined}
             role="status"
           >
-            {recording.kind === "recording" ? (
+            {recordingNow ? (
               <>
                 <OctantStatusDot live small tone="danger" />
                 Recording
@@ -1660,6 +1725,16 @@ function RunningDesignBlock({
             )}
           </span>
           {block.size === "document" ? null : <FullscreenButton fullscreen={fullscreen} />}
+          {onDesktopSurface ? null : (
+            <TabRecordButton
+              label={block.motion === undefined ? "Record" : "Record video"}
+              noteId={tabRecordNoteId}
+              onRecord={recordTab}
+              recorder={tabRecorder}
+              showStatus={false}
+              variant={inlineVisual ? "ghost" : "secondary"}
+            />
+          )}
           {!canRecord ? null : recording.kind === "recording" ? (
             <OctantButton
               data-testid="design-stop-recording"
@@ -1765,6 +1840,16 @@ function RunningDesignBlock({
           {recording.message}
         </p>
       ) : null}
+      {/* In a browser: why Record is off while the page runs, or how the
+          last recording ended. */}
+      {onDesktopSurface ||
+      (state.kind !== "running" && tabRecorder.state.kind !== "done") ? null : (
+        <TabRecordNote
+          className="canvas-design__notice"
+          id={tabRecordNoteId}
+          recorder={tabRecorder}
+        />
+      )}
       {state.kind === "stopped" ? (
         <p className="canvas-design__notice" role="status">
           {state.why.kind === "refused" ? state.why.reason : STOPPED_TEXT[state.why.kind]}
