@@ -148,6 +148,22 @@ describe("reading a Markdown file", () => {
     for (const text of texts) expect(text).toContain("[^1]: From the ledger.");
   });
 
+  it("stops copying a footnote's definition once its copies would pass what a Canvas holds", () => {
+    const note = "word ".repeat(2_000).trim();
+    const citing = Array.from(
+      { length: 200 },
+      (_, index) => `## Part ${String(index + 1)}\n\nSee the note.[^1]`,
+    );
+    const read = readCanvasMarkdownImport([...citing, `[^1]: ${note}`].join("\n\n"));
+    if (!read.ok) throw new Error(read.message);
+    const texts = read.parts.flatMap((part) => (part.kind === "text" ? [part.markdown] : []));
+    expect(texts).toHaveLength(200);
+    expect(texts[0]).toContain(note);
+    const copies = texts.filter((text) => text.includes(note)).length;
+    expect(copies).toBeGreaterThan(1);
+    expect((copies - 1) * note.length).toBeLessThanOrEqual(256 * 1024);
+  });
+
   it("refuses a file nested past its bound cleanly, and quickly", () => {
     for (const text of [
       `${">".repeat(5_000)} deep`,
@@ -177,6 +193,18 @@ describe("reading a Markdown file", () => {
       `Text ${"(www.a.b".repeat(64_000)}`,
       `Text ${"http://a.b ".repeat(32_000)}`,
       `Text ${"a@b.c ".repeat(32_000)}`,
+      // Words parted where an email address may start, between marks read.
+      `Words ${"snake_case_name ".repeat(20_000)}a@b.c`,
+      // A line break of trailing spaces on every line.
+      "a  \n".repeat(100_000),
+      // A web address ending in a long run of closing marks.
+      `http://a.b/${"!".repeat(20_000)}x`,
+      // Many definitions, each looked up among those before it.
+      Array.from({ length: 20_000 }, (_, index) => `[${String(index)}]: x`).join("\n"),
+      // An email address's name searched from each mark of a long run.
+      `${"a.".repeat(100_000)}@`,
+      // A text whose every other character is escaped once written.
+      "_1".repeat(50_000),
     ]) {
       const started = performance.now();
       expect(readCanvasMarkdownImport(text)).toMatchObject({
@@ -211,8 +239,8 @@ describe("reading a Markdown file", () => {
       });
       expect(performance.now() - started).toBeLessThan(1_000);
     }
-    // A full Canvas table of four columns, 1,024 rows, is read.
-    expect(readCanvasMarkdownImport(table(1_024, 4)).ok).toBe(true);
+    // A full Canvas table of three columns, 1,024 rows, is read.
+    expect(readCanvasMarkdownImport(table(1_024, 3)).ok).toBe(true);
   });
 
   it("refuses more list items than Octant reads before parsing them, whatever ends their lines", () => {
@@ -228,31 +256,73 @@ describe("reading a Markdown file", () => {
     }
   });
 
-  it("reads long tables, lists, and markup with marks in every row, and words joined by _", () => {
-    const rows = Array.from(
-      { length: 1_024 },
-      (_, index) =>
-        `| **Name ${String(index)}** | [link](https://example.com/${String(index)}) | \`code\` |`,
-    );
-    const items = Array.from(
-      { length: 4_000 },
-      (_, index) => `- See [item ${String(index)}](https://example.com/${String(index)}), *more*.`,
-    );
-    const markup = Array.from(
-      { length: 2_000 },
-      (_, index) =>
-        `<tr><td><a href="https://example.com/${String(index)}"><b>${String(index)}</b></a></td></tr>`,
-    );
-    for (const text of [
-      ["| Name | Link | Code |", "| - | - | - |", ...rows].join("\n"),
-      items.join("\n"),
-      `Words ${"snake_case_name ".repeat(20_000)}`,
-      ["<table>", ...markup, "</table>", "", "After"].join("\n"),
-    ]) {
-      const started = performance.now();
-      expect(readCanvasMarkdownImport(text).ok).toBe(true);
-      expect(performance.now() - started).toBeLessThan(5_000);
-    }
+  it.each([
+    [
+      "a table of 1,024 rows with marks in every cell",
+      () =>
+        [
+          "| Name | Link | Code |",
+          "| - | - | - |",
+          ...Array.from(
+            { length: 1_024 },
+            (_, index) =>
+              `| **Name ${String(index)}** | [link](https://example.com/${String(index)}) | \`code\` |`,
+          ),
+        ].join("\n"),
+    ],
+    [
+      "a list of 2,000 items with links and emphasis",
+      () =>
+        Array.from(
+          { length: 2_000 },
+          (_, index) =>
+            `- See [item ${String(index)}](https://example.com/${String(index)}), *more*.`,
+        ).join("\n"),
+    ],
+    ["words joined by _", () => `Words ${"snake_case_name ".repeat(20_000)}`],
+    [
+      "a long run of address characters beside an email address",
+      () => `${"a.".repeat(100_000)} x@y.z`,
+    ],
+    [
+      "an HTML table of 2,000 rows",
+      () =>
+        [
+          "<table>",
+          ...Array.from(
+            { length: 2_000 },
+            (_, index) =>
+              `<tr><td><a href="https://example.com/${String(index)}"><b>${String(index)}</b></a></td></tr>`,
+          ),
+          "</table>",
+          "",
+          "After",
+        ].join("\n"),
+    ],
+    ["a list at its bound of items", () => Array.from({ length: 7_999 }, () => "- a").join("\n")],
+    ["tables at their bound of cells", () => table(62, 64)],
+  ])("reads %s in time", (_name, make) => {
+    const text = make();
+    const started = performance.now();
+    expect(readCanvasMarkdownImport(text).ok).toBe(true);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
+  it("refuses a list or tables one past their bound", () => {
+    expect(
+      readCanvasMarkdownImport(Array.from({ length: 8_000 }, () => "- a").join("\n")),
+    ).toMatchObject({
+      ok: false,
+      reason: "too-large",
+      message: expect.stringContaining("more list items"),
+    });
+    expect(readCanvasMarkdownImport(table(63, 64))).toMatchObject({
+      ok: false,
+      reason: "too-large",
+      message: expect.stringContaining(
+        `${CANVAS_MARKDOWN_IMPORT_MAX_TABLE_CELLS.toLocaleString("en-US")} cells`,
+      ),
+    });
   });
 
   it("refuses deep quotes and lists before parsing them, lazy lines and mixed markers included", () => {

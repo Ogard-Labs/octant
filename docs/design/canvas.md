@@ -2341,28 +2341,45 @@ sending a Canvas to a drive, are out of scope.
   quotes and lists are matched line by line against the ones still open, as
   Markdown reads them, before the file is parsed, so a file built to nest is
   refused in time that grows with its length, and any deeper nesting is caught
-  before its tree is walked. The parser reads a passage's marks (emphasis,
-  strikethrough, links, code, and inline HTML) in time that can grow with the
-  square of their count, so the file's blocks are read first with those marks
-  left out, in time that grows with its length, and each paragraph, heading,
-  and table cell is costed from its text before the marks are read: each mark
-  that may close emphasis, and each `]`, times the passage's tokens (counted
-  at ASCII punctuation and line ends), at most 8 million across the file; and
-  each run of backticks, `<`, and `](` by how far it may read on, at most 32
-  million; an address written bare (`www.`, `://`, or an `@`) counts in both.
-  A file inside both when read as one passage skips the block reading.
-  A file past either is refused as `too-large`. The longest design document
-  here asks under a tenth of either, and a passage at either bound is read in
-  about half a second. The parser's table reading looks up each edit to a cell
-  among every edit to the file's tables, so a file's tables are refused past
-  6,000 cells (each row counted as one more), counted line by line before any
-  parse from the line above anything that could be a delimiter row to the
-  next blank line; a full Canvas table of four columns, 1,024 rows, fits. Its
-  list reading splices each item in among every token of the file, so a file
-  is refused when its items times the tokens after each pass 200 million,
-  every list marker at a line's start counted, in code or not. These line
-  counts end a line where Markdown does, at a line feed, a carriage return,
-  or both. A workbook's shared strings, cells, sheets, and
+  before its tree is walked. The file is parsed once. The parser reads a
+  passage's marks (emphasis, strikethrough, links, code, inline HTML, and
+  bare addresses) in time that can grow with the square of their count, so
+  before the parse the file's lines are read for the runs its paragraphs,
+  headings, and table rows may span: a blank line or one of only quote marks,
+  a heading, a rule, a list item that ends a paragraph, and each table row
+  end a run, and code and raw HTML are left out only where Markdown surely
+  reads them so; any line that could be read two ways is counted as text.
+  Each run is costed from its text: each mark that may close emphasis, and
+  each `]`, times the run's tokens (counted at ASCII punctuation, line ends,
+  and each place a bare address may start), at most 8 million across the
+  file; each run of backticks, `<`, `](`, bare web address, `]` reading its
+  label back to its `[`, and run of closing marks inside a web address by how
+  far it may read on, at most 32 million; and the parted text the parser
+  joins back, and each line's trailing spaces it takes off, times the run's
+  tokens, at most 256 million. The parser looks for a kind of bare address
+  only in a file that holds its mark (`@`, `www.`, or `://`), so a file
+  without an `@` is not parted at every word. Each `]` is looked up among the
+  file's definitions one at a time, at most 32 million lookups. Once parsed,
+  bare addresses are linked a passage at a time, only in a passage that
+  holds an address's mark and once its search is costed, at most 32 million;
+  and writing text back to Markdown is costed from the characters the writer
+  may escape, a text written in pieces of about 256 characters cut only
+  between two letters, at most 64 million. A file past any of these is
+  refused as `too-large`; each is far past what a written document asks, and
+  a passage at the bound for looking back or ahead is read in about half a
+  second. The parser's table reading looks up each edit to a cell among every
+  edit to the file's tables, so a file's tables are refused past 4,200 cells
+  (each row counted as one more), counted line by line before any parse from
+  the line above anything that could be a delimiter row to the next blank
+  line; a full Canvas table of three columns, 1,024 rows, fits. Its list
+  reading splices each item in among every token of the file, so a file is
+  refused when its items times the tokens after each pass 64 million, every
+  list marker at a line's start counted, in code or not. Both bounds are set
+  for a file at either to parse in about a second. These line counts end a
+  line where Markdown does, at a line feed, a carriage return, or both.
+  Footnote copies stop once they would add more text than a Canvas holds,
+  and a later block that cites the note keeps its mark without a copy.
+  A workbook's shared strings, cells, sheets, and
   relationships are read through the same tag scanner. Why not a worker with a deadline: the
   host's workers run a script of plain JavaScript, and these readers are
   typed modules with their own dependencies.
@@ -2381,7 +2398,8 @@ sending a Canvas to a drive, are out of scope.
   its description as text). A Markdown file is read whole before it is split:
   a reference link takes its definition's address wherever the definition
   sits, and a footnote's definition is copied into each block of text that
-  cites it (once a block, where text runs on into one block), because a block
+  cites it (once a block, where text runs on into one block, until the copies
+  would pass what a Canvas holds), because a block
   reads its links and notes from its own text. A passage past a block's length or a table past
   its bounds is cut and the import goes on; at 128 blocks or the Canvas's text
   budget it stops. The window says what was left out: pictures, pieces of
