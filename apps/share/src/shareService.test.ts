@@ -2035,6 +2035,53 @@ describe("design frame pages", () => {
     expect(html).toContain("4.2 km");
     expect(html).not.toContain("openstreetmap.org");
   });
+
+  test("draws a shared whiteboard without script, with its notes as a list under it", async () => {
+    start();
+    const created = await create(
+      createBody([
+        {
+          blockId: "retro",
+          schemaVersion: 45,
+          kind: "whiteboard",
+          title: "Sprint retro",
+          items: [
+            { itemId: "kept", type: "note", text: "Pairing on reviews", x: 20, y: 48 },
+            {
+              itemId: "goal",
+              type: "shape",
+              shape: "diamond",
+              x: 400,
+              y: 60,
+              width: 160,
+              height: 120,
+            },
+          ],
+          connectors: [{ connectorId: "next", from: "kept", to: "goal", label: "leads to" }],
+          sections: [
+            {
+              sectionId: "well",
+              label: "Went well",
+              x: 0,
+              y: 0,
+              width: 220,
+              height: 240,
+              tone: "success",
+            },
+          ],
+        },
+      ]),
+    );
+    const page = await fetch(`${service?.publicUrl}/s/${created.shareId}`);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('class="wb-svg"');
+    expect(html).toContain('class="wb-section wb-tone-success"');
+    expect(html).toContain("Pairing on reviews");
+    expect(html).toContain("leads to");
+    expect(html).toContain("Went well");
+    expect(html).not.toContain("<marker");
+  });
 });
 
 describe("shared decks", () => {

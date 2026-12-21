@@ -193,8 +193,12 @@ uses:
   image's focus and aspect. A slide's builds, the deck's transition, a
   video's poster moment, and the presenter's notes never leave;
 - a running design's brand and the names of the kit libraries it uses, at
-  share version 24. The libraries themselves never leave; the names only tell
-  the viewer what it cannot run.
+  share version 24, and `react` among those names at share version 26. The
+  libraries themselves never leave; the names only tell the viewer what it
+  cannot run;
+- a whiteboard's notes, text, shapes, connectors, and sections at share
+  version 27, as typed data the service draws as SVG without script, with the
+  board as a list under it.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

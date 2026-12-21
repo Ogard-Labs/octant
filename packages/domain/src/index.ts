@@ -66,6 +66,8 @@ export * from "./canvasKindLayout";
 export * from "./canvasTreemapLayout";
 export * from "./canvasHeatmapLayout";
 export * from "./canvasMapLayout";
+export * from "./canvasWhiteboardLayout";
+export * from "./canvasWhiteboardExamples";
 export * from "./canvasMapTilePolicy";
 export * from "./canvasMapExamples";
 export * from "./canvasBarListLayout";

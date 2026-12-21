@@ -64,6 +64,12 @@ import {
   CanvasBlock,
   CanvasSpreadsheetCurrencyCode,
   CanvasSpreadsheetErrorCode,
+  CanvasWhiteboardConnector,
+  CanvasWhiteboardItem,
+  CanvasWhiteboardSection,
+  CANVAS_MAX_WHITEBOARD_CONNECTORS,
+  CANVAS_MAX_WHITEBOARD_ITEMS,
+  CANVAS_MAX_WHITEBOARD_SECTIONS,
   CanvasDesignBrand,
   canvasBrandScheme,
   canvasBrandUsesLookFields,
@@ -236,9 +242,13 @@ export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libr
 // instances are already drawn in its frames.
 export const CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION = 26;
 export const CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT = `React in the kit requires Canvas share version ${String(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 26 as const;
+// Version 27 accompanies Canvas schema version 45: a shared whiteboard, which
+// leaves as drawn data, the same as a diagram.
+export const CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION = 27;
+export const CANVAS_SHARE_WHITEBOARD_REQUIREMENT = `Whiteboard blocks require Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 27 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 44 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 45 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -265,6 +275,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   23,
   24,
   25,
+  26,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1482,6 +1493,26 @@ export const CanvasStaticExportBlock = Schema.Union([
         Schema.isBetween({ minimum: CANVAS_MIN_MAP_HEIGHT, maximum: CANVAS_MAX_MAP_HEIGHT }),
       ),
     ),
+  }), // A shared whiteboard is the live block as it stands: positions, closed
+  // sets, and bounded text, none of which resolves against the host. The share
+  // policy runs the secret filter over its text.
+  Schema.Struct({
+    ...exportBlockFields,
+    kind: Schema.Literal("whiteboard"),
+    title: Schema.optional(ExportNonEmptyText.check(Schema.isMaxLength(160))),
+    items: Schema.NonEmptyArray(CanvasWhiteboardItem).check(
+      Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_ITEMS),
+    ),
+    connectors: Schema.optional(
+      Schema.Array(CanvasWhiteboardConnector).check(
+        Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_CONNECTORS),
+      ),
+    ),
+    sections: Schema.optional(
+      Schema.Array(CanvasWhiteboardSection).check(
+        Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_SECTIONS),
+      ),
+    ),
   }),
 ]);
 export type CanvasStaticExportBlock = typeof CanvasStaticExportBlock.Type;
@@ -1650,6 +1681,10 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareReactPrototypesIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareWhiteboardIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_WHITEBOARD_REQUIREMENT },
+    ),
   );
 
 /** Whether a share's blocks fit its version: a running design's brand or libraries need share version 24. */
@@ -1664,6 +1699,17 @@ export function canvasShareRunningKitIsAdmitted(
         block.kind === "design" &&
         (block.libraries !== undefined || (block.runsScript === true && block.brand !== undefined)),
     )
+  );
+}
+
+/** Whether a share's blocks fit its version: a whiteboard needs share version 27. */
+export function canvasShareWhiteboardIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "whiteboard")
   );
 }
 

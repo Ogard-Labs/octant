@@ -5,6 +5,7 @@ import {
   type CanvasPlanTaskStatus,
   type CanvasVersion,
 } from "@octant/contracts";
+import { whiteboardOutline } from "@octant/domain";
 
 const STATUS_MARK: Readonly<Record<CanvasPlanTaskStatus, string>> = {
   todo: "[ ]",
@@ -67,6 +68,19 @@ function formatBlock(block: CanvasBlock): string | undefined {
       return `### ${block.title ?? "Chart"} (${block.chartType})`;
     case "map":
       return `### ${block.title ?? "Map"} (${block.markers.length} markers)`;
+    case "whiteboard": {
+      const outline = whiteboardOutline(block);
+      const lines = [`### ${block.title ?? "Whiteboard"}`];
+      for (const group of outline.groups) {
+        lines.push(`#### ${group.label ?? "Elsewhere on the board"}`);
+        for (const entry of group.entries) lines.push(`- ${entry}`);
+      }
+      if (outline.links.length > 0) {
+        lines.push("#### Connections");
+        for (const link of outline.links) lines.push(`- ${link}`);
+      }
+      return lines.join("\n");
+    }
     default:
       return undefined;
   }

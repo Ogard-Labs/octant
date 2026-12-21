@@ -6,7 +6,7 @@ import { canvasBlockLabel } from "./canvasBlockLabel";
  * Displayable, non-interactive Canvas block kinds that may be pinned read-only
  * to Home. Excludes interactive controls (`action`, `choice`, `plan`,
  * `spreadsheet`), prototype/media surfaces (`design`, `mockup`, `video`,
- * `image`, `map`), layout containers (`dashboard`, `flow`, `deck`, `tabs`,
+ * `image`, `map`, `whiteboard`), layout containers (`dashboard`, `flow`, `deck`, `tabs`,
  * `columns`), and bare structural chrome (`heading`, `divider`, `link`,
  * `citation`, `diff`, reference stubs).
  */

@@ -22,6 +22,8 @@ import {
   CANVAS_MAX_MAP_MARKERS,
   CANVAS_MAX_MAP_ROUTE_POINTS,
   CANVAS_MAX_MAP_ROUTES,
+  CANVAS_MAX_WHITEBOARD_CONNECTORS,
+  CANVAS_MAX_WHITEBOARD_ITEMS,
   CANVAS_MAX_DESIGN_FRAMES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   CANVAS_MAX_IMAGES,
@@ -264,7 +266,9 @@ export type CanvasPolicyRejectionCode =
   | "duplicate-map-marker-id"
   | "duplicate-map-route-id"
   | "dangling-map-route-marker"
-  | "map-route-points-insufficient";
+  | "map-route-points-insufficient"
+  | "duplicate-whiteboard-section-id"
+  | "whiteboard-self-connector";
 
 export class CanvasPolicyRejected extends Error {
   override readonly name = "CanvasPolicyRejected";
@@ -442,6 +446,10 @@ function calculateBudgetUsage(
         break;
       case "mindmap":
         diagramNodes += block.nodes.length;
+        break;
+      case "whiteboard":
+        diagramNodes += block.items.length;
+        diagramEdges += block.connectors?.length ?? 0;
         break;
       case "image":
         imageCount += 1;
@@ -652,6 +660,17 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
             return "map-route-points-budget-exceeded";
           }
         }
+      }
+    }
+    if (block.kind === "whiteboard") {
+      if (Array.isArray(block.items) && block.items.length > CANVAS_MAX_WHITEBOARD_ITEMS) {
+        return "node-budget-exceeded";
+      }
+      if (
+        Array.isArray(block.connectors) &&
+        block.connectors.length > CANVAS_MAX_WHITEBOARD_CONNECTORS
+      ) {
+        return "edge-budget-exceeded";
       }
     }
     if (block.kind === "er") {
@@ -1104,6 +1123,7 @@ function validateCrossReferences(definition: CanvasDefinition): void {
     if (block.kind === "math") validateMath(block);
     if (block.kind === "metric") validateMetric(block);
     if (block.kind === "map") validateMap(block);
+    if (block.kind === "whiteboard") validateWhiteboard(block);
   }
   validateDashboards(definition);
   validateLayoutGroups(definition);
@@ -2967,6 +2987,53 @@ function validateMetric(block: Extract<CanvasBlock, { readonly kind: "metric" }>
       "metric-sparkline-budget-exceeded",
       `Canvas metric ${block.blockId} has a sparkline longer than ${String(CANVAS_MAX_METRIC_SPARKLINE_POINTS)} points.`,
     );
+  }
+}
+
+/**
+ * A whiteboard names each item, connector, and section once, and a connector
+ * joins two different items the board holds: a line to nothing, or from an
+ * item to itself, draws as a stray mark rather than a relation.
+ */
+function validateWhiteboard(block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>): void {
+  const items = new Set<string>();
+  for (const item of block.items) {
+    const id = String(item.itemId);
+    if (items.has(id)) {
+      reject("duplicate-node-id", `Canvas whiteboard ${block.blockId} repeats item ${id}.`);
+    }
+    items.add(id);
+  }
+  const connectors = new Set<string>();
+  for (const connector of block.connectors ?? []) {
+    const id = String(connector.connectorId);
+    if (connectors.has(id)) {
+      reject("duplicate-edge-id", `Canvas whiteboard ${block.blockId} repeats connector ${id}.`);
+    }
+    connectors.add(id);
+    if (!items.has(String(connector.from)) || !items.has(String(connector.to))) {
+      reject(
+        "dangling-edge",
+        `Canvas whiteboard ${block.blockId} connects an item it does not hold.`,
+      );
+    }
+    if (connector.from === connector.to) {
+      reject(
+        "whiteboard-self-connector",
+        `Canvas whiteboard ${block.blockId} connects an item to itself.`,
+      );
+    }
+  }
+  const sections = new Set<string>();
+  for (const section of block.sections ?? []) {
+    const id = String(section.sectionId);
+    if (sections.has(id)) {
+      reject(
+        "duplicate-whiteboard-section-id",
+        `Canvas whiteboard ${block.blockId} repeats section ${id}.`,
+      );
+    }
+    sections.add(id);
   }
 }
 

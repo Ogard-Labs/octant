@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
   chartExampleBlocks,
   notificationStatesExampleBlock,
+  onboardingWorkshopWhiteboardExample,
   opsDashboardExampleBlocks,
   releaseMindmapBlock,
   settingsScreenExampleBlock,
@@ -666,5 +667,13 @@ describe("drawing a preview of an artifact", () => {
       expect(cy).toBeGreaterThanOrEqual(38);
       expect(cy).toBeLessThanOrEqual(94);
     }
+  });
+
+  it("draws a whiteboard thumbnail as its clusters, without its words", () => {
+    const thumbnail = renderArtifactThumbnail(definition([onboardingWorkshopWhiteboardExample()]));
+    expect(thumbnail).toContain("<svg");
+    expect([...thumbnail.matchAll(/<line /g)]).toHaveLength(4);
+    expect(thumbnail).not.toContain("Nobody finds the import button");
+    expect(thumbnail).not.toContain("https://");
   });
 });

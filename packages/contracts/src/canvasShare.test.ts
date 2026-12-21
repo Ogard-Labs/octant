@@ -11,6 +11,7 @@ import {
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
+  CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -834,6 +835,30 @@ describe("Canvas share contracts", () => {
     ).not.toThrow();
   });
 
+  it("carries a whiteboard from share version 27", () => {
+    const board = {
+      blockId: "retro",
+      schemaVersion: 45,
+      kind: "whiteboard",
+      items: [
+        { itemId: "kept", type: "note", text: "Pairing on reviews", x: 40, y: 80 },
+        { itemId: "goal", type: "shape", shape: "ellipse", x: 300, y: 80, width: 120, height: 80 },
+      ],
+      connectors: [{ connectorId: "next", from: "kept", to: "goal" }],
+      sections: [{ sectionId: "kept", label: "Went well", x: 0, y: 40, width: 260, height: 200 }],
+    };
+    expect(CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION).toBe(27);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION,
+      blocks: [board],
+    });
+    expect(shared.blocks).toEqual([board]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 26, blocks: [board] }),
+    ).toThrow("Whiteboard blocks require Canvas share version 27.");
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1260,7 +1285,7 @@ describe("Canvas share contracts", () => {
       "font-body": "Geist, sans-serif",
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(26);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(27);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

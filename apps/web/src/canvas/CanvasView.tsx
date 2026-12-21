@@ -17,6 +17,7 @@ import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocum
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
+import type { CanvasWhiteboardAgentRuntime } from "./blocks/WhiteboardBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasPreviewStressState } from "./canvasPreviewState";
@@ -111,6 +112,8 @@ export interface CanvasViewProps {
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
   /** Sends a choice to the Canvas's thread, or says why not; omitted, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
+  /** Asks the Canvas's thread to turn a whiteboard section into another kind; omitted, it cannot. */
+  readonly whiteboardRuntime?: CanvasWhiteboardAgentRuntime;
   readonly comments?: CanvasDocumentComments;
   readonly pinToHome?: CanvasDocumentHomePin;
   readonly placement?: "document" | "thread";
@@ -134,6 +137,7 @@ export function CanvasView({
   onAttachElement,
   onQuickExport,
   choiceRuntime,
+  whiteboardRuntime,
   comments,
   pinToHome,
   placement,
@@ -177,6 +181,7 @@ export function CanvasView({
           {...(onAttachElement === undefined ? {} : { onAttachElement })}
           {...(onQuickExport === undefined ? {} : { onQuickExport })}
           {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+          {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
           {...(comments === undefined ? {} : { comments })}
           {...(pinToHome === undefined ? {} : { pinToHome })}
           {...(placement === undefined ? {} : { placement })}

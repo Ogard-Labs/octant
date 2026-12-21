@@ -352,7 +352,9 @@ design's `brand` and its kit `libraries` (see
 them, because a frame holds its instances as drawn, and needs no new share
 version), and at version 44 (share version 26) `react` among a running
 design's libraries and a script written as JSX (see
-[The library kit](#the-library-kit)), so a document that declares an earlier version and
+[The library kit](#the-library-kit)), and at version 45 (share version 27)
+the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), so a
+document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
@@ -1625,6 +1627,69 @@ concurrency rate limits, and bounded memory + disk caching
 unmount with `© OpenStreetMap contributors` attribution, requiring no CSP
 widening and no direct browser-to-tile-server traffic. The `route-itinerary`
 document recipe combines `map`, `metric`, `plan`, and compact `choice` blocks.
+
+## Whiteboard block
+
+A `whiteboard` block (Canvas schema version 45, share version 27; maintainer
+direction, 2026-12-19, in [Artifact enhancements](artifact-enhancements.md#new-artifact-kinds))
+is a freeform board for working ideas out: notes, text, shapes, connectors,
+and named sections at whole-point positions. It holds 1 to 200 `items`, up to
+200 `connectors`, and up to 24 `sections`, with an optional `title`:
+
+| Part      | Fields                                                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Note      | `itemId`, `type: "note"`, `text` (at most 280 characters), `x`, `y`, optional `width` and `height` (24 to 2,000, default 160 square), `tone`              |
+| Text      | `itemId`, `type: "text"`, `text`, `x`, `y`, optional `width` (default 240) and `size` of `body` or `title`                                                |
+| Shape     | `itemId`, `type: "shape"`, `shape` of `rectangle`, `ellipse`, or `diamond`, `x`, `y`, `width`, `height`, optional `label` (at most 80 characters), `tone` |
+| Connector | `connectorId`, `from`, `to`, optional `label` and `style` of `arrow` (the default), `line`, or `dashed`                                                   |
+| Section   | `sectionId`, `label`, `x`, `y`, `width`, `height`, optional `tone`                                                                                        |
+
+Positions are the top-left corner in board points, from -20,000 to 20,000. A
+tone is `neutral`, `accent`, `success`, or `danger`. A tint groups notes and is
+not a status, so a board has no warning tint, whose role reads as amber. Domain
+policy (`validateWhiteboard`) refuses a repeated item, connector, or section
+id, a connector to an item the board lacks, and a connector from an item to
+itself. Items count toward the Canvas's diagram node budget and connectors
+toward its edge budget.
+
+**Sections file notes.** An item belongs to the section its centre falls in,
+and to the smallest one when sections nest, so moving a note into a section
+is all it takes to file it. One pure layout (`layoutCanvasWhiteboard`) places
+every item, wraps its words at fixed type sizes, and ends each connector on
+the outlines it joins, so a note breaks its lines in the same places in the
+app, the phone, an export, and a public link. `whiteboardOutline` reads the
+same board as a list: each section's words top to bottom and left to right,
+then what lies outside every section, then the connections. That list is how
+the board reads without its picture.
+
+**Working on a board.** A board zooms, pans, and fits like a diagram board.
+On head, with the document's edit runtime, a person drags a note, a shape, or
+a section by its label band (a section carries the notes filed in it),
+nudges a focused item with the arrow keys (Shift for larger steps), rewrites
+an item's words, adds a note in view, and removes an item with its
+connectors. Each change is a local edit journaled through the Canvas's own
+edit session, so it saves, undoes, and conflicts like any other block edit.
+Comments anchor to an item as a node. A board keeps at least one item.
+
+**Turning a section into another kind.** With a section picked, the board
+offers Diagram, Outline, and Deck. Choosing one sends a turn to the Canvas's
+own thread, the way a comment to the agent does, with the section's notes in
+reading order and the connections inside it. The agent reads the Canvas,
+adds the new block right after the board, and keeps the board and every
+other block as they are. The board sends nothing itself and is offered only
+on head with a queue to the thread. The agent works through the existing
+Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
+guidance to cluster notes in sections 180 points apart and to keep a
+person's positions and words, and a worked workshop board, and the
+`workshop-board` recipe opens as a board with one note to write over.
+
+**Everywhere it is drawn.** The phone draws the board from the same layout
+as native views scaled to the screen, then the board as a list. A share
+carries it from share version 27 and the public link draws it as SVG without
+script, with the list under it. The HTML and PDF exports draw it, scaled down
+to the export's width when wider, with the list as its reading; Markdown
+writes the list. Thumbnails draw the clusters without words. Word, Excel, and
+PowerPoint do not carry a board. Images are not placed on a board yet.
 
 ## Plan block
 

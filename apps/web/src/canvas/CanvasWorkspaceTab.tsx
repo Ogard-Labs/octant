@@ -160,6 +160,8 @@ import { copyCanvasHtml, printCanvasHtml, saveCanvasHtmlFile } from "./canvasHtm
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
+import type { CanvasWhiteboardAgentRuntime } from "./blocks/WhiteboardBlock";
+import { whiteboardSectionPrompt } from "./whiteboardSectionTurn";
 import { CanvasNetworkPanel } from "./CanvasNetworkPanel";
 import { useCanvasNetworkAccess } from "./useCanvasNetworkAccess";
 import type { PlanTaskRuntime } from "./blocks/PlanBlock";
@@ -2052,6 +2054,71 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             : sent;
         };
 
+  // A whiteboard section is turned into another kind by the Canvas's own
+  // thread, as the person's ordinary message, the way a comment is sent. What
+  // the person moved on the board is saved first, so the agent reads it.
+  const whiteboardRuntime: CanvasWhiteboardAgentRuntime | undefined =
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined ||
+    !isHeadSelected ||
+    expectedSequence < headSequence
+      ? undefined
+      : {
+          turnSection: async ({ blockId, sectionId, into }) => {
+            const saved = await flushStudio();
+            if (!saved) {
+              return {
+                status: "refused",
+                message: "The board could not save your changes, so the thread was not asked.",
+              };
+            }
+            const committed = lastCommitRef.current;
+            const head =
+              committed !== undefined && committed.sequence > expectedSequence
+                ? committed
+                : { versionId: selectedVersionId, sequence: expectedSequence };
+            const board = (shownDefinition ?? definition).blocks.find(
+              (candidate) => String(candidate.blockId) === blockId,
+            );
+            const section =
+              board?.kind === "whiteboard"
+                ? board.sections?.find((candidate) => String(candidate.sectionId) === sectionId)
+                : undefined;
+            if (board?.kind !== "whiteboard" || section === undefined) {
+              return { status: "refused", message: "That section is no longer on the board." };
+            }
+            return enqueueCanvasCommentTurn(queueClient, {
+              mode: reviseBase.mode,
+              threadId: String(reviseBase.originThreadId),
+              prompt: whiteboardSectionPrompt({
+                title: definition.title,
+                canvasId: String(props.tab.canvasId),
+                sequence: head.sequence,
+                block: board,
+                sectionId,
+                into,
+              }),
+              attemptKey: [
+                "whiteboard-section",
+                String(props.tab.canvasId),
+                String(head.sequence),
+                blockId,
+                sectionId,
+                into,
+              ].join("\n"),
+              canvasSelection: {
+                canvasId: props.tab.canvasId,
+                versionId: head.versionId,
+                sequence: head.sequence,
+                displayName: definition.title,
+                scope: "element",
+                target: { kind: "block", blockId: board.blockId, label: section.label },
+              },
+            });
+          },
+        };
+
   // A choice is answered from the head, in the Canvas's own thread, as the
   // person's ordinary message: the same queue a composer send uses, so it runs
   // now on an idle thread or waits behind a running turn, under that thread's
@@ -3218,6 +3285,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   }
                 : {})}
               choiceRuntime={choiceRuntime}
+              {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
               {...(pinToHome === undefined ? {} : { pinToHome })}
               {...(commentsAvailable
                 ? {

@@ -42,6 +42,7 @@ const standalone = new Set([
   "bar-list",
   "comparison-matrix",
   "math",
+  "whiteboard",
 ]);
 
 function portable(value: unknown): boolean {

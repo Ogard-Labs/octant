@@ -60,6 +60,7 @@ import {
 import { layoutCanvasDiagram } from "@octant/domain/canvas-diagram-layout";
 import { layoutCanvasPlanGantt } from "@octant/domain/canvas-plan-gantt-layout";
 import { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
+import { whiteboardOutline } from "@octant/domain/canvas-whiteboard-layout";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme";
 import { DEFAULT_ARTIFACT_PALETTE, drawCanvasDiagramLayout, escapeXml } from "./artifactRender";
 import { canvasLookProperties } from "@octant/domain/canvas-design-system-policy";
@@ -89,6 +90,7 @@ import {
   drawCanvasExportState,
   drawCanvasExportSwimlane,
   drawCanvasExportTreemap,
+  drawCanvasExportWhiteboard,
 } from "./canvasExportDiagrams";
 
 /**
@@ -1138,6 +1140,32 @@ function piecesFor(
         });
       }
       return [...headerPieces, ...pictured(drawCanvasExportMap(block, reading), dataPieces)];
+    }
+    case "whiteboard": {
+      // Each section's words in reading order, then what lies outside every
+      // section, then the connectors: the board read as an outline.
+      const outline = whiteboardOutline(block);
+      const pieces: Piece[] = [];
+      for (const group of outline.groups) {
+        pieces.push({
+          kind: "heading",
+          level: 3,
+          text: group.label === undefined ? "Elsewhere on the board" : reading(group.label),
+        });
+        pieces.push({
+          kind: "list",
+          items: group.entries.length === 0 ? ["Nothing here yet"] : group.entries.map(reading),
+        });
+      }
+      if (outline.links.length > 0) {
+        pieces.push({ kind: "heading", level: 3, text: "Connections" });
+        pieces.push({ kind: "list", items: outline.links.map(reading) });
+      }
+      const header: Piece[] =
+        block.title === undefined
+          ? []
+          : [{ kind: "heading", level: 2, text: reading(block.title) }];
+      return [...header, ...pictured(drawCanvasExportWhiteboard(block, reading), pieces)];
     }
     case "plan": {
       const phases = new Map(

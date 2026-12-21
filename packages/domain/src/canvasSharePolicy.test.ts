@@ -828,8 +828,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(26);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(44);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(27);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(45);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.

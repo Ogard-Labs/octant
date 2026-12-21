@@ -470,6 +470,13 @@ function slideBlockText(block: CanvasBlock): ReadonlyArray<Shown> {
       ];
     case "mindmap":
       return block.nodes.map((node) => node.label);
+    case "whiteboard":
+      return [
+        block.title,
+        ...(block.sections ?? []).map((section) => section.label),
+        ...block.items.map((item) => (item.type === "shape" ? item.label : item.text)),
+        ...(block.connectors ?? []).map((connector) => connector.label),
+      ];
     case "mockup":
       return [block.title, ...block.nodes.flatMap((node) => [node.label, node.value])];
     case "plan":

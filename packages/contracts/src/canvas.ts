@@ -368,6 +368,10 @@ export const CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION = 43;
 // design's scripts written as JSX (`<script type="text/jsx">`), which the host
 // turns into plain script when it serves the page.
 export const CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION = 44;
+// Version 45 adds the whiteboard block: notes, text, and shapes placed freely
+// on an open board, with connectors between them and labelled sections that
+// group them.
+export const CANVAS_WHITEBOARD_SCHEMA_VERSION = 45;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -680,6 +684,7 @@ export const CanvasBlockKind = Schema.Literals([
   "deck",
   "choice",
   "map",
+  "whiteboard",
 ]);
 export type CanvasBlockKind = typeof CanvasBlockKind.Type;
 
@@ -4293,6 +4298,131 @@ export const CanvasMapBlock = Schema.Struct({
 });
 export type CanvasMapBlock = typeof CanvasMapBlock.Type;
 
+// A whiteboard holds a workshop's worth of notes, not a document's worth of
+// data: past a few hundred items a board stops reading as one picture.
+export const CANVAS_MAX_WHITEBOARD_ITEMS = 200;
+export const CANVAS_MAX_WHITEBOARD_CONNECTORS = 200;
+export const CANVAS_MAX_WHITEBOARD_SECTIONS = 24;
+export const CANVAS_MAX_WHITEBOARD_TEXT_LENGTH = 280;
+export const CANVAS_MAX_WHITEBOARD_LABEL_LENGTH = 80;
+// Board coordinates are whole points around an origin; the bound keeps a
+// stray number from stretching the fitted view to nothing.
+export const CANVAS_WHITEBOARD_EXTENT = 20_000;
+export const CANVAS_MIN_WHITEBOARD_ITEM_EDGE = 24;
+export const CANVAS_MAX_WHITEBOARD_ITEM_EDGE = 2_000;
+
+const CanvasWhiteboardCoordinate = Schema.Int.check(
+  Schema.isBetween({ minimum: -CANVAS_WHITEBOARD_EXTENT, maximum: CANVAS_WHITEBOARD_EXTENT }),
+);
+const CanvasWhiteboardEdge = Schema.Int.check(
+  Schema.isBetween({
+    minimum: CANVAS_MIN_WHITEBOARD_ITEM_EDGE,
+    maximum: CANVAS_MAX_WHITEBOARD_ITEM_EDGE,
+  }),
+);
+/**
+ * A whiteboard tint is a theme role, never a colour: neutral, the accent, and
+ * the success and danger roles. A tint groups notes; it is not a status, so the
+ * board has no warning tint, whose role reads as amber.
+ */
+export const CanvasWhiteboardTone = Schema.Literals(["neutral", "accent", "success", "danger"]);
+export type CanvasWhiteboardTone = typeof CanvasWhiteboardTone.Type;
+
+const whiteboardText = boundedNonEmptyText(CANVAS_MAX_WHITEBOARD_TEXT_LENGTH);
+const whiteboardLabel = boundedNonEmptyText(CANVAS_MAX_WHITEBOARD_LABEL_LENGTH);
+
+/** A note: a short thought on a tinted square, the board's main unit. */
+export const CanvasWhiteboardNote = Schema.Struct({
+  itemId: CanvasNodeId,
+  type: Schema.Literal("note"),
+  text: whiteboardText,
+  x: CanvasWhiteboardCoordinate,
+  y: CanvasWhiteboardCoordinate,
+  width: Schema.optional(CanvasWhiteboardEdge),
+  height: Schema.optional(CanvasWhiteboardEdge),
+  tone: Schema.optional(CanvasWhiteboardTone),
+});
+export type CanvasWhiteboardNote = typeof CanvasWhiteboardNote.Type;
+
+/** Free text written on the board: a heading over a cluster, or a remark. */
+export const CanvasWhiteboardTextItem = Schema.Struct({
+  itemId: CanvasNodeId,
+  type: Schema.Literal("text"),
+  text: whiteboardText,
+  x: CanvasWhiteboardCoordinate,
+  y: CanvasWhiteboardCoordinate,
+  width: Schema.optional(CanvasWhiteboardEdge),
+  size: Schema.optional(Schema.Literals(["body", "title"])),
+});
+export type CanvasWhiteboardTextItem = typeof CanvasWhiteboardTextItem.Type;
+
+export const CanvasWhiteboardShapeKind = Schema.Literals(["rectangle", "ellipse", "diamond"]);
+export type CanvasWhiteboardShapeKind = typeof CanvasWhiteboardShapeKind.Type;
+
+/** An outlined shape with an optional label inside it. */
+export const CanvasWhiteboardShape = Schema.Struct({
+  itemId: CanvasNodeId,
+  type: Schema.Literal("shape"),
+  shape: CanvasWhiteboardShapeKind,
+  label: Schema.optional(whiteboardLabel),
+  x: CanvasWhiteboardCoordinate,
+  y: CanvasWhiteboardCoordinate,
+  width: CanvasWhiteboardEdge,
+  height: CanvasWhiteboardEdge,
+  tone: Schema.optional(CanvasWhiteboardTone),
+});
+export type CanvasWhiteboardShape = typeof CanvasWhiteboardShape.Type;
+
+export const CanvasWhiteboardItem = Schema.Union([
+  CanvasWhiteboardNote,
+  CanvasWhiteboardTextItem,
+  CanvasWhiteboardShape,
+]);
+export type CanvasWhiteboardItem = typeof CanvasWhiteboardItem.Type;
+
+/** A line from one item to another; an arrow unless its style says otherwise. */
+export const CanvasWhiteboardConnector = Schema.Struct({
+  connectorId: CanvasEdgeId,
+  from: CanvasNodeId,
+  to: CanvasNodeId,
+  label: Schema.optional(whiteboardLabel),
+  style: Schema.optional(CanvasDiagramEdgeStyle),
+});
+export type CanvasWhiteboardConnector = typeof CanvasWhiteboardConnector.Type;
+
+/**
+ * A labelled area drawn behind items. An item belongs to the section its
+ * centre falls in, so moving a note into a section is all it takes to file it.
+ */
+export const CanvasWhiteboardSection = Schema.Struct({
+  sectionId: boundedToken("CanvasWhiteboardSectionId"),
+  label: whiteboardLabel,
+  x: CanvasWhiteboardCoordinate,
+  y: CanvasWhiteboardCoordinate,
+  width: CanvasWhiteboardEdge,
+  height: CanvasWhiteboardEdge,
+  tone: Schema.optional(CanvasWhiteboardTone),
+});
+export type CanvasWhiteboardSection = typeof CanvasWhiteboardSection.Type;
+
+export const CanvasWhiteboardBlock = Schema.Struct({
+  ...CanvasBlockFields,
+  kind: Schema.Literal("whiteboard"),
+  title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
+  items: Schema.NonEmptyArray(CanvasWhiteboardItem).check(
+    Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_ITEMS),
+  ),
+  connectors: Schema.optional(
+    Schema.Array(CanvasWhiteboardConnector).check(
+      Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_CONNECTORS),
+    ),
+  ),
+  sections: Schema.optional(
+    Schema.Array(CanvasWhiteboardSection).check(Schema.isMaxLength(CANVAS_MAX_WHITEBOARD_SECTIONS)),
+  ),
+});
+export type CanvasWhiteboardBlock = typeof CanvasWhiteboardBlock.Type;
+
 export const CanvasBlock = Schema.Union([
   CanvasHeadingBlock,
   CanvasRichTextBlock,
@@ -4348,6 +4478,7 @@ export const CanvasBlock = Schema.Union([
   CanvasDeckBlock,
   CanvasChoiceBlock,
   CanvasMapBlock,
+  CanvasWhiteboardBlock,
 ]);
 export type CanvasBlock = typeof CanvasBlock.Type;
 
@@ -4603,6 +4734,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasDesignUsesReactPrototype),
     requirement: `React in the kit and scripts written as JSX require Canvas schema version ${String(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_WHITEBOARD_SCHEMA_VERSION,
+    carries: ofKind("whiteboard"),
+    requirement: `Whiteboard blocks require Canvas schema version ${String(CANVAS_WHITEBOARD_SCHEMA_VERSION)}.`,
   },
 ];
 

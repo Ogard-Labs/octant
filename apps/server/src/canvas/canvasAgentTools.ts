@@ -77,6 +77,7 @@ import {
   designBriefExample,
   launchGanttExample,
   kyotoRouteMapExample,
+  onboardingWorkshopWhiteboardExample,
   dashboardExamples,
   applyCanvasBlockEdits,
   applyCanvasSpreadsheetEdits,
@@ -481,6 +482,7 @@ function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown>
     }
     if (kind === "plan") examples.push(launchGanttExample);
     if (kind === "map") examples.push(kyotoRouteMapExample());
+    if (kind === "whiteboard") examples.push(onboardingWorkshopWhiteboardExample());
     if (kind === "dashboard") examples.push(...dashboardExamples);
   }
   return examples;
@@ -632,6 +634,11 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
       use: "A geographic map with numbered stops and routes.",
       detail:
         "For locations, routes, directions, or an itinerary, use a map block (Canvas schema version 34): markers (at least one, up to 64; each with markerId, label, lat in -85.05..85.05, lng in -180..180, and optional order, category, note, and tone of neutral, info, success, warning, or danger) and optional routes (up to 16; each with routeId, label, either markerIds naming stops in order or explicit points [{ lat, lng }], and optional style solid or dashed, tone, distanceLabel, and durationLabel). Optionally set title, subtitle, center, zoom (1 to 18), and height (180 to 640). Maps draw offline by default on a deterministic Web Mercator grid with zoom/pan, a numbered stop list, and a disclosed Data table; the person may opt in to host-proxied OpenStreetMap tiles with one click. Maps render inline cleanly and pair well with metric tiles, a read-only plan, and a compact inline choice block.",
+    },
+    whiteboard: {
+      use: "A freeform board of notes, shapes, and connectors for working ideas out.",
+      detail:
+        'For brainstorming, a workshop, a retro, or ideas not yet in order, use a whiteboard block (Canvas schema version 45): items (1 to 200), each with an itemId, a type, and x and y as whole points for its top-left corner (-20000 to 20000): a note { "text" up to 280 characters, optional width and height (24 to 2000, default 160 square), tone }, a text { "text", optional width (default 240) and size body or title }, or a shape { "shape" rectangle, ellipse, or diamond, width, height, optional label up to 80 characters, tone }; optional connectors (up to 200) { connectorId, from and to naming two different items, optional label, style arrow (the default), line, or dashed }; and optional sections (up to 24) { sectionId, label, x, y, width, height, tone }. A tone is neutral, accent, success, or danger. An item belongs to the section its centre falls in, so cluster notes by placing them inside a section, and label a cluster with its section or a title text above it. Space notes 180 points apart so none overlaps, and route connectors so no line crosses a note. The person moves and rewrites items on the board, so read the Canvas before revising it and keep their positions and words. To turn a section into a diagram, an outline, or a deck, read its notes top to bottom, left to right, and add a new block of that kind after the whiteboard, keeping the board as it is. Images are not placed on a board yet.',
     },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
@@ -884,13 +891,13 @@ export function canvasToolDescription(
   return [
     `Create, read, or revise an Octant Canvas: a structured, revisable document bound to ${where}.`,
     "Deliver work as a Canvas rather than as a long reply whenever the answer is something the user will keep, share, present, or come back to: a report, memo, plan, map, spec, review, audit, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar Canvas reply in one or two sentences saying what it holds, without repeating its content.",
-    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user can ask for plain text instead.",
+    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user may ask for plain text.",
     scope === "run"
       ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."
       : "When the request iterates on earlier work, revise the thread's existing Canvas instead of creating another: list returns this thread's Canvases, and read returns one's current blocks and sequence.",
     "Operations: describe, list, read, create, revise, preview, comment. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds, their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
     "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
-    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Do not claim the user has read it or invent a download URL.",
+    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Never claim the user read it or invent a download URL.",
     "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison (or screenshots from a visual review): a chart, a map, metrics, a small dashboard, a table, a diagram, a read-only plan, a compact choice, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, editable plans, long forms, mockups, and device-size designs stay in the sidebar (omit presentation); when shown as a card, presentationNote says why.",
     "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit Canvases too, so read before revising and keep their changes. Reference blocks require source ids already in the Canvas source manifest; create attaches no sources. Never invent file or artifact references.",
     "Preview once after you create or revise a chart, treemap, design, or inline Canvas, revise to fix what its warnings or picture show, then reply. An unchanged document previews the same.",

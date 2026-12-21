@@ -7,6 +7,7 @@ import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
 import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
+import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -161,6 +162,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...CANVAS_MAKING_SCENES,
   // Design Studio's agent, responsive widths, assets, Run, and hand-off.
   ...DESIGN_STUDIO_SCENES,
+  // A whiteboard being worked on: a note's words, and a section to turn.
+  ...CANVAS_WHITEBOARD_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },

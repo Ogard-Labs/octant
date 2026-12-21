@@ -23,6 +23,7 @@ import { BarListBlock } from "./BarListBlock";
 import { ComparisonMatrixBlock } from "./ComparisonMatrixBlock";
 import { MathBlock } from "./MathBlock";
 import { MapBlock, type CanvasMapTileRuntime } from "./MapBlock";
+import { WhiteboardBlock, type CanvasWhiteboardAgentRuntime } from "./WhiteboardBlock";
 import type { CanvasActionRuntime } from "../canvasActionRuntime";
 import type { DesignAssetRuntime, DesignFontRuntime } from "./designDocument";
 import { ImageBlock } from "./ImageBlock";
@@ -68,6 +69,7 @@ export function CanvasBlockRenderer({
   onAttachElement,
   onQuickExport,
   choiceRuntime,
+  whiteboardRuntime,
   placement,
   rowComments,
   nodeComments,
@@ -112,6 +114,8 @@ export function CanvasBlockRenderer({
   readonly onQuickExport?: (format: "save-html" | "print-pdf") => void;
   /** Sends a choice to the Canvas's thread; absent, a choice reads only. */
   readonly choiceRuntime?: CanvasChoiceRuntime;
+  /** Asks the Canvas's thread to turn a whiteboard section into another kind; absent, it cannot. */
+  readonly whiteboardRuntime?: CanvasWhiteboardAgentRuntime;
   /** Where the document is drawn (`thread` uses compact quick-reply bars for inline choices). */
   readonly placement?: "document" | "thread";
   /** Comment markers on a table's rows that carry an id; absent where comments are not journaled. */
@@ -205,6 +209,14 @@ export function CanvasBlockRenderer({
         <MapBlock
           block={block}
           {...(mapTileRuntime === undefined ? {} : { tileRuntime: mapTileRuntime })}
+        />
+      );
+    case "whiteboard":
+      return (
+        <WhiteboardBlock
+          block={block}
+          {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
+          {...(whiteboardRuntime === undefined ? {} : { agentRuntime: whiteboardRuntime })}
         />
       );
     case "code-excerpt":

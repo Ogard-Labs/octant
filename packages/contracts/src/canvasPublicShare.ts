@@ -21,6 +21,8 @@ import {
   CANVAS_SHARE_RUNNING_KIT_REQUIREMENT,
   canvasShareReactPrototypesIsAdmitted,
   CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT,
+  canvasShareWhiteboardIsAdmitted,
+  CANVAS_SHARE_WHITEBOARD_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -177,6 +179,10 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       canvasShareReactPrototypesIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareWhiteboardIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_WHITEBOARD_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

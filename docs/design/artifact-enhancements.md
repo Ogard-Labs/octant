@@ -659,6 +659,10 @@ read-only data bridge for explorables, which waits for its threat model update.
 
 ## New artifact kinds
 
+The whiteboard was built in phase 13
+([Canvas: Whiteboard block](canvas.md#whiteboard-block)); placing images on a
+board remains.
+
 - **Whiteboards.** A freeform board for working ideas out with agents: sticky
   notes, text, shapes, connectors, images, and named sections on an infinite
   canvas, with the same zoom, pan, comments, and move journaling the diagram
@@ -784,8 +788,10 @@ that changes what people can do links a user guide PR.
     library kit, with `react-dom` and `scheduler`, and Sucrase 3.35.1 (MIT) in
     the server.
 13. **Whiteboards, more charts, data stories, and sheet tools.** The
-    `whiteboard` block, waterfall, bullet, and slope charts, data stories, the
-    formula bar, named ranges, summaries, and chart from a selection.
+    `whiteboard` block is built, at Canvas schema 45 and share version 27,
+    with no new dependency. Images on a board, waterfall, bullet, and slope
+    charts, data stories, the formula bar, named ranges, summaries, and chart
+    from a selection remain.
 14. **Motion, recording, explorables, and data apps,** after the threat model
     update for the read-only data bridge.
 

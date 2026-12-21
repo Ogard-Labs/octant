@@ -1,4 +1,5 @@
 import {
+  CANVAS_MAX_CHART_TITLE_LENGTH,
   CANVAS_MAX_MOCKUP_TEXT_LENGTH,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
@@ -12,7 +13,9 @@ import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
  * A heading role is already a section name, so it becomes that heading. A
  * design slot drawn as a document becomes that document: a themed frame with
  * the recipe's title and section headings that wait for content, because an
- * article starts as a page, not as a note about one. Every other role becomes
+ * article starts as a page, not as a note about one. A whiteboard slot becomes
+ * a board with one note to write over, because a board is worked on by hand
+ * and an empty one has nothing to move. Every other role becomes
  * an info callout that names the block kind it is waiting for and what that
  * block is for. The starter never draws a data block itself: a metric,
  * matrix, or timeline with made-up values would read as a finding, and a
@@ -59,6 +62,23 @@ export function canvasRecipeStarterBlocks(
               '<p data-octant-id="subcopy" style="font-family:\'Plus Jakarta Sans\',system-ui,sans-serif;font-size:17px;line-height:1.55;opacity:0.75;margin:0;max-width:540px">Describe the UI, bento card, or layout in your thread on the left — or click any layer, press R to add a box, or T to add text.</p>',
               "</section>",
             ].join(""),
+          },
+        ],
+      });
+    }
+    if (entry.kind === "whiteboard") {
+      return decodeCanvasBlock({
+        blockId,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "whiteboard",
+        title: recipe.title.slice(0, CANVAS_MAX_CHART_TITLE_LENGTH).trim(),
+        items: [
+          {
+            itemId: "first-note",
+            type: "note",
+            text: "Write the first idea here, or add a note.",
+            x: 0,
+            y: 0,
           },
         ],
       });

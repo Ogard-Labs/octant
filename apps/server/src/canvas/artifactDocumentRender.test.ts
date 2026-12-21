@@ -10,6 +10,7 @@ import {
   launchGanttExample,
   layoutCanvasDiagram,
   notificationStatesExampleBlock,
+  onboardingWorkshopWhiteboardExample,
   opsDashboardExampleBlocks,
   settingsScreenExampleBlock,
 } from "@octant/domain";
@@ -18,7 +19,7 @@ import { contrastRatio } from "@octant/theme/color";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
-import { drawCanvasExportMindmap } from "./canvasExportDiagrams";
+import { drawCanvasExportMindmap, drawCanvasExportWhiteboard } from "./canvasExportDiagrams";
 import {
   renderArtifactDocument,
   renderArtifactHtml,
@@ -968,6 +969,40 @@ describe("rendering a canvas as a document", () => {
     expect(note?.[1]).toBeDefined();
     expect(fill).toBeDefined();
     expect(contrastRatio(note?.[1] ?? "", fill ?? "")).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("writes a whiteboard as its sections' notes in reading order, then its connections, beside its drawing", () => {
+    const board = onboardingWorkshopWhiteboardExample();
+    const markdown = renderArtifactMarkdown(definition([board]));
+    const html = renderArtifactHtml(definition([board]));
+
+    expect(markdown.kind).toBe("rendered");
+    expect(html.kind).toBe("rendered");
+    if (markdown.kind !== "rendered" || html.kind !== "rendered") return;
+    expect(markdown.body).toContain("## Onboarding workshop");
+    expect(markdown.body).toContain("### Where people stall");
+    expect(markdown.body.indexOf("Setup asks for a Project")).toBeLessThan(
+      markdown.body.indexOf("Nobody finds the import button"),
+    );
+    expect(markdown.body).toContain("### Elsewhere on the board");
+    expect(markdown.body).toContain("### Connections");
+    expect(markdown.body).toContain("Start from a sample Project \u2192 Test with five people");
+    expect(html.body).toContain("<svg");
+    expect(html.body).not.toContain("<script");
+  });
+
+  it("draws a whiteboard's notes, a diamond, and a dashed connector, scaled to the export's width", () => {
+    const { markup, label, width } = drawCanvasExportWhiteboard(
+      onboardingWorkshopWhiteboardExample(),
+      (value) => value,
+    );
+
+    expect(label).toBe("Onboarding workshop (7 notes)");
+    expect(width).toBeLessThanOrEqual(760);
+    expect(markup).toContain("Nobody finds the");
+    expect(markup).toContain('stroke-dasharray="5 3"');
+    expect(markup).toMatch(/<path d="M730 58 L820 128 L730 198 L640 128 Z"/);
+    expect(markup).toMatch(/<g transform="scale\(0\.\d+\)/);
   });
 
   it("sets an exported document's text in the reading ink and its headings in the strong ink", () => {

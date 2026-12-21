@@ -63,6 +63,7 @@ import {
   releaseMindmapExample,
   supportFlowExample,
 } from "./canvasDiagramExamples";
+import { onboardingWorkshopWhiteboardExample } from "./canvasWhiteboardExamples";
 import {
   CanvasPolicyRejected,
   measureCanvasBudget,
@@ -5028,6 +5029,77 @@ describe("map block validation", () => {
           ]),
         ),
       "map-route-points-insufficient",
+    );
+  });
+});
+
+describe("whiteboard validation", () => {
+  const board = onboardingWorkshopWhiteboardExample();
+
+  it("accepts the worked board and counts its items and connectors in the diagram budget", () => {
+    const validated = validateCanvasDefinition(withBlocks([board]));
+    expect(measureCanvasBudget(validated)).toMatchObject({
+      diagramNodes: board.items.length,
+      diagramEdges: board.connectors?.length ?? 0,
+    });
+  });
+
+  it("rejects an item id used twice", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([{ ...board, items: [...board.items, { ...board.items[0], x: 900 }] }]),
+        ),
+      "duplicate-node-id",
+    );
+  });
+
+  it("rejects a connector to an item the board does not hold", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            { ...board, connectors: [{ connectorId: "stray", from: "sample", to: "ghost" }] },
+          ]),
+        ),
+      "dangling-edge",
+    );
+  });
+
+  it("rejects a connector from an item to itself", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            { ...board, connectors: [{ connectorId: "loop", from: "sample", to: "sample" }] },
+          ]),
+        ),
+      "whiteboard-self-connector",
+    );
+  });
+
+  it("rejects a section id used twice", () => {
+    const [first] = board.sections ?? [];
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([{ ...board, sections: [...(board.sections ?? []), { ...first, x: 900 }] }]),
+        ),
+      "duplicate-whiteboard-section-id",
+    );
+  });
+
+  it("names the budget a board past its item count breaks", () => {
+    const items = Array.from({ length: 201 }, (_, index) => ({
+      itemId: `n${String(index)}`,
+      type: "note",
+      text: "Note",
+      x: index * 10,
+      y: 0,
+    }));
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([{ ...board, items, connectors: [] }])),
+      "node-budget-exceeded",
     );
   });
 });

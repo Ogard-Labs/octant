@@ -127,6 +127,25 @@ blockquote footer { border: 0; padding: 0; margin: 0; font-size: 0.875rem; }
 .map-scale-bg { fill: var(--bg); opacity: 0.9; }
 .map-scale-line { stroke: var(--fg); stroke-width: 1.5; }
 .map-scale-label { fill: var(--fg); font-size: 10px; }
+.wb-figure { margin: 0 0 1rem; }
+.wb-svg { display: block; width: 100%; height: auto; max-height: 80vh; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
+.wb-tone-neutral { --wb-tone: var(--muted); }
+.wb-tone-accent { --wb-tone: var(--accent); }
+.wb-tone-success { --wb-tone: var(--diff-add); }
+.wb-tone-danger { --wb-tone: var(--diff-remove); }
+.wb-section { fill: color-mix(in srgb, var(--wb-tone) 6%, transparent); stroke: color-mix(in srgb, var(--wb-tone) 40%, transparent); stroke-width: 1; }
+.wb-section-label { fill: var(--wb-tone); font-size: 13px; font-weight: 600; }
+.wb-connector { stroke: var(--muted); stroke-width: 1.5; }
+.wb-dashed { stroke-dasharray: 6 4; }
+.wb-arrow { fill: var(--muted); }
+.wb-connector-label { fill: var(--muted); font-size: 11px; text-anchor: middle; paint-order: stroke; stroke: var(--bg); stroke-width: 4; }
+.wb-note { fill: var(--surface); stroke: var(--line); stroke-width: 1; }
+.wb-note:not(.wb-tone-neutral) { fill: color-mix(in srgb, var(--wb-tone) 16%, var(--surface)); }
+.wb-shape { fill: var(--surface); stroke: var(--wb-tone); stroke-width: 1.5; }
+.wb-shape.wb-tone-neutral { stroke: var(--fg); }
+.wb-words { fill: var(--fg); }
+.wb-title { font-weight: 600; }
+.wb-outline { margin: 0 0 1rem; color: var(--muted); }
 .design-frame { display: block; width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
 .design-frame-card { margin: 0 0 1rem; }
 .design-frame-card figcaption { color: var(--muted); font-size: 0.875rem; margin-bottom: 0.35rem; }

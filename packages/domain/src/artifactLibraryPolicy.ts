@@ -59,6 +59,7 @@ const DEFINING_KIND: Partial<Record<CanvasBlock["kind"], ArtifactKind>> = {
   plan: "plan",
   image: "image",
   map: "diagram",
+  whiteboard: "diagram",
 };
 
 export interface ArtifactKindBlockSample {
