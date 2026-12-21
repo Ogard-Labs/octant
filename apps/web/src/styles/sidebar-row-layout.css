@@ -75,7 +75,8 @@
 }
 
 /* Preview, Layout and Row height are the editor's three captions, in one
-   style: at 12px Preview read as a smaller kind of label than the other two. */
+   size: a step smaller (13px at the 14px default), Preview read as a smaller
+   kind of label than the other two. */
 .sidebar-row-layout-preview__caption {
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
