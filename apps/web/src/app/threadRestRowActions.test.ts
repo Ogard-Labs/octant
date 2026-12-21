@@ -41,11 +41,9 @@ function shellActions() {
       > => ({ status: "ok" }),
     ),
     completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    reopenChatThread: vi.fn(
-      async (_id: string, _options?: { readonly undoesSettle?: true }) => ({
-        status: "ok" as const,
-      }),
-    ),
+    reopenChatThread: vi.fn(async (_id: string, _options?: { readonly undoesSettle?: true }) => ({
+      status: "ok" as const,
+    })),
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     completeCodeThread: vi.fn(
