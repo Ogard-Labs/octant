@@ -2,6 +2,15 @@ import { inflateRawSync } from "node:zlib";
 import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
 import { admitCanvasDesignSystemApply } from "@octant/domain/canvas-design-system-policy";
 import {
+  CANVAS_SUGGESTION_PROMPT_MAX_CHARS,
+  decodeCanvasAgentEditsCommand,
+  decodeCanvasSuggestionDecideResult,
+  decodeCanvasSuggestionId,
+  decodeCanvasSuggestionsOutcome,
+  type CanvasSuggestionDecideResult,
+  type CanvasSuggestionsOutcome,
+} from "@octant/contracts/canvas-suggestion";
+import {
   decodeCanvasDesignSystemApplyCommand,
   type CanvasDesignSystemApplyCommand,
 } from "@octant/contracts/canvas-board";
@@ -99,7 +108,12 @@ import {
   SPREADSHEET_IMPORT_MAX_BYTES,
   admitCanvasPlanTaskRevision,
   admitCanvasRevise,
+  admitCanvasAgentEditsSetting,
+  admitCanvasSuggestionDecision,
   admitCanvasVersionRestore,
+  canvasSuggestionChanges,
+  canvasSuggestionIsStale,
+  canvasSuggestionView,
   authorizeCanvasCreateRequest,
   buildCreateVersion,
   computeCanvasCheckpointDiff,
@@ -128,6 +142,8 @@ import {
   UNREADABLE_MARK_MESSAGE,
 } from "./canvasEventStore";
 import { replicaVersionAuthor } from "./canvasOutsideContentMark";
+import { CanvasSuggestionStore, CanvasSuggestionStoreUnavailable } from "./canvasSuggestionStore";
+import { ConcurrencyConflict, DuplicateEventIdentity } from "../persistence/journalErrors";
 
 export interface CanvasServiceOptions {
   readonly projection: CanvasProjection;
@@ -155,6 +171,12 @@ export interface CanvasServiceOptions {
    * triggering mirror/replica publication on refresh.
    */
   readonly onLocalVersionCommitted?: (version: CanvasVersion) => void;
+  /**
+   * Where an agent's revision of a Canvas set to have its agent suggest is
+   * held for the person. Absent, such a revision is refused rather than
+   * written as a version: a host that cannot hold a suggestion fails closed.
+   */
+  readonly suggestions?: CanvasSuggestionStore;
 }
 
 export interface CanvasAuthorizationContext {
@@ -296,6 +318,7 @@ export class CanvasService {
   readonly #promptSummaries = new Map<string, string>();
   readonly #onVersionCommitted: CanvasServiceOptions["onVersionCommitted"];
   readonly #onLocalVersionCommitted: CanvasServiceOptions["onLocalVersionCommitted"];
+  readonly #suggestions: CanvasSuggestionStore | undefined;
   readonly #actor: CanvasActor;
   readonly #providerInstanceId: ReturnType<typeof decodeProviderInstanceId>;
   readonly #modelId: ReturnType<typeof decodeProviderModelId>;
@@ -341,6 +364,7 @@ export class CanvasService {
     this.#clock = options.clock;
     this.#onVersionCommitted = options.onVersionCommitted;
     this.#onLocalVersionCommitted = options.onLocalVersionCommitted;
+    this.#suggestions = options.suggestions;
     this.#authorize = dependencies.authorize;
     this.#threadMayOwnCanvas = dependencies.threadMayOwnCanvas;
     this.#resolveWorkspace = dependencies.resolveWorkspace;
@@ -598,6 +622,31 @@ export class CanvasService {
         message: "Canvas revise is not authorized in this workspace.",
       };
     }
+    // The person had this Canvas take its agent's changes as suggestions, so
+    // an agent's revision is held for them and nothing is written to the
+    // Canvas. The head's setting decides, never the request's.
+    const holds =
+      request.actor.kind === "agent" && entry.currentVersion.definition.agentEdits === "suggest";
+    const suggestions = holds ? this.#suggestions : undefined;
+    if (holds && suggestions === undefined) {
+      return {
+        kind: "denied",
+        denialCode: "unavailable",
+        message:
+          "This Canvas takes the agent's changes as suggestions, which this computer cannot hold.",
+      };
+    }
+    const held = suggestions?.state(canvasId);
+    // A further revision builds on the agent's own suggestion while the head
+    // it was made against stands, so revising in steps keeps every step.
+    const building =
+      held?.pending !== undefined && !canvasSuggestionIsStale(held.pending, entry.currentVersion)
+        ? held.pending
+        : undefined;
+    const current =
+      building === undefined
+        ? entry.currentVersion
+        : { ...entry.currentVersion, definition: building.definition };
 
     try {
       const diff =
@@ -629,7 +678,7 @@ export class CanvasService {
             : undefined;
       const admitted = admitCanvasRevise({
         request: requestInput,
-        current: entry.currentVersion,
+        current,
         receiptId: this.#uuid(),
         nextVersionId: this.#uuid(),
         now: this.#clock(),
@@ -639,6 +688,50 @@ export class CanvasService {
         ...(documentSetup === undefined ? {} : { document: documentSetup }),
         ...(checkpoint === undefined ? {} : { checkpoint }),
       });
+      if (suggestions !== undefined && held !== undefined) {
+        const head = entry.currentVersion;
+        const changes = canvasSuggestionChanges(head.definition, admitted.next.definition);
+        const suggestionId = decodeCanvasSuggestionId(this.#uuid());
+        try {
+          suggestions.propose({
+            canvasId,
+            state: held,
+            suggestion: {
+              suggestionId,
+              baseVersionId: head.versionId,
+              baseSequence: head.sequence,
+              author: request.actor,
+              turnId: request.turnId ?? String(request.requestId),
+              prompt: request.prompt.slice(0, CANVAS_SUGGESTION_PROMPT_MAX_CHARS).trim(),
+              proposedAt: admitted.receipt.createdAt,
+              definition: admitted.next.definition,
+              changes,
+            },
+            ...(held.pending === undefined ? {} : { replaces: held.pending.suggestionId }),
+            ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+          });
+        } catch (error) {
+          if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
+            return {
+              kind: "denied",
+              denialCode: "stale-version",
+              message: "Another suggestion reached this Canvas first. Read it and revise again.",
+            };
+          }
+          throw error;
+        }
+        return decodeCanvasReviseResult({
+          kind: "suggested",
+          suggestion: {
+            suggestionId,
+            canvasId,
+            baseVersionId: head.versionId,
+            baseSequence: head.sequence,
+            changes: changes.length,
+            replaced: held.pending !== undefined,
+          },
+        });
+      }
       this.#eventStore.appendVersion({
         canvasId,
         current: entry.currentVersion,
@@ -667,6 +760,257 @@ export class CanvasService {
       }
       throw error;
     }
+  }
+
+  /**
+   * The suggestion waiting on a Canvas, as the person's review reads it.
+   * Unauthorized reads carry nothing of it.
+   */
+  suggestions(
+    canvasId: CanvasId,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+  ): CanvasSuggestionsOutcome {
+    const entry = this.#projection.getById(canvasId);
+    if (entry === undefined) {
+      return decodeCanvasSuggestionsOutcome({
+        kind: "unavailable",
+        canvasId,
+        reason: "Canvas is unavailable. Reopen it from the Project.",
+      });
+    }
+    if (!this.#authorize(entry, context, project)) {
+      return decodeCanvasSuggestionsOutcome({ kind: "unauthorized", canvasId });
+    }
+    const store = this.#suggestions;
+    if (store === undefined) {
+      return decodeCanvasSuggestionsOutcome({
+        kind: "unavailable",
+        canvasId,
+        reason: "Suggestions are unavailable on this computer.",
+      });
+    }
+    const state = store.state(canvasId);
+    const suggestion = canvasSuggestionView(state, entry.currentVersion);
+    return decodeCanvasSuggestionsOutcome({
+      kind: "ready",
+      canvasId,
+      sequence: state.sequence,
+      ...(suggestion === undefined ? {} : { suggestion }),
+    });
+  }
+
+  /**
+   * The agent's own suggestion on the head as it stands, for the Canvas tool
+   * to show and build on. A suggestion made against an older head is the
+   * person's to clear, so the agent works from the head instead.
+   */
+  pendingSuggestion(canvasId: CanvasId):
+    | {
+        readonly suggestionId: string;
+        readonly definition: CanvasVersion["definition"];
+        readonly changes: number;
+      }
+    | undefined {
+    const entry = this.#projection.getById(canvasId);
+    const pending = this.#suggestions?.state(canvasId).pending;
+    if (entry === undefined || pending === undefined) return undefined;
+    if (canvasSuggestionIsStale(pending, entry.currentVersion)) return undefined;
+    return {
+      suggestionId: String(pending.suggestionId),
+      definition: pending.definition,
+      changes: pending.changes.length,
+    };
+  }
+
+  /** Drop the suggestions held for erased Canvases, whose frames the erase purged. */
+  forgetSuggestions(canvasIds: ReadonlyArray<string>): void {
+    this.#suggestions?.forget(canvasIds);
+  }
+
+  /**
+   * Record the person's decision on the waiting suggestion. When it leaves no
+   * change undecided and some accepted, their version is appended in the same
+   * transaction as the decision, as the agent's `agent-turn` version. The
+   * route has already admitted only the Canvas's own person.
+   */
+  decideSuggestion(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
+  ): CanvasSuggestionDecideResult {
+    let canvasId: CanvasId;
+    try {
+      canvasId = decodeCanvasId((requestInput as { canvasId?: unknown } | null)?.canvasId);
+    } catch {
+      return {
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "The decision on a suggestion is malformed.",
+      };
+    }
+    const entry = this.#projection.getById(canvasId);
+    if (entry === undefined) {
+      return {
+        kind: "denied",
+        denialCode: "unavailable",
+        message: "Canvas is unavailable. Reopen it from the Project.",
+      };
+    }
+    if (!this.#authorize(entry, context, project)) {
+      return {
+        kind: "denied",
+        denialCode: "unauthorized",
+        message: "Deciding suggestions is not authorized in this workspace.",
+      };
+    }
+    const store = this.#suggestions;
+    if (store === undefined) {
+      return {
+        kind: "denied",
+        denialCode: "unavailable",
+        message: "Suggestions are unavailable on this computer.",
+      };
+    }
+    const state = store.state(canvasId);
+    const head = entry.currentVersion;
+    const admitted = admitCanvasSuggestionDecision({
+      command: requestInput,
+      state,
+      head,
+      nextVersionId: decodeCanvasVersionId(this.#uuid()),
+      now: this.#clock(),
+    });
+    if (admitted.kind === "rejected") {
+      return { kind: "denied", denialCode: admitted.code, message: admitted.message };
+    }
+    const version = admitted.version;
+    try {
+      store.decide({
+        canvasId,
+        state,
+        decided: admitted.decided,
+        ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+        ...(version === undefined
+          ? {}
+          : {
+              alongside: () => {
+                this.#eventStore.appendVersion({
+                  canvasId,
+                  current: head,
+                  next: version,
+                  occurredAt: version.createdAt,
+                  ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+                });
+              },
+            }),
+      });
+    } catch (error) {
+      if (
+        error instanceof ConcurrencyConflict ||
+        error instanceof DuplicateEventIdentity ||
+        (error instanceof CanvasEventStoreError && error.category === "invalid")
+      ) {
+        return {
+          kind: "denied",
+          denialCode: "stale-version",
+          message:
+            "The Canvas or its suggestion changed on this computer. Reload and decide again.",
+        };
+      }
+      if (isUnreadableMark(error)) {
+        return { kind: "denied", denialCode: "unavailable", message: UNREADABLE_MARK_MESSAGE };
+      }
+      if (error instanceof CanvasSuggestionStoreUnavailable) {
+        return { kind: "denied", denialCode: "unavailable", message: error.message };
+      }
+      throw error;
+    }
+    if (version !== undefined) {
+      this.#projection.applyVersionAppended({ canvasId, version });
+      const prompt = state.pending?.prompt;
+      if (prompt !== undefined) this.#promptSummaries.set(String(version.versionId), prompt);
+      this.#announceVersion(version);
+      this.#notifyLocalVersionCommitted(version);
+    }
+    return decodeCanvasSuggestionDecideResult({
+      kind: "accepted",
+      canvasId,
+      suggestionId: admitted.decided.suggestionId,
+      closed: admitted.closed,
+      ...(version === undefined
+        ? {}
+        : { applied: { versionId: version.versionId, sequence: version.sequence } }),
+    });
+  }
+
+  /**
+   * Record the person's choice of how the Canvas takes its agent's revisions
+   * as a version of the head. Like a drag, it comes from the person's own
+   * window or paired device, so the host records it as that person whatever
+   * actor the request names; no agent operation reaches it.
+   */
+  setAgentEdits(
+    requestInput: unknown,
+    context: CanvasAuthorizationContext,
+    project: CanvasProjectRecord | undefined,
+    deviceActor?: EventActor,
+  ): CanvasDiagramLayoutReviseResult {
+    let command: Readonly<{ canvasId: CanvasId; versionId: CanvasVersionId }>;
+    try {
+      command = decodeCanvasAgentEditsCommand({
+        ...(requestInput as Record<string, unknown>),
+        actor: this.#actor,
+      });
+    } catch {
+      return {
+        kind: "denied",
+        denialCode: "malformed-request",
+        message: "The setting is malformed.",
+      };
+    }
+    return this.#appendBoardRevision(
+      command,
+      context,
+      project,
+      "Changing how the agent edits this Canvas is not authorized in this workspace.",
+      (current) =>
+        admitCanvasAgentEditsSetting({ ...command, actor: this.#actor }, current, this.#clock()),
+      {
+        ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+        // The setting's version differs from the head only in the setting,
+        // which a suggestion never changes, so a suggestion waiting on the
+        // head moves onto it and stays open to accept.
+        withVersion: (current, next, append) => {
+          const store = this.#suggestions;
+          const state = store?.state(command.canvasId);
+          const pending = state?.pending;
+          if (
+            store === undefined ||
+            state === undefined ||
+            pending === undefined ||
+            canvasSuggestionIsStale(pending, current)
+          ) {
+            append();
+            return;
+          }
+          store.rebase({
+            canvasId: command.canvasId,
+            state,
+            rebased: {
+              canvasId: command.canvasId,
+              suggestionId: pending.suggestionId,
+              baseVersionId: next.versionId,
+              baseSequence: next.sequence,
+              rebasedAt: next.createdAt,
+            },
+            alongside: append,
+            ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+          });
+        },
+      },
+    );
   }
 
   /**
@@ -932,7 +1276,16 @@ export class CanvasService {
     project: CanvasProjectRecord | undefined,
     unauthorizedMessage: string,
     admit: (current: CanvasVersion) => ReturnType<typeof admitCanvasPlanTaskRevision>,
-    options?: { readonly importedPage?: true; readonly actor?: EventActor },
+    options?: {
+      readonly importedPage?: true;
+      readonly actor?: EventActor;
+      /** Journal the version, given as `append`, with whatever must commit beside it. */
+      readonly withVersion?: (
+        current: CanvasVersion,
+        next: CanvasVersion,
+        append: () => void,
+      ) => void;
+    },
   ): CanvasDiagramLayoutReviseResult {
     const canvasId = decodeCanvasId(command.canvasId);
     const entry = this.#projection.getById(canvasId);
@@ -979,17 +1332,27 @@ export class CanvasService {
       },
     });
     try {
-      this.#eventStore.appendVersion({
-        canvasId,
-        current: entry.currentVersion,
-        next: nextVersion,
-        occurredAt: nextVersion.createdAt,
-        ...(options?.importedPage === true ? { importedPage: true } : {}),
-        ...(options?.actor === undefined ? {} : { actor: options.actor }),
-      });
+      const append = () =>
+        this.#eventStore.appendVersion({
+          canvasId,
+          current: entry.currentVersion,
+          next: nextVersion,
+          occurredAt: nextVersion.createdAt,
+          ...(options?.importedPage === true ? { importedPage: true } : {}),
+          ...(options?.actor === undefined ? {} : { actor: options.actor }),
+        });
+      if (options?.withVersion === undefined) append();
+      else options.withVersion(entry.currentVersion, nextVersion, append);
     } catch (error) {
       if (isUnreadableMark(error)) {
         return { kind: "denied", denialCode: "unavailable", message: UNREADABLE_MARK_MESSAGE };
+      }
+      if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
+        return {
+          kind: "denied",
+          denialCode: "stale-version",
+          message: "The Canvas changed on this computer. Reload and try again.",
+        };
       }
       throw error;
     }

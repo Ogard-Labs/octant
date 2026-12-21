@@ -17,6 +17,7 @@ import {
 } from "./KindDiagrams";
 import { DesignBlock } from "./DesignBlock";
 import { MockupBlock } from "./MockupBlock";
+import { SheetMetric } from "./SheetReadings";
 import { StructuredBlocks } from "./StructuredBlocks";
 import type { TableRowComments } from "./TableBlock";
 import type { MockupNodeComments } from "./MockupBlock";
@@ -144,6 +145,11 @@ export function CanvasBlockRenderer({
         />
       );
     case "metric":
+      return block.sourceSheet !== undefined && allBlocks !== undefined ? (
+        <SheetMetric allBlocks={allBlocks} block={block} />
+      ) : (
+        <DataBlocks block={block} />
+      );
     case "progress":
     case "status":
     case "key-value":

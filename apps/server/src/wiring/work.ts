@@ -110,6 +110,10 @@ import {
 } from "../persistence/remoteAccessProjection";
 import { createThreadMessageQueueAttachments } from "../messageQueue/threadMessageQueueAttachments";
 import { createThreadMessageQueueRouteHandler } from "../messageQueue/threadMessageQueueRoutes";
+import {
+  composerThreadProjectId,
+  createComposerPromptAdmission,
+} from "../composer/composerPromptAdmission";
 import { createThreadWakeupRouteHandler } from "../wakeups/threadWakeupRoutes";
 import { scheduleMergeOnHost } from "../wakeups/pullRequestMergeTool";
 import type { ThreadWakeupModePort } from "../wakeups/threadWakeupService";
@@ -601,6 +605,17 @@ export function wireWork(deps: WorkDependencies) {
     projectMemoryAccess,
     machineChangeFeed,
   } = deps;
+  // A leading `/doc`, `/sheet`, `/deck` or `/design` is Octant's: a turn or a
+  // queued message carries the request it stands for, and a bare one that
+  // opens the thread's own artifact is refused, whoever sent it.
+  const admitComposerPrompt = createComposerPromptAdmission({
+    canvases: persistence.canvasProjection,
+    threadProjectId: composerThreadProjectId({
+      chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
+      work: (threadId) => workThreadProjection.read(decodeWorkThreadId(threadId)),
+      code: (threadId) => persistence.readCodeThread(decodeCodeThreadId(threadId)),
+    }),
+  });
   return Effect.gen(function* () {
     // A Work session whose runtime keeps background work (a dev server, a
     // watch) outlives its turn as a Code session does; a turn the runtime
@@ -1339,6 +1354,7 @@ export function wireWork(deps: WorkDependencies) {
     };
     const workTurnService = new WorkTurnService({
       moveHeld: (id) => threadMoveHeld(persistence.journal, id),
+      admitPrompt: admitComposerPrompt,
       runtimeScratch: deps.threadRuntimeScratch,
       restartCutOffNotes: restartCutOffWorkTasks,
       connectorHistory: deps.connectorHistory,
@@ -3845,6 +3861,7 @@ export function wireWork(deps: WorkDependencies) {
       },
     });
     const threadMessageQueue = new ThreadMessageQueueService({
+      admitPrompt: admitComposerPrompt,
       questions: liveTurns,
       connection: persistence.connection,
       journal: persistence.journal,

@@ -1,5 +1,9 @@
 import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
 import {
+  ComposerArtifactHostContext,
+  type ComposerArtifactHost,
+} from "../composer/artifactCommands";
+import {
   createNewTaskDrafts,
   NewTaskDraftsContext,
   NewTaskDraftScopeContext,
@@ -812,6 +816,29 @@ function RailBesideScene() {
   );
 }
 
+/** A composer's artifact host that names no artifact and opens nothing. */
+const SCENE_ARTIFACT_HOST: ComposerArtifactHost = {
+  newest: async () => undefined,
+  open: () => undefined,
+};
+
+/** Puts the caret after the composer's text once the box holds it, as a person's is. */
+async function caretAfterComposerText(text: string): Promise<void> {
+  const deadline = performance.now() + 10_000;
+  let input = document.querySelector<HTMLElement>(".composer-input");
+  while (input?.textContent !== text) {
+    if (performance.now() > deadline) throw new Error(`The composer never held ${text}.`);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    input = document.querySelector<HTMLElement>(".composer-input");
+  }
+  input.focus();
+  const caret = document.createRange();
+  caret.selectNodeContents(input);
+  caret.collapse(false);
+  window.getSelection()?.removeAllRanges();
+  window.getSelection()?.addRange(caret);
+}
+
 const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...ACCESS_LEVEL_RENDERERS,
   {
@@ -848,21 +875,20 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     ),
     // The caret goes after the "/" once it is in the box, where a person who
     // typed it has theirs; the scene's press then opens the command menu.
-    settled: async () => {
-      const deadline = performance.now() + 10_000;
-      let input = document.querySelector<HTMLElement>(".composer-input");
-      while (input?.textContent !== "/") {
-        if (performance.now() > deadline) throw new Error("The composer never held its /.");
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        input = document.querySelector<HTMLElement>(".composer-input");
-      }
-      input.focus();
-      const caret = document.createRange();
-      caret.selectNodeContents(input);
-      caret.collapse(false);
-      window.getSelection()?.removeAllRanges();
-      window.getSelection()?.addRange(caret);
-    },
+    settled: () => caretAfterComposerText("/"),
+  },
+  {
+    // Octant's artifact commands in the same menu, narrowed by "/de" to the
+    // deck and the design.
+    id: "new-thread-artifact-commands",
+    render: () => (
+      <OctantCommandProvider commands={SLASH_COMMANDS}>
+        <ComposerArtifactHostContext value={SCENE_ARTIFACT_HOST}>
+          <NewThreadScene prompt="/de" />
+        </ComposerArtifactHostContext>
+      </OctantCommandProvider>
+    ),
+    settled: () => caretAfterComposerText("/de"),
   },
   {
     // The first-run dialog on its Providers step, with more providers than

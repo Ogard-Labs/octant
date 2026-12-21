@@ -1,4 +1,7 @@
-import { CANVAS_INLINE_REFERENCE_HREF } from "@octant/contracts/canvas-inline-reference";
+import {
+  CANVAS_FILE_REFERENCE_HREF,
+  CANVAS_INLINE_REFERENCE_HREF,
+} from "@octant/contracts/canvas-inline-reference";
 import { parseConnectedGithubPullRequestUrl } from "@octant/domain";
 import {
   PullRequestReferenceChip,
@@ -288,7 +291,7 @@ const components: Components = {
         children
       ) : isDocumentFragment(href) ? (
         <DocumentFragmentLink href={href}>{children}</DocumentFragmentLink>
-      ) : CANVAS_INLINE_REFERENCE_HREF.test(href) ? (
+      ) : isInlineReference(href) ? (
         <LazyInlineReferenceLink href={href} name={collectText(children)}>
           {children}
         </LazyInlineReferenceLink>
@@ -459,14 +462,17 @@ function isDocumentFragment(href: string): boolean {
   return DOCUMENT_FRAGMENT.test(href);
 }
 
+/** A Canvas, a thread or a Project file a Canvas document names inline. */
+function isInlineReference(href: string): boolean {
+  return CANVAS_INLINE_REFERENCE_HREF.test(href) || CANVAS_FILE_REFERENCE_HREF.test(href);
+}
+
 /**
- * A Canvas document keeps its own fragments and the Canvases and threads it
- * names, and every other link as the transcript does.
+ * A Canvas document keeps its own fragments and the Canvases, threads and
+ * Project files it names, and every other link as the transcript does.
  */
 function documentFragmentOrHttpUrls(url: string): string {
-  return isDocumentFragment(url) || CANVAS_INLINE_REFERENCE_HREF.test(url)
-    ? url
-    : onlyHttpUrls(url);
+  return isDocumentFragment(url) || isInlineReference(url) ? url : onlyHttpUrls(url);
 }
 
 /**

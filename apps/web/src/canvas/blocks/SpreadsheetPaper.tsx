@@ -4,6 +4,7 @@ import {
   evaluateSpreadsheetConditionalFormat,
   isFormulaCell,
   spreadsheetCellDisplayValue,
+  spreadsheetCellFormatAt,
   spreadsheetCellKey,
   spreadsheetDataBars,
   spreadsheetSheetTotals,
@@ -108,6 +109,7 @@ function SheetOnPaper(props: {
                   sheet.conditionalFormats,
                 );
                 const bar = bars.get(spreadsheetCellKey(rowIdx, colIdx));
+                const cellFormat = spreadsheetCellFormatAt(sheet, rowIdx, colIdx);
                 const failed =
                   cell !== undefined && isFormulaCell(cell) && cell.error !== undefined;
                 return (
@@ -124,7 +126,7 @@ function SheetOnPaper(props: {
                   >
                     {bar === undefined ? (
                       <span className="canvas-spreadsheet__value">
-                        {formatSpreadsheetCell(display, column)}
+                        {formatSpreadsheetCell(display, column, cellFormat)}
                       </span>
                     ) : (
                       <span className="canvas-spreadsheet__barred">
@@ -141,7 +143,7 @@ function SheetOnPaper(props: {
                           />
                         </span>
                         <span className="canvas-spreadsheet__value">
-                          {formatSpreadsheetCell(display, column)}
+                          {formatSpreadsheetCell(display, column, cellFormat)}
                         </span>
                       </span>
                     )}

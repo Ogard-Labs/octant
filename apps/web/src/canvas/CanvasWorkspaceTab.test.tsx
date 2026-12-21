@@ -3,13 +3,14 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   decodeCanvasVersionId,
+  type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   canvasInventoryProjectId,
   quarterlyCanvasId,
@@ -24,7 +25,9 @@ import { HomePinningContext, useHomePinningPort } from "../home/homePinningConte
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
+import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
+import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
 
 const skillDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -1187,7 +1190,7 @@ describe("CanvasWorkspaceTab", () => {
       { timeout: 10_000 },
     );
     // The thread on a row that is gone still counts on its table's marker.
-    expect(screen.getByRole("button", { name: "2 open comments on table" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "2 open comments on Table" })).toBeInTheDocument();
     marker.focus();
     fireEvent.click(marker);
     const close = screen.getByRole("button", { name: "Close comments" });
@@ -1269,8 +1272,8 @@ describe("CanvasWorkspaceTab", () => {
     });
     expect(changes).toHaveTextContent("Title changed from “Draft Q3 report”.");
     expect(changes).toHaveTextContent("ChangedQ3 Overview");
-    expect(changes).toHaveTextContent("Addedrich text");
-    expect(changes).toHaveTextContent("Removeddivider");
+    expect(changes).toHaveTextContent("AddedRich text");
+    expect(changes).toHaveTextContent("RemovedDivider");
   });
 
   it("refetches export offers after a revision advances the canvas", async () => {
@@ -1748,6 +1751,7 @@ describe("CanvasWorkspaceTab", () => {
       ".canvas-comments",
       ".canvas-comments__compose",
       ".canvas-comments__field",
+      ".canvas-comments__parts",
       ".canvas-workspace-tab__versions",
     ]) {
       expect(cssDeclarations(grid)["grid-template-columns"], grid).toBe("minmax(0, 1fr)");
@@ -4194,5 +4198,461 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       expect(withoutPinning.container.querySelector('[data-block-id="metric-1"]')).not.toBeNull();
     });
     expect(screen.queryByRole("button", { name: /Pin .* to Home/ })).toBeNull();
+  });
+});
+
+describe("CanvasWorkspaceTab page setup and inserts", () => {
+  beforeAll(installProseMirrorDom);
+
+  type ReviseRequest = Parameters<NonNullable<CanvasClient["reviseDocument"]>>[0];
+  type ReadyGetOutcome = Extract<
+    Awaited<ReturnType<CanvasClient["get"]>>,
+    { readonly kind: "ready" }
+  >;
+
+  /** A head the person may edit; the host takes each revision and reads it back. */
+  function editable(definition: CanvasDefinition) {
+    let latest: ReadyGetOutcome = {
+      ...readyVersion,
+      version: { ...readyVersion.version, definition },
+    };
+    const reviseDocument = vi.fn(async (request: ReviseRequest) => {
+      latest = {
+        ...latest,
+        version: {
+          ...latest.version,
+          versionId: request.versionId,
+          sequence: latest.version.sequence + 1,
+          definition: {
+            ...latest.version.definition,
+            ...(request.title === undefined ? {} : { title: request.title }),
+            blocks: [...request.blocks],
+          },
+        },
+      };
+      return {
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: request.versionId,
+        sequence: latest.version.sequence,
+      };
+    });
+    const client = {
+      ...createCanvasClient(latest),
+      get: vi.fn(async () => latest),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latest.version.versionId,
+          entries: [
+            {
+              versionId: latest.version.versionId,
+              sequence: latest.version.sequence,
+              createdAt: latest.version.createdAt,
+              createdBy: latest.version.createdBy,
+              title: latest.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+    return { client, reviseDocument };
+  }
+
+  const budget = decodeCanvasBlock({
+    blockId: "budget",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "spreadsheet",
+    title: "Budget",
+    sheets: [
+      {
+        sheetId: "costs",
+        name: "Costs",
+        columns: [
+          { id: "team", label: "Team", type: "text" },
+          { id: "cost", label: "Cost", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Design", 120] },
+          { id: "r2", cells: ["Platform", 80] },
+        ],
+      },
+    ],
+  });
+  // A text block whose last line is a `/`, so the editor opens on its menu.
+  const slash = decodeCanvasBlock({
+    blockId: "intro",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "rich-text",
+    text: "Intro.\n\n/",
+  });
+
+  async function openInsertMenu() {
+    fireEvent.doubleClick(await screen.findByText("Intro."));
+    // The editor loads lazily, and the first test to open it pays for the
+    // load, which under a loaded parallel run took longer than the one-second
+    // default. The wait stays below the tests' own budget, so a slow load
+    // still ends in this query's diagnostic rather than a bare test timeout.
+    await screen.findByRole("toolbar", { name: "Formatting" }, { timeout: 10_000 });
+    // The bar draws before the editor holds its text, its tools disabled until
+    // then; the first test to load the editor would otherwise press a disabled Bold.
+    const bold = screen.getByRole("button", { name: "Bold" });
+    await waitFor(() => expect(bold).toBeEnabled(), { timeout: 10_000 });
+    fireEvent.click(bold);
+    return screen.findByRole("listbox", { name: "Insert" });
+  }
+
+  it("sets the page from Page setup… as an edit the revision carries", async () => {
+    const { client, reviseDocument } = editable(canvasFixture);
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+
+    await openCanvasTool("Page setup…");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Letter" }));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    expect(reviseDocument.mock.calls[0]?.[0]).toMatchObject({
+      document: { page: { size: "letter" } },
+    });
+  });
+
+  it("keeps the page setup when a person moves a block", async () => {
+    const { client, reviseDocument } = editable({
+      ...canvasFixture,
+      document: { page: { size: "letter", pageNumbers: true } },
+    });
+    const { container } = render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+
+    const user = userEvent.setup();
+    await waitFor(() =>
+      expect(container.querySelector('[data-grip-for="heading-1"]')).not.toBeNull(),
+    );
+    const grip = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
+    if (grip === null) throw new Error("expected the heading's grip");
+    await user.click(grip);
+    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const request = reviseDocument.mock.calls[0]?.[0];
+    expect(request?.document).toEqual({ page: { size: "letter", pageNumbers: true } });
+    expect(request?.blocks.map((block) => String(block.blockId)).slice(0, 2)).toEqual([
+      "rich-text-1",
+      "heading-1",
+    ]);
+  });
+
+  it("inserts a chart of a sheet from / that reads the sheet", async () => {
+    const { client, reviseDocument } = editable({ ...canvasFixture, blocks: [budget, slash] });
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+
+    const menu = await openInsertMenu();
+    fireEvent.click(within(menu).getByRole("option", { name: /Chart of Budget/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const blocks = reviseDocument.mock.calls[0]?.[0].blocks ?? [];
+    expect(blocks.map((block) => block.kind)).toEqual(["spreadsheet", "rich-text", "chart"]);
+    expect(blocks[2]).toMatchObject({ sourceSheet: { blockId: "budget", sheetId: "costs" } });
+  }, 15_000);
+
+  it("inserts a picture the Canvas's thread made from the / menu's picker", async () => {
+    const attachmentId = "a3000000-0000-4000-8000-0000000000aa";
+    const imageResults = {
+      list: vi.fn(async () => ({
+        jobs: [
+          {
+            id: "a3000000-0000-4000-8000-000000000101",
+            status: "completed",
+            threadKind: "chat-thread",
+            scopeId: String(canvasFixture.provenance.threadId),
+            profileInstanceId: "a3000000-0000-4000-8000-000000000005",
+            modelId: "image-model",
+            promptHash: "a".repeat(64),
+            artifacts: [{ attachmentId }],
+            version: 1,
+            createdAt: "2026-08-01T00:00:00.000Z",
+            updatedAt: "2026-08-01T00:00:00.000Z",
+          },
+        ],
+      })),
+      artifact: vi.fn(async () => new Blob(["<svg/>"], { type: "image/svg+xml" })),
+    };
+    const { client, reviseDocument } = editable({ ...canvasFixture, blocks: [slash] });
+    render(
+      <CanvasWorkspaceTab
+        client={client as never}
+        imageResults={imageResults as never}
+        tab={canvasTab}
+      />,
+    );
+
+    const menu = await openInsertMenu();
+    fireEvent.click(within(menu).getByRole("option", { name: /Image…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Insert a picture" });
+    const user = userEvent.setup();
+    await user.click(await within(dialog).findByRole("radio", { name: "Picture 1" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "What it shows" }), "A harbour");
+    await user.click(within(dialog).getByRole("button", { name: "Insert" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const blocks = reviseDocument.mock.calls[0]?.[0].blocks ?? [];
+    expect(blocks[1]).toMatchObject({
+      kind: "image",
+      generatedImageId: attachmentId,
+      alt: "A harbour",
+    });
+  }, 15_000);
+});
+
+describe("CanvasWorkspaceTab suggestions", () => {
+  const pending = {
+    suggestionId: "a6000000-0000-4000-8000-000000000001",
+    baseVersionId: quarterlyInventoryEntry.currentVersionId,
+    baseSequence: quarterlyInventoryEntry.currentSequence,
+    author: { kind: "agent", actorId: "a6000000-0000-4000-8000-000000000002" },
+    turnId: "turn-retitle",
+    prompt: "Retitle the report",
+    proposedAt: "2026-12-21T10:00:00.000Z",
+    definition: { ...canvasFixture, title: "Signed Q3 report, final" },
+    changes: [{ changeId: "canvas", kind: "canvas" }],
+    decisions: [],
+    stale: false,
+  } as const;
+
+  it("shows the agent's waiting suggestion, compares it with its base, and accepts it", async () => {
+    const user = userEvent.setup();
+    let waiting = true;
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: waiting ? 4 : 5,
+      ...(waiting ? { suggestion: pending } : {}),
+    }));
+    const decideSuggestion = vi.fn(async () => {
+      waiting = false;
+      return {
+        kind: "accepted" as const,
+        canvasId: quarterlyCanvasId,
+        suggestionId: pending.suggestionId,
+        closed: true,
+        applied: { versionId: "a6000000-0000-4000-8000-000000000003", sequence: 3 },
+      };
+    });
+    const client = createCanvasClient(readyVersion, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+
+    expect(await screen.findByTestId("canvas-suggestion-notice")).toHaveTextContent(
+      "The agent suggests 1 change.",
+    );
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    expect(await within(review).findByText("Changes the title.")).toBeInTheDocument();
+    expect(client.get).toHaveBeenCalledWith(
+      quarterlyCanvasId,
+      String(quarterlyInventoryEntry.currentVersionId),
+    );
+
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    expect(decideSuggestion).toHaveBeenCalledWith({
+      kind: "canvas-suggestion-decide",
+      canvasId: quarterlyCanvasId,
+      suggestionId: pending.suggestionId,
+      scope: { kind: "all" },
+      decision: "accepted",
+      // The decision names the suggestions as the review read them.
+      suggestionSequence: 4,
+    });
+    await waitFor(() => expect(screen.queryByTestId("canvas-suggestion-notice")).toBeNull());
+    expect(screen.queryByTestId("canvas-suggestion-review")).toBeNull();
+  });
+
+  it("keeps the review open with the host's reason when it refuses a decision", async () => {
+    const user = userEvent.setup();
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: 1,
+      suggestion: pending,
+    }));
+    const decideSuggestion = vi.fn(async () => ({
+      kind: "denied" as const,
+      denialCode: "stale-head" as const,
+      message: "The Canvas changed after this suggestion. Only Reject all is left.",
+    }));
+    const client = createCanvasClient(readyVersion, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    await within(review).findByText("Changes the title.");
+    await user.click(within(review).getByRole("button", { name: "Accept: The Canvas itself" }));
+    expect(await within(review).findByRole("alert")).toHaveTextContent(
+      "The Canvas changed after this suggestion. Only Reject all is left.",
+    );
+    // A stale head asks the host again for the suggestion as it now stands.
+    await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("outdates a selection held before the person accepted the agent's suggestion", async () => {
+    const user = userEvent.setup();
+    const deck = {
+      schemaVersion: canvasFixture.schemaVersion,
+      blockId: "deck-1",
+      kind: "deck",
+      title: "Launch deck",
+      slides: [
+        { slideId: "a", blockId: "metric-1" },
+        { slideId: "b", blockId: "chart-1" },
+      ],
+    };
+    const withDeck = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: { ...canvasFixture, blocks: [...canvasFixture.blocks, deck] },
+      },
+    } as Awaited<ReturnType<CanvasClient["get"]>>;
+    const scope = { mode: "chat" as const, threadId: canvasFixture.provenance.threadId as never };
+    const snapshot = { scope, version: 0 as never, paused: false, items: [] };
+    const queue = {
+      read: vi.fn(async () => snapshot),
+      execute: vi.fn(async (command: { readonly requestId: string }) => ({
+        status: "applied" as const,
+        requestId: command.requestId as never,
+        snapshot,
+      })),
+    };
+    let waiting = true;
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: waiting ? 1 : 2,
+      ...(waiting ? { suggestion: pending } : {}),
+    }));
+    const decideSuggestion = vi.fn(async () => {
+      waiting = false;
+      return {
+        kind: "accepted" as const,
+        canvasId: quarterlyCanvasId,
+        suggestionId: pending.suggestionId,
+        closed: true,
+        applied: { versionId: "a6000000-0000-4000-8000-000000000006", sequence: 2 },
+      };
+    });
+    const client = createCanvasClient(withDeck, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} queueClient={queue as never} />);
+
+    await user.click(await screen.findByRole("button", { name: "Ask the agent about slide 1" }));
+    await user.click(screen.getByRole("button", { name: "Ask…" }));
+    await user.keyboard("Make it warmer");
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    await within(review).findByText("Changes the title.");
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    await waitFor(() => expect(screen.queryByTestId("canvas-suggestion-review")).toBeNull());
+
+    await user.click(screen.getByRole("textbox", { name: "Ask the agent about slide 1" }));
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(CANVAS_SELECTION_STALE_MESSAGE)).toBeInTheDocument();
+    expect(queue.execute).not.toHaveBeenCalled();
+  });
+
+  it("reads the suggestion again when the agent replaced it before the decision", async () => {
+    const user = userEvent.setup();
+    const replacement = {
+      ...pending,
+      suggestionId: "a6000000-0000-4000-8000-000000000005",
+      definition: { ...canvasFixture, title: "Signed Q3 report, second draft" },
+    };
+    let replaced = false;
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: replaced ? 2 : 1,
+      suggestion: replaced ? replacement : pending,
+    }));
+    const decideSuggestion = vi.fn(async (command: { readonly suggestionSequence: number }) => {
+      if (command.suggestionSequence === 1) {
+        replaced = true;
+        return {
+          kind: "denied" as const,
+          denialCode: "stale-version" as const,
+          message: "The agent's suggestion changed since you opened it. Look again, then decide.",
+        };
+      }
+      return {
+        kind: "accepted" as const,
+        canvasId: quarterlyCanvasId,
+        suggestionId: replacement.suggestionId,
+        closed: true,
+      };
+    });
+    const client = createCanvasClient(readyVersion, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    await within(review).findByText("Changes the title.");
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    expect(await within(review).findByRole("alert")).toHaveTextContent(
+      "The agent's suggestion changed since you opened it.",
+    );
+    await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
+
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    await waitFor(() => expect(decideSuggestion).toHaveBeenCalledTimes(2));
+    expect(decideSuggestion.mock.calls[1]?.[0]).toMatchObject({
+      suggestionId: replacement.suggestionId,
+      suggestionSequence: 2,
+    });
+  });
+
+  it("sets the head to have the agent suggest its changes", async () => {
+    const setAgentEdits = vi.fn(async () => ({
+      kind: "accepted" as const,
+      versionId: "a6000000-0000-4000-8000-000000000004",
+      sequence: 3,
+    }));
+    render(
+      <CanvasWorkspaceTab
+        tab={canvasTab}
+        client={createCanvasClient(readyVersion, undefined, {
+          setAgentEdits,
+        } as unknown as Partial<CanvasClient>)}
+      />,
+    );
+    await openCanvasTool("Have the agent suggest changes");
+    await waitFor(() =>
+      expect(setAgentEdits).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "canvas-agent-edits",
+          canvasId: quarterlyCanvasId,
+          agentEdits: "suggest",
+          expectedSequence: quarterlyInventoryEntry.currentSequence,
+        }),
+      ),
+    );
+    expect(
+      await screen.findByText("The agent's changes to this Canvas now wait for your review."),
+    ).toBeInTheDocument();
   });
 });

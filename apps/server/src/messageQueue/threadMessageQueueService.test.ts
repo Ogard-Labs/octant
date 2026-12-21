@@ -36,6 +36,8 @@ import {
   releaseQueueBehindRestartContinuation,
 } from "../harness/restartContinuation";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
+import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
+import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 
 const now = "2026-10-03T18:00:00.000Z";
 const actor = decodeEventActor({ kind: "system", actorId: randomUUID() });
@@ -74,6 +76,7 @@ function fixture(
   p: ReturnType<typeof port> & Pick<ThreadMessageQueueModePort, "steer"> = port(),
   path?: string,
   questions?: import("./threadMessageQueueService").ThreadMessageQueueServiceOptions["questions"],
+  admitPrompt?: ComposerPromptAdmit,
 ) {
   const directory =
     path === undefined ? mkdtempSync(join(tmpdir(), "octant-thread-queue-")) : undefined;
@@ -98,6 +101,7 @@ function fixture(
     clock: () => now,
     onSteeringChanged: steeringChanged,
     ...(questions === undefined ? {} : { questions }),
+    ...(admitPrompt === undefined ? {} : { admitPrompt }),
   });
   return {
     connection,
@@ -416,6 +420,60 @@ describe("durable ordinary thread queue", () => {
     expect(
       f.connection.prepare("SELECT message_id FROM thread_message_queue_content").all(),
     ).toEqual([]);
+  });
+  it("stores the request an artifact command stands for, and refuses a bare one that opens the thread's own artifact", async () => {
+    let deck: { readonly canvasId: string; readonly title: string } | undefined;
+    const admitPrompt = vi.fn<ComposerPromptAdmit>(({ prompt }) =>
+      admitComposerArtifactPrompt(prompt, () => deck),
+    );
+    const f = fixture(port(), undefined, undefined, admitPrompt);
+    const prompts = async () =>
+      (await snapshot(f.service)).items.map((item) => item.payload?.prompt);
+
+    const asked = enqueue(0, randomUUID(), "/deck launch review");
+    expect((await f.service.execute(windowId, asked)).status).toBe("applied");
+    const bareBefore = enqueue(1, randomUUID(), "/deck");
+    expect((await f.service.execute(windowId, bareBefore)).status).toBe("applied");
+    expect(await prompts()).toEqual([
+      "Make a slide deck in a new Canvas: launch review",
+      "Make a slide deck in a new Canvas.",
+    ]);
+    expect(admitPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ mode: "chat", threadId: String(scope.threadId) }),
+    );
+
+    // The thread now holds a deck: a retry of the bare command it queued
+    // before still matches its receipt, and a new bare one is refused.
+    deck = { canvasId: randomUUID(), title: "Launch review" };
+    expect((await f.service.execute(windowId, asked)).status).toBe("duplicate");
+    expect((await f.service.execute(windowId, bareBefore)).status).toBe("duplicate");
+    const bare = await f.service.execute(windowId, enqueue(2, randomUUID(), "/deck"));
+    expect(bare).toMatchObject({ status: "refused", reason: "artifact-command" });
+    expect(bare.status === "refused" ? bare.message : "").toContain("“Launch review”");
+
+    // An edit is checked the same way, so a queued message cannot become one.
+    const refusedEdit = await f.service.execute(
+      windowId,
+      command("edit", 2, { messageId: asked.messageId, prompt: "/deck" }),
+    );
+    expect(refusedEdit).toMatchObject({ status: "refused", reason: "artifact-command" });
+    expect(
+      (
+        await f.service.execute(
+          windowId,
+          command("edit", 2, { messageId: asked.messageId, prompt: "/doc notes from the call" }),
+        )
+      ).status,
+    ).toBe("applied");
+    expect(await prompts()).toEqual([
+      "Make a document in a new Canvas: notes from the call",
+      "Make a slide deck in a new Canvas.",
+    ]);
+    // What the thread's mode is handed to send is the request, never the command.
+    await f.service.tick(scope);
+    expect(f.p.admit.mock.calls.map(([input]) => input.payload.prompt)).toEqual([
+      "Make a document in a new Canvas: notes from the call",
+    ]);
   });
   it("keeps a queued message's typed claim through a save that changes nothing, and gives it only to an edit the person's own route claims", async () => {
     const f = fixture();

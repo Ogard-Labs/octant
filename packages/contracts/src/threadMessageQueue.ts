@@ -131,6 +131,12 @@ export const ThreadMessageQueueRefusalReason = Schema.Union([
     "queue-full",
     "invalid-payload",
     "storage-unavailable",
+    /**
+     * The message starts with one of Octant's artifact commands, which no
+     * provider receives: a bare one opens an artifact the thread holds, named
+     * in the refusal's message.
+     */
+    "artifact-command",
   ]),
 ]);
 export type ThreadMessageQueueRefusalReason = typeof ThreadMessageQueueRefusalReason.Type;

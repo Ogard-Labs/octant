@@ -74,6 +74,10 @@ import {
   registerCanvasChoiceAnswerEvents,
 } from "./canvas/canvasChoiceAnswerService";
 import { CanvasCommentService, registerCanvasCommentEvents } from "./canvas/canvasCommentService";
+import {
+  CanvasSuggestionStore,
+  registerCanvasSuggestionEvents,
+} from "./canvas/canvasSuggestionStore";
 import { CanvasShareService } from "./canvas/canvasShareService";
 import { CanvasExportFolderService } from "./canvas/canvasExportFolderService";
 import {
@@ -107,7 +111,7 @@ import {
 } from "./canvasRoutes";
 import { createThreadReadAuthority, type ThreadReadAuthority } from "./threadReadAuthority";
 import { WindowAuthorityStore } from "./windowAuthorityStore";
-import { createRemoteDevicePrincipal } from "./clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "./clientPrincipal";
 import { bindPrincipalRouteContext } from "./principalRouteContext";
 import { makeConnectorAppSource } from "./connectorAppSource";
 import { connectorAppPageDigest } from "./persistence/threadConnectorAppStore";
@@ -243,7 +247,9 @@ function createRevisionRoute(
             registerCanvasChoiceAnswerEvents(
               registerCanvasCommentEvents(
                 registerCanvasShareEvents(
-                  registerCanvasPublicShareEvents(new EventRegistry())
+                  registerCanvasPublicShareEvents(
+                    registerCanvasSuggestionEvents(new EventRegistry()),
+                  )
                     .register(CANVAS_CREATED, 1, CanvasCreated)
                     .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended)
                     .register(CANVAS_REFRESH_RECEIPT_RECORDED, 1, CanvasRefreshReceiptRecorded)
@@ -285,6 +291,11 @@ function createRevisionRoute(
       eventStore,
       uuid: () => `dddddddd-dddd-4ddd-8ddd-${(counter += 1).toString(16).padStart(12, "0")}`,
       clock: () => later as never,
+      suggestions: new CanvasSuggestionStore({
+        journal,
+        uuid: () => `adadadad-adad-4dad-8dad-${(counter += 1).toString(16).padStart(12, "0")}`,
+        actor,
+      }),
     },
     {
       authorize: () => true,
@@ -3218,6 +3229,40 @@ describe("canvas routes", () => {
     );
     const outcome = decodeCanvasThreadReferenceCardsOutcome(JSON.parse(await cards!.text()));
     expect(outcome.cards.map((card) => card.canvasId)).toContain(result.card.canvasId);
+  });
+
+  it("names the newest Canvas of a composer command's kind that the thread shows, and no other", async () => {
+    const route = createRevisionRoute();
+    const create = await route(
+      new Request("http://127.0.0.1/api/canvas/create", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-window-capability": windowCapability,
+        },
+        body: JSON.stringify(createBody()),
+      }),
+    );
+    const result = decodeCanvasCreateResult(JSON.parse(await create!.text()));
+    if (result.kind !== "accepted") throw new Error("expected the Canvas to be made");
+    const ask = async (command: string, mode = "chat") => {
+      const response = await route(
+        new Request(
+          `http://127.0.0.1/api/canvas/thread-artifact?mode=${mode}&threadId=${threadId}&projectId=${String(projectId)}&command=${command}`,
+          { method: "GET", headers: { "x-octant-window-capability": windowCapability } },
+        ),
+      );
+      return { status: response?.status, body: await response?.json() };
+    };
+    expect(await ask("doc")).toEqual({
+      status: 200,
+      body: { kind: "found", canvasId: String(result.card.canvasId), title: result.card.title },
+    });
+    expect(await ask("deck")).toEqual({ status: 200, body: { kind: "none" } });
+    // The window reads the thread as the Chat thread it is; as a Work thread it
+    // shows nothing, so nothing is named.
+    expect(await ask("doc", "work")).toEqual({ status: 200, body: { kind: "none" } });
+    expect((await ask("slides")).status).toBe(400);
   });
 
   describe("importing an HTML page", () => {
@@ -6988,5 +7033,173 @@ describe("canvas network routes", () => {
       actorId: remoteDeviceId,
       deviceId: remoteDeviceId,
     });
+  });
+});
+
+describe("canvas suggestion routes", () => {
+  const agentActor = { kind: "agent", actorId: "acacacac-0000-4000-8000-000000000001" };
+
+  async function send(route: ReturnType<typeof createRevisionRoute>, request: Request) {
+    const response = await route(request);
+    if (response === undefined) throw new Error(`expected ${request.url} to answer`);
+    return response.json();
+  }
+
+  const fromWindow = (path: string, body?: unknown) =>
+    new Request(
+      `http://127.0.0.1/api/canvas/${path}`,
+      body === undefined
+        ? { headers: { "x-octant-window-capability": windowCapability } }
+        : {
+            method: "POST",
+            headers: {
+              "content-type": "application/json",
+              "x-octant-window-capability": windowCapability,
+            },
+            body: JSON.stringify(body),
+          },
+    );
+
+  /** Who let a device on: its person at a level, the hub alone, or an agent's grant. */
+  type Admission =
+    | {
+        readonly admittedBy: "host-person";
+        readonly accessLevel: "full" | "read-only" | "approve-and-steer";
+      }
+    | { readonly admittedBy: "hub-roster" }
+    | { readonly agentGrant: true };
+
+  const fromAdmitted = (path: string, admission: Admission, body?: unknown) => {
+    const request = new Request(
+      `http://127.0.0.1/api/canvas/${path}`,
+      body === undefined
+        ? {}
+        : {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(body),
+          },
+    );
+    bindPrincipalRouteContext(request, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: remoteDeviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "17171717-1717-4171-8171-171717171717" as never,
+        ...("agentGrant" in admission ? { origin: AGENT_ACCESS_ORIGIN } : admission),
+      }),
+      scopeId: remoteDeviceId as never,
+    });
+    return request;
+  };
+
+  const fromDevice = (
+    path: string,
+    accessLevel: "full" | "read-only" | "approve-and-steer",
+    body?: unknown,
+  ) => fromAdmitted(path, { admittedBy: "host-person", accessLevel }, body);
+
+  it("lets only the Canvas's person turn suggestions on, read them and decide them", async () => {
+    const route = createRevisionRoute(new CanvasProjection(), {
+      threadReadAuthority: createThreadReadAuthority({
+        chat: (id) => {
+          if (String(id) !== threadId) throw new Error("Chat thread was not found.");
+          return { projectId };
+        },
+        work: async () => undefined,
+        code: async () => undefined,
+      }),
+      activeContextResolver: async (readerId) =>
+        String(readerId) === String(windowId) ? { mode: "chat", projectId } : undefined,
+    });
+    const setting = {
+      kind: "canvas-agent-edits",
+      canvasId: String(canvasId),
+      versionId: "00000000-0000-4000-8000-000000000555",
+      actor: { kind: "local-user", actorId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+      expectedSequence: 1,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      issuedAt: later,
+      agentEdits: "suggest",
+    };
+    // A device its person did not pair at Full cannot change the setting.
+    expect(await send(route, fromDevice("agent-edits", "read-only", setting))).toMatchObject({
+      kind: "denied",
+      denialCode: "unauthorized",
+    });
+    expect(await send(route, fromWindow("agent-edits", setting))).toMatchObject({
+      kind: "accepted",
+      sequence: 2,
+    });
+
+    // The agent's revision waits as a suggestion, and the Canvas stays at 2.
+    const suggested = await send(
+      route,
+      fromWindow("revise", { ...reviseBody(2), actor: agentActor }),
+    );
+    expect(suggested).toMatchObject({
+      kind: "suggested",
+      suggestion: { baseSequence: 2, changes: 1, replaced: false },
+    });
+    const decision = {
+      kind: "canvas-suggestion-decide",
+      canvasId: String(canvasId),
+      suggestionId: suggested.suggestion.suggestionId,
+      scope: { kind: "all" },
+      decision: "accepted",
+      suggestionSequence: 1,
+    };
+
+    // A device only the hub introduced, and an agent's grant, are not the
+    // person: neither changes the setting, reads the suggestion or decides it.
+    for (const stranger of [{ admittedBy: "hub-roster" }, { agentGrant: true }] as const) {
+      expect(
+        await send(
+          route,
+          fromAdmitted("agent-edits", stranger, {
+            ...setting,
+            expectedSequence: 2,
+            agentEdits: "direct",
+          }),
+        ),
+      ).toMatchObject({ kind: "denied", denialCode: "unauthorized" });
+      expect(
+        await send(route, fromAdmitted(`suggestions?canvasId=${String(canvasId)}`, stranger)),
+      ).toEqual({ kind: "unauthorized", canvasId: String(canvasId) });
+      expect(
+        await send(route, fromAdmitted("suggestion-decide", stranger, decision)),
+      ).toMatchObject({ kind: "denied", denialCode: "unauthorized" });
+    }
+
+    // A restricted device reads and decides nothing.
+    for (const level of ["read-only", "approve-and-steer"] as const) {
+      expect(
+        await send(route, fromDevice(`suggestions?canvasId=${String(canvasId)}`, level)),
+      ).toEqual({ kind: "unauthorized", canvasId: String(canvasId) });
+      expect(await send(route, fromDevice("suggestion-decide", level, decision))).toMatchObject({
+        kind: "denied",
+        denialCode: "unauthorized",
+      });
+    }
+
+    const read = await send(route, fromWindow(`suggestions?canvasId=${String(canvasId)}`));
+    expect(read).toMatchObject({
+      kind: "ready",
+      sequence: 1,
+      suggestion: { stale: false, baseSequence: 2, changes: [{ kind: "added" }] },
+    });
+
+    // The person's own paired device accepts it, as one version of the agent's.
+    expect(await send(route, fromDevice("suggestion-decide", "full", decision))).toMatchObject({
+      kind: "accepted",
+      closed: true,
+      applied: { sequence: 3 },
+    });
+    expect(
+      await send(route, fromWindow(`suggestions?canvasId=${String(canvasId)}`)),
+    ).not.toHaveProperty("suggestion");
   });
 });

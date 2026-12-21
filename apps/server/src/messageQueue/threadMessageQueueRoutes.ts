@@ -12,6 +12,7 @@ import {
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
   boundPrincipalIsThePerson,
+  readPrincipalRouteContext,
 } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
@@ -148,8 +149,24 @@ export function createThreadMessageQueueRouteHandler(deps: ThreadMessageQueueRou
         // What a sent message closes never decides whether it was sent.
       }
     }
-    return response(visibleQueue(request, outcome), 200, origin);
+    return response(visibleQueue(request, refusalForCaller(request, outcome)), 200, origin);
   };
+}
+
+/**
+ * A refusal as its caller can read it. This computer's windows ship with the
+ * host and read `artifact-command`; a paired device's app may predate that
+ * reason, which it could not decode, so it gets the nearest one every app
+ * knows, `invalid-payload`, with the same message naming the artifact.
+ */
+function refusalForCaller(
+  request: Request,
+  result: ThreadMessageQueueResult,
+): ThreadMessageQueueResult {
+  if (result.status !== "refused" || result.reason !== "artifact-command") return result;
+  const principal = readPrincipalRouteContext(request)?.principal;
+  if (principal === undefined || principal.kind === "local-window") return result;
+  return { ...result, reason: "invalid-payload" };
 }
 
 /** Other readers can see the ordinary transcript without a reply control. */

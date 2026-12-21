@@ -1,5 +1,7 @@
 import {
+  CANVAS_MAX_SPREADSHEET_CELL_FORMATS,
   CANVAS_MAX_SPREADSHEET_COLUMNS,
+  CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS,
   CANVAS_MAX_SPREADSHEET_DATA_BARS,
   CANVAS_MAX_SPREADSHEET_NAMES,
   CANVAS_MAX_SPREADSHEET_ROWS,
@@ -11,8 +13,10 @@ import {
   decodeCanvasSpreadsheetBlock,
   type CanvasScalar,
   type CanvasSpreadsheetBlock,
+  type CanvasSpreadsheetCellFormat,
   type CanvasSpreadsheetCellValue,
   type CanvasSpreadsheetColumn,
+  type CanvasSpreadsheetConditionalFormat,
   type CanvasSpreadsheetDataBars,
   type CanvasSpreadsheetRow,
   type CanvasSpreadsheetSheet,
@@ -33,10 +37,13 @@ import {
   escapeXlsxText,
   excelSerialToIsoDate,
   isoDateToExcelSerial,
+  readXlsxCellFormats,
+  readXlsxDifferentialFills,
   readXlsxSheetParts,
   readXlsxStyleClasses,
   readXlsxRangeNames,
   readXlsxTotalsRows,
+  xlsxCellFormatDefinedName,
   xlsxColsXml,
   xlsxConditionalFormattingXml,
   xlsxDataValidationsXml,
@@ -48,6 +55,7 @@ import {
   xlsxTotalOfFormula,
   xlsxRangeDefinedName,
   xlsxTotalsDefinedName,
+  xlsxToneOfFill,
   type XlsxFormatClass,
 } from "./canvasSpreadsheetXlsxParts";
 import {
@@ -397,7 +405,19 @@ export function buildCanvasSpreadsheetXlsx(
       ),
     ];
   });
-  const definedNames = [...rangeNames, ...totalsNames];
+  // Each range of cells in its own format, marked so the importer reads it back.
+  const cellFormatNames = evaluated.sheets.flatMap((sheet, idx) =>
+    (sheet.cellFormats ?? []).flatMap((entry, order) => {
+      const name = xlsxCellFormatDefinedName(
+        idx,
+        exportedSheetNames[idx] ?? `Sheet ${String(idx + 1)}`,
+        entry,
+        order,
+      );
+      return name === undefined ? [] : [name];
+    }),
+  );
+  const definedNames = [...rangeNames, ...totalsNames, ...cellFormatNames];
 
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
@@ -448,7 +468,7 @@ export function buildCanvasSpreadsheetXlsx(
       const cellXmls = sheet.columns
         .map((column, cIdx) => {
           const ref = `${indexToColumnLetters(cIdx)}${String(excelRow)}`;
-          const style = book.body(sheetIdx, cIdx);
+          const style = book.cell(sheetIdx, rIdx, cIdx);
           const cell = row.cells[cIdx];
           if (cell === undefined || cell === null) return "";
           if (isFormulaCell(cell)) {
@@ -519,7 +539,7 @@ export function buildCanvasSpreadsheetXlsx(
     const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
   ${xlsxSheetViewXml(sheet)}${xlsxColsXml(sheet)}
-  <sheetData>${rowXmls.join("")}</sheetData>${xlsxConditionalFormattingXml(sheet, book.bandStyle, book.barColor)}${xlsxDataValidationsXml(sheet)}
+  <sheetData>${rowXmls.join("")}</sheetData>${xlsxConditionalFormattingXml(sheet, book.bandStyle, book.barColor, book.toneStyle)}${xlsxDataValidationsXml(sheet)}
 </worksheet>`;
     entries.push({
       path: `xl/worksheets/sheet${String(sheetIdx + 1)}.xml`,
@@ -752,7 +772,9 @@ export function parseCanvasSpreadsheetXlsx(
   const sharedStringsXml = xmlFiles.get("xl/sharedStrings.xml");
   const sharedStrings = sharedStringsXml === undefined ? [] : parseSharedStrings(sharedStringsXml);
   const styleClasses = readXlsxStyleClasses(xmlFiles.get("xl/styles.xml"));
+  const differentialFills = readXlsxDifferentialFills(xmlFiles.get("xl/styles.xml"));
   const totalsRows = readXlsxTotalsRows(workbookXml);
+  const cellFormatsBySheet = readXlsxCellFormats(workbookXml);
   // The workbook's names for ranges come back as the block's names when they
   // are names Octant can hold; a formula may read only those by name.
   const workbookNames = readXlsxRangeNames(workbookXml).filter((entry) =>
@@ -1008,8 +1030,18 @@ export function parseCanvasSpreadsheetXlsx(
       return sheetHeaderOffsetByName.get(refSheet.trim().toLowerCase()) ?? 0;
     };
     const lastDataRow = Math.min(rawSheet.maxRow, dataStartRow + CANVAS_MAX_SPREADSHEET_ROWS - 1);
+    // A cell in a format of its own says nothing of its column's type.
+    const ownFormats = cellFormatsBySheet.get(rawSheet.sIdx) ?? [];
+    const ownFormat = (row: number, col: number) =>
+      ownFormats.some(
+        (entry) =>
+          row + 1 >= entry.startRow &&
+          row + 1 <= entry.endRow &&
+          col >= entry.startCol &&
+          col <= entry.endCol,
+      );
     const formats = Array.from({ length: rawSheet.colCount }, (_, c) =>
-      sharedColumnFormat(rawSheet.grid, c, dataStartRow, lastDataRow),
+      sharedColumnFormat(rawSheet.grid, c, dataStartRow, lastDataRow, ownFormat),
     );
 
     const rows: CanvasSpreadsheetRow[] = [];
@@ -1074,6 +1106,68 @@ export function parseCanvasSpreadsheetXlsx(
         ruleId: `bars-${String(index + 1)}` as CanvasSpreadsheetDataBars["ruleId"],
         range,
       }));
+    // Cell formats come back in the sheet's own rows, under the header. A
+    // range running past what a sheet holds is cut to fit, and one wholly
+    // past it is left out, with a warning each, as rows past the limit are.
+    // The limit on formats counts only those kept, so formats left out never
+    // crowd out one the sheet can hold, and a format past the limit is only
+    // dropped, never said to be cut.
+    const limit = `${String(CANVAS_MAX_SPREADSHEET_ROWS)}-row, ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)}-column limit`;
+    let leftOut = false;
+    let cut = false;
+    let pastLimit = false;
+    const cellFormats: CanvasSpreadsheetCellFormat[] = [];
+    for (const entry of ownFormats) {
+      const row = (workbookRow: number) => Math.max(1, workbookRow - headerRows);
+      const lastCol = CANVAS_MAX_SPREADSHEET_COLUMNS - 1;
+      if (entry.startCol > lastCol || row(entry.startRow) > CANVAS_MAX_SPREADSHEET_ROWS) {
+        leftOut = true;
+        continue;
+      }
+      if (cellFormats.length >= CANVAS_MAX_SPREADSHEET_CELL_FORMATS) {
+        pastLimit = true;
+        continue;
+      }
+      const endCol = Math.min(entry.endCol, lastCol);
+      const endRow = Math.min(row(entry.endRow), CANVAS_MAX_SPREADSHEET_ROWS);
+      if (endCol < entry.endCol || endRow < row(entry.endRow)) cut = true;
+      const start = `${indexToColumnLetters(entry.startCol)}${String(row(entry.startRow))}`;
+      const end = `${indexToColumnLetters(endCol)}${String(endRow)}`;
+      cellFormats.push({
+        range: start === end ? start : `${start}:${end}`,
+        format: entry.format,
+        ...(entry.currencyCode === undefined ? {} : { currencyCode: entry.currencyCode }),
+      });
+    }
+    if (cut) {
+      warnings.push(
+        `Sheet "${rawSheet.name}": a cell format running past the sheet's ${limit} cut to fit.`,
+      );
+    }
+    if (leftOut) {
+      warnings.push(
+        `Sheet "${rawSheet.name}": a cell format wholly past the sheet's ${limit} left out.`,
+      );
+    }
+    if (pastLimit) {
+      warnings.push(
+        `Sheet "${rawSheet.name}": cell formats past the ${String(CANVAS_MAX_SPREADSHEET_CELL_FORMATS)} a sheet keeps left out.`,
+      );
+    }
+    // A tone rule Octant wrote comes back as the rule, its tone read from its fill.
+    const conditionalFormats = parts.toneRules
+      .flatMap((rule) => {
+        const range = sheetRangeFromWorkbook(rule.sqref, headerRows);
+        return range === undefined ? [] : [{ ...rule, range }];
+      })
+      .slice(0, CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS)
+      .map(
+        ({ sqref: _sqref, dxfId, ...rule }, index): CanvasSpreadsheetConditionalFormat => ({
+          ...rule,
+          ruleId: `tone-${String(index + 1)}` as CanvasSpreadsheetConditionalFormat["ruleId"],
+          tone: xlsxToneOfFill(differentialFills[dxfId]),
+        }),
+      );
     const sheetId = `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"];
     importedSheets.push({
       sheetId,
@@ -1084,6 +1178,8 @@ export function parseCanvasSpreadsheetXlsx(
       ...(frozenColumns > 0 ? { frozenColumns } : {}),
       ...(parts.banded ? { banded: true } : {}),
       ...(dataBars.length > 0 ? { dataBars } : {}),
+      ...(conditionalFormats.length > 0 ? { conditionalFormats } : {}),
+      ...(cellFormats.length > 0 ? { cellFormats } : {}),
     });
   }
 
@@ -1123,11 +1219,15 @@ function sharedColumnFormat(
   col: number,
   firstRow: number,
   lastRow: number,
+  ownFormat: (row: number, col: number) => boolean = () => false,
 ): XlsxFormatClass | undefined {
   let shared: XlsxFormatClass | undefined;
   for (let row = firstRow; row <= lastRow; row += 1) {
     const entry = grid.get(row)?.get(col);
     if (entry === undefined || entry.hasFormula || entry.cell === null) continue;
+    // A range's format reaches only numbers, so a date under one still wears
+    // its column's date style and says what the column is.
+    if (ownFormat(row, col) && entry.format?.kind !== "date") continue;
     if (typeof entry.cell !== "number" || entry.format === undefined) return undefined;
     if (shared === undefined) shared = entry.format;
     else if (!sameFormat(shared, entry.format)) return undefined;

@@ -29,6 +29,10 @@ import { ChatService } from "../chat/chatService";
 import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { createToolsOffChatHost } from "../chat/toolsOffChatService";
 import { createChatRouteHandler } from "../chatRoutes";
+import {
+  composerThreadProjectId,
+  createComposerPromptAdmission,
+} from "../composer/composerPromptAdmission";
 import { CitedHostContentStore } from "../fileImagePreview";
 import { createScaffoldRouteHandler } from "../scaffoldRoutes";
 import { filterSkillCatalogForScope } from "@octant/plugin-host";
@@ -542,6 +546,12 @@ export function wireChat(deps: ChatDependencies) {
           persistence.readShellSettings()?.settings ?? defaultShellSettings(),
         ),
       verifyModelToolsOnFirstUse: deps.verifyModelToolsOnFirstUse,
+      admitPrompt: createComposerPromptAdmission({
+        canvases: persistence.canvasProjection,
+        threadProjectId: composerThreadProjectId({
+          chat: (threadId) => persistence.readChatThread(decodeChatThreadId(threadId)),
+        }),
+      }),
       conversationInputTransfer,
       accountSessionCarrier: makeConfiguredAccountSessionCarrier(
         (instanceId) => persistence.readProviderInstance(instanceId),

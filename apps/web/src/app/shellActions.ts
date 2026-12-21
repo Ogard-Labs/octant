@@ -1,3 +1,4 @@
+import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import type { CodeReviewFileRequest } from "../code/codeReviewNavigation";
 import type { CitedFile } from "../markdown/citedFile";
 import type { OwnerUnlockNotGiven } from "@octant/client-runtime";
@@ -212,6 +213,8 @@ export type ShellActions = {
   readonly openThreadRecord: (entry: ArchivedThreadEntry) => void;
   readonly openArtifactLibrary: () => void;
   readonly openDesignStudio: () => Promise<void>;
+  /** Opens a blank document, sheet, or presentation beside a new thread. */
+  readonly openQuickStart: (start: CanvasQuickStart) => Promise<void>;
   readonly openAutomationCenter: () => void;
   /** Opens the Automation Center with one routine selected. */
   readonly openRoutine: (automationId: string) => void;

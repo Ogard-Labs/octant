@@ -73,6 +73,10 @@ import {
   CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
   CANVAS_REVEAL_KIT_SCHEMA_VERSION,
   CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
+  CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+  CANVAS_SHEET_READINGS_SCHEMA_VERSION,
+  CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2439,7 +2443,95 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1);
     expect(CANVAS_REVEAL_KIT_SCHEMA_VERSION).toBe(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION + 1);
     expect(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION).toBe(CANVAS_REVEAL_KIT_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION);
+    expect(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(
+      CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION + 1,
+    );
+    expect(CANVAS_SHEET_READINGS_SCHEMA_VERSION).toBe(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION + 1);
+    expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHEET_READINGS_SCHEMA_VERSION + 1);
+    expect(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION).toBe(CANVAS_FILE_REFERENCES_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION);
+  });
+
+  it("gates having the agent suggest its changes at its own version", () => {
+    const at = (schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      agentEdits: "suggest",
+      blocks: [text("summary", schemaVersion)],
+    });
+    expect(decodeCanvasDefinition(at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)).agentEdits).toBe(
+      "suggest",
+    );
+    expect(() => decodeCanvasDefinition(at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION - 1))).toThrow(
+      `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
+    );
+    // Direct edits are the absence of the setting; no other value is a setting.
+    expect(() =>
+      decodeCanvasDefinition({
+        ...at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION),
+        agentEdits: "direct",
+      }),
+    ).toThrow();
+  });
+
+  it("gates a metric or table that reads a sheet at its own version", () => {
+    const sheet = {
+      blockId: "book",
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "spend",
+          name: "Spend",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "design", cells: ["Design", 120] },
+            { id: "platform", cells: ["Platform", 80] },
+          ],
+        },
+      ],
+    };
+    const metric = {
+      blockId: "total",
+      kind: "metric",
+      label: "Total cost",
+      value: 200,
+      sourceSheet: { blockId: "book", sheetId: "spend", range: "B1:B2", total: "sum" },
+    };
+    const table = {
+      blockId: "teams",
+      kind: "table",
+      columns: [{ id: "team", label: "Team", type: "text" }],
+      rows: [],
+      sourceSheet: { blockId: "book", sheetId: "spend", range: "A1:B2" },
+    };
+    const document = (blocks: ReadonlyArray<Record<string, unknown>>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: blocks.map((block) => ({ ...block, schemaVersion })),
+    });
+    for (const reader of [metric, table]) {
+      expect(
+        decodeCanvasDefinition(document([sheet, reader], CANVAS_SHEET_READINGS_SCHEMA_VERSION))
+          .blocks[1],
+      ).toMatchObject({ sourceSheet: reader.sourceSheet });
+      expect(() =>
+        decodeCanvasDefinition(document([sheet, reader], CANVAS_SHEET_READINGS_SCHEMA_VERSION - 1)),
+      ).toThrow(
+        `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
+      );
+    }
+    expect(() =>
+      decodeCanvasDefinition(
+        document(
+          [sheet, { ...metric, sourceSheet: { ...metric.sourceSheet, total: "median" } }],
+          CANVAS_SHEET_READINGS_SCHEMA_VERSION,
+        ),
+      ),
+    ).toThrow();
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4743,5 +4835,65 @@ describe("a picture on a whiteboard at version 51", () => {
         withPicture({ generatedImageId: "11111111-1111-4111-8111-111111111111" }),
       ),
     ).toThrow();
+  });
+});
+
+describe("a range of cells in a format of its own at version 55", () => {
+  const sheet = {
+    sheetId: "costs",
+    name: "Costs",
+    columns: [
+      { id: "item", label: "Item", type: "text" as const },
+      { id: "cost", label: "Cost", type: "number" as const },
+    ],
+    rows: [
+      { id: "r1", cells: ["Sketches", 120] },
+      { id: "r2", cells: ["Share", 0.25] },
+    ],
+  };
+  const book = (cellFormats: ReadonlyArray<unknown>, schemaVersion: number) => ({
+    blockId: "costs-book",
+    schemaVersion,
+    kind: "spreadsheet" as const,
+    title: "Costs",
+    sheets: [{ ...sheet, cellFormats }],
+  });
+  const document = (schemaVersion: number, cellFormats: ReadonlyArray<unknown>) => ({
+    schemaVersion,
+    title: "Costs",
+    provenance,
+    sourceManifest: [],
+    blocks: [book(cellFormats, schemaVersion)],
+  });
+  const formats = [
+    { range: "B2", format: "percent" },
+    { range: "B1:B1", format: "currency", currencyCode: "NOK" },
+  ];
+
+  it("decodes cell formats at version 55 and refuses them in a document that declares 54", () => {
+    expect(decodeCanvasDefinition(document(55, formats)).blocks[0]).toEqual(book(formats, 55));
+    expect(() => decodeCanvasDefinition(document(54, formats))).toThrow(
+      "A format on a range of cells requires Canvas schema version 55.",
+    );
+  });
+
+  it("holds a cell format to its own sheet's cells, and a currency code to a currency", () => {
+    expect(() =>
+      decodeCanvasDefinition(document(55, [{ range: "Other!B2", format: "number" }])),
+    ).toThrow("A cell format names cells of its own sheet, such as B2 or B2:D9.");
+    // A row or a column past what a sheet holds names a cell never drawn.
+    for (const range of ["B0", "B1001", "B2:B100000", "BA2", "A1:B2:C3"]) {
+      expect(() => decodeCanvasDefinition(document(55, [{ range, format: "number" }]))).toThrow(
+        "A cell format names cells of its own sheet, such as B2 or B2:D9.",
+      );
+    }
+    expect(
+      decodeCanvasDefinition(document(55, [{ range: "AZ1:AZ1000", format: "number" }])).blocks,
+    ).toHaveLength(1);
+    expect(() =>
+      decodeCanvasDefinition(
+        document(55, [{ range: "B2", format: "number", currencyCode: "EUR" }]),
+      ),
+    ).toThrow("Only a currency format names a currency.");
   });
 });

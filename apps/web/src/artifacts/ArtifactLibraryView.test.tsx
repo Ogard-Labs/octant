@@ -679,4 +679,22 @@ describe("Claude pages in the artifact library", () => {
     view();
     expect(screen.queryByTestId("artifact-library-new-design")).toBeNull();
   });
+
+  it("starts a blank document, sheet, or presentation from the Artifacts header", async () => {
+    const user = userEvent.setup();
+    const onQuickStart = vi.fn();
+    view({ onQuickStart });
+
+    await user.click(screen.getByRole("button", { name: "Quick start" }));
+    expect(await screen.findByRole("menuitem", { name: "New document" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "New presentation" })).toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: "New sheet" }));
+    expect(onQuickStart).toHaveBeenCalledWith(
+      expect.objectContaining({ templateId: "quick-start-sheet", untitled: "Untitled sheet" }),
+    );
+
+    cleanup();
+    view();
+    expect(screen.queryByRole("button", { name: "Quick start" })).toBeNull();
+  });
 });

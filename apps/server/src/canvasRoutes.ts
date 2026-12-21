@@ -121,6 +121,7 @@ import {
   type CanvasExportFolderScope,
 } from "@octant/contracts/canvas-export-folder";
 import {
+  artifactKindForBlocks,
   authorizeCanvasInventoryAccess,
   canvasContributedLookSource,
   canvasExportPlannedName,
@@ -168,6 +169,23 @@ import {
   decodeCanvasPublicShareRevokeResult,
 } from "@octant/contracts/canvas-public-share";
 import { canvasExportEventActor } from "./canvas/canvasExportActor";
+import {
+  CANVAS_PROJECT_FILE_QUERY_MAX,
+  decodeCanvasProjectFileList,
+  type CanvasProjectFileList,
+} from "@octant/contracts/canvas-project-files";
+import { searchCanvasProjectFiles } from "./canvas/canvasProjectFiles";
+import type { CanvasProjectFileOwner } from "./canvas/canvasProjectFileRoot";
+import {
+  decodeCanvasSuggestionDecideResult,
+  decodeCanvasSuggestionsOutcome,
+} from "@octant/contracts/canvas-suggestion";
+import {
+  ComposerArtifactCommandName,
+  decodeCanvasThreadArtifact,
+  type CanvasThreadArtifact,
+} from "@octant/contracts/canvas-thread-artifact";
+import { composerArtifactCommandOpens } from "@octant/domain/composer-artifact-command";
 import {
   canvasDesignPageHeaders,
   canvasDesignPageNetworkBase,
@@ -359,6 +377,17 @@ export interface CanvasRouteDependencies {
     windowId: WindowId,
     request: PublishedSnapshotRunRequest,
   ) => Promise<ThreadPublishedSnapshot | undefined>;
+  /**
+   * The folder `@` in a Canvas document lists, for the Canvas's own thread:
+   * the one a file cited there opens from first, so a listed path opens the
+   * same file (see `canvasProjectFileRoot`). Absent, nothing is searched.
+   */
+  readonly projectFiles?: {
+    readonly folder: (
+      owner: CanvasProjectFileOwner,
+    ) => Promise<string | undefined> | string | undefined;
+    readonly search?: typeof searchCanvasProjectFiles;
+  };
   readonly windowAuthorityStore: WindowAuthorityStore;
   readonly projects: Pick<ProjectService, "bootstrap">;
   readonly activeContextResolver: (
@@ -440,6 +469,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
     if (
       route !== "inventory" &&
       route !== "get" &&
+      route !== "project-files" &&
       route !== "design-assets" &&
       route !== "look-fonts" &&
       route !== "fonts/catalog" &&
@@ -459,6 +489,9 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "plan-revise" &&
       route !== "deck-propose" &&
       route !== "design-system-apply" &&
+      route !== "agent-edits" &&
+      route !== "suggestions" &&
+      route !== "suggestion-decide" &&
       route !== "design-systems" &&
       route !== "library" &&
       route !== "comments" &&
@@ -486,6 +519,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "public-share-revoke" &&
       route !== "public-link-settings" &&
       route !== "thread-reference-cards" &&
+      route !== "thread-artifact" &&
       route !== "network-access" &&
       route !== "network-access/renew" &&
       route !== "map-tile" &&
@@ -592,6 +626,35 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           versionId,
         );
         return jsonResponse(decodeCanvasGetOutcome(outcome), 200, origin);
+      }
+
+      if (route === "project-files" && request.method === "GET") {
+        const keys = [...url.searchParams.keys()];
+        const query = (url.searchParams.get("query") ?? "").trim();
+        if (
+          new Set(keys).size !== keys.length ||
+          !keys.every((key) => key === "canvasId" || key === "query") ||
+          !url.searchParams.has("canvasId") ||
+          query === "" ||
+          query.length > CANVAS_PROJECT_FILE_QUERY_MAX
+        ) {
+          return failureResponse("Canvas Project file search is invalid.", 400, origin);
+        }
+        let canvasId: CanvasId;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+        } catch {
+          return failureResponse("Canvas ID is invalid.", 400, origin);
+        }
+        const found = await searchProjectFilesForWindow(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+          query,
+          request.signal,
+        );
+        return jsonResponse(decodeCanvasProjectFileList(found), 200, origin);
       }
 
       if (route === "design-assets" && request.method === "GET") {
@@ -1153,7 +1216,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           route === "document-revise" ||
           route === "plan-revise" ||
           route === "deck-propose" ||
-          route === "design-system-apply") &&
+          route === "design-system-apply" ||
+          route === "agent-edits") &&
         request.method === "POST"
       ) {
         const what =
@@ -1165,7 +1229,9 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 ? "deck proposal"
                 : route === "design-system-apply"
                   ? "design system switch"
-                  : "layout revision";
+                  : route === "agent-edits"
+                    ? "setting for the agent's edits"
+                    : "layout revision";
         const body = await readJson(request);
         const malformed = () =>
           jsonResponse(
@@ -1184,14 +1250,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         } catch {
           return malformed();
         }
-        const context = await resolvePersonCanvasContext(
-          dependencies,
-          principal,
-          authenticatedWindowId,
-          canvasId,
-        );
-        if (context.kind === "unauthorized") {
-          return jsonResponse(
+        const unauthorized = () =>
+          jsonResponse(
             decodeCanvasDiagramLayoutReviseResult({
               kind: "denied",
               denialCode: "unauthorized",
@@ -1200,7 +1260,18 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             200,
             origin,
           );
+        // How the agent edits is the person's alone, settled before anything
+        // about the Canvas is, as for its suggestions.
+        if (route === "agent-edits" && !principalActsAsHostPerson(principal)) {
+          return unauthorized();
         }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") return unauthorized();
         if (context.kind === "unavailable") {
           return jsonResponse(
             decodeCanvasDiagramLayoutReviseResult({
@@ -1294,6 +1365,23 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 authorization,
                 context.project,
                 designSystem,
+                deviceActor,
+              ),
+            ),
+            200,
+            origin,
+          );
+        }
+        if (route === "agent-edits") {
+          // How the agent edits is the person's own choice: the person context
+          // above admits this host's windows and the devices its person paired,
+          // and no agent operation reaches this route.
+          return jsonResponse(
+            decodeCanvasDiagramLayoutReviseResult(
+              dependencies.canvasService.setAgentEdits(
+                body.value,
+                authorization,
+                context.project,
                 deviceActor,
               ),
             ),
@@ -1402,6 +1490,120 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           context.project,
         );
         return jsonResponse(decodeCanvasSpreadsheetImportResult(result), 200, origin);
+      }
+
+      // An agent's suggestions are the person's to review and decide: the
+      // person context admits this host's windows and the devices its person
+      // paired, and refuses every other device before anything is read.
+      if (route === "suggestions" && request.method === "GET") {
+        if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
+          return failureResponse("Canvas suggestions request is invalid.", 400, origin);
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+        } catch {
+          return failureResponse("Canvas ID is invalid.", 400, origin);
+        }
+        const unauthorized = () =>
+          jsonResponse(
+            decodeCanvasSuggestionsOutcome({ kind: "unauthorized", canvasId }),
+            200,
+            origin,
+          );
+        // Who may read is settled before anything about the Canvas is.
+        if (!principalActsAsHostPerson(principal)) return unauthorized();
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") return unauthorized();
+        if (context.kind === "unavailable") {
+          return jsonResponse(
+            decodeCanvasSuggestionsOutcome({
+              kind: "unavailable",
+              canvasId,
+              reason: context.reason,
+            }),
+            200,
+            origin,
+          );
+        }
+        return jsonResponse(
+          dependencies.canvasService.suggestions(
+            canvasId,
+            {
+              mode: context.activeContext.mode,
+              projectId:
+                context.activeContext.projectId === null
+                  ? null
+                  : String(context.activeContext.projectId),
+            },
+            context.project,
+          ),
+          200,
+          origin,
+        );
+      }
+
+      if (route === "suggestion-decide" && request.method === "POST") {
+        const denied = (
+          denialCode: "malformed-request" | "unauthorized" | "unavailable",
+          message: string,
+        ) =>
+          jsonResponse(
+            decodeCanvasSuggestionDecideResult({ kind: "denied", denialCode, message }),
+            200,
+            origin,
+          );
+        const body = await readJson(request);
+        if (body.kind === "too-large" || body.kind === "invalid") {
+          return denied("malformed-request", "The decision on a suggestion is malformed.");
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId((body.value as { canvasId?: unknown }).canvasId ?? "");
+        } catch {
+          return denied("malformed-request", "The decision on a suggestion is malformed.");
+        }
+        if (!principalActsAsHostPerson(principal)) {
+          return denied("unauthorized", "Only the Canvas's person decides its suggestions.");
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") {
+          return denied(
+            "unauthorized",
+            "Deciding suggestions is not authorized in this workspace.",
+          );
+        }
+        if (context.kind === "unavailable") return denied("unavailable", context.reason);
+        const deviceActor =
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
+        return jsonResponse(
+          decodeCanvasSuggestionDecideResult(
+            dependencies.canvasService.decideSuggestion(
+              body.value,
+              {
+                mode: context.activeContext.mode,
+                projectId:
+                  context.activeContext.projectId === null
+                    ? null
+                    : String(context.activeContext.projectId),
+              },
+              context.project,
+              deviceActor,
+            ),
+          ),
+          200,
+          origin,
+        );
       }
 
       if (route === "comments" && request.method === "GET") {
@@ -2929,6 +3131,54 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
       }
 
+      if (route === "thread-artifact" && request.method === "GET") {
+        const keys = [...url.searchParams.keys()];
+        const expected = ["command", "mode", "projectId", "threadId"];
+        if (keys.length !== expected.length || !expected.every((key) => keys.includes(key))) {
+          return failureResponse("Canvas thread artifact request is invalid.", 400, origin);
+        }
+        const mode = url.searchParams.get("mode");
+        const threadId = url.searchParams.get("threadId") ?? "";
+        const projectParam = url.searchParams.get("projectId");
+        const command = ComposerArtifactCommandName.literals.find(
+          (candidate) => candidate === url.searchParams.get("command"),
+        );
+        if ((mode !== "chat" && mode !== "work" && mode !== "code") || command === undefined) {
+          return failureResponse("Canvas thread artifact request is invalid.", 400, origin);
+        }
+        try {
+          decodeCanvasOriginThreadId(threadId);
+        } catch {
+          return failureResponse("Canvas thread ID is invalid.", 400, origin);
+        }
+        let projectId: ProjectId | null;
+        if (projectParam === "null") {
+          projectId = null;
+        } else {
+          try {
+            projectId = decodeProjectId(projectParam ?? "");
+          } catch {
+            return failureResponse("Canvas Project ID is invalid.", 400, origin);
+          }
+        }
+        // The same read, under the same authority, as the Canvases the
+        // thread shows: a thread the reader may not open shows none.
+        const cards = await resolveThreadReferenceCards(
+          dependencies,
+          canvasReaderFor(principal, authenticatedWindowId),
+          mode,
+          threadId,
+          projectId,
+        );
+        return jsonResponse(
+          decodeCanvasThreadArtifact(
+            newestThreadArtifact(dependencies.canvasProjection, cards, command),
+          ),
+          200,
+          origin,
+        );
+      }
+
       return failureResponse("Canvas request is invalid.", 400, origin);
     } catch {
       return failureResponse("Canvas request is invalid.", 400, origin);
@@ -3158,6 +3408,29 @@ async function resolveThreadReferenceCards(
   });
 }
 
+/**
+ * The newest of the Canvases a thread shows whose artifact is of the kind the
+ * command names, read the way the library reads a kind. `cards` come oldest
+ * first, as the thread lists them.
+ */
+function newestThreadArtifact(
+  projection: Pick<CanvasProjection, "getById">,
+  cards: ReadonlyArray<{ readonly canvasId: CanvasId; readonly title: string }>,
+  command: ComposerArtifactCommandName,
+): CanvasThreadArtifact {
+  for (let index = cards.length - 1; index >= 0; index -= 1) {
+    const card = cards[index];
+    if (card === undefined) continue;
+    const entry = projection.getById(card.canvasId);
+    if (entry === undefined) continue;
+    const blocks = entry.currentVersion.definition.blocks;
+    if (composerArtifactCommandOpens(command, artifactKindForBlocks(blocks))) {
+      return { kind: "found", canvasId: card.canvasId, title: card.title };
+    }
+  }
+  return { kind: "none" };
+}
+
 async function resolveAuthorizedContext(
   dependencies: CanvasWindowReadDependencies,
   windowId: WindowId,
@@ -3223,6 +3496,65 @@ async function resolveAuthorizedContext(
       lifecycle: project.lifecycle,
     },
   };
+}
+
+/**
+ * The files of a Canvas's own Project whose path holds the words, for `@` in
+ * its editor. Everything that decides whether the reader may see the folder's
+ * names is checked before anything is read: the caller is this computer's own
+ * person (a paired device or an agent reaches a Canvas through its thread,
+ * never a Project's folder), the window may read the Canvas, and the Canvas
+ * belongs to a Work or Code Project with a folder. The search reads names
+ * alone, never a file's bytes, and offers no protected file.
+ */
+export async function searchProjectFilesForWindow(
+  dependencies: CanvasWindowReadDependencies & Pick<CanvasRouteDependencies, "projectFiles">,
+  principal: ClientPrincipal,
+  windowId: WindowId,
+  canvasId: CanvasId,
+  query: string,
+  signal: AbortSignal,
+): Promise<CanvasProjectFileList> {
+  const refused = (
+    reason: "no-project" | "unauthorized" | "unavailable",
+    message: string,
+  ): CanvasProjectFileList => ({ kind: "refused", reason, message });
+  if (!principalActsAsHostPerson(principal)) {
+    return refused("unauthorized", "Only this computer's own person can search a Project's files.");
+  }
+  const context = await resolveAuthorizedContext(dependencies, windowId, canvasId);
+  if (context.kind === "unauthorized") {
+    return refused("unauthorized", "This window cannot open this Canvas.");
+  }
+  if (context.kind !== "ok") return refused("unavailable", "This Canvas is unavailable.");
+  const provenance =
+    dependencies.canvasProjection.getById(canvasId)?.currentVersion.definition.provenance;
+  if (
+    context.project === undefined ||
+    context.project.type === "chat" ||
+    provenance === undefined ||
+    provenance.mode === "chat"
+  ) {
+    return refused("no-project", "This Canvas is in no Project with a folder.");
+  }
+  // The folder the Canvas's thread opens a cited file from, so a listed path
+  // opens that same file.
+  const folder = await dependencies.projectFiles?.folder({
+    projectId: decodeProjectId(context.project.id),
+    mode: provenance.mode,
+    threadId: String(provenance.threadId),
+  });
+  if (folder === undefined) {
+    return refused("unavailable", "This Project's files cannot be searched here.");
+  }
+  const found = await (dependencies.projectFiles?.search ?? searchCanvasProjectFiles)({
+    root: folder,
+    query,
+    signal,
+  });
+  return found.kind === "listed"
+    ? { kind: "listed", paths: found.paths, truncated: found.truncated }
+    : refused("unavailable", "This Project's folder cannot be read now.");
 }
 
 /**

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasSpreadsheetBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_MAX_SPREADSHEET_CELL_FORMATS,
+  CANVAS_MAX_SPREADSHEET_COLUMNS,
+  CANVAS_MAX_SPREADSHEET_ROWS,
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasSpreadsheetBlock,
+} from "@octant/contracts/canvas";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import {
   buildCanvasSpreadsheetXlsx,
@@ -198,6 +204,269 @@ describe("canvasSpreadsheetIo", () => {
     expect(sheet?.frozenColumns).toBe(1);
     expect(sheet?.banded).toBe(true);
     expect(sheet?.dataBars).toEqual(original?.dataBars);
+  });
+
+  it("writes tone rules and cells in their own format, and reads both back", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "pipeline",
+      kind: "spreadsheet",
+      title: "Pipeline",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Deals",
+          columns: [
+            { id: "c1", label: "Deal", type: "text" },
+            { id: "c2", label: "Value", type: "currency", currencyCode: "EUR" },
+            { id: "c3", label: "Stage", type: "text" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 1200, "Won"] },
+            { id: "r2", cells: ["South", 0.4, "Lost"] },
+            { id: "r3", cells: ["East", 300, "Open"] },
+          ],
+          conditionalFormats: [
+            { ruleId: "big", range: "B1:B3", predicate: "gt", value: 1000, tone: "success" },
+            { ruleId: "lost", range: "C1:C3", predicate: "eq", value: "Lost", tone: "danger" },
+            { ruleId: "say", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
+          ],
+          cellFormats: [{ range: "B2", format: "percent" }],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+    const text = new TextDecoder().decode(xlsx);
+    // The rules come first, each testing the range's first cell as the grid tests every cell.
+    expect(text).toContain(
+      '<conditionalFormatting sqref="B2:B4"><cfRule type="expression" dxfId="1" priority="1"><formula>AND(ISNUMBER(B2),B2&gt;1000)</formula>',
+    );
+    expect(text).toContain("<formula>LOWER(C2&amp;&quot;&quot;)=LOWER(&quot;Lost&quot;)</formula>");
+    expect(text).toContain("<formula>ISNUMBER(SEARCH(&quot;~*th&quot;,A2))</formula>");
+    expect(text).toContain('formatCode="0.0%"');
+    expect(text).toContain(
+      '<definedName name="OctantFormat_percent_1" localSheetId="0" hidden="1">',
+    );
+
+    const reopened = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "pipeline", title: "Pipeline" });
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    const sheet = reopened.block.sheets[0];
+    // The percent cell does not make the column anything but currency.
+    expect(sheet?.columns[1]).toMatchObject({ type: "currency", currencyCode: "EUR" });
+    expect(sheet?.cellFormats).toEqual([{ range: "B2", format: "percent" }]);
+    expect(sheet?.conditionalFormats).toEqual([
+      { ruleId: "tone-1", range: "B1:B3", predicate: "gt", value: 1000, tone: "success" },
+      { ruleId: "tone-2", range: "C1:C3", predicate: "eq", value: "Lost", tone: "danger" },
+      { ruleId: "tone-3", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
+    ]);
+  });
+
+  it("cuts a cell format running past the sheet's limits to fit, and leaves out one wholly past them", () => {
+    const text = (ref: string, value: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+    const format = (name: string, reference: string) =>
+      `<definedName name="${name}" localSheetId="0" hidden="1">${reference}</definedName>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames>${[
+            // Down the whole column, as another program writes it.
+            format("OctantFormat_percent_1", "Sheet1!$B$2:$B$1048576"),
+            format("OctantFormat_compact_2", "Sheet1!$A$2:$ZZ$3"),
+            // A column past the last one a sheet holds.
+            format("OctantFormat_number_3", "Sheet1!$BA$2"),
+          ].join("")}</definedNames></workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1">${text("A1", "Month")}${text("B1", "Share")}</row><row r="2">${text("A2", "Jan")}<c r="B2"><v>0.4</v></c></row><row r="3">${text("A3", "Feb")}<c r="B3"><v>0.6</v></c></row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "shares", title: "Shares" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.cellFormats).toEqual([
+      { range: `B1:B${String(CANVAS_MAX_SPREADSHEET_ROWS)}`, format: "percent" },
+      { range: "A1:AZ2", format: "compact" },
+    ]);
+    const limit = `${String(CANVAS_MAX_SPREADSHEET_ROWS)}-row, ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)}-column limit`;
+    expect(parsed.warnings).toEqual(
+      expect.arrayContaining([
+        `Sheet "Sheet1": a cell format running past the sheet's ${limit} cut to fit.`,
+        `Sheet "Sheet1": a cell format wholly past the sheet's ${limit} left out.`,
+      ]),
+    );
+  });
+
+  it("keeps a format the sheet holds even when more formats than it may hold lie past it", () => {
+    const format = (name: string, reference: string) =>
+      `<definedName name="${name}" localSheetId="0" hidden="1">${reference}</definedName>`;
+    const pastTheSheet = Array.from({ length: CANVAS_MAX_SPREADSHEET_CELL_FORMATS }, (_, index) =>
+      format(`OctantFormat_number_${String(index + 1)}`, "Sheet1!$BA$2"),
+    );
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames>${[
+            ...pastTheSheet,
+            format(
+              `OctantFormat_percent_${String(CANVAS_MAX_SPREADSHEET_CELL_FORMATS + 1)}`,
+              "Sheet1!$B$2",
+            ),
+          ].join("")}</definedNames></workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Month</t></is></c><c r="B1" t="inlineStr"><is><t>Share</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Jan</t></is></c><c r="B2"><v>0.4</v></c></row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "shares", title: "Shares" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.cellFormats).toEqual([{ range: "B1", format: "percent" }]);
+    // One warning says what was left out, however many formats it covers.
+    const limit = `${String(CANVAS_MAX_SPREADSHEET_ROWS)}-row, ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)}-column limit`;
+    expect(
+      parsed.warnings.filter(
+        (warning) =>
+          warning === `Sheet "Sheet1": a cell format wholly past the sheet's ${limit} left out.`,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("says formats past the limit were left out, and never that one it dropped was cut", () => {
+    const format = (name: string, reference: string) =>
+      `<definedName name="${name}" localSheetId="0" hidden="1">${reference}</definedName>`;
+    const held = Array.from({ length: CANVAS_MAX_SPREADSHEET_CELL_FORMATS }, (_, index) =>
+      format(`OctantFormat_number_${String(index + 1)}`, `Sheet1!$B$${String(index + 2)}`),
+    );
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames>${[
+            ...held,
+            // Past the limit, and running past the sheet's rows besides.
+            format(
+              `OctantFormat_percent_${String(CANVAS_MAX_SPREADSHEET_CELL_FORMATS + 1)}`,
+              "Sheet1!$B$2:$B$1048576",
+            ),
+          ].join("")}</definedNames></workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Month</t></is></c><c r="B1" t="inlineStr"><is><t>Share</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Jan</t></is></c><c r="B2"><v>0.4</v></c></row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "shares", title: "Shares" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.cellFormats).toHaveLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS);
+    expect(parsed.warnings.filter((warning) => warning.includes("cut to fit"))).toEqual([]);
+    expect(
+      parsed.warnings.filter(
+        (warning) =>
+          warning ===
+          `Sheet "Sheet1": cell formats past the ${String(CANVAS_MAX_SPREADSHEET_CELL_FORMATS)} a sheet keeps left out.`,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("keeps a date column's dates under a range in a number format of its own", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "orders",
+      kind: "spreadsheet",
+      title: "Orders",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Orders",
+          columns: [
+            { id: "c1", label: "Placed", type: "date" },
+            { id: "c2", label: "Amount", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["2026-01-01", 1200] },
+            { id: "r2", cells: ["2026-02-15", 980.5] },
+          ],
+          // The range covers every date in the column as well as the amounts.
+          cellFormats: [{ range: "A1:B2", format: "compact" }],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+
+    const reopened = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "orders", title: "Orders" });
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    const sheet = reopened.block.sheets[0];
+    expect(sheet?.columns[0]).toMatchObject({ type: "date" });
+    expect(sheet?.rows.map((row) => row.cells[0])).toEqual(["2026-01-01", "2026-02-15"]);
+    expect(sheet?.rows.map((row) => row.cells[1])).toEqual([1200, 980.5]);
+    expect(sheet?.cellFormats).toEqual([{ range: "A1:B2", format: "compact" }]);
+  });
+
+  it("opens another program's workbook whose tone rule tests padded words, leaving that rule out", () => {
+    const text = (ref: string, value: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+    const rule = (sqref: string, formula: string) =>
+      `<conditionalFormatting sqref="${sqref}"><cfRule type="expression" dxfId="0" priority="1"><formula>${formula}</formula></cfRule></conditionalFormatting>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Deals" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/styles.xml",
+          contents:
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFDDEEFF"/></patternFill></fill></dxf></dxfs></styleSheet>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${text("A1", "Deal")}${text("B1", "Price")}${text("C1", "Stage")}</row><row r="2">${text("A2", "North")}${text("B2", "12 kr")}${text("C2", "done")}</row></sheetData>${rule("B2", "ISNUMBER(SEARCH(&quot; kr&quot;,B2))")}${rule("C2", "LOWER(C2&amp;&quot;&quot;)=&quot;done &quot;")}${rule("A2", "ISNUMBER(SEARCH(&quot;north&quot;,A2))")}</worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "deals", title: "Deals" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    // Only the rule whose words a sheet can hold comes back.
+    expect(parsed.block.sheets[0]?.conditionalFormats).toEqual([
+      { ruleId: "tone-1", range: "A1:A1", predicate: "contains", value: "north", tone: "accent" },
+    ]);
   });
 
   it("works out a workbook's date arithmetic from its dates", () => {

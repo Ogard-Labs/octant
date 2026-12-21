@@ -7,6 +7,7 @@ import { ChartBlock } from "./ChartBlock";
 import { ChartDrillTable } from "./ChartDrillTable";
 import { useDashboardFilter } from "./DashboardFilters";
 import { DiagramBoard, type DiagramBoardLayoutRuntime } from "./DiagramBoard";
+import { SheetTable } from "./SheetReadings";
 import { TableBlock, type TableRowComments } from "./TableBlock";
 
 type Block = Extract<CanvasBlock, { readonly kind: "table" | "chart" | "timeline" | "diagram" }>;
@@ -24,7 +25,11 @@ export function StructuredBlocks({
 }) {
   switch (block.kind) {
     case "table":
-      return <TableBlock block={block} {...(rowComments === undefined ? {} : { rowComments })} />;
+      return block.sourceSheet !== undefined && allBlocks !== undefined ? (
+        <SheetTable allBlocks={allBlocks} block={block} rowComments={rowComments} />
+      ) : (
+        <TableBlock block={block} {...(rowComments === undefined ? {} : { rowComments })} />
+      );
     case "chart":
       return block.sourceSheet !== undefined && allBlocks !== undefined ? (
         <SheetChart allBlocks={allBlocks} block={block} />

@@ -799,6 +799,12 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   min-width: 0;
 }
 
+/* The quick actions on what is picked wrap rather than widen the bar. */
+.design-studio__ask-actions {
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+}
+
 .design-studio__ask-tools {
   display: inline-flex;
   align-items: center;

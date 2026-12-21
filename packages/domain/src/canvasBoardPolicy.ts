@@ -40,6 +40,7 @@ import { proposeCanvasDeck } from "./canvasDeckProposal";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasVersionId } from "@octant/contracts/canvas";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
+import { applyCanvasDocumentSetup } from "./canvasRevisionPolicy";
 
 export type CanvasBoardRejectionCode =
   | "malformed-request"
@@ -735,13 +736,18 @@ export function admitCanvasDocumentRevision(
   }
   let validatedDefinition: typeof current.definition;
   try {
-    validatedDefinition = validateCanvasDefinition({
+    const revised = {
       ...current.definition,
       schemaVersion: CANVAS_SCHEMA_VERSION,
       ...(command.title === undefined ? {} : { title: command.title }),
       blocks: [...command.blocks],
       ...(command.directions === undefined ? {} : { directions: [...command.directions] }),
-    });
+    };
+    validatedDefinition = validateCanvasDefinition(
+      command.document === undefined
+        ? revised
+        : applyCanvasDocumentSetup(revised, command.document),
+    );
   } catch (error) {
     if (error instanceof CanvasPolicyRejected && error.code === "payload-budget-exceeded") {
       return reject("oversized-payload", error.message);

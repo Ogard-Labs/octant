@@ -653,6 +653,7 @@ import { registerThreadNoteEvents } from "../threadNotes/threadNotes";
 import { registerShipEvents } from "../ship/shipEventStore";
 import { registerCanvasChoiceAnswerEvents } from "../canvas/canvasChoiceAnswerService";
 import { registerCanvasCommentEvents } from "../canvas/canvasCommentService";
+import { registerCanvasSuggestionEvents } from "../canvas/canvasSuggestionStore";
 import { registerCanvasTagEvents } from "../canvas/canvasTagService";
 import { registerCanvasShareEvents } from "../canvas/canvasShareEventStore";
 import { registerCanvasExportEvents } from "../canvas/canvasExportEventStore";
@@ -1294,6 +1295,7 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
   registerCanvasOutsideContentEvents(events);
   registerCanvasVersionImagesEvents(events);
   registerCanvasCommentEvents(events);
+  registerCanvasSuggestionEvents(events);
   registerCanvasChoiceAnswerEvents(events);
   registerCanvasTagEvents(events);
   registerCanvasLibraryEvents(events);

@@ -1951,6 +1951,11 @@ function seedCanvasFamily(harness: Harness, thread: SeededThread): void {
     canvasId,
     body: thread.marker,
   });
+  // A suggestion holds the Canvas as the agent would leave it.
+  insertEvent(harness.connection, "canvas-suggestions", canvasId, {
+    canvasId,
+    suggestion: { definition: { title: thread.marker } },
+  });
   insertEvent(harness.connection, "canvas-choice-answers", canvasId, {
     canvasId,
     answer: { note: thread.marker },

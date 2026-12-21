@@ -28,6 +28,28 @@ const MARK_TOOLS: ReadonlyArray<{
 /** The most characters an ask carries; a longer request belongs in the thread. */
 export const STUDIO_ASK_MAX_CHARS = 2_000;
 
+/**
+ * Quick actions on what the person picked, each a short request sent at once;
+ * Translate starts the prompt instead, for the language.
+ */
+const PICK_ACTIONS: ReadonlyArray<
+  | { readonly id: string; readonly label: string; readonly request: string }
+  | { readonly id: string; readonly label: string; readonly draft: string }
+> = [
+  {
+    id: "rewrite",
+    label: "Rewrite",
+    request: "Rewrite the text in what I picked, keeping what it says.",
+  },
+  {
+    id: "shorten",
+    label: "Shorten",
+    request: "Shorten the text in what I picked, keeping what it says.",
+  },
+  { id: "expand", label: "Expand", request: "Expand the text in what I picked with more detail." },
+  { id: "translate", label: "Translate…", draft: "Translate the text in what I picked into " },
+];
+
 export function studioPickLabel(pick: StudioPick, frameTitle: (frameId: string) => string): string {
   switch (pick.kind) {
     case "frame":
@@ -78,11 +100,11 @@ export function StudioAskBar({
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
   const empty = prompt.trim() === "";
-  const send = async () => {
-    if (busy || empty) return;
+  const send = async (request = prompt.trim()) => {
+    if (busy || request === "") return;
     setBusy(true);
     setStatus(undefined);
-    const outcome = await onSend(prompt.trim()).catch(
+    const outcome = await onSend(request).catch(
       (): DesignStudioAgentOutcome => ({
         status: "refused",
         message: "The thread did not take the message. Try again.",
@@ -189,6 +211,38 @@ export function StudioAskBar({
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
+      {picks.length === 0 ? null : (
+        <div
+          aria-label="Ask about what you picked"
+          className="design-studio__ask-row design-studio__ask-actions"
+          role="toolbar"
+        >
+          {PICK_ACTIONS.map((action) => (
+            <OctantButton
+              disabled={busy}
+              key={action.id}
+              onClick={() => {
+                if ("request" in action) {
+                  void send(action.request);
+                  return;
+                }
+                setPrompt(action.draft);
+                queueMicrotask(() => {
+                  const input = document.getElementById(promptId);
+                  if (!(input instanceof HTMLTextAreaElement)) return;
+                  input.focus();
+                  input.setSelectionRange(action.draft.length, action.draft.length);
+                });
+              }}
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              {action.label}
+            </OctantButton>
+          ))}
+        </div>
+      )}
       <form
         className="design-studio__ask-row"
         noValidate

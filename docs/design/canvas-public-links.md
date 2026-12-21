@@ -270,10 +270,29 @@ uses:
   budget, or one the host cannot draw, stays behind, and the slide reads as
   its title. The design leaves as any running design does;
 - a flow without its edges' transitions ([Flow blocks](canvas.md#flow-blocks)).
-  The motion stays behind as a deck's transition does, so a block of Canvas
-  version 54 leaves named as version 53 and needs no share version of its own.
-  A design frame's link leaves with its `data-octant-transition` attribute,
-  which the service's frame pages ignore, so a link there is a cut.
+  The motion stays behind as a deck's transition does: the host drops it from
+  every edge, so a flow leaves without it whatever block version it names, and
+  it needs no share version of its own. A design frame's link leaves with its
+  `data-octant-transition` attribute, which the service's frame pages ignore,
+  so a link there is a cut;
+- a sheet's ranges in a format of their own at share version 37, each a
+  range of its sheet, a format, and for a currency its code
+  ([Working a sheet](canvas.md#working-a-sheet)). The share's viewer in
+  Octant reads the sheet's numbers in them; the service writes each cell's
+  value as it is, as it does under a column's format, and runs nothing.
+
+Share version 38 lets a shared snapshot carry a dashboard's filters
+([Charts and dashboards](canvas.md#charts-and-dashboards)), which only the
+share viewer in Octant sets. A public link's payload carries none: nothing on
+the link runs to set one, so the decode refuses them and the service draws
+the dashboard as its author left it.
+
+Share version 39 lets a shared snapshot carry the rows behind a metric or
+table drawn from a sheet ([Charts and dashboards](canvas.md#charts-and-dashboards)),
+which only the share viewer in Octant opens. A public link's payload carries
+none: the service writes the metric's value and the table's rows as the host
+stored them, the sheet address stays on the host, and the decode refuses the
+rows behind either.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

@@ -1,5 +1,9 @@
 import type { CanvasFlowScreen } from "@octant/contracts/canvas";
 import {
+  resolveCanvasMetricFromSpreadsheet,
+  resolveCanvasTableFromSpreadsheet,
+} from "./canvasSheetReadings";
+import {
   evaluateCanvasSpreadsheet,
   resolveCanvasChartFromSpreadsheet,
 } from "./canvasSpreadsheetFormula";
@@ -8,6 +12,7 @@ import {
   canvasDesignMarkupHasJsx,
   CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
   CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
   CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CanvasSchemaVersion,
@@ -3537,11 +3542,17 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
       )
     : definition.blocks;
   const resolvedBlocks = hasSpreadsheet
-    ? normalizedBlocks.map((block) =>
-        block.kind === "chart" && block.sourceSheet !== undefined
-          ? resolveCanvasChartFromSpreadsheet(block, normalizedBlocks)
-          : block,
-      )
+    ? normalizedBlocks.map((block) => {
+        // A chart, metric, or table drawn from a sheet stores what the sheet
+        // reads now, so every reader, export, and share sees the same values.
+        if (block.kind === "chart" && block.sourceSheet !== undefined)
+          return resolveCanvasChartFromSpreadsheet(block, normalizedBlocks);
+        if (block.kind === "metric" && block.sourceSheet !== undefined)
+          return resolveCanvasMetricFromSpreadsheet(block, normalizedBlocks);
+        if (block.kind === "table" && block.sourceSheet !== undefined)
+          return resolveCanvasTableFromSpreadsheet(block, normalizedBlocks);
+        return block;
+      })
     : normalizedBlocks;
   // A sheet-bound chart's readings exist only now, so the log scale's
   // positive-reading rule the decode skipped is applied to what the sheet
@@ -3599,13 +3610,13 @@ function validateDocumentReferences(definition: CanvasDefinition): void {
     since(blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
   );
   if (definition.schemaVersion < CANVAS_INLINE_REFERENCES_SCHEMA_VERSION) return;
-  const malformed = canvasMalformedInlineReferences(definition.blocks).find((reference) =>
-    since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION),
-  );
+  const malformed = canvasMalformedInlineReferences(definition.blocks, (blockId) =>
+    since(blockId, CANVAS_FILE_REFERENCES_SCHEMA_VERSION),
+  ).find((reference) => since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION));
   if (malformed !== undefined) {
     reject(
       "malformed-inline-reference",
-      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>).`,
+      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>), and from Canvas schema version ${String(CANVAS_FILE_REFERENCES_SCHEMA_VERSION)} a file of the Canvas's Project as [its name](octant:file/<path>), the path relative to the Project's folder with each segment percent-encoded.`,
     );
   }
 }

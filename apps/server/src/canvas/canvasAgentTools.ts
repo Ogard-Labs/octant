@@ -12,6 +12,7 @@ import {
   decodeCanvasActor,
   decodeCanvasBlock,
   decodeCanvasBlockEdit,
+  canvasCommentAnchorBlockIds,
   decodeCanvasCommentAnchor,
   decodeCanvasId,
   CANVAS_COMMENT_BODY_MAX_CHARS,
@@ -23,6 +24,7 @@ import {
   type CanvasDocumentRecipe,
   type CanvasId,
   type CanvasPresentation,
+  type CanvasDefinition,
   type CanvasProvenance,
   type ChatThread,
   type HostId,
@@ -100,7 +102,13 @@ import {
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
-import { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
+import {
+  CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+  CANVAS_SHEET_READINGS_SCHEMA_VERSION,
+  CanvasDesignSystem,
+  CanvasDocumentSetup,
+  decodeCanvasSpreadsheetToolEdit,
+} from "@octant/contracts/canvas";
 import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
 import {
   canvasLibraryLookFindings,
@@ -319,6 +327,18 @@ export interface CanvasAgentToolPort {
     projectId: string,
   ) => CanvasProjectBrand | Promise<CanvasProjectBrand | undefined> | undefined;
   readonly canvas: Pick<CanvasService, "create" | "revise" | "get" | "threadReferenceCards">;
+  /**
+   * The agent's own suggestion waiting on a Canvas set to have it suggest,
+   * while the head it was made against stands. Absent on a host that holds
+   * none; the tool then works from the head.
+   */
+  readonly pendingSuggestion?: (canvasId: CanvasId) =>
+    | {
+        readonly suggestionId: string;
+        readonly definition: CanvasDefinition;
+        readonly changes: number;
+      }
+    | undefined;
   /**
    * The open comments a person sent to the agent about a Canvas. Absent on a
    * host without comments; the tool then shows no requests and checks no
@@ -649,8 +669,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     },
     spreadsheet: {
       use: "A working sheet: formulas across sheets, totals, and validated columns.",
-      detail:
-        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. From Canvas schema version 50 the block may hold names [{ name, sheetId, range }], up to 32, each naming a cell or range of one sheet such as B2:B13 (a letter first, then letters, digits, or underscores, never a word that reads as a cell such as Q4), which a formula on any sheet reads as =SUM(Revenue) and a sourceSheet range reads in place of an address; and a sheet may hold summaries [{ summaryId, title?, groupBy, values }], up to 4, grouping its rows by one or two column ids and reading each value { columnId, total } per group with the same totals as the totals row, recomputed whenever the sheet changes. People sort and filter a sheet in the grid without changing its rows. An XLSX export keeps the formats, totals, validation, banding, bars, and names.",
+      detail: `For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. From Canvas schema version 50 the block may hold names [{ name, sheetId, range }], up to 32, each naming a cell or range of one sheet such as B2:B13 (a letter first, then letters, digits, or underscores, never a word that reads as a cell such as Q4), which a formula on any sheet reads as =SUM(Revenue) and a sourceSheet range reads in place of an address; and a sheet may hold summaries [{ summaryId, title?, groupBy, values }], up to 4, grouping its rows by one or two column ids and reading each value { columnId, total } per group with the same totals as the totals row, recomputed whenever the sheet changes. A sheet may also hold conditionalFormats [{ ruleId, range, predicate gt, gte, lt, lte, eq, neq, between, contains, or is-empty, value, upperValue for between, tone accent, success, warning, or danger, badge? }], up to 16, which tint the cells a rule holds for. From Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)} a sheet may hold cellFormats [{ range such as B2 or B2:D9 on its own sheet, format number, compact, percent, bytes, duration, or currency, and currencyCode for a currency }], up to 32, a later range winning where two overlap, each changing how a number reads, never what the cell holds. People sort and filter a sheet in the grid without changing its rows. An XLSX export keeps the formats, cell formats, totals, validation, banding, bars, tone rules, and names. To change a spreadsheet already written, revise with spreadsheetEdits [{ blockId, ops }] in place of blocks, so the cells you leave alone are never sent again. Each op is set-cell { sheetId, cell such as B2, value }, add-row { sheetId, rowId, cells }, delete-row { sheetId, rowId }, add-column { sheetId, column, defaultValue? }, add-sheet { sheet }, rename-sheet { sheetId, name }, delete-sheet { sheetId }, set-sheet-tools { sheetId and any of frozenRows, frozenColumns, banded, conditionalFormats, dataBars, summaries, cellFormats }, set-column { sheetId, columnId, and any of label, format, currencyCode, widthPx, validation, total }, or set-names { names } for the whole block. A field you send replaces what is there, null takes it away, and a field you leave out stays; a list such as conditionalFormats is sent whole. The ops apply in order and the host recalculates once.`,
     },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
@@ -744,13 +763,11 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     },
     table: {
       use: "Typed columns and rows the person can sort and filter.",
-      detail:
-        "A table is columns of a declared type (text, number, boolean, date, status) and rows that list one value per column in the same order. A column may take an optional format and an optional display: text (the plain reading), bar (an in-cell bar whose length is the value's share of the column's largest reading), heat (a tint on the shared sequential scale), or status (the value shown as a badge). The value is always shown, so bar and heat add a mark without replacing the reading; the person can sort, filter, and hide columns without revising the Canvas. A text column whose values read as a path is drawn with the shared path style. A row may instead be { id, cells } with a short id unique in the table; people can comment on a row only when it has an id, and the comment stays on that id, so keep a row's id when you revise it and give a new row a new id.",
+      detail: `A table is columns of a declared type (text, number, boolean, date, status) and rows that list one value per column in the same order. A column may take an optional format and an optional display: text (the plain reading), bar (an in-cell bar whose length is the value's share of the column's largest reading), heat (a tint on the shared sequential scale), or status (the value shown as a badge). The value is always shown, so bar and heat add a mark without replacing the reading; the person can sort, filter, and hide columns without revising the Canvas. A text column whose values read as a path is drawn with the shared path style. A row may instead be { id, cells } with a short id unique in the table; people can comment on a row only when it has an id, and the comment stays on that id, so keep a row's id when you revise it and give a new row a new id. From Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)} a table may instead read a range of a spreadsheet in the same Canvas through sourceSheet { blockId, sheetId, range such as A1:D20 or a name }: the host writes the columns, named and typed as the sheet has them, and the rows, each keeping its sheet row's id, every time the Canvas is saved, so send one placeholder column and rows []; a reader opens the rows behind it with every column of the sheet.`,
     },
     metric: {
       use: "Headline numbers, gathered into a tile row.",
-      detail:
-        "Headline numbers are metric blocks. Give each a label and a value, and add an optional format, unit, delta, a goodDirection of up, down, or neutral so a delta's tone is never guessed, a caption, and a sparkline of at most 256 recent readings. A target (a budget or goal in the value's own unit) with a goodDirection of up or down draws the value in the success or danger tone by which side of the target it is on, and the tile says so in words. Consecutive metric blocks are gathered into a responsive tile row of two to four tiles.",
+      detail: `Headline numbers are metric blocks. Give each a label and a value, and add an optional format, unit, delta, a goodDirection of up, down, or neutral so a delta's tone is never guessed, a caption, and a sparkline of at most 256 recent readings. A target (a budget or goal in the value's own unit) with a goodDirection of up or down draws the value in the success or danger tone by which side of the target it is on, and the tile says so in words. Consecutive metric blocks are gathered into a responsive tile row of two to four tiles. From Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)} a metric may read its value from a spreadsheet in the same Canvas through sourceSheet { blockId, sheetId, range, total? }: one cell such as B14, or a range with a total of sum, average, count, min, or max; the host writes the value every time the Canvas is saved, and a reader opens the rows behind it.`,
     },
     "code-excerpt": {
       use: "Code, or a Mermaid diagram you already have, which the host imports as a typed diagram.",
@@ -1048,13 +1065,35 @@ function parseSpreadsheetEdits(raw: unknown):
     ) {
       return { error: `Spreadsheet edit ${String(index + 1)} requires blockId and non-empty ops.` };
     }
-    patches.push({
-      blockId: rec["blockId"],
-      ops: rec["ops"] as ReadonlyArray<CanvasSpreadsheetEditOp>,
-    });
+    const ops: CanvasSpreadsheetEditOp[] = [];
+    for (const [opIndex, op] of rec["ops"].entries()) {
+      const name =
+        typeof op === "object" && op !== null ? (op as Record<string, unknown>)["op"] : undefined;
+      if (typeof name !== "string" || !SPREADSHEET_TOOL_OPS.has(name)) {
+        ops.push(op as CanvasSpreadsheetEditOp);
+        continue;
+      }
+      // A change to a sheet's tools is read whole before anything applies it,
+      // so a field the host does not know, or a value out of its range, is
+      // refused rather than written.
+      try {
+        ops.push(decodeCanvasSpreadsheetToolEdit(op));
+      } catch {
+        return {
+          error: `Spreadsheet edit ${String(index + 1)}, op ${String(opIndex + 1)} is invalid: ${name} takes the fields describe lists for a spreadsheet, each a valid value or null to clear it.`,
+        };
+      }
+    }
+    patches.push({ blockId: rec["blockId"], ops });
   }
   return patches;
 }
+
+const SPREADSHEET_TOOL_OPS: ReadonlySet<string> = new Set([
+  "set-sheet-tools",
+  "set-column",
+  "set-names",
+]);
 
 function parseBlockEdits(raw: unknown): ReadonlyArray<CanvasBlockEdit> | { error: string } {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {
@@ -2205,12 +2244,27 @@ function canvasToolSet(options: {
           outcome.version.definition,
           options.originThreadId,
         );
+        const working = workingCanvas(
+          options.port,
+          canvasId,
+          outcome.version.definition,
+          options.originThreadId,
+        );
         return {
           result: {
             canvasId: input.canvasId,
-            title: outcome.version.definition.title,
+            title: working.definition.title,
             sequence: outcome.version.sequence,
-            blocks: outcome.version.definition.blocks,
+            blocks: working.definition.blocks,
+            ...(outcome.version.definition.agentEdits !== "suggest"
+              ? {}
+              : {
+                  suggestsChanges: true,
+                  ...(working.pending === undefined
+                    ? {}
+                    : { pendingSuggestion: { changes: working.pending.changes } }),
+                  suggestionsGuidance: SUGGESTIONS_GUIDANCE,
+                }),
             ...(answered.length === 0
               ? {}
               : { choiceAnswers: answered, choiceAnswersGuidance: CHOICE_ANSWERS_GUIDANCE }),
@@ -2362,18 +2416,25 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
+        // Edits land on the agent's own suggestion while one waits, as a read shows it.
+        const workingBlocks = workingCanvas(
+          options.port,
+          canvasId,
+          current.version.definition,
+          options.originThreadId,
+        ).definition.blocks;
         if (input.keepsBlocks === true) {
-          input = { ...input, blocks: current.version.definition.blocks };
+          input = { ...input, blocks: workingBlocks };
         } else if (input.designEdits !== undefined) {
-          const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
+          const edited = applyDesignEdits(workingBlocks, input.designEdits);
           if ("error" in edited) return { result: { error: edited.error }, isError: true };
           input = { ...input, blocks: edited.blocks };
         } else if (input.blockEdits !== undefined) {
-          const edited = applyCanvasBlockEdits(current.version.definition.blocks, input.blockEdits);
+          const edited = applyCanvasBlockEdits(workingBlocks, input.blockEdits);
           if (!edited.ok) return { result: { error: edited.message }, isError: true };
           input = { ...input, blocks: edited.blocks };
         } else if (input.spreadsheetEdits !== undefined) {
-          const nextBlocks = [...current.version.definition.blocks];
+          const nextBlocks = [...workingBlocks];
           for (const patch of input.spreadsheetEdits) {
             const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
             const targetBlock = nextBlocks[idx];
@@ -2389,7 +2450,7 @@ function canvasToolSet(options: {
           }
           input = { ...input, blocks: nextBlocks };
         } else if (input.mockupEdits !== undefined) {
-          const nextBlocks = [...current.version.definition.blocks];
+          const nextBlocks = [...workingBlocks];
           for (const patch of input.mockupEdits) {
             const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
             const targetBlock = nextBlocks[idx];
@@ -2577,6 +2638,27 @@ function canvasToolSet(options: {
                 input.blocks,
                 placed.presentation,
               );
+      if (result.kind === "suggested") {
+        const strayedHere =
+          focus === undefined ? [] : blocksChangedOutsideRequests(focus, input.blocks);
+        return {
+          result: {
+            canvasId: input.canvasId,
+            sequence: result.suggestion.baseSequence,
+            suggested: {
+              changes: result.suggestion.changes,
+              ...(result.suggestion.replaced ? { replacedEarlier: true } : {}),
+            },
+            note:
+              result.suggestion.changes > 0
+                ? SUGGESTION_PENDING_NOTE
+                : result.suggestion.replaced
+                  ? SUGGESTION_WITHDRAWN_NOTE
+                  : SUGGESTION_NONE_NOTE,
+            ...(strayedHere.length === 0 ? {} : { warning: outsideRequestWarning(strayedHere) }),
+          },
+        };
+      }
       if (result.kind !== "accepted") {
         return { result: { error: result.message }, isError: true };
       }
@@ -2638,7 +2720,22 @@ function noPictureSentence(reason: CanvasPreviewImageOmitted | undefined): strin
 // Carried on the read that shows the requests rather than in the tool's
 // always-visible definition, which is kept under a size budget.
 const REQUESTED_CHANGES_GUIDANCE =
-  "A person sent these comments to you. Revise only the block each anchor names (and within it only the named node, edge, row, region, or stroke; a region's x, y, width, and height and a stroke's points are percent of the block as drawn, from its top-left corner; a region of no size is a point a note is pinned to; a stroke is a line the person drew over the part they mean) and keep every other block identical, including block ids and order; the revise result warns when other blocks changed.";
+  "A person sent these comments to you. Revise only the block each anchor names (and within it only the named node, edge, row, region, or stroke; a region's x, y, width, and height and a stroke's points are percent of the block as drawn, from its top-left corner; a region of no size is a point a note is pinned to; a stroke is a line the person drew over the part they mean; a parts anchor names several of these at once, for one change to how they stand together) and keep every other block identical, including block ids and order; the revise result warns when other blocks changed.";
+
+// Carried on the revise result and the read of a Canvas set to have its agent
+// suggest, never in the tool's always-visible definition, which is kept under
+// a size budget.
+const SUGGESTION_PENDING_NOTE =
+  "Nothing changed yet: the person has this Canvas take your changes as suggestions, so your revision waits for them to accept or reject change by change. The Canvas stays at this sequence. Revise again against it to refine the suggestion (read shows the Canvas as you left it); that replaces the waiting suggestion. Tell the person what you suggested and that it waits for their review.";
+// A revision that changes nothing leaves no suggestion, and takes back the
+// one it would have replaced.
+const SUGGESTION_WITHDRAWN_NOTE =
+  "Nothing waits for the person: your revision changes nothing on the Canvas, so your earlier suggestion is withdrawn and the Canvas stays at this sequence. Tell the person if you meant to take it back; otherwise revise again with the changes you want them to review.";
+const SUGGESTION_NONE_NOTE =
+  "Nothing waits for the person: your revision changes nothing on the Canvas, so no suggestion was made and the Canvas stays at this sequence.";
+
+const SUGGESTIONS_GUIDANCE =
+  "The person has this Canvas take your changes as suggestions. Revise as usual: each revision is held for them to accept or reject change by change, and only what they accept is written. While a suggestion of yours waits, blocks show the Canvas as you left it and revising builds on it.";
 
 const CHOICE_ANSWERS_GUIDANCE =
   "These are the person's own saved answers to the decision forms in this Canvas. Treat them as their decision, not as approval of a gated action. A question marked stale was changed after it was answered: ask it again rather than assuming the old answer. acceptedRecommendation means the person agreed to your own suggestion.";
@@ -2747,7 +2844,38 @@ function revisionFocus(
     originThreadId,
   );
   if (requests.length === 0) return undefined;
-  return { requests, before: current.version.definition.blocks };
+  return {
+    requests,
+    before: workingCanvas(port, canvasId, current.version.definition, originThreadId).definition
+      .blocks,
+  };
+}
+
+/**
+ * What the agent works on: its own suggestion while one waits on the head as
+ * it stands, on a Canvas set to have it suggest, so revising in steps keeps
+ * every step; otherwise the head. Only the Canvas's own thread revises it, so
+ * only that thread is shown the suggestion.
+ */
+function workingCanvas(
+  port: CanvasAgentToolPort,
+  canvasId: CanvasId,
+  head: CanvasDefinition,
+  originThreadId: string,
+): {
+  readonly definition: CanvasDefinition;
+  readonly pending?: { readonly suggestionId: string; readonly changes: number };
+} {
+  if (head.agentEdits !== "suggest" || String(head.provenance.threadId) !== originThreadId) {
+    return { definition: head };
+  }
+  const pending = port.pendingSuggestion?.(canvasId);
+  return pending === undefined
+    ? { definition: head }
+    : {
+        definition: pending.definition,
+        pending: { suggestionId: pending.suggestionId, changes: pending.changes },
+      };
 }
 
 /**
@@ -2760,7 +2888,10 @@ function blocksChangedOutsideRequests(
   focus: RevisionFocus,
   after: ReadonlyArray<CanvasBlock>,
 ): ReadonlyArray<string> {
-  const named = new Set(focus.requests.map((request) => String(request.anchor.blockId)));
+  // A comment on several parts names each of their blocks.
+  const named = new Set(
+    focus.requests.flatMap((request) => canvasCommentAnchorBlockIds(request.anchor)),
+  );
   const previous = new Map(
     focus.before.map((block, index) => [String(block.blockId), { index, text: canonical(block) }]),
   );

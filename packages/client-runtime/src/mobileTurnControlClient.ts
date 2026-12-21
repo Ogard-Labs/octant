@@ -206,7 +206,17 @@ async function change(
     );
     if (typeof result === "string") return { status: "refused", message: result };
     if (result.status === "refused")
-      return { status: "refused", message: REFUSAL[result.reason] ?? QUEUE_FAILED };
+      return {
+        status: "refused",
+        // The host names the artifact a bare `/deck` and its kin open, which
+        // a phone cannot open from its queue. It sends a phone that refusal
+        // as `invalid-payload`, the reason every app decodes, with the name.
+        message:
+          (result.reason === "artifact-command" || result.reason === "invalid-payload") &&
+          result.message !== undefined
+            ? result.message
+            : (REFUSAL[result.reason] ?? QUEUE_FAILED),
+      };
     if (result.status !== "conflict") return { status: "queued", snapshot: result.snapshot };
     held = result.snapshot;
   }

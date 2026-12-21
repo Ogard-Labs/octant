@@ -16,6 +16,7 @@ import {
   CanvasOriginThreadId,
   CanvasWorkspaceScope,
 } from "./canvasCards";
+import { CanvasReviseSuggested } from "./canvasSuggestion";
 import { UtcTimestamp } from "./events";
 import { HostId } from "./host";
 import { OctantMode } from "./modes";
@@ -110,6 +111,9 @@ export type CanvasReviseReceipt = typeof CanvasReviseReceipt.Type;
 
 export const CanvasReviseResult = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("accepted"), receipt: CanvasReviseReceipt }),
+  // The Canvas has its agent suggest: the revision is held for the person,
+  // and the Canvas is unchanged.
+  Schema.Struct({ kind: Schema.Literal("suggested"), suggestion: CanvasReviseSuggested }),
   Schema.Struct({
     kind: Schema.Literal("denied"),
     denialCode: CanvasReviseDenialCode,

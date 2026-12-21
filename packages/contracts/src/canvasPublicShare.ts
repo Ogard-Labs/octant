@@ -43,6 +43,9 @@ import {
   CANVAS_SHARE_REVEAL_KIT_REQUIREMENT,
   canvasShareJsxScriptIsAdmitted,
   CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT,
+  canvasShareSheetCellFormatsIsAdmitted,
+  CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT,
+  canvasShareBlockCarriesSheetRows,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -249,6 +252,23 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) => canvasShareJsxScriptIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT },
   ),
+  Schema.makeFilter(
+    (document) =>
+      canvasShareSheetCellFormatsIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT },
+  ),
+  // The link runs no script, so nothing on it could set a filter: it draws a
+  // dashboard as its author left it, and carries none.
+  Schema.makeFilter(
+    (document) =>
+      document.blocks.every((block) => block.kind !== "dashboard" || block.filters === undefined),
+    { message: "A public link draws a dashboard unfiltered and carries no filters." },
+  ),
+  // Nothing on the link runs to open them, so the rows behind a metric or
+  // table stay with the snapshot; the link writes the reading itself.
+  Schema.makeFilter((document) => !document.blocks.some(canvasShareBlockCarriesSheetRows), {
+    message: "A public link carries no rows behind a reading.",
+  }),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:
       "A share's images must each be named by a block, match their length, and fit the image budget.",

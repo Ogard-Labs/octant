@@ -49,9 +49,17 @@ import { RichTextListItemView } from "./richTextListItemView";
 import { readRichText, writeRichText, type RichTextSource } from "./richTextMarkdown";
 import { richTextSchema as schema } from "./richTextSchema";
 import "./richTextEditor.css";
+import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
+import type { CanvasBlockId } from "@octant/contracts/canvas";
 
 /** A typed block the `/` menu adds after the text, never markup inside it. */
 export type RichTextBlockInsert = "callout" | "table";
+
+/** A sheet of this Canvas that `/` may chart: the chart is bound to it, never copied. */
+export interface RichTextChartSource {
+  readonly id: string;
+  readonly label: string;
+}
 
 /** Something text may mention: its address in the document, and how the menu names it. */
 export interface RichTextReferenceOption {
@@ -71,8 +79,21 @@ export interface RichTextEditorProps {
   /** Edit the Markdown itself instead. */
   readonly onEditSource?: () => void;
   readonly onInsertBlock?: (kind: RichTextBlockInsert) => void;
+  /** The sheets `/` may chart, each a chart after the text bound to the sheet. */
+  readonly chartSources?: ReadonlyArray<RichTextChartSource>;
+  readonly onInsertChart?: (sourceId: string) => void;
+  /** Opens the picture picker; `/` offers Image only when it is present. */
+  readonly onInsertImage?: () => void;
   /** What `@` may mention, as the host lists it for this window. */
-  readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+  readonly searchReferences?: (
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+  /**
+   * The block this text is, so a passage selected in it offers to ask the
+   * agent about it, where the Canvas tab can send one.
+   */
+  readonly askBlockId?: CanvasBlockId;
 }
 
 const TABLE_TOOLS: ReadonlyArray<{ readonly label: string; readonly command: Command }> = [
@@ -224,6 +245,39 @@ export function RichTextEditor(props: RichTextEditorProps) {
         );
       items.push(block("callout", "Callout"), block("table", "Table"));
     }
+    // A chart and a picture need what they show: a chart reads one of the
+    // Canvas's sheets, and a picture is one the person picks. Each is a block
+    // after the text, never markup inside it.
+    const chart = propsRef.current.onInsertChart;
+    if (chart !== undefined) {
+      for (const source of propsRef.current.chartSources ?? []) {
+        items.push(
+          command(
+            `chart-${source.id}`,
+            `Chart of ${source.label}`,
+            (_state, dispatch) => {
+              if (dispatch !== undefined) chart(source.id);
+              return true;
+            },
+            "A chart after this text, drawn from the sheet",
+          ),
+        );
+      }
+    }
+    const image = propsRef.current.onInsertImage;
+    if (image !== undefined) {
+      items.push(
+        command(
+          "image",
+          "Image…",
+          (_state, dispatch) => {
+            if (dispatch !== undefined) image();
+            return true;
+          },
+          "A picture after this text",
+        ),
+      );
+    }
     return items;
   }, []);
 
@@ -327,8 +381,11 @@ export function RichTextEditor(props: RichTextEditorProps) {
       return undefined;
     }
     let current = true;
+    // Words typed within the pause make one search, and each search the words
+    // move past is dropped, on the host too.
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void search(mentionQuery).then(
+      void search(mentionQuery, controller.signal).then(
         (options) => {
           if (!current) return;
           setMentionItems(
@@ -360,6 +417,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     return () => {
       current = false;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [mentionQuery]);
 
@@ -468,6 +526,11 @@ export function RichTextEditor(props: RichTextEditorProps) {
       </OctantButton>
     );
 
+  // The passage selected, as text: the bar under the editor asks about it.
+  const selectedText =
+    state === undefined || state.selection.empty
+      ? ""
+      : state.doc.textBetween(state.selection.from, state.selection.to, "\n", " ").trim();
   const inTable =
     state !== undefined &&
     state.selection.$from.depth > 2 &&
@@ -640,6 +703,9 @@ export function RichTextEditor(props: RichTextEditorProps) {
         </div>
       ) : null}
       <div className="rich-text-editor__surface" ref={mountRef} />
+      {props.askBlockId === undefined || selectedText === "" ? null : (
+        <SelectionAskBar part={{ kind: "text", blockId: props.askBlockId, quote: selectedText }} />
+      )}
       {menu === undefined || visibleItems.length === 0 ? null : (
         <div
           className="thread-mention__typeahead rich-text-editor__menu"

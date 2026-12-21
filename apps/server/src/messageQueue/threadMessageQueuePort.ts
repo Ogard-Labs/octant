@@ -148,7 +148,8 @@ export function queueHoldReason(
     reason === "invalid-order" ||
     reason === "queue-full" ||
     reason === "invalid-payload" ||
-    reason === "storage-unavailable"
+    reason === "storage-unavailable" ||
+    reason === "artifact-command"
   )
     return "admission-refused";
   return reason;

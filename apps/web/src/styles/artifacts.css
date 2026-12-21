@@ -30,8 +30,8 @@
   gap: var(--oct-space-2);
 }
 
-/* Five buttons need about 58rem beside the title. In a narrower header the
-   four that are not New artifact fold into one "…" menu before it, so the
+/* Six buttons need about 67rem beside the title. In a narrower header the
+   five that are not New artifact fold into one "…" menu before it, so the
    header keeps one row; wrapped, New artifact stood alone on a second line. */
 .surface-header:has(.artifact-library__header-actions) {
   container: artifact-head / inline-size;
@@ -41,7 +41,7 @@
   display: none;
 }
 
-@container artifact-head (max-width: 58rem) {
+@container artifact-head (max-width: 67rem) {
   .artifact-library__header-extra {
     display: none;
   }

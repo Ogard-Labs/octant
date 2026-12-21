@@ -4,6 +4,7 @@ import {
   sendingTyped,
   withTypedSend,
 } from "@octant/client-runtime/typed-composer-text";
+import { useArtifactCommandRequest } from "../composer/artifactCommands";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
 import {
   ComposerSlashTypeahead,
@@ -107,6 +108,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const ready = props.status === undefined || props.status === "ready";
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
+  const artifactRequest = useArtifactCommandRequest(typedScope);
   const [attachmentNotice, setAttachmentNotice] = useState<string>();
   const [stagedFiles, setStagedFiles] = useState<ReadonlyArray<File>>([]);
   // The files as staged now, read by a picture whose scaling ends after the
@@ -232,6 +234,9 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const submit = useCallback(
     (how: "open" | "stay" = "open") => {
       if (!canSubmit) return;
+      // `/deck` and its kin become a plain request: a first message has no
+      // thread to open an artifact from yet.
+      const sent = artifactRequest(trimmed);
       // A picture still being scaled down is waited for, so it leaves with this
       // message rather than staying behind for the next one. One send waits:
       // each waiting one sent once scaling ended, so pressing Send twice
@@ -256,20 +261,20 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       const submitted = sentFiles.length > 0 ? sentFiles : undefined;
       const stays = startsInBackground && how === "stay";
       if (!stays) {
-        const onCreateChat = withTypedSend(props.onCreateChat, typedScope, trimmed);
+        const onCreateChat = withTypedSend(props.onCreateChat, typedScope, sent);
         const created =
           submitted !== undefined
             ? onCreateChat(
-                trimmed,
+                sent,
                 options,
                 extensionSelections.length > 0 ? extensionSelections : undefined,
                 submitted,
               )
             : extensionSelections.length > 0
-              ? onCreateChat(trimmed, options, extensionSelections)
+              ? onCreateChat(sent, options, extensionSelections)
               : options === undefined
-                ? onCreateChat(trimmed)
-                : onCreateChat(trimmed, options);
+                ? onCreateChat(sent)
+                : onCreateChat(sent, options);
         // Files and @ extension chips stay staged until the first message has left
         // with them: a refused create or failed upload otherwise loses them while
         // the prompt stays.
@@ -289,7 +294,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       }
       // Start and stay: hand off the prompt and clear the composer for the next
       // draft at once.
-      const sentPrompt = trimmed;
+      const sentPrompt = sent;
       const typedByPerson = composerTextWasTyped(typedScope, sentPrompt);
       const sentReceipts = extensionDraft.stagedReceipts;
       const sentSelection = primaryModel;
@@ -328,6 +333,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
       );
     },
     [
+      artifactRequest,
       canSubmit,
       extensionDraft,
       modelOptionValues,

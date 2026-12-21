@@ -1393,6 +1393,34 @@
   font-weight: inherit;
 }
 
+/* A metric or table drawn from a sheet offers the rows behind it under the
+   reading; a metric's rows open across its whole tile row. */
+.canvas-sheet-reading {
+  margin-top: var(--oct-space-1);
+}
+
+.canvas-metrics > .canvas-block:has(.canvas-sheet-reading[data-open]) {
+  grid-column: 1 / -1;
+}
+
+/* A tile stretches to its row of tiles, so a metric drawn from a sheet gives
+   its tile what the row leaves above Show rows, and the tile keeps its own
+   height once the rows are open across the row. */
+.canvas-sheet-metric {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.canvas-sheet-metric > .canvas-block__metric {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.canvas-sheet-metric:has(> .canvas-sheet-reading[data-open]) > .canvas-block__metric {
+  flex: none;
+}
+
 /* Small multiples: one small chart per series, in as many columns as the
    domain's layout gives the width; the gap is that layout's 16px. */
 
@@ -3195,6 +3223,44 @@
   gap: var(--oct-space-1);
   font-size: var(--oct-text-xs);
   color: var(--oct-muted);
+}
+
+/* The further parts a new comment is also on: under its label, a line each,
+   its name in the ordinary ink and Remove at its end, then the picker that
+   adds another. */
+.canvas-comments__parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__parts-label {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.canvas-comments__part-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-comments__part > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .canvas-board__message {
@@ -5552,6 +5618,208 @@
   margin: 0;
   font-size: var(--oct-text-sm);
   color: var(--oct-muted);
+}
+
+/* The agent's suggestion waiting above the Canvas: one line and its Review,
+   on a line of its own under the toolbar. */
+.canvas-suggestion-notice {
+  display: flex;
+  flex-basis: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-bottom: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-notice__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.octant-dialog__popup.canvas-suggestion-dialog {
+  --octant-dialog-width: 640px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* Added and removed words take one strength of their own diff inks, as a
+   unified diff does, and keep a line and a hidden word, so they read without
+   colour. */
+.canvas-suggestion-review {
+  --canvas-suggestion-added: color-mix(in oklab, var(--oct-success-fg) 13%, transparent);
+  --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 13%, transparent);
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+:root[data-octant-theme-mode="dark"] .canvas-suggestion-review {
+  --canvas-suggestion-added: color-mix(in oklab, var(--oct-success-fg) 20%, transparent);
+  --canvas-suggestion-removed: color-mix(in oklab, var(--oct-danger-fg) 20%, transparent);
+}
+
+/* The 2px keep a focus ring at the edge from being cut by the scroll box. */
+.canvas-suggestion-review__body {
+  min-height: 0;
+  flex: 1 1 auto;
+  margin: 0 -2px;
+  padding: var(--oct-space-1) 2px 2px;
+  overflow-y: auto;
+}
+
+.canvas-suggestion-review__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-suggestion-review__change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-2);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+}
+
+.canvas-suggestion-review__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  font-size: var(--oct-text-sm);
+}
+
+/* What happened is a word, in the interface face at the meta size; mono is
+   for code, paths and identifiers. */
+.canvas-suggestion-review__kind {
+  min-width: 64px;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+}
+
+.canvas-suggestion-review__change[data-change="added"] .canvas-suggestion-review__kind,
+.canvas-suggestion-review__slides [data-change="added"] .canvas-suggestion-review__kind {
+  color: var(--oct-success-fg);
+}
+
+.canvas-suggestion-review__change[data-change="removed"] .canvas-suggestion-review__kind,
+.canvas-suggestion-review__slides [data-change="removed"] .canvas-suggestion-review__kind {
+  color: var(--oct-danger-fg);
+}
+
+.canvas-suggestion-review__label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-suggestion-review__decision {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-review__actions {
+  display: inline-flex;
+  flex: none;
+  gap: var(--oct-space-1);
+}
+
+.canvas-suggestion-review__comparison {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  min-width: 0;
+}
+
+.canvas-suggestion-review__words {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.canvas-suggestion-review ins {
+  background: var(--canvas-suggestion-added);
+  text-decoration: underline;
+  text-decoration-color: var(--oct-success-fg);
+}
+
+.canvas-suggestion-review del {
+  background: var(--canvas-suggestion-removed);
+  text-decoration: line-through;
+  text-decoration-color: var(--oct-danger-fg);
+}
+
+.canvas-suggestion-review__note {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.canvas-suggestion-review__cells {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-suggestion-review__cells th,
+.canvas-suggestion-review__cells td {
+  padding: 2px var(--oct-space-2) 2px 0;
+  border-bottom: 1px solid var(--oct-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.canvas-suggestion-review__cells thead th {
+  color: var(--oct-meta);
+  font-weight: inherit;
+}
+
+.canvas-suggestion-review__empty {
+  color: var(--oct-muted);
+}
+
+.canvas-suggestion-review__slides {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-suggestion-review__slides > li {
+  display: flex;
+  min-width: 0;
+  gap: var(--oct-space-2);
+}
+
+.canvas-suggestion-review__message {
+  margin: var(--oct-space-2) 0 0;
+}
+
+.canvas-suggestion-review__replaced {
+  margin: 0 0 var(--oct-space-2);
+}
+
+.canvas-suggestion-review__count {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
 }
 
 .canvas-version-history__title {
@@ -8523,4 +8791,46 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   flex-wrap: wrap;
   gap: var(--oct-space-2);
   margin: var(--oct-space-1) 0;
+}
+
+/* While the person edits, a block's grip hangs in the left margin, as its
+   comment marker hangs in the right: 20px wide inside the view's 24px
+   padding, shown with the block under the pointer or the keyboard on it. A
+   metric tile keeps it inside its own corner, since the tile before it fills
+   the margin. */
+.canvas-block__grip.shell-icon-button {
+  position: absolute;
+  top: 0;
+  left: calc(-1 * (20px + 2px));
+  width: 20px;
+  min-width: 20px;
+  cursor: grab;
+  opacity: 0;
+}
+
+.canvas-metrics .canvas-block__grip.shell-icon-button {
+  top: 2px;
+  left: 2px;
+}
+
+.canvas-block:hover > .canvas-block__grip,
+.canvas-block__grip:focus-visible,
+.canvas-block__grip[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .canvas-block__grip.shell-icon-button {
+    opacity: 1;
+  }
+}
+
+/* Where a dragged block would land: a 2px accent rule on that edge of the
+   block it is over, drawn as a shadow so it adds no box and moves nothing. */
+.canvas-block[data-drop="before"] {
+  box-shadow: 0 -2px 0 var(--oct-accent);
+}
+
+.canvas-block[data-drop="after"] {
+  box-shadow: 0 2px 0 var(--oct-accent);
 }

@@ -2,6 +2,7 @@ import {
   CANVAS_BRAND_SCHEMES,
   CANVAS_LOOK_IDS,
   CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
   decodeCanvasDefinition,
   type CanvasBrandScheme,
   type CanvasDefinition,
@@ -10,9 +11,21 @@ import {
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { chartExampleBlocks } from "@octant/domain";
 import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
+import type { ImageGenerationScopeId, ImageJob } from "@octant/contracts";
+import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { HostId } from "@octant/contracts/host";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
+import {
+  CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
+  CANVAS_IMAGE_PICKER_TITLE_ID,
+  CanvasImagePicker,
+} from "../canvas/CanvasImagePicker";
+import {
+  CANVAS_PAGE_SETUP_DESCRIPTION_ID,
+  CANVAS_PAGE_SETUP_TITLE_ID,
+  CanvasPageSetupPanel,
+} from "../canvas/CanvasPageSetupPanel";
 import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -20,8 +33,28 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasPaperContext } from "../canvas/canvasPaper";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { CanvasCommentsPanel } from "../canvas/CanvasCommentsPanel";
 import {
+  CanvasInlineReferencesContext,
+  type CanvasInlineReferences,
+} from "../canvas/references/canvasInlineReferences";
+import {
+  CanvasSelectionAskContext,
+  type CanvasSelectionAsk,
+} from "../canvas/selectionAsk/canvasSelectionAsk";
+import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
+import {
+  CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID,
+  CANVAS_SUGGESTION_REVIEW_TITLE_ID,
+  CanvasSuggestionNotice,
+  CanvasSuggestionReview,
+} from "../canvas/CanvasSuggestionReview";
+import {
+  decodeCanvasSuggestionView,
+  type CanvasSuggestionView,
+} from "@octant/contracts/canvas-suggestion";
+import {
+  CANVAS_COMMENT_PARTS_SCENE,
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
@@ -29,12 +62,37 @@ import {
   CANVAS_LOOK_PLANS_SCENE,
   CANVAS_SHEET_TOOLS_SCENE,
   CANVAS_DASHBOARD_TOOLS_SCENE,
+  CANVAS_SHEET_READINGS_SCENE,
   CANVAS_CREATE_STARTS_SCENE,
   CANVAS_DOCUMENT_IMPORT_SCENE,
   CANVAS_SHEET_PAPER_SCENE,
   CANVAS_SHEET_SUMMARIES_SCENE,
+  CANVAS_PAGE_SETUP_SCENE,
+  CANVAS_IMAGE_PICKER_SCENE,
+  CANVAS_DOCUMENT_REORDER_SCENE,
+  CANVAS_SHEET_FORMAT_SCENE,
+  CANVAS_FILE_REFERENCES_SCENE,
+  CANVAS_SELECTION_ASK_SCENE,
+  CANVAS_SUGGESTION_NOTICES_SCENE,
+  CANVAS_SUGGESTION_REFUSED_SCENE,
+  CANVAS_SUGGESTION_REPLACED_SCENE,
+  CANVAS_SUGGESTION_REVIEW_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
+
+/**
+ * StrictMode runs a scene's settle twice at once (`main.tsx`). What a person
+ * does in the scene, such as opening a toggle, runs once for the element it
+ * is done in, and both runs wait for it: a second click would shut what the
+ * first opened.
+ */
+const settledActs = new WeakMap<Element, Promise<void>>();
+function actOnce(within: Element | null, act: () => Promise<void>): Promise<void> {
+  if (within === null) return act();
+  const running = settledActs.get(within) ?? act();
+  settledActs.set(within, running);
+  return running;
+}
 
 /**
  * Each look drawn on one short document in its light and dark schemes, side
@@ -304,6 +362,25 @@ const EDITOR_TEXT = [
   "| Stage | Share |\n| :---- | ----: |\n| Staff | 2% |\n| Everyone | 100% |",
 ].join("\n\n");
 
+/**
+ * A note that names a file of its Project and a Canvas inline. Here the window
+ * may open both, so each is drawn as a reference that opens it.
+ */
+const FILE_REFERENCE_BLOCKS: ReadonlyArray<unknown> = [
+  { ...base, blockId: "handover", kind: "heading", level: 2, text: "Handover" },
+  {
+    ...base,
+    blockId: "where",
+    kind: "rich-text",
+    text: "The figures come from [Q3 report.xlsx](octant:file/finance/Q3%20report.xlsx), and the steps are in [runbook.md](octant:file/docs/runbook.md). What we agreed is in [Q3 plan](octant:canvas/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b).",
+  },
+];
+
+const OPENS_FILES: CanvasInlineReferences = {
+  check: async () => ({ kind: "open", title: "Q3 plan", open: () => undefined }),
+  openFile: () => undefined,
+};
+
 function DocumentEditorScene() {
   return (
     <div aria-label="Document editor" className="visual-check__looks" role="group">
@@ -489,6 +566,100 @@ const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
+/**
+ * Two metrics and a table drawn from one sheet: a total over a range, one
+ * cell, and a range as a table. The scene opens the first metric's rows,
+ * which span the tile row under it with every column of the sheet. A
+ * dashboard then sets a metric read from the sheet beside a taller chart,
+ * and the scene opens its rows too: the row of cells grows to hold them, so
+ * nothing runs under the next cell.
+ */
+const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "pipeline",
+    kind: "spreadsheet",
+    title: "Pipeline",
+    sheets: [
+      {
+        sheetId: "deals",
+        name: "Deals",
+        columns: [
+          { id: "account", label: "Account", type: "text" },
+          { id: "stage", label: "Stage", type: "text" },
+          { id: "value", label: "Value", type: "currency", currencyCode: "EUR" },
+          { id: "chance", label: "Chance", type: "percent" },
+        ],
+        rows: [
+          { id: "d1", cells: ["Harbor Labs", "Proposal", 48_000, 0.6] },
+          { id: "d2", cells: ["Northwind", "Won", 32_500, 1] },
+          { id: "d3", cells: ["Juniper", "Discovery", 12_000, 0.2] },
+        ],
+      },
+    ],
+  },
+  {
+    ...base,
+    blockId: "pipeline-value",
+    kind: "metric",
+    label: "Pipeline value",
+    value: 0,
+    format: "compact",
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "C1:C3", total: "sum" },
+  },
+  {
+    ...base,
+    blockId: "largest-deal",
+    kind: "metric",
+    label: "Harbor Labs",
+    value: 0,
+    format: "compact",
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "C1" },
+  },
+  {
+    ...base,
+    blockId: "open-deals",
+    kind: "table",
+    columns: [{ id: "account", label: "Account", type: "text" }],
+    rows: [],
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "A1:C3" },
+  },
+  {
+    ...base,
+    blockId: "deal-sizes",
+    kind: "chart",
+    chartType: "bar",
+    title: "Harbor Labs leads",
+    series: [],
+    sourceSheet: {
+      blockId: "pipeline",
+      sheetId: "deals",
+      categoryRange: "A1:A3",
+      series: [{ label: "Value", valueRange: "C1:C3" }],
+    },
+  },
+  {
+    ...base,
+    blockId: "largest-value",
+    kind: "metric",
+    label: "Largest deal",
+    value: 0,
+    format: "compact",
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "C1:C3", total: "max" },
+  },
+  {
+    ...base,
+    blockId: "pipeline-board",
+    kind: "dashboard",
+    title: "Pipeline board",
+    columns: 2,
+    cells: [
+      { blockId: "deal-sizes", span: 1 },
+      { blockId: "largest-value", span: 1 },
+    ],
+  },
+];
+
 /** Where the create scenes stand: a Chat thread with no Project. */
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
@@ -570,6 +741,394 @@ function DocumentImportScene() {
   );
 }
 
+/**
+ * A plan the agent was asked to tighten: a passage reworded, a cost changed
+ * and a row added, a slide retitled, one added and one taken out, a closing
+ * heading added, and the title. The person rejected the title and accepted
+ * the passage so far.
+ */
+function suggestionDefinition(
+  title: string,
+  intro: string,
+  rows: ReadonlyArray<readonly [string, string, number]>,
+  slides: ReadonlyArray<readonly [string, string, string]>,
+  closing?: string,
+): CanvasDefinition {
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title,
+    provenance: chatProvenance,
+    sourceManifest: [],
+    blocks: [
+      { ...base, blockId: "intro", kind: "rich-text", text: intro },
+      { ...base, blockId: "goal", kind: "rich-text", text: "Two hundred sign-ups by May." },
+      { ...base, blockId: "crew", kind: "rich-text", text: "Ada, Bo, and Chen travel." },
+      {
+        ...base,
+        blockId: "budget",
+        kind: "spreadsheet",
+        title: "Launch budget",
+        sheets: [
+          {
+            sheetId: "costs",
+            name: "Costs",
+            columns: [
+              { id: "item", label: "Item", type: "text" },
+              { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+            ],
+            rows: rows.map(([id, item, cost]) => ({ id, cells: [item, cost] })),
+          },
+        ],
+      },
+      {
+        ...base,
+        blockId: "talk",
+        kind: "deck",
+        title: "Launch review",
+        slides: slides.map(([slideId, blockId, slideTitle]) => ({
+          slideId,
+          blockId,
+          title: slideTitle,
+        })),
+      },
+      ...(closing === undefined
+        ? []
+        : [{ ...base, blockId: "closing", kind: "heading", level: 2, text: closing }]),
+    ],
+  });
+}
+
+const SUGGESTION_BASE = suggestionDefinition(
+  "Launch plan",
+  "We launch in the spring with a small team and a careful budget for travel.",
+  [
+    ["r1", "Venue", 4_800],
+    ["r2", "Travel", 2_100],
+  ],
+  [
+    ["why", "intro", "Why we launch"],
+    ["goal", "goal", "What we aim for"],
+  ],
+);
+
+function suggestionView(
+  stale: boolean,
+  replaced: "replaced-after-decisions" | undefined = undefined,
+): CanvasSuggestionView {
+  return decodeCanvasSuggestionView({
+    suggestionId: "a5000000-0000-4000-8000-000000000001",
+    baseVersionId: "a5000000-0000-4000-8000-000000000002",
+    baseSequence: 4,
+    author: { kind: "agent", actorId: "a5000000-0000-4000-8000-000000000003" },
+    turnId: "turn-tighten",
+    prompt: "Tighten the plan",
+    proposedAt: "2026-12-21T10:00:00.000Z",
+    definition: suggestionDefinition(
+      "Spring launch plan",
+      "We launch in April with a small team and a lean budget for travel.",
+      [
+        ["r1", "Venue", 5_200],
+        ["r2", "Travel", 2_100],
+        ["r3", "Printing", 650],
+      ],
+      [
+        ["why", "intro", "Why April"],
+        ["team", "crew", "Who goes"],
+      ],
+      "Next steps",
+    ),
+    changes: [
+      { changeId: "canvas", kind: "canvas" },
+      { changeId: "block:intro", kind: "changed", blockId: "intro" },
+      { changeId: "block:budget", kind: "changed", blockId: "budget" },
+      { changeId: "block:talk", kind: "changed", blockId: "talk" },
+      { changeId: "block:closing", kind: "added", blockId: "closing" },
+    ],
+    decisions:
+      stale || replaced !== undefined
+        ? []
+        : [
+            { changeId: "canvas", decision: "rejected" },
+            { changeId: "block:intro", decision: "accepted" },
+          ],
+    stale,
+    ...(replaced === undefined ? {} : { earlierDecisionsCleared: true }),
+  });
+}
+
+/**
+ * The same suggestion with a sheet the agent added and a metric that reads
+ * it. The person rejected the sheet, accepted the metric, and decided every
+ * other change but the closing heading. Deciding that one would have closed
+ * the suggestion with the metric reading a sheet it no longer has, so the
+ * host refused it and recorded nothing: the count stays one short.
+ */
+function refusedSuggestionView(): CanvasSuggestionView {
+  const waiting = suggestionView(false);
+  return decodeCanvasSuggestionView({
+    ...waiting,
+    definition: {
+      ...waiting.definition,
+      blocks: [
+        ...waiting.definition.blocks,
+        {
+          ...base,
+          blockId: "trips",
+          kind: "spreadsheet",
+          title: "Travel costs",
+          sheets: [
+            {
+              sheetId: "travel",
+              name: "Travel",
+              columns: [
+                { id: "trip", label: "Trip", type: "text" },
+                { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+              ],
+              rows: [
+                { id: "t1", cells: ["Berlin", 1_200] },
+                { id: "t2", cells: ["Oslo", 900] },
+              ],
+            },
+          ],
+        },
+        {
+          ...base,
+          blockId: "travel-total",
+          kind: "metric",
+          label: "Travel total",
+          value: 2_100,
+          sourceSheet: { blockId: "trips", sheetId: "travel", range: "B1:B2", total: "sum" },
+        },
+      ],
+    },
+    changes: [
+      ...waiting.changes,
+      { changeId: "block:trips", kind: "added", blockId: "trips" },
+      { changeId: "block:travel-total", kind: "added", blockId: "travel-total" },
+    ],
+    decisions: [
+      { changeId: "canvas", decision: "rejected" },
+      { changeId: "block:intro", decision: "accepted" },
+      { changeId: "block:budget", decision: "accepted" },
+      { changeId: "block:talk", decision: "accepted" },
+      { changeId: "block:trips", decision: "rejected" },
+      { changeId: "block:travel-total", decision: "accepted" },
+    ],
+  });
+}
+
+function SuggestionReviewScene(props: {
+  readonly replaced?: "replaced-after-decisions";
+  readonly refused?: "refused-closing-decision";
+}) {
+  return (
+    <OctantDialog
+      className="canvas-suggestion-dialog"
+      describedBy={CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID}
+      label="Suggested changes"
+      labelledBy={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
+      onClose={() => undefined}
+      open
+    >
+      <CanvasSuggestionReview
+        base={SUGGESTION_BASE}
+        busy={false}
+        onClose={() => undefined}
+        message={
+          props.refused === undefined
+            ? undefined
+            : "Travel total reads Travel costs, which you rejected. Accept both or reject both."
+        }
+        onDecide={() => undefined}
+        suggestion={
+          props.refused === undefined
+            ? suggestionView(false, props.replaced)
+            : refusedSuggestionView()
+        }
+      />
+    </OctantDialog>
+  );
+}
+
+/** The two lines as the Canvas tab's toolbar holds them, one under the other. */
+function SuggestionNoticesScene() {
+  return (
+    <div className="visual-check__suggestion-notices">
+      <header className="canvas-workspace-tab__toolbar" data-scene-part="waiting">
+        <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(false)} />
+      </header>
+      <header className="canvas-workspace-tab__toolbar" data-scene-part="stale">
+        <CanvasSuggestionNotice onReview={() => undefined} suggestion={suggestionView(true)} />
+      </header>
+    </div>
+  );
+}
+
+/** Page setup as the Canvas tab opens it, on a letter page with a footer and numbers. */
+function PageSetupScene() {
+  const chosenPaperRef = useRef<HTMLButtonElement>(null);
+  return (
+    <OctantDialog
+      describedBy={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
+      initialFocus={chosenPaperRef}
+      label="Page setup"
+      labelledBy={CANVAS_PAGE_SETUP_TITLE_ID}
+      onClose={() => undefined}
+      open
+    >
+      <CanvasPageSetupPanel
+        chosenPaperRef={chosenPaperRef}
+        onApply={() => undefined}
+        onClose={() => undefined}
+        page={{ size: "letter", margins: "narrow", footer: "Draft", pageNumbers: true }}
+      />
+    </OctantDialog>
+  );
+}
+
+/** Three pictures the thread made, each a flat field of colour so the picture holds still. */
+const PICTURE_FILLS = ["steelblue", "darkseagreen", "sienna"] as const;
+
+const PICTURE_JOBS: ReadonlyArray<ImageJob> = PICTURE_FILLS.map(
+  (_fill, index): ImageJob => ({
+    id: `a3000000-0000-4000-8000-00000000010${String(index)}` as never,
+    status: "completed",
+    threadKind: "chat-thread",
+    scopeId: "a3000000-0000-4000-8000-000000000002" as never,
+    profileInstanceId: "a3000000-0000-4000-8000-000000000005" as never,
+    modelId: "image-model" as never,
+    promptHash: "a".repeat(64) as never,
+    artifacts: [
+      {
+        attachmentId: `a3000000-0000-4000-8000-00000000020${String(index)}` as never,
+        hash: "b".repeat(64) as never,
+        size: 128 as never,
+        mime: "image/svg+xml" as never,
+        evidence: {} as never,
+      },
+    ],
+    version: 1 as never,
+    createdAt: `2026-08-3${String(index)}T00:00:00.000Z` as never,
+    updatedAt: `2026-08-3${String(index)}T00:00:00.000Z` as never,
+  }),
+);
+
+const PICTURE_RESULTS: ThreadImageResults = {
+  list: async () => ({ jobs: PICTURE_JOBS }),
+  artifact: async (jobId) => {
+    const index = PICTURE_JOBS.findIndex((job) => job.id === jobId);
+    const fill = PICTURE_FILLS[index] ?? PICTURE_FILLS[0];
+    return new Blob(
+      [
+        `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${fill}"/><circle cx="48" cy="40" r="18" fill="white" fill-opacity="0.6"/></svg>`,
+      ],
+      { type: "image/svg+xml" },
+    );
+  },
+};
+
+function ImagePickerScene() {
+  return (
+    <OctantDialog
+      describedBy={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
+      label="Insert a picture"
+      labelledBy={CANVAS_IMAGE_PICKER_TITLE_ID}
+      onClose={() => undefined}
+      open
+    >
+      <CanvasImagePicker
+        onClose={() => undefined}
+        onPick={() => undefined}
+        results={PICTURE_RESULTS}
+        scopeId={"a3000000-0000-4000-8000-000000000002" as ImageGenerationScopeId}
+        threadKind="chat-thread"
+      />
+    </OctantDialog>
+  );
+}
+
+/** A short document as a person edits it, so each top-level block has its grip. */
+const REORDER_BLOCKS: ReadonlyArray<unknown> = [
+  { ...base, blockId: "intro", kind: "heading", level: 2, text: "Rollout" },
+  {
+    ...base,
+    blockId: "plan",
+    kind: "rich-text",
+    text: "Ship behind a flag, watch errors, and drop the old path once the numbers hold.",
+  },
+  {
+    ...base,
+    blockId: "risk",
+    kind: "callout",
+    tone: "info",
+    title: "Keep the old path",
+    text: "Until a week of numbers holds.",
+  },
+];
+
+function DocumentReorderScene() {
+  return (
+    <div aria-label="Moving blocks" className="visual-check__looks" role="group">
+      <div className="visual-check__look">
+        <CanvasDocument
+          definition={lookDocument("technical", "light", REORDER_BLOCKS)}
+          documentEditRuntime={{ onUpdateBlock: () => undefined, onMoveBlockTo: () => undefined }}
+        />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A sheet of plain numbers, some cells read in formats of their own: two
+ * costs in kroner, a share as a percentage, and a size in bytes, each over a
+ * column that reads as numbers.
+ */
+const FORMAT_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "usage",
+    kind: "spreadsheet",
+    title: "Usage",
+    sheets: [
+      {
+        sheetId: "usage",
+        name: "Usage",
+        columns: [
+          { id: "item", label: "Item", type: "text", widthPx: 132 },
+          { id: "value", label: "Value", type: "number" },
+          { id: "note", label: "Note", type: "text" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Licences", 18_400, "Yearly"] },
+          { id: "r2", cells: ["Hosting", 4_250, "Monthly"] },
+          { id: "r3", cells: ["Share of budget", 0.18, ""] },
+          { id: "r4", cells: ["Storage", 52_428_800, "Backups"] },
+          { id: "r5", cells: ["Seats", 42, ""] },
+        ],
+        cellFormats: [
+          { range: "B1:B2", format: "currency", currencyCode: "NOK" },
+          { range: "B3", format: "percent" },
+          { range: "B4", format: "bytes" },
+        ],
+      },
+    ],
+  },
+];
+
+function SheetFormatScene() {
+  return (
+    <div aria-label="Formatting cells" className="visual-check__looks" role="group">
+      <div className="visual-check__look">
+        <CanvasDocument
+          definition={lookDocument("technical", "light", FORMAT_BLOCKS)}
+          documentEditRuntime={{ onUpdateBlock: () => undefined }}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -585,6 +1144,162 @@ const CHART_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
 /** The look's faces load on first use; a picture waits for them. */
 async function facesLoaded() {
   await document.fonts.ready;
+}
+
+/**
+ * The comments drawer at its width beside a wide Canvas: a comment on a
+ * heading and a board node together, and a new comment on the node that has
+ * gained the heading as a further part.
+ */
+function CommentPartsScene() {
+  const author = {
+    kind: "local-user" as const,
+    actorId: "88888888-8888-4888-8888-888888888888" as never,
+  };
+  return (
+    <div className="visual-check__drawer">
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={"11111111-1111-4111-8111-111111111111" as never}
+        definition={canvasFixture}
+        focusedBlockId="diagram-1"
+        focusedPart={{ kind: "node", id: "b" }}
+        load={async () => ({
+          kind: "ready",
+          canvasId: "11111111-1111-4111-8111-111111111111" as never,
+          sequence: 1,
+          threads: [
+            {
+              comment: {
+                commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" as never,
+                anchor: {
+                  kind: "parts",
+                  blockId: "heading-1" as never,
+                  parts: [
+                    { kind: "block", blockId: "heading-1" as never },
+                    { kind: "node", blockId: "diagram-1" as never, nodeId: "b" as never },
+                  ],
+                },
+                author,
+                body: "The heading promises a weekly report; the board says monthly.",
+                createdAt: "2026-12-01T09:00:00.000Z" as never,
+              },
+              replies: [],
+            },
+          ],
+        })}
+        send={async () => ({
+          kind: "denied",
+          denialCode: "unavailable",
+          message: "The scene sends nothing.",
+        })}
+      />
+    </div>
+  );
+}
+
+/**
+ * The bar that asks the agent about a selection, where a person meets it: under
+ * a passage chosen in the document editor, under a range chosen in a sheet
+ * being worked, and under a slide whose ask button is pressed.
+ */
+const ASK_TEXT = [
+  "## Third quarter",
+  "Signups grew twelve percent, most of it from the new plan.",
+  "Churn held steady.",
+].join("\n\n");
+
+const ASK_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "pipeline",
+    kind: "spreadsheet",
+    title: "Pipeline",
+    sheets: [
+      {
+        sheetId: "deals",
+        name: "Deals",
+        columns: [
+          { id: "stage", label: "Stage", type: "text", widthPx: 120 },
+          { id: "count", label: "Deals", type: "number" },
+          { id: "value", label: "Value", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Lead", 42, 310] },
+          { id: "r2", cells: ["Trial", 18, 204] },
+          { id: "r3", cells: ["Won", 9, 151] },
+          { id: "r4", cells: ["Total", { formula: "=SUM(B1:B3)" }, { formula: "=SUM(C1:C3)" }] },
+        ],
+      },
+    ],
+  },
+  { ...base, blockId: "signups", kind: "metric", label: "Signups", value: 12, unit: "%" },
+  {
+    ...base,
+    blockId: "mix",
+    kind: "table",
+    columns: [
+      { id: "plan", label: "Plan", type: "text" },
+      { id: "share", label: "Share", type: "number" },
+    ],
+    rows: [
+      ["New", 64],
+      ["Old", 36],
+    ],
+  },
+  {
+    ...base,
+    blockId: "review",
+    kind: "deck",
+    title: "Quarter review",
+    slides: [
+      {
+        slideId: "signups",
+        blockId: "signups",
+        title: "Signups grew",
+        takeaway: "Twelve percent in a quarter.",
+        layout: "big-number",
+      },
+      {
+        slideId: "mix",
+        blockId: "mix",
+        title: "The new plan carried it",
+        takeaway: "Two signups in three.",
+        layout: "split",
+      },
+    ],
+  },
+];
+
+/** The scene asks nothing of a thread: each action reads as sent. */
+const SCENE_ASKS: CanvasSelectionAsk = async () => ({ status: "sent" });
+
+function SelectionAskScene() {
+  return (
+    <CanvasSelectionAskContext.Provider value={SCENE_ASKS}>
+      <div aria-label="Asking about a selection" className="visual-check__looks" role="group">
+        <div className="visual-check__look" data-scene-part="text">
+          <div className="canvas-view">
+            <div className="canvas-block__rich-text-editor">
+              <RichTextEditor
+                askBlockId={decodeCanvasBlockId("summary")}
+                label="Edit text"
+                onChange={() => undefined}
+                onDone={() => undefined}
+                text={ASK_TEXT}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="visual-check__look" data-scene-part="blocks">
+          <CanvasDocument
+            definition={lookDocument("technical", "light", ASK_BLOCKS)}
+            documentEditRuntime={{ onUpdateBlock: () => undefined }}
+          />
+        </div>
+      </div>
+    </CanvasSelectionAskContext.Provider>
+  );
 }
 
 export const CANVAS_LOOK_RENDERERS = [
@@ -651,6 +1366,23 @@ export const CANVAS_LOOK_RENDERERS = [
     },
   },
   {
+    id: CANVAS_SHEET_READINGS_SCENE,
+    render: () => <CanvasLookPair blocks={SHEET_READING_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-sheet-reading__toggle')();
+      await drawn('.canvas-view[data-look="dark"] .canvas-dashboard svg')();
+      // Each look's first metric opens the rows behind it, as a reader would,
+      // and so does the metric in its dashboard.
+      await actOnce(document.querySelector(".visual-check__looks"), async () => {
+        for (const metrics of document.querySelectorAll(".canvas-metrics, .canvas-dashboard")) {
+          metrics.querySelector<HTMLButtonElement>(".canvas-sheet-reading__toggle")?.click();
+        }
+        await drawn('.canvas-view[data-look="dark"] .canvas-dashboard .canvas-chart-drill')();
+      });
+      await facesLoaded();
+    },
+  },
+  {
     id: CANVAS_CREATE_STARTS_SCENE,
     render: () => <CreateStartsScene />,
     settled: drawn(".canvas-start-from__option"),
@@ -689,6 +1421,123 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_DOCUMENT_IMPORT_SCENE,
     render: () => <DocumentImportScene />,
     settled: drawn('[data-testid="canvas-import-document-form"]'),
+  },
+  {
+    id: CANVAS_PAGE_SETUP_SCENE,
+    render: () => <PageSetupScene />,
+    settled: drawn(".canvas-page-setup"),
+  },
+  {
+    id: CANVAS_SUGGESTION_REVIEW_SCENE,
+    render: () => <SuggestionReviewScene />,
+    settled: drawn(".canvas-suggestion-review__cells"),
+  },
+  {
+    id: CANVAS_SUGGESTION_NOTICES_SCENE,
+    render: () => <SuggestionNoticesScene />,
+    settled: drawn('[data-scene-part="stale"] .canvas-suggestion-notice'),
+  },
+  {
+    id: CANVAS_SUGGESTION_REPLACED_SCENE,
+    render: () => <SuggestionReviewScene replaced="replaced-after-decisions" />,
+    settled: drawn(".canvas-suggestion-review__cells"),
+  },
+  {
+    id: CANVAS_SUGGESTION_REFUSED_SCENE,
+    render: () => <SuggestionReviewScene refused="refused-closing-decision" />,
+    settled: drawn(".canvas-suggestion-review__message"),
+  },
+  {
+    id: CANVAS_IMAGE_PICKER_SCENE,
+    render: () => <ImagePickerScene />,
+    settled: drawn(".canvas-image-picker__grid img"),
+  },
+  {
+    id: CANVAS_SHEET_FORMAT_SCENE,
+    render: () => <SheetFormatScene />,
+    settled: async () => {
+      await drawn(".canvas-spreadsheet__actions button[aria-haspopup='menu']")();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_COMMENT_PARTS_SCENE,
+    render: () => <CommentPartsScene />,
+    settled: async () => {
+      await drawn('[aria-label="Comment threads"]')();
+      // A person adds the heading as a further part, as from the picker.
+      await actOnce(document.querySelector('[aria-label="Comment threads"]'), async () => {
+        document.querySelector<HTMLElement>('[aria-label="Also on another part"]')?.click();
+        await drawn('[role="option"]')();
+        const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+          (candidate) => candidate.textContent?.trim() === "Q3 Overview",
+        );
+        option?.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            button: 0,
+            buttons: 1,
+            pointerType: "mouse",
+          }),
+        );
+        option?.click();
+        await drawn('[aria-label="Also on"] li')();
+      });
+    },
+  },
+  {
+    id: CANVAS_FILE_REFERENCES_SCENE,
+    render: () => (
+      <CanvasInlineReferencesContext.Provider value={OPENS_FILES}>
+        <CanvasLookPair blocks={FILE_REFERENCE_BLOCKS} pair={FIGURE_PAIR} />
+      </CanvasInlineReferencesContext.Provider>
+    ),
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] [aria-label="Open file docs/runbook.md"]')();
+      await drawn('.canvas-view[data-look="dark"] [aria-label="Open Canvas Q3 plan"]')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_SELECTION_ASK_SCENE,
+    render: () => <SelectionAskScene />,
+    settled: async () => {
+      await drawn('[data-scene-part="text"] [contenteditable="true"] p')();
+      await drawn('[data-scene-part="blocks"] [data-cell="C4"]')();
+      await drawn('[aria-label="Ask the agent about slide 2"]')();
+      // A person opens the second slide's bar, chooses a range of the sheet,
+      // and last selects a passage, so the editor keeps the focus.
+      await actOnce(document.querySelector(".visual-check__looks"), async () => {
+        document
+          .querySelector<HTMLButtonElement>('[aria-label="Ask the agent about slide 2"]')
+          ?.click();
+        document.querySelector<HTMLElement>('[data-scene-part="blocks"] [data-cell="B2"]')?.click();
+        document
+          .querySelector('[data-scene-part="blocks"] [data-cell="C4"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const editor = document.querySelector('[data-scene-part="text"] [contenteditable="true"]');
+        const passage = editor?.querySelector("p")?.firstChild;
+        if (editor instanceof HTMLElement && passage instanceof Text) {
+          editor.focus();
+          document.getSelection()?.setBaseAndExtent(passage, 0, passage, passage.length);
+        }
+        await drawn('[data-scene-part="text"] .canvas-selection-ask')();
+      });
+      await drawn(
+        '[data-scene-part="blocks"] [data-block-kind="spreadsheet"] .canvas-selection-ask',
+      )();
+      await drawn(".canvas-deck__slide > .canvas-selection-ask")();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DOCUMENT_REORDER_SCENE,
+    render: () => <DocumentReorderScene />,
+    settled: async () => {
+      await drawn('[data-grip-for="plan"]')();
+      await facesLoaded();
+    },
   },
   {
     id: CANVAS_LOOK_PLANS_SCENE,

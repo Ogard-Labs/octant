@@ -98,6 +98,29 @@ describe("RichTextEditor", () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("Intro."));
   });
 
+  it("charts a sheet of the Canvas and opens the picture picker from the / menu", async () => {
+    const onInsertChart = vi.fn();
+    const onInsertImage = vi.fn();
+    setup("Intro.\n\n/", {
+      chartSources: [{ id: "budget/costs", label: "Quarter budget" }],
+      onInsertChart,
+      onInsertImage,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    const menu = await screen.findByRole("listbox", { name: "Insert" });
+    expect(within(menu).getByRole("option", { name: /Image…/ })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("option", { name: /Chart of Quarter budget/ }));
+    expect(onInsertChart).toHaveBeenCalledWith("budget/costs");
+  });
+
+  it("offers no chart or picture where the Canvas cannot give one", async () => {
+    setup("Intro.\n\n/", { onInsertBlock: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    const menu = await screen.findByRole("listbox", { name: "Insert" });
+    expect(within(menu).queryByRole("option", { name: /Chart of/ })).toBeNull();
+    expect(within(menu).queryByRole("option", { name: /Image…/ })).toBeNull();
+  });
+
   it("names a Canvas the host lists with @, as a link to it", async () => {
     const searchReferences = vi.fn(async () => [
       { href: `octant:canvas/${ID}`, title: "Q3 plan", meta: "Canvas" },
@@ -105,10 +128,27 @@ describe("RichTextEditor", () => {
     const { onChange } = setup("See @q3", { searchReferences });
     fireEvent.click(screen.getByRole("button", { name: "Bold" }));
     const menu = await screen.findByRole("listbox", { name: "Canvases and threads you can name" });
-    expect(searchReferences).toHaveBeenCalledWith("q3");
+    expect(searchReferences).toHaveBeenCalledWith("q3", expect.any(AbortSignal));
     fireEvent.click(await within(menu).findByRole("option", { name: /Q3 plan/ }));
     await waitFor(() =>
       expect(onChange).toHaveBeenLastCalledWith(`See [Q3 plan](octant:canvas/${ID})`),
     );
+  });
+
+  it("drops the @ search the person moved past, on the host too", async () => {
+    const signals: AbortSignal[] = [];
+    const searchReferences = vi.fn(
+      (_query: string, signal?: AbortSignal) =>
+        new Promise<ReadonlyArray<{ href: string; title: string; meta: string }>>(() => {
+          if (signal !== undefined) signals.push(signal);
+        }),
+    );
+    const { content } = setup("See @q3", { searchReferences });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    await waitFor(() => expect(searchReferences).toHaveBeenCalledTimes(1));
+    expect(signals[0]?.aborted).toBe(false);
+
+    fireEvent.keyDown(content, { key: "Escape" });
+    await waitFor(() => expect(signals[0]?.aborted).toBe(true));
   });
 });

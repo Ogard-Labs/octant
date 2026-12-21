@@ -9,7 +9,9 @@ import {
   CANVAS_DASHBOARD_FILTER_BLANK,
   canvasDashboardFilterSource,
   canvasDashboardKeepRow,
+  canvasDashboardSharedFilters,
   canvasDashboardSheets,
+  canvasSharedChartPointsKept,
 } from "./canvasDashboardFilters";
 import { resolveCanvasChartFromSpreadsheet } from "./canvasSpreadsheetFormula";
 
@@ -129,5 +131,75 @@ describe("dashboard filters", () => {
     ).toBeUndefined();
     expect(canvasDashboardFilterSource(dashboard(["tile"], ["month"]), blocks)).toBeUndefined();
     expect(canvasDashboardFilterSource(dashboard(["by-month"]), blocks)).toBeUndefined();
+  });
+
+  it("works out a share's filters: each value once, and each point's value by index", () => {
+    // A stored chart holds the readings its sheet gave, point for point.
+    const stored = [orders, tile].concat(
+      ["by-month", "again"].map((id) => {
+        const bound = chart(id);
+        if (bound.kind !== "chart") throw new Error("expected a chart");
+        return resolveCanvasChartFromSpreadsheet(bound, [orders]);
+      }),
+    );
+    const shared = canvasDashboardSharedFilters(
+      dashboard(["by-month", "tile"], ["region", "month"]),
+      stored,
+    );
+    expect(shared).toEqual({
+      filters: [
+        { label: "Region", values: ["North", "South", CANVAS_DASHBOARD_FILTER_BLANK] },
+        { label: "Month", values: ["Jan", "Feb", "Mar", "Apr"] },
+      ],
+      // The chart not placed in this dashboard is not reached, nor the tile.
+      charts: [
+        {
+          blockId: "by-month",
+          points: [
+            [0, 0],
+            [1, 1],
+            [0, 2],
+            [2, 3],
+          ],
+        },
+      ],
+    });
+    const points = shared?.charts[0]?.points ?? [];
+    expect(canvasSharedChartPointsKept(points, [0, undefined])).toEqual([true, false, true, false]);
+    expect(canvasSharedChartPointsKept(points, [0, 2])).toEqual([false, false, true, false]);
+    expect(canvasSharedChartPointsKept(points, [])).toEqual([true, true, true, true]);
+    expect(canvasDashboardSharedFilters(dashboard(["by-month"]), stored)).toBeUndefined();
+  });
+
+  it("leaves out a chart whose range the window draws unfiltered", () => {
+    // Each chart holds as many readings as its range names rows.
+    const readingsOver = (blockId: string, rows: number) =>
+      block({
+        blockId,
+        kind: "chart",
+        chartType: "bar",
+        title: "Orders by month",
+        series: [
+          {
+            seriesId: "amount",
+            label: "Amount",
+            points: Array.from({ length: rows }, (_, index) => ({ x: `M${index}`, y: index })),
+          },
+        ],
+        sourceSheet: {
+          blockId: "orders",
+          sheetId: "q1",
+          categoryRange: `A1:A${String(rows)}`,
+          series: [{ label: "Amount", valueRange: `C1:C${String(rows)}` }],
+        },
+      });
+    const shared = canvasDashboardSharedFilters(
+      dashboard(["by-month", "past", "long"], ["region"]),
+      [orders, chart("by-month"), readingsOver("past", 8), readingsOver("long", 1_500)],
+    );
+    // Past the sheet's four rows, or past what a chart reads, the chart is
+    // drawn as it stands, so the share neither hides its points nor carries
+    // more of them than a share's filters hold.
+    expect(shared?.charts.map((each) => each.blockId)).toEqual(["by-month"]);
   });
 });

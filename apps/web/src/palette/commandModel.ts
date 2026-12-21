@@ -22,7 +22,8 @@ export type OctantCommandGroup =
   | "Actions"
   | "Workspace"
   | "Settings"
-  | "Provider commands";
+  | "Provider commands"
+  | "Artifacts";
 
 /**
  * `run` invokes the callback the equivalent visible control already uses.

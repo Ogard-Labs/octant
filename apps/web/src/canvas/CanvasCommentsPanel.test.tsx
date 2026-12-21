@@ -414,6 +414,89 @@ describe("CanvasCommentsPanel", () => {
     expect(screen.getByLabelText("New comment")).toHaveValue("");
   });
 
+  it("adds one comment on several parts, the picked one first, then clears the extra parts", async () => {
+    const user = userEvent.setup();
+    const send = vi.fn<(command: CanvasCommentCommand) => Promise<CanvasCommentCommandResult>>(
+      async () => ({ kind: "accepted", canvasId, sequence: 1 }),
+    );
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        focusedBlockId="diagram-1"
+        focusedPart={{ kind: "node", id: "b" }}
+        load={async () => ready()}
+        send={send}
+      />,
+    );
+    await screen.findByText("No comments yet.");
+    const addPart = async (label: string) => {
+      await user.click(screen.getByRole("combobox", { name: "Also on another part" }));
+      await user.click(await screen.findByRole("option", { name: label }));
+    };
+    await addPart("Q3 Overview");
+    const also = screen.getByRole("list", { name: "Also on" });
+    expect(within(also).getByText("Q3 Overview")).toBeInTheDocument();
+    await user.click(within(also).getByRole("button", { name: "Remove Q3 Overview" }));
+    expect(screen.queryByRole("list", { name: "Also on" })).toBeNull();
+    await addPart("Q3 Overview");
+
+    await user.type(screen.getByLabelText("New comment"), "Say the same total in both");
+    await user.click(screen.getByRole("button", { name: "Comment" }));
+    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0]?.[0]).toMatchObject({
+      kind: "canvas-comment-add",
+      body: "Say the same total in both",
+      anchor: {
+        kind: "parts",
+        blockId: "diagram-1",
+        parts: [
+          { kind: "node", blockId: "diagram-1", nodeId: "b" },
+          { kind: "block", blockId: "heading-1" },
+        ],
+      },
+    });
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Also on" })).toBeNull());
+  });
+
+  it("names every part a comment is on and lists it on each of them", async () => {
+    const onParts: CanvasCommentThread = {
+      comment: {
+        ...existing.comment,
+        commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5" as never,
+        anchor: {
+          kind: "parts" as const,
+          blockId: "heading-1" as never,
+          parts: [
+            { kind: "block" as const, blockId: "heading-1" as never },
+            { kind: "node" as const, blockId: "diagram-1" as never, nodeId: "b" as never },
+            { kind: "block" as const, blockId: "gone-block" as never },
+          ],
+        },
+        body: "These two disagree.",
+      },
+      replies: [],
+    };
+    render(
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={canvasId}
+        definition={canvasFixture}
+        focusedBlockId="diagram-1"
+        focusedPart={{ kind: "node", id: "b" }}
+        load={async () => ready([onParts])}
+        send={vi.fn()}
+      />,
+    );
+    // Opened on its second part, the comment is listed there too.
+    const threads = await screen.findByRole("list", { name: "Comment threads" });
+    expect(within(threads).getByText("These two disagree.")).toBeInTheDocument();
+    expect(
+      within(threads).getByText("Q3 Overview, Board · Report, and a part no longer on the canvas"),
+    ).toBeInTheDocument();
+  });
+
   it("offers Send to agent only when the Canvas's thread can be reached", async () => {
     const { rerender } = render(
       <CanvasCommentsPanel

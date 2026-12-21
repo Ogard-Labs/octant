@@ -5656,9 +5656,20 @@ describe("inline references in a document's text", () => {
     expect(definition.blocks).toHaveLength(1);
   });
 
+  it("admits a Project file named inline from version 57, and refuses it in an earlier block", () => {
+    const text = "See [notes.md](octant:file/docs/notes.md).";
+    expect(validateCanvasDefinition(withBlocks([richText("intro", text)])).blocks).toHaveLength(1);
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(withBlocks([{ ...richText("intro", text), schemaVersion: 56 }])),
+      "malformed-inline-reference",
+    );
+  });
+
   it("refuses any other octant: address, wherever Markdown reads one", () => {
     for (const text of [
-      `See [a file](octant:file/${canvasId}).`,
+      "See [a file](octant:file/../outside.md).",
+      `See [a space](octant:space/${canvasId}).`,
       "See [the plan](octant:canvas/not-an-id).",
       `See <octant:canvas/${canvasId}>.`,
       `See [the plan][p].\n\n[p]: octant:canvas/${canvasId}`,

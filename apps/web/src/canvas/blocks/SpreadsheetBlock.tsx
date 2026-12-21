@@ -26,6 +26,7 @@ import {
   parseRangeRef,
   renameSpreadsheetSheetInBlock,
   spreadsheetCellDisplayValue,
+  spreadsheetCellFormatAt,
   spreadsheetCellKey,
   spreadsheetCellValidation,
   spreadsheetDataBars,
@@ -38,7 +39,9 @@ import {
   spreadsheetTotalsLabel,
   spreadsheetNamesWithoutSheet,
   spreadsheetValidationMessage,
+  withSpreadsheetCellFormat,
   withSpreadsheetNames,
+  type SpreadsheetCellFormatChoice,
   type SpreadsheetCellPosition,
   type SpreadsheetCellRange,
   type SpreadsheetDataBar,
@@ -68,6 +71,7 @@ import {
   type PointerEvent,
 } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
 import { OctantInput } from "../../ui/base/OctantInput";
 import {
   OctantListbox,
@@ -82,6 +86,7 @@ import {
   SPREADSHEET_NEGATIVE_BAR_FILL,
   isSpreadsheetNumericColumn,
 } from "./spreadsheetLook";
+import { SpreadsheetFormatMenu } from "./SpreadsheetFormatMenu";
 import { SpreadsheetSummaries } from "./SpreadsheetSummaries";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
 import { useCanvasStill } from "./canvasStill";
@@ -186,6 +191,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
   readonly columns: ReadonlyArray<CanvasSpreadsheetColumn>;
   readonly frozenOffsets: ReadonlyArray<number>;
   readonly conditionalFormats: CanvasSpreadsheetSheet["conditionalFormats"];
+  readonly cellFormats: CanvasSpreadsheetSheet["cellFormats"];
   readonly dataBars: ReadonlyMap<string, SpreadsheetDataBar>;
   readonly banded: boolean;
   readonly editable: boolean;
@@ -222,6 +228,11 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
           colIdx,
           props.storedRow,
           props.conditionalFormats,
+        );
+        const cellFormat = spreadsheetCellFormatAt(
+          { cellFormats: props.cellFormats },
+          props.storedRow,
+          colIdx,
         );
         const validation = spreadsheetCellValidation(display, col.validation);
         const invalid = validation.kind !== "valid";
@@ -285,7 +296,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
               <>
                 {bar === undefined ? (
                   <span className="canvas-spreadsheet__value">
-                    {formatSpreadsheetCell(display, col)}
+                    {formatSpreadsheetCell(display, col, cellFormat)}
                   </span>
                 ) : (
                   // The bar has its own track beside the value, which no
@@ -305,7 +316,7 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
                       />
                     </span>
                     <span className="canvas-spreadsheet__value">
-                      {formatSpreadsheetCell(display, col)}
+                      {formatSpreadsheetCell(display, col, cellFormat)}
                     </span>
                   </span>
                 )}
@@ -465,6 +476,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const activeCell = activeSheet?.rows[clampedRow]?.cells[clampedCol];
   const selectionAddress = spreadsheetRangeAddress(selection);
   const formulaBarValue = formulaDraft ?? rawCellEditorValue(activeCell);
+  const activeFormula =
+    activeCell !== undefined && activeCell !== null && isFormulaCell(activeCell)
+      ? activeCell.formula
+      : undefined;
   // The bar outlines the cells the formula it shows reads, completes the
   // function name being typed, and names the arguments of the call the caret
   // is in.
@@ -830,6 +845,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       <SpreadsheetRowView
         banded={activeSheet.banded === true}
         columns={activeSheet.columns}
+        cellFormats={activeSheet.cellFormats}
         conditionalFormats={activeSheet.conditionalFormats}
         dataBars={dataBars}
         editable={editable}
@@ -1198,6 +1214,20 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       summaries: [...(sheet.summaries ?? []), made.summary],
     }));
   };
+  // Format sets how the selected cells read over their column's format, or
+  // gives them back their column's.
+  const handleFormatSelection = (choice: SpreadsheetCellFormatChoice | undefined) => {
+    const made = withSpreadsheetCellFormat(activeSheet, selection, choice);
+    if (made.kind === "refused") {
+      setRefusal(made.reason);
+      return;
+    }
+    setRefusal(undefined);
+    updateActiveSheet((sheet) => {
+      const next = withSpreadsheetCellFormat(sheet, selection, choice);
+      return next.kind === "sheet" ? next.sheet : sheet;
+    });
+  };
   const removeSummary = (summaryId: string) => {
     updateActiveSheet((sheet) => {
       const { summaries: _summaries, ...rest } = sheet;
@@ -1254,6 +1284,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
             >
               Summarize
             </OctantButton>
+            <SpreadsheetFormatMenu
+              disabled={activeSheet.rows.length === 0}
+              onChoose={handleFormatSelection}
+            />
           </div>
         ) : null}
       </div>
@@ -1564,6 +1598,24 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
           )}
         </table>
       </div>
+
+      {/* Under the grid, so the cells being chosen never move: a range, or a
+          formula, offers to ask the agent about it. */}
+      {editable &&
+      drag.kind === "none" &&
+      (selection.bottom > selection.top ||
+        selection.right > selection.left ||
+        activeFormula !== undefined) ? (
+        <SelectionAskBar
+          part={{
+            kind: "cells",
+            blockId: block.blockId,
+            sheet: activeSheet.name,
+            range: selectionAddress,
+            ...(activeFormula === undefined ? {} : { formula: activeFormula }),
+          }}
+        />
+      ) : null}
 
       <div className="canvas-spreadsheet__tabs" role="tablist" aria-label="Sheets">
         {evaluated.sheets.map((sheet) => {

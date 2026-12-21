@@ -3332,6 +3332,9 @@ function renderNonCodeTab(
           key={tab.id}
           agentEditing={agentEditing}
           client={props.canvasClient}
+          {...(props.imageGenerationClient === undefined
+            ? {}
+            : { imageResults: props.imageGenerationClient })}
           {...(liveCanvas === undefined ? {} : { revisionKey: liveCanvas.versionId })}
           {...(props.runningThreadIds === undefined
             ? {}
@@ -3358,6 +3361,12 @@ function renderNonCodeTab(
             : { onStartPlanTask: props.onStartPlanTask })}
           {...(canvasProviderGroups === undefined ? {} : { providerGroups: canvasProviderGroups })}
           onOpenCanvas={props.onOpenCanvas}
+          {...(props.onOpenCitedFile === undefined || tab.mode === "chat"
+            ? {}
+            : {
+                onOpenProjectFile: (threadId, path) =>
+                  props.onOpenCitedFile?.(String(threadId), { path }, tab.mode),
+              })}
         />
       </Suspense>
     );

@@ -107,6 +107,33 @@ describe("canvasCommentAgentPrompt", () => {
     expect(prompt).toContain("Reply: Yes, a queue.");
   });
 
+  it("names each part of a comment on several parts and asks to change those together", () => {
+    const prompt = canvasCommentAgentPrompt({
+      definition: canvasFixture,
+      canvasId,
+      sequence: 3,
+      thread: {
+        ...thread,
+        comment: {
+          ...thread.comment,
+          anchor: {
+            kind: "parts" as const,
+            blockId: "metric-1" as never,
+            parts: [
+              { kind: "block" as const, blockId: "metric-1" as never },
+              { kind: "node" as const, blockId: "diagram-1" as never, nodeId: "b" as never },
+            ],
+          },
+        },
+      },
+      anchorLabel: "Volume and Board · Report",
+    });
+    expect(prompt).toContain(
+      'Change only these 2 parts together: the metric block "metric-1"; node "b" in the diagram block "diagram-1".',
+    );
+    expect(prompt).toContain("Comment on Volume and Board · Report: Should Report be a queue?");
+  });
+
   it("tells the agent where on the drawn block a marked area sits, in percent", () => {
     const prompt = canvasCommentAgentPrompt({
       definition: canvasFixture,

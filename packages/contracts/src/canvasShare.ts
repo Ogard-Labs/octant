@@ -65,6 +65,10 @@ import {
   CanvasBarListScale,
   CanvasBlock,
   CanvasSpreadsheetCurrencyCode,
+  CanvasSpreadsheetCellFormat,
+  CANVAS_MAX_SPREADSHEET_CELL_FORMATS,
+  canvasSpreadsheetCellFormatsIssue,
+  canvasSpreadsheetUsesCellFormats,
   CanvasSpreadsheetErrorCode,
   CanvasWhiteboardConnector,
   CanvasWhiteboardItem,
@@ -139,6 +143,8 @@ import {
   CANVAS_MAX_FIGURE_CAPTION_LENGTH,
   CanvasDocumentSetup,
   CanvasDocumentStatus,
+  CANVAS_SHEET_READING_MAX_ROWS,
+  CANVAS_SHEET_READINGS_SCHEMA_VERSION,
   type CanvasDefinition,
   type CanvasVersion,
 } from "./canvas";
@@ -332,11 +338,41 @@ export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit require
 // nothing. It is carried only beside the JSX it stands for, and holds none.
 export const CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION = 36;
 export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires Canvas share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 36 as const;
-// The newest Canvas block version a share at this version names. Canvas
-// schema version 54 adds only a flow transition's motion, which stays behind
-// as a deck's does, so a block of that version leaves named as version 53.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 53 as const;
+// Version 37 accompanies the Canvas version of cell formats
+// (`CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION`): a range of cells in a
+// format of its own, which the share viewer reads its numbers in. A public
+// link writes a sheet's values as the host worked them out, as it always has.
+export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 37;
+export const CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT = `A format on a range of cells requires Canvas share version ${String(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`;
+// Version 38 lets a dashboard's filters travel: each filter's column label and
+// values, and for each chart placed in it and drawn down one column of the
+// filtered sheet, which value each point holds in each filter, all worked out
+// by the host. The share viewer only hides the points a pick leaves out; a
+// public link draws the dashboard unfiltered, as it always has.
+export const CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION = 38;
+export const CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT = `A dashboard's filters require Canvas share version ${String(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION)}.`;
+/** The most filters a shared dashboard offers, as many as a dashboard names. */
+export const CANVAS_SHARE_DASHBOARD_MAX_FILTERS = 3;
+/** The most values a shared filter lists, as many as the window offers. */
+export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES = 64;
+/** The most points of one chart a shared dashboard's filters name. */
+export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS = CANVAS_MAX_SPREADSHEET_ROWS;
+
+// Version 39 accompanies the Canvas version of sheet readings
+// (`CANVAS_SHEET_READINGS_SCHEMA_VERSION`): a metric or table drawn
+// from a sheet leaves with the rows behind it, as the host read them, so a
+// snapshot's reader opens them without a sheet. A public link carries none.
+export const CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION = 39;
+export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or table require Canvas share version ${String(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION)}.`;
+
+export const CANVAS_SHARE_SCHEMA_VERSION = 39 as const;
+// The newest Canvas block version a share at this version names: sheet
+// readings. Canvas schema version 54 adds only a flow transition's motion,
+// which stays behind as a deck's does: the share drops it from every edge, so
+// a flow leaves without it whatever version it names. The Canvas versions
+// after sheet readings, a Project file named inline and the Canvas's own
+// setting for how its agent edits, add nothing a share carries.
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = CANVAS_SHEET_READINGS_SCHEMA_VERSION;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -373,6 +409,9 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   33,
   34,
   35,
+  36,
+  37,
+  38,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -686,6 +725,38 @@ const ExportUrl = Schema.String.check(
 );
 const ExportScalar = Schema.Union([ExportText, Schema.Number, Schema.Boolean, Schema.Null]);
 
+/**
+ * The rows behind a metric or table drawn from a sheet, from share version 39,
+ * as the host read them: the sheet's columns, and each row by its number on
+ * the sheet with its values. The viewer formats them and computes nothing.
+ */
+const ExportSheetRows = Schema.Struct({
+  sheetName: ExportLabel,
+  columns: Schema.NonEmptyArray(
+    Schema.Struct({
+      id: boundedToken("CanvasTableColumnId"),
+      label: ExportLabel,
+      type: Schema.Literals(["text", "number", "boolean", "date", "currency", "percent"]),
+      format: Schema.optional(CanvasNumberFormat),
+      currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
+    }),
+  ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS)),
+  rows: Schema.Array(
+    Schema.Struct({
+      rowNumber: Schema.Int.check(
+        Schema.isBetween({ minimum: 1, maximum: CANVAS_MAX_SPREADSHEET_ROWS }),
+      ),
+      cells: Schema.Array(ExportScalar).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_COLUMNS)),
+    }),
+  ).check(Schema.isMaxLength(CANVAS_SHEET_READING_MAX_ROWS)),
+}).check(
+  Schema.makeFilter((rows) =>
+    rows.rows.every((row) => row.cells.length === rows.columns.length)
+      ? true
+      : "Each row behind a reading holds one value for every column.",
+  ),
+);
+
 const exportHeatmapFields = {
   ...exportBlockFields,
   kind: Schema.Literal("heatmap"),
@@ -748,6 +819,7 @@ export const CanvasStaticExportBlock = Schema.Union([
     ),
     goodDirection: Schema.optional(CanvasMetricDirection),
     caption: Schema.optional(ExportText),
+    sheetRows: Schema.optional(ExportSheetRows),
   }),
   Schema.Struct({
     ...exportBlockFields,
@@ -792,7 +864,14 @@ export const CanvasStaticExportBlock = Schema.Union([
     rows: Schema.Array(Schema.Array(ExportScalar).check(Schema.isMaxLength(64))).check(
       Schema.isMaxLength(1_024),
     ),
-  }),
+    sheetRows: Schema.optional(ExportSheetRows),
+  }).check(
+    Schema.makeFilter((table) =>
+      table.sheetRows === undefined || table.sheetRows.rows.length === table.rows.length
+        ? true
+        : "The rows behind a shared table match its rows, one for one.",
+    ),
+  ),
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("chart"),
@@ -1325,7 +1404,54 @@ export const CanvasStaticExportBlock = Schema.Union([
         ),
       }),
     ).check(Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS)),
-  }),
+    /**
+     * The filters a reader sets, from share version 38, as the host worked
+     * them out: each filter's column label and the values it offers, and for
+     * each chart the filters reach, the index of each point's value in each
+     * filter (-1 for a value past the list, which no pick keeps).
+     */
+    filters: Schema.optional(
+      Schema.Struct({
+        filters: Schema.NonEmptyArray(
+          Schema.Struct({
+            label: ExportLabel,
+            values: Schema.NonEmptyArray(ExportLabel).check(
+              Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES),
+            ),
+          }),
+        ).check(Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_MAX_FILTERS)),
+        charts: Schema.Array(
+          Schema.Struct({
+            blockId: boundedToken("CanvasBlockId"),
+            points: Schema.Array(
+              Schema.Array(
+                Schema.Int.check(
+                  Schema.isBetween({
+                    minimum: -1,
+                    maximum: CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES - 1,
+                  }),
+                ),
+              ).check(Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_MAX_FILTERS)),
+            ).check(Schema.isMaxLength(CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS)),
+          }),
+        ).check(Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS)),
+      }).check(
+        Schema.makeFilter((shared) => {
+          const issue = canvasShareDashboardFiltersIssue(shared);
+          return issue === undefined ? true : issue;
+        }),
+      ),
+    ),
+  }).check(
+    Schema.makeFilter((dashboard) =>
+      dashboard.filters === undefined ||
+      dashboard.filters.charts.every((chart) =>
+        dashboard.cells.some((cell) => String(cell.blockId) === String(chart.blockId)),
+      )
+        ? true
+        : "A dashboard's filters reach only charts it places.",
+    ),
+  ),
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("image"),
@@ -1648,7 +1774,17 @@ export const CanvasStaticExportBlock = Schema.Union([
             ),
           ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES)),
         ),
-      }),
+        cellFormats: Schema.optional(
+          Schema.Array(CanvasSpreadsheetCellFormat).check(
+            Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS),
+          ),
+        ),
+      }).check(
+        Schema.makeFilter((sheet) => {
+          const issue = canvasSpreadsheetCellFormatsIssue(sheet);
+          return issue === undefined ? true : issue;
+        }),
+      ),
     ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS)),
   }),
   Schema.Struct({
@@ -1963,6 +2099,21 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareJsxScriptIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareSheetCellFormatsIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareDashboardFiltersIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT },
+    ),
+    Schema.makeFilter((document) => canvasShareDashboardFiltersFitCharts(document.blocks), {
+      message: "A dashboard's filters reach only charts the share holds, point for point.",
+    }),
+    Schema.makeFilter(
+      (document) => canvasShareSheetRowsIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_SHEET_ROWS_REQUIREMENT },
+    ),
   );
 
 /**
@@ -2030,6 +2181,98 @@ export function canvasShareDeckBuildsIsAdmitted(
     !blocks.some(
       (block) => block.kind === "deck" && block.slides.some((slide) => slide.builds !== undefined),
     )
+  );
+}
+
+/** Whether a block carries the rows behind it, which share version 39 introduced. */
+export function canvasShareBlockCarriesSheetRows(block: CanvasStaticExportBlock): boolean {
+  return (block.kind === "metric" || block.kind === "table") && block.sheetRows !== undefined;
+}
+
+/** Whether a share's blocks fit its version: the rows behind a reading need share version 39. */
+export function canvasShareSheetRowsIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION ||
+    !blocks.some(canvasShareBlockCarriesSheetRows)
+  );
+}
+
+/**
+ * Why a shared dashboard's filters do not hold together, or undefined when
+ * they do: each chart lists each point's value once for every filter, as an
+ * index the filter lists, and names a chart once.
+ */
+export function canvasShareDashboardFiltersIssue(shared: {
+  readonly filters: ReadonlyArray<{ readonly values: ReadonlyArray<string> }>;
+  readonly charts: ReadonlyArray<{
+    readonly blockId: string;
+    readonly points: ReadonlyArray<ReadonlyArray<number>>;
+  }>;
+}): string | undefined {
+  const named = new Set<string>();
+  for (const chart of shared.charts) {
+    if (named.has(String(chart.blockId))) return "A dashboard's filters name each chart once.";
+    named.add(String(chart.blockId));
+    for (const point of chart.points) {
+      if (point.length !== shared.filters.length) {
+        return "Each point of a filtered chart holds one value for every filter.";
+      }
+      if (point.some((index, filter) => index >= (shared.filters[filter]?.values.length ?? 0))) {
+        return "A filtered point names a value its filter lists.";
+      }
+    }
+  }
+  return undefined;
+}
+
+/** Whether a share's blocks fit its version: a dashboard's filters need share version 38. */
+export function canvasShareDashboardFiltersIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "dashboard" && block.filters !== undefined)
+  );
+}
+
+/**
+ * Whether each chart a shared dashboard's filters reach is a chart the share
+ * holds, with as many points in every series as the filters name.
+ */
+export function canvasShareDashboardFiltersFitCharts(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+): boolean {
+  const charts = new Map(
+    blocks.flatMap((block) =>
+      block.kind === "chart" ? [[String(block.blockId), block] as const] : [],
+    ),
+  );
+  return blocks.every(
+    (block) =>
+      block.kind !== "dashboard" ||
+      block.filters === undefined ||
+      block.filters.charts.every((reached) => {
+        const chart = charts.get(String(reached.blockId));
+        return (
+          chart !== undefined &&
+          chart.series.every((series) => series.points.length === reached.points.length)
+        );
+      }),
+  );
+}
+
+/** Whether a share's blocks fit its version: a format on a range of cells needs share version 37. */
+export function canvasShareSheetCellFormatsIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION ||
+    !blocks.some(canvasSpreadsheetUsesCellFormats)
   );
 }
 

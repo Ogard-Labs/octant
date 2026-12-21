@@ -541,8 +541,13 @@ describe("an authored revision of an older Canvas", () => {
     expect(() =>
       applyAuthoredRevision(older, [...older.blocks, written("See [below](#block-missing).")]),
     ).toThrow(/block-missing/u);
+    // A file of the Project is named from this version, but never by a path
+    // that leaves the Project's folder.
     expect(() =>
-      applyAuthoredRevision(older, [...older.blocks, written("See [a file](octant:file/notes).")]),
-    ).toThrow(/octant:file/u);
+      applyAuthoredRevision(older, [
+        ...older.blocks,
+        written("See [a file](octant:file/../notes)."),
+      ]),
+    ).toThrow(/writes octant:file\/\.\.\/notes/u);
   });
 });

@@ -6,6 +6,7 @@ import { Markdown } from "../../markdown/Markdown";
 import { CanvasDocumentProseContext } from "../canvasDocumentProseContext";
 import type {
   RichTextBlockInsert,
+  RichTextChartSource,
   RichTextEditorProps,
   RichTextReferenceOption,
 } from "../editor/RichTextEditor";
@@ -23,6 +24,12 @@ export interface CanvasDocumentEditRuntime {
   readonly onUpdateBlock: (block: CanvasBlock, coalesceKey?: string) => void;
   readonly onDeleteBlock?: (blockId: string) => void;
   readonly onMoveBlock?: (blockId: string, direction: "up" | "down") => void;
+  /** Moves a block beside another, as a drag of its grip in the document drops it. */
+  readonly onMoveBlockTo?: (
+    blockId: string,
+    targetBlockId: string,
+    place: "before" | "after",
+  ) => void;
   readonly canUndo?: boolean;
   readonly canRedo?: boolean;
   readonly onUndo?: () => void;
@@ -35,10 +42,18 @@ export interface CanvasDocumentEditRuntime {
   readonly onDiscardReload?: () => void;
   /** Adds a typed block after this one: what `/` in the text editor inserts. */
   readonly onInsertBlockAfter?: (blockId: string, kind: RichTextBlockInsert) => void;
+  /** The Canvas's sheets `/` may chart, and the chart it adds after a text block. */
+  readonly chartSources?: ReadonlyArray<RichTextChartSource>;
+  readonly onInsertChartAfter?: (blockId: string, sourceId: string) => void;
+  /** Opens the picture picker for an image block after this one. */
+  readonly onPickImageAfter?: (blockId: string) => void;
   /** Adds a block a block made after it, such as the chart **Chart this** binds to a sheet. */
   readonly onAddBlockAfter?: (blockId: string, block: CanvasBlock) => void;
   /** What `@` in the text editor may name, as the host lists it for this window. */
-  readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+  readonly searchReferences?: (
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<RichTextReferenceOption>>;
 }
 
 /**
@@ -227,9 +242,12 @@ export function TextBlocks({
       if (editing && editRuntime !== undefined) {
         const blockId = String(block.blockId);
         const insertAfter = editRuntime.onInsertBlockAfter;
+        const chartAfter = editRuntime.onInsertChartAfter;
+        const pickImageAfter = editRuntime.onPickImageAfter;
         const editorProps: RichTextEditorProps = {
           text: lastCommittedTextRef.current,
           label: `Edit text block ${blockId}`,
+          askBlockId: block.blockId,
           onChange: (next) => {
             setDraft(next);
             lastCommittedTextRef.current = next;
@@ -243,6 +261,13 @@ export function TextBlocks({
           ...(editRuntime.searchReferences === undefined
             ? {}
             : { searchReferences: editRuntime.searchReferences }),
+          ...(chartAfter === undefined || editRuntime.chartSources === undefined
+            ? {}
+            : {
+                chartSources: editRuntime.chartSources,
+                onInsertChart: (sourceId: string) => chartAfter(blockId, sourceId),
+              }),
+          ...(pickImageAfter === undefined ? {} : { onInsertImage: () => pickImageAfter(blockId) }),
         };
         return (
           <div className="canvas-block__rich-text-editor">

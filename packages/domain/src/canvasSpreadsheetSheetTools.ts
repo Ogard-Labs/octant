@@ -1,6 +1,7 @@
 import {
   CANVAS_MAX_CHART_TITLE_LENGTH,
   CANVAS_MAX_SERIES,
+  CANVAS_MAX_SPREADSHEET_CELL_FORMATS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   type CanvasChartBlock,
@@ -9,10 +10,12 @@ import type {
   CanvasBlock,
   CanvasScalar,
   CanvasSpreadsheetBlock,
+  CanvasSpreadsheetCellFormat,
   CanvasSpreadsheetCellValue,
   CanvasSpreadsheetColumn,
   CanvasSpreadsheetErrorCode,
   CanvasSpreadsheetSheet,
+  CanvasSpreadsheetTotal,
   CanvasSpreadsheetValidation,
 } from "@octant/contracts/canvas";
 import {
@@ -326,22 +329,33 @@ export function spreadsheetSheetTotals(
   sheet: CanvasSpreadsheetSheet,
 ): ReadonlyArray<CanvasScalar | undefined> | undefined {
   if (!sheet.columns.some((column) => column.total !== undefined)) return undefined;
-  return sheet.columns.map((column, col) => {
-    if (column.total === undefined) return undefined;
-    const values = sheet.rows.map((row) => spreadsheetCellDisplayValue(row.cells[col]));
-    if (column.total === "count") {
-      return values.filter((value) => value !== null && value !== "").length;
-    }
-    const numbers = values.filter(
-      (value): value is number => typeof value === "number" && Number.isFinite(value),
-    );
-    if (column.total === "sum") return numbers.reduce((total, value) => total + value, 0);
-    if (numbers.length === 0) return undefined;
-    if (column.total === "average") {
-      return numbers.reduce((total, value) => total + value, 0) / numbers.length;
-    }
-    return column.total === "min" ? Math.min(...numbers) : Math.max(...numbers);
-  });
+  return sheet.columns.map((column, col) =>
+    column.total === undefined
+      ? undefined
+      : spreadsheetTotalOf(
+          sheet.rows.map((row) => spreadsheetCellDisplayValue(row.cells[col])),
+          column.total,
+        ),
+  );
+}
+
+/**
+ * One total over computed values, as a totals row reads it: count counts
+ * every value, and the rest read the numbers, undefined where there are none
+ * to average or compare.
+ */
+export function spreadsheetTotalOf(
+  values: ReadonlyArray<CanvasScalar>,
+  total: CanvasSpreadsheetTotal,
+): number | undefined {
+  if (total === "count") return values.filter((value) => value !== null && value !== "").length;
+  const numbers = values.filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value),
+  );
+  if (total === "sum") return numbers.reduce((sum, value) => sum + value, 0);
+  if (numbers.length === 0) return undefined;
+  if (total === "average") return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
+  return total === "min" ? Math.min(...numbers) : Math.max(...numbers);
 }
 
 /** The words a totals row's label cell reads for a column's total. */
@@ -633,4 +647,145 @@ export function spreadsheetSelectionChart(input: {
   } catch {
     return { kind: "refused", reason: "The range could not be drawn as a chart." };
   }
+}
+
+/** A sheet `/` in the text editor may chart whole, and the chart it makes. */
+export interface CanvasChartableSheet {
+  /** The spreadsheet block and the sheet, as one id the editor's menu carries. */
+  readonly id: string;
+  readonly label: string;
+  readonly chart: (chartBlockId: string) => CanvasChartBlock | undefined;
+}
+
+/**
+ * The sheets of a document that chart whole: every row, the first column
+ * naming the categories and each column after it a series of numbers. Only
+ * these are offered, so a chart inserted from the text editor always draws;
+ * a sheet that needs a narrower range is charted from the sheet itself with
+ * **Chart this**. A sheet is named by its spreadsheet's title, or by its own
+ * name in that spreadsheet when the spreadsheet holds several.
+ */
+export function canvasChartableSheets(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasChartableSheet> {
+  const sheets: CanvasChartableSheet[] = [];
+  for (const block of blocks) {
+    if (block.kind !== "spreadsheet") continue;
+    for (const sheet of block.sheets) {
+      if (sheet.rows.length === 0 || sheet.columns.length < 2) continue;
+      const range: SpreadsheetCellRange = {
+        top: 0,
+        left: 0,
+        bottom: sheet.rows.length - 1,
+        right: sheet.columns.length - 1,
+      };
+      const chart = (chartBlockId: string) => {
+        const made = spreadsheetSelectionChart({ block, sheet, range, chartBlockId });
+        return made.kind === "chart" ? made.chart : undefined;
+      };
+      if (chart("chart-probe") === undefined) continue;
+      sheets.push({
+        id: `${String(block.blockId)}/${String(sheet.sheetId)}`,
+        label: block.sheets.length === 1 ? block.title : `${sheet.name} in ${block.title}`,
+        chart,
+      });
+    }
+  }
+  return sheets;
+}
+
+/** The rectangle a sheet's own address names, or undefined for one on another sheet. */
+function sheetRangeOf(address: string): SpreadsheetCellRange | undefined {
+  const parsed = parseRangeRef(address);
+  if (parsed === undefined || parsed.sheetName !== undefined) return undefined;
+  return {
+    top: parsed.startRow,
+    left: parsed.startCol,
+    bottom: parsed.endRow,
+    right: parsed.endCol,
+  };
+}
+
+/**
+ * The format a cell reads in over its column's: that of the last range that
+ * holds it, as a later format laid over an earlier one wins, or none.
+ */
+export function spreadsheetCellFormatAt(
+  sheet: Pick<CanvasSpreadsheetSheet, "cellFormats">,
+  row: number,
+  col: number,
+): CanvasSpreadsheetCellFormat | undefined {
+  const formats = sheet.cellFormats ?? [];
+  for (let index = formats.length - 1; index >= 0; index -= 1) {
+    const entry = formats[index];
+    if (entry === undefined) continue;
+    const range = sheetRangeOf(entry.range);
+    if (range !== undefined && spreadsheetRangeContains(range, row, col)) return entry;
+  }
+  return undefined;
+}
+
+/** What remains of one rectangle with another cut out: up to four rectangles. */
+function rangeWithout(
+  range: SpreadsheetCellRange,
+  cut: SpreadsheetCellRange,
+): ReadonlyArray<SpreadsheetCellRange> {
+  const top = Math.max(range.top, cut.top);
+  const bottom = Math.min(range.bottom, cut.bottom);
+  const left = Math.max(range.left, cut.left);
+  const right = Math.min(range.right, cut.right);
+  if (top > bottom || left > right) return [range];
+  const pieces: SpreadsheetCellRange[] = [];
+  if (range.top < top) pieces.push({ ...range, bottom: top - 1 });
+  if (bottom < range.bottom) pieces.push({ ...range, top: bottom + 1 });
+  if (range.left < left) pieces.push({ top, bottom, left: range.left, right: left - 1 });
+  if (right < range.right) pieces.push({ top, bottom, left: right + 1, right: range.right });
+  return pieces;
+}
+
+/** A format a person or the agent gives a range of cells, without its range. */
+export type SpreadsheetCellFormatChoice = Omit<CanvasSpreadsheetCellFormat, "range">;
+
+/**
+ * The sheet with a range of cells set to a format, or back to its column's
+ * when `choice` is undefined. What the range covers of earlier formats is cut
+ * out of them, so a sheet keeps one format a cell and never piles them up. A
+ * sheet holds at most 32 ranges; a change that would need more is refused.
+ */
+export function withSpreadsheetCellFormat(
+  sheet: CanvasSpreadsheetSheet,
+  range: SpreadsheetCellRange,
+  choice: SpreadsheetCellFormatChoice | undefined,
+):
+  | { readonly kind: "sheet"; readonly sheet: CanvasSpreadsheetSheet }
+  | { readonly kind: "refused"; readonly reason: string } {
+  const kept = (sheet.cellFormats ?? []).flatMap((entry): CanvasSpreadsheetCellFormat[] => {
+    const own = sheetRangeOf(entry.range);
+    if (own === undefined) return [];
+    return rangeWithout(own, range).map((piece) => ({
+      ...entry,
+      range: spreadsheetRangeAddress(piece),
+    }));
+  });
+  const next =
+    choice === undefined
+      ? kept
+      : [
+          ...kept,
+          {
+            range: spreadsheetRangeAddress(range),
+            format: choice.format,
+            ...(choice.format === "currency" && choice.currencyCode !== undefined
+              ? { currencyCode: choice.currencyCode }
+              : {}),
+          },
+        ];
+  if (next.length > CANVAS_MAX_SPREADSHEET_CELL_FORMATS) {
+    return {
+      kind: "refused",
+      reason: `A sheet holds at most ${String(CANVAS_MAX_SPREADSHEET_CELL_FORMATS)} formatted ranges. Format whole columns instead.`,
+    };
+  }
+  const { cellFormats: _previous, ...rest } = sheet;
+  return { kind: "sheet", sheet: next.length === 0 ? rest : { ...rest, cellFormats: next } };
 }

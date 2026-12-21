@@ -47,12 +47,14 @@ import { ArtifactLibraryService } from "../canvas/artifactLibraryService";
 import { copyClaudePageToCanvas } from "../canvas/claudePageCanvasCopy";
 import { createCanvasRouteHandler, resolveCanvasActiveContext } from "../canvasRoutes";
 import { CanvasEventStore } from "../canvas/canvasEventStore";
+import { canvasProjectFileRoot } from "../canvas/canvasProjectFileRoot";
 import { canvasOutsideContentWriters, markCanvasReader } from "../canvas/canvasOutsideContentMark";
 import { CanvasVersionImageStore } from "../canvas/canvasVersionImages";
 import type { CanvasProjectionEntry } from "../canvas/canvasProjection";
 import { CanvasService, type CanvasServiceDependencies } from "../canvas/canvasService";
 import { CanvasChoiceAnswerService } from "../canvas/canvasChoiceAnswerService";
 import { CanvasCommentService } from "../canvas/canvasCommentService";
+import { CanvasSuggestionStore } from "../canvas/canvasSuggestionStore";
 import { CanvasTagService, MediaArtifactTagService } from "../canvas/canvasTagService";
 import type { VideoRouteHandler } from "../video/videoRoutes";
 import { CanvasShareEventStore } from "../canvas/canvasShareEventStore";
@@ -756,6 +758,14 @@ export function wireCanvas(deps: CanvasDependencies) {
       onLocalVersionCommitted: (version) => {
         void canvasVersionImages.record(version);
       },
+      // An agent's revision of a Canvas set to have it suggest is held here,
+      // in the Canvas's own suggestions aggregate, never as a version; neither
+      // the mirror nor artifact sync is told until the person accepts.
+      suggestions: new CanvasSuggestionStore({
+        journal: persistence.journal,
+        uuid: randomUUID,
+        actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+      }),
     },
     {
       // Reauthorize every source against authoritative server state; the
@@ -1114,6 +1124,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       });
     },
     canvas: canvasService,
+    pendingSuggestion: (canvasId) => canvasService.pendingSuggestion(canvasId),
     commentRequests: (canvasId) => canvasCommentService.agentRequests(canvasId),
     addAgentComments: (input) => canvasCommentService.addAgentComments(input),
     choiceAnswers: (canvasId) => canvasChoiceAnswerService.answersForAgent(canvasId),
@@ -1653,6 +1664,17 @@ export function wireCanvas(deps: CanvasDependencies) {
     ...(options.desktopBridgeSecret === undefined
       ? {}
       : { desktopBridgeSecret: options.desktopBridgeSecret }),
+    // `@` in a Canvas document names a file of the Canvas's own thread's
+    // folder, the one a cited file opens from: the route checks the reader
+    // before it asks where the folder is.
+    projectFiles: {
+      folder: (owner) =>
+        canvasProjectFileRoot(owner, {
+          readProject: (projectId) => persistence.readProject(projectId),
+          readWorkThread: (threadId) => workThreadProjection.read(threadId as never),
+          codeCheckoutRoot: codeThreadCheckoutRoot,
+        }),
+    },
     listDesignSystems: async (projectId) => {
       const project = persistence.readProject(decodeProjectId(projectId));
       const folders = project === undefined ? undefined : designSystemFolders(project);
@@ -1834,9 +1856,18 @@ export function appendArtifactMirrorBundleVersion(input: {
     undefined,
     input.actor,
   );
-  return result.kind === "accepted"
-    ? { kind: "accepted", versionId: String(result.receipt.versionId) }
-    : { kind: "denied", message: result.message };
+  if (result.kind === "accepted") {
+    return { kind: "accepted", versionId: String(result.receipt.versionId) };
+  }
+  // The host's own re-import is never an agent's, so it is never held as a
+  // suggestion; were it held, nothing was written.
+  return {
+    kind: "denied",
+    message:
+      result.kind === "denied"
+        ? result.message
+        : "The Canvas held the re-import as a suggestion and wrote nothing.",
+  };
 }
 
 /**
