@@ -633,7 +633,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .side-panel-add {
-  --oct-menu-row-h: var(--oct-nav-row-h);
   --oct-menu-inset: var(--oct-space-2);
 }
 

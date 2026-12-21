@@ -1484,6 +1484,8 @@ listing and the first five requests under the repository name. **Show N more**
 reveals the rest here and in the empty panel. Search covers the whole listing
 without first expanding it. Each request's glyph and number
 use its reported state. Back or Escape returns to the group entry.
+Its rows are the shared 28px menu rows, as in the tab row's "…" menu beside
+it: 32px rows there drew two row heights in two neighbouring menus.
 A tool the thread cannot use yet stays disabled with its reason. A tool
 already open shows a check in a slot every row keeps, and is described as open:
 the word "Open" on every row of a panel with every tool open said nothing, and
