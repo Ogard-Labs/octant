@@ -222,3 +222,11 @@
 #settings-permissions .shield-servers__picker > .setrow {
   padding: 0;
 }
+
+/* Computer use: rules only this Settings page uses. */
+
+/* A place in System Settings is one unit of its sentence: beside the status
+   and the button it broke as "Privacy &" / "Security → Accessibility". */
+#settings-computer-use .computer-use-setup__path {
+  white-space: nowrap;
+}
