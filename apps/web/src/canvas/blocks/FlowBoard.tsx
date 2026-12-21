@@ -1,3 +1,4 @@
+import "../../styles/canvas-flow-board.css";
 import type { CanvasBlock, CanvasFlowBlock, CanvasMockupBlock } from "@octant/contracts/canvas";
 import {
   CANVAS_MOCKUP_DEVICE_NAME,

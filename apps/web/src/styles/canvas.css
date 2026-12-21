@@ -2663,23 +2663,6 @@
   aspect-ratio: var(--octant-diagram-aspect-ratio);
 }
 
-/* Below the width that draws its screens at 100% the board scrolls sideways
-   (at 900 they drew at 64%, their words about 8px). */
-.canvas-flow-board__scroll {
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.canvas-flow-board__scroll > .canvas-board__svg {
-  display: block;
-  width: 100%;
-  min-width: var(--canvas-flow-natural-width, 0);
-}
-
-.canvas-view--thread .canvas-flow-board__scroll > .canvas-board__svg {
-  min-width: 0;
-}
-
 .canvas-board[data-editable="true"] .canvas-board__node {
   cursor: move;
 }

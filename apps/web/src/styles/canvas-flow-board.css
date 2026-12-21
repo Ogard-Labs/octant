@@ -1,0 +1,19 @@
+/* A flow board below the width that draws its screens at 100% scrolls
+   sideways rather than shrinking them (at 900 they drew at 64%, their words
+   about 8px). Beside the comments drawer its floor is the picture's own width
+   (canvas.css); in a thread the board keeps the picture's proportions and has
+   no floor. */
+.canvas-flow-board__scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.canvas-flow-board__scroll > .canvas-board__svg {
+  display: block;
+  width: 100%;
+  min-width: var(--canvas-flow-natural-width, 0);
+}
+
+.canvas-view--thread .canvas-flow-board__scroll > .canvas-board__svg {
+  min-width: 0;
+}
