@@ -312,9 +312,11 @@
   white-space: nowrap;
 }
 
-/* At most two lines; one line takes one line's room. */
+/* At most two lines; one line takes one line's room. Pretty wrapping keeps a
+   word from standing alone on the second line ("it."). */
 .canvas-start-from__summary {
   display: -webkit-box;
+  text-wrap: pretty;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
