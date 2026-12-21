@@ -36,6 +36,7 @@ import {
 } from "@octant/contracts";
 import { INDEFINITE_SNOOZE_UNTIL, listEligibleImageProfiles } from "@octant/domain";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import { createThreadImageAgentTools, IMAGE_TOOL_NAME } from "../image/imageAgentTools";
 import { ImageGenerationOfferService } from "../image/imageGenerationOfferService";
 import { imageOfferDecisionRules } from "../image/imageOfferDecisionRules";
@@ -411,6 +412,7 @@ function openFixture(options?: {
   readonly octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly personMemoryBlock?: ChatServiceOptions["personMemoryBlock"];
   readonly markTurnTyped?: ChatServiceOptions["markTurnTyped"];
+  readonly admitPrompt?: ChatServiceOptions["admitPrompt"];
   readonly liveTurns?: import("../liveTurn/liveTurnRegistry").LiveTurnRegistry;
   readonly awaitsHarnessApproval?: (threadId: string) => boolean;
   readonly resolveSideChatReturns?: import("./sideChatReturn").SideChatReturnResolver;
@@ -936,6 +938,7 @@ function openFixture(options?: {
       ? {}
       : { personMemoryBlock: options.personMemoryBlock }),
     ...(options?.markTurnTyped === undefined ? {} : { markTurnTyped: options.markTurnTyped }),
+    ...(options?.admitPrompt === undefined ? {} : { admitPrompt: options.admitPrompt }),
     ...(options?.resolveSideChatReturns === undefined
       ? {}
       : { resolveSideChatReturns: options.resolveSideChatReturns }),
@@ -2020,6 +2023,50 @@ describe("ChatService", () => {
     await vi.waitFor(() =>
       expect(fakeDriver.sentTurns.map((turn) => turn.prompt)).toEqual(["/deploy now"]),
     );
+  });
+
+  it("hands the provider Octant's artifact command only as the request it stands for, and refuses a bare one that opens the thread's artifact", async () => {
+    let deck: { readonly canvasId: string; readonly title: string } | undefined;
+    const { service, fakeDriver } = openFixture({
+      admitPrompt: ({ prompt }) => admitComposerArtifactPrompt(prompt, () => deck),
+    });
+    const created = await service.execute({
+      kind: "create-chat-thread",
+      hostId: "local",
+      title: "Commands",
+    });
+    if (created.kind !== "thread-created") throw new Error("Expected thread-created result.");
+    // Sent straight to the host, as an API client or another device would.
+    await expect(
+      service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: created.thread.version,
+        prompt: "/deck launch review",
+      }),
+    ).resolves.toMatchObject({ kind: "turn-created" });
+    await vi.waitFor(() =>
+      expect(fakeDriver.sentTurns.map((turn) => turn.prompt)).toEqual([
+        "Make a slide deck in a new Canvas: launch review",
+      ]),
+    );
+    await until(
+      () => service.read(created.thread.id).turns[0]?.attempts[0]?.outcome === "completed",
+    );
+
+    deck = { canvasId: crypto.randomUUID(), title: "Launch review" };
+    await expect(
+      service.execute({
+        kind: "send-chat-turn",
+        threadId: created.thread.id,
+        expectedVersion: service.read(created.thread.id).thread.version,
+        prompt: "/deck",
+      }),
+    ).rejects.toMatchObject({
+      failure: { category: "invalid", message: expect.stringContaining("“Launch review”") },
+    });
+    expect(fakeDriver.sentTurns).toHaveLength(1);
+    expect(service.read(created.thread.id).turns).toHaveLength(1);
   });
 
   it("restores a model's Verify tools record from the catalogue after a restart, never from an invalidated one", async () => {

@@ -299,9 +299,13 @@ export function useThreadMessageQueue(options: {
           if (
             !fresh &&
             result.status === "refused" &&
-            !["invalid-payload", "queue-full", "not-editable", "invalid-order"].includes(
-              result.reason,
-            )
+            ![
+              "invalid-payload",
+              "queue-full",
+              "not-editable",
+              "invalid-order",
+              "artifact-command",
+            ].includes(result.reason)
           ) {
             keepUncertain(
               "This computer cannot confirm the earlier submission with current access. Its receipt is kept; restore access and check again.",

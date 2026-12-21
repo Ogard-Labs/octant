@@ -72,7 +72,17 @@ conversation and sends nothing. With words after it, or with no such
 artifact (always, in a first-turn draft, which has no thread yet), it becomes
 a plain request (`/deck launch review` becomes `Make a slide deck in a new
 Canvas: launch review`), so no provider ever receives `/deck`, even one with a
-command of its own by that name. The newest is named by the host through the
+command of its own by that name. The host holds the same rule wherever a
+message arrives, through the same shared reading: a Chat, Work, or Code turn
+it admits, and a queued message it stores or changes, so a phone, a paired
+device, or an API client fares as a window does. Words after the command are
+sent as the same request. A bare command where the thread holds such an
+artifact is refused with the artifact's name (the queue's reason is
+`artifact-command`), since only a window on the computer opens it; a phone
+shows that sentence. A host that cannot read the thread's artifacts refuses a
+bare command rather than guess. A retry of a message admitted before the
+thread held the artifact keeps the request it was admitted as, and the host's
+own deliveries carry no typed words and pass as sent. The newest is named by the host through the
 read that lists the Canvases the thread shows, under the same authority, and
 the person's claim to have typed the draft carries over to the request,
 which is their command and words in Octant's fixed wording

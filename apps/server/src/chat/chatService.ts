@@ -385,6 +385,7 @@ import type { RuntimeOutsideContentMarking } from "../context/runtimeOutsideCont
 import { STOP_CONFIRMATION_MS } from "../stopConfirmation";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 
 const RESEARCH_TOOL_NAME = WEB_SEARCH_TOOL_DEFINITION.name;
 const DEFAULT_CHAT_PERSONALITY_INSTRUCTIONS = "Be calm, direct, and useful.";
@@ -1004,6 +1005,12 @@ export interface ChatServiceOptions {
     modelId: ProviderModelId,
   ) => Promise<void>;
   /**
+   * The host's check of a turn's words before the turn is admitted: a
+   * leading artifact command becomes the request it stands for, or is
+   * refused, so no provider ever receives it.
+   */
+  readonly admitPrompt?: ComposerPromptAdmit;
+  /**
    * The turn's Computer tool, offered on every eligible turn without a
    * composer selection; undefined when the turn cannot use it.
    */
@@ -1529,6 +1536,7 @@ export class ChatService {
   readonly #resolveExtensionSelectionContext?: ChatExtensionSelectionContextResolver;
   readonly #newThreadOfferIds?: () => ReadonlyArray<ToolExtensionId>;
   readonly #verifyModelToolsOnFirstUse: ChatServiceOptions["verifyModelToolsOnFirstUse"];
+  readonly #admitPrompt: ChatServiceOptions["admitPrompt"];
   readonly #resolveComputerUseTools?: ChatServiceOptions["resolveComputerUseTools"];
   readonly #resolveHostRunTools?: ChatServiceOptions["resolveHostRunTools"];
   readonly #personMemoryBlock?: ChatServiceOptions["personMemoryBlock"];
@@ -1634,6 +1642,7 @@ export class ChatService {
     if (options.newThreadOfferIds !== undefined)
       this.#newThreadOfferIds = options.newThreadOfferIds;
     this.#verifyModelToolsOnFirstUse = options.verifyModelToolsOnFirstUse;
+    this.#admitPrompt = options.admitPrompt;
     if (options.resolveComputerUseTools !== undefined)
       this.#resolveComputerUseTools = options.resolveComputerUseTools;
     if (options.resolveHostRunTools !== undefined)
@@ -3837,9 +3846,37 @@ export class ChatService {
   }
 
   async #sendTurn(
-    command: Extract<ReturnType<typeof decodeChatCommand>, { kind: "send-chat-turn" }>,
+    sent: Extract<ReturnType<typeof decodeChatCommand>, { kind: "send-chat-turn" }>,
     executionContext?: ChatServiceExecutionContext,
   ): Promise<ChatCommandResult> {
+    // A leading `/doc`, `/sheet`, `/deck` or `/design` is Octant's, never the
+    // provider's, whichever window, device or client sent it. A retry is
+    // rewritten the same way, so its submission still matches, and a retry
+    // of a turn admitted before the thread held the artifact keeps the
+    // request it was admitted as.
+    const admitted = this.#admitPrompt?.({
+      mode: "chat",
+      threadId: String(sent.threadId),
+      prompt: sent.prompt,
+    });
+    if (
+      admitted?.kind === "refused" &&
+      (sent.submissionId === undefined ||
+        !(this.#persistence.readChatThreadView(sent.threadId)?.turns ?? []).some(
+          (turn) => String(turn.submissionId) === String(sent.submissionId),
+        ))
+    ) {
+      throw new ChatServiceError(
+        decodeChatFailure({ category: "invalid", message: admitted.message }),
+      );
+    }
+    const prompt =
+      admitted === undefined
+        ? sent.prompt
+        : admitted.kind === "send"
+          ? admitted.prompt
+          : admitted.request;
+    const command = prompt === sent.prompt ? sent : { ...sent, prompt };
     // Before the turn is admitted and its tools are chosen: one check at most
     // per send, and a check that fails leaves the turn to run without tools.
     const used = this.#persistence.readChatThread(command.threadId);

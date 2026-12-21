@@ -69,3 +69,76 @@ export function composerArtifactCommandOpens(
 ): boolean {
   return MEANINGS[name].kinds.includes(kind);
 }
+
+/** The newest artifact a thread holds of a command's kind, as the host read it. */
+export interface ComposerArtifactFound {
+  readonly canvasId: string;
+  readonly title: string;
+}
+
+/**
+ * What the host does with a message before any provider reads it. A message
+ * that does not start with a command is sent as written, and one with words
+ * after the command is sent as the request the command becomes. A bare
+ * command opens the thread's own artifact in a window, so the host refuses
+ * it where the thread has one, naming it, and sends the request where it has
+ * none. When the thread's artifacts cannot be read, it refuses rather than
+ * guess, so a provider never receives the command.
+ */
+export type ComposerArtifactAdmission =
+  | { readonly kind: "send"; readonly prompt: string }
+  | {
+      readonly kind: "refused";
+      readonly reason: "artifact-command";
+      readonly command: ComposerArtifactCommandName;
+      /** The artifact the command opens, when the thread has one. */
+      readonly artifact?: ComposerArtifactFound;
+      readonly message: string;
+      /**
+       * The request the command stands for, for a retry of a message the host
+       * already admitted before the thread held the artifact.
+       */
+      readonly request: string;
+    };
+
+const TITLE_SHOWN_MAX = 120;
+
+export function admitComposerArtifactPrompt(
+  prompt: string,
+  newest: (command: ComposerArtifactCommandName) => ComposerArtifactFound | undefined,
+): ComposerArtifactAdmission {
+  const command = readComposerArtifactCommand(prompt);
+  if (command === undefined) return { kind: "send", prompt };
+  const request = composerArtifactRequest(command);
+  if (command.words === "") {
+    const noun = MEANINGS[command.name].noun;
+    let found: ComposerArtifactFound | undefined;
+    try {
+      found = newest(command.name);
+    } catch {
+      return {
+        kind: "refused",
+        reason: "artifact-command",
+        command: command.name,
+        message: `This thread's ${noun} could not be looked up, so /${command.name} was not sent. Try again.`,
+        request,
+      };
+    }
+    if (found !== undefined) {
+      // Short enough for every client's refusal line, whatever the title.
+      const title =
+        found.title.length > TITLE_SHOWN_MAX
+          ? `${found.title.slice(0, TITLE_SHOWN_MAX - 1).trimEnd()}…`
+          : found.title;
+      return {
+        kind: "refused",
+        reason: "artifact-command",
+        command: command.name,
+        artifact: found,
+        message: `/${command.name} opens this thread's ${noun}, “${title}”, in a window on this computer. Add words after /${command.name} to ask for a new one.`,
+        request,
+      };
+    }
+  }
+  return { kind: "send", prompt: request };
+}

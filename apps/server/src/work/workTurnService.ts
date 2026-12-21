@@ -236,6 +236,7 @@ import { WorkTurnLiveStore } from "./workTurnLiveStore";
 import { WorkTurnUsageStore } from "./workTurnUsageStore";
 import { isRoutineHostScope } from "../routineHostScope";
 import type { ThreadRuntimeScratch } from "../providers/providerRuntimeScratch";
+import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import {
   backgroundSummarySpend,
   backgroundSummarySpendOption,
@@ -442,6 +443,12 @@ export interface ServerWorkTurns {
 
 export interface WorkTurnServiceDependencies {
   readonly moveHeld?: (threadId: string) => boolean;
+  /**
+   * The host's check of a turn's words before the turn is admitted: a
+   * leading artifact command becomes the request it stands for, or is
+   * refused, so no provider ever receives it.
+   */
+  readonly admitPrompt?: ComposerPromptAdmit;
   /**
    * The host's schedule for a thread's wake-ups, read at each session start;
    * absent, or answering undefined, offers the runtime no wake-up tool.
@@ -930,6 +937,7 @@ export type RunningWorkTurnAccess = Map<
 
 export class WorkTurnService {
   readonly #moveHeld: WorkTurnServiceDependencies["moveHeld"];
+  readonly #admitPrompt: WorkTurnServiceDependencies["admitPrompt"];
   /** Turns being prepared, per thread, until they are accepted or refused. */
   readonly #startingTurns = new Map<string, number>();
   /**
@@ -1037,6 +1045,7 @@ export class WorkTurnService {
 
   constructor(dependencies: WorkTurnServiceDependencies) {
     this.#moveHeld = dependencies.moveHeld;
+    this.#admitPrompt = dependencies.admitPrompt;
     this.#platform = dependencies.platform;
     this.#wakeupsForThread = dependencies.wakeupsForThread;
     this.#runningAccess = dependencies.runningAccess ?? new Map();
@@ -1480,10 +1489,11 @@ export class WorkTurnService {
     options?: WorkTurnStartOptions,
   ): Promise<WorkTurnAdmission> {
     this.#assertReady();
-    const command = decodeStartWorkThreadTurnCommand(input);
-    if (this.#moveHeld?.(command.threadId))
+    const sent = decodeStartWorkThreadTurnCommand(input);
+    if (this.#moveHeld?.(sent.threadId))
       throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
-    const existing = this.#projection.lookup(command.requestId);
+    const existing = this.#projection.lookup(sent.requestId);
+    const command = this.#admitCommandPrompt(sent, existing !== undefined);
     if (existing !== undefined && command.delivery === undefined) {
       return this.#lookupMatching(
         command,
@@ -1525,6 +1535,30 @@ export class WorkTurnService {
       if (remaining === 0) this.#startingTurns.delete(key);
       else this.#startingTurns.set(key, remaining);
     }
+  }
+
+  /**
+   * A leading `/doc`, `/sheet`, `/deck` or `/design` is Octant's, never the
+   * provider's, whichever window, device, routine or client sent it. The
+   * host's own deliveries carry no words a person typed, so they pass as
+   * sent. A retry of a turn admitted before the thread held the artifact
+   * keeps the request it was admitted as, so it still matches.
+   */
+  #admitCommandPrompt(
+    sent: ReturnType<typeof decodeStartWorkThreadTurnCommand>,
+    admittedBefore: boolean,
+  ): ReturnType<typeof decodeStartWorkThreadTurnCommand> {
+    if (this.#admitPrompt === undefined || sent.delivery !== undefined) return sent;
+    const outcome = this.#admitPrompt({
+      mode: "work",
+      threadId: String(sent.threadId),
+      prompt: sent.prompt,
+    });
+    if (outcome.kind === "refused" && !admittedBefore) {
+      throw this.#failure("invalid", outcome.message);
+    }
+    const prompt = outcome.kind === "send" ? outcome.prompt : outcome.request;
+    return prompt === sent.prompt ? sent : { ...sent, prompt };
   }
 
   /**

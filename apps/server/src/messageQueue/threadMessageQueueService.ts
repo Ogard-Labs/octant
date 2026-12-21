@@ -25,6 +25,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import { Schema } from "effect";
+import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import { isRoutineHostScope } from "../routineHostScope";
@@ -72,6 +73,12 @@ export interface ThreadMessageQueueServiceOptions {
    * reader would keep offering edit and remove on it until its next read.
    */
   readonly onSteeringChanged?: () => void;
+  /**
+   * The host's check of a message's words before it is queued or changed: a
+   * leading artifact command becomes the request it stands for, or is
+   * refused, so no provider ever receives it.
+   */
+  readonly admitPrompt?: ComposerPromptAdmit;
 }
 /**
  * Whether a thread owes a turn. `active` is a turn its mode is running or has
@@ -93,6 +100,7 @@ export class ThreadMessageQueueService {
   readonly #isRestrictedDevice: (scopeId: WindowId) => boolean;
   readonly #deviceActor: (scopeId: WindowId) => EventActor | undefined;
   readonly #onSteeringChanged: () => void;
+  readonly #admitPrompt: ComposerPromptAdmit | undefined;
   readonly #locks = new Map<string, Promise<void>>();
   readonly #pendingTicks = new Set<string>();
   #allScopesTick: Promise<void> | undefined;
@@ -129,6 +137,7 @@ export class ThreadMessageQueueService {
     this.#isRestrictedDevice = options.isRestrictedDevice ?? (() => false);
     this.#deviceActor = options.deviceActor ?? (() => undefined);
     this.#onSteeringChanged = options.onSteeringChanged ?? (() => undefined);
+    this.#admitPrompt = options.admitPrompt;
   }
   /** The queue as stored, with each message a running turn's runtime is still considering marked. */
   #snapshot(scope: ThreadMessageQueueScope, provider?: string): ThreadMessageQueueSnapshot {
@@ -195,6 +204,42 @@ export class ThreadMessageQueueService {
     return this.#store.state(scope).items.length > 0;
   }
 
+  #admitCommandPrompt(
+    command: ThreadMessageQueueCommand,
+  ):
+    | { readonly kind: "admitted"; readonly command: ThreadMessageQueueCommand }
+    | { readonly kind: "refused"; readonly message: string } {
+    const admit = this.#admitPrompt;
+    if (admit === undefined || (command.kind !== "enqueue" && command.kind !== "edit")) {
+      return { kind: "admitted", command };
+    }
+    const prompt = command.kind === "enqueue" ? command.payload.prompt : command.prompt;
+    const outcome = admit({
+      mode: command.scope.mode,
+      threadId: String(command.scope.threadId),
+      prompt,
+    });
+    // A retry of a message queued before the thread held the artifact keeps
+    // the request it was stored as, so its receipt still answers it.
+    const admitted =
+      outcome.kind === "send"
+        ? outcome.prompt
+        : this.#store.receipt(command.requestId) === undefined
+          ? undefined
+          : outcome.request;
+    if (admitted === undefined && outcome.kind === "refused") {
+      return { kind: "refused", message: outcome.message };
+    }
+    if (admitted === undefined || admitted === prompt) return { kind: "admitted", command };
+    return {
+      kind: "admitted",
+      command:
+        command.kind === "enqueue"
+          ? { ...command, payload: { ...command.payload, prompt: admitted } }
+          : { ...command, prompt: admitted },
+    };
+  }
+
   async execute(
     windowId: WindowId,
     raw: ThreadMessageQueueCommand,
@@ -205,6 +250,18 @@ export class ThreadMessageQueueService {
     } catch {
       return { status: "refused", requestId: raw.requestId, reason: "invalid-payload" };
     }
+    // Before anything is stored, and so before any provider can read it: a
+    // retry is rewritten the same way, so its receipt still matches.
+    const admitted = this.#admitCommandPrompt(command);
+    if (admitted.kind === "refused") {
+      return {
+        status: "refused",
+        requestId: command.requestId,
+        reason: "artifact-command",
+        message: admitted.message,
+      };
+    }
+    command = admitted.command;
     return this.#serial(command.scope, async () => {
       const refused = (
         reason: ThreadMessageQueueRefusalReason,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  admitComposerArtifactPrompt,
   composerArtifactCommandOpens,
   composerArtifactRequest,
   readComposerArtifactCommand,
@@ -56,5 +57,48 @@ describe("Octant's composer commands for artifacts", () => {
     expect(composerArtifactCommandOpens("design", "prototype")).toBe(true);
     expect(composerArtifactCommandOpens("doc", "mixed")).toBe(false);
     expect(composerArtifactCommandOpens("design", "video")).toBe(false);
+  });
+
+  it("never lets a provider read a leading command", () => {
+    const none = () => undefined;
+    const deck = { canvasId: "c-1", title: "Launch review" };
+    expect(admitComposerArtifactPrompt("Plan the launch", () => deck)).toEqual({
+      kind: "send",
+      prompt: "Plan the launch",
+    });
+    expect(admitComposerArtifactPrompt("/deck launch review", () => deck)).toEqual({
+      kind: "send",
+      prompt: "Make a slide deck in a new Canvas: launch review",
+    });
+    expect(admitComposerArtifactPrompt("/deck", none)).toEqual({
+      kind: "send",
+      prompt: "Make a slide deck in a new Canvas.",
+    });
+    const opened = admitComposerArtifactPrompt(" /deck ", () => deck);
+    expect(opened).toMatchObject({
+      kind: "refused",
+      reason: "artifact-command",
+      command: "deck",
+      artifact: deck,
+      request: "Make a slide deck in a new Canvas.",
+    });
+    expect(opened.kind === "refused" ? opened.message : "").toContain("“Launch review”");
+    // A long title is shortened, so the refusal fits every client's line.
+    const long = admitComposerArtifactPrompt("/deck", () => ({
+      canvasId: "c-2",
+      title: "Quarterly review ".repeat(40).trim(),
+    }));
+    expect(long.kind === "refused" ? long.message.length : 0).toBeLessThanOrEqual(512);
+    expect(long.kind === "refused" ? long.message : "").toContain("…”");
+    // A lookup that fails refuses, rather than asking for a new artifact.
+    const unread = admitComposerArtifactPrompt("/doc", () => {
+      throw new Error("unreadable");
+    });
+    expect(unread).toMatchObject({ kind: "refused", reason: "artifact-command", command: "doc" });
+    expect(unread).not.toHaveProperty("artifact");
+    for (const prompt of ["/doc", "/sheet x", "/deck", "/design a landing page"]) {
+      const admitted = admitComposerArtifactPrompt(prompt, none);
+      expect(admitted.kind === "send" ? admitted.prompt : "").not.toMatch(/^\s*\//u);
+    }
   });
 });

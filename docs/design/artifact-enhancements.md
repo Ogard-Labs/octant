@@ -292,7 +292,12 @@ any moment.
   words as a plain request (`Make a slide deck in a new Canvas: launch review
 for the board`), since a provider would otherwise receive `/deck` as a
   command of its own. A bare command with no such artifact, and any command in
-  a first-turn draft, asks too. The host names the newest artifact through the
+  a first-turn draft, asks too. The host applies the same reading at turn
+  admission and at a queued message's enqueue and edit, so a phone or an API
+  client cannot pass a command to a provider either: a bare command that
+  would open an artifact is refused there with its name, and one the host
+  cannot check is refused rather than sent
+  ([Thread messaging](thread-messaging.md)). The host names the newest artifact through the
   read that lists the Canvases a thread shows, under the same window or
   paired-device authority, and reads its kind as the library does (`/design`
   opens a design or a running design); a thread the reader may not open has
