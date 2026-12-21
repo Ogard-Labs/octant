@@ -217,21 +217,30 @@ const heldReopens = new Map<string, HeldReopen>();
 const heldReopenKey = (mode: string, threadId: unknown) => `${mode}:${String(threadId)}`;
 
 /**
- * The address each page last failed to load, by page. The host's read of a
- * page says only that an action failed, not that it was a load, so a tab shown
- * again after another tool would fall back to the host's bare words and lose
- * the address and Try again. Kept until a read of that page shows no failure
- * or another action on it fails.
+ * The address each page last failed to load, by page, with the page the
+ * failure was read on. The host's read of a page says only that an action
+ * failed, not that it was a load, so a tab shown again after another tool
+ * would fall back to the host's bare words and lose the address and Try again.
+ * The host keeps a failure on the page as it stood, so the address holds only
+ * while a read shows that same page: once the agent has moved the page on, a
+ * failure of its own never names the person's old address. Dropped by any read
+ * that does not show this failure, or by another action on the page.
  */
-const failedLoads = new Map<string, string>();
+const failedLoads = new Map<string, { readonly address: string; readonly page: string }>();
+
+/** Which page a read shows, as far as a failure held on it can tell. */
+function failedPageOf(snapshot: BrowserAutomationSnapshot | undefined): string {
+  return JSON.stringify([snapshot?.observation?.revision, snapshot?.observation?.url]);
+}
 
 function rememberFailedLoad(
   contextId: BrowserContextId | undefined,
   failed: boolean,
   address: string,
+  page: string,
 ): void {
   if (contextId === undefined) return;
-  if (failed) failedLoads.set(String(contextId), address);
+  if (failed) failedLoads.set(String(contextId), { address, page });
   else failedLoads.delete(String(contextId));
 }
 
@@ -1059,7 +1068,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             localFailure.current = false;
             localFailureRevision.current = undefined;
           }
-          if (next.failure === undefined) rememberFailedLoad(next.context?.contextId, false, "");
+          if (failedLoadOf(next) === undefined) {
+            rememberFailedLoad(next.context?.contextId, false, "", "");
+          }
           setStatus(next.status);
           setMessage(
             snapshotFailureNotice(
@@ -1175,6 +1186,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     // The page the open made, so a navigation that throws is remembered as a
     // failed load of that page.
     let openedContextId: BrowserContextId | undefined;
+    let openedPage = failedPageOf(undefined);
     localFailure.current = false;
     setStarting(true);
     setStatus("waiting");
@@ -1237,6 +1249,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       });
       reservedOpened = next.failure === undefined && next.context?.state === "active";
       openedContextId = next.context?.contextId;
+      openedPage = failedPageOf(next);
       if (!sameActionScope(generation)) return;
       // The host chose; the tab asks which page it now holds.
       if (props.startFresh === true) setOwnPage(undefined);
@@ -1292,7 +1305,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
-      rememberFailedLoad(openedContextId, true, address);
+      rememberFailedLoad(openedContextId, true, address, openedPage);
       applyFailure(error, setStatus, setMessage, true);
     } finally {
       reportOpened(undefined);
@@ -1354,7 +1367,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
-      rememberFailedLoad(snapshot.context.contextId, kind === "navigate", target ?? url);
+      rememberFailedLoad(
+        snapshot.context.contextId,
+        kind === "navigate",
+        target ?? url,
+        failedPageOf(snapshot),
+      );
       applyFailure(error, setStatus, setMessage, kind === "navigate");
     }
   }
@@ -1633,7 +1651,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
    * is still drawn and only the action tells the two apart.
    */
   function update(next: BrowserAutomationSnapshot, load = false, address = url): void {
-    rememberFailedLoad(next.context?.contextId, load && next.failure !== undefined, address);
+    rememberFailedLoad(
+      next.context?.contextId,
+      load && next.failure !== undefined,
+      address,
+      failedPageOf(next),
+    );
     localFailure.current = next.failure !== undefined;
     currentSnapshotRevision.current = snapshotRevision(next);
     currentObservationRevision.current = next.observation?.revision;
@@ -3618,10 +3641,14 @@ function captureNotKeptNotice(
   return `This screenshot could not be kept: ${why[reason]}.`;
 }
 
-/** The address a read's page last failed to load, while the read still shows that failure. */
+/**
+ * The address a read's page last failed to load, while the read still shows
+ * that failure on the page it was read on.
+ */
 function failedLoadOf(snapshot: BrowserAutomationSnapshot | undefined): string | undefined {
   if (snapshot?.failure?.category !== "failed" || snapshot.context === undefined) return undefined;
-  return failedLoads.get(String(snapshot.context.contextId));
+  const failed = failedLoads.get(String(snapshot.context.contextId));
+  return failed?.page === failedPageOf(snapshot) ? failed.address : undefined;
 }
 
 /** Whether a read of the thread shows its shared page open or opening. */

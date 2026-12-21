@@ -2634,6 +2634,54 @@ describe("BrowserWorkspace", () => {
     expect(within(alert).getByRole("button", { name: "Try again" })).toBeVisible();
   });
 
+  it("does not name the person's failed address for a later failure on another page", async () => {
+    const browser = client();
+    const page = (revision: number, address: string) => ({
+      contextId: context.contextId,
+      actionId: context.actionId,
+      correlationId: context.correlationId,
+      authority,
+      url: address,
+      title: "",
+      contentHash: "c".repeat(64),
+      extractedText: "",
+      revision,
+      observedAt: "2026-07-27T20:02:00.000Z",
+      stale: false,
+    });
+    const failedOn = (observation: ReturnType<typeof page>) =>
+      ({
+        status: "failed",
+        threadId,
+        context,
+        observation,
+        failure: { category: "failed", message: "The browser action failed." },
+        evidence: [],
+      }) as any;
+    vi.mocked(browser.act).mockResolvedValueOnce(failedOn(page(2, "about:blank")));
+    // While another tool was shown the agent loaded a page of its own, then
+    // one of its actions on that page failed.
+    vi.mocked(browser.inspect).mockResolvedValue(failedOn(page(5, "http://127.0.0.1:5173/")));
+    const tab = {
+      kind: "browser" as const,
+      id: "90000000-0000-4000-8000-000000000033" as any,
+      mode: "work" as const,
+      title: "Browser",
+      threadId: threadId as any,
+    };
+    const first = render(<BrowserWorkspace client={browser} tab={tab} />);
+    enterAddress("http://127.0.0.1:9/");
+    fireEvent.click(screen.getByRole("button", { name: "Start browser" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Nothing answered at 127.0.0.1:9.");
+    first.unmount();
+
+    render(<BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId }} />);
+    await waitFor(() => expect(vi.mocked(browser.inspect)).toHaveBeenCalled());
+    const alert = await screen.findByRole("alert");
+    await waitFor(() => expect(alert).toHaveTextContent("The browser action failed."));
+    expect(alert).not.toHaveTextContent("127.0.0.1:9");
+  });
+
   it("lays a Browser notice out as a quiet row with no tinted box", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/browser-workspace.css"), "utf8");
     const rule = styles.slice(styles.indexOf(".browser-workspace__message {"));

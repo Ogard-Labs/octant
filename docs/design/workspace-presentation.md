@@ -2017,7 +2017,10 @@ address, the likely reason and **Try again** ("Nothing answered at
 127.0.0.1:9. Check the address, or that its server is running.") for as long as
 the page shows that failure, the tab shown again after another tool included.
 The host's read of the page says only that an action failed, so the window
-remembers which page's load failed and where it was going.
+remembers which page's load failed, where it was going and the page it failed
+on. Once the agent has moved that page on, a failure of its own keeps the
+host's words: naming the person's old address there offered Try again on a
+load nobody had just made.
 
 **Find on page.** **Find on page** in More, or ⌘/Ctrl+F with focus in the
 Browser pane or in the page itself, opens one row between the toolbar and the
