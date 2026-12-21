@@ -261,7 +261,8 @@ describe("linking flow screens on the board", () => {
       />,
     );
     const results = screen.getByRole("button", { name: "Results screen" });
-    Object.defineProperty(document, "elementFromPoint", {
+    // The page's own document: this file's `document()` builds a Canvas.
+    Object.defineProperty(window.document, "elementFromPoint", {
       configurable: true,
       value: () => results,
     });
@@ -277,7 +278,7 @@ describe("linking flow screens on the board", () => {
         ["s1", "s2"],
       ]);
     } finally {
-      Reflect.deleteProperty(document, "elementFromPoint");
+      Reflect.deleteProperty(window.document, "elementFromPoint");
     }
   });
 
