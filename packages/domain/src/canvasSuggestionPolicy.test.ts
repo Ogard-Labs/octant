@@ -347,6 +347,68 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
       frames: [{ html: "<h1>Launch</h1>" }],
     });
   });
+
+  // A head with no look, and a revision that brings one with a face of its own.
+  const lora = { family: "Lora", source: { kind: "google-font" } };
+  const inter = { family: "Inter", source: { kind: "google-font" } };
+  const siteWithFace = { ...site, fonts: [inter] };
+  const plain = definition([{ ...cover("<h1>Launch</h1>"), fonts: [lora] }]);
+  const poster = { ...cover("<h1>Poster</h1>"), blockId: "poster", title: "Poster" };
+  const plainToSite = applyCanvasDesignSystem(
+    definition([{ ...cover("<h1>Launch day</h1>"), fonts: [lora] }, poster], {}, agent),
+    siteWithFace,
+  );
+  const fromPlain = (accepted: ReadonlyArray<string>, blockId: string) =>
+    (
+      composeCanvasSuggestion(plain, plainToSite, new Set(accepted)).blocks as ReadonlyArray<
+        Record<string, unknown>
+      >
+    ).find((block) => block.blockId === blockId);
+
+  it("takes a rejected look's redraw back from a design the head held, keeping its own change", () => {
+    expect(plainToSite.blocks[0]).toMatchObject({ brand: site.brand, fonts: [lora, inter] });
+    expect(canvasSuggestionChanges(plain, plainToSite).map((change) => change.changeId)).toEqual([
+      "canvas",
+      "block:cover",
+      "block:poster",
+    ]);
+    const kept = fromPlain(["block:cover"], "cover");
+    expect(kept).toMatchObject({
+      brand: acme.brand,
+      fonts: [lora],
+      frames: [{ html: "<h1>Launch day</h1>" }],
+    });
+    // The look accepted, the same change wears it.
+    expect(fromPlain(["canvas", "block:cover"], "cover")).toMatchObject({
+      brand: site.brand,
+      fonts: [lora, inter],
+    });
+    // And the composed Canvas is one the person could have written.
+    let state = pendingState(plainToSite, plain);
+    for (const changeId of ["canvas", "block:poster"]) {
+      state = applied(state, decide(state, { kind: "change", changeId }, "rejected", head(plain)));
+    }
+    const closed = decide(
+      state,
+      { kind: "change", changeId: "block:cover" },
+      "accepted",
+      head(plain),
+    );
+    if (closed.kind !== "accepted") throw new Error(closed.message);
+    expect(closed.closed).toBe(true);
+    expect(closed.version?.definition.designSystem).toBeUndefined();
+    expect(closed.version?.definition.blocks).toEqual([
+      expect.objectContaining({ blockId: "cover", brand: acme.brand, fonts: [lora] }),
+    ]);
+  });
+
+  it("keeps what the agent wrote on a design it added under the rejected look", () => {
+    expect(fromPlain(["block:poster"], "poster")).toMatchObject({
+      brand: site.brand,
+      fonts: [inter],
+      frames: [{ html: "<h1>Poster</h1>" }],
+    });
+  });
 });
 
 describe("the pending suggestion, rebuilt from the journal", () => {

@@ -23,6 +23,7 @@ import {
 } from "@octant/contracts/canvas-suggestion";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { CanvasDiagramLayoutRevisionAdmitResult } from "./canvasBoardPolicy";
+import { designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasDesignWearingLook } from "./canvasDesignSystemPolicy";
 import { assertCanvasVersionAppend } from "./canvasLifecyclePolicy";
 import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
@@ -94,6 +95,34 @@ type Look = CanvasDefinition["designSystem"];
 function wearing(block: CanvasBlock, from: Look, to: Look): CanvasBlock {
   if (to === undefined || sameValue(from, to)) return block;
   return canvasDesignWearingLook(block, to, from);
+}
+
+/**
+ * A brand design the agent changed under a look the person rejected, on a
+ * Canvas that keeps no look. Moving to no look leaves a design as it is, so
+ * `wearing` cannot take the look's redraw back; this does. The design keeps
+ * the brand it had at the head and drops the faces the look brought that it
+ * did not already have, keeping its own accepted change. A design that was
+ * not in the brand theme at the head has no brand of its own to go back to,
+ * so it keeps what the agent wrote.
+ */
+function withoutRejectedLook(
+  after: CanvasBlock,
+  before: CanvasBlock,
+  look: NonNullable<Look>,
+): CanvasBlock {
+  if (after.kind !== "design" || after.theme !== "brand") return after;
+  if (before.kind !== "design" || before.theme !== "brand" || before.brand === undefined) {
+    return after;
+  }
+  const brought = designDeclaredFamilies(look.fonts);
+  const had = designDeclaredFamilies(before.fonts);
+  const fonts = (after.fonts ?? []).filter((font) => {
+    const family = font.family.trim().toLowerCase();
+    return !brought.has(family) || had.has(family);
+  });
+  const { fonts: _fonts, ...rest } = after;
+  return { ...rest, brand: before.brand, ...(fonts.length === 0 ? {} : { fonts }) };
 }
 
 interface ComposedBlock {
@@ -228,7 +257,9 @@ export function canvasSuggestionChanges(
  * The Canvas the head becomes with the accepted changes of a suggestion. It
  * keeps the head's setting and sources and takes the revision's provenance,
  * since the version it becomes is the agent's. Every design in the brand
- * theme wears the look the Canvas keeps, whichever side it came from. The
+ * theme wears the look the Canvas keeps, whichever side it came from; when
+ * the person rejects a new look and the Canvas keeps none, a design the head
+ * held goes back to its own brand and faces, keeping its accepted change. The
  * caller validates it, which reads every sheet-bound block from the sheet
  * kept, so those values follow the sheet's decision.
  */
@@ -238,6 +269,8 @@ export function composeCanvasSuggestion(
   accepted: ReadonlySet<string>,
 ): Record<string, unknown> {
   const takesCanvas = accepted.has("canvas");
+  const keptLook = takesCanvas ? proposed.designSystem : base.designSystem;
+  const baseById = new Map(base.blocks.map((block) => [String(block.blockId), block]));
   const own = Object.fromEntries(
     CANVAS_OWN_FIELDS.flatMap((field) => {
       const value = takesCanvas ? proposed[field] : base[field];
@@ -258,12 +291,25 @@ export function composeCanvasSuggestion(
     schemaVersion: CANVAS_SCHEMA_VERSION,
     provenance: proposed.provenance,
     blocks: composeBlocks(base.blocks, proposed.blocks, (changeId) => accepted.has(changeId)).map(
-      ({ block, from }) =>
-        wearing(
+      ({ block, from }) => {
+        const before = baseById.get(String(block.blockId));
+        // The look was rejected and the Canvas keeps none: a design the head
+        // held goes back to its own brand. One the agent added keeps what the
+        // agent wrote, as it has nothing else to go back to.
+        if (
+          from === "proposed" &&
+          keptLook === undefined &&
+          proposed.designSystem !== undefined &&
+          before !== undefined
+        ) {
+          return withoutRejectedLook(block, before, proposed.designSystem);
+        }
+        return wearing(
           block,
           from === "base" ? base.designSystem : proposed.designSystem,
-          takesCanvas ? proposed.designSystem : base.designSystem,
-        ),
+          keptLook,
+        );
+      },
     ),
   };
 }
