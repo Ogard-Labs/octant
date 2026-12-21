@@ -599,6 +599,12 @@ jobs:
         id: export_worker_bun
         timeout-minutes: 2
         run: bun run --cwd apps/server canvas:export:plugin:smoke
+      # In the runner's own Chrome: an exported hostile prototype reaches
+      # nothing, and a PDF of a design frame keeps its words as text.
+      - name: Exported frames in a real browser
+        if: fromJSON(needs.scope.outputs.macos).server
+        timeout-minutes: 3
+        run: bun run --cwd apps/server canvas:export:frame:browser:smoke
       - name: Installed example through native export approval
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3

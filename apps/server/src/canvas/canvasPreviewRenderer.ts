@@ -803,11 +803,7 @@ export function createPlaywrightCanvasPreviewRenderer(
       // What is opened: a design's frames on sheets of their own size, or the
       // preview page at the width the picture is drawn at.
       let opened:
-        | {
-            readonly kind: "sheets";
-            readonly html: string;
-            readonly frames: ReadonlyArray<CanvasExportPictureFrame>;
-          }
+        | { readonly kind: "sheets"; readonly frames: ReadonlyArray<CanvasExportPictureFrame> }
         | { readonly kind: "preview"; readonly html: string };
       let viewport: { readonly width: number; readonly height: number };
       let designPages: ReadonlyArray<{ readonly html: string }>;
@@ -816,11 +812,9 @@ export function createPlaywrightCanvasPreviewRenderer(
       let pdfLayout: CanvasPdfLayout | undefined = undefined;
       if (subject.kind === "frames") {
         if (subject.frames.length === 0) return { kind: "unavailable", reason: "failed" };
-        opened = {
-          kind: "sheets",
-          html: canvasExportSheetsPage(subject.frames),
-          frames: subject.frames,
-        };
+        // A PDF of frames is printed from its own page (`printSheets`); the
+        // sheets page is built only for pictures.
+        opened = { kind: "sheets", frames: subject.frames };
         viewport = {
           width: Math.max(...subject.frames.map((frame) => frame.width)),
           height: Math.max(...subject.frames.map((frame) => frame.height)),
@@ -877,7 +871,7 @@ export function createPlaywrightCanvasPreviewRenderer(
           theme: request.theme,
           page:
             opened.kind === "sheets"
-              ? { name: CANVAS_EXPORT_SHEETS_PAGE, html: opened.html }
+              ? { name: CANVAS_EXPORT_SHEETS_PAGE, html: canvasExportSheetsPage(opened.frames) }
               : { name: CANVAS_PREVIEW_PAGE, html: opened.html },
           designPages,
         });
@@ -989,23 +983,12 @@ const NO_MARGIN = { top: "0", right: "0", bottom: "0", left: "0" } as const;
  * page of its own size when printed — a named `@page` per distinct size,
  * because frames of two designs can differ — and the box a PNG is cut from
  * on screen. The page loads nothing but those frames; its policy says so.
- *
- * With `pictures` (one PNG per frame) each sheet holds the frame's picture
- * instead, inline, and the page loads nothing at all.
  */
-export function canvasExportSheetsPage(
-  frames: ReadonlyArray<CanvasExportPictureFrame>,
-  pictures?: ReadonlyArray<Uint8Array>,
-): string {
+export function canvasExportSheetsPage(frames: ReadonlyArray<CanvasExportPictureFrame>): string {
   return sheetsPage(frames, {
-    policy: `default-src 'none'; style-src 'unsafe-inline'; ${pictures === undefined ? "frame-src 'self'" : "img-src data:"}`,
+    policy: "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'",
     styles: [],
-    content: (frame, index, size) => {
-      const picture = pictures?.[index];
-      return picture === undefined
-        ? servedFrame(frame, index, size)
-        : `<img alt="" src="data:image/png;base64,${Buffer.from(picture).toString("base64")}" style="${size}">`;
-    },
+    content: (frame, index, size) => servedFrame(frame, index, size),
   });
 }
 

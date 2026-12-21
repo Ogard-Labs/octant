@@ -11,6 +11,10 @@
 // the recipient's own browser, so it is not asserted here; the frame threat
 // model records it as a residual.
 //
+// It then prints a PDF of a design frame that runs nothing through the host's
+// own renderer and checks the frame's words are text in the PDF, which a
+// reader can select and search, not a picture of them.
+//
 // Run: bun apps/server/src/canvas/canvasExportFrameBrowser.smoke.ts
 // Exits 2 with an explanation if no Chromium executable is found.
 
@@ -18,10 +22,13 @@ import { constants, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import { chromium } from "playwright-core";
-import { decodeCanvasBlock } from "@octant/contracts/canvas";
+import { decodeCanvasBlock, type CanvasDesignBlock } from "@octant/contracts/canvas";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import { renderArtifactHtml } from "./artifactDocumentRender";
+import { renderCanvasDesignExportFrames } from "./canvasDesignPage";
+import { createPlaywrightCanvasPreviewRenderer } from "./canvasPreviewRenderer";
 
 async function findChromium(): Promise<string | undefined> {
   for (const candidate of DEFAULT_BROWSER_EXECUTABLE_CANDIDATES) {
@@ -129,10 +136,111 @@ try {
   rmSync(directory, { recursive: true, force: true });
 }
 
+/**
+ * Every character a PDF's fonts say their glyphs stand for, read from each
+ * Flate stream's ToUnicode map, and whether any page draws text at all.
+ */
+function pdfText(pdf: Uint8Array): { readonly characters: string; readonly drawsText: boolean } {
+  const bytes = Buffer.from(pdf);
+  const latin = bytes.toString("latin1");
+  const fromHex = (hex: string) => {
+    let text = "";
+    for (let index = 0; index + 4 <= hex.length; index += 4) {
+      text += String.fromCharCode(Number.parseInt(hex.slice(index, index + 4), 16));
+    }
+    return text;
+  };
+  let characters = "";
+  let drawsText = false;
+  const streams = /(?<!end)stream\r?\n/g;
+  for (let found = streams.exec(latin); found !== null; found = streams.exec(latin)) {
+    const start = found.index + found[0].length;
+    const end = latin.indexOf("endstream", start);
+    if (end < 0) break;
+    let body: string;
+    try {
+      body = inflateSync(bytes.subarray(start, end)).toString("latin1");
+    } catch {
+      continue;
+    }
+    if (/\bBT\b[\s\S]*?\bT[jJ]\b/.test(body)) drawsText = true;
+    for (const section of body.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+      for (const pair of (section[1] ?? "").matchAll(/<[0-9A-Fa-f]+>\s*<([0-9A-Fa-f]+)>/g)) {
+        characters += fromHex(pair[1] ?? "");
+      }
+    }
+    for (const section of body.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+      const ranges = section[1] ?? "";
+      for (const range of ranges.matchAll(
+        /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(?:<([0-9A-Fa-f]+)>|\[([^\]]*)\])/g,
+      )) {
+        if (range[4] !== undefined) {
+          for (const entry of range[4].matchAll(/<([0-9A-Fa-f]+)>/g)) {
+            characters += fromHex(entry[1] ?? "");
+          }
+          continue;
+        }
+        const count = Number.parseInt(range[2] ?? "0", 16) - Number.parseInt(range[1] ?? "0", 16);
+        const first = Number.parseInt(range[3] ?? "0", 16);
+        for (let offset = 0; offset <= Math.min(count, 255); offset += 1) {
+          characters += String.fromCharCode(first + offset);
+        }
+      }
+    }
+  }
+  return { characters, drawsText };
+}
+
+const words = "Selectable pricing";
+const still = decodeCanvasBlock({
+  blockId: "still",
+  schemaVersion: 18,
+  kind: "design",
+  title: "Still",
+  size: "phone",
+  frames: [{ frameId: "pricing", title: "Pricing", html: `<h1>${words}</h1>` }],
+}) as CanvasDesignBlock;
+const printed = renderCanvasDesignExportFrames(still);
+const printRoot = mkdtempSync(join(tmpdir(), "octant-export-print-smoke-"));
+let printedText: { readonly characters: string; readonly drawsText: boolean } = {
+  characters: "",
+  drawsText: false,
+};
+try {
+  const renderer = createPlaywrightCanvasPreviewRenderer({
+    webAssetsPath: printRoot,
+    executableCandidates: [executable],
+  });
+  const outcome =
+    printed === undefined
+      ? undefined
+      : await renderer.renderPictures({
+          format: "pdf",
+          theme: "light",
+          subject: {
+            kind: "frames",
+            frames: printed.map((frame) => ({
+              page: frame.page,
+              sandbox: frame.sandbox,
+              width: frame.width ?? 390,
+              height: frame.height,
+            })),
+          },
+        });
+  const pdf = outcome?.kind === "rendered" ? outcome.files[0] : undefined;
+  if (pdf !== undefined) printedText = pdfText(pdf);
+} finally {
+  rmSync(printRoot, { recursive: true, force: true });
+}
+
 const results = {
   prototypeRan: marker === "ran",
   documentStillOpen: stillThere === "Exported prototype",
   nothingReachedTheListener: arrivals.length === 0,
+  printedFrameDrawsText: printedText.drawsText,
+  printedFrameKeepsItsWords: [...words.replace(/\s/g, "")].every((character) =>
+    printedText.characters.includes(character),
+  ),
 };
 const failed = Object.entries(results).filter(([, ok]) => !ok);
 console.log(

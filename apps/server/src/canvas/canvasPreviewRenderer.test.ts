@@ -411,13 +411,11 @@ describe("picture export of a design", () => {
     expect(page).toContain("print-color-adjust: exact");
   });
 
-  it("holds each frame's picture inline, with no frame and no way to load anything", () => {
-    const page = canvasExportSheetsPage(frames, [new Uint8Array([1, 2]), new Uint8Array([3])]);
-    expect(page).not.toContain("<iframe");
-    expect(page).toContain("data:image/png;base64,AQI=");
-    expect(page).toContain("img-src data:");
-    expect(page).not.toContain("frame-src");
-    expect(canvasExportSheetsPage(frames)).toContain("<iframe");
+  it("serves each frame on the picture sheets page, which loads nothing else", () => {
+    const page = canvasExportSheetsPage(frames);
+    expect(page).toContain('<iframe sandbox="" src="/design-page/1"');
+    expect(page).toContain("default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'");
+    expect(page).not.toContain("img-src");
   });
 
   it("injects workspace theme tokens, semantic aliases, and the 8px html gutter ahead of author styles for standalone HTML previews", () => {
