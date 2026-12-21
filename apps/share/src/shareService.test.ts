@@ -2580,9 +2580,11 @@ describe("shared decks", () => {
     ].map((match) => match[0]);
     expect(frames).toHaveLength(2);
     expect(frames[1]).toContain("deck-frame-final");
-    // A build's page loads only when the reader steps to it; the finished slide loads with the page.
-    expect(frames[0]).toContain('loading="lazy"');
-    expect(frames[1]).not.toContain("loading=");
+    // Every build's page loads with the page: its address is signed for
+    // FRAME_TOKEN_TTL_MS in tokens.ts (ten minutes), and stepping changes only the fragment,
+    // so a page deferred until the reader stepped to it could meet an expired
+    // token and draw a refusal in the slide.
+    for (const frame of frames) expect(frame).not.toContain("loading=");
     const stepZero = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
     expect(stepZero).toContain("&slide=s1&step=0");
     const page = await (await fetch(stepZero)).text();

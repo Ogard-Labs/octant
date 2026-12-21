@@ -509,12 +509,13 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   300 ms, and at once for a reader who reduces motion. A design slide with
   builds is one static frame for each step, which the service draws with the
   build rules after the author's stylesheet and the step on the page's root,
-  as the app draws a slide, so the frame still runs nothing. Only the
-  finished frame loads with the page: a step's frame is marked to load
-  lazily and stays hidden until its address is the page's, so the browser
-  fetches it when the reader steps to it, with no script on the page. A
-  browser that does not defer frames loads the steps' frames as well, at
-  most one for each of a slide's builds, which are 12 at most. The slide and
+  as the app draws a slide, so the frame still runs nothing. Every step's
+  frame loads with the page, as every frame of a public link does, at most
+  one for each of a slide's builds, which are 12 at most: a frame's address
+  carries a token that lasts ten minutes (`FRAME_TOKEN_TTL_MS`), and stepping
+  changes only the page's fragment, so a frame left to load when the reader
+  stepped to it could meet an expired token and draw a refusal in the slide.
+  The slide and
   step in such a frame's address are not signed and need not be: they only
   choose among the builds the share carries for a frame its token already
   opens, and any other value draws the frame finished. A running design
