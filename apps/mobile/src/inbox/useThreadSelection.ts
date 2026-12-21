@@ -14,7 +14,9 @@ export function useThreadChecks() {
 }
 
 // The workbench draws the list's header and search field outside its navigator.
-export const SidebarChecks = createContext<ReturnType<typeof useThreadChecks> | undefined>(undefined);
+export const SidebarChecks = createContext<ReturnType<typeof useThreadChecks> | undefined>(
+  undefined,
+);
 
 export function useThreadSelection(items: ReadonlyArray<ThreadListItem>) {
   const local = useThreadChecks();

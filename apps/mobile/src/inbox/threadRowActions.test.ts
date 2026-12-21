@@ -193,7 +193,12 @@ describe("selecting threads across computers", () => {
       "archive",
     ]);
     const asleep = { at: now.toISOString(), until: "2026-11-26T08:00:00.000Z" };
-    expect(actions([{ ...a, snooze: asleep }, { ...b, snooze: asleep }])).toContain("wake");
+    expect(
+      actions([
+        { ...a, snooze: asleep },
+        { ...b, snooze: asleep },
+      ]),
+    ).toContain("wake");
     expect(actions([a, { ...b, snooze: asleep }])).toEqual(["put-away", "mark-unread", "archive"]);
     expect(actions([{ ...a, completedAt: now.toISOString() }])).toContain("reopen");
     expect(actions([a, { ...b, toolsOff: true }])).toEqual(["mark-unread"]);
@@ -201,7 +206,15 @@ describe("selecting threads across computers", () => {
 
   it("offers only common read marks when a computer is watch-only", () => {
     expect(actions([a, b], "two")).toEqual(["mark-unread"]);
-    expect(actions([{ ...a, unread: true }, { ...b, unread: true }], "one")).toEqual(["mark-read"]);
+    expect(
+      actions(
+        [
+          { ...a, unread: true },
+          { ...b, unread: true },
+        ],
+        "one",
+      ),
+    ).toEqual(["mark-read"]);
     expect(actions([a, { ...b, unread: true }], "two")).toEqual([]);
     expect(actions([a, row()], "host")).toEqual([]);
   });

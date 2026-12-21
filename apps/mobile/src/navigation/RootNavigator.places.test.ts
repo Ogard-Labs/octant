@@ -652,31 +652,47 @@ describe("the phone's navigation", () => {
   });
 
   it("toggles threads without opening them, drops folded rows and exits on leaving the list", async () => {
-    context.rows = [
-      row("first", { version: 2 }),
-      row("other", { version: 4, hostId: laptop, live: "working" }),
-    ];
-    await render();
-    await press("mobile-header-more");
-    await press("mobile-header-more-page-mobile-thread-select");
-    const count = () => seen("mobile-selection-count")?.textContent;
-    expect(count()).toBe("0 selected");
-    await press("mobile-home-thread-row-code-first");
-    expect(count()).toBe("1 selected");
-    expect(seen("thread")).toBeUndefined();
-    await press("mobile-home-thread-row-code-first");
-    expect(count()).toBe("0 selected");
-    await press("mobile-selection-all");
-    expect(count()).toBe("2 selected");
-    expect(seen("mobile-selection-put-away")).toBeUndefined();
-    await press("mobile-home-group-working-toggle");
-    expect(count()).toBe("1 selected");
-    expect(seen("mobile-selection-put-away")).toBeDefined();
-    await press("mobile-home-group-working-toggle");
-    expect(count()).toBe("1 selected");
-    await press("mobile-tab-inbox");
-    await press("mobile-tab-threads");
-    expect(count()).toBeUndefined();
+    const { folded } = livePlaceListState.threads.read();
+    context.session = {
+      ...session,
+      hosts: session.hosts.map((host) => ({ ...host, keyId: "selection" })),
+      transports: session.hosts.map(
+        ({ hostId }): MobileRemoteTransport => ({
+          hostId,
+          authenticatedFetch: async ({ path }) =>
+            path === "/api/remote/auth/device" ? pairedDevice(hostId) : Response.json({}),
+        }),
+      ),
+    };
+    try {
+      context.rows = [
+        row("first", { version: 2 }),
+        row("other", { version: 4, hostId: laptop, live: "working" }),
+      ];
+      await render();
+      await press("mobile-header-more");
+      await press("mobile-header-more-page-mobile-thread-select");
+      const count = () => seen("mobile-selection-count")?.textContent;
+      expect(count()).toBe("0 selected");
+      await press("mobile-home-thread-row-code-first");
+      expect(count()).toBe("1 selected");
+      expect(seen("thread")).toBeUndefined();
+      await press("mobile-home-thread-row-code-first");
+      expect(count()).toBe("0 selected");
+      await press("mobile-selection-all");
+      expect(count()).toBe("2 selected");
+      expect(seen("mobile-selection-put-away")).toBeUndefined();
+      await press("mobile-home-group-working-toggle");
+      expect(count()).toBe("1 selected");
+      expect(seen("mobile-selection-put-away")).toBeDefined();
+      await press("mobile-home-group-working-toggle");
+      expect(count()).toBe("1 selected");
+      await press("mobile-tab-inbox");
+      await press("mobile-tab-threads");
+      expect(count()).toBeUndefined();
+    } finally {
+      act(() => livePlaceListState.threads.keep({ folded }));
+    }
   });
 
   it("keeps the iPad's open thread separate from the selection across computers", async () => {

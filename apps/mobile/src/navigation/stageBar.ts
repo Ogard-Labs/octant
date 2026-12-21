@@ -7,4 +7,6 @@ import { createContext } from "react";
 export const OnWorkbenchStage = createContext(false);
 
 /** Let a list clear the floating New button out of the way of its action bar. */
-export const SetSelectingThreads = createContext<((active: boolean) => void) | undefined>(undefined);
+export const SetSelectingThreads = createContext<((active: boolean) => void) | undefined>(
+  undefined,
+);

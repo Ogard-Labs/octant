@@ -470,9 +470,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       >
         {({ onLongPress, onOffer }) => (
           <Pressable
-            accessibilityActions={
-              selecting ? [] : [{ name: "longpress", label: "Thread actions" }]
-            }
+            accessibilityActions={selecting ? [] : [{ name: "longpress", label: "Thread actions" }]}
             accessibilityLabel={[
               title,
               props.checked === false ? "not selected" : "",

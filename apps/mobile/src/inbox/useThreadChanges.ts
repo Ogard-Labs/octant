@@ -19,7 +19,10 @@ export function useSendThreadChange() {
   const { health } = useMobileSession();
   const { transportFor, lastStanding } = useMobileThreadActions();
   return useCallback(
-    async (row: MobileInboxRow, action: MobileThreadRestAction): Promise<MobileThreadRestResult> => {
+    async (
+      row: MobileInboxRow,
+      action: MobileThreadRestAction,
+    ): Promise<MobileThreadRestResult> => {
       const transport = transportFor(row.hostId);
       if (transport === undefined)
         return { status: "refused", message: "This computer is not connected." };
@@ -44,7 +47,10 @@ export function useSendThreadChange() {
         (action.kind === "wake" && current.snooze === undefined) ||
         (action.kind === "pin" && current.completedAt !== undefined)
       ) {
-        return { status: "refused", message: "The thread changed. Refresh the list and try again." };
+        return {
+          status: "refused",
+          message: "The thread changed. Refresh the list and try again.",
+        };
       }
       return setMobileThreadRest({ transport, row: current, action });
     },

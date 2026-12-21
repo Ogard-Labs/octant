@@ -77,7 +77,11 @@ export function ThreadSelectionHeader(props: {
       style={[
         styles.header,
         {
-          backgroundColor: android ? colors.selection : props.inset ? colors.sidebar : colors.canvas,
+          backgroundColor: android
+            ? colors.selection
+            : props.inset
+              ? colors.sidebar
+              : colors.canvas,
           paddingTop: props.inset ? 0 : insets.top,
         },
       ]}
