@@ -3199,9 +3199,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </p>
             </div>
           ) : (
-            // The pane's one empty state, as every tool draws it. Its one
-            // action can always be pressed: with no address yet it takes the
-            // person to the address field, the one thing that helps.
+            // The pane's one empty state, as every tool draws it, its one
+            // action the outline button every tool's state uses. It can always
+            // be pressed: with no address yet it takes the person to the
+            // address field, the one thing that helps.
             <OctantEmpty
               action={
                 <OctantButton
@@ -3212,7 +3213,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
                     else void startFromAddress();
                   }}
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                 >
                   {starting ? "Starting…" : "Start browser"}
                 </OctantButton>

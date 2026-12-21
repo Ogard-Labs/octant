@@ -2575,6 +2575,8 @@ describe("BrowserWorkspace", () => {
 
     const startButton = screen.getByRole("button", { name: "Start browser" });
     expect(startButton).toBeEnabled();
+    // Every tool's empty state draws its one action as the outline button.
+    expect(startButton).toHaveAttribute("data-variant", "outline");
     await userEvent.click(startButton);
     expect(screen.getByRole("textbox", { name: "Browser URL" })).toHaveFocus();
     expect(vi.mocked(browser.create)).not.toHaveBeenCalled();
