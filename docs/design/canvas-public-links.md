@@ -249,7 +249,12 @@ uses:
   service draws it in the board's SVG from the share's own address for that
   image, fitted whole in its box, and lists it under the board as its alt
   text. A picture the share does not carry draws as its frame with its alt
-  text.
+  text;
+- a flow without its edges' transitions ([Flow blocks](canvas.md#flow-blocks)).
+  The motion stays behind as a deck's transition does, so a block of Canvas
+  version 52 leaves named as version 51 and needs no share version of its own.
+  A design frame's link leaves with its `data-octant-transition` attribute,
+  which the service's frame pages ignore, so a link there is a cut.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

@@ -372,7 +372,9 @@ types, and at version 49 (share version 30) a chart's data `story` (see
 version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 `summaries` (see [Working a sheet](#working-a-sheet)), and at version 51
 (share version 32) a picture on a whiteboard (see
-[Whiteboard block](#whiteboard-block)), so a
+[Whiteboard block](#whiteboard-block)), and at version 52 a flow edge's
+`transition` (see [Flow blocks](#flow-blocks); a share drops it, as it drops a
+deck's, and needs no new share version), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1802,6 +1804,36 @@ carries the flow whole at share version 12, which names
 blocks authored up to Canvas version 23; the flow holds references and typed
 values, so no new markup acknowledgement exists. The `app-flow` recipe starts
 from typed screens: a mockup slot and a flow slot that names them.
+
+**Transitions** (Canvas schema version 52). An edge may set `transition` to
+`fade` or `push`, the motion its target screen enters with; absent is a cut,
+and any other value is refused by the decoder, as a document declaring an
+earlier version that carries one is. The board writes the motion after the
+edge's label ("Search · Push") and the outline after the transition's line,
+so it reads in the picture and in text. Play moves to a screen with the
+motion of the edge it followed, from a hotspot, an anchor, or Go to, the way
+a deck moves between slides; Back, Restart, a scenario change, and dismissing
+an overlay move at once, and the system's Reduce motion or Octant's setting
+makes every move a cut. The exported site gives each screen its first
+incoming edge's motion as an entrance keyed to the screen's `:target`, under
+the same two reduced-motion guards, and clips its own section while a screen
+pushes in, so the page still holds no script and nothing beside it scrolls;
+the Markdown export names the motion at the end of the transition's line. The motion is presentation alone: it grants nothing,
+journals nothing beyond the edge, and a share drops it with the deck's
+transition, so a shared or public flow moves as cuts and the share keeps
+share version 32, naming a version 52 block as version 51.
+
+A design frame's link carries its motion in its own markup:
+`data-octant-transition="fade"` or `"push"` on the `<a href="#frameId">`.
+Older readers ignore the attribute and cut, so it needs no Canvas version.
+The design's page in Play enters a frame a link with motion reaches with that
+motion (the first such link in frame order wins), under the same guards; a
+frame drawn still, a document design, and a static export, which writes one
+page per frame, never move. The `link` layer edit writes the attribute
+(`transition`, or `null` for a cut, which removes it), and the host parses an
+agent's edit and refuses any other value before it writes anything. Design
+Studio's Prototype tab sets it and draws the link from the layer's handle
+(see [Design Studio](#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
 
 ## Deck blocks
 

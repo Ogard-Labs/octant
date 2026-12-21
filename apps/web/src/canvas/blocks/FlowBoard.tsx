@@ -1,6 +1,13 @@
-import type { CanvasBlock, CanvasFlowBlock, CanvasMockupBlock } from "@octant/contracts/canvas";
+import type {
+  CanvasBlock,
+  CanvasFlowBlock,
+  CanvasFlowTransition,
+  CanvasMockupBlock,
+} from "@octant/contracts/canvas";
 import {
   CANVAS_MOCKUP_DEVICE_NAME,
+  canvasFlowEdgeCaption,
+  canvasFlowTransitionName,
   canvasMockupCallouts,
   canvasMockupFrames,
   createFlowRuntimeState,
@@ -38,6 +45,7 @@ import { DesignFrameView, FullscreenButton, useFullscreen, useSize } from "./Des
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
 import { MockupFrame, type MockupHotspots } from "./MockupBlock";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
+import { useReducedMotion } from "./reducedMotion";
 
 /**
  * A flow block as a board: the screens it names, drawn at board scale and
@@ -399,6 +407,9 @@ export function FlowBoard(props: FlowBoardProps) {
             first === undefined || last === undefined ? 0 : first.x + (last.x - first.x) / 2;
           const labelY =
             first === undefined || last === undefined ? 0 : first.y + (last.y - first.y) / 2 - 6;
+          // A transition with motion names it after the label, so a still
+          // board says how Play moves there.
+          const caption = canvasFlowEdgeCaption(edge);
           return (
             <g key={edge.edgeId} data-edge-id={edge.edgeId}>
               <polyline
@@ -407,9 +418,14 @@ export function FlowBoard(props: FlowBoardProps) {
                 markerEnd={`url(#${markerScope}-arrow)`}
                 points={edge.points.map((point) => `${point.x},${point.y}`).join(" ")}
               />
-              {edge.label === undefined ? null : (
-                <text className="canvas-block__diagram-edge-label" x={labelX} y={labelY}>
-                  {edge.label}
+              {caption === undefined ? null : (
+                <text
+                  className="canvas-block__diagram-edge-label"
+                  data-transition={edge.transition}
+                  x={labelX}
+                  y={labelY}
+                >
+                  {caption}
                 </text>
               )}
             </g>
@@ -495,7 +511,7 @@ export function FlowBoard(props: FlowBoardProps) {
         <ul>
           {layout.edges.map((edge) => (
             <li key={edge.edgeId}>
-              {`${edge.from.label} → ${edge.to.label}${edge.label === undefined ? "" : `: ${edge.label}`}${edge.hotspot === undefined ? "" : ` (via ${edge.hotspot.label})`}`}
+              {`${edge.from.label} → ${edge.to.label}${edge.label === undefined ? "" : `: ${edge.label}`}${edge.hotspot === undefined ? "" : ` (via ${edge.hotspot.label})`}${edge.transition === undefined ? "" : `, ${canvasFlowTransitionName(edge.transition)}`}`}
             </li>
           ))}
         </ul>
@@ -619,6 +635,17 @@ function FlowPlayer(props: {
   }));
   const activeScreenId =
     runtime.pendingAsync?.loadingScreenId ?? runtime.overlayStack.at(-1) ?? runtime.currentScreenId;
+  // How the screen reached last moved in: the motion of the transition
+  // followed. Back, Restart, a scenario, and a dismissed overlay move at once.
+  const [motion, setMotion] = useState<CanvasFlowTransition | undefined>(undefined);
+  const reducedMotion = useReducedMotion();
+  const follow = useCallback(
+    (edgeId: string) => {
+      setMotion(block.edges.find((edge) => String(edge.edgeId) === edgeId)?.transition);
+      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
+    },
+    [block, blocks],
+  );
   const [stageRef, stage] = useSize();
   const fullscreen = useFullscreen<HTMLDivElement>();
   const sources = useMemo(() => flowScreenSources(block, blocks), [block, blocks]);
@@ -668,7 +695,7 @@ function FlowPlayer(props: {
       const target = flowDesignHotspotTarget(attached?.location.hash ?? "");
       const edgeId = target === undefined ? undefined : declared.get(target);
       if (edgeId === undefined) return;
-      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
+      follow(edgeId);
     };
     const attach = (frame: HTMLIFrameElement) => {
       attached?.removeEventListener("hashchange", followAnchor);
@@ -685,14 +712,9 @@ function FlowPlayer(props: {
       host.removeEventListener("load", onLoad, true);
       attached?.removeEventListener("hashchange", followAnchor);
     };
-  }, [activeScreenId, block, blocks, designHost, mockupBlock]);
+  }, [activeScreenId, block, designHost, follow, mockupBlock]);
 
-  const triggerEdge = useCallback(
-    (edgeId: string) => {
-      setRuntime((prev) => stepCanvasFlowPrototype({ block, blocks, state: prev, edgeId }));
-    },
-    [block, blocks],
-  );
+  const triggerEdge = follow;
   const hotspots: MockupHotspots = useMemo(
     () =>
       new Map(
@@ -731,6 +753,7 @@ function FlowPlayer(props: {
         onKeyDown={(event) => {
           if (event.key === "Escape" && runtime.overlayStack.length > 0) {
             event.stopPropagation();
+            setMotion(undefined);
             setRuntime((prev) => dismissCanvasFlowOverlay(prev));
           }
         }}
@@ -742,6 +765,7 @@ function FlowPlayer(props: {
             <OctantSelectField
               aria-label="Prototype scenario"
               onValueChange={(chosen) => {
+                setMotion(undefined);
                 setRuntime(createFlowRuntimeState(block, chosen === "" ? undefined : chosen));
               }}
               options={[
@@ -759,7 +783,10 @@ function FlowPlayer(props: {
           <div className="canvas-flow-player__actions">
             {runtime.overlayStack.length > 0 ? (
               <OctantButton
-                onClick={() => setRuntime((prev) => dismissCanvasFlowOverlay(prev))}
+                onClick={() => {
+                  setMotion(undefined);
+                  setRuntime((prev) => dismissCanvasFlowOverlay(prev));
+                }}
                 size="sm"
                 type="button"
                 variant="secondary"
@@ -770,7 +797,8 @@ function FlowPlayer(props: {
             <OctantButton
               aria-label="Go back"
               disabled={runtime.history.length <= 1}
-              onClick={() =>
+              onClick={() => {
+                setMotion(undefined);
                 setRuntime((prev) => {
                   if (prev.history.length <= 1) return prev;
                   const nextHistory = prev.history.slice(0, -1);
@@ -782,8 +810,8 @@ function FlowPlayer(props: {
                     history: nextHistory,
                     validationErrors: {},
                   };
-                })
-              }
+                });
+              }}
               size="icon-sm"
               type="button"
               variant="ghost"
@@ -791,14 +819,15 @@ function FlowPlayer(props: {
               <ChevronLeft aria-hidden="true" size={16} />
             </OctantButton>
             <OctantButton
-              onClick={() =>
+              onClick={() => {
+                setMotion(undefined);
                 setRuntime({
                   ...createFlowRuntimeState(block, runtime.scenarioId),
                   ...(runtime.scenarioId === undefined
                     ? { currentScreenId: props.startScreenId }
                     : {}),
-                })
-              }
+                });
+              }}
               size="sm"
               type="button"
               variant="ghost"
@@ -877,6 +906,9 @@ function FlowPlayer(props: {
           {box === undefined || screen === undefined ? null : (
             <div
               className="canvas-flow-player__screen"
+              data-transition={reducedMotion ? undefined : motion}
+              // Each screen is its own element, so the one reached moves in.
+              key={activeScreenId}
               style={{
                 width: (intrinsic?.width ?? 0) * scale,
                 height: (intrinsic?.height ?? 0) * scale,

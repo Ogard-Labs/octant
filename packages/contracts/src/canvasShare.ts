@@ -301,7 +301,9 @@ export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries req
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION = 32;
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
 export const CANVAS_SHARE_SCHEMA_VERSION = 32 as const;
-// The newest Canvas block version a share at this version names.
+// The newest Canvas block version a share at this version names. Canvas
+// schema version 52 adds only a flow transition's motion, which stays behind
+// as a deck's does, so a block of that version leaves named as version 51.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 51 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,

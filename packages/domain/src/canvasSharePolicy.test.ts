@@ -510,6 +510,59 @@ describe("Canvas share policy", () => {
     expect(JSON.stringify(receipt.document)).not.toContain("Pause here");
   });
 
+  it("shares a flow without its transitions' motion, at a block version the share names", () => {
+    const screen = (blockId: string, title: string) =>
+      decodeCanvasBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId,
+        kind: "mockup",
+        device: "phone",
+        title,
+        nodes: [{ nodeId: "next", component: "button", label: "Next" }],
+      });
+    const flow = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "signup",
+      kind: "flow",
+      title: "Sign up",
+      screens: [
+        { screenId: "welcome", blockId: "welcome-screen" },
+        { screenId: "done", blockId: "done-screen" },
+      ],
+      edges: [
+        {
+          edgeId: "go",
+          fromScreenId: "welcome",
+          toScreenId: "done",
+          fromNodeId: "next",
+          label: "Next",
+          transition: "push",
+        },
+      ],
+    });
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [screen("welcome-screen", "Welcome"), screen("done-screen", "Done"), flow],
+        },
+      }),
+      context,
+    });
+    expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    const shared = receipt.document.blocks.find((block) => block.blockId === "signup");
+    expect(shared).toMatchObject({
+      schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+      edges: [{ edgeId: "go", fromScreenId: "welcome", toScreenId: "done", label: "Next" }],
+    });
+    expect(JSON.stringify(shared)).not.toContain("push");
+    expect(decodeCanvasStaticExportDocument(receipt.document).blocks).toHaveLength(3);
+  });
+
   it("shares a dashboard with the blocks it places, so a reader draws the same grid", () => {
     const blocks = [...opsDashboardExample];
     const receipt = exportStaticDocument({
@@ -1006,8 +1059,10 @@ describe("Canvas share policy", () => {
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
     expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(51);
-    // A share names blocks up to the newest Canvas version.
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
+    // A share names blocks up to the newest Canvas version it carries
+    // anything of. Version 52 adds only a flow transition's motion, which
+    // stays behind, so a block of that version leaves named as 51.
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION - 1);
     // A design's instances leave as drawn, so its components stay behind.
     const { assets: _assets, components: _components, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([

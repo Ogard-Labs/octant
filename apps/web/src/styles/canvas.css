@@ -4163,6 +4163,28 @@
   overflow: hidden;
 }
 
+/* A transition with motion moves to its screen the way a deck moves between
+   slides: the screen reached fades or pushes in. Back, Restart, and a cut
+   move at once, and under Reduce motion every move is a cut. */
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-flow-player__screen[data-transition="fade"] {
+    animation: canvas-deck-fade-in var(--oct-motion-panel) var(--oct-ease-standard) both;
+  }
+
+  :root:not([data-octant-reduced-motion="true"])
+    .canvas-flow-player__screen[data-transition="push"] {
+    animation: canvas-flow-push-in var(--oct-motion-panel) var(--oct-ease-motion) both;
+  }
+}
+
+@keyframes canvas-flow-push-in {
+  from {
+    opacity: 0;
+    translate: 24% 0;
+  }
+}
+
 .canvas-flow-player__links {
   display: flex;
   flex-wrap: wrap;

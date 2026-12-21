@@ -3,6 +3,7 @@ import {
   CANVAS_FLOW_HOTSPOT_COMPONENTS,
   CANVAS_MOCKUP_DEVICE_SIZE,
   type CanvasDiagramTone,
+  type CanvasFlowTransition,
 } from "@octant/contracts/canvas";
 
 /**
@@ -147,6 +148,8 @@ export interface CanvasFlowEdgeRoute {
   readonly to: { readonly screenId: string; readonly label: string };
   readonly label?: string | undefined;
   readonly tone?: CanvasDiagramTone | undefined;
+  /** How Play moves to the to-screen; absent is a cut. */
+  readonly transition?: CanvasFlowTransition | undefined;
   readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>;
   /**
    * The control the person taps, as the author named it: a node of the
@@ -185,7 +188,31 @@ export interface CanvasFlowShape {
     readonly fromNodeId?: string | undefined;
     readonly label?: string | undefined;
     readonly tone?: CanvasDiagramTone | undefined;
+    readonly transition?: CanvasFlowTransition | undefined;
   }>;
+}
+
+const FLOW_TRANSITION_NAMES: Readonly<Record<CanvasFlowTransition, string>> = {
+  fade: "Fade",
+  push: "Push",
+};
+
+/** A transition's motion in words, as the board, Studio, and an export name it. */
+export function canvasFlowTransitionName(transition: CanvasFlowTransition): string {
+  return FLOW_TRANSITION_NAMES[transition];
+}
+
+/**
+ * The words drawn on a transition's edge: its label, then its motion, so a
+ * reader of a still picture knows how Play moves there. A cut adds nothing.
+ */
+export function canvasFlowEdgeCaption(edge: {
+  readonly label?: string | undefined;
+  readonly transition?: CanvasFlowTransition | undefined;
+}): string | undefined {
+  if (edge.transition === undefined) return edge.label;
+  const motion = canvasFlowTransitionName(edge.transition);
+  return edge.label === undefined ? motion : `${edge.label} · ${motion}`;
 }
 
 function screenLabel(
@@ -414,6 +441,7 @@ export function layoutCanvasFlow(
       },
       ...(edge.label === undefined ? {} : { label: edge.label }),
       ...(edge.tone === undefined ? {} : { tone: edge.tone }),
+      ...(edge.transition === undefined ? {} : { transition: edge.transition }),
       points,
       ...(hotspot === undefined ? {} : { hotspot }),
     };

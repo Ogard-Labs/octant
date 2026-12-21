@@ -1,6 +1,7 @@
 import { CANVAS_MOCKUP_HTML_STYLES, canvasMockupPage } from "./canvasMockupHtml";
 import type { CanvasDesignBlock, CanvasMockupBlock } from "@octant/contracts/canvas";
 import type { CanvasFlowShape } from "./canvasFlowLayout";
+import { canvasEntranceStyles, canvasFlowScreenEntrances } from "./canvasFlowMotion";
 
 /**
  * A flow as one self-contained section set that navigates without a script: every screen a
@@ -49,9 +50,12 @@ export const CANVAS_FLOW_SITE_STYLES = [
   ".oct-flow-links a { padding: 6px 12px; border: 1px solid #18181b; border-radius: 6px; background: #18181b; color: #fff; text-decoration: none; }",
 ] as const;
 
-/** The navigation rules and the generated mockup pages' own stylesheet. */
-function flowSiteStyles(): string {
-  return `<style>${[...CANVAS_FLOW_SITE_STYLES, ...CANVAS_MOCKUP_HTML_STYLES].join("")}</style>`;
+/**
+ * The navigation rules, the generated mockup pages' own stylesheet, and how
+ * each screen a transition with motion reaches enters.
+ */
+function flowSiteStyles(entrances: string): string {
+  return `<style>${[...CANVAS_FLOW_SITE_STYLES, ...CANVAS_MOCKUP_HTML_STYLES, entrances].join("")}</style>`;
 }
 
 /**
@@ -138,5 +142,13 @@ export function canvasFlowSite(input: CanvasFlowSiteInput): string {
     return `<section class="oct-flow-screen" id="${escapeHtml(anchorOf(screenId).slice(1))}"${start} aria-label="${heading}"><h3>${heading}</h3>${inner}${linkList}</section>`;
   });
 
-  return `<section class="oct-flow-site" aria-label="${escapeHtml(flow.title)}">${flowSiteStyles()}${sections.join("")}</section>`;
+  const entrances = canvasEntranceStyles(
+    ".oct-flow-screen",
+    new Map(
+      [...canvasFlowScreenEntrances(flow.edges)].map(
+        ([screenId, transition]) => [anchorOf(screenId).slice(1), transition] as const,
+      ),
+    ),
+  );
+  return `<section class="oct-flow-site" aria-label="${escapeHtml(flow.title)}">${flowSiteStyles(entrances)}${sections.join("")}</section>`;
 }

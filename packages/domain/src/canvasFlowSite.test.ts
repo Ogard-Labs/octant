@@ -71,6 +71,20 @@ describe("flow site", () => {
     expect(site).not.toContain('href="#oct-flow-s2">Go');
   });
 
+  it("moves to a screen with its transition's motion, and a cut writes no motion", () => {
+    expect(canvasFlowSite({ flow, blocks: [search, results] })).not.toContain("oct-enter-");
+    const site = canvasFlowSite({
+      flow: { ...flow, edges: [{ ...flow.edges[0]!, transition: "push" as const }] },
+      blocks: [search, results],
+      scope: "checkout",
+    });
+    expect(site).toContain(
+      '.oct-flow-screen[id="oct-flow-checkout~s2"]:target{animation:oct-enter-push',
+    );
+    expect(site).toContain("@media (prefers-reduced-motion: no-preference){");
+    expect(site.toLowerCase()).not.toContain("<script");
+  });
+
   it("is deterministic: the same flow exports the same bytes", () => {
     const first = canvasFlowSite({ flow, blocks: [search, results] });
     const second = canvasFlowSite({ flow, blocks: [search, results] });

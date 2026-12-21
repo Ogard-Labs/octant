@@ -455,6 +455,13 @@ export const CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION = 50;
 // its one source and its alt text on that block, so it resolves, is checked,
 // and is shared exactly as an image block is; the board only places it.
 export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
+// Version 52 lets a flow's transition move to its screen with motion
+// (`transition` on an edge: fade or push), which Play draws as it follows the
+// edge and Reduce motion turns into a cut; absent is a cut. A design frame's
+// link names the same choice in its markup (`data-octant-transition` on the
+// link), which an older reader ignores and follows as a cut, so only the edge
+// field is gated.
+export const CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION = 52;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -3857,6 +3864,15 @@ export const CanvasFlowAsyncOutcome = Schema.Struct({
 });
 export type CanvasFlowAsyncOutcome = typeof CanvasFlowAsyncOutcome.Type;
 
+/**
+ * How Play moves to a transition's screen. Each is drawn as CSS keyframes over
+ * the motion tokens, the way a deck moves between slides, and under Reduce
+ * motion every transition is a cut. Absent is a cut.
+ */
+export const CANVAS_FLOW_TRANSITIONS = ["fade", "push"] as const;
+export const CanvasFlowTransition = Schema.Literals(CANVAS_FLOW_TRANSITIONS);
+export type CanvasFlowTransition = typeof CanvasFlowTransition.Type;
+
 export const CanvasFlowEdge = Schema.Struct({
   edgeId: CanvasEdgeId,
   fromScreenId: CanvasNodeId,
@@ -3867,6 +3883,7 @@ export const CanvasFlowEdge = Schema.Struct({
   action: Schema.optional(CanvasFlowEdgeAction),
   validateScreen: Schema.optional(Schema.Boolean),
   asyncOutcome: Schema.optional(CanvasFlowAsyncOutcome),
+  transition: Schema.optional(CanvasFlowTransition),
 });
 export type CanvasFlowEdge = typeof CanvasFlowEdge.Type;
 
@@ -3916,6 +3933,23 @@ export const CanvasFlowBlock = Schema.Struct({
   ),
 });
 export type CanvasFlowBlock = typeof CanvasFlowBlock.Type;
+
+/** Whether a flow moves to a screen with a transition, which schema version 52 introduced. */
+export function canvasFlowUsesTransitions(block: {
+  readonly kind?: unknown;
+  readonly edges?: unknown;
+}): boolean {
+  return (
+    block.kind === "flow" &&
+    Array.isArray(block.edges) &&
+    block.edges.some(
+      (edge: unknown) =>
+        typeof edge === "object" &&
+        edge !== null &&
+        (edge as { readonly transition?: unknown }).transition !== undefined,
+    )
+  );
+}
 
 /** Whether a flow carries callouts, which arrived at the annotations version. */
 export function canvasFlowUsesAnnotations(block: {
@@ -5554,6 +5588,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasWhiteboardPlacesImages),
     requirement: `A picture on a whiteboard requires Canvas schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasFlowUsesTransitions),
+    requirement: `A flow transition's motion requires Canvas schema version ${String(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION)}.`,
   },
 ];
 

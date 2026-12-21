@@ -70,6 +70,7 @@ import {
   CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+  CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2433,7 +2434,10 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
     expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION);
+    expect(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION).toBe(
+      CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1,
+    );
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4482,6 +4486,64 @@ describe("a sheet's named ranges and summaries at version 50", () => {
         sheets: [{ ...sheet, summaries: [summary, summary] }],
       }),
     ).toThrow("A sheet lists each summary once.");
+  });
+});
+
+describe("a flow transition's motion at version 52", () => {
+  const screen = (blockId: string, title: string) => ({
+    blockId,
+    schemaVersion: CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
+    kind: "mockup" as const,
+    device: "phone" as const,
+    title,
+    nodes: [{ nodeId: "next", component: "button" as const, label: "Next" }],
+  });
+  const flow = (transition: unknown) => ({
+    blockId: "signup",
+    schemaVersion: CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
+    kind: "flow" as const,
+    title: "Sign up",
+    screens: [
+      { screenId: "welcome", blockId: "welcome-screen" },
+      { screenId: "done", blockId: "done-screen" },
+    ],
+    edges: [
+      {
+        edgeId: "go",
+        fromScreenId: "welcome",
+        toScreenId: "done",
+        fromNodeId: "next",
+        ...(transition === undefined ? {} : { transition }),
+      },
+    ],
+  });
+  const document = (blocks: ReadonlyArray<Record<string, unknown>>, schemaVersion: number) => ({
+    schemaVersion,
+    title: "Sign up",
+    provenance,
+    sourceManifest: [],
+    blocks: blocks.map((block) => ({ ...block, schemaVersion })),
+  });
+  const screens = [screen("welcome-screen", "Welcome"), screen("done-screen", "Done")];
+
+  it("decodes a fade or a push at version 52 and refuses either in a document that declares 51", () => {
+    for (const transition of ["fade", "push"]) {
+      expect(
+        decodeCanvasDefinition(document([...screens, flow(transition)], 52)).blocks[2],
+      ).toMatchObject({ edges: [{ transition }] });
+      expect(() => decodeCanvasDefinition(document([...screens, flow(transition)], 51))).toThrow(
+        "A flow transition's motion requires Canvas schema version 52.",
+      );
+    }
+    // A flow without one, the cut every older flow makes, decodes at 51.
+    expect(decodeCanvasDefinition(document([...screens, flow(undefined)], 51)).blocks).toHaveLength(
+      3,
+    );
+  });
+
+  it("refuses a transition it does not draw", () => {
+    expect(() => decodeCanvasDefinition(document([...screens, flow("spin")], 52))).toThrow();
+    expect(() => decodeCanvasDefinition(document([...screens, flow("none")], 52))).toThrow();
   });
 });
 

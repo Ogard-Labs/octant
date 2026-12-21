@@ -202,6 +202,53 @@ describe("flow click-through Play", () => {
     expect(within(player).getByRole("tree", { name: "Results" })).toBeInTheDocument();
   });
 
+  it("names a transition's motion on its edge, and moves to its screen with it in Play", async () => {
+    const pushed = {
+      ...flow,
+      edges: [{ ...flow.edges[0]!, transition: "push" as const }],
+    } as CanvasFlowBlock;
+    const user = userEvent.setup();
+    render(<FlowBoard block={pushed} blocks={[searchMockup, resultsMockup]} />);
+    const board = screen.getByRole("group", { name: "Flow board" });
+    expect(within(board).getByText("Run search · Push")).toHaveAttribute("data-transition", "push");
+    expect(
+      within(board).getByText("Search → Results: Run search (via Go), Push"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    const player = screen.getByRole("dialog", { name: "Playing Search flow" });
+    const stage = (name: string) =>
+      within(player).getByRole("tree", { name }).closest(".canvas-flow-player__screen");
+    // The first screen is where Play opens, not a screen it moved to.
+    expect(stage("Search")).not.toHaveAttribute("data-transition");
+    await user.click(await within(player).findByRole("button", { name: "Go" }));
+    expect(stage("Results")).toHaveAttribute("data-transition", "push");
+    // Back moves at once.
+    await user.click(screen.getByRole("button", { name: "Go back" }));
+    expect(stage("Search")).not.toHaveAttribute("data-transition");
+  });
+
+  it("moves as a cut in Play when the person asked for reduced motion", async () => {
+    const pushed = {
+      ...flow,
+      edges: [{ ...flow.edges[0]!, transition: "fade" as const }],
+    } as CanvasFlowBlock;
+    window.document.documentElement.dataset.octantReducedMotion = "true";
+    try {
+      const user = userEvent.setup();
+      render(<FlowBoard block={pushed} blocks={[searchMockup, resultsMockup]} />);
+      await user.click(screen.getByRole("button", { name: "Play" }));
+      const player = screen.getByRole("dialog", { name: "Playing Search flow" });
+      await user.click(await within(player).findByRole("button", { name: "Go" }));
+      expect(
+        within(player)
+          .getByRole("tree", { name: "Results" })
+          .closest(".canvas-flow-player__screen"),
+      ).not.toHaveAttribute("data-transition");
+    } finally {
+      delete window.document.documentElement.dataset.octantReducedMotion;
+    }
+  });
+
   it("keeps every control inert outside Play", () => {
     render(<FlowBoard block={flow} blocks={[searchMockup, resultsMockup]} />);
     const board = screen.getByRole("group", { name: "Flow board" });

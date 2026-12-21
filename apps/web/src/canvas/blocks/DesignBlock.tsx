@@ -54,6 +54,7 @@ import {
   type DesignFrameThemeValues,
 } from "./designDocument";
 import { installFrameFonts } from "./designFrameFonts";
+import { useReducedMotion } from "./reducedMotion";
 import { CanvasLookContext } from "../canvasLookContext";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import {
@@ -1147,9 +1148,12 @@ function FrameView({
   // The page is written with the root attributes it has when it is written,
   // so a slide's first step is in place before its first paint. A later step
   // is set on the live page and never reloads it.
+  // Reduce motion rewrites the page, so a link with a transition moves as a
+  // cut; the setting changes rarely, and a still page has nowhere to move.
+  const reducedMotion = useReducedMotion() || still;
   const pageInputs = useMemo(
-    () => ({ assetUrls, block, frameKey, hostStyles, startFrameId, theme }),
-    [assetUrls, block, frameKey, hostStyles, startFrameId, theme],
+    () => ({ assetUrls, block, frameKey, hostStyles, reducedMotion, startFrameId, theme }),
+    [assetUrls, block, frameKey, hostStyles, reducedMotion, startFrameId, theme],
   );
   const [written, setWritten] = useState({ inputs: pageInputs, rootKey });
   if (written.inputs !== pageInputs) setWritten({ inputs: pageInputs, rootKey });
@@ -1161,6 +1165,7 @@ function FrameView({
         ...(pageInputs.startFrameId === undefined ? {} : { startFrameId: pageInputs.startFrameId }),
         ...(pageInputs.theme === undefined ? {} : { theme: pageInputs.theme }),
         ...(pageInputs.hostStyles === undefined ? {} : { hostStyles: pageInputs.hostStyles }),
+        ...(pageInputs.reducedMotion ? { reducedMotion: true } : {}),
         ...(startRootKey === undefined
           ? {}
           : {

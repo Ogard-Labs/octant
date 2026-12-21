@@ -565,11 +565,15 @@ function sanitizeBlock(
     case "flow": {
       const { scenarios: _scenarios, ...flowRest } = block;
       const screens = flowRest.screens.map(({ presentation: _presentation, ...screen }) => screen);
+      // A transition's motion stays behind, as a deck's does: a share draws a
+      // flow's screens and moves between them without motion, so a flow that
+      // names one still leaves at a share version its service already reads.
       const edges = flowRest.edges.map(
         ({
           action: _action,
           validateScreen: _validateScreen,
           asyncOutcome: _asyncOutcome,
+          transition: _transition,
           ...edge
         }) => edge,
       );
