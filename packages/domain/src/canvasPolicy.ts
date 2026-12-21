@@ -85,6 +85,7 @@ import {
 import {
   designComponentRefusal,
   designInstancesRefusal,
+  designInstancesSizeRefusal,
   redrawDesignComponentInstances,
 } from "./canvasDesignComponents";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
@@ -1465,6 +1466,14 @@ function validateDesign(
       );
     }
     frameIds.add(id);
+    // Drawing a frame's component instances can lengthen it past what was
+    // written, so the drawn frame is measured again.
+    if (frame.html.length > CANVAS_MAX_DESIGN_MARKUP_LENGTH) {
+      reject(
+        "design-markup-refused",
+        `Canvas design ${block.blockId} frame ${id} draws its component instances past ${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters; place them fewer times or make them smaller.`,
+      );
+    }
     const refusal = canvasDesignMarkupRefusal(frame.html, assetIds, runsScript);
     if (refusal !== undefined) {
       reject("design-markup-refused", `Canvas design ${block.blockId} frame ${id} ${refusal}`);
@@ -3218,7 +3227,21 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
 
   const decoded = decodeDefinitionOrReject(input);
   // A design's instances are stored as drawn from its components, so an edit
-  // to a component reaches every instance whoever made it.
+  // to a component reaches every instance whoever made it. What they would
+  // draw is measured first, so a component placed many times is refused
+  // before it is drawn.
+  for (const block of decoded.blocks) {
+    if (block.kind !== "design" || block.components === undefined) continue;
+    for (const frame of block.frames) {
+      const refusal = designInstancesSizeRefusal(frame.html, block.components);
+      if (refusal !== undefined) {
+        reject(
+          "design-markup-refused",
+          `Canvas design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
+        );
+      }
+    }
+  }
   const definition = decoded.blocks.some(
     (block) => block.kind === "design" && block.components !== undefined,
   )

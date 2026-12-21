@@ -1,11 +1,13 @@
 import {
   CANVAS_MAX_DESIGN_COMPONENTS,
+  CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   type CanvasDesignBlock,
   type CanvasDesignComponent,
 } from "@octant/contracts/canvas";
 import { CanvasDesignComponentId } from "@octant/contracts/canvas-identity";
 import { Schema } from "effect";
 import {
+  DESIGN_MAX_ELEMENTS_PER_FRAME,
   parseDesignHtmlTree,
   parseInlineStyle,
   serializeDesignHtmlTree,
@@ -138,6 +140,74 @@ export function designInstancesRefusal(
   return visit(parseDesignHtmlTree(html), false);
 }
 
+/**
+ * Why drawing a frame's instances would make the frame larger than a frame
+ * may be, or `undefined` when it would not. It is measured before anything
+ * is drawn, as each component's own length and elements times the instances
+ * that place it, so a component placed many times is refused by name before
+ * it costs anything to draw. The drawn frame's length is checked again after.
+ */
+export function designInstancesSizeRefusal(
+  html: string,
+  components: ReadonlyArray<CanvasDesignComponent>,
+): string | undefined {
+  if (!ANY_COMPONENT_ATTRIBUTE.test(html)) return undefined;
+  return drawnSizeRefusal(parseDesignHtmlTree(html), components);
+}
+
+function drawnSizeRefusal(
+  tree: ReadonlyArray<DesignHtmlNode>,
+  components: ReadonlyArray<CanvasDesignComponent>,
+): string | undefined {
+  const sizes = new Map<string, { readonly length: number; readonly elements: number }>();
+  for (const component of components) {
+    const root = componentRoot(component.html);
+    if (root === undefined) continue;
+    sizes.set(String(component.componentId), {
+      length: component.html.length,
+      elements: [...elementsOf([root])].length,
+    });
+  }
+  const placed = new Map<string, number>();
+  let length = 0;
+  let elements = 0;
+  const visit = (nodes: ReadonlyArray<DesignHtmlNode>): void => {
+    for (const node of nodes) {
+      if (!isElement(node)) continue;
+      const componentId = attributeOf(node, DESIGN_COMPONENT_ATTRIBUTE) ?? "";
+      const size = sizes.get(componentId);
+      if (size === undefined) {
+        elements += 1;
+        visit(node.children);
+        continue;
+      }
+      placed.set(componentId, (placed.get(componentId) ?? 0) + 1);
+      length += size.length;
+      elements += size.elements;
+    }
+  };
+  visit(tree);
+  if (placed.size === 0) return undefined;
+  const tooLong = length > CANVAS_MAX_DESIGN_MARKUP_LENGTH;
+  if (!tooLong && elements <= DESIGN_MAX_ELEMENTS_PER_FRAME) return undefined;
+  // Name the component that draws the most of what is over.
+  let largest: { readonly componentId: string; readonly times: number; readonly drawn: number } = {
+    componentId: "",
+    times: 0,
+    drawn: -1,
+  };
+  for (const [componentId, times] of placed) {
+    const size = sizes.get(componentId);
+    const drawn = times * (size === undefined ? 0 : tooLong ? size.length : size.elements);
+    if (drawn > largest.drawn) largest = { componentId, times, drawn };
+  }
+  const limit = tooLong
+    ? `${String(CANVAS_MAX_DESIGN_MARKUP_LENGTH)} characters`
+    : `${String(DESIGN_MAX_ELEMENTS_PER_FRAME)} elements`;
+  const times = largest.times === 1 ? "once" : `${String(largest.times)} times`;
+  return `places the component ${largest.componentId} ${times}, which would draw the frame past ${limit}; place it fewer times or make it smaller.`;
+}
+
 /** What an instance keeps when it is drawn again: its slots' contents and its exposed styles. */
 interface InstanceOverrides {
   readonly slots: ReadonlyMap<string, ReadonlyArray<DesignHtmlNode>>;
@@ -230,7 +300,9 @@ export function designInstanceId(html: string, componentId: string): string {
 
 /**
  * A frame with every instance drawn again from its component. A frame with
- * no instance, or one whose instances already match, comes back unchanged.
+ * no instance, or one whose instances already match, comes back unchanged,
+ * and so does one whose instances would draw it past a frame's size: it is
+ * never drawn, and policy refuses it by name.
  */
 export function redrawDesignFrameInstances(
   html: string,
@@ -239,6 +311,7 @@ export function redrawDesignFrameInstances(
   if (!ANY_COMPONENT_ATTRIBUTE.test(html)) return html;
   const byId = new Map(components.map((component) => [String(component.componentId), component]));
   const tree = parseDesignHtmlTree(html);
+  if (drawnSizeRefusal(tree, components) !== undefined) return html;
   const used = usedLayerIds(tree);
   const redraw = (nodes: ReadonlyArray<DesignHtmlNode>): ReadonlyArray<DesignHtmlNode> =>
     nodes.map((node) => {

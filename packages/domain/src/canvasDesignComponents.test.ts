@@ -8,6 +8,7 @@ import {
   designComponentInstanceHtml,
   designComponentRefusal,
   designInstancesRefusal,
+  designInstancesSizeRefusal,
   designLayerInstance,
   detachDesignInstance,
   keepDesignInstanceEdits,
@@ -16,7 +17,7 @@ import {
   redrawDesignFrameInstances,
   updateDesignComponentFromInstance,
 } from "./canvasDesignComponents";
-import { validateCanvasDefinition } from "./canvasPolicy";
+import { CanvasPolicyRejected, validateCanvasDefinition } from "./canvasPolicy";
 
 const CARD =
   '<article class="card" style="padding: 16px; background: white"><h3 data-octant-slot="title">Plan</h3><p data-octant-slot="price">$9</p><span class="badge">New</span></article>';
@@ -52,6 +53,40 @@ function cardComponent() {
 
 function html(block: CanvasDesignBlock, index = 0): string {
   return block.frames[index]?.html ?? "";
+}
+
+function canvasOf(blocks: ReadonlyArray<CanvasDesignBlock>) {
+  return {
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Components",
+    provenance: {
+      mode: "chat",
+      hostId: "local",
+      projectId: "22222222-2222-4222-8222-222222222222",
+      threadId: "33333333-3333-4333-8333-333333333333",
+      actor: { kind: "local-user", actorId: "55555555-5555-4555-8555-555555555555" },
+      providerInstanceId: "44444444-4444-4444-8444-444444444444",
+      modelId: "octant-test-model",
+      createdAt: "2026-12-21T09:00:00.000Z",
+    },
+    sourceManifest: [],
+    blocks,
+  };
+}
+
+function refusal(action: () => unknown): CanvasPolicyRejected {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof CanvasPolicyRejected) return error;
+    throw error;
+  }
+  throw new Error("Expected a policy refusal.");
+}
+
+/** A design whose frames place the component `id`, written as `component`. */
+function placing(id: string, component: string, frames: ReadonlyArray<string>) {
+  return design(frames, { components: [{ componentId: id, name: id, html: component }] });
 }
 
 describe("design components", () => {
@@ -234,22 +269,9 @@ describe("design components", () => {
   });
 
   it("draws instances again whenever a Canvas is validated, and refuses one with no component", () => {
-    const definition = {
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      title: "Components",
-      provenance: {
-        mode: "chat",
-        hostId: "local",
-        projectId: "22222222-2222-4222-8222-222222222222",
-        threadId: "33333333-3333-4333-8333-333333333333",
-        actor: { kind: "local-user", actorId: "55555555-5555-4555-8555-555555555555" },
-        providerInstanceId: "44444444-4444-4444-8444-444444444444",
-        modelId: "octant-test-model",
-        createdAt: "2026-12-21T09:00:00.000Z",
-      },
-      sourceManifest: [],
-      blocks: [withCard(['<article data-octant-component="card" data-octant-id="c"></article>'])],
-    };
+    const definition = canvasOf([
+      withCard(['<article data-octant-component="card" data-octant-id="c"></article>']),
+    ]);
     const validated = validateCanvasDefinition(definition);
     const block = validated.blocks[0];
     expect(block?.kind === "design" ? html(block) : "").toContain(
@@ -261,5 +283,65 @@ describe("design components", () => {
         blocks: [design(['<article data-octant-component="card"></article>'])],
       }),
     ).toThrow(/does not define/);
+  });
+
+  it("refuses, before drawing any, instances that would draw a frame past its size", () => {
+    // About 52 KB of spans placed over and over in three full frames: drawn,
+    // that is millions of elements and hundreds of megabytes.
+    const instance = '<div data-octant-component="big"></div>';
+    const full = instance.repeat(Math.floor(60_000 / instance.length));
+    const big = placing("big", `<div>${"<span></span>".repeat(4_000)}</div>`, [full, full, full]);
+    expect(refusal(() => validateCanvasDefinition(canvasOf([big])))).toMatchObject({
+      code: "design-markup-refused",
+      message: expect.stringMatching(
+        /frame f1 places the component big \d+ times, which would draw the frame past 65536 characters/,
+      ),
+    });
+    // Nothing draws it, whoever asks.
+    expect(redrawDesignFrameInstances(full, big.components ?? [])).toBe(full);
+    expect(redrawDesignComponentInstances(big)).toBe(big);
+
+    // A 3 KB component placed 30 times is refused by name, not by the store.
+    const note = placing("note", `<p>${"x".repeat(3_000)}</p>`, [
+      '<p data-octant-component="note"></p>'.repeat(30),
+    ]);
+    expect(refusal(() => validateCanvasDefinition(canvasOf([note])))).toMatchObject({
+      code: "design-markup-refused",
+      message: expect.stringMatching(
+        /places the component note 30 times, which would draw the frame past 65536 characters/,
+      ),
+    });
+
+    // A short component of many elements is counted by its elements.
+    const list = `<ul>${"<li></li>".repeat(100)}</ul>`;
+    expect(
+      designInstancesSizeRefusal(
+        '<ul data-octant-component="list"></ul>'.repeat(30),
+        placing("list", list, ["<p>Plans</p>"]).components ?? [],
+      ),
+    ).toMatch(/places the component list 30 times, which would draw the frame past 3000 elements/);
+    expect(
+      designInstancesSizeRefusal(
+        '<ul data-octant-component="list"></ul>'.repeat(29),
+        placing("list", list, ["<p>Plans</p>"]).components ?? [],
+      ),
+    ).toBeUndefined();
+  });
+
+  it("measures a frame again once its instances are drawn", () => {
+    // Under the estimate, but each drawn element gains its layer id.
+    const box = `<p>${"<b></b>".repeat(100)}</p>`;
+    const frame = '<p data-octant-component="box"></p>'.repeat(29);
+    expect(designInstancesSizeRefusal(frame, placing("box", box, [frame]).components ?? [])).toBe(
+      undefined,
+    );
+    expect(
+      refusal(() => validateCanvasDefinition(canvasOf([placing("box", box, [frame])]))),
+    ).toMatchObject({
+      code: "design-markup-refused",
+      message: expect.stringMatching(
+        /frame f1 draws its component instances past 65536 characters/,
+      ),
+    });
   });
 });
