@@ -92,7 +92,10 @@ import { Effect } from "effect";
 import { WorkAttachmentStore } from "../work/workAttachmentStore";
 import { resolveBoundThreadWorkingDirectory } from "../threadWorkingDirectoryAuthority";
 import { CodeContentStore } from "../code/codeContentStore";
-import { readThreadRepositoryDiff } from "../code/threadRepositoryDiff";
+import {
+  readThreadRepositoryDiff,
+  updateThreadRepositoryIndex,
+} from "../code/threadRepositoryDiff";
 import { observeThreadRepository } from "../code/threadRepositoryIdentity";
 import { CodeAttachmentStore } from "../code/codeAttachmentStore";
 import { CodeFileService } from "../code/codeFileService";
@@ -1734,12 +1737,13 @@ export function wireCode(deps: CodeDependencies) {
           hasThreadHistory: (id) => codeProjectHasThreadHistory(persistence.connection, id),
           threadRepositories: {
             diff: readThreadRepositoryDiff,
+            updateIndex: updateThreadRepositoryIndex,
             ...(repositoryFiles === undefined ? {} : { files: repositoryFiles }),
             receipts: bindingReceiptStore,
             homeDirectory: homedir(),
             latest: (key) => persistence.journal.latestAggregateEvent(key),
             canAccess: canAccessCodeProject,
-            observe: (thread, canonicalRoot, signal, expected) =>
+            observe: (thread, canonicalRoot, signal, expected, candidates) =>
               observeThreadRepository({
                 projectId: thread.projectId,
                 bindingRevisionId: thread.bindingRevisionId,
@@ -1747,6 +1751,7 @@ export function wireCode(deps: CodeDependencies) {
                 canonicalRoot,
                 signal,
                 ...(expected === undefined ? {} : { expected }),
+                ...(candidates === undefined ? {} : { candidates }),
               }),
           },
           resolveThreadExtraFolders,

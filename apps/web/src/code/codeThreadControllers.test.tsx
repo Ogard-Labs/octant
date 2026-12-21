@@ -1071,7 +1071,7 @@ function ThreadPane(props: {
   return (
     <main ref={pane} data-thread={String(props.threadId)} key={String(props.threadId)}>
       {controller === undefined ? (
-        "Preparing this Code thread"
+        "Preparing this thread"
       ) : (
         <CodeWorkspaceTab
           controller={controller}
@@ -1229,7 +1229,7 @@ describe("switching between Code threads the window has loaded", () => {
       expect(opened.frames.length).toBeGreaterThan(0);
       for (const frame of opened.frames) {
         expect(frame.text).not.toContain("Reply from the second thread");
-        expect(frame.text).not.toMatch(/Loading conversation|Preparing this Code thread/);
+        expect(frame.text).not.toMatch(/Loading conversation|Preparing this thread/);
       }
 
       // The transcript measures itself within the same commit, before anything is painted.
@@ -1251,7 +1251,7 @@ describe("switching between Code threads the window has loaded", () => {
       opened.frames.length = 0;
       opened.show(id);
       for (const frame of opened.frames) {
-        expect(frame.text).not.toMatch(/Loading conversation|Preparing this Code thread/);
+        expect(frame.text).not.toMatch(/Loading conversation|Preparing this thread/);
       }
       expect(
         screen.getByText(

@@ -1938,9 +1938,7 @@ function CodeThreadTabSurface(props: {
   );
   const controller = useCodeThreadController(props.controllers, props.tab.threadId);
   if (controller === undefined) {
-    return (
-      <OctantEmpty eyebrow="Code workspace" state="loading" title="Preparing this Code thread" />
-    );
+    return <OctantEmpty eyebrow="Workspace" state="loading" title="Preparing this thread" />;
   }
   return <>{props.children(controller, transfer)}</>;
 }
@@ -2139,9 +2137,7 @@ function renderCodeTab(
     <Suspense
       // The spinner is hidden from a screen reader, so the title says it: the
       // tab's name alone read as a state with nothing happening in it.
-      fallback={
-        <OctantEmpty eyebrow="Code workspace" state="loading" title={`Loading ${tab.title}`} />
-      }
+      fallback={<OctantEmpty eyebrow="Workspace" state="loading" title={`Loading ${tab.title}`} />}
     >
       <CodeWorkspaceTab
         transfer={transfer}
@@ -2998,7 +2994,7 @@ function renderNonCodeTab(
       return (
         <OctantEmpty
           eyebrow="Thread"
-          message="Work is unavailable in this window."
+          message="This thread is unavailable in this window."
           state="warning"
           title={tab.title}
         />
@@ -3383,7 +3379,7 @@ function renderNonCodeTab(
               );
               props.onOpenCodeThread(
                 decodeCodeThreadId(String(tab.threadId)),
-                thread?.title ?? "Code thread",
+                thread?.title ?? "Thread",
                 thread?.projectId,
               );
             } else if (tab.mode === "work") {
@@ -3583,7 +3579,7 @@ function renderNonCodeTab(
                       );
                       // A planner result can precede the navigation refresh.
                       // The host still resolves this id and its Project on open.
-                      props.onOpenCodeThread(threadId, thread?.title ?? "Code thread", project.id);
+                      props.onOpenCodeThread(threadId, thread?.title ?? "Thread", project.id);
                     }}
                     projectId={project.id}
                     projectName={project.name}
@@ -3935,10 +3931,10 @@ class CodeWorkspaceErrorBoundary extends Component<
     return (
       <OctantEmpty
         action={{ label: "Reload Octant", onClick: () => globalThis.location.reload() }}
-        eyebrow="Code workspace"
-        message="Reload Octant to retry this Code surface."
+        eyebrow="Workspace"
+        message="Reload Octant to try opening this view again."
         state="warning"
-        title="Code surface unavailable"
+        title="View unavailable"
       />
     );
   }
@@ -4000,7 +3996,7 @@ function coordinatorProposalsFor(
           const thread = codeController.bootstrap?.threads.find(
             (candidate) => candidate.id === threadId,
           );
-          props.onOpenCodeThread(threadId, thread?.title ?? "Code thread", project.id);
+          props.onOpenCodeThread(threadId, thread?.title ?? "Thread", project.id);
         }}
         projectId={project.id}
         projectName={project.name}

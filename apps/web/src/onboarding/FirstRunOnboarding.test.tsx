@@ -186,6 +186,7 @@ describe("FirstRunOnboarding", () => {
     const user = userEvent.setup();
     const view = mount(readyHandoff());
     await openHandoff(user);
+    expect(screen.getByText(/Start with a draft\. Nothing is sent/)).toBeVisible();
     await user.click(screen.getByText("Choose a first message"));
     const choices = screen.getByRole("group", { name: "First message for octant" });
     expect(within(choices).getAllByRole("button")).toHaveLength(3);

@@ -188,7 +188,7 @@ describe("WorkspaceView welcome", () => {
     await userEvent.click(
       await screen.findByRole("button", { name: "Open created thread" }, { timeout: 10_000 }),
     );
-    expect(onOpenCodeThread).toHaveBeenCalledWith(createdThreadId, "Code thread", project.id);
+    expect(onOpenCodeThread).toHaveBeenCalledWith(createdThreadId, "Thread", project.id);
   });
 
   it("uses the shared Code composer when the only Code Project is archived", async () => {
@@ -1621,11 +1621,7 @@ describe("WorkspaceView concurrent Code threads", () => {
     render(<WorkspaceView {...base} codeControllers={createCodeThreadControllers()} />);
 
     expect(
-      await screen.findByRole(
-        "heading",
-        { name: "Preparing this Code thread" },
-        { timeout: 5_000 },
-      ),
+      await screen.findByRole("heading", { name: "Preparing this thread" }, { timeout: 5_000 }),
     ).toBeVisible();
     expect(screen.queryByRole("region", { name: "Thread conversation" })).not.toBeInTheDocument();
   });

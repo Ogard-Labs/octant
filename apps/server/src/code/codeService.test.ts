@@ -15,6 +15,7 @@ import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
 import {
   decodeCodeRelativePath,
+  decodeEventActor,
   decodeAgentProfile,
   decodeProviderObservedState,
   decodeCodeCheckoutId,
@@ -91,7 +92,11 @@ import { withCodeBoard, withCodeOperationRuntime } from "../wiring/codeRuntime";
 import { createCodeRouteHandler } from "../codeRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { BindingReceiptStore } from "../bindingReceiptStore";
-import { readThreadRepositoryDiff } from "./threadRepositoryDiff";
+import {
+  readThreadRepositoryDiff,
+  threadRepositoryDiffDigest,
+  updateThreadRepositoryIndex,
+} from "./threadRepositoryDiff";
 import { selectedThreadRepositories } from "./threadRepositorySelections";
 import { observeThreadRepository } from "./threadRepositoryIdentity";
 import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
@@ -1600,14 +1605,19 @@ describe("private thread folders and repository selections", () => {
       clock: () => now,
     });
     const latest = journal.latestAggregateEvent.bind(journal);
+    const updateIndex = vi.fn<typeof updateThreadRepositoryIndex>(async () => true);
+    const readDiff = vi.fn(readThreadRepositoryDiff);
+    const clock = vi.fn<() => string>(() => now);
     const fixture = serviceFixture({
+      clock,
       project: scratch,
       checkout: plain,
       uuid: randomUUID,
       threadRepositories: {
         receipts,
         observe,
-        diff: readThreadRepositoryDiff,
+        diff: readDiff,
+        updateIndex,
         ...(files ? { files } : {}),
         homeDirectory: "/home/me",
         latest,
@@ -1620,7 +1630,7 @@ describe("private thread folders and repository selections", () => {
     });
     const execute = (command: unknown) =>
       fixture.service.execute(ids.window, command, undefined, owner);
-    return { connection, execute, journal, latest, fixture };
+    return { connection, execute, journal, latest, fixture, readDiff, updateIndex, clock };
   };
 
   it("replays the owner's exact selections twice across restart without widening the thread or probing on removal", async () => {
@@ -1630,7 +1640,7 @@ describe("private thread folders and repository selections", () => {
     const { repository } = createManagedWorktreeNodePorts();
     const probe = vi.spyOn(repository, "observe");
     const observe = vi.fn<NonNullable<CodeServiceOptions["threadRepositories"]>["observe"]>(
-      (target, canonicalRoot, signal, expected) =>
+      (target, canonicalRoot, signal, expected, candidates) =>
         observeThreadRepository({
           projectId: target.projectId,
           bindingRevisionId: target.bindingRevisionId,
@@ -1638,6 +1648,7 @@ describe("private thread folders and repository selections", () => {
           canonicalRoot,
           signal,
           ...(expected === undefined ? {} : { expected }),
+          ...(candidates === undefined ? {} : { candidates }),
         }),
     );
     let host = open(directory, receipts, observe);
@@ -1782,17 +1793,22 @@ describe("private thread folders and repository selections", () => {
     const git = promisify(execFile);
     const { repository } = createManagedWorktreeNodePorts();
     const observe = vi.fn<NonNullable<CodeServiceOptions["threadRepositories"]>["observe"]>(
-      (target, canonicalRoot, signal, expected) =>
+      (target, canonicalRoot, signal, expected, candidates) =>
         observeThreadRepository({
           projectId: target.projectId,
           bindingRevisionId: target.bindingRevisionId,
           repository,
           canonicalRoot,
           signal,
-          ...(expected ? { expected } : {}),
+          ...(expected === undefined ? {} : { expected }),
+          ...(candidates === undefined ? {} : { candidates }),
         }),
     );
     const host = open(directory, receipts, observe, files);
+    const restart = () => {
+      host.connection.close();
+      Object.assign(host, open(directory, receipts, observe, files));
+    };
     const close = () => {
       host.connection.close();
       rmSync(directory, { recursive: true, force: true });
@@ -1834,6 +1850,32 @@ describe("private thread folders and repository selections", () => {
           kind: "set-code-thread-repository-access",
           fileAccess,
         });
+      const grantAgent = (
+        repo: typeof one,
+        version: number,
+        agentAccess: "read" | "edit" | "off",
+      ) =>
+        host.execute({
+          ...target(repo, version),
+          kind: "set-code-thread-repository-agent-access",
+          agentAccess,
+        });
+      const diff = (repo: typeof one, version: number, scope: "staged" | "unstaged") => ({
+        ...target(repo, version),
+        kind: "read-code-thread-repository-diff",
+        scope,
+      });
+      const review = async (repo: typeof one, version: number, scope: "staged" | "unstaged") => {
+        const result = await host.execute(diff(repo, version, scope));
+        if (result.kind !== "thread-repository-diff" || result.indexReceipt === undefined)
+          throw new Error("Missing index review receipt");
+        return {
+          ...target(repo, version),
+          kind: "update-code-thread-repository-index",
+          scope,
+          indexReceipt: result.indexReceipt,
+        };
+      };
       const openFile = (repo: typeof one, version: number, relativePath = "file.txt") =>
         host.execute({
           ...target(repo, version),
@@ -1848,12 +1890,343 @@ describe("private thread folders and repository selections", () => {
         expectedIdentity: { device: "1", inode: "2" },
         expectedDigest: createHash("sha256").update("original").digest("hex"),
       });
-      return { ...host, observe, close, roots, one, two, target, grant, openFile, save };
+      return Object.assign(host, {
+        observe,
+        close,
+        restart,
+        roots,
+        one,
+        two,
+        target,
+        grant,
+        grantAgent,
+        openFile,
+        save,
+        diff,
+        review,
+        select: (path: string, version: number) => host.execute(select(receipts, path, version)),
+      });
     } catch (error) {
       close();
       throw error;
     }
   }
+
+  it("pins agent operations to one granted checkout and stops a pending write on revocation", async () => {
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const host = await openEditingHost({
+      execute: async (request) => {
+        const baseline = existingText(request);
+        if (baseline) return { ok: true, result: baseline };
+        calls.push(request.operation);
+        if (request.operation === "beginWrite") {
+          entered.resolve();
+          await resume.promise;
+          return { ok: true, result: { uploadId: randomUUID() } };
+        }
+        return { ok: true, result: {} };
+      },
+    });
+    try {
+      const { one, two } = host;
+      const agent = (version: number, turn = thread()) =>
+        host.fixture.service.repositoryAgentScope(ids.window, turn, version, () => true);
+      const signal = new AbortController().signal;
+      const open = {
+        kind: "open-code-thread-repository-file",
+        checkoutId: one.checkoutId,
+        relativePath: decodeCodeRelativePath("file.txt"),
+      } as const;
+      await host.grant(one, 2, "edit");
+      expect(agent(3).list()).toEqual([]);
+      await host.grantAgent(one, 3, "read");
+      const reader = agent(4);
+      expect(reader.list()).toEqual([
+        { checkoutId: one.checkoutId, name: "one", agentAccess: "read", worktree: false },
+      ]);
+      await expect(
+        reader.execute({ ...open, checkoutId: two.checkoutId }, signal),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      const file = await reader.execute(open, signal);
+      if (file.kind !== "thread-repository-file") throw new Error("Expected a file");
+      const save = {
+        ...open,
+        kind: "save-code-thread-repository-file",
+        expectedIdentity: file.metadata.identity,
+        expectedDigest: file.metadata.digest,
+        text: "updated",
+      } as const;
+      await expect(reader.execute(save, signal)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      host.readDiff.mockResolvedValue(reviewedChanges);
+      const diff = await reader.execute(
+        { kind: "read-code-thread-repository-diff", checkoutId: one.checkoutId, scope: "staged" },
+        signal,
+      );
+      expect(diff).not.toHaveProperty("indexReceipt");
+      await host.grantAgent(one, 4, "edit");
+      expect(reader.current()).toBe(false);
+      await expect(
+        agent(5, thread({ executionPolicy: "plan" })).execute(save, signal),
+      ).rejects.toMatchObject({ failure: { category: "unauthorized" } });
+      const editor = agent(5);
+      const writing = expect(editor.execute(save, signal)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      await Promise.race([
+        entered.promise,
+        writing.then(() => {
+          throw new Error("Write was refused before revocation");
+        }),
+      ]);
+      const revoke = host.grantAgent(one, 5, "off");
+      await vi.waitFor(() => expect(editor.current()).toBe(false));
+      resume.resolve();
+      await Promise.all([writing, revoke]);
+      expect(calls).toEqual(["beginWrite", "cancelSession"]);
+      expect(editor.list()).toEqual([]);
+      await expect(editor.execute(open, signal)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+    } finally {
+      resume.resolve();
+      host.close();
+    }
+  });
+
+  it("replays agent grants without restoring an edit grant when file access returns", async () => {
+    const host = await openEditingHost({ execute: vi.fn() });
+    try {
+      const { one, two } = host;
+      await expect(host.grantAgent(one, 2, "read")).rejects.toMatchObject({
+        failure: { category: "invalid" },
+      });
+      await host.grant(one, 2, "read");
+      await expect(host.grantAgent(one, 3, "edit")).rejects.toMatchObject({
+        failure: { category: "invalid" },
+      });
+      await host.grantAgent(one, 3, "read");
+      await host.grant(one, 4, "edit");
+      expect(selectedThreadRepositories(thread(), host.latest).repositories[0]).toMatchObject({
+        fileAccess: "edit",
+        agentAccess: "read",
+      });
+      await host.grantAgent(one, 5, "edit");
+      host.restart();
+      const snapshot = await host.execute(read);
+      expect(snapshot).toMatchObject({
+        selectionVersion: 6,
+        repositories: [
+          { checkoutId: one.checkoutId, fileAccess: "edit", agentAccess: "edit" },
+          { checkoutId: two.checkoutId, fileAccess: "inspect" },
+        ],
+      });
+      await host.grant(one, 6, "read");
+      await host.grant(one, 7, "edit");
+      host.restart();
+      expect(selectedThreadRepositories(thread(), host.latest)).toMatchObject({
+        version: 8,
+        repositories: [
+          { checkoutId: one.checkoutId, fileAccess: "edit", agentAccess: "off" },
+          { checkoutId: two.checkoutId },
+        ],
+      });
+    } finally {
+      host.close();
+    }
+  });
+
+  it("blocks edit grants in Plan and revokes agent access even after the checkout disappears", async () => {
+    const host = await openEditingHost({ execute: vi.fn() });
+    try {
+      const { one } = host;
+      await host.grant(one, 2, "edit");
+      host.fixture.persistence.readCodeThread.mockReturnValue(thread({ executionPolicy: "plan" }));
+      await expect(host.grantAgent(one, 3, "edit")).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      await host.grantAgent(one, 3, "read");
+      await rename(host.roots[0], join(host.roots[0], "..", "moved"));
+      host.observe.mockClear();
+      await expect(host.grantAgent(one, 4, "off")).resolves.toMatchObject({ selectionVersion: 5 });
+      expect(host.observe).not.toHaveBeenCalled();
+      await expect(host.grantAgent(one, 5, "read")).rejects.toMatchObject({
+        failure: { category: "stale" },
+      });
+      expect(selectedThreadRepositories(thread(), host.latest).repositories[0]).toMatchObject({
+        fileAccess: "edit",
+        agentAccess: "off",
+      });
+    } finally {
+      host.close();
+    }
+  });
+
+  it("selects a linked worktree only with its main checkout and removes both together", async () => {
+    const host = await openEditingHost({
+      execute: async (request) => ({ ok: true, result: existingText(request) }),
+    });
+    try {
+      const main = host.roots[2];
+      const linked = join(main, "..", "linked");
+      await promisify(execFile)("git", ["-C", main, "worktree", "add", "--detach", linked, "HEAD"]);
+      await expect(host.select(linked, 2)).rejects.toBeInstanceOf(CodeServiceError);
+      await host.select(main, 2);
+      await host.select(linked, 3);
+      const [, , parent, child] = selectedThreadRepositories(thread(), host.latest).repositories;
+      if (!parent || !child) throw new Error("Missing worktree selection");
+      expect(child).toMatchObject({
+        canonicalRoot: linked,
+        repositoryId: parent.repositoryId,
+        worktreeOf: parent.checkoutId,
+      });
+      expect(child.checkoutId).not.toBe(parent.checkoutId);
+      await host.grant(child, 4, "read");
+      await expect(host.openFile(child, 5)).resolves.toMatchObject({
+        kind: "thread-repository-file",
+        checkoutId: child.checkoutId,
+        text: "original",
+      });
+      await expect(host.openFile(parent, 5)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      await expect(host.execute(host.diff(child, 5, "unstaged"))).rejects.toMatchObject({
+        failure: { category: "unavailable" },
+      });
+      expect(host.readDiff).not.toHaveBeenCalled();
+      host.observe.mockClear();
+      await host.execute({ ...host.target(parent, 5), kind: "remove-code-thread-repository" });
+      expect(host.observe).not.toHaveBeenCalled();
+      host.restart();
+      expect(selectedThreadRepositories(thread(), host.latest)).toEqual({
+        version: 6,
+        repositories: [host.one, host.two],
+      });
+      await expect(host.openFile(child, 6)).rejects.toMatchObject({
+        failure: { category: "invalid" },
+      });
+    } finally {
+      host.close();
+    }
+  });
+
+  const reviewedChanges = {
+    status: "ready",
+    paths: ["file.txt"],
+    diff: { text: "-old\n+new\n", byteLength: 10, truncated: false },
+  } as const;
+
+  it("binds one index update to a local owner's window, reviewed diff and checkout", async () => {
+    const host = await openEditingHost({ execute: vi.fn() });
+    try {
+      const { one } = host;
+      host.readDiff.mockResolvedValue(reviewedChanges);
+      await host.grant(one, 2, "read");
+      expect(await host.execute(host.diff(one, 3, "unstaged"))).not.toHaveProperty("indexReceipt");
+      await host.grant(one, 3, "edit");
+      const diff = host.diff(one, 4, "unstaged");
+      const deviceId = randomUUID();
+      const fromDevice = (command: unknown) =>
+        host.fixture.service.execute(ids.window, command, undefined, {
+          ...owner,
+          actor: decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId }),
+        });
+      expect(await fromDevice(diff)).not.toHaveProperty("indexReceipt");
+      const update = await host.review(one, 4, "unstaged");
+      await expect(fromDevice(update)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      host.fixture.persistence.readCodeThread.mockReturnValue(thread({ executionPolicy: "plan" }));
+      expect(await host.execute(diff)).not.toHaveProperty("indexReceipt");
+      await expect(host.execute(update)).rejects.toMatchObject({
+        failure: { category: "unauthorized" },
+      });
+      host.fixture.persistence.readCodeThread.mockReturnValue(thread());
+      await expect(
+        host.fixture.service.execute(decodeWindowId(randomUUID()), update, undefined, owner),
+      ).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(host.updateIndex).not.toHaveBeenCalled();
+      const head = host.journal.headSequence();
+      await expect(host.execute(update)).resolves.toEqual({
+        kind: "thread-repository-index-updated",
+        threadId: ids.thread,
+        checkoutId: one.checkoutId,
+        selectionVersion: 4,
+        scope: "unstaged",
+      });
+      expect(host.updateIndex).toHaveBeenCalledWith(
+        one.canonicalRoot,
+        "unstaged",
+        threadRepositoryDiffDigest("unstaged", reviewedChanges),
+        expect.any(AbortSignal),
+        expect.any(Function),
+      );
+      await expect(host.execute(update)).rejects.toMatchObject({ failure: { category: "stale" } });
+      expect(host.updateIndex).toHaveBeenCalledOnce();
+      expect(host.journal.headSequence()).toBe(head);
+    } finally {
+      host.close();
+    }
+  });
+
+  it("refuses incomplete reviews, changed targets and expired or stale index receipts", async () => {
+    const host = await openEditingHost({ execute: vi.fn() });
+    try {
+      const { one, two } = host;
+      await host.grant(one, 2, "edit");
+      await host.grant(two, 3, "edit");
+      const diff = host.diff(one, 4, "staged");
+      for (const changes of [
+        { ...reviewedChanges, paths: [] },
+        { ...reviewedChanges, diff: { ...reviewedChanges.diff, truncated: true } },
+        { ...reviewedChanges, diff: { ...reviewedChanges.diff, text: "GIT binary patch\n" } },
+      ]) {
+        host.readDiff.mockResolvedValueOnce(changes);
+        expect(await host.execute(diff)).not.toHaveProperty("indexReceipt");
+      }
+      host.readDiff.mockResolvedValue(reviewedChanges);
+      const review = () => host.review(one, 4, "staged");
+      const stale = { failure: { category: "stale" } };
+      const wrongScope = await review();
+      await expect(host.execute({ ...wrongScope, scope: "unstaged" })).rejects.toMatchObject(stale);
+      await expect(host.execute(wrongScope)).rejects.toMatchObject(stale);
+      await expect(
+        host.execute({ ...(await review()), checkoutId: two.checkoutId }),
+      ).rejects.toMatchObject(stale);
+      const expired = await review();
+      host.clock.mockReturnValue(new Date(Date.parse(now) + 120_000).toISOString());
+      await expect(host.execute(expired)).rejects.toMatchObject(stale);
+      const revoked = await review();
+      await host.grant(two, 4, "read");
+      await expect(host.execute(revoked)).rejects.toMatchObject(stale);
+      await expect(host.execute({ ...revoked, expectedSelectionVersion: 5 })).rejects.toMatchObject(
+        stale,
+      );
+      expect(host.updateIndex).not.toHaveBeenCalled();
+
+      host.updateIndex.mockResolvedValueOnce(false);
+      const changed = await host.review(one, 5, "staged");
+      await expect(host.execute(changed)).rejects.toMatchObject(stale);
+      await expect(host.execute(changed)).rejects.toMatchObject(stale);
+      expect(host.updateIndex).toHaveBeenCalledOnce();
+      await expect(host.execute(await host.review(one, 5, "staged"))).resolves.toMatchObject({
+        kind: "thread-repository-index-updated",
+        scope: "staged",
+      });
+      expect(host.updateIndex).toHaveBeenLastCalledWith(
+        one.canonicalRoot,
+        "staged",
+        threadRepositoryDiffDigest("staged", reviewedChanges),
+        expect.any(AbortSignal),
+        expect.any(Function),
+      );
+    } finally {
+      host.close();
+    }
+  });
 
   it("requires an explicit grant, honors Plan and rejects nested repositories and metadata", async () => {
     const execute = vi.fn<CodeFileOperationPort["execute"]>();
@@ -2083,7 +2456,11 @@ describe("private thread folders and repository selections", () => {
             kind: "read-code-thread-repository-diff",
             scope,
           });
-        await promisify(execFile)("git", ["-C", one.canonicalRoot, "add", "--", "file.txt"]);
+        host.updateIndex.mockImplementation(updateThreadRepositoryIndex);
+        expect(await host.execute(await host.review(one, 4, "unstaged"))).toMatchObject({
+          kind: "thread-repository-index-updated",
+          checkoutId: one.checkoutId,
+        });
         expect(await diff(one, 4, "staged")).toMatchObject({
           kind: "thread-repository-diff",
           checkoutId: one.checkoutId,
@@ -2104,6 +2481,22 @@ describe("private thread folders and repository selections", () => {
           checkoutId: two.checkoutId,
           paths: [],
         });
+        expect(await host.execute(await host.review(one, 4, "staged"))).toMatchObject({
+          kind: "thread-repository-index-updated",
+          checkoutId: one.checkoutId,
+        });
+        expect(await diff(one, 4, "staged")).toMatchObject({ paths: [] });
+        expect(await diff(one, 4, "unstaged")).toMatchObject({ paths: ["file.txt"] });
+        expect(await host.execute(await host.review(two, 4, "unstaged"))).toMatchObject({
+          kind: "thread-repository-index-updated",
+          checkoutId: two.checkoutId,
+        });
+        expect(await diff(two, 4, "staged")).toMatchObject({ paths: ["file.txt"] });
+        expect(host.roots.map((path) => readFileSync(join(path, "file.txt"), "utf8"))).toEqual([
+          "first",
+          "\uFEFFsecond",
+          "original",
+        ]);
         await host.grant(one, 4, "inspect");
         await expect(diff(one, 5, "staged")).rejects.toMatchObject({
           failure: { category: "unauthorized" },

@@ -130,7 +130,7 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
   ) {
     return {
       kind: "rejected",
-      message: "Create or select a branch before starting a Code thread in the current checkout.",
+      message: "Create or select a branch before starting a thread in the current checkout.",
     };
   }
 

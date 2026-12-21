@@ -5,6 +5,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readFile,
   realpath,
   rename,
   rm,
@@ -12,10 +13,11 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import * as hostGitReads from "./hostGitReads";
 import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
 import {
   deriveExistingWorktreeCheckoutId,
@@ -23,6 +25,7 @@ import {
 } from "./repositoryIdentity";
 import {
   observeThreadRepository,
+  selectedRootCurrent,
   threadRepositoryIdentityMatches,
 } from "./threadRepositoryIdentity";
 
@@ -65,6 +68,24 @@ async function createRepository(parent: string, name: string) {
     name,
   );
   return root;
+}
+
+async function linkedWorkspace() {
+  const parent = await workspace();
+  const mainRoot = await createRepository(parent, "main repository");
+  const main = await observeThreadRepository({
+    ...binding,
+    canonicalRoot: mainRoot,
+    repository,
+    signal,
+  });
+  assert.ok(main);
+  const canonicalRoot = join(parent, "linked");
+  await git(mainRoot, "worktree", "add", "-b", "topic", canonicalRoot, "HEAD");
+  const admin = join(mainRoot, ".git", "worktrees", "linked");
+  const observe = vi.fn(repository.observe);
+  const input = { ...binding, canonicalRoot, candidates: [main], repository: { observe }, signal };
+  return { parent, main, mainRoot, admin, observe, input };
 }
 
 describe("thread repository identity", () => {
@@ -239,3 +260,185 @@ describe("thread repository identity", () => {
     await expect(observeThreadRepository({ ...input, signal })).resolves.toBeUndefined();
   });
 });
+
+describe.runIf(process.platform === "darwin" || process.platform === "linux")(
+  "selected linked worktree identity",
+  () => {
+    it("observes the linked HEAD and a distinct checkout through the main root", async () => {
+      const { main, mainRoot, input, observe } = await linkedWorkspace();
+      const { canonicalRoot } = input;
+      const linked = await observeThreadRepository(input);
+      assert.ok(linked);
+      expect(observe.mock.calls).toEqual([[mainRoot, signal, "selected-root"]]);
+      expect(linked).toMatchObject({
+        canonicalRoot,
+        repositoryId: main.repositoryId,
+        checkoutId: deriveExistingWorktreeCheckoutId({
+          ...binding,
+          canonicalRoot,
+          repositoryId: main.repositoryId,
+        }),
+        worktreeOf: main.checkoutId,
+        head: { kind: "branch", name: "topic", oid: await git(canonicalRoot, "rev-parse", "HEAD") },
+      });
+      expect(linked.checkoutId).not.toBe(main.checkoutId);
+      expect(selectedRootCurrent(linked, [main, linked])).toBe(true);
+      expect(selectedRootCurrent(linked)).toBe(false);
+      expect(selectedRootCurrent(main)).toBe(true);
+      await git(canonicalRoot, "checkout", "--detach");
+      const moved = await observeThreadRepository({ ...input, expected: linked });
+      expect(moved?.head).toEqual({
+        kind: "detached",
+        oid: await git(mainRoot, "rev-parse", "HEAD"),
+      });
+      expect(threadRepositoryIdentityMatches(linked, moved)).toBe(true);
+      const wrongParent = { ...linked, worktreeOf: linked.checkoutId };
+      expect(threadRepositoryIdentityMatches(wrongParent, moved)).toBe(false);
+      expect(selectedRootCurrent(wrongParent, [main])).toBe(false);
+      observe.mockClear();
+      await expect(
+        observeThreadRepository({ ...input, expected: wrongParent }),
+      ).resolves.toBeUndefined();
+      await expect(
+        observeThreadRepository({ ...input, candidates: [linked], expected: linked }),
+      ).resolves.toBeUndefined();
+      expect(observe).not.toHaveBeenCalled();
+    });
+
+    it("requires a single usable registration from Git at the attached main root", async () => {
+      const { mainRoot, input } = await linkedWorkspace();
+      const inventory = vi.spyOn(hostGitReads, "runHostGit");
+      onTestFinished(() => inventory.mockRestore());
+      const oid = await git(mainRoot, "rev-parse", "HEAD");
+      const entry = `worktree ${input.canonicalRoot}\0HEAD ${oid}\0branch refs/heads/topic\0`;
+      for (const stdout of [
+        `worktree ${mainRoot}\0HEAD ${oid}\0branch refs/heads/main\0\0`,
+        `${entry}\0${entry}\0`,
+        `${entry}prunable\0\0`,
+        `${entry}locked\0\0`,
+        `${entry.replace(oid, "0".repeat(40))}\0`,
+      ]) {
+        inventory.mockResolvedValueOnce({ exitCode: 0, stdout, stderr: "" });
+        await expect(observeThreadRepository(input)).resolves.toBeUndefined();
+        expect(inventory).toHaveBeenLastCalledWith(
+          ["-C", mainRoot, "worktree", "list", "--porcelain", "-z"],
+          signal,
+        );
+      }
+    });
+
+    it("rejects unrelated, linked, stale and differently bound parents before Git", async () => {
+      const { main, input, parent, observe } = await linkedWorkspace();
+      const other = await observeThreadRepository({
+        ...binding,
+        canonicalRoot: await createRepository(parent, "other"),
+        repository,
+        signal,
+      });
+      assert.ok(other);
+      for (const candidates of [
+        [other],
+        [main, main],
+        [{ ...main, worktreeOf: other.checkoutId }],
+        [{ ...main, checkoutId: other.checkoutId }],
+        [{ ...main, repositoryId: other.repositoryId }],
+        [{ ...main, inode: "0" }],
+      ]) {
+        await expect(observeThreadRepository({ ...input, candidates })).resolves.toBeUndefined();
+      }
+      await expect(
+        observeThreadRepository({
+          ...input,
+          bindingRevisionId: decodeBindingRevisionId("10000000-0000-4000-8000-000000000003"),
+        }),
+      ).resolves.toBeUndefined();
+      expect(observe).not.toHaveBeenCalled();
+    });
+
+    it("rechecks the reciprocal pointers and lock before Git and file access", async () => {
+      const { main, mainRoot, admin, input, observe } = await linkedWorkspace();
+      const marker = join(input.canonicalRoot, ".git");
+      await writeFile(marker, `gitdir: ${relative(input.canonicalRoot, admin)}\n`);
+      const linked = await observeThreadRepository(input);
+      assert.ok(linked);
+      observe.mockClear();
+      for (const [path, value] of [
+        [marker, `gitdir: ${join(mainRoot, ".git", "modules", "linked")}\n`],
+        [marker, `gitdir: ${admin}/other/..\n`],
+        [marker, `gitdir: ${admin}\ngitdir: ${admin}\n`],
+        [marker, `gitdir: ${admin}\0\n`],
+        [marker, "x".repeat(4097)],
+        [join(admin, "gitdir"), join(mainRoot, ".git")],
+        [join(admin, "commondir"), "../..//../.git"],
+        [join(admin, "commondir"), mainRoot],
+      ] as const) {
+        const prior = await readFile(path);
+        await writeFile(path, value);
+        expect(selectedRootCurrent(linked, [main])).toBe(false);
+        await expect(observeThreadRepository(input)).resolves.toBeUndefined();
+        await writeFile(path, prior);
+      }
+      expect(selectedRootCurrent(linked, [main])).toBe(true);
+      await git(mainRoot, "worktree", "lock", input.canonicalRoot);
+      expect(selectedRootCurrent(linked, [main])).toBe(false);
+      await expect(observeThreadRepository(input)).resolves.toBeUndefined();
+      expect(observe).not.toHaveBeenCalled();
+    });
+
+    it("rejects symlinks to the original worktree metadata", async () => {
+      const { main, mainRoot, admin, input, observe } = await linkedWorkspace();
+      const linked = await observeThreadRepository(input);
+      assert.ok(linked);
+      observe.mockClear();
+      for (const path of [
+        join(input.canonicalRoot, ".git"),
+        join(admin, "gitdir"),
+        join(admin, "commondir"),
+        join(admin, "HEAD"),
+        admin,
+        join(mainRoot, ".git", "worktrees"),
+        join(mainRoot, ".git", "objects"),
+        join(mainRoot, ".git"),
+      ]) {
+        const saved = `${path}-saved`;
+        await rename(path, saved);
+        await symlink(saved, path);
+        expect(selectedRootCurrent(linked, [main])).toBe(false);
+        await expect(observeThreadRepository(input)).resolves.toBeUndefined();
+        await rm(path);
+        await rename(saved, path);
+      }
+      expect(observe).not.toHaveBeenCalled();
+      expect(selectedRootCurrent(linked, [main])).toBe(true);
+    });
+
+    it.each(["main", "linked"])("rejects replacement of the %s folder", async (which) => {
+      const { main, mainRoot, input, observe, parent } = await linkedWorkspace();
+      const linked = await observeThreadRepository(input);
+      assert.ok(linked);
+      observe.mockClear();
+      const target = which === "main" ? mainRoot : input.canonicalRoot;
+      const saved = join(parent, "saved");
+      await rename(target, saved);
+      await mkdir(target);
+      await rename(join(saved, ".git"), join(target, ".git"));
+      expect(selectedRootCurrent(linked, [main])).toBe(false);
+      await expect(
+        observeThreadRepository({ ...input, expected: linked }),
+      ).resolves.toBeUndefined();
+      expect(observe).not.toHaveBeenCalled();
+    });
+
+    it("invalidates an otherwise unchanged registration replaced during observation", async () => {
+      const { admin, input, observe, parent } = await linkedWorkspace();
+      observe.mockImplementationOnce(async (...args) => {
+        const result = await repository.observe(...args);
+        const saved = join(parent, "old-admin");
+        await rename(admin, saved);
+        await cp(saved, admin, { recursive: true });
+        return result;
+      });
+      await expect(observeThreadRepository(input)).resolves.toBeUndefined();
+    });
+  },
+);

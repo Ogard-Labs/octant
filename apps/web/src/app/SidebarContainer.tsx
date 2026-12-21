@@ -49,7 +49,7 @@ import {
   ProjectSidebarSection,
   type ThreadFoldersSidebarBinding,
 } from "../projects/ProjectSidebarSection";
-import { ProjectThreadStatus } from "../projects/ProjectThreadList";
+import { ProjectThreadStatus, type ProjectThreadSource } from "../projects/ProjectThreadList";
 import { isScratchProject } from "../projects/scratchProject";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { ServerProjectsSidebarGroup } from "../projects/ServerProjectsSidebarGroup";
@@ -643,6 +643,21 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     const status = { chat: chatStatus, work: workStatus, code: codeStatus };
     return modes.filter((mode) => showLocal && status[mode] === "ready");
   }, [chatStatus, codeStatus, modes, showLocal, workStatus]);
+  const pendingThreadSources: ProjectThreadSource[] = [];
+  if (codeStatus !== "ready") {
+    pendingThreadSources.push({
+      status: codeStatus === "disconnected" ? "unavailable" : "loading",
+      errorMessage: props.codeErrorMessage,
+      onRetry: actions.retryCode,
+    });
+  }
+  if (workEnabled && workStatus !== "ready") {
+    pendingThreadSources.push({
+      status: workStatus,
+      errorMessage: props.workErrorMessage,
+      onRetry: actions.retryWork,
+    });
+  }
   // Only expose a folder list for the pane that owns its commands.
   const threadFolders =
     props.threadFolders?.controller.state.mode === (activeMode === "code" ? "code" : "work")
@@ -1085,26 +1100,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     threads={rows.local}
                     projects={projects.active}
                     threadsPending={readyModes.length !== modes.length}
-                    threadNotices={
-                      <>
-                        {codeStatus === "ready" ? null : (
-                          <ProjectThreadStatus
-                            source="Code"
-                            status={codeStatus === "disconnected" ? "unavailable" : "loading"}
-                            errorMessage={props.codeErrorMessage}
-                            onRetry={actions.retryCode}
-                          />
-                        )}
-                        {!workEnabled || workStatus === "ready" ? null : (
-                          <ProjectThreadStatus
-                            source="Work"
-                            status={workStatus}
-                            errorMessage={props.workErrorMessage}
-                            onRetry={actions.retryWork}
-                          />
-                        )}
-                      </>
-                    }
+                    threadNotices={<ProjectThreadStatus sources={pendingThreadSources} />}
                   />
                   {searchScope === undefined ? (
                     <ServerProjectsSidebarGroup

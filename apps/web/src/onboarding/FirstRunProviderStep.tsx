@@ -172,7 +172,7 @@ const SUMMARY_ICONS = {
 } as const;
 
 /**
- * What continuing means when Chat is not confirmed ready.
+ * What continuing means while provider readiness is unknown.
  *
  * Only `none-configured` and `action-required` are findings: the host reported
  * on every provider and none can answer. `checking` and `authority-unavailable`
@@ -181,10 +181,10 @@ const SUMMARY_ICONS = {
  */
 function readinessCaveat(overall: FirstRunReadinessOverall, computer: string): string | undefined {
   if (overall === "checking") {
-    return `Octant is still checking ${computer}, so it cannot say yet whether Chat can answer. You can open the composer while it finishes.`;
+    return `Octant is still checking ${computer} for a ready provider. You can open the composer while it finishes.`;
   }
   if (overall === "authority-unavailable") {
-    return "Octant cannot reach its own provider registry, so it cannot say whether Chat can answer. You can still open the composer and finish setup later in Settings.";
+    return "Octant cannot reach its provider registry to check which providers are ready. You can open the composer and finish setup later in Settings.";
   }
   return undefined;
 }
@@ -213,7 +213,7 @@ function inHeldOrder(
  * colour-blind users and under Increased Contrast. It claims nothing the host
  * has not reported: while readiness is still being checked, or while the
  * provider registry is unreachable, it names the unknown instead of saying
- * Chat cannot answer.
+ * no provider can answer.
  */
 export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProviderStepProps>(
   function FirstRunProviderStep(props, ref) {

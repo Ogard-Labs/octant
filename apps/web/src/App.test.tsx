@@ -2326,7 +2326,7 @@ describe("App", () => {
     expect(await screen.findByRole("heading", { name: "Archive" })).toBeVisible();
     expect(await screen.findByText("Retired chat")).toBeVisible();
     expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
-    expect(screen.getByText("Chat")).toBeVisible();
+    expect(screen.queryByText("Chat")).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/chat/archived?limit=50"),
       expect.objectContaining({ method: "GET" }),
@@ -3862,7 +3862,7 @@ describe("App", () => {
       expect.objectContaining({ kind: "create-chat-thread" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "No visible Chat model is available. Re-enable a model in Settings first.",
+      "No model is visible for this thread. Re-enable a model in Settings first.",
     );
   });
 

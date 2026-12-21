@@ -1233,7 +1233,10 @@ export type CodeProjectReportCursor = typeof CodeProjectReportCursor.Type;
 
 /** A person's selection is an observation, never an execution or file grant. */
 const RepositoryFileAccess = Schema.Literals(["inspect", "read", "edit"]);
+const RepositoryAgentAccess = Schema.Literals(["off", "read", "edit"]);
 const SelectedRepositoryFields = {
+  agentAccess: Schema.optional(RepositoryAgentAccess),
+  worktreeOf: Schema.optional(CodeCheckoutId),
   /** Older selections permit only identity and HEAD inspection. */
   fileAccess: Schema.optional(RepositoryFileAccess),
   canonicalRoot: ProjectFolderPath,
@@ -1305,6 +1308,17 @@ export const CodeThreadRepositoryCommand = Schema.Union([
     kind: Schema.Literal("set-code-thread-repository-access"),
     ...RepositoryRequestFields,
     fileAccess: RepositoryFileAccess,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-repository-agent-access"),
+    ...RepositoryRequestFields,
+    agentAccess: RepositoryAgentAccess,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("update-code-thread-repository-index"),
+    ...RepositoryRequestFields,
+    scope: RepositoryDiffScope,
+    indexReceipt: BindingReceiptId,
   }),
   Schema.Struct({
     kind: Schema.Literal("open-code-thread-repository-file"),
@@ -1818,7 +1832,14 @@ export const CodeThreadRepositoryResult = Schema.Union([
     result: CodeFileSavePublicResult,
   }),
   Schema.Struct({
+    kind: Schema.Literal("thread-repository-index-updated"),
+    ...RepositoryResponseFields,
+    checkoutId: CodeCheckoutId,
+    scope: RepositoryDiffScope,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("thread-repository-diff"),
+    indexReceipt: Schema.optional(BindingReceiptId),
     ...RepositoryResponseFields,
     checkoutId: CodeCheckoutId,
     scope: RepositoryDiffScope,

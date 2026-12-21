@@ -113,8 +113,8 @@ describe("resolveDraftProject", () => {
 });
 
 describe("codeUnavailableMessage", () => {
-  it("says Code is loading only while it is actually loading", () => {
-    expect(codeUnavailableMessage({ status: "loading" })).toMatch(/still loading/i);
+  it("reports loading while waiting for threads on this computer", () => {
+    expect(codeUnavailableMessage({ status: "loading" })).toMatch(/Threads are still loading/);
     expect(codeUnavailableMessage({ status: "conflict-reload" })).toMatch(/still loading/i);
   });
 
@@ -122,7 +122,7 @@ describe("codeUnavailableMessage", () => {
     expect(
       codeUnavailableMessage({ status: "disconnected", errorMessage: "The host went away." }),
     ).toBe("The host went away.");
-    expect(codeUnavailableMessage({ status: "disconnected" })).toMatch(/unavailable/i);
+    expect(codeUnavailableMessage({ status: "disconnected" })).toMatch(/cannot start a thread/);
     expect(codeUnavailableMessage({ status: "disconnected" })).not.toMatch(/still loading/i);
     expect(codeUnavailableMessage({ status: "ready" })).not.toMatch(/still loading/i);
   });
