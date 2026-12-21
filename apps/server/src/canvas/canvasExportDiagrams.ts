@@ -809,6 +809,11 @@ export function drawCanvasExportWhiteboard(
       ),
     );
   }
+  // Pictures draw first, below connectors, notes, and words, so a picture
+  // never covers a note or a connector's label.
+  for (const placed of layout.items) {
+    if (placed.item.type === "image") parts.push(whiteboardItemMarkup(placed, label, pictures));
+  }
   for (const { connector, from, to, mid } of layout.connectors) {
     const points = [from, to];
     parts.push(polyline(points, connector.style === "dashed"));
@@ -822,7 +827,9 @@ export function drawCanvasExportWhiteboard(
       );
     }
   }
-  for (const placed of layout.items) parts.push(whiteboardItemMarkup(placed, label, pictures));
+  for (const placed of layout.items) {
+    if (placed.item.type !== "image") parts.push(whiteboardItemMarkup(placed, label, pictures));
+  }
   const notes = block.items.filter((item) => item.type === "note").length;
   const title = block.title === undefined ? "Whiteboard" : label(block.title);
   return {

@@ -1769,6 +1769,8 @@ describe("a Canvas as one HTML file", () => {
     expect(drawn.body).toContain(
       `<image href="data:image/png;base64,${pixel}" x="300" y="20" width="320" height="200" preserveAspectRatio="xMidYMid meet"/>`,
     );
+    // A picture draws below the connectors and notes, so it never covers one.
+    expect(drawn.body.indexOf("<image href")).toBeLessThan(drawn.body.indexOf("<polyline"));
     // The board draws the image block it places; the file does not draw it again.
     expect(drawn.body).not.toContain("<img");
     expect(drawn.body).toContain("<li>Image: A sketch of the sign-up screen</li>");

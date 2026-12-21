@@ -2201,6 +2201,9 @@ toward its edge budget.
 `image` block of the same Canvas and gives it a box; the board draws that
 block's picture whole inside the box, centred over a faint frame, and the
 block reads in the board instead of again where it sits in the document.
+Pictures draw first on every surface, below connectors, notes, shapes, and
+words, so a picture never covers a note or a connector's label. A selected
+picture shows its name with a small Remove from board button beside it.
 The picture's source and alt text stay on the image block, so it resolves
 under the version's provenance, is kept, captured, or generated, and is
 checked exactly as an [Image block](#image-block) is; the board item holds

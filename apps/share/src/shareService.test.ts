@@ -2292,6 +2292,11 @@ describe("design frame pages", () => {
     );
     expect(html).toContain("Image: A sketch of the sign-up screen");
     expect(html).toContain("Open the app \u2192 Image: A sketch of the sign-up screen");
+    // A picture draws below the connectors and notes, so it never covers one.
+    expect(html.indexOf('class="wb-picture-frame"')).toBeLessThan(
+      html.indexOf('class="wb-connector'),
+    );
+    expect(html.indexOf('class="wb-connector')).toBeLessThan(html.indexOf('class="wb-note'));
     // The board draws the image block it places; the page does not draw it again.
     expect(html).not.toContain('<img src="');
   });

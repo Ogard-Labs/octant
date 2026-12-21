@@ -3352,6 +3352,14 @@
   justify-content: flex-start;
 }
 
+/* A selected picture's name and its one action read as a pair. */
+.canvas-whiteboard__picture-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
 .canvas-whiteboard__message {
   margin: 0;
   font-size: var(--oct-text-xs);

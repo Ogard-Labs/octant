@@ -297,6 +297,75 @@ function whiteboard(
       `<text class="wb-section-label ${tone(section.tone)}" x="${r(box.x + WHITEBOARD_PADDING)}" y="${r(box.y + WHITEBOARD_SECTION_LABEL_BAND - 9)}">${e(section.label)}</text>`,
     );
   }
+  // Pictures draw first, below connectors, notes, and words, so a picture
+  // never covers a note or a connector's label.
+  const drawItem = ({ item, box, lines, role }: (typeof layout.items)[number]): void => {
+    const type = WHITEBOARD_TYPE[role];
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    if (item.type === "image") {
+      const image = ctx.images?.get(String(item.imageBlockId));
+      const address =
+        image?.imageRef === undefined ? undefined : ctx.imageAddress(String(image.imageRef));
+      const alt = image?.alt ?? "Image";
+      parts.push(
+        `<rect class="wb-picture-frame" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+      if (address !== undefined) {
+        parts.push(
+          `<image href="${e(address)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" preserveAspectRatio="xMidYMid meet"><title>${e(alt)}</title></image>`,
+        );
+        return;
+      }
+      const label = WHITEBOARD_TYPE.label;
+      const words = wrapWhiteboardText(
+        alt,
+        box.width - WHITEBOARD_PADDING * 2,
+        "label",
+        Math.max(1, Math.floor((box.height - WHITEBOARD_PADDING * 2) / label.lineHeight)),
+      );
+      const first = cy - (words.length * label.lineHeight) / 2 - 2;
+      parts.push(
+        `<text class="wb-picture-alt" font-size="${String(label.fontSize)}" text-anchor="middle">${words
+          .map(
+            (line, index) =>
+              `<tspan x="${r(cx)}" y="${r(first + label.lineHeight * index + label.fontSize)}">${e(line)}</tspan>`,
+          )
+          .join("")}</text>`,
+      );
+      return;
+    }
+    if (item.type === "note") {
+      parts.push(
+        `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+    } else if (item.type === "shape") {
+      const shape =
+        item.shape === "ellipse"
+          ? `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(box.width / 2)}" ry="${r(box.height / 2)}"`
+          : item.shape === "diamond"
+            ? `<path d="M${r(cx)} ${r(box.y)} L${r(box.x + box.width)} ${r(cy)} L${r(cx)} ${r(box.y + box.height)} L${r(box.x)} ${r(cy)} Z"`
+            : `<rect x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="6"`;
+      parts.push(`${shape} class="wb-shape ${tone(item.tone)}"/>`);
+    }
+    if (lines.length === 0) return;
+    const centred = item.type === "shape";
+    const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
+    const top = centred
+      ? cy - (lines.length * type.lineHeight) / 2 - 2
+      : item.type === "note"
+        ? box.y + WHITEBOARD_PADDING
+        : box.y;
+    parts.push(
+      `<text class="wb-words${role === "title" ? " wb-title" : ""}" font-size="${String(type.fontSize)}"${centred ? ' text-anchor="middle"' : ""}>${lines
+        .map(
+          (line, index) =>
+            `<tspan x="${r(centred ? cx : left)}" y="${r(top + type.lineHeight * index + type.fontSize)}">${e(line)}</tspan>`,
+        )
+        .join("")}</text>`,
+    );
+  };
+  for (const placed of layout.items) if (placed.item.type === "image") drawItem(placed);
   for (const { connector, from, to, mid } of layout.connectors) {
     parts.push(
       `<line class="wb-connector${connector.style === "dashed" ? " wb-dashed" : ""}" x1="${r(from.x)}" y1="${r(from.y)}" x2="${r(to.x)}" y2="${r(to.y)}"/>`,
@@ -315,72 +384,7 @@ function whiteboard(
       );
     }
   }
-  for (const { item, box, lines, role } of layout.items) {
-    const type = WHITEBOARD_TYPE[role];
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    if (item.type === "image") {
-      const image = ctx.images?.get(String(item.imageBlockId));
-      const address =
-        image?.imageRef === undefined ? undefined : ctx.imageAddress(String(image.imageRef));
-      const alt = image?.alt ?? "Image";
-      parts.push(
-        `<rect class="wb-picture-frame" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
-      );
-      if (address !== undefined) {
-        parts.push(
-          `<image href="${e(address)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" preserveAspectRatio="xMidYMid meet"><title>${e(alt)}</title></image>`,
-        );
-        continue;
-      }
-      const label = WHITEBOARD_TYPE.label;
-      const words = wrapWhiteboardText(
-        alt,
-        box.width - WHITEBOARD_PADDING * 2,
-        "label",
-        Math.max(1, Math.floor((box.height - WHITEBOARD_PADDING * 2) / label.lineHeight)),
-      );
-      const first = cy - (words.length * label.lineHeight) / 2 - 2;
-      parts.push(
-        `<text class="wb-picture-alt" font-size="${String(label.fontSize)}" text-anchor="middle">${words
-          .map(
-            (line, index) =>
-              `<tspan x="${r(cx)}" y="${r(first + label.lineHeight * index + label.fontSize)}">${e(line)}</tspan>`,
-          )
-          .join("")}</text>`,
-      );
-      continue;
-    }
-    if (item.type === "note") {
-      parts.push(
-        `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
-      );
-    } else if (item.type === "shape") {
-      const shape =
-        item.shape === "ellipse"
-          ? `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(box.width / 2)}" ry="${r(box.height / 2)}"`
-          : item.shape === "diamond"
-            ? `<path d="M${r(cx)} ${r(box.y)} L${r(box.x + box.width)} ${r(cy)} L${r(cx)} ${r(box.y + box.height)} L${r(box.x)} ${r(cy)} Z"`
-            : `<rect x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="6"`;
-      parts.push(`${shape} class="wb-shape ${tone(item.tone)}"/>`);
-    }
-    if (lines.length === 0) continue;
-    const centred = item.type === "shape";
-    const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
-    const top = centred
-      ? cy - (lines.length * type.lineHeight) / 2 - 2
-      : item.type === "note"
-        ? box.y + WHITEBOARD_PADDING
-        : box.y;
-    parts.push(
-      `<text class="wb-words${role === "title" ? " wb-title" : ""}" font-size="${String(type.fontSize)}"${centred ? ' text-anchor="middle"' : ""}>${lines
-        .map(
-          (line, index) =>
-            `<tspan x="${r(centred ? cx : left)}" y="${r(top + type.lineHeight * index + type.fontSize)}">${e(line)}</tspan>`,
-        )
-        .join("")}</text>`,
-    );
-  }
+  for (const placed of layout.items) if (placed.item.type !== "image") drawItem(placed);
   const outline = whiteboardOutline(block, (imageBlockId) => ctx.images?.get(imageBlockId)?.alt);
   const reading = [
     ...outline.groups.map(

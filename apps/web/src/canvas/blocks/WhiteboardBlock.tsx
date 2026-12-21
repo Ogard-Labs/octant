@@ -697,6 +697,38 @@ export function WhiteboardBlock(props: {
   );
   const selectedId = selection?.id;
 
+  // Pictures draw first, below connectors, notes, and words, so a picture
+  // never covers a note or a connector's label.
+  const drawItem = (placed: WhiteboardPlacedItem) => {
+    const id = String(placed.item.itemId);
+    const tone =
+      placed.item.type === "note" || placed.item.type === "shape" ? placed.item.tone : undefined;
+    return (
+      <g
+        aria-label={itemName(placed.item, pictures)}
+        className="canvas-whiteboard__item"
+        data-item-id={id}
+        data-selected={selectedId === id && selection?.kind === "item" ? "true" : "false"}
+        data-tone={tone ?? "neutral"}
+        data-type={placed.item.type}
+        key={id}
+        onKeyDown={(event) => onItemKeyDown(event, placed.item)}
+        onPointerDown={(event) => onItemPointerDown(event, placed.item)}
+        role="button"
+        tabIndex={still ? -1 : 0}
+      >
+        <ItemShape placed={placed} />
+        {placed.item.type === "image" ? (
+          <ItemPicture
+            picture={pictures.drawn.get(String(placed.item.imageBlockId))}
+            placed={placed}
+          />
+        ) : null}
+        <ItemWords placed={placed} />
+      </g>
+    );
+  };
+
   return (
     <div
       aria-label={block.title ?? "Whiteboard"}
@@ -787,6 +819,7 @@ export function WhiteboardBlock(props: {
             </g>
           );
         })}
+        {layout.items.filter((placed) => placed.item.type === "image").map(drawItem)}
         {layout.connectors.map(({ connector, from, to, mid }) => (
           <g className="canvas-whiteboard__connector" key={String(connector.connectorId)}>
             <line
@@ -804,51 +837,26 @@ export function WhiteboardBlock(props: {
             )}
           </g>
         ))}
-        {layout.items.map((placed) => {
-          const id = String(placed.item.itemId);
-          const tone =
-            placed.item.type === "note" || placed.item.type === "shape"
-              ? placed.item.tone
-              : undefined;
-          return (
-            <g
-              aria-label={itemName(placed.item, pictures)}
-              className="canvas-whiteboard__item"
-              data-item-id={id}
-              data-selected={selectedId === id && selection?.kind === "item" ? "true" : "false"}
-              data-tone={tone ?? "neutral"}
-              data-type={placed.item.type}
-              key={id}
-              onKeyDown={(event) => onItemKeyDown(event, placed.item)}
-              onPointerDown={(event) => onItemPointerDown(event, placed.item)}
-              role="button"
-              tabIndex={still ? -1 : 0}
-            >
-              <ItemShape placed={placed} />
-              {placed.item.type === "image" ? (
-                <ItemPicture
-                  picture={pictures.drawn.get(String(placed.item.imageBlockId))}
-                  placed={placed}
-                />
-              ) : null}
-              <ItemWords placed={placed} />
-            </g>
-          );
-        })}
+        {layout.items.filter((placed) => placed.item.type !== "image").map(drawItem)}
       </svg>
       {selectedItem?.type !== "image" || !editable ? null : (
-        <div className="canvas-whiteboard__panel">
-          <span className="canvas-whiteboard__panel-label">{itemName(selectedItem, pictures)}</span>
-          <div className="canvas-whiteboard__panel-actions">
-            <OctantButton
-              disabled={block.items.length <= 1}
-              onClick={removeSelected}
-              type="button"
-              variant="ghost"
-            >
-              Remove from board
-            </OctantButton>
-          </div>
+        <div
+          aria-labelledby={`${markerScope}-picture`}
+          className="canvas-whiteboard__panel canvas-whiteboard__picture-panel"
+          role="group"
+        >
+          <span className="canvas-whiteboard__panel-label" id={`${markerScope}-picture`}>
+            {itemName(selectedItem, pictures)}
+          </span>
+          <OctantButton
+            disabled={block.items.length <= 1}
+            onClick={removeSelected}
+            size="sm"
+            type="button"
+            variant="outline"
+          >
+            Remove from board
+          </OctantButton>
         </div>
       )}
       {selectedItem === undefined || selectedItem.type === "image" || !editable ? null : (

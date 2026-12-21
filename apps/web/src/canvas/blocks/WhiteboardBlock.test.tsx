@@ -57,6 +57,7 @@ function picturedBoard() {
         height: 200,
       },
     ],
+    connectors: [{ connectorId: "to-screen", from: "start", to: "screen" }],
   }) as CanvasWhiteboardBlock;
   return { sketch, board };
 }
@@ -97,6 +98,11 @@ describe("WhiteboardBlock", () => {
     expect(resolve).toHaveBeenCalledWith("sketch");
     const list = container.querySelector(".canvas-whiteboard__outline");
     expect(list?.textContent).toContain("Image: A sketch of the sign-up screen");
+    // A picture draws below the connectors and notes, so it never covers one.
+    const drawnOrder = [
+      ...container.querySelectorAll(".canvas-whiteboard__item, .canvas-whiteboard__connector"),
+    ].map((element) => element.getAttribute("data-item-id") ?? "connector");
+    expect(drawnOrder).toEqual(["screen", "connector", "start"]);
   });
 
   it("frames a picture it cannot draw as unavailable, and offers only to take it off the board", async () => {
@@ -111,7 +117,8 @@ describe("WhiteboardBlock", () => {
       { button: 0, pointerId: 1 },
     );
     expect(screen.queryByLabelText("Words")).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Remove from board" }));
+    const panel = screen.getByRole("group", { name: "Image: A sketch of the sign-up screen" });
+    await user.click(within(panel).getByRole("button", { name: "Remove from board" }));
     const removed = savedBoard(onUpdateBlock);
     expect(itemAt(removed, "screen")).toBeUndefined();
     expect(itemAt(removed, "start")).toBeDefined();
