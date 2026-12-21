@@ -2523,6 +2523,29 @@ describe("code environment projection", () => {
     });
     expect(projection.identity.status).toBe("unavailable");
     expect(projection.identity.detail).toBe("Environment unavailable");
+    expect(projection.sections.find((s) => s.id === "local-servers")?.available).toBe(false);
+  });
+
+  it("keeps folder tools available without projecting a Git checkout for a verified folder", () => {
+    const projection = deriveCodeEnvironmentProjection({
+      observation: decodeCodeEnvironmentObservation({
+        ...failureObservation("unavailable", "This folder has no Git checkout."),
+        verifiedPlainFolder: true,
+        threadId: "00000000-0000-4000-8000-000000000701",
+        checkoutId: "00000000-0000-4000-8000-000000000702",
+        workingDirectory: ".",
+        threadVersion: 7,
+      }),
+      projectName: "Octant",
+      controllerStatus: "ready",
+    });
+    expect(projection.identity).toMatchObject({ status: "available", detail: "Plain folder" });
+    const available = projection.sections.filter((s) => s.available).map((s) => s.id);
+    expect(available).toContain("local-servers");
+    expect(available).toContain("editor-handoff");
+    for (const id of ["git", "changes", "checkout", "branch", "commit-readiness", "repository"]) {
+      expect(available).not.toContain(id);
+    }
   });
 
   it("reports a recovery identity when the observation failed", () => {

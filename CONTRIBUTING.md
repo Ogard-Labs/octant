@@ -103,6 +103,17 @@ record the exact blocker; synthetic checks do not replace that acceptance.
 Once applicable checks pass, proceed to delivery under the
 [issue closeout policy](AGENTS.md#issue-closeout).
 
+To exercise Tools off with an installed local Ollama model that returns plain
+text without thinking frames, export
+`OCTANT_OLLAMA_MODEL` to its exact tagged name and run the following from
+the repository root. The smoke uses the loopback service on port 11434 and
+a temporary Octant data directory. It sends two prompts across a host restart
+and checks that retrying the first send does not generate another response.
+
+```sh
+OCTANT_OLLAMA_TOOLS_OFF_SMOKE=1 bun run --cwd apps/server test:evidence -- src/chat/toolsOffOllamaSmoke.integration.test.ts
+```
+
 ## Branches and pull requests
 
 - Follow the [delivery rules](AGENTS.md#delivery-and-completion). Use a feature

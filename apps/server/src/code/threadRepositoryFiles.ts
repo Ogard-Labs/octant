@@ -11,6 +11,7 @@ import type {
 import { secretGuardRefusal } from "../process/secretGuard";
 import { CodeContentStore } from "./codeContentStore";
 import { CodeFileService, type CodeFileOperationPort } from "./codeFileService";
+import { hasGitMarker } from "./threadRepositoryIdentity";
 
 type SaveRequest = Extract<
   CodeThreadRepositoryCommand,
@@ -35,11 +36,7 @@ function ordinaryFilePath(root: string, relativePath: string): boolean {
     let directory = root;
     for (const part of components.slice(0, -1)) {
       directory = join(directory, part);
-      if (
-        !lstatSync(directory).isDirectory() ||
-        lstatSync(join(directory, ".git"), { throwIfNoEntry: false }) !== undefined
-      )
-        return false;
+      if (!lstatSync(directory).isDirectory() || hasGitMarker(directory)) return false;
     }
     const path = join(root, relativePath);
     const file = lstatSync(path);

@@ -3,6 +3,10 @@ import type { ProjectId } from "@octant/contracts/projects";
 import type { WorktreeRemoteFacts } from "@octant/domain/code-worktree-source-policy";
 import { useEffect, useRef, useState } from "react";
 
+export interface ComposerWorktreeRemoteFacts extends WorktreeRemoteFacts {
+  readonly plainFolder?: true;
+}
+
 /**
  * D3: Fetches server-authoritative remote facts for a Code Project so the
  * composer can decide whether "Start from origin" is available and which
@@ -22,11 +26,14 @@ export function useWorktreeRemoteFacts(options: {
   readonly projectId?: ProjectId;
   readonly enabled?: boolean;
 }): Readonly<{
-  remoteFacts: WorktreeRemoteFacts | undefined;
+  remoteFacts: ComposerWorktreeRemoteFacts | undefined;
   loading: boolean;
 }> {
   const { execute, projectId, enabled = true } = options;
-  const [remoteFacts, setRemoteFacts] = useState<WorktreeRemoteFacts | undefined>(undefined);
+  const [observation, setObservation] = useState<{
+    readonly projectId: ProjectId;
+    readonly facts: ComposerWorktreeRemoteFacts;
+  }>();
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);
 
@@ -38,8 +45,8 @@ export function useWorktreeRemoteFacts(options: {
   }, []);
 
   useEffect(() => {
+    setObservation(undefined);
     if (execute === undefined || projectId === undefined || !enabled) {
-      setRemoteFacts(undefined);
       setLoading(false);
       return;
     }
@@ -52,9 +59,10 @@ export function useWorktreeRemoteFacts(options: {
           controller.signal,
         );
         if (controller.signal.aborted || !mounted.current) return;
-        if (result?.kind === "worktree-remote-facts-retrieved") {
-          const facts: WorktreeRemoteFacts = {
+        if (result?.kind === "worktree-remote-facts-retrieved" && result.projectId === projectId) {
+          const facts: ComposerWorktreeRemoteFacts = {
             remotes: [...result.facts.remotes],
+            ...(result.plainFolder === true ? { plainFolder: true } : {}),
             ...(result.facts.upstreamRemote === undefined
               ? {}
               : { upstreamRemote: result.facts.upstreamRemote }),
@@ -62,13 +70,10 @@ export function useWorktreeRemoteFacts(options: {
               ? {}
               : { defaultRemote: result.facts.defaultRemote }),
           };
-          setRemoteFacts(facts);
-        } else {
-          setRemoteFacts(undefined);
+          setObservation({ projectId, facts });
         }
       } catch {
-        if (controller.signal.aborted || !mounted.current) return;
-        setRemoteFacts(undefined);
+        // No observation means the checkout kind stays unknown.
       } finally {
         if (!controller.signal.aborted && mounted.current) setLoading(false);
       }
@@ -78,5 +83,10 @@ export function useWorktreeRemoteFacts(options: {
     };
   }, [execute, projectId, enabled]);
 
+  // A previous Project's folder kind must never decide the next draft's workspace.
+  const remoteFacts =
+    enabled && execute !== undefined && observation?.projectId === projectId
+      ? observation?.facts
+      : undefined;
   return { remoteFacts, loading };
 }

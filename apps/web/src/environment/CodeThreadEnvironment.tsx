@@ -308,26 +308,30 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   });
   const projectName = props.project?.name ?? "Code";
   const developerControls = useProjectDeveloperControls(props.project?.id);
-  const showGit = developerControls && props.checkoutKind !== "plain-folder";
-  const pullRequestClient = showGit ? props.pullRequestClient : undefined;
+  const observed = controller.observation;
+  const readyObservation = observed?.status === "ready" ? observed : undefined;
   const projection = deriveCodeEnvironmentProjection({
-    observation: controller.observation,
+    observation: observed,
     projectName,
     controllerStatus: controller.status,
   });
+  const plainFolder = props.checkoutKind === "plain-folder" || projection.verifiedPlainFolder;
+  const showGit = developerControls && !plainFolder;
+  // With no recorded kind, wait for a Git reading before requesting pull requests.
+  const showPullRequests =
+    showGit && (props.checkoutKind !== undefined || readyObservation !== undefined);
+  const pullRequestClient = showPullRequests ? props.pullRequestClient : undefined;
   const localServersSection = projection.sections.find((section) => section.id === "local-servers");
   const project = props.project;
   const onNewThreadInProject = props.onNewThreadInProject;
   const checkoutUnusable =
     controller.status === "error" ||
-    controller.observation?.status === "unavailable" ||
-    controller.observation?.status === "failed";
+    (observed?.status === "unavailable" && !projection.verifiedPlainFolder) ||
+    observed?.status === "failed";
   const freshThreadAction =
     !checkoutUnusable || project === undefined || onNewThreadInProject === undefined
       ? undefined
       : { label: "New thread in this Project", onClick: () => onNewThreadInProject(project.id) };
-  const observed = controller.observation;
-  const readyObservation = observed?.status === "ready" ? observed : undefined;
   // The section holds the working tree's state and the branch, not how far the
   // branch is ahead of its remote or whether a pull request exists, so it
   // cannot rule out a push on a named branch. It hides the rows only where
@@ -385,7 +389,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     return () => {
       active = false;
     };
-  }, [environmentOpen, project]);
+  }, [environmentOpen, project, showPullRequests]);
   // Suppress Create pull request only when the cached Project snapshot shows an
   // open/draft pull request for this checkout's own named branch — never merely
   // because the thread read or reviewed some other branch's pull request.
@@ -488,8 +492,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   // Only a local checkout has a HEAD the switch can move: a remote root and a
   // plain folder are reported as themselves, and "New task in this Project" is
   // the way out of a checkout that cannot be read at all.
-  const localCheckout =
-    props.checkoutKind !== "remote-root" && props.checkoutKind !== "plain-folder";
+  const localCheckout = props.checkoutKind !== "remote-root" && !plainFolder;
   const switchBranchOffered =
     project !== undefined &&
     props.onSwitchBranch !== undefined &&
@@ -602,7 +605,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             run: () => setLinkedIssuesOpen(true),
           },
         ]),
-    ...(props.shipClient === undefined || !localCheckout || checkoutUnusable
+    ...(props.shipClient === undefined || !localCheckout || readyObservation === undefined
       ? []
       : [
           {
@@ -652,9 +655,10 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   ];
   const prCount = threadPullRequestCount(props.threadPullRequests);
   const showPullRequestsGroup =
-    prCount > 0 ||
-    pullRequestsMenu.length > 0 ||
-    (projectConnectedToGithub && pullRequestClient !== undefined);
+    showPullRequests &&
+    (prCount > 0 ||
+      pullRequestsMenu.length > 0 ||
+      (projectConnectedToGithub && pullRequestClient !== undefined));
   const localServersAvailable = localServersSection?.available === true;
   const localServers = useLocalServersController({
     enabled: localServersAvailable,
@@ -682,7 +686,8 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   // servers elsewhere on the computer is a count until asked for.
   const [serversOpen, setServersOpen] = useState<boolean>();
   const workingDirectory = observed?.workingDirectory;
-  const threadVersion = readyObservation?.threadVersion;
+  const gitThreadVersion = plainFolder ? undefined : readyObservation?.threadVersion;
+  const folderVersion = projection.verifiedPlainFolder ? observed?.threadVersion : gitThreadVersion;
   const workingFolder = observed?.workingFolder;
   const folderUnavailable = observed?.workingFolderUnavailable === true;
   const sharedFolder = workingFolder?.kind === "extra";
@@ -690,9 +695,9 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     readyObservation?.worktreeRoot === readyObservation?.repositoryRoot
       ? "Main checkout"
       : "Worktree";
-  const folderSummary = codeWorkingFolderLabel(observed);
+  const folderSummary = codeWorkingFolderLabel(observed, plainFolder);
   const canChangeFolder =
-    workingDirectory !== undefined && threadVersion !== undefined && props.onExecute !== undefined;
+    workingDirectory !== undefined && folderVersion !== undefined && props.onExecute !== undefined;
   // Applying a working folder re-reads the checkout without the old facts, so
   // the field, its group, and the button that held focus are all unmounted
   // before the new reading lands. The Working folder row is what comes back,
@@ -832,7 +837,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                       const result = await props.onExecute?.({
                         kind: "change-code-thread-working-directory",
                         threadId: props.tab.threadId,
-                        expectedVersion: threadVersion,
+                        expectedVersion: folderVersion,
                         workingDirectory: nextWorkingDirectory,
                       });
                       if (
@@ -849,7 +854,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 ) : null}
               </EnvironmentGroup>
             )}
-            {sharedFolder && !folderUnavailable ? (
+            {sharedFolder && !folderUnavailable && !plainFolder ? (
               <p className="environment-row__note">
                 Shared folder outside this thread&apos;s worktree. Git, Review and pull requests use
                 the checkout.
@@ -870,8 +875,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             props.repositoryControls.unavailable ? null : (
               <EnvironmentRow
                 icon={FolderOpen}
-                label="Thread repositories"
-                detail="Manage"
+                label="Thread folders and repositories"
                 onClick={() => setRepositoryThread(props.tab.threadId)}
               />
             )}
@@ -986,7 +990,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               ) : null}
               {threadDetails}
               {props.deliveryOutcome === undefined ||
-              threadVersion === undefined ||
+              gitThreadVersion === undefined ||
               props.onExecute === undefined ? null : (
                 <OctantMenu
                   items={CODE_DELIVERY_OUTCOME_OPTIONS.map((option) => ({
@@ -1003,7 +1007,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                     void props.onExecute?.({
                       kind: "confirm-code-delivery-outcome",
                       threadId: props.tab.threadId,
-                      expectedVersion: threadVersion,
+                      expectedVersion: gitThreadVersion,
                       outcomeKind,
                     });
                   }}
@@ -1033,7 +1037,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           )
         }
         pullRequests={
-          !showGit || !showPullRequestsGroup ? null : (
+          !showPullRequestsGroup ? null : (
             <EnvironmentCard
               caption="Pull requests"
               {...(prCount > 0 ? { count: prCount } : {})}
@@ -1197,7 +1201,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
               }),
           ...(folderSummary === undefined ? {} : { workingLocation: folderSummary }),
           ...(runningServerCounts === undefined ? {} : { runningServerCounts }),
-          ...(showGit && showPullRequestsGroup ? { pullRequests: prCount } : {}),
+          ...(showPullRequestsGroup ? { pullRequests: prCount } : {}),
         }}
       />
       <div className="code-thread-environment__content">
@@ -1236,7 +1240,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           />
         </Suspense>
       ) : null}
-      {moveToWorktree !== undefined ? (
+      {showGit && moveToWorktree !== undefined ? (
         <Suspense fallback={null}>
           <MoveToWorktreeDialog
             onClose={() => setMoveToWorktree(undefined)}
@@ -1245,7 +1249,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           />
         </Suspense>
       ) : null}
-      {switchBranchOpen && readyObservation !== undefined && project !== undefined ? (
+      {showGit && switchBranchOpen && readyObservation !== undefined && project !== undefined ? (
         <SwitchBranchDialog
           currentBranch={
             readyObservation.branch.kind === "named"
@@ -1259,7 +1263,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           onSwitch={switchBranchRequest}
         />
       ) : null}
-      {prReviewSettingsOpen && props.pullRequestReviewClient !== undefined ? (
+      {showPullRequests && prReviewSettingsOpen && props.pullRequestReviewClient !== undefined ? (
         <OctantDialog
           label="Pull request review settings"
           labelledBy="thread-pull-request-review-title"
@@ -1279,7 +1283,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
           />
         </OctantDialog>
       ) : null}
-      {deliveryOpen && props.shipClient !== undefined ? (
+      {showGit && deliveryOpen && props.shipClient !== undefined ? (
         <OctantDialog label="Delivery destinations" onClose={() => setDeliveryOpen(false)} open>
           <Suspense fallback={null}>
             <ShipPanel
@@ -1295,7 +1299,10 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
   );
 }
 
-function codeWorkingFolderLabel(observation: CodeEnvironmentObservation | undefined) {
+function codeWorkingFolderLabel(
+  observation: CodeEnvironmentObservation | undefined,
+  plainFolder: boolean,
+) {
   if (observation === undefined) return undefined;
   const { workingFolder, workingDirectory } = observation;
   if (observation.workingFolderUnavailable === true) return "Unavailable";
@@ -1305,6 +1312,7 @@ function codeWorkingFolderLabel(observation: CodeEnvironmentObservation | undefi
       : `${workingFolder.label} / ${workingDirectory}`;
   }
   if (workingDirectory === undefined) return undefined;
+  if (workingDirectory === "." && plainFolder) return "Project folder";
   if (
     workingDirectory === "." &&
     observation.status === "ready" &&

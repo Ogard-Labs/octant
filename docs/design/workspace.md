@@ -484,10 +484,18 @@ device, on by default. When the person hides developer tools, the
 overview shows **Folders** and keeps the same Git repository. It omits
 Project actions and review settings. Drafts omit routine branch controls.
 Environment hides checkout details, changes and pull requests.
-The dock stops suggesting Review, Pull requests, Tests, Debug and simulator
-tools. An explicit branch or managed worktree choice remains visible so the
-person can see where the work will run. Open tabs and sessions keep running.
+The side and bottom panels stop suggesting Review, Pull requests, Tests, Debug
+and simulator tools. Neither panel suggests Review for a plain folder without
+linked repositories. An explicit branch or managed worktree choice remains
+visible so the person can see where the work will run. Open tabs and sessions keep running.
 The setting grants or revokes no permission and leaves other devices alone.
+
+When the host confirms a plain folder with no linked repository, start in
+that folder even if the Project remembers a managed worktree by default.
+Omit worktree and multi-model worktree controls. Ask the person to revisit
+an explicit branch or worktree request before sending. Environment still shows
+the working folder and offers changes where the thread allows them. Missing
+or failed Git information alone does not confirm a plain folder.
 
 A Work Project keeps its existing host setting, off by default, set only
 by a person. It controls saved Project actions. The thread's tools still
@@ -1084,8 +1092,11 @@ cannot rank the same facts differently.
   more threads at that status, then recency, then name. Quiet Projects follow
   every reporting Project in that same recency-then-name order.
 
-The filter and the ordering live in the Project View menu of both visible
-modes, Work and Code, each with its own set of saved views.
+The [desktop sidebar](workspace-presentation.md#sidebar) has one set of
+saved views across Chat, Work and Code. **Project view filters** controls
+status filtering and ordering. Until the person saves a view in the
+unified list, the sidebar reads the older Work and Code views together
+without rewriting either set.
 
 ### Sidebar thread folders
 
@@ -4163,16 +4174,26 @@ Neither choice uses `ensure-default-project` or changes a default Project.
 The thread keeps the tools and permissions of its own mode. A Code scratch
 Project starts with a `plain-folder` checkout, no Git head, current-session
 access persistence and cross-Project thread reads off. Git features require a
-repository. The desktop's
-[Thread repositories](code-worktrees.md#repository-identity) dialog lets
-the person attach Git roots and their linked worktrees for the thread.
-The owner can review and stage changes on ordinary roots. Agent access
-starts off and has its own persistent Read or Edit choice per checkout.
-Bootstrap retains the binding and revision so the host can resolve
+repository. Bootstrap retains the binding and revision so the host can resolve
 the checkout and reopen history. Project search, Active work labels, the
 artifact library's Project filter and Work promotion targets omit the private
 Code Project. Provider folder scans and imports exclude its folder and
 descendants even after archival. Lists group scratch threads under **No Project**.
+
+On desktop, an active Code thread with an available plain-folder checkout,
+including **No project**, offers
+[**Environment → Thread folders and repositories**](code-worktrees.md#repository-identity).
+The owner can choose **Attach folder** for one real folder outside Git or
+**Attach repository** for a Git root or eligible linked worktree. Attaching
+leaves the working folder in place, keeps a scratch Project private and
+adds no [Project-wide extra folder](#projects-with-several-folders).
+
+Each root starts at **Inspect** with **Agent access** set to **Off**.
+The owner can choose **Read** or **Edit** for existing text files and
+separately grant the agent up to that level for that root. The grant
+survives restart until revoked or detached. Plan remains read-only.
+Neither attachment grants shell access. Plain folders grant no Git
+access. The owner can review and stage changes on ordinary Git roots.
 
 - **Where.** `~/.octant/scratch/<date>-<slug>-<id>` on macOS and Linux while
   the data directory is the platform's usual one (maintainer decision,
@@ -4203,9 +4224,12 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   The [paired browser](#threads-in-a-paired-browser) and
   [phone](mobile-maturity.md#the-phone-stays-a-remote-client) can request
   **No project** and **Turn into project** for a writable session acting
-  as the host's person. A text start uses a Code scratch checkout.
-  A phone start with first-message files uses the established Work upload
-  path. Existing scratch folders stay out of Project pickers.
+  as the host's person. **No project** requests a Code scratch checkout
+  even when the first phone message includes files. The phone stages them
+  on the confirmed thread before its first turn. It retries as Work only
+  when an older host rejects the Code scratch command at decode time.
+  A policy refusal or ambiguous response never triggers that retry.
+  Existing scratch folders stay out of Project pickers.
   The host checks the requested mode before making a folder. Work switched off
   refuses Work. Code refuses when **Code needs a Git repository** is on. A
   scratch root inside a Git repository triggers a warning in Work or a refusal

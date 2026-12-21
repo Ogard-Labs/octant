@@ -203,28 +203,39 @@ stay read-only.
 
 ## Repository identity
 
-On desktop, open **Environment → Thread repositories** in an active Code
-thread with an available plain-folder checkout, including one started with
-**No project**. The control requires the desktop folder picker and disappears
-once the thread is completed or marked Done. **Attach repository** asks for
-one root. Repeat for a second repository without changing the thread's
-working folder or creating a named Project. Cancelling the picker leaves
-the selection untouched.
+On desktop, open **Environment → Thread folders and repositories** in an
+active Code thread with an available plain-folder checkout, including one
+started with **No project**. The control requires the desktop folder picker
+and disappears once the thread is settled or marked Done. The owner chooses
+**Attach folder** for one real directory outside Git or **Attach repository**
+for one local Git root. Repeat for another selection. Cancelling the picker
+changes nothing. Attaching leaves the working folder in place, never promotes
+a [scratch Project](workspace.md#scratch-folders) and shares no access with
+other threads.
 
-An owner can select repositories for one active plain-folder thread through
-the host. Each selection spends a Code folder picker receipt for the current
-window or owner-paired device. The host checks the current thread and selection
-versions, binding, checkout, Strict setting and folder policy. The Project's
-extra folders and the thread's linked checkouts count toward their respective
-limits. A private folder belongs to its first thread even after archival.
-Preparing that folder never discovers nested repositories for the thread.
+Each selection spends a single-use Code folder picker receipt for the current
+window. An owner-paired device can use its own receipt for a Git root only.
+The host omits plain folders from paired reads and refuses paired changes
+to them. The host checks the thread and selection
+versions, binding, checkout, Strict setting and folder policy. Both kinds
+count toward the same limits. Selections plus the thread's existing linked
+checkouts cannot exceed 15. Selections plus the Project's extra folders
+cannot exceed 16.
 
-Selection permits the owner to inspect the exact repository identity and
-current HEAD. Start with an ordinary local Git root. A shared parent, a
-workspace file and other worktrees confer no authority. The host compares
-the canonical folder's device and inode, repository identity and checkout
-identity on inspection. A replaced or inaccessible selection has no current
-HEAD. Removing a selection never opens its folder.
+The host journals folders, repositories and their grants together in one
+versioned snapshot. Replay restores them only for the same thread, Project,
+binding revision and primary checkout.
+A private folder belongs to its first thread even after archival. Preparing
+that folder never discovers nested repositories for the thread.
+
+**Inspect** shows the selected root's identity and availability. For a Git
+root it also shows the current HEAD. The host rechecks the canonical path,
+device, inode and kind before access, plus repository and checkout identity
+for Git. A missing, replaced or inaccessible root is unavailable. A plain
+folder that becomes a Git repository or falls inside one also becomes
+unavailable. The host never converts the selection or carries its grant
+over to a repository. A shared parent, a workspace file and other worktrees
+confer no authority.
 
 On macOS and Linux the owner can attach an existing linked worktree
 separately after selecting its main repository. Each counts toward the
@@ -235,48 +246,55 @@ root and each linked checkout have independent file and agent grants.
 A linked worktree supports file access only. Removing the main selection
 detaches its linked worktrees without removing any folders from disk.
 
-An explicit owner request changes file access for one selected checkout.
-The default is **Inspect**. **Read** adds opening existing text files and
-requesting a staged or unstaged diff on an ordinary root. **Edit** adds manual saves. Every
-request names the thread, current thread and selection versions, and one
-checkout. A response identifies the same checkout so changes from different
-repositories can be grouped without confusing identical paths. The host
-rechecks the effective posture. Plan permits reads and refuses edits,
-including a request to grant Edit. Older selections remain Inspect.
+File access starts at **Inspect** independently for each root, including
+older selections with no recorded grant. Only an explicit owner request
+changes it. **Read** lets the owner open existing text files. **Edit** adds
+manual saves. Each file request names the thread, current thread and
+selection versions, and one root. The response identifies the same root
+so identical paths stay distinct. The host rechecks the effective posture.
+Plan permits reads and refuses edits, including a request to grant Edit.
 
-The dialog groups results under each checkout's canonical root and shows its
-branch or detached revision and abbreviated commit when available. With
-Read or Edit, **Staged changes** and **Unstaged changes** request separate
-diffs for that checkout. A truncated result is labelled partial. Enter a
-relative path and choose **Open file** to inspect an existing file. With
-Edit, change the text and save it there. Save or discard an unsaved edit
+The dialog groups results under each canonical root. Git checkouts show
+their branch or detached revision and abbreviated commit when available.
+On ordinary Git roots with Read or Edit, **Staged changes** and
+**Unstaged changes** request separate diffs. A truncated result is
+labelled partial. For any root with Read or Edit, enter a relative path
+and choose **Open file** to inspect an existing file. With Edit, change
+the text and save it there. Save or discard an unsaved edit
 before closing, refreshing or changing the selection. Refresh reads the
-current grant and checkout state. **Remove** withdraws that selection
-without deleting files or changing unrelated repositories.
+current grant and root availability. **Remove** withdraws that selection
+without deleting files or changing unrelated selections.
 
-A file request uses a checkout-relative path, a verified local root and
-the native Code file helper. It accepts regular UTF-8 text up to 512 KiB
+A file request uses a path relative to the verified local root and the
+confined native Code file helper. It accepts regular UTF-8 text up to 512 KiB
 within the command size limit. A save requires the expected file identity
 and digest. No links, nested checkouts, Git metadata or protected files
 are admitted. Those boundaries hold even with Strict off because a file
-grant covers just the work in the selected checkout. Owner reads never
+grant covers just the work in the selected root. Owner reads never
 receive a reusable content reference.
 
-**Agent access** defaults to **Off**, including after replaying older
-selections. The owner can grant **Read** or **Edit** within the checkout's
-file access. The grant survives restart until revoked or detached. Lowering
+**Agent access** defaults to **Off** for each plain folder and Git checkout,
+including older selections without an agent grant. The owner explicitly
+grants **Read** or **Edit** for one root through
+`set-code-thread-repository-agent-access`. The grant cannot exceed that
+root's file access. It survives restart until revoked or detached. Lowering
 file access below a grant turns it off. Raising file access again never
-restores it. A new grant applies on the next direct turn from a local
-window when the provider supports app-managed tools. Read exposes granted
-checkout names and IDs, bounded file reads and ordinary-root diffs to the
-model. Results pass through redaction and external content tracking.
-Edit also permits one exact replacement after a complete, unredacted read
-of the same file in the same turn. Normal approval, allowlist and Plan
-limits still apply. A prompt requires the person. Neither another thread
-nor a routine, delegate or paired client inherits these tools.
+restores it. No selection grants shell access. Plain folders grant no Git
+access, including diffs or staging, even with Edit.
 
-With Edit outside Plan, the desktop owner can confirm **Stage changes**
-for a reviewed unstaged diff or **Unstage changes** for a staged diff.
+A new grant applies on the next direct turn from a local window when the
+provider supports app-managed tools. Read exposes the names and IDs of
+granted roots and bounded file reads through the same confined helper.
+Only ordinary Git roots permit diffs. Results pass through redaction
+and external content tracking. Edit also permits one exact replacement
+after a complete, unredacted read of the same file in the same turn.
+Normal approval, allowlist and Plan limits still apply. A prompt requires
+the person. Neither another thread nor a routine, delegate or paired
+client inherits these tools.
+
+On an ordinary Git root with Edit outside Plan, the desktop owner can
+confirm **Stage changes** for a reviewed unstaged diff or **Unstage changes**
+for a staged diff.
 The host binds a single-use two-minute receipt to the window, thread,
 checkout, versions, scope and complete patch. It rechecks the diff and
 applies that patch to a private index copy under confinement. It publishes

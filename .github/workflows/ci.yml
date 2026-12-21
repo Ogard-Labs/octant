@@ -566,6 +566,16 @@ jobs:
           key: ${{ steps.bun_cache.outputs.cache-primary-key }}
       - if: fromJSON(needs.scope.outputs.macos).server
         run: bun run --cwd apps/server browser:uploads:smoke
+      # The Linux shards skip the real Swift file helper. Exercise the same
+      # thread grants across plain folders, repositories and linked worktrees.
+      - name: Thread file access with the native helper
+        if: fromJSON(needs.scope.outputs.macos).server
+        timeout-minutes: 5
+        run: |
+          export OCTANT_CODE_FILE_HELPER_PATH="$RUNNER_TEMP/octant-code-file-helper"
+          bun scripts/build-code-file-helper.ts --destination "$OCTANT_CODE_FILE_HELPER_PATH"
+          test -x "$OCTANT_CODE_FILE_HELPER_PATH"
+          bun run --cwd apps/server test:unit -- src/code/codeService.test.ts -t "private thread folders and repository selections"
       - name: Read the pinned Electron version
         id: electron
         run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"

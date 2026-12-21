@@ -454,6 +454,30 @@ export function normalizeOpenAiCompatibleBaseUrl(baseUrl: string): string {
   return url.toString();
 }
 
+// Use one route for the normalized endpoint. Protocol fallback could submit
+// the same private history a second time after an ambiguous response.
+export function resolveToolsOffDirectRoute(
+  config: OpenAiCompatibleProviderConfiguration | AnthropicCompatibleProviderConfiguration,
+  url: URL,
+) {
+  const gemini = url.hostname === "generativelanguage.googleapis.com";
+  const protocol =
+    config.kind === "anthropic-compatible-http"
+      ? "messages"
+      : config.protocol !== "auto"
+        ? config.protocol
+        : url.origin === "https://api.openai.com"
+          ? "responses"
+          : "chat-completions";
+  if (gemini && (protocol !== "chat-completions" || url.pathname !== "/v1beta/openai/")) {
+    return {
+      status: "unsupported",
+      message: "Choose Gemini's OpenAI-compatible endpoint with Chat Completions for Tools off.",
+    } as const;
+  }
+  return { status: "ready", protocol, gemini } as const;
+}
+
 function normalizeManualModelIds(modelIds: ReadonlyArray<string>): ReadonlyArray<string> {
   const normalized = modelIds.map((modelId) => modelId.trim());
   if (normalized.some((modelId) => modelId.length === 0)) {

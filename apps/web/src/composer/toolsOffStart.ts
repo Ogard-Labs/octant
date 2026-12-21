@@ -1,5 +1,9 @@
 import type { ModelPickerSelection, PickerGroup } from "@octant/domain";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
+import {
+  normalizeOpenAiCompatibleBaseUrl,
+  resolveToolsOffDirectRoute,
+} from "@octant/domain/provider-policy";
 import { createContext } from "react";
 
 // The window supplies these choices before the draft composer loads.
@@ -9,11 +13,31 @@ interface ToolsOffStart {
 }
 export const ToolsOffStartContext = createContext<ToolsOffStart | undefined>(undefined);
 
+function directRouteReason(instance: PickerGroup["instance"]): string | undefined {
+  if (
+    instance.driverKind !== "openai-compatible" &&
+    instance.driverKind !== "anthropic-compatible"
+  ) {
+    return undefined;
+  }
+  const config = instance.configuration;
+  let url: URL;
+  try {
+    url = new URL(normalizeOpenAiCompatibleBaseUrl(config.baseUrl));
+  } catch {
+    // Only classify routes for valid endpoints. The host handles invalid account data.
+    return undefined;
+  }
+  const route = resolveToolsOffDirectRoute(config, url);
+  return route.status === "unsupported" ? route.message : undefined;
+}
+
 // Picker hints only. The host checks the live catalog, credentials, endpoint
 // and local window before creating the conversation and again on every send.
 export function toolsOffGroups(groups: ReadonlyArray<PickerGroup>): ReadonlyArray<PickerGroup> {
   return groups.map((group) => {
     const { instance } = group;
+    const routeReason = directRouteReason(instance);
     return {
       ...group,
       sections: group.sections.map((section) => ({
@@ -50,6 +74,8 @@ export function toolsOffGroups(groups: ReadonlyArray<PickerGroup>): ReadonlyArra
             return unavailable("Choose a direct API account for Tools off.");
           } else if (resolveModelContextWindow(model) === undefined) {
             return unavailable("Set a context window for this model first.");
+          } else if (routeReason !== undefined) {
+            return unavailable(routeReason);
           }
           return picker;
         }),

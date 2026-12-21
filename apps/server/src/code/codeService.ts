@@ -3387,6 +3387,7 @@ export class CodeService {
                   name: basename(entry.canonicalRoot),
                   agentAccess: entry.agentAccess,
                   worktree: entry.worktreeOf !== undefined,
+                  ...(entry.plainFolder ? { plainFolder: true as const } : {}),
                 },
               ]
             : [],
@@ -3493,7 +3494,7 @@ export class CodeService {
         )
           throw this.#failure(
             "unavailable",
-            "Select repositories on an active plain-folder thread.",
+            "Select folders and repositories on an active plain-folder thread.",
           );
         const effective = this.#sessionAuthority.effectiveThread(authenticatedWindowId, live);
         return {
@@ -4096,6 +4097,11 @@ export class CodeService {
           kind: "worktree-remote-facts-retrieved",
           projectId: command.projectId,
           facts: prepared.worktreeRemoteFacts ?? { remotes: [] },
+          ...(prepared.checkout.kind === "plain-folder" &&
+          prepared.checkout.availability === "available" &&
+          !prepared.linkedCheckouts?.length
+            ? { plainFolder: true as const }
+            : {}),
         };
       }
       if (command.kind === "list-code-worktree-refs") {

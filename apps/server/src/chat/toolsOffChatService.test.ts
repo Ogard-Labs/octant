@@ -468,6 +468,17 @@ describe("Tools off direct APIs", () => {
         }),
       ),
     ).toThrow(/Gemini/);
+    const geminiResponses = {
+      ...openAi,
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
+      protocol: "responses",
+    } as const;
+    expect(() => service.create(useApi(persistence, geminiResponses, "gemini-2.5-flash"))).toThrow(
+      /Gemini.*Chat Completions/,
+    );
+    expect(() =>
+      service.create(useApi(persistence, geminiResponses, "unknown-deployment")),
+    ).toThrow(/context window/);
     expect(() => service.create(useApi(persistence, openAi, "unknown-deployment"))).toThrow(
       /context window/,
     );

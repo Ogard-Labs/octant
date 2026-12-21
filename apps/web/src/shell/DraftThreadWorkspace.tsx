@@ -793,6 +793,15 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // the current checkout, which creates no worktree the user did not ask for.
   const newThreadWorkspace = resolveCodeNewThreadWorkspace(selectedProject);
   const developerControls = useProjectDeveloperControls(selectedProjectId);
+  const { remoteFacts: worktreeRemoteFacts } = useWorktreeRemoteFacts({
+    ...(props.codeExecute === undefined ? {} : { execute: props.codeExecute }),
+    ...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId }),
+    enabled:
+      props.mode === "code" &&
+      selectedProjectId !== undefined &&
+      selectedServerProject === undefined &&
+      props.codeExecute !== undefined,
+  });
 
   // Where the thread will start, for the draft's Environment. It is read from
   // the draft alone, so showing it starts nothing on the host.
@@ -825,6 +834,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           })}
       {...(props.mode === "code" &&
       selectedProjectId !== undefined &&
+      worktreeRemoteFacts?.plainFolder !== true &&
       (developerControls ||
         selectedServerProject !== undefined ||
         props.branchName !== undefined ||
@@ -846,17 +856,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         : {})}
     />
   );
-  // D3: fetch server-authoritative remote facts for the selected Code Project
-  // so the composer can decide whether "Start from origin" is available.
-  const { remoteFacts: worktreeRemoteFacts } = useWorktreeRemoteFacts({
-    ...(props.codeExecute === undefined ? {} : { execute: props.codeExecute }),
-    ...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId }),
-    enabled:
-      props.mode === "code" &&
-      selectedProjectId !== undefined &&
-      selectedServerProject === undefined &&
-      props.codeExecute !== undefined,
-  });
 
   // A GitHub repository becomes a Project through the Project menu's "New
   // Project from GitHub repository": a successful onboarding creates one

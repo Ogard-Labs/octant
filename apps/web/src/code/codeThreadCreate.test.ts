@@ -1,5 +1,9 @@
 import { decodeProjectWorkingFolderId, decodeThreadWorkingDirectory } from "@octant/contracts";
-import { decodeCodeCommandResult, type CodeCommandResult } from "@octant/contracts/code";
+import {
+  decodeCodeCommandResult,
+  decodeCodeRepositoryId,
+  type CodeCommandResult,
+} from "@octant/contracts/code";
 import { describe, expect, it } from "vitest";
 import type { CodeComposerSubmitInput } from "./composer/CodeComposerAdapter";
 import { planCodeThreadCreate } from "./codeThreadCreate";
@@ -312,9 +316,9 @@ describe("planCodeThreadCreate", () => {
     }
   });
 
-  it("starts in a plain folder admitted by the server without inventing a checked-out branch", () => {
-    const result = planCodeThreadCreate({
-      composer: composer("current-checkout"),
+  function planPlainFolder(input: CodeComposerSubmitInput) {
+    return planCodeThreadCreate({
+      composer: input,
       modelId: "qwen-3.6" as never,
       prepared: decodeCodeCommandResult({
         kind: "checkout-prepared",
@@ -334,7 +338,10 @@ describe("planCodeThreadCreate", () => {
       timestamp: now,
       title: "Fix search",
     });
-    expect(result).toMatchObject({
+  }
+
+  it("starts in a plain folder admitted by the server without inventing a checked-out branch", () => {
+    expect(planPlainFolder(composer("current-checkout"))).toMatchObject({
       kind: "command",
       command: {
         kind: "create-code-thread",
@@ -345,6 +352,37 @@ describe("planCodeThreadCreate", () => {
         },
       },
     });
+  });
+
+  it("does not start on a shared checkout when a plain folder becomes a repository", () => {
+    const draft = composer("current-checkout", { observedPlainFolder: true });
+    expect(planPlainFolder(draft)).toMatchObject({ kind: "command" });
+    expect(
+      planCodeThreadCreate({
+        composer: draft,
+        modelId: "qwen-3.6" as never,
+        prepared: prepared() as never,
+        projectId: ids.project as never,
+        providerInstanceId: ids.provider as never,
+        threadId: ids.thread,
+        timestamp: now,
+        title: "Write notes",
+      }),
+    ).toMatchObject({ kind: "rejected", message: expect.stringContaining("Select the Project") });
+  });
+
+  it("overrides only an inherited worktree default when preparation finds a plain folder", () => {
+    const inherited = composer("managed-worktree", { worktreeFromDefault: true });
+    expect(planPlainFolder(inherited)).toMatchObject({
+      kind: "command",
+      command: { kind: "create-code-thread", thread: { checkoutId: ids.checkout } },
+    });
+    expect(planPlainFolder(composer("managed-worktree"))).toMatchObject({
+      kind: "rejected",
+      message: expect.stringContaining("worktree"),
+    });
+    const repositories = [decodeCodeRepositoryId(`repo_${"b".repeat(64)}`)];
+    expect(planPlainFolder({ ...inherited, repositories })).toMatchObject({ kind: "rejected" });
   });
 
   it("refuses the current checkout when the prepared head is detached", () => {
