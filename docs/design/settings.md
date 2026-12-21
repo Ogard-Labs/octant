@@ -900,10 +900,11 @@ destructive group is its own section at the end of its page, marked by that
 placement and by its confirm control, not by heading colour. Labels and
 descriptions align left, controls align right, and compound editors may expand
 below. A row's description is one short line in the meta ink at 12px. A number
-is the shared field (`oct-field`), 120px and right-aligned, with its unit as
-text inside it (the arrow keys step it; there is no minus and plus). The unit
-sits in a 32px slot at the field's trailing end, and every number field keeps
-that slot, unit or not, so a page's fields end on the content edge with its
+is the shared field (`oct-field`), right-aligned, with its unit as text
+inside it (the arrow keys step it; there is no minus and plus). The unit sits
+in a slot at the field's trailing end, as wide as the longest unit ("lines",
+"USD") with 4px on each side and growing with the text size, and every number
+field keeps that slot, unit or not, so a page's fields end on the content edge with its
 selects and its numbers on one x (with the slot after the field, the fields
 ended at 1160 beside controls ending at 1200). A switch is on in the active accent (`--oct-accent`,
 Cobalt blue by default under Colour style; neutral primary ink under Mono and

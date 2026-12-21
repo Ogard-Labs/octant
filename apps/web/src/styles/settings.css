@@ -5567,33 +5567,35 @@ html[data-octant-increased-contrast="true"]
   gap: var(--oct-space-2);
 }
 
-/* In a Settings row the unit stands inside the field, in a 32px slot at its
+/* In a Settings row the unit stands inside the field, in a slot at its
    trailing end that every number field keeps, unit or not: the field ends on
    the content edge with the selects and switches, every number on a page ends
    on one x and the units read down one column. With the slot after the field,
    the fields ended at 1160 beside controls ending at 1200, two right edges on
-   one page. The slot takes no pointer, so a click on the unit lands in the
-   field. */
+   one page. The slot holds the longest unit ("lines", "USD") with 4px on each
+   side and grows with the text size: a fixed 32px left "lines" 0.1px from the
+   field's edge at the default size. The slot takes no pointer, so a click on
+   the unit lands in the field. */
 .settings-view .octant-number-field {
+  --oct-number-unit-slot: calc(2 * var(--oct-space-1) + 2.25 * var(--oct-text-xs));
   position: relative;
   display: inline-grid;
   grid-template-columns: auto;
 }
 
 .settings-view .octant-number-field > input {
-  width: 120px;
-  padding-inline-end: 32px;
+  width: calc(88px + var(--oct-number-unit-slot));
+  padding-inline-end: var(--oct-number-unit-slot);
 }
 
 .settings-view .octant-number-field > .octant-number-field__suffix {
   position: absolute;
-  inset-block-start: 0;
+  inset-block: 0;
   inset-inline-end: 0;
   display: flex;
   align-items: center;
-  width: 32px;
-  height: var(--oct-settings-control-height, 28px);
-  padding-inline-start: var(--oct-space-1);
+  width: var(--oct-number-unit-slot);
+  padding-inline: var(--oct-space-1);
   pointer-events: none;
 }
 
