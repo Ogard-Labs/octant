@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import { decodeUtcTimestamp, type ProjectId, type UtcTimestamp } from "@octant/contracts";
+import { decodeUtcTimestamp, type ProjectId, type WorktreeDependencyClone } from "@octant/contracts";
 import { dependencyCloneFolders } from "@octant/domain/worktree-dependency-clone-policy";
 import { secretGuardSearchRefusal } from "../process/secretGuard";
 import { cloneTargetPresent, type CopyOnWriteClonePort, type CopyOnWriteRefusal } from "./copyOnWriteClone";
@@ -11,17 +11,6 @@ const DEPENDENCY_CLONE_TIMEOUT_MS = 120_000;
 const MAX_FOLDERS = 256;
 const MAX_NAMES = 64;
 const MAX_OUTCOMES = 64;
-
-interface WorktreeDependencyClone {
-  readonly state: "cloned" | "skipped" | "failed";
-  readonly reason?: CopyOnWriteRefusal | "nothing-to-clone" | "turned-off";
-  readonly folders: ReadonlyArray<string>;
-  readonly envFiles: ReadonlyArray<string>;
-  readonly omitted?: number;
-  readonly failed?: number;
-  readonly startedAt: UtcTimestamp;
-  readonly completedAt: UtcTimestamp;
-}
 
 export interface DependencyCloneInput {
   readonly receiptId: string;

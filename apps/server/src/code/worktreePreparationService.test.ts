@@ -7,6 +7,7 @@ import { join } from "node:path";
 import {
   decodeCodeOperationId,
   decodeProjectAction,
+  decodeUtcTimestamp,
   ActorId,
   WORKTREE_PREPARATION_UPDATED,
   type EventActor,
@@ -101,6 +102,30 @@ function fixture(command = "printf ready") {
   };
   return { service, options, context, execute, connection, receipt, root };
 }
+it.each([true, false])("inspects its receipt's dependency clone with a setup recipe: %s", async (setup) => {
+  const f = fixture();
+  const { setupRecipe: _recipe, ...bare } = f.receipt;
+  const dependencyClone = {
+    state: "cloned" as const,
+    folders: ["node_modules"],
+    envFiles: [],
+    startedAt: decodeUtcTimestamp(now()),
+    completedAt: decodeUtcTimestamp(now()),
+  };
+  const service = new WorktreePreparationService({
+    ...f.options,
+    loadReceipt: async () => setup ? f.receipt : bare,
+    readDependencyClone: (id) => id === f.receipt.receiptId ? dependencyClone : undefined,
+  });
+  const before = f.options.journal.headSequence();
+  const inspected = await view(service, f.context);
+  expect(inspected.dependencyClone).toEqual(dependencyClone);
+  expect(inspected.preparation?.state).toBe(setup ? "pending" : undefined);
+  expect(f.options.journal.headSequence()).toBe(before);
+  expect((await view(f.service, f.context)).dependencyClone).toBeUndefined();
+  f.connection.close();
+});
+
 it("prepares once before admitting the first task and preserves the decision across restart", async () => {
   const f = fixture();
   expect((await view(f.service, f.context)).preparation?.state).toBe("pending");

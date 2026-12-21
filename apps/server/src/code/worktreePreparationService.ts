@@ -9,6 +9,7 @@ import {
   type CodeOperationId,
   type EventActor,
   type ProviderExecutionPolicy,
+  type WorktreeDependencyClone,
   type WorktreePreparation,
   type ProjectAction,
 } from "@octant/contracts";
@@ -75,11 +76,13 @@ export interface WorktreePreparationOptions {
   readonly actor: EventActor;
   readonly clock: () => string;
   readonly uuid: () => string;
+  readonly readDependencyClone?: (receiptId: string) => WorktreeDependencyClone | undefined;
   readonly readRecipe?: (projectId: string) => ProjectAction | undefined;
 }
 export interface WorktreePreparationView {
   readonly receiptId: string;
   readonly preparation?: WorktreePreparation;
+  readonly dependencyClone?: WorktreeDependencyClone;
   readonly output: string;
   readonly outputTruncated: boolean;
 }
@@ -191,12 +194,14 @@ export class WorktreePreparationService {
       };
       if (reconciled) this.#record(receipt, preparation);
     }
+    const dependencyClone = this.#options.readDependencyClone?.(receipt.receiptId);
     const output = this.#output.get(receipt.receiptId);
     return {
       status: "available",
       view: {
         receiptId: receipt.receiptId,
         ...(preparation === undefined ? {} : { preparation }),
+        ...(dependencyClone === undefined ? {} : { dependencyClone }),
         output: output?.text ?? "",
         outputTruncated: output?.truncated ?? false,
       },

@@ -780,6 +780,31 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
+            description="On a Mac, new worktrees start with copy-on-write clones of this Project's installed dependency folders. They use almost no extra disk."
+            focused={props.focusedSetting === "code-worktree-clone-dependencies"}
+            label="Clone dependencies into new worktrees"
+            more="Only Git-ignored node_modules, Pods, .turbo and .next/cache on the same APFS volume as the Project folder. Your setup command still runs afterwards."
+            scope="app"
+            settingId="code-worktree-clone-dependencies"
+          >
+            <OctantSwitch
+              checked={policy.cloneDependencies !== false}
+              disabled={readOnlyInherited}
+              label="Clone dependencies into new worktrees"
+              onCheckedChange={(checked) =>
+                void save(
+                  updateGlobalOrProject(
+                    (current) => {
+                      const { cloneDependencies: _previous, ...rest } = current;
+                      return checked ? rest : { ...rest, cloneDependencies: false };
+                    },
+                    (current) => ({ ...current, cloneDependencies: checked }),
+                  ),
+                )
+              }
+            />
+          </SettingRow>
+          <SettingRow
             atDefault={fetchSeconds === BACKGROUND_FETCH_DEFAULT_SECONDS}
             defaultValue={`${String(BACKGROUND_FETCH_DEFAULT_SECONDS)} s`}
             description="How often each open Project's remote is fetched, so Environment can show how far a branch is behind. 0 turns it off."

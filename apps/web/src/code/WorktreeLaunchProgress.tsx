@@ -1,6 +1,6 @@
 import "../styles/worktree-launch.css";
 import { useContext, useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import type { WorktreePreparation } from "@octant/contracts/project-terminals";
+import type { WorktreeDependencyClone, WorktreeDependencyCloneSkipReason, WorktreePreparation } from "@octant/contracts/project-terminals";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -63,6 +63,7 @@ function Step(props: {
   readonly label: string;
   readonly status: StepStatus;
   readonly ms?: number;
+  readonly detail?: string | undefined;
 }) {
   const Icon = STEP_ICON[props.status];
   return (
@@ -74,13 +75,56 @@ function Step(props: {
           ? props.status
           : `${props.status} · ${props.ms < 1000 ? `${props.ms} ms` : `${(props.ms / 1000).toFixed(1)} s`}`}
       </span>
+      {props.detail === undefined ? null : (
+        <span className="worktree-launch__detail">{props.detail}</span>
+      )}
     </li>
   );
 }
 
 type SetupRead =
   | { readonly kind: "unavailable" }
-  | { readonly kind: "observed"; readonly preparation?: WorktreePreparation };
+  | {
+      readonly kind: "observed";
+      readonly preparation: WorktreePreparation | undefined;
+      readonly dependencyClone: WorktreeDependencyClone | undefined;
+    };
+
+const CLONE_SKIP_DETAILS = {
+  "turned-off": "Turned off for this Project",
+  "not-macos": "Only on a Mac",
+  "not-apfs": "Needs an APFS volume",
+  "other-volume": "The worktree is on another volume than the Project folder",
+  "nothing-to-clone": "Nothing to clone",
+} satisfies Record<WorktreeDependencyCloneSkipReason, string>;
+
+function cloneStatus(read: SetupRead | undefined): StepStatus {
+  if (read === undefined) return "Pending";
+  if (read.kind === "unavailable") return "Unavailable";
+  switch (read.dependencyClone?.state) {
+    case "cloned":
+      return "Done";
+    case "failed":
+      return "Failed";
+    case "skipped":
+    case undefined:
+      return "Skipped";
+  }
+}
+
+function cloneDetail(clone: WorktreeDependencyClone | undefined): string | undefined {
+  if (clone === undefined) return undefined;
+  if (clone.state === "failed") return "Could not clone; setup continues without it";
+  if (clone.state === "skipped") {
+    return clone.reason === undefined ? undefined : CLONE_SKIP_DETAILS[clone.reason];
+  }
+  const names = clone.folders.slice(0, 3);
+  const more = clone.folders.length - names.length + (clone.omitted ?? 0);
+  const details: string[] = [];
+  if (names.length > 0) details.push(names.join(", ") + (more > 0 ? ` +${more} more` : ""));
+  if (clone.envFiles.length > 0) details.push(`.env files: ${clone.envFiles.length}`);
+  return details.join(" · ");
+}
 
 function setupStatus(read: SetupRead | undefined): StepStatus {
   if (read === undefined) return "Pending";
@@ -137,7 +181,7 @@ export function WorktreeLaunchProgress(props: {
         if (abort.signal.aborted) return;
         if (result.kind === "worktree-preparation") {
           const preparation = result.preparation;
-          setSetup({ kind: "observed", ...(preparation === undefined ? {} : { preparation }) });
+          setSetup({ kind: "observed", preparation, dependencyClone: result.dependencyClone });
           if (preparation?.state === "running" || (waiting && preparation?.state === "pending")) {
             timer = setTimeout(() => void inspect(), 1000);
           }
@@ -171,7 +215,7 @@ export function WorktreeLaunchProgress(props: {
       if (result.kind !== "worktree-preparation" || result.preparation === undefined) {
         setCancelFailure(true);
       } else {
-        setSetup({ kind: "observed", preparation: result.preparation });
+        setSetup({ kind: "observed", preparation: result.preparation, dependencyClone: result.dependencyClone });
       }
     } catch {
       setCancelFailure(true);
@@ -197,6 +241,10 @@ export function WorktreeLaunchProgress(props: {
         ? "Failed"
         : "Running"
       : "Pending";
+  const clone = setup?.kind === "observed" ? setup.dependencyClone : undefined;
+  const cloneMs = clone === undefined
+    ? undefined
+    : Math.max(0, Date.parse(clone.completedAt) - Date.parse(clone.startedAt));
   const recipe = setup?.kind === "observed" ? setup.preparation : undefined;
   const recipeStatus = setupStatus(setup);
   const recipeMs =
@@ -250,7 +298,15 @@ export function WorktreeLaunchProgress(props: {
         <Step
           label="Check out files"
           status={checkout}
-          {...(launch.checkoutMs === undefined ? {} : { ms: launch.checkoutMs })}
+          {...(launch.checkoutMs === undefined
+            ? {}
+            : { ms: Math.max(0, launch.checkoutMs - (cloneMs ?? 0)) })}
+        />
+        <Step
+          label="Clone dependencies"
+          status={cloneStatus(setup)}
+          detail={cloneDetail(clone)}
+          {...(cloneMs === undefined ? {} : { ms: cloneMs })}
         />
         <Step
           label="Run project setup"

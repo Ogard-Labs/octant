@@ -26,6 +26,26 @@ async function openLocation(user: ReturnType<typeof userEvent.setup>): Promise<H
 }
 
 describe("CodeWorktreeSettingsSection", () => {
+  it("enables dependency cloning by default and lets a Project with its own settings turn it off", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const project = projects[0].id;
+    const custom = { ...settings, worktrees: { byProject: { [project]: { startFromOrigin: true } } } };
+    render(<CodeWorktreeSettingsSection codeProjects={projects} onUpdate={update} settings={custom as never} />);
+    const user = userEvent.setup();
+    const control = () => screen.getByRole("switch", { name: "Clone dependencies into new worktrees" });
+    expect(control()).toBeChecked();
+    await user.click(control());
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({
+      worktrees: { ...custom.worktrees, cloneDependencies: false },
+    }));
+    await chooseSelectFieldOption(user, screen.getByRole("combobox", { name: "Applies to" }), "Octant (custom)");
+    expect(control()).toBeChecked();
+    await user.click(control());
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({
+      worktrees: { byProject: { [project]: { startFromOrigin: true, cloneDependencies: false } } },
+    }));
+  });
+
   it("shows defaults and saves custom location, start-from-remote, naming, and cleanup choices", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);

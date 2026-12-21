@@ -2036,6 +2036,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       },
     });
     const worktreePreparation = new WorktreePreparationService({
+      readDependencyClone: (id) => clones.read(id),
       processRecovery: preparationRecovered ? "ready" : "uncertain",
       journal: persistence.journal,
       loadReceipt: (id) =>
