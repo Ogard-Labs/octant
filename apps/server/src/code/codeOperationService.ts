@@ -4986,11 +4986,20 @@ export class CodeOperationService {
     if (admit === undefined) return { kind: "as-sent" };
     const evidence = this.#options.evidence;
     const text = evidence.readNow?.(command.prompt) ?? (await evidence.read?.(command.prompt));
-    // Words the host cannot read are refused where the turn reads them.
-    if (text === undefined) return { kind: "as-sent" };
-    const outcome = admit({ mode: "code", threadId: String(command.threadId), prompt: text });
     const admittedBefore = () =>
       this.#replay(command.threadId, command.operationId, 0, 1).frames.length > 0;
+    // Words the host cannot read are never passed on unread: only a retry of
+    // a turn admitted before goes on as it was admitted.
+    if (text === undefined) {
+      return admittedBefore()
+        ? { kind: "as-sent" }
+        : {
+            kind: "refused",
+            category: "unavailable",
+            message: "The message could not be read on this computer. Try again.",
+          };
+    }
+    const outcome = admit({ mode: "code", threadId: String(command.threadId), prompt: text });
     if (outcome.kind === "refused" && !admittedBefore())
       return { kind: "refused", category: "invalid", message: outcome.message };
     const prompt = outcome.kind === "send" ? outcome.prompt : outcome.request;

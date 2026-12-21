@@ -4455,7 +4455,9 @@ export class ChatService {
    * The turn the host starts to deliver something owed to this thread. Only
    * the host may; a turn already carrying the mark answers a retry; `admit`
    * checks what is owed and composes the prompt, and `beforeJournal` is the
-   * last check before the turn is journaled.
+   * last check before the turn is journaled. The prompt is the host's own
+   * words, so it is not read for an artifact command, as a Work or Code
+   * delivery is not.
    */
   async #deliverHostTurn(
     command: { readonly threadId: ChatThreadId; readonly expectedVersion: AggregateVersion },

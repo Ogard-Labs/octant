@@ -209,9 +209,11 @@ async function change(
       return {
         status: "refused",
         // The host names the artifact a bare `/deck` and its kin open, which
-        // a phone cannot open from its queue.
+        // a phone cannot open from its queue. It sends a phone that refusal
+        // as `invalid-payload`, the reason every app decodes, with the name.
         message:
-          result.reason === "artifact-command" && result.message !== undefined
+          (result.reason === "artifact-command" || result.reason === "invalid-payload") &&
+          result.message !== undefined
             ? result.message
             : (REFUSAL[result.reason] ?? QUEUE_FAILED),
       };

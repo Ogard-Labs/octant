@@ -47,7 +47,9 @@ import type { GitlabAgentOutcome, GitlabAgentWrite } from "./gitlabMergeRequestA
 import { TerminalService } from "./terminalService";
 import { Schema } from "effect";
 import { DeviceId, StableHostId, RemoteSessionId } from "@octant/contracts/remote-access";
+import { admitComposerArtifactPrompt } from "@octant/domain/composer-artifact-command";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
+import type { ComposerPromptAdmit } from "../composer/composerPromptAdmission";
 import { CodeProjectAccess } from "../codeProjectAccess";
 import { createCodeRouteHandler } from "../codeRoutes";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -2410,6 +2412,48 @@ describe("CodeOperationService", () => {
     expect(result).toMatchObject({ kind: "operation-failed", admission: "refused" });
     expect(fixture.git.checkpoint).not.toHaveBeenCalled();
     expect(fixture.turns.start).not.toHaveBeenCalled();
+  });
+
+  it("reads a turn's words for an artifact command before any provider does, and refuses words it cannot read", async () => {
+    // The thread holds a slide deck, which a bare `/deck` would open.
+    const admitPrompt = vi.fn<ComposerPromptAdmit>(({ prompt }) =>
+      admitComposerArtifactPrompt(prompt, (command) =>
+        command === "deck"
+          ? { canvasId: "62626262-6262-4262-8262-626262626262", title: "Launch review" }
+          : undefined,
+      ),
+    );
+    const rewritten = decodeCodeEvidenceReference({
+      contentId: "63636363-6363-4363-8363-636363636363",
+      digest: "f".repeat(64),
+      byteLength: 48,
+    });
+
+    const bare = providerTurnFixture({ admitPrompt });
+    bare.evidence.read.mockResolvedValue("/deck");
+    await expect(bare.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "operation-failed",
+      admission: "refused",
+      failure: { category: "invalid", message: expect.stringContaining("Launch review") },
+    });
+    expect(bare.turns.start).not.toHaveBeenCalled();
+
+    const asked = providerTurnFixture({ admitPrompt });
+    asked.evidence.read.mockResolvedValueOnce("/deck launch review");
+    asked.evidence.put.mockReturnValue(rewritten);
+    await asked.service.execute(ids.window, startProviderTurn);
+    const stored = asked.evidence.put.mock.calls[0]?.[0] as string | undefined;
+    expect(stored).toContain("launch review");
+    expect(stored?.startsWith("/deck")).toBe(false);
+
+    const unreadable = providerTurnFixture({ admitPrompt });
+    unreadable.evidence.read.mockImplementation(async () => undefined as never);
+    await expect(unreadable.service.execute(ids.window, startProviderTurn)).resolves.toMatchObject({
+      kind: "operation-failed",
+      admission: "refused",
+      failure: { category: "unavailable" },
+    });
+    expect(unreadable.turns.start).not.toHaveBeenCalled();
   });
 
   it("retains the prepared input fence through provider startup", async () => {
@@ -5361,6 +5405,7 @@ function providerTurnFixture(
   options: Partial<
     Pick<
       CodeOperationServiceOptions,
+      | "admitPrompt"
       | "prepareWorktree"
       | "inspectMovedTurn"
       | "resolveSideChatReturns"

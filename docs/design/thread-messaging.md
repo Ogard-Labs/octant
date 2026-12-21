@@ -81,10 +81,13 @@ message arrives, through the same shared reading: a Chat, Work, or Code turn
 it admits, and a queued message it stores or changes, so a phone, a paired
 device, or an API client fares as a window does. Words after the command are
 sent as the same request. A bare command where the thread holds such an
-artifact is refused with the artifact's name (the queue's reason is
-`artifact-command`), since only a window on the computer opens it; a phone
-shows that sentence. A host that cannot read the thread's artifacts refuses a
-bare command rather than guess. A retry of a message admitted before the
+artifact is refused with the artifact's name, since only a window on the
+computer opens it. The queue's reason is `artifact-command` for this
+computer's windows; a paired device or an agent's grant gets
+`invalid-payload`, which every phone app decodes, with the same sentence, and
+a phone shows that sentence. A host that cannot read the thread's artifacts
+refuses a bare command rather than guess, and a Code turn whose words the
+host cannot read is refused rather than passed on unread. A retry of a message admitted before the
 thread held the artifact keeps the request it was admitted as, and the host's
 own deliveries carry no typed words and pass as sent. The newest is named by the host through the
 read that lists the Canvases the thread shows, under the same authority, and

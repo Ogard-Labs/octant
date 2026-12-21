@@ -214,36 +214,39 @@ describe("sending a message through the thread's queue", () => {
     );
   });
 
-  it("shows the computer's sentence when it refuses a bare artifact command", async () => {
-    const message =
-      "/deck opens this thread's slide deck, “Launch review”, in a window on this computer. Add words after /deck to ask for a new one.";
-    const refusing = host((entry) =>
-      isCommand(entry)
-        ? Response.json({
-            status: "refused",
-            requestId: entry.body.requestId,
-            reason: "artifact-command",
-            message,
-          })
-        : ready(4),
-    );
-    expect(
-      await queueMobileMessage({
-        transport: refusing.transport,
-        scope,
-        messageId,
-        prompt: "/deck",
-      }),
-    ).toEqual({ status: "refused", message });
-    expect(
-      await editMobileQueuedMessage({
-        transport: refusing.transport,
-        snapshot: snapshot(4, ["And the docs"]) as never,
-        messageId,
-        prompt: "/deck",
-      }),
-    ).toEqual({ status: "refused", message });
-  });
+  it.each(["artifact-command", "invalid-payload"] as const)(
+    "shows the computer's sentence when it refuses a bare artifact command as %s",
+    async (reason) => {
+      const message =
+        "/deck opens this thread's slide deck, “Launch review”, in a window on this computer. Add words after /deck to ask for a new one.";
+      const refusing = host((entry) =>
+        isCommand(entry)
+          ? Response.json({
+              status: "refused",
+              requestId: entry.body.requestId,
+              reason,
+              message,
+            })
+          : ready(4),
+      );
+      expect(
+        await queueMobileMessage({
+          transport: refusing.transport,
+          scope,
+          messageId,
+          prompt: "/deck",
+        }),
+      ).toEqual({ status: "refused", message });
+      expect(
+        await editMobileQueuedMessage({
+          transport: refusing.transport,
+          snapshot: snapshot(4, ["And the docs"]) as never,
+          messageId,
+          prompt: "/deck",
+        }),
+      ).toEqual({ status: "refused", message });
+    },
+  );
 
   it("refuses an answer about another thread", async () => {
     const other = host(() =>

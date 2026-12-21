@@ -264,6 +264,43 @@ describe("message queue routes", () => {
     expect((await send(edit, "hub-roster"))["typedByPerson"]).toBeUndefined();
   });
 
+  it("names a refused artifact command to this computer's windows, and in words every phone reads", async () => {
+    const message =
+      "/deck opens this thread's slide deck, “Launch review”, in a window on this computer.";
+    const { handle } = setup((command) => ({
+      status: "refused",
+      requestId: command.requestId,
+      reason: "artifact-command",
+      message,
+    }));
+    const send = async (principal?: never) => {
+      const request = new Request("http://127.0.0.1/api/thread-message-queue/commands", {
+        method: "POST",
+        headers: { origin: "http://127.0.0.1", "x-octant-window-capability": capability },
+        body: JSON.stringify({ ...enqueue, payload: { mode: "chat", prompt: "/deck" } }),
+      });
+      if (principal !== undefined)
+        bindPrincipalRouteContext(request, {
+          principal,
+          scopeId: decodeWindowId("92000000-0000-4000-8000-0000000000d3"),
+        });
+      return (await handle(request))?.json();
+    };
+    expect(await send()).toMatchObject({ reason: "artifact-command", message });
+    // A phone's app may predate the reason, so it gets one every app decodes.
+    for (const principal of [
+      devicePrincipal("92000000-0000-4000-8000-0000000000d3", { admittedBy: "host-person" }),
+      devicePrincipal("92000000-0000-4000-8000-0000000000d3", { admittedBy: "hub-roster" }),
+      devicePrincipal("92000000-0000-4000-8000-0000000000d3", { agent: true }),
+    ]) {
+      expect(await send(principal)).toMatchObject({
+        status: "refused",
+        reason: "invalid-payload",
+        message,
+      });
+    }
+  });
+
   describe("a message sent now", () => {
     const code = { mode: "code", threadId } as const;
     const enqueueNow = {
