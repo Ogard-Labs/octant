@@ -5,6 +5,7 @@ import type {
 } from "@octant/contracts/canvas";
 import {
   evaluateCanvasSpreadsheet,
+  isBoundedSheetRange,
   spreadsheetCellDisplayValue,
   spreadsheetRangeOnSheet,
 } from "./canvasSpreadsheetFormula";
@@ -196,6 +197,9 @@ export function canvasDashboardSharedFilters(
       candidate.kind === "spreadsheet" && String(candidate.blockId) === source.sheet.blockId,
   );
   if (sheetBlock === undefined) return undefined;
+  const sheet = sheetBlock.sheets.find(
+    (candidate) => String(candidate.sheetId) === source.sheet.sheetId,
+  );
   const filters = source.filters.map((filter) => ({
     label: sharedFilterText(filter.label),
     values: filter.values.map(sharedFilterText),
@@ -209,6 +213,9 @@ export function canvasDashboardSharedFilters(
       source.sheet.sheetId,
     );
     if (range === undefined || range.startCol !== range.endCol) return [];
+    // A range past the sheet, or larger than a chart reads, is drawn from the
+    // chart's own readings and unfiltered in the window, so it is left out.
+    if (sheet === undefined || !isBoundedSheetRange(range, sheet)) return [];
     const points: number[][] = [];
     for (let row = range.startRow; row <= range.endRow; row += 1) {
       points.push(

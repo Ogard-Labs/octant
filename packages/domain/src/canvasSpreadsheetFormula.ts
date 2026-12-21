@@ -2157,7 +2157,12 @@ function matchesConditionalRule(
 
 const CHART_SOURCE_RANGE_MAX_CELLS = 500;
 
-function isBoundedSheetRange(
+/**
+ * Whether a range a chart reads lies on its sheet and within the cells a
+ * chart draws from; a chart whose range does not is drawn from its own
+ * readings, unfiltered, and a share's filters leave it out the same way.
+ */
+export function isBoundedSheetRange(
   range: {
     readonly startRow: number;
     readonly endRow: number;
