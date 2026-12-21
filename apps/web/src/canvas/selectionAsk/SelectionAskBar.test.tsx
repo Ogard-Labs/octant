@@ -30,7 +30,11 @@ describe("the bar on a selection", () => {
     const bar = screen.getByRole("toolbar", { name: "Ask the agent about the selected text" });
     expect(bar).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Shorten" }));
-    expect(ask).toHaveBeenCalledWith(passage, "Shorten this passage, keeping what it says.");
+    expect(ask).toHaveBeenCalledWith(
+      passage,
+      "Shorten this passage, keeping what it says.",
+      expect.any(String),
+    );
     expect(await screen.findByRole("status")).toHaveTextContent(
       "Sent to the thread. The agent answers there.",
     );
@@ -45,7 +49,11 @@ describe("the bar on a selection", () => {
     await waitFor(() => expect(input).toHaveFocus());
     expect(input).toHaveValue("Translate this passage into ");
     await user.keyboard("Norwegian{Enter}");
-    expect(ask).toHaveBeenCalledWith(passage, "Translate this passage into Norwegian");
+    expect(ask).toHaveBeenCalledWith(
+      passage,
+      "Translate this passage into Norwegian",
+      expect.any(String),
+    );
 
     await user.click(screen.getByRole("button", { name: "Ask…" }));
     expect(screen.getByRole("button", { name: "Ask…" })).toHaveAttribute("aria-expanded", "true");
@@ -65,6 +73,33 @@ describe("the bar on a selection", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(
       "The thread's queue changed. Try again.",
     );
+  });
+
+  it("asks again with the same key when an answer never came, and with a new one once sent", async () => {
+    const user = userEvent.setup();
+    const answers: Array<Awaited<ReturnType<CanvasSelectionAsk>>> = [
+      { status: "refused", message: "This computer did not confirm the message." },
+      { status: "sent" },
+      { status: "sent" },
+    ];
+    const ask = vi.fn<CanvasSelectionAsk>(
+      async () => answers.shift() ?? { status: "refused", message: "No answer." },
+    );
+    renderBar(ask);
+    const press = async (name: string) => {
+      await user.click(screen.getByRole("button", { name }));
+      await waitFor(() => expect(screen.getByRole("button", { name })).toBeEnabled());
+    };
+    await press("Shorten");
+    await press("Shorten");
+    await press("Shorten");
+    const keys = ask.mock.calls.map(([, , key]) => key);
+    expect(keys[0]).toBe(keys[1]);
+    expect(keys[2]).not.toBe(keys[1]);
+
+    // Another request about the same selection is a send of its own.
+    await press("Rewrite");
+    expect(ask.mock.calls[3]?.[2]).not.toBe(keys[2]);
   });
 
   it("asks about one of a deck's slides from its row", async () => {
@@ -115,6 +150,7 @@ describe("the bar on a selection", () => {
     expect(ask).toHaveBeenCalledWith(
       { kind: "slide", blockId: "deck", slideBlockId: "signups", position: 1, title: "Chart" },
       "Show this slide's point as a chart or a diagram on the same slide.",
+      expect.any(String),
     );
   });
 });

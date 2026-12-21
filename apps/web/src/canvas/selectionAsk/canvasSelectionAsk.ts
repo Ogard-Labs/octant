@@ -148,6 +148,12 @@ export function canvasSelectionAskPrompt(input: {
 export type CanvasSelectionAsk = (
   part: CanvasSelectionPart,
   request: string,
+  /**
+   * The same for every press that asks the same thing about the same
+   * selection until one is sent, so a retry is answered with the turn the
+   * first press queued rather than queueing a second.
+   */
+  attemptKey: string,
 ) => Promise<CanvasCommentAgentSendResult>;
 
 export const CanvasSelectionAskContext = createContext<CanvasSelectionAsk | undefined>(undefined);

@@ -2531,7 +2531,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     !isHeadSelected ||
     expectedSequence < headSequence
       ? undefined
-      : async (part, request) => {
+      : async (part, request, attemptKey) => {
           const saved = await editSession.flush();
           if (!saved) {
             return {
@@ -2554,8 +2554,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               part,
               request,
             }),
-            // Each ask is a send of its own; a retry of one is the bar's.
-            attemptKey: ["selection-ask", globalThis.crypto.randomUUID()].join("\n"),
+            // The bar keeps one key for a selection and a request until it
+            // is sent, so a retry finds the turn the first press queued.
+            attemptKey: ["selection-ask", String(props.tab.canvasId), attemptKey].join("\n"),
             canvasSelection: {
               canvasId: props.tab.canvasId,
               versionId: head.versionId,
