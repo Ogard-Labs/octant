@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -205,7 +205,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
 
   // Opened at a block, the view scrolls to it once the block and the blocks
   // around it are laid out, and only once.
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const focusBlockId = props.focusBlockId;
   const focusAt = useRef<{ blocks?: number; block?: number; done: boolean }>({ done: false });
   useEffect(() => {
