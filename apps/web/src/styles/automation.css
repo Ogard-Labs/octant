@@ -405,25 +405,18 @@
   margin-top: var(--oct-space-1);
 }
 
-/* The presets hug their labels on one row that scrolls sideways when they
-   run past the field's width. Wrapped, they stood three over two (or four
-   over one), a second row of chips under the first. The row reaches the
-   popup's edges so a cut chip says there are more, and the first starts on
-   the field's edge. */
+/* The presets hug their labels and wrap in a row. Laid in even columns, a
+   short one stretched to the width of the long one above it, so the pills
+   came in two sizes. The row is held to three presets, so five wrap three
+   and two: at the dialog's width four fitted and the fifth stood alone. */
 .routine-composer__suggestions {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
+  max-width: 30rem;
   gap: var(--oct-space-1);
-  margin: 0 calc(-1 * var(--oct-space-4));
-  padding: 0 var(--oct-space-4);
-  overflow-x: auto;
-  scroll-padding-inline: var(--oct-space-4);
-  scrollbar-width: none;
+  margin: 0;
+  padding: 0;
   list-style: none;
-}
-
-.routine-composer__suggestions > li {
-  flex: none;
 }
 
 .routine-composer__chip {

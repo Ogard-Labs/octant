@@ -102,8 +102,8 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
-/* The list's head reads like the page's other heads (Commit message): 13px
-   medium in the secondary ink, not a bold 15px title. */
+/* The list's head reads like the page's other heads (Commit message): the
+   detail size and medium weight in the secondary ink, not a bold title. */
 .code-git-pane__changes-head > .oct-section-label,
 .code-git-pane__message-head > label {
   color: var(--oct-fg-2);

@@ -2289,7 +2289,9 @@ for what to automate in the person's own words, the suggestion chips under it
 (each as wide as its label, wrapping in a row: in even columns a short chip
 stretched under a long one),
 the draft's schedule and work once Octant has read them (the schedule alone
-when it read none, since the work is then the sentence as typed), and Cancel and the
+when it read none, since the work is then the sentence as typed; until then
+their place says "When and what it runs shows here." in the meta ink, where
+a blank band read as something missing), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
 when the draft has none) in its footer. A part of the day after a word that says
 when is read as a time the person can change on the next step: "every

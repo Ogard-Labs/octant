@@ -1823,7 +1823,8 @@ its state word at the row's trailing edge while the pointer or keyboard is on
 it, and asks before it discards: the words, the head's "None included" and the
 buttons above all end on one edge, where a column kept empty for Discard put
 the words 36px inside it. The list's head ("2 changed files") and "Commit
-message" are the page's two heads, 13px medium in the secondary ink. Above the
+message" are the page's two heads, the detail size and medium weight in the
+secondary ink. Above the
 list, under the header, the commit message has a small **Suggest** that drafts
 one, then **Commit** (primary, naming how
 many files go in) and **Push** (outline, naming the remote), both the ordinary
