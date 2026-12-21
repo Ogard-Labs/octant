@@ -2109,10 +2109,12 @@ second bar of tools above or below it. Comments and Share show their words and
 carry no tooltip (a "Comments" chip under the word "Comments" said it twice);
 a held Share says why in its title. The bar has one layout at every
 width: the name, its version right after it on the first row, and the tools
-at the row's end where they fit, else whole on a second row inside the same
-bar. The name leaves the version its room, so it is shortened only where it is
-longer than the rest of the row (the bar once drew the version beside the name
-at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
+at the row's end where they fit beside the name's first six characters, else
+whole on a second row inside the same bar. The name is shortened before the
+tools leave its row, and only where it is longer than the rest of the row: kept
+whole, a long name sent the tools to a 36px row of their own, mostly empty at
+1440 and a lone "…" in the narrow sheet (the bar once drew the version beside
+the name at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
 the shared empty card inside the panel. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past

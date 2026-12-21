@@ -47,20 +47,20 @@
 }
 
 /* One bar at every width: the artifact's name, its version right after it,
-   then the Canvas's own tools on the same row where they fit and on a row of
-   their own, at its end, where they do not. The name leaves the version its
-   room, so the two always share the first row; it is cut only where it is
-   longer than the rest of the row, whole in its tooltip. The bar once drew
-   three ways (the version beside the name at 550px, under it at 480px, the
-   name gone at 360px). */
+   then the Canvas's own tools on the same row where they fit beside the name's
+   first six characters and on a row of their own, at its end, where they do
+   not: the name is cut before the tools leave the row, whole in its tooltip.
+   Kept whole, a long name sent the tools to a second row of their own, a lone
+   "…" in the narrow sheet. The bar once drew three ways (the version beside
+   the name at 550px, under it at 480px, the name gone at 360px). */
 .pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
   flex-wrap: wrap;
 }
 
 .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 6ch;
-  max-width: calc(100% - 6rem);
+  max-width: max-content;
 }
 
 .dock-artifacts__tools {
