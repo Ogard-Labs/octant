@@ -6,6 +6,7 @@ import { Schema } from "effect";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
+  decodeCanvasCommentAnchor,
   decodeCanvasId,
   decodeCanvasVersion,
 } from "@octant/contracts";
@@ -537,18 +538,32 @@ describe("CanvasCommentService", () => {
     const plan = { kind: "block", blockId: "block-2" } as const;
     const onParts = (anchor: unknown) => ({ ...add(0, "These two disagree"), anchor });
     const first = service();
-    for (const badly of [
-      // Placed on a block that is not its first part's.
-      { kind: "parts", blockId: "block-2", parts: [heading, plan] },
-      // One part is no comment on several.
-      { kind: "parts", blockId: "block-1", parts: [heading] },
-      // The same part twice.
-      { kind: "parts", blockId: "block-1", parts: [heading, heading] },
+    for (const { badly, why } of [
+      {
+        // Placed on a block that is not its first part's.
+        badly: { kind: "parts", blockId: "block-2", parts: [heading, plan] },
+        why: /first part's block/,
+      },
+      {
+        // One part is no comment on several: the same anchor holds with two.
+        badly: { kind: "parts", blockId: "block-1", parts: [heading] },
+        why: undefined,
+      },
+      {
+        // The same part twice.
+        badly: { kind: "parts", blockId: "block-1", parts: [heading, heading] },
+        why: /names each of its parts once/,
+      },
     ]) {
       expect(first.comment(onParts(badly), context, project, { kind: "host" })).toMatchObject({
         kind: "denied",
+        denialCode: "malformed-request",
       });
+      expect(() => decodeCanvasCommentAnchor(badly)).toThrow(why);
     }
+    expect(
+      decodeCanvasCommentAnchor({ kind: "parts", blockId: "block-1", parts: [heading, plan] }),
+    ).toMatchObject({ kind: "parts" });
     expect(
       first.comment(
         onParts({ kind: "parts", blockId: "block-1", parts: [heading, plan] }),

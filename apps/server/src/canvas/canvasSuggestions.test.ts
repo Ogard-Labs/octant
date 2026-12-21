@@ -12,12 +12,14 @@ import {
   type CanvasVersion,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
+import { buildCanvasPublicShareDocument } from "@octant/domain";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { buildArtifactBundle } from "./artifactBundle";
 import { CANVAS_CREATED, CANVAS_VERSION_APPENDED, CanvasEventStore } from "./canvasEventStore";
 import { registerCanvasOutsideContentEvents } from "./canvasOutsideContentMark";
 import { CanvasProjection } from "./canvasProjection";
@@ -451,6 +453,66 @@ describe("suggestions the journal holds a frame of that this host cannot read", 
       kind: "accepted",
       applied: { sequence: 2 },
     });
+  });
+});
+
+describe("a decision the journal cannot finish", () => {
+  it("writes neither the version nor the decision, and the suggestion still waits", () => {
+    const { service, restart, journal, head, versionsAppended, suggestionFrames } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    // The decision's frame fails after the version was appended in the same
+    // transaction, as a full disk would make it.
+    const failing: SuggestionJournal = {
+      append: () => {
+        throw new Error("The disk is full.");
+      },
+      transaction: journal.transaction.bind(journal),
+      replayAggregateType: journal.replayAggregateType.bind(journal),
+    };
+    const broken = restart(failing);
+    expect(() => decide(broken, suggestionId, { kind: "all" }, "accepted")).toThrow(
+      "The disk is full.",
+    );
+    expect(versionsAppended()).toBe(0);
+    expect(head()?.sequence).toBe(1);
+    expect(suggestionFrames()).toHaveLength(1);
+    const again = restart();
+    expect(again.pendingSuggestion(canvasId)?.suggestionId).toBe(suggestionId);
+    expect(decide(again, suggestionId, { kind: "all" }, "accepted")).toMatchObject({
+      kind: "accepted",
+      applied: { sequence: 2 },
+    });
+  });
+});
+
+describe("what leaves this computer while a suggestion waits", () => {
+  it("is the head alone: a share, the mirror's and sync's bundle, and the Canvas's own frames carry none of it", () => {
+    const { service, head, journal, suggestionFrames } = harness();
+    const suggested = "Words only the agent's suggestion holds.";
+    suggestionIdOf(revise(service, { text: suggested }));
+    const current = head();
+    if (current === undefined) throw new Error("expected the head");
+    // Exports and shares read the head; the mirror and artifact sync carry its
+    // bundle; every reader of the Canvas replays its own aggregate.
+    const carried = [
+      buildCanvasPublicShareDocument({
+        definition: current.definition,
+        publishedAt: later,
+        markupAcknowledged: false,
+      }),
+      buildArtifactBundle(current),
+      journal
+        .replayAggregate({
+          aggregateType: "canvas",
+          aggregateId: ids.canvas as never,
+          afterVersion: 0,
+          limit: 100,
+        })
+        .map((frame) => frame.payload),
+    ];
+    for (const what of carried) expect(JSON.stringify(what)).not.toContain(suggested);
+    // The words wait in the suggestions' own aggregate, for the person alone.
+    expect(JSON.stringify(suggestionFrames().map((frame) => frame.payload))).toContain(suggested);
   });
 });
 
