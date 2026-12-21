@@ -2107,7 +2107,9 @@ is a named button like Filters, since an unnamed sliders mark beside Refresh
 said nothing. Its popover sets the labels in one column and the switches in
 the next, so both switches start at one x, inside a 12px inset. Filters opens under its button at every width and shifts along
 the toolbar rather than leaving it; a chosen status in it is a filled chip
-and one left out is its outline.
+and one left out is its outline. Its chips, selects and Reset filters are all
+28px, so Reset's words sit on the selects' line. The search is 20rem wide, as
+on the page tables.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
 lane's card there (project and age, title, one line of status, the footer).
@@ -2139,7 +2141,8 @@ The card uses the in-page card fill (`--octant-card-surface`), the shared depth
 shadow and sheen, a hairline, `--oct-radius-md` and 12px of padding, and takes
 the row's hover wash over its whole shape under the pointer. On the page's card
 token the cards stood darker than the page in dark and read as holes, and an
-underlined title was the only sign of the pointer. Its first line pairs the Project mark and name with the
+underlined title was the only sign of the pointer. The title takes no
+underline of its own: the wash is the one sign. Its first line pairs the Project mark and name with the
 age. The title leads into live activity (a turning arc and the latest subagent
 line, or "Working…"), or the [waiting request](workspace.md#boards-and-integrations).
 Active runs, failing checks and linked pull request previews follow. The

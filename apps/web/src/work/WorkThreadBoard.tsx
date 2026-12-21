@@ -355,7 +355,6 @@ export function WorkThreadBoard(props: WorkThreadBoardProps) {
               setFilters(DEFAULT_FILTERS);
               firstStatusRef.current?.focus();
             }}
-            size="sm"
             type="button"
             variant="ghost"
           >

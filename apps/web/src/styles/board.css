@@ -511,10 +511,11 @@ ul.board-col-body {
   gap: var(--oct-space-2);
 }
 
+/* 20rem, as on the page tables, so the search ends at one x on Projects,
+   Artifacts and the Board. */
 .code-board .code-board__search {
-  flex: 0 1 32%;
+  flex: 0 1 20rem;
   min-width: min(100%, max(160px, 10em));
-  max-width: max(266px, 10em);
 }
 
 .code-board__filters {
@@ -798,7 +799,9 @@ ul.board-col-body {
 }
 
 /* the whole card title is the click target; the system card supplies all
-   chrome, so the button contributes none of its own */
+   chrome, so the button contributes none of its own. The card's hover wash
+   is the pointer's only sign: an underlined title as well was a second,
+   link-like look. */
 .code-board .code-board__card-open {
   height: auto;
   flex: 1 1 auto;
@@ -811,11 +814,6 @@ ul.board-col-body {
   font: inherit;
   text-align: left;
   cursor: default;
-}
-
-.code-board__card-open:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .code-board__card-details {
