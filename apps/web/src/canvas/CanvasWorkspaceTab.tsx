@@ -950,6 +950,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // version, so the tab asks again whenever the head moves and whenever the
   // agent's turn ends, which is when a suggestion arrives.
   const [suggestion, setSuggestion] = useState<CanvasSuggestionView | undefined>(undefined);
+  // The version of the Canvas's suggestions this read saw. A decision names
+  // it, so one made on a suggestion the agent has since replaced is refused.
+  const [suggestionSequence, setSuggestionSequence] = useState<number | undefined>(undefined);
   const [suggestionBase, setSuggestionBase] = useState<
     | {
         readonly versionId: string;
@@ -975,6 +978,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     }
     if (suggestionToken.current !== current || !mountedRef.current) return;
     setSuggestion(outcome.kind === "ready" ? outcome.suggestion : undefined);
+    setSuggestionSequence(outcome.kind === "ready" ? outcome.sequence : undefined);
   }, [props.client, props.tab.canvasId]);
   useEffect(() => {
     void loadSuggestions();
@@ -1016,7 +1020,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     async (scope: CanvasSuggestionScope, decision: CanvasSuggestionDecision) => {
       const decide = props.client?.decideSuggestion;
       const pending = suggestion;
-      if (decide === undefined || pending === undefined) return;
+      const seen = suggestionSequence;
+      if (decide === undefined || pending === undefined || seen === undefined) return;
       setSuggestionBusy(true);
       setSuggestionMessage(undefined);
       let result: Awaited<ReturnType<NonNullable<CanvasClient["decideSuggestion"]>>>;
@@ -1027,7 +1032,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           suggestionId: pending.suggestionId,
           scope,
           decision,
-          expectedSequence: pending.baseSequence,
+          suggestionSequence: seen,
         });
       } catch {
         if (!mountedRef.current) return;
@@ -1064,6 +1069,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       props.client,
       props.tab.canvasId,
       suggestion,
+      suggestionSequence,
       loadCanvas,
       loadHistory,
       loadExportOffers,

@@ -419,6 +419,14 @@ export function admitCanvasSuggestionDecision(input: {
   if (String(command.canvasId) !== String(head.canvasId)) {
     return refuse("malformed-request", "The decision names another Canvas.");
   }
+  // The decision names the suggestion as the review read it, so one the
+  // agent replaced since, or decided elsewhere since, is not decided blind.
+  if (command.suggestionSequence !== input.state.sequence) {
+    return refuse(
+      "stale-version",
+      "The agent's suggestion changed since you opened it. Look again, then decide.",
+    );
+  }
   const pending = input.state.pending;
   if (pending === undefined || String(pending.suggestionId) !== String(command.suggestionId)) {
     return refuse("no-suggestion", "That suggestion is no longer waiting. Reload to see what is.");
@@ -436,9 +444,6 @@ export function admitCanvasSuggestionDecision(input: {
       "stale-head",
       "The Canvas changed after the agent suggested this, so it can only be rejected. Reject all, then ask the agent again.",
     );
-  }
-  if (!dismissing && command.expectedSequence !== head.sequence) {
-    return refuse("stale-version", "The Canvas changed on this computer. Reload and decide again.");
   }
   const decisions = withDecision(pending, scope, command.decision);
   const closed = everyChangeDecided(pending, decisions);

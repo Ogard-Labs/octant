@@ -3432,9 +3432,10 @@ the suggestion and replaces it. A revision that changes nothing clears it.
 The agent's tool result says that nothing changed yet: the revision waits for
 the person, the Canvas stays at its sequence, and the agent should tell the
 person what it suggested. A revision that changes nothing says instead that
-nothing waits, and that the earlier suggestion, if one waited, is withdrawn. `read` names the setting and the waiting suggestion
-for the owning thread only. The guidance travels with `read` and the result,
-never in the first prompt.
+nothing waits, and that the earlier suggestion, if one waited, is withdrawn.
+`read` names the setting and the waiting suggestion for the owning thread
+only. The guidance travels with `read` and the result, never in the first
+prompt.
 
 The tab shows a waiting suggestion in a notice above the Canvas, with
 **Review**. The review lists each change in reading order with a comparison
@@ -3456,7 +3457,10 @@ and **Accept** and **Reject**:
 Marks pair the success or danger colour with a line and a word, so they read
 without colour. **Accept all** and **Reject all** decide every change at once,
 and a decision can be changed until the last one is made. Each decision is
-journaled as `canvas.suggestion-decided@1`. When no change is left undecided,
+journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
+as the review read them, so one made on a suggestion the agent has since
+replaced, or decided elsewhere since, is refused and the review reads the
+suggestion again. When no change is left undecided,
 the accepted ones are composed onto the head and written as one version stamped
 `agent-turn` with the agent as its author, checked whole as any version is;
 the rejected ones are never written. If every change is rejected, nothing is

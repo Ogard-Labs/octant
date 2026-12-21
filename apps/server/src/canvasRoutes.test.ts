@@ -7057,7 +7057,7 @@ describe("canvas suggestion routes", () => {
       suggestionId: suggested.suggestion.suggestionId,
       scope: { kind: "all" },
       decision: "accepted",
-      expectedSequence: 2,
+      suggestionSequence: 1,
     };
 
     // A restricted device reads and decides nothing.
@@ -7074,6 +7074,7 @@ describe("canvas suggestion routes", () => {
     const read = await send(route, fromWindow(`suggestions?canvasId=${String(canvasId)}`));
     expect(read).toMatchObject({
       kind: "ready",
+      sequence: 1,
       suggestion: { stale: false, baseSequence: 2, changes: [{ kind: "added" }] },
     });
 

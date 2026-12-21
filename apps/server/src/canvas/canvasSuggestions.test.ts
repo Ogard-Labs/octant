@@ -212,12 +212,18 @@ function revise(
   );
 }
 
+/** The version of the Canvas's suggestions a review reads now. */
+function suggestionSequenceOf(service: CanvasService): number {
+  const read = service.suggestions(canvasId, context, undefined);
+  return read.kind === "ready" ? read.sequence : 1;
+}
+
 function decide(
   service: CanvasService,
   suggestionId: string,
   scope: { readonly kind: "all" } | { readonly kind: "change"; readonly changeId: string },
   decision: "accepted" | "rejected",
-  expectedSequence = 1,
+  suggestionSequence = suggestionSequenceOf(service),
 ) {
   return service.decideSuggestion(
     {
@@ -226,7 +232,7 @@ function decide(
       suggestionId,
       scope,
       decision,
-      expectedSequence,
+      suggestionSequence,
     },
     context,
     undefined,
@@ -334,15 +340,35 @@ describe("the person's decision on a suggestion", () => {
     });
     // The agent no longer builds on a suggestion made against an older head.
     expect(service.pendingSuggestion(canvasId)).toBeUndefined();
-    expect(decide(service, suggestionId, { kind: "all" }, "accepted", 2)).toMatchObject({
+    expect(decide(service, suggestionId, { kind: "all" }, "accepted")).toMatchObject({
       kind: "denied",
       denialCode: "stale-head",
     });
-    expect(decide(service, suggestionId, { kind: "all" }, "rejected", 2)).toMatchObject({
+    expect(decide(service, suggestionId, { kind: "all" }, "rejected")).toMatchObject({
       kind: "accepted",
       closed: true,
     });
     expect(head()?.definition.blocks[1]).toMatchObject({ text: "The person's own draft." });
+  });
+
+  it("refuses a decision on a suggestion the agent replaced since, as a conflict", () => {
+    const { service, head, suggestionFrames } = harness();
+    const first = suggestionIdOf(revise(service));
+    const seen = suggestionSequenceOf(service);
+    const second = suggestionIdOf(revise(service, { text: "A shorter draft." }));
+    for (const suggestionId of [first, second]) {
+      expect(decide(service, suggestionId, { kind: "all" }, "accepted", seen)).toMatchObject({
+        kind: "denied",
+        denialCode: "stale-version",
+      });
+    }
+    expect(head()?.sequence).toBe(1);
+    expect(suggestionFrames()).toHaveLength(2);
+    // Read again, the person decides the suggestion that waits.
+    expect(decide(service, second, { kind: "all" }, "accepted")).toMatchObject({
+      kind: "accepted",
+      applied: { sequence: 2 },
+    });
   });
 
   it("is refused where the workspace may not reach the Canvas, before anything is written", () => {
@@ -443,7 +469,7 @@ describe("the person's setting", () => {
       "canvas.suggestion-rebased@1",
       "canvas.suggestion-rebased@1",
     ]);
-    expect(decide(service, suggestionId, { kind: "all" }, "accepted", 3)).toMatchObject({
+    expect(decide(service, suggestionId, { kind: "all" }, "accepted")).toMatchObject({
       kind: "accepted",
       applied: { sequence: 4 },
     });

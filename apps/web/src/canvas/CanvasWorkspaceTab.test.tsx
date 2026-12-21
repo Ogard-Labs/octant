@@ -4272,7 +4272,7 @@ describe("CanvasWorkspaceTab suggestions", () => {
     const suggestions = vi.fn(async () => ({
       kind: "ready" as const,
       canvasId: quarterlyCanvasId,
-      sequence: waiting ? 1 : 2,
+      sequence: waiting ? 4 : 5,
       ...(waiting ? { suggestion: pending } : {}),
     }));
     const decideSuggestion = vi.fn(async () => {
@@ -4309,7 +4309,8 @@ describe("CanvasWorkspaceTab suggestions", () => {
       suggestionId: pending.suggestionId,
       scope: { kind: "all" },
       decision: "accepted",
-      expectedSequence: quarterlyInventoryEntry.currentSequence,
+      // The decision names the suggestions as the review read them.
+      suggestionSequence: 4,
     });
     await waitFor(() => expect(screen.queryByTestId("canvas-suggestion-notice")).toBeNull());
     expect(screen.queryByTestId("canvas-suggestion-review")).toBeNull();
@@ -4343,6 +4344,59 @@ describe("CanvasWorkspaceTab suggestions", () => {
     );
     // A stale head asks the host again for the suggestion as it now stands.
     await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("reads the suggestion again when the agent replaced it before the decision", async () => {
+    const user = userEvent.setup();
+    const replacement = {
+      ...pending,
+      suggestionId: "a6000000-0000-4000-8000-000000000005",
+      definition: { ...canvasFixture, title: "Signed Q3 report, second draft" },
+    };
+    let replaced = false;
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: replaced ? 2 : 1,
+      suggestion: replaced ? replacement : pending,
+    }));
+    const decideSuggestion = vi.fn(async (command: { readonly suggestionSequence: number }) => {
+      if (command.suggestionSequence === 1) {
+        replaced = true;
+        return {
+          kind: "denied" as const,
+          denialCode: "stale-version" as const,
+          message: "The agent's suggestion changed since you opened it. Look again, then decide.",
+        };
+      }
+      return {
+        kind: "accepted" as const,
+        canvasId: quarterlyCanvasId,
+        suggestionId: replacement.suggestionId,
+        closed: true,
+      };
+    });
+    const client = createCanvasClient(readyVersion, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+
+    await user.click(await screen.findByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    await within(review).findByText("Changes the title.");
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    expect(await within(review).findByRole("alert")).toHaveTextContent(
+      "The agent's suggestion changed since you opened it.",
+    );
+    await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
+
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    await waitFor(() => expect(decideSuggestion).toHaveBeenCalledTimes(2));
+    expect(decideSuggestion.mock.calls[1]?.[0]).toMatchObject({
+      suggestionId: replacement.suggestionId,
+      suggestionSequence: 2,
+    });
   });
 
   it("sets the head to have the agent suggest its changes", async () => {

@@ -124,6 +124,7 @@ function decide(
   scope: { kind: "all" } | { kind: "change"; changeId: string },
   decision: "accepted" | "rejected",
   current: CanvasVersion = head(base),
+  seen: number = state.sequence,
 ) {
   return admitCanvasSuggestionDecision({
     command: {
@@ -132,7 +133,7 @@ function decide(
       suggestionId: ids.suggestion,
       scope,
       decision,
-      expectedSequence: current.sequence,
+      suggestionSequence: seen,
     },
     state,
     head: current,
@@ -492,10 +493,26 @@ describe("the person's decisions", () => {
     expect(
       decide(pendingState(proposed), { kind: "change", changeId: "block:z" }, "accepted"),
     ).toMatchObject({ kind: "rejected", code: "unknown-change" });
-    expect(decide(EMPTY_CANVAS_SUGGESTION_STATE, { kind: "all" }, "accepted")).toMatchObject({
+    const waiting = pendingState(proposed);
+    const settled = applied(waiting, decide(waiting, { kind: "all" }, "rejected"));
+    expect(decide(settled, { kind: "all" }, "accepted")).toMatchObject({
       kind: "rejected",
       code: "no-suggestion",
     });
+  });
+
+  it("refuses a decision made on the suggestion as it stood before a later frame", () => {
+    const first = pendingState(proposed);
+    const decided = applied(
+      first,
+      decide(first, { kind: "change", changeId: "block:a" }, "accepted"),
+    );
+    const replaced = applyCanvasSuggestionEvent(first, proposedEvent(proposed, 2));
+    for (const later of [decided, replaced]) {
+      expect(
+        decide(later, { kind: "change", changeId: "block:d" }, "rejected", head(base), 1),
+      ).toMatchObject({ kind: "rejected", code: "stale-version" });
+    }
   });
 
   it("refuses an accepted set that does not make a Canvas on its own", () => {

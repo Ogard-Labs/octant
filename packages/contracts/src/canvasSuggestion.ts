@@ -191,7 +191,9 @@ export type CanvasSuggestionsOutcome = typeof CanvasSuggestionsOutcome.Type;
 
 /**
  * The person's decision on one change of the pending suggestion, or on all of
- * it. `expectedSequence` is the Canvas head the person reviewed against.
+ * it. `suggestionSequence` is the version of the Canvas's suggestions the
+ * review read, so a decision on a suggestion the agent has since replaced, or
+ * that was decided elsewhere since, is refused and the review reads again.
  */
 export const CanvasSuggestionDecideCommand = Schema.Struct({
   kind: Schema.Literal("canvas-suggestion-decide"),
@@ -199,7 +201,7 @@ export const CanvasSuggestionDecideCommand = Schema.Struct({
   suggestionId: CanvasSuggestionId,
   scope: CanvasSuggestionScope,
   decision: CanvasSuggestionDecision,
-  expectedSequence: PositiveInt,
+  suggestionSequence: PositiveInt,
 });
 export type CanvasSuggestionDecideCommand = typeof CanvasSuggestionDecideCommand.Type;
 
@@ -209,7 +211,7 @@ export const CanvasSuggestionDenialCode = Schema.Literals([
   "unavailable",
   /** The Canvas moved on from the suggestion's head; only Reject all is left. */
   "stale-head",
-  /** Another decision or suggestion reached the host first. */
+  /** The suggestion changed since the review read it: replaced, or decided elsewhere. */
   "stale-version",
   /** No such suggestion is pending. */
   "no-suggestion",
