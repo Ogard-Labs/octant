@@ -171,6 +171,7 @@ import {
 import {
   canvasFramePicture,
   copyCanvasHtml,
+  drawCanvasFrame,
   printCanvasHtml,
   saveCanvasHtmlFile,
 } from "./canvasHtmlFile";
@@ -1698,6 +1699,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // The file reaches only this window, so it names no destination and needs
   // no card; like an HTML export it carries the theme designs are drawn in.
   const htmlFile = props.client?.htmlFile;
+  // The host draws a frame's picture for this computer's own windows alone,
+  // and only their client carries the call, so a paired device is offered no
+  // copy or marks picture the host would refuse.
+  const framePicture = props.client?.framePicture;
   const [htmlFileBusy, setHtmlFileBusy] = useState(false);
   const spreadsheetFileInputRef = useRef<HTMLInputElement | null>(null);
   const takeHtmlFile = useCallback(
@@ -2038,7 +2043,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             },
           }
         : {}),
-      ...(htmlFile === undefined
+      ...(framePicture === undefined
         ? {}
         : {
             copyFrame: (request: { readonly blockId: string; readonly frameId: string }) => {
@@ -2054,9 +2059,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               }
               // The clipboard is handed the picture while the host still
               // draws it, so the copy stays inside the click that asked.
+              let refusal: string | undefined;
               const png = (async () => {
                 if (isHeadSelected && !(await flushStudio())) throw new Error("Not saved.");
-                const picture = await canvasFramePicture(htmlFile, {
+                const drawn = await drawCanvasFrame(framePicture, {
                   schemaVersion: 1,
                   kind: "canvas-html-file",
                   canvasId: props.tab.canvasId,
@@ -2064,13 +2070,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   frame: { blockId: block.blockId, frameId: frame.frameId },
                   frameTheme: readWorkspaceFrameTheme(document.documentElement),
                 });
-                if (picture === undefined) throw new Error("No picture.");
-                return picture;
+                if (drawn.kind === "refused") {
+                  refusal = drawn.message;
+                  throw new Error(drawn.message);
+                }
+                return drawn.picture;
               })();
+              // A refusal the host gave is said as the host said it.
               return copyPngToClipboard(png).then((copied) =>
                 copied
                   ? `Copied ${frame.title} as a PNG.`
-                  : `${frame.title} could not be copied as a PNG.`,
+                  : (refusal ?? `${frame.title} could not be copied as a PNG.`),
               );
             },
           }),
@@ -2134,7 +2144,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 ...(turn.attachmentIds === undefined ? {} : { attachmentIds: turn.attachmentIds }),
               });
             },
-            ...(turnPictures === undefined || htmlFile === undefined
+            ...(turnPictures === undefined || framePicture === undefined
               ? {}
               : {
                   stageMarksPictures: (request: {
@@ -2162,7 +2172,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                           const frame = frameOf(frameId);
                           return frame === undefined
                             ? Promise.resolve(undefined)
-                            : canvasFramePicture(htmlFile, {
+                            : canvasFramePicture(framePicture, {
                                 schemaVersion: 1,
                                 kind: "canvas-html-file",
                                 canvasId: props.tab.canvasId,
@@ -2231,7 +2241,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     studioQueue,
     reviseBase,
     selectedVersionId,
-    htmlFile,
+    framePicture,
     turnPictures,
     studioCanSend,
     studioEditable,

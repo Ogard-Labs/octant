@@ -183,20 +183,51 @@ export function printHtmlInFrame(
   });
 }
 
+/** A frame picture request: the HTML file request with the frame it draws. */
+export type CanvasFramePictureRequest = Omit<CanvasHtmlFileRequest, "form" | "frame"> & {
+  readonly frame: NonNullable<CanvasHtmlFileRequest["frame"]>;
+};
+
+/** Asks the host to draw a frame; a window's Canvas client alone carries it. */
+export type CanvasFramePictureLoader = (
+  request: CanvasFramePictureRequest,
+) => Promise<CanvasHtmlFileResult>;
+
 /**
  * One design frame as a PNG the host drew for this window, as Studio draws
- * it, or undefined when the host could not draw it. It is a read of the
- * version named, like opening it, and goes nowhere but this window.
+ * it, or the host's reason when it drew none. It is a read of the version
+ * named, like opening it, and goes nowhere but this window.
  */
+export async function drawCanvasFrame(
+  load: CanvasFramePictureLoader,
+  request: CanvasFramePictureRequest,
+): Promise<
+  | { readonly kind: "ready"; readonly picture: Blob }
+  | { readonly kind: "refused"; readonly message: string }
+> {
+  let result: CanvasHtmlFileResult;
+  try {
+    result = await load(request);
+  } catch {
+    return { kind: "refused", message: "The host could not draw the frame." };
+  }
+  if (result.kind === "refused") return { kind: "refused", message: result.message };
+  if (result.kind !== "ready-binary" || result.mimeType !== "image/png") {
+    return { kind: "refused", message: "The host drew no picture of the frame." };
+  }
+  return {
+    kind: "ready",
+    picture: new Blob([decodeBase64Bytes(result.base64)], { type: "image/png" }),
+  };
+}
+
+/** The frame's picture, or undefined when the host drew none. */
 export async function canvasFramePicture(
-  load: CanvasHtmlFileLoader,
-  request: Omit<CanvasHtmlFileRequest, "form" | "frame"> & {
-    readonly frame: NonNullable<CanvasHtmlFileRequest["frame"]>;
-  },
+  load: CanvasFramePictureLoader,
+  request: CanvasFramePictureRequest,
 ): Promise<Blob | undefined> {
-  const result = await render(load, { ...request, form: "frame-png" });
-  if (result.kind !== "ready-binary" || result.mimeType !== "image/png") return undefined;
-  return new Blob([decodeBase64Bytes(result.base64)], { type: "image/png" });
+  const drawn = await drawCanvasFrame(load, request);
+  return drawn.kind === "ready" ? drawn.picture : undefined;
 }
 
 async function render(

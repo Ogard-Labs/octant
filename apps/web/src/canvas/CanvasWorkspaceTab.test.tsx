@@ -2729,6 +2729,89 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     }
   });
 
+  it("offers Copy as PNG only where the client draws frame pictures, and says the host's reason for a refusal", async () => {
+    const studioVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...canvasFixture,
+          blocks: [
+            decodeCanvasBlock({
+              blockId: "hero-bento",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Release Bento",
+              size: "desktop",
+              frames: [
+                {
+                  frameId: "frame-1",
+                  title: "Frame 1",
+                  customSize: { width: 1200, height: 900 },
+                  html: '<section data-octant-id="root"><h1 data-octant-id="headline">Octant Studio</h1></section>',
+                },
+              ],
+            }),
+          ],
+        },
+      },
+    };
+    const user = userEvent.setup();
+    // A paired browser's client carries the HTML file but no frame pictures,
+    // which the host draws for this computer's own windows alone.
+    const paired = createCanvasClient(studioVersion, undefined, {
+      htmlFile: vi.fn(),
+    } as Partial<CanvasClient>);
+    const first = render(<CanvasWorkspaceTab client={paired} tab={canvasTab} />);
+    await screen.findByTestId("design-studio");
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(await screen.findByRole("menuitem", { name: /^Print this frame/ })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: /^Copy as PNG/ })).toBeNull();
+    await user.keyboard("{Escape}");
+    first.unmount();
+
+    const refusal = "Pictures of a frame are drawn for this computer's own windows.";
+    const framePicture = vi.fn(async () => ({
+      kind: "refused" as const,
+      code: "unauthorized" as const,
+      message: refusal,
+    }));
+    const windowClient = createCanvasClient(studioVersion, undefined, {
+      htmlFile: vi.fn(),
+      framePicture,
+    } as unknown as Partial<CanvasClient>);
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        write: async (items: ReadonlyArray<{ readonly data: Record<string, Promise<Blob>> }>) => {
+          for (const item of items) await Promise.all(Object.values(item.data));
+        },
+      },
+    });
+    vi.stubGlobal(
+      "ClipboardItem",
+      class {
+        constructor(readonly data: Record<string, Promise<Blob>>) {}
+      },
+    );
+    try {
+      render(<CanvasWorkspaceTab client={windowClient} tab={canvasTab} />);
+      await screen.findByTestId("design-studio");
+      await user.click(screen.getByRole("button", { name: "Hand off" }));
+      await user.click(await screen.findByRole("menuitem", { name: /^Copy as PNG/ }));
+      expect(await screen.findByText(refusal)).toBeTruthy();
+      expect(framePicture).toHaveBeenCalledWith(
+        expect.objectContaining({ frame: { blockId: "hero-bento", frameId: "frame-1" } }),
+      );
+      expect(screen.queryByText("Frame 1 could not be copied as a PNG.")).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+      if (clipboard === undefined) Reflect.deleteProperty(navigator, "clipboard");
+      else Object.defineProperty(navigator, "clipboard", clipboard);
+    }
+  });
+
   it("recovers from a stale-version save conflict with Reload latest in both inline and dialog modes", async () => {
     const baseDesignBlock = decodeCanvasBlock({
       blockId: "hero-bento",

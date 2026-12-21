@@ -2794,7 +2794,10 @@ draws it from the version on screen through the `frame-png` form of the Canvas
 HTML file read ([Canvas export destinations](#canvas-export-destinations)),
 still and at its own size, and the clipboard is handed the picture while it is
 drawn, so the copy stays inside the click that asked. Studio's notice says
-whether it was copied.
+whether it was copied, and when the host refused the picture it gives the
+host's reason. Only a window on this computer is offered it, since the host
+draws the picture for no other reader: on a paired device Hand off neither
+lists nor names it.
 Nothing leaves the computer: the clipboard is the person's own.
 
 ## Verification
@@ -5251,9 +5254,10 @@ journaled; a picture past the 4 MiB image budget is refused as `too-large`,
 and a host with no browser to draw with refuses it as `unavailable`. Each
 picture starts the host's browser, so the form is answered only to a window
 on this computer, and a paired device that may read the Canvas is refused it
-as `unauthorized` before anything is read or drawn; the host draws one
-picture at a time, keeps at most three more waiting, and refuses any beyond
-them as `unavailable`.
+as `unauthorized` before anything is read or drawn (its client carries no
+call for the form, so it never offers what the host refuses); the host draws
+one picture at a time, keeps at most three more waiting, and refuses any
+beyond them as `unavailable`.
 
 The folder destination ships in-tree on that same port, so it is offered,
 approved, and journaled exactly as a plugin's contribution is. Its folder comes
