@@ -3,9 +3,9 @@ import "./active-work.css";
 import type { ActiveWorkIssue, ActiveWorkKind, ActiveWorkRow } from "@octant/contracts/active-work";
 import type { ThreadBoardStatus } from "@octant/contracts/thread-board";
 import { THREAD_BOARD_PROJECT_STATUS_ORDER } from "@octant/domain/thread-board-policy";
-import { useState } from "react";
+import { useContext, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { threadRowShortAge } from "../projects/threadRowShortAge";
+import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
 import { ThreadBoardStatusMark } from "../threadBoard/ThreadBoardCardParts";
 import {
   threadBoardStatusLabel,
@@ -31,6 +31,8 @@ const SECTIONS = THREAD_BOARD_PROJECT_STATUS_ORDER.filter((status) => status !==
 interface ListedRow {
   readonly host: ActiveWorkHost;
   readonly row: ActiveWorkRow;
+  /** When the row's work last moved: see {@link ageAt}. */
+  readonly at: string;
 }
 
 export interface ActiveWorkViewProps {
@@ -48,10 +50,13 @@ export interface ActiveWorkViewProps {
  */
 export function ActiveWorkView(props: ActiveWorkViewProps) {
   const readings = useActiveWork(props.hosts);
+  const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host): ListedRow[] => {
     const reading = readings.get(host.hostId);
-    return reading?.status === "answered" ? reading.work.rows.map((row) => ({ host, row })) : [];
+    return reading?.status === "answered"
+      ? reading.work.rows.map((row) => ({ host, row, at: ageAt(row, listedAt) }))
+      : [];
   });
   const reading = props.hosts.some((host) => readings.get(host.hostId)?.status === "loading");
   const notes = props.hosts.flatMap((host) => {
@@ -68,7 +73,7 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
           onOpen={props.onOpen}
           rows={listed
             .filter(({ row }) => row.board.status === status)
-            .toSorted((left, right) => right.row.updatedAt.localeCompare(left.row.updatedAt))}
+            .toSorted((left, right) => right.at.localeCompare(left.at))}
           status={status}
         />
       ))}
@@ -109,6 +114,17 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
   );
 }
 
+/**
+ * A thread the window lists ages by its own last move, as its sidebar row
+ * does: the host's time also moves when it only looks at the checkout. A run
+ * keeps its own time.
+ */
+export function ageAt(row: ActiveWorkRow, listedAt: ReadonlyMap<string, string>): string {
+  const listed =
+    row.kind === "thread" || row.kind === "coordinator" ? listedAt.get(row.threadId) : undefined;
+  return listed ?? row.updatedAt;
+}
+
 function ActiveWorkSection(props: {
   readonly status: ThreadBoardStatus;
   readonly rows: ReadonlyArray<ListedRow>;
@@ -127,9 +143,10 @@ function ActiveWorkSection(props: {
         <span aria-hidden="true">{props.rows.length}</span>
       </header>
       <ul className="active-work__rows">
-        {shown.map(({ host, row }) => (
+        {shown.map(({ host, row, at }) => (
           <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
             <ActiveWorkRowItem
+              at={at}
               host={host}
               now={props.now}
               row={row}
@@ -153,8 +170,11 @@ export function ActiveWorkRowItem(props: {
   readonly row: ActiveWorkRow;
   readonly now: number;
   readonly onOpen?: () => void;
+  /** When the row's work last moved; the host's time when absent. */
+  readonly at?: string;
 }) {
   const { host, row } = props;
+  const at = props.at ?? row.updatedAt;
   const facts = [
     KIND_LABEL[row.kind],
     row.parentTitle === undefined ? undefined : `For ${row.parentTitle}`,
@@ -185,11 +205,8 @@ export function ActiveWorkRowItem(props: {
       </span>
       <span className="active-work__facts oct-meta">
         <span className="active-work__facts-text">{facts.join(" · ")}</span>
-        <time
-          dateTime={row.updatedAt}
-          title={absoluteTimeFormatter.format(new Date(row.updatedAt))}
-        >
-          {threadRowShortAge(row.updatedAt, props.now)}
+        <time dateTime={at} title={absoluteTimeFormatter.format(new Date(at))}>
+          {threadRowShortAge(at, props.now)}
         </time>
       </span>
     </>

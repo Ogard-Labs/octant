@@ -241,6 +241,7 @@ import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./proje
 import { useSnoozeClock } from "./polling/useSnoozeClock";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
 import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
+import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
 import type {
@@ -292,7 +293,7 @@ import {
   type ProjectSummary,
 } from "@octant/contracts/projects";
 import { enabledModes } from "@octant/domain/mode-policy";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import { lastTurnTimes, threadActivityTime } from "@octant/domain/thread-completion-policy";
 import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import {
   enforceSidebarBackgroundAccessibility,
@@ -7915,6 +7916,21 @@ function LaunchedShell(
     () => workingNowThreads.filter(({ mode, thread }) => mode !== "code" && thread.pinned === true),
     [workingNowThreads],
   );
+  // When each listed thread last moved: every page that ages a thread reads it.
+  // Work threads are left out. A Work turn does not move its thread's record
+  // and the window lists no last turn for one, so a Work row's listed time can
+  // be older than the time its board card and Active work row carry, which
+  // follow its turns. Those pages keep their own time for a Work thread.
+  const listedThreadActivity = useMemo(
+    () =>
+      new Map(
+        [...navigationModel.markedChatNavigation, ...navigationModel.codeProjectThreads].flatMap(
+          ({ threadId, updatedAt }) =>
+            updatedAt === undefined ? [] : [[threadId, updatedAt] as const],
+        ),
+      ),
+    [navigationModel],
+  );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
     () => projectNamesWithNoProject(projectController.allProjects),
@@ -9336,6 +9352,10 @@ function LaunchedShell(
       </main>
     );
   }
+  // A Code turn leaves its thread's record where it was; its last turn is listed apart.
+  const codeSearchLastTurns = searchOpen
+    ? lastTurnTimes(codeController.bootstrap?.activity ?? [])
+    : undefined;
   // Only assemble the cross-Project list while the dialog is open. The
   // archive reads take precedence over earlier bootstrap lifecycle data.
   const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen
@@ -9401,7 +9421,11 @@ function LaunchedShell(
           // Search only distinguishes live from archived, so a running thread
           // stays listed as active rather than being hidden or mislabelled.
           lifecycle: thread.lifecycle === "archived" ? ("archived" as const) : ("active" as const),
-          updatedAt: threadActivityTime(thread),
+          updatedAt: threadActivityTime({
+            updatedAt: thread.updatedAt,
+            quietUpdate: thread.quietUpdate,
+            lastTurnAt: codeSearchLastTurns?.get(String(thread.id)),
+          }),
         })),
       ];
   const threadSearchListing = combinedThreadListing([
@@ -14245,9 +14269,15 @@ function LaunchedShell(
                                                                                                             draftComputers
                                                                                                           }
                                                                                                         >
-                                                                                                          {
-                                                                                                            shell
-                                                                                                          }
+                                                                                                          <ListedThreadActivityContext
+                                                                                                            value={
+                                                                                                              listedThreadActivity
+                                                                                                            }
+                                                                                                          >
+                                                                                                            {
+                                                                                                              shell
+                                                                                                            }
+                                                                                                          </ListedThreadActivityContext>
                                                                                                         </CodeDraftComputerContext.Provider>
                                                                                                       </PrepareShutdownContext.Provider>
                                                                                                     </ThreadPlacementContext.Provider>

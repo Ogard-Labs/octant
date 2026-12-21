@@ -18,6 +18,7 @@ import {
   workRequest,
   codeDecisionRequest,
 } from "../threadBoard/boardPendingRequests.test-fixtures";
+import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import { CodeThreadBoard } from "./CodeThreadBoard";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -267,6 +268,50 @@ describe("CodeThreadBoard", () => {
     expect(within(cardFor("Unread thread")).getByText("Unread")).toHaveClass("sr-only");
     expect(cardFor("Unread thread").querySelector(".unread")).toBeNull();
     expect(within(cardFor("Read thread")).queryByText("Unread")).toBeNull();
+  });
+
+  it("ages a card by its thread's own last move, as the sidebar row does, not by the host's last look at it", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-07-22T10:00:00.000Z"), toFake: ["Date"] });
+    try {
+      const loadBoard = vi.fn(async () =>
+        view([
+          card({
+            id: "01",
+            status: "waiting",
+            title: "Listed thread",
+            lastMeaningfulActivityAt: "2026-07-22T09:59:40.000Z",
+          }),
+          card({
+            id: "02",
+            status: "waiting",
+            title: "Unlisted thread",
+            lastMeaningfulActivityAt: "2026-07-22T08:00:00.000Z",
+          }),
+        ]),
+      );
+      render(
+        <ListedThreadActivityContext
+          value={new Map([["00000000-0000-4000-8000-000000005101", "2026-07-19T09:00:00.000Z"]])}
+        >
+          <CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />
+        </ListedThreadActivityContext>,
+      );
+
+      await screen.findByRole("button", { name: "Listed thread" });
+      expect(cardFor("Listed thread").querySelector(".board-card-eyebrow time")).toHaveTextContent(
+        /^3d$/,
+      );
+      expect(
+        cardFor("Unlisted thread").querySelector(".board-card-eyebrow time"),
+      ).toHaveTextContent(/^2h$/);
+      // The lane orders by the same time, so the newer age stands first.
+      expect(
+        cardFor("Unlisted thread").compareDocumentPosition(cardFor("Listed thread")) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders every Status lane by default, can hide the empty ones, and opens a thread", async () => {
