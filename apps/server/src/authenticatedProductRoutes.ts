@@ -324,6 +324,8 @@ export function classifyProductAction(request: Request): string | undefined {
     // The HTML file is a read of the Canvas the device can already open: the
     // route runs the same read check and sends the file to no one else. It is
     // POST because the request carries the theme the window draws designs in.
+    // Its frame picture starts the host's browser, and the route refuses it
+    // to a device.
     if (method === "POST" && path === "/api/canvas/html-file") {
       return "project.overview.read";
     }

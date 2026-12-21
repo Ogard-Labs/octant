@@ -204,6 +204,24 @@ function refused(code: CanvasExportRefusal["code"], message: string): CanvasExpo
   return { kind: "refused", code, message };
 }
 
+interface FramePictureInput {
+  readonly canvasId: CanvasId;
+  readonly versionId: CanvasVersionId;
+  readonly blockId: string;
+  readonly frameId: string;
+  readonly frameTheme: CanvasExportFrameTheme | undefined;
+}
+
+type FramePictureResult =
+  | { readonly kind: "picture"; readonly title: string; readonly bytes: Uint8Array }
+  | CanvasExportRefusal;
+
+/**
+ * The frame pictures one host holds at once: the one being drawn and those
+ * waiting their turn. Studio stages at most four for one message.
+ */
+const FRAME_PICTURES_MAX_PENDING = 4;
+
 export class CanvasExportService {
   readonly #load: CanvasExportServiceOptions["load"];
   readonly #targets: CanvasExportServiceOptions["targets"];
@@ -218,6 +236,9 @@ export class CanvasExportService {
   readonly #pending = new Map<string, PendingExport>();
   /** Exports a restart cut off, per Canvas, oldest first; see `settleUnconfirmed`. */
   readonly #unconfirmed = new Map<string, CanvasExportRecorded[]>();
+  /** The frame picture last in line, and how many are drawn or waiting. */
+  #framePictureTurn: Promise<void> = Promise.resolve();
+  #framePicturesPending = 0;
 
   constructor(options: CanvasExportServiceOptions) {
     this.#load = options.load;
@@ -806,17 +827,28 @@ export class CanvasExportService {
    * script, because that is the picture the person sees while they work.
    * It goes to no destination, so nothing is approved or journaled; the
    * caller has already run the same read check as opening the Canvas.
+   *
+   * Each picture starts the browser, so pictures are drawn one at a time:
+   * a few more wait their turn, and any beyond that are refused.
    */
-  async framePicture(input: {
-    readonly canvasId: CanvasId;
-    readonly versionId: CanvasVersionId;
-    readonly blockId: string;
-    readonly frameId: string;
-    readonly frameTheme: CanvasExportFrameTheme | undefined;
-  }): Promise<
-    | { readonly kind: "picture"; readonly title: string; readonly bytes: Uint8Array }
-    | CanvasExportRefusal
-  > {
+  async framePicture(input: FramePictureInput): Promise<FramePictureResult> {
+    if (this.#framePicturesPending >= FRAME_PICTURES_MAX_PENDING) {
+      return refused("unavailable", "This host is drawing other pictures. Try again shortly.");
+    }
+    this.#framePicturesPending += 1;
+    const turn = this.#framePictureTurn.then(() => this.#drawFramePicture(input));
+    this.#framePictureTurn = turn.then(
+      () => undefined,
+      () => undefined,
+    );
+    try {
+      return await turn;
+    } finally {
+      this.#framePicturesPending -= 1;
+    }
+  }
+
+  async #drawFramePicture(input: FramePictureInput): Promise<FramePictureResult> {
     const loaded = this.#load(input.canvasId, input.versionId);
     if (loaded === undefined || String(loaded.versionId) !== String(input.versionId)) {
       return refused("unavailable", "Canvas is unavailable.");

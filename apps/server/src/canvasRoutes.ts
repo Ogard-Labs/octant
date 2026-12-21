@@ -3670,6 +3670,15 @@ async function renderCanvasHtmlFileForReader(
   reader: CanvasReader,
   input: CanvasHtmlFileRequest,
 ): Promise<CanvasHtmlFileResult> {
+  // A frame's picture starts this host's browser, so it is drawn for this
+  // computer's own windows alone, before anything is read.
+  if (input.form === "frame-png" && reader.kind !== "window") {
+    return {
+      kind: "refused",
+      code: "unauthorized",
+      message: "Pictures of a frame are drawn for this computer's own windows.",
+    };
+  }
   const read = await resolveCanvasGet(dependencies, reader, input.canvasId, input.versionId);
   if (read.kind === "unauthorized") {
     return {
@@ -3716,8 +3725,9 @@ async function renderCanvasHtmlFileForReader(
     };
   }
   if (input.form === "frame-png" && input.frame !== undefined) {
-    // A picture of one frame for this window alone, as Studio draws it. The
-    // read check above is the whole authority; nothing is journaled.
+    // A picture of one frame for this window alone, as Studio draws it. A
+    // local window's read check above is the whole authority; nothing is
+    // journaled, and the export service draws one picture at a time.
     const exportService = dependencies.canvasExportService;
     if (exportService === undefined) {
       return {

@@ -1,5 +1,6 @@
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
 import { decodeCanvasDocumentImportResult } from "@octant/contracts/canvas-document-import";
+import { CANVAS_HTML_FILE_IMAGES_MAX_BYTES } from "@octant/contracts/canvas-export";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -4977,6 +4978,88 @@ describe("paired device Canvas reads", () => {
     expect(JSON.parse(await read!.text())).toEqual({
       kind: "unauthorized",
       canvasId: String(canvasId),
+    });
+  });
+
+  it("draws a frame's picture for this computer's own window alone, within the image budget", async () => {
+    const site = {
+      blockId: "site",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Site",
+      size: "desktop",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+    };
+    const pictureBody = {
+      ...htmlFile.body,
+      form: "frame-png",
+      frame: { blockId: "site", frameId: "home" },
+    };
+    const local = (body: unknown) =>
+      new Request("http://127.0.0.1/api/canvas/html-file", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-octant-window-capability": windowCapability,
+        },
+        body: JSON.stringify(body),
+      });
+    let bytes = Uint8Array.of(137, 80, 78, 71);
+    const framePicture = vi.fn(async () => ({ kind: "picture" as const, title: "Home", bytes }));
+    const route = createRevisionRoute(undefined, {
+      extraBlocks: [site],
+      activeContextResolver: pairedReaderContexts,
+      threadReadAuthority: threadReads(),
+      canvasExportService: { framePicture } as never,
+    });
+    const answer = async (handler: typeof route, request: Request) =>
+      JSON.parse(await (await handler(request))!.text());
+
+    expect(await answer(route, local(pictureBody))).toMatchObject({
+      kind: "ready-binary",
+      mimeType: "image/png",
+      fileName: "Home.png",
+      base64: Buffer.from(bytes).toString("base64"),
+    });
+    expect(framePicture).toHaveBeenCalledWith(
+      expect.objectContaining({ blockId: "site", frameId: "home" }),
+    );
+
+    // A picture past the image budget is refused rather than sent.
+    bytes = new Uint8Array(CANVAS_HTML_FILE_IMAGES_MAX_BYTES + 1);
+    expect(await answer(route, local(pictureBody))).toMatchObject({
+      kind: "refused",
+      code: "too-large",
+    });
+
+    // A paired device that may read the Canvas is refused before anything is drawn.
+    framePicture.mockClear();
+    expect(
+      await answer(route, paired("html-file", { method: "POST", body: pictureBody })),
+    ).toMatchObject({ kind: "refused", code: "unauthorized" });
+    expect(framePicture).not.toHaveBeenCalled();
+
+    // A window that may not read the Canvas is refused by the read check alone.
+    const elsewhere = createRevisionRoute(undefined, {
+      extraBlocks: [site],
+      activeContextResolver: async () => undefined,
+      canvasExportService: { framePicture } as never,
+    });
+    expect(await answer(elsewhere, local(pictureBody))).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
+    expect(framePicture).not.toHaveBeenCalled();
+
+    // A host with no browser says so.
+    const browserless = createRevisionRoute(undefined, {
+      extraBlocks: [site],
+      activeContextResolver: pairedReaderContexts,
+    });
+    expect(await answer(browserless, local(pictureBody))).toMatchObject({
+      kind: "refused",
+      code: "unavailable",
+      message: "This host has no browser to draw pictures with.",
     });
   });
 });

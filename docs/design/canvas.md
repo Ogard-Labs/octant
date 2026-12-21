@@ -5191,7 +5191,12 @@ Design draws it: one page per frame under the static frame policy, running
 nothing, so a running design's markup is drawn with its script kept but not
 run. It is the same read, for the same window, with the same nothing
 journaled; a picture past the 4 MiB image budget is refused as `too-large`,
-and a host with no browser to draw with refuses it as `unavailable`.
+and a host with no browser to draw with refuses it as `unavailable`. Each
+picture starts the host's browser, so the form is answered only to a window
+on this computer, and a paired device that may read the Canvas is refused it
+as `unauthorized` before anything is read or drawn; the host draws one
+picture at a time, keeps at most three more waiting, and refuses any beyond
+them as `unavailable`.
 
 The folder destination ships in-tree on that same port, so it is offered,
 approved, and journaled exactly as a plugin's contribution is. Its folder comes

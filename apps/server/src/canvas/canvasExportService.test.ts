@@ -757,6 +757,66 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws one frame picture at a time, and refuses those past the few that wait", async () => {
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site]),
+      blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    let drawing = 0;
+    let most = 0;
+    const releases: Array<() => void> = [];
+    const renderer: CanvasExportRenderer = {
+      available: async () => true,
+      renderPictures: async () => {
+        drawing += 1;
+        most = Math.max(most, drawing);
+        await new Promise<void>((resolve) => releases.push(resolve));
+        drawing -= 1;
+        return { kind: "rendered", files: [Uint8Array.of(137, 80, 78, 71)] };
+      },
+    };
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer },
+    );
+    const draw = () =>
+      service.framePicture({
+        canvasId,
+        versionId: doc.versionId,
+        blockId: "site",
+        frameId: "home",
+        frameTheme: undefined,
+      });
+    const pictures = [draw(), draw(), draw(), draw()];
+    expect(await draw()).toMatchObject({ kind: "refused", code: "unavailable" });
+    // Each waits for the one before it to finish.
+    for (let index = 0; index < pictures.length; index += 1) {
+      await vi.waitFor(() => expect(releases).toHaveLength(index + 1));
+      releases[index]?.();
+    }
+    for (const picture of await Promise.all(pictures)) {
+      expect(picture).toMatchObject({ kind: "picture", title: "Home" });
+    }
+    expect(most).toBe(1);
+    // Once they are done, another is drawn.
+    const next = draw();
+    await vi.waitFor(() => expect(releases).toHaveLength(5));
+    releases[4]?.();
+    expect(await next).toMatchObject({ kind: "picture" });
+    connection.close();
+  });
+
   it("draws a deck block as one picture per slide, a design slide showing its named frame", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const doc: CanvasExportDocument = {
