@@ -8,11 +8,12 @@ import {
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
-import { designDocument } from "../canvas/blocks/designDocument";
+import { designDocument, type DesignAssetRuntime } from "../canvas/blocks/designDocument";
 import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
 import {
+  CANVAS_DECK_COPY_SCENE,
   CANVAS_DECK_PRESENT_SCENE,
   CANVAS_DECK_RUNNING_SCENE,
   CANVAS_DECK_SLIDES_SCENE,
@@ -212,6 +213,12 @@ function runningDeckDocument(): CanvasDefinition {
 }
 
 /** Clicks the first control `selector` names once it is drawn. */
+/** A host that draws slides: the scene shows the copy it offers, and copies nothing. */
+const slidesDrawnByTheHost: DesignAssetRuntime = {
+  resolve: async () => undefined,
+  slidePicture: async () => new Blob([], { type: "image/png" }),
+};
+
 async function press(selector: string): Promise<void> {
   await drawn(selector)();
   document.querySelector<HTMLElement>(selector)?.click();
@@ -272,6 +279,22 @@ export const CANVAS_DECK_RENDERERS = [
     settled: async () => {
       await press('[data-block-kind="deck"] .canvas-deck__header > button');
       await press('.canvas-deck-player__actions button[title^="Run each slide"]');
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DECK_COPY_SCENE,
+    // Where the host draws slides, each row ends in its Copy as PNG.
+    render: () => (
+      <div className="visual-check__look">
+        <CanvasDocument
+          definition={deckDocument("technical", "light", ["trend", "arr", "regions"])}
+          designAssetRuntime={slidesDrawnByTheHost}
+        />
+      </div>
+    ),
+    settled: async () => {
+      await drawn(".canvas-deck__copy button")();
       await facesLoaded();
     },
   },

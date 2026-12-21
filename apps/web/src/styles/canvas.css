@@ -3568,6 +3568,12 @@
   -webkit-line-clamp: 2;
 }
 
+/* A slide's Copy as PNG sits at the row's far edge, where the host draws slides. */
+.canvas-deck__copy {
+  flex: none;
+  margin-inline-start: auto;
+}
+
 /* One slide, drawn at 1920 by 1080 and scaled as one picture: the same
    drawing in a thumbnail, on Present's stage, in the presenter's next-slide
    view, and on the audience display. */

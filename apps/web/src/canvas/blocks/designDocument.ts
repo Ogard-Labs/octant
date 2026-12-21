@@ -190,6 +190,13 @@ export interface DesignAssetRuntime {
     deckBlockId: CanvasBlockId,
     slideId: CanvasNodeId,
   ) => Promise<string | undefined>;
+  /**
+   * The host's picture of any deck slide, 1920 by 1080, as a PNG the deck's
+   * list copies; it fails with the host's reason where the host cannot draw
+   * it. Absent where no host draws slides, as in a share, which then offers
+   * no Copy as PNG for a slide.
+   */
+  readonly slidePicture?: (deckBlockId: CanvasBlockId, slideId: CanvasNodeId) => Promise<Blob>;
 }
 
 /**

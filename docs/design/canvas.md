@@ -2804,7 +2804,15 @@ A table's toolbar and a chart's **View chart data** offer **Copy data**,
 which puts the readings on the clipboard as a Markdown table. A chart drawn as
 one picture also offers **Copy as PNG**, which draws it at twice its size on
 the Canvas's ground and puts the picture on the clipboard; small multiples
-copy as data only.
+copy as data only. Each slide in a deck's list offers **Copy as PNG** where
+the host draws slides (the Canvas tab and a thread's Canvas): it asks the
+reader file route's `slide-png` form for that slide's 1920 by 1080 picture,
+in the reader's frame theme, the same picture the phone and every export of
+the deck draw ([Deck blocks](#deck-blocks)), and hands it to the clipboard as
+it arrives, within the click. A running slide copies as its still. Its name
+says which slide it copies. A share, which has no host to draw slides,
+offers none; a host with no browser draws none, and the button reads "Not
+copied".
 Each reads "Copied" for a moment, or "Not copied" where the window offers no
 clipboard, as the app's other copy buttons do; neither keeps a live region,
 which would stay exposed beside an open dialog.

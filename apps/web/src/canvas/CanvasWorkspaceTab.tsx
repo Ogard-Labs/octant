@@ -115,6 +115,8 @@ import type {
   CanvasExportOfferList,
   CanvasExportPrepareRequest,
   CanvasExportPrepareResult,
+  CanvasHtmlFileRequest,
+  CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel } from "./CanvasExportPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
@@ -168,6 +170,7 @@ import {
 } from "./blocks/designDocument";
 import {
   copyCanvasHtml,
+  deckSlidePictures,
   deckSlideStills,
   printCanvasHtml,
   saveCanvasHtmlFile,
@@ -1025,6 +1028,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     // A slide that runs script is drawn as the still the host takes of its
     // running page, asked for as that slide's picture.
     const htmlFile = props.client?.htmlFile;
+    const slideRequest = (slide: CanvasHtmlFileSlide): CanvasHtmlFileRequest => ({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
+      canvasId,
+      versionId: selectedVersionId,
+      form: "slide-png",
+      slide,
+      frameTheme: readWorkspaceFrameTheme(document.documentElement),
+    });
     return {
       resolve: async (blockId) => {
         const outcome = await loadBlockAssets(blockId);
@@ -1037,15 +1049,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       ...(htmlFile === undefined
         ? {}
         : {
-            slideStill: deckSlideStills(htmlFile, (slide) => ({
-              schemaVersion: 1,
-              kind: "canvas-html-file",
-              canvasId,
-              versionId: selectedVersionId,
-              form: "slide-png",
-              slide,
-              frameTheme: readWorkspaceFrameTheme(document.documentElement),
-            })),
+            slideStill: deckSlideStills(htmlFile, slideRequest),
+            // The deck's list copies any slide as the same picture.
+            slidePicture: deckSlidePictures(htmlFile, slideRequest),
           }),
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);

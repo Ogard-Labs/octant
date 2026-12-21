@@ -91,6 +91,26 @@ export function deckSlideStills(
   };
 }
 
+/**
+ * The host's picture of a version's slide, asked for each time it is copied
+ * (the host keeps the decks it drew most recently, so a second copy is
+ * quick). It fails with the host's reason when there is no picture.
+ */
+export function deckSlidePictures(
+  load: CanvasHtmlFileLoader,
+  request: (slide: CanvasHtmlFileSlide) => CanvasHtmlFileRequest,
+): (deckBlockId: CanvasBlockId, slideId: CanvasNodeId) => Promise<Blob> {
+  return async (deckBlockId, slideId) => {
+    const result = await render(load, request({ deckBlockId, slideId }));
+    if (result.kind === "ready-binary" && result.mimeType === "image/png") {
+      return new Blob([decodeBase64Bytes(result.base64)], { type: "image/png" });
+    }
+    throw new Error(
+      result.kind === "refused" ? result.message : "The host could not draw this slide.",
+    );
+  };
+}
+
 const PRINT_FRAME_SELECTOR = 'iframe[data-octant-print-frame="true"]';
 const PRINT_LOAD_TIMEOUT_MS = 10_000;
 const PRINT_CLEANUP_TIMEOUT_MS = 60_000;

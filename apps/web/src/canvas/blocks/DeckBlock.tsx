@@ -1,5 +1,6 @@
 import type { CanvasBlock, CanvasDeckBlock } from "@octant/contracts/canvas";
 import type { CSSProperties } from "react";
+import { CopyDrawnPictureButton } from "./CanvasCopyButtons";
 import type { DesignAssetRuntime } from "./designDocument";
 import type { DesignRunRuntime } from "./designRunningFrame";
 import { DeckPresent, deckSlides } from "./DeckPresent";
@@ -35,6 +36,8 @@ export function DeckBlock(props: {
   readonly designSystemStyle?: CSSProperties;
 }) {
   const slides = deckSlides(props.block, props.blocks);
+  // Where the host draws slides, each copies as the picture it draws.
+  const slidePicture = props.designAssetRuntime?.slidePicture;
   return (
     <section
       aria-label={`${props.block.title}, deck`}
@@ -90,6 +93,14 @@ export function DeckBlock(props: {
                 <span className="canvas-deck__notes">{entry.slide.notes}</span>
               )}
             </span>
+            {slidePicture === undefined ? null : (
+              <span className="canvas-deck__copy">
+                <CopyDrawnPictureButton
+                  context={`slide ${String(index + 1)}, ${slideLabel(entry)}`}
+                  picture={() => slidePicture(props.block.blockId, entry.slide.slideId)}
+                />
+              </span>
+            )}
           </li>
         ))}
       </ol>

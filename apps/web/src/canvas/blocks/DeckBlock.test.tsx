@@ -624,3 +624,73 @@ describe("deck interactive slides", () => {
     expect(runningPages(player)).toHaveLength(0);
   });
 });
+
+describe("deck slides copied as pictures", () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+
+  /** The clipboard's picture item, which holds the picture while it is drawn. */
+  class PictureItem {
+    readonly items: Readonly<Record<string, Promise<Blob>>>;
+    constructor(items: Readonly<Record<string, Promise<Blob>>>) {
+      this.items = items;
+    }
+  }
+
+  /** A clipboard that, as a browser's does, takes the picture once it arrives. */
+  function clipboard() {
+    const write = vi.fn(async (items: ReadonlyArray<PictureItem>) => {
+      await items[0]?.items["image/png"];
+    });
+    vi.stubGlobal("ClipboardItem", PictureItem);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
+    return write;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    if (original === undefined) Reflect.deleteProperty(navigator, "clipboard");
+    else Object.defineProperty(navigator, "clipboard", original);
+  });
+
+  it("copies a slide as the picture the host draws of it, handed over within the click", async () => {
+    const write = clipboard();
+    const picture = new Blob(["png"], { type: "image/png" });
+    const slidePicture = vi.fn().mockResolvedValue(picture);
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }}
+        designAssetRuntime={{ resolve: async () => undefined, slidePicture }}
+      />,
+    );
+    // Each slide offers its own copy, named for the slide it copies.
+    expect(screen.getAllByRole("button", { name: /^Copy as PNG, slide \d/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /^Copy as PNG, slide 2/ }));
+    expect(await screen.findByRole("button", { name: /^Copied, slide 2/ })).toBeInTheDocument();
+    expect(slidePicture).toHaveBeenCalledWith("deck", "b");
+    expect(write).toHaveBeenCalledTimes(1);
+    await expect(write.mock.calls[0]?.[0][0]?.items["image/png"]).resolves.toBe(picture);
+  });
+
+  it("says Not copied when the host cannot draw the slide", async () => {
+    clipboard();
+    const slidePicture = vi.fn().mockRejectedValue(new Error("This computer has no browser."));
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }}
+        designAssetRuntime={{ resolve: async () => undefined, slidePicture }}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Copy as PNG, slide 1/ }));
+    expect(await screen.findByRole("button", { name: /^Not copied, slide 1/ })).toBeInTheDocument();
+  });
+
+  it("offers no Copy as PNG where no host draws slides, as in a share", () => {
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [chart, mockup, deck] }}
+        designAssetRuntime={{ resolve: async () => undefined }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /Copy as PNG/ })).toBeNull();
+  });
+});
