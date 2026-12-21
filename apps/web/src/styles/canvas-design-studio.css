@@ -66,11 +66,20 @@
 }
 
 .design-studio__title {
+  min-width: 0;
   font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* A menu's trigger fills its row elsewhere; here the frames and pages
+   pickers sit side by side, so each keeps its words' width and gives way
+   only when the bar runs out of room. */
+.design-studio__topbar-left .octant-menu__trigger {
+  flex: 0 1 auto;
+  width: auto;
 }
 
 .design-studio__readonly-pill {
