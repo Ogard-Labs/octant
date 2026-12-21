@@ -1817,10 +1817,14 @@ so it reads in the picture and in text. Play moves to a screen with the
 motion of the edge it followed, from a hotspot, an anchor, or Go to, the way
 a deck moves between slides; Back, Restart, a scenario change, and dismissing
 an overlay move at once, and the system's Reduce motion or Octant's setting
-makes every move a cut. The exported site gives each screen its first
-incoming edge's motion as an entrance keyed to the screen's `:target`, under
-the same two reduced-motion guards, and clips its own section while a screen
-pushes in, so the page still holds no script and nothing beside it scrolls;
+makes every move a cut. The exported site moves along each edge the way that
+edge says, with no script: an edge with motion links to the screen's anchor
+joined to the motion by `~` (`#oct-flow-<flow>~<screen>~push`), which no id
+holds, and the screen's content is wrapped once per motion that reaches it
+under that address, so following the link shows the screen and moves that
+wrapper in, while an edge without motion links to the screen itself and
+cuts. The entrances keep the same two reduced-motion guards, and the site
+clips its own section while a screen pushes in, so nothing beside it scrolls;
 the Markdown export names the motion at the end of the transition's line. The motion is presentation alone: it grants nothing,
 journals nothing beyond the edge, and a share drops it with the deck's
 transition, so a shared or public flow moves as cuts and the share keeps
@@ -1852,10 +1856,14 @@ edits, and a shared snapshot or a public page draws the links as lines.
 A design frame's link carries its motion in its own markup:
 `data-octant-transition="fade"` or `"push"` on the `<a href="#frameId">`.
 Older readers ignore the attribute and cut, so it needs no Canvas version.
-The design's page in Play enters a frame a link with motion reaches with that
-motion (the first such link in frame order wins), under the same guards; a
-frame drawn still, a document design, and a static export, which writes one
-page per frame, never move. The `link` layer edit writes the attribute
+The design's page in Play moves along each link the way that link says, the
+same way: a link with motion is pointed at the frame's anchor joined to the
+motion (`#cart~push`), where the page wraps the frame's content for that
+motion, and a link without one names the frame and cuts, so two links into
+one frame may move differently. The window still reads which frame is shown,
+since the address names an element inside it. The same guards apply; a frame
+drawn still, a document design, and a static export, which writes one page
+per frame, never move. The `link` layer edit writes the attribute
 (`transition`, or `null` for a cut, which removes it), and the host parses an
 agent's edit and refuses any other value before it writes anything. Design
 Studio's Prototype tab sets it and draws the link from the layer's handle
@@ -4811,7 +4819,8 @@ agent co-editing cues without widening frame isolation.
   every other frame and gives each a **Link here** button, and Esc or a press
   elsewhere ends the choice. A dashed line runs from the handle to the pointer,
   the frame under it takes the accent, and each frame a link with motion
-  reaches names that motion on its caption ("Push in"). A running design links
+  reaches names the motions on its caption ("Push in", or "Push or fade in"
+  when two of its links move differently). A running design links
   frames in its own script, so it carries no handle. Studio links a layer to a
   frame of its own design only; a flow's edges between screens are set by the
   agent and drawn on the flow's board, because a design a flow places is drawn

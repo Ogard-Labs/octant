@@ -2093,8 +2093,9 @@ describe("a destination export near the approval card's limit", () => {
     const exported = renderArtifactHtml(definition(blocks));
     if (exported.kind !== "rendered") throw new Error("expected a rendered document");
     expect(exported.body).toContain(
-      '.oct-flow-screen[id="oct-flow-app-flow~s2"]:target{animation:oct-enter-push',
+      '.octant-entrance[id="oct-flow-app-flow~s2~push"]:target{animation:oct-enter-push',
     );
+    expect(exported.body).toContain('href="#oct-flow-app-flow~s2~push"');
     expect(exported.body).toContain("@media (prefers-reduced-motion: no-preference)");
     expect(exported.body).not.toContain("<script");
     const markdown = renderArtifactMarkdown(definition(blocks));

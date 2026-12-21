@@ -79,10 +79,45 @@ describe("flow site", () => {
       scope: "checkout",
     });
     expect(site).toContain(
-      '.oct-flow-screen[id="oct-flow-checkout~s2"]:target{animation:oct-enter-push',
+      '.octant-entrance[id="oct-flow-checkout~s2~push"]:target{animation:oct-enter-push',
+    );
+    expect(site).toContain('href="#oct-flow-checkout~s2~push">Go</a>');
+    expect(site).toContain(
+      '<section class="oct-flow-screen" id="oct-flow-checkout~s2" aria-label="Results"><div class="octant-entrance" id="oct-flow-checkout~s2~push"><h3>Results</h3>',
     );
     expect(site).toContain("@media (prefers-reduced-motion: no-preference){");
     expect(site.toLowerCase()).not.toContain("<script");
+  });
+
+  it("moves along each transition the way its own edge says, when two reach one screen", () => {
+    const site = canvasFlowSite({
+      flow: {
+        ...flow,
+        edges: [
+          { ...flow.edges[0]!, transition: "push" as const },
+          {
+            edgeId: "skip",
+            fromScreenId: "s1",
+            toScreenId: "s2",
+            label: "Skip",
+            transition: "fade" as const,
+          },
+          { edgeId: "plain", fromScreenId: "s1", toScreenId: "s2", label: "Plain" },
+        ],
+      },
+      blocks: [search, results],
+    });
+    expect(site).toContain('href="#oct-flow-s2~push">Go</a>');
+    expect(site).toContain('href="#oct-flow-s2~fade">Skip →</a>');
+    // A transition without motion reaches the screen itself, a cut.
+    expect(site).toContain('href="#oct-flow-s2">Plain →</a>');
+    expect(site).toContain(
+      '.octant-entrance[id="oct-flow-s2~push"]:target{animation:oct-enter-push',
+    );
+    expect(site).toContain(
+      '.octant-entrance[id="oct-flow-s2~fade"]:target{animation:oct-enter-fade',
+    );
+    expect(site).not.toContain('.oct-flow-screen[id="oct-flow-s2"]:target{animation');
   });
 
   it("is deterministic: the same flow exports the same bytes", () => {

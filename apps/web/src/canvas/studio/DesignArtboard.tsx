@@ -16,7 +16,7 @@ import type {
   CanvasDesignFrame,
   CanvasFlowTransition,
 } from "@octant/contracts/canvas";
-import { canvasFlowTransitionName, ensureDesignLayerIds } from "@octant/domain";
+import { canvasEntranceCaption, ensureDesignLayerIds, type CanvasEntrances } from "@octant/domain";
 import { Link } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantInput } from "../../ui/base/OctantInput";
@@ -226,8 +226,8 @@ export function readComputedLayerPosition(
  * motion in its caption.
  */
 export interface StudioPrototypeConnect {
-  /** How each frame a link with motion reaches enters it (`designFrameEntrances`). */
-  readonly entrances: ReadonlyMap<string, CanvasFlowTransition>;
+  /** The motions links reach each frame with (`designFrameEntrances`). */
+  readonly entrances: CanvasEntrances;
   /** Links a layer of one frame to another frame, with the `link` layer edit. */
   readonly onLink: (frameId: string, layerId: string, toFrameId: string) => void;
   /** Told when a link starts and stops being drawn, so Studio leaves Escape to it. */
@@ -979,8 +979,8 @@ function StudioFrameCanvas({
   readonly onMark?: (mark: StudioMark) => void;
   /** Draws this frame at a responsive width instead of its own. */
   readonly widthOverride?: number;
-  /** How a link with motion moves to this frame, named in its caption. */
-  readonly entrance?: CanvasFlowTransition;
+  /** The motions links move to this frame with, named in its caption. */
+  readonly entrance?: ReadonlyArray<CanvasFlowTransition>;
   /** This frame's part in a link being drawn: where it starts, or where it may go. */
   readonly connectRole?: "source" | "candidate" | "target";
   /** Links the layer being connected to this frame. */
@@ -1591,7 +1591,7 @@ function StudioFrameCanvas({
             className="design-studio__frame-entrance"
             data-testid={`design-studio-entrance-${frameId}`}
           >
-            {`${canvasFlowTransitionName(entrance)} in`}
+            {canvasEntranceCaption(entrance)}
           </span>
         )}
         {onConnectHere === undefined ? null : (
