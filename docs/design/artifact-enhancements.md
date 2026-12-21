@@ -478,7 +478,8 @@ and block where the computer cannot draw
 slides at Canvas schema version 52 and share version 34
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). The bridge's `next` and
 `previous` followed with no schema change: Present offers each step to the
-running page first, and a page the presenter clicked into keeps its keys.
+running page first, the kit answers it for a reveal.js page that does not
+listen itself, and a page the presenter clicked into keeps its keys.
 Where they differ from the plan below: the host takes a still once the page has run for 800 ms from when its frame loaded, as every picture of a
 running design is taken, rather than on a ready message; a slide that runs
 script takes no builds, because its page steps through itself. `preview`

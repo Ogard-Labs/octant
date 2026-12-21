@@ -2125,7 +2125,9 @@ Allow network switch
   Present, the arrow and Page keys, Space, and Next and Previous offer the
   step to the page first: the bridge raises a cancelable `octant-step` event
   in the page whose `detail.step` is `next` or `previous`, and answers whether
-  the page cancelled it. The deck moves when the page did not use the step,
+  the page cancelled it; a page that names reveal.js has the kit answer for
+  it unless it listens itself ([the library kit](#the-library-kit)). The
+  deck moves when the page did not use the step,
   when no answer comes within half a second, before the page's first
   heartbeat, and in a browser when the page runs in the audience's window,
   where the presenter's window is not the page's parent and cannot ask it.
@@ -4067,7 +4069,17 @@ design's own rules win. After it the host adds one rule of its own: a
 import wraps the page in, is `100vh` tall, because reveal.js sizes a
 slideshow from its root and a frame has no height of its own; a design that
 sizes the root itself keeps its size. Its themes and plugins are not in the
-kit. The stylesheet loads only the `data:` images it holds. A library
+kit. The stylesheet loads only the `data:` images it holds. After reveal.js's
+script, in the same element, the kit writes a few lines that answer
+Present's steps for the slideshow (`frameScript`): on the `octant-step`
+event they call `Reveal.next()` or `Reveal.prev()` while a fragment or a
+slide remains that way, and cancel the event, so a slideshow the person
+imported steps through itself before Present moves the deck past its first
+or last slide. A page that listens for the step on its own window decides
+instead: each listener it adds there is counted, and while one listens the
+kit's lines stand aside. They run as the library does, in the page under its
+own policy, and call only reveal.js's API; where no bridge asks (a public
+link, an HTML export) they are idle. A library
 file that could end its element (`</script` or `<!--`), or a stylesheet that
 could end its own (`</style`), is refused. Each library
 is written in after a comment holding its licence notices, its own and those

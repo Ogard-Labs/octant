@@ -504,6 +504,8 @@ describe("createCanvasAgentTools", () => {
     expect(design.guidance?.design).toContain('"reveal" (reveal.js 6.0.2, Reveal');
     // A running slide is taught how to take Present's Next and Previous.
     expect(design.guidance?.design).toContain('a cancelable "octant-step" event on window');
+    // A reveal.js page is told the kit takes the step for it.
+    expect(design.guidance?.design).toContain("With reveal named, Octant takes the step");
 
     const overview = (
       await set.execute({

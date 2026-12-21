@@ -86,6 +86,10 @@ describe("the offline library kit on this host", () => {
     const Reveal = globals(reveal).Reveal as Record<string, unknown>;
     expect(Reveal.VERSION).toBe("6.0.2");
     expect(typeof Reveal.initialize).toBe("function");
+    // Its file is followed by the lines that answer Present's steps for it,
+    // which leave a context with no window, like this one, as they found it.
+    expect(CANVAS_LIBRARY_KIT.reveal.frameScript).toBeDefined();
+    expect(reveal.endsWith(`\n${CANVAS_LIBRARY_KIT.reveal.frameScript ?? ""}`)).toBe(true);
     // Only reveal.js has a stylesheet: its own rules, then the frame's.
     expect(kit.styles).toHaveLength(1);
     const [style = ""] = kit.styles;

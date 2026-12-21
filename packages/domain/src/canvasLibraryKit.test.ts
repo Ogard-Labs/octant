@@ -206,12 +206,15 @@ describe("the offline library kit", () => {
       "MIT, Rik Schennink",
       "*/",
     ];
+    // Its file, then the glue that answers Present's steps for it.
+    expect(reveal.frameScript).toContain('"octant-step"');
     expect(script).toEqual({
       kind: "script",
       text: [
         "/*! reveal.js 6.0.2, from Octant's library kit, with the licences its file carries.",
         ...licences,
         "this.Reveal = 1;",
+        reveal.frameScript ?? "",
       ].join("\n"),
       style: [
         "/*! reveal.js 6.0.2's stylesheet, from Octant's library kit, with the licences its file carries.",
@@ -232,6 +235,75 @@ describe("the offline library kit", () => {
     expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"], [".a{}"]).kind).toBe("refused");
     // A library with no stylesheet has no style.
     expect(canvasLibraryKitScript(bare, ["self.d3 = {};"], [])).not.toHaveProperty("style");
+  });
+
+  it("answers Present's steps for a reveal.js page that does not answer them itself", () => {
+    // reveal.js's kit script, its file standing in for the slideshow, in a
+    // window whose events are real: the bridge's question is a cancelable
+    // event, and the page used the step when one of its listeners cancelled it.
+    const page = (deck: {
+      readonly ready?: boolean;
+      readonly fragments: { readonly prev: boolean; readonly next: boolean };
+      readonly routes: Readonly<Record<"left" | "right" | "up" | "down", boolean>>;
+    }) => {
+      const events = new EventTarget();
+      const moved: string[] = [];
+      const context: Record<string, unknown> = {
+        addEventListener: events.addEventListener.bind(events),
+        removeEventListener: events.removeEventListener.bind(events),
+        slideshow: {
+          isReady: () => deck.ready ?? true,
+          availableFragments: () => deck.fragments,
+          availableRoutes: () => deck.routes,
+          next: () => moved.push("next"),
+          prev: () => moved.push("previous"),
+        },
+      };
+      context.window = context;
+      const script = canvasLibraryKitScript(
+        CANVAS_LIBRARY_KIT.reveal,
+        ["window.Reveal = window.slideshow;"],
+        ["MIT", "MIT"],
+        [".reveal {}"],
+      );
+      runInNewContext(script.kind === "script" ? script.text : "", context);
+      const used = (step: string) =>
+        !events.dispatchEvent(
+          new CustomEvent("octant-step", { cancelable: true, detail: { step } }),
+        );
+      return { context, moved, used };
+    };
+    const none = { left: false, right: false, up: false, down: false };
+    // A fragment or a slide still to go to that way is a step the page takes.
+    const middle = page({
+      fragments: { prev: true, next: false },
+      routes: { ...none, right: true },
+    });
+    expect(middle.used("next")).toBe(true);
+    expect(middle.used("previous")).toBe(true);
+    expect(middle.used("sideways")).toBe(false);
+    expect(middle.moved).toEqual(["next", "previous"]);
+    // At its last slide's last fragment, and at its first, the deck moves.
+    const ends = page({ fragments: { prev: false, next: false }, routes: none });
+    expect(ends.used("next")).toBe(false);
+    expect(ends.used("previous")).toBe(false);
+    expect(ends.moved).toEqual([]);
+    // A slideshow that has not started takes nothing.
+    const early = page({ ready: false, fragments: { prev: true, next: true }, routes: none });
+    expect(early.used("next")).toBe(false);
+    expect(early.moved).toEqual([]);
+    // A page that listens for the step itself decides: its listener leaves this
+    // one, and the glue stands aside until it stops listening.
+    const own = page({ fragments: { prev: true, next: true }, routes: none });
+    runInNewContext(
+      ["var decide = function () {};", 'addEventListener("octant-step", decide);'].join("\n"),
+      own.context,
+    );
+    expect(own.used("next")).toBe(false);
+    expect(own.moved).toEqual([]);
+    runInNewContext('window.removeEventListener("octant-step", decide);', own.context);
+    expect(own.used("next")).toBe(true);
+    expect(own.moved).toEqual(["next"]);
   });
 
   it("joins an ES module to the module it imports as one strict classic script", () => {

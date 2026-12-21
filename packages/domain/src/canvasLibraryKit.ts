@@ -1,4 +1,8 @@
-import { CANVAS_DESIGN_KIT_LIBRARIES, type CanvasDesignKitLibrary } from "@octant/contracts/canvas";
+import {
+  CANVAS_DESIGN_KIT_LIBRARIES,
+  CANVAS_DESIGN_STEP_EVENT,
+  type CanvasDesignKitLibrary,
+} from "@octant/contracts/canvas";
 
 /**
  * The offline library kit: the libraries a running design may name, each
@@ -106,7 +110,65 @@ export interface CanvasLibraryKitEntry {
    * come later, so a design that sizes the library itself keeps its size.
    */
   readonly frameRules?: string;
+  /**
+   * Script Octant writes after the library, in the same element, so the
+   * library answers what a design's frame asks of a page: reveal.js takes
+   * Present's next and previous for a page that does not take them itself.
+   * It runs as the library does, in the page under the page's own policy.
+   */
+  readonly frameScript?: string;
 }
+
+/**
+ * Present's next and previous for a reveal.js page that takes no step itself,
+ * such as a slideshow the person imported. The bridge offers each step as a
+ * cancelable `octant-step` event on the page's window; this takes it, by
+ * calling `Reveal.next()` or `Reveal.prev()`, while the slideshow has a
+ * fragment or a slide to go to that way, so Present moves the deck only past
+ * its first and last. A page that listens for the step on its
+ * own window decides for itself: each listener it adds there is counted, and
+ * while one listens this stands aside. It adds nothing a page could not do:
+ * it runs in the page, under the page's policy, and calls only reveal.js's
+ * own API. Where nothing asks (no bridge, as on a public link) it is idle,
+ * and where there is no window (a test's bare context) it does nothing.
+ */
+const REVEAL_STEP_GLUE = `(function () {
+  "use strict";
+  if (typeof window === "undefined") return;
+  var type = ${JSON.stringify(CANVAS_DESIGN_STEP_EVENT)};
+  var add = window.addEventListener;
+  var remove = window.removeEventListener;
+  if (typeof add !== "function" || typeof remove !== "function") return;
+  var listening = [];
+  window.addEventListener = function (name, listener) {
+    if (name === type && listener && listening.indexOf(listener) === -1) listening.push(listener);
+    return add.apply(this == null ? window : this, arguments);
+  };
+  window.removeEventListener = function (name, listener) {
+    var at = name === type ? listening.indexOf(listener) : -1;
+    if (at !== -1) listening.splice(at, 1);
+    return remove.apply(this == null ? window : this, arguments);
+  };
+  add.call(window, type, function (event) {
+    var deck = window.Reveal;
+    var step = event.detail && event.detail.step;
+    if (listening.length > 0 || event.defaultPrevented || !deck) return;
+    if (step !== "next" && step !== "previous") return;
+    try {
+      if (typeof deck.isReady === "function" && !deck.isReady()) return;
+      var fragments = deck.availableFragments();
+      var routes = deck.availableRoutes();
+      var open =
+        step === "next"
+          ? fragments.next || routes.right || routes.down
+          : fragments.prev || routes.left || routes.up;
+      if (!open) return;
+      if (step === "next") deck.next();
+      else deck.prev();
+      event.preventDefault();
+    } catch (_) {}
+  });
+})();`;
 
 export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasLibraryKitEntry>> = {
   three: {
@@ -338,6 +400,7 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
     // to the root's parent; a design's frame has no height of its own, so a
     // root that is the frame's child, or its wrapper's, takes the frame's.
     frameRules: ":where(.octant-frame, .octant-frame > div) > .reveal { height: 100vh; }",
+    frameScript: REVEAL_STEP_GLUE,
     notices: [
       {
         packageName: "reveal.js",
@@ -441,10 +504,12 @@ export function canvasLibraryKitScript(
       : entry.form === "module-pair"
         ? joinModulePair(entry.global, texts[0], texts[1])
         : joinCommonJs(entry.modules ?? [], entry.globals ?? {}, texts);
-  if (text === undefined) {
+  const joined =
+    text === undefined || entry.frameScript === undefined ? text : `${text}\n${entry.frameScript}`;
+  if (joined === undefined) {
     return { kind: "refused", reason: `${entry.name} is not in the shape the kit reads.` };
   }
-  if (ENDS_ITS_ELEMENT.test(text)) {
+  if (ENDS_ITS_ELEMENT.test(joined)) {
     return { kind: "refused", reason: `${entry.name} holds text that could end its script.` };
   }
   const style = [...stylesheets, ...(entry.frameRules === undefined ? [] : [entry.frameRules])];
@@ -462,7 +527,7 @@ export function canvasLibraryKitScript(
   const comment = `/*! ${entry.name} ${entry.version}, from Octant's library kit, with the licences its file carries.\n\n${licences}`;
   return {
     kind: "script",
-    text: `${comment}\n${text}`,
+    text: `${comment}\n${joined}`,
     ...(stylesheets.length === 0
       ? {}
       : {
