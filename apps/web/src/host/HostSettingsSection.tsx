@@ -467,7 +467,10 @@ export function HostSettingsSection({
               <>
                 Stop or restart Octant's background service on the chosen computer.
                 {lifecycleSentences.plain.map((sentence) => (
-                  <Fragment key={sentence}> {sentence}</Fragment>
+                  <Fragment key={sentence}>
+                    {" "}
+                    <UnbrokenWords text={sentence} />
+                  </Fragment>
                 ))}
               </>
             }
@@ -1361,6 +1364,28 @@ function CommandWords({ text }: { readonly text: string }) {
         .map((part, index) =>
           index % 2 === 1 ? (
             <code key={index}>{part}</code>
+          ) : (
+            <Fragment key={index}>{part}</Fragment>
+          ),
+        )}
+    </>
+  );
+}
+
+/**
+ * A host's sentence with each hyphenated word kept on one line: the row broke
+ * "per-user" after its hyphen, leaving "user" to start the next line.
+ */
+function UnbrokenWords({ text }: { readonly text: string }) {
+  return (
+    <>
+      {text
+        .split(/(\S+-\S+)/)
+        .map((part, index) =>
+          index % 2 === 1 ? (
+            <span className="host-settings__word" key={index}>
+              {part}
+            </span>
           ) : (
             <Fragment key={index}>{part}</Fragment>
           ),

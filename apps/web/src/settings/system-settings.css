@@ -230,3 +230,10 @@
 #settings-computer-use .computer-use-setup__path {
   white-space: nowrap;
 }
+
+/* This computer: rules only this Settings page uses. */
+
+/* A hyphenated word in a host's sentence stays on one line ("per-user"). */
+#settings-host .host-settings__word {
+  white-space: nowrap;
+}

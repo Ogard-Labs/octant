@@ -332,7 +332,9 @@ one row of tags in one card: as a row each, six names took six 52px rows with
 nothing at their end. Its lines are balanced, as the On this page row's are,
 so no tag sits alone under a full line. These moved from This computer and Data & storage (maintainer decision,
 2026-12-17), so This computer keeps what it is and does: workflows, resources,
-the service, its policy, memory, lifecycle, automation and maintenance. Its **Connected computers** names each computer's state in
+the service, its policy, memory, lifecycle, automation and maintenance. A
+reason the host gives in a row's sentence keeps each hyphenated word on one
+line ("per-user"), since the row broke it after its hyphen. Its **Connected computers** names each computer's state in
 plain words (Connected, Can't be reached, Not allowed), never its host id or a
 reason code, and a limit with a unit ends at the field column's edge with its
 unit after it, so the limits stand in one column. Its buttons say only their
