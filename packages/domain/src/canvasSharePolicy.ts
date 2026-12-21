@@ -577,7 +577,9 @@ function sanitizeBlock(
           ...edge
         }) => edge,
       );
-      const shared = { ...flowRest, screens, edges };
+      // A flow that never named its layout is laid out automatically; the
+      // share names that, since its readers expect a layout on every flow.
+      const shared = { ...flowRest, layout: flowRest.layout ?? "auto", screens, edges };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
     }

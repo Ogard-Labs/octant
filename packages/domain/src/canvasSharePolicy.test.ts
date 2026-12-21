@@ -557,6 +557,8 @@ describe("Canvas share policy", () => {
     const shared = receipt.document.blocks.find((block) => block.blockId === "signup");
     expect(shared).toMatchObject({
       schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+      // A flow that never named its layout leaves laid out automatically.
+      layout: "auto",
       edges: [{ edgeId: "go", fromScreenId: "welcome", toScreenId: "done", label: "Next" }],
     });
     expect(JSON.stringify(shared)).not.toContain("push");
