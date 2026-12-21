@@ -2387,7 +2387,9 @@ item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
 completed and cancelled issues distinct and unknown types neutral. The
-workspace's own state name stays visible.
+workspace's own state name stays visible, in the quiet chip the Linear page
+draws, so a state has one colour, its glyph's: a purple check beside a green
+Done chip gave it two.
 
 **Needs you** carries the waiting count. Its filter control reveals All,
 Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you.

@@ -249,6 +249,28 @@ describe("Linear issue browser", () => {
     );
   });
 
+  it("gives a done issue one colour, its glyph's, and counts the list as Issues does", async () => {
+    const done = {
+      ...row,
+      id: "55555555-5555-4555-8555-555555555555",
+      identifier: "ENG-14",
+      title: "Ship the reader",
+      state: { name: "Done", type: "completed" },
+    };
+    renderBrowser({ page: { rows: [row, done], hasNextPage: true, endCursor: "page-2" } });
+    const list = await screen.findByRole("list", { name: "Linear issues" });
+    // A purple check beside a green chip gave one state two colours.
+    expect(within(list).getByText("Done")).toHaveAttribute("data-tone", "neutral");
+    expect(within(list).getByText("In Progress")).toHaveAttribute("data-tone", "neutral");
+    expect(within(list).getByRole("img", { name: "Done" })).toHaveAttribute(
+      "data-forge-state",
+      "completed",
+    );
+    // "2 issues shown" beside Issues' "12 issues": Load more says there are more.
+    expect(screen.getByText("2 issues")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Load more" })).toBeVisible();
+  });
+
   it("names what each filter narrows while it narrows nothing", async () => {
     renderBrowser();
     await screen.findByText("ENG-12");

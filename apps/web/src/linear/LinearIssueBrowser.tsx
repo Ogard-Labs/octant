@@ -48,7 +48,6 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { IssueListNotice } from "../tracker/IssueListNotice";
-import type { StatusTone } from "@octant/theme/status-presentation";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 
 /** The issue a person chose to start a Code thread from, and the account it was read with. */
@@ -415,7 +414,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
         <div className="pr-page__list">
           <div className="pr-page__list-sub">
             <span className="oct-meta pr-page__list-count">
-              {page === undefined ? "" : issueCountCopy(page.rows.length, page.hasNextPage)}
+              {page === undefined ? "" : issueCountCopy(page.rows.length)}
             </span>
           </div>
           <div aria-label="Issue controls" className="surface-toolbar" role="group">
@@ -523,7 +522,6 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                 className="github-issue-browser__more"
                 disabled={list.status === "loading-more"}
                 onClick={() => void loadMore()}
-                size="sm"
                 type="button"
                 variant="ghost"
               >
@@ -622,9 +620,9 @@ function ListAge({ at }: { readonly at: number }) {
   );
 }
 
-function issueCountCopy(count: number, more: boolean): string {
-  const words = count === 1 ? "1 issue" : `${String(count)} issues`;
-  return more ? `${words} shown` : words;
+/** The Issues page's words; Load more under the list says when there are more. */
+function issueCountCopy(count: number): string {
+  return count === 1 ? "1 issue" : `${String(count)} issues`;
 }
 
 /**
@@ -635,7 +633,8 @@ function issueCountCopy(count: number, more: boolean): string {
 function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
   const forge = issueForgeState(state.type);
   // The row colours its glyph by tone, so done work takes the merged purple
-  // its pill shows rather than the red of a closed pull request.
+  // a completed GitHub issue takes, rather than the red of a closed pull
+  // request. The chip beside it stays quiet, so the state has one colour.
   if (forge === "completed")
     return { label: state.name, tone: "merged", forgeState: "completed", Icon: CircleCheck };
   if (forge === "not-planned")
@@ -649,12 +648,6 @@ function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
   return { label: state.name, tone: forge === "open" ? "open" : "unknown", Icon };
 }
 
-/** Work under way is the progress blue, finished work the positive green. */
-function linearStateTone(type: string): StatusTone {
-  const forge = issueForgeState(type);
-  if (forge === "completed") return "positive";
-  return type === "started" ? "progress" : "neutral";
-}
 
 /**
  * The shared work-list row, drawn here because a Linear issue has an
@@ -690,10 +683,11 @@ function LinearIssueListRow(props: {
       <span className="work-list__title" title={row.title}>
         {row.title}
       </span>
-      {/* The state is its own chip; the identifier keeps one ink whatever the
-          state, where green for three states and purple for one said little. */}
+      {/* The state is its own chip, quiet: the glyph alone carries the
+          workflow type's colour, where a purple check beside a green chip gave
+          Done two. The identifier keeps one ink whatever the state. */}
       <span className="work-list__status-cell">
-        <OctantStatusChip tone={linearStateTone(row.state.type)}>{row.state.name}</OctantStatusChip>
+        <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
       </span>
       <span className="work-list__meta">
         <span className="work-list__meta-text">{row.assignee ?? "Unassigned"}</span>
@@ -728,9 +722,7 @@ function IssueDetail(props: {
           <div className="pr-detail__kicker">
             {/* The list's chip, so a state wears one colour in both places:
                 Done was a green chip in the list and a purple pill here. */}
-            <OctantStatusChip tone={linearStateTone(detail.state.type)}>
-              {detail.state.name}
-            </OctantStatusChip>
+            <OctantStatusChip tone="neutral">{detail.state.name}</OctantStatusChip>
             {/* The identifier keeps the meta ink, as in the list: the state
                 chip before it already says the state. */}
             <span className="oct-meta">{detail.identifier}</span>
