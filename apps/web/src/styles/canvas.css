@@ -1399,6 +1399,24 @@
   grid-column: 1 / -1;
 }
 
+/* A tile stretches to its row of tiles, so a metric drawn from a sheet gives
+   its tile what the row leaves above Show rows, and the tile keeps its own
+   height once the rows are open across the row. */
+.canvas-sheet-metric {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.canvas-sheet-metric > .canvas-block__metric {
+  flex: 1 1 auto;
+  height: auto;
+}
+
+.canvas-sheet-metric:has(> .canvas-sheet-reading[data-open]) > .canvas-block__metric {
+  flex: none;
+}
+
 /* Small multiples: one small chart per series, in as many columns as the
    domain's layout gives the width; the gap is that layout's 16px. */
 

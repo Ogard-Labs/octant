@@ -28,11 +28,13 @@ export function SheetMetric({
     [block, allBlocks],
   );
   const drill = useMemo(() => canvasSheetReadingRows(block, allBlocks), [block, allBlocks]);
+  // The tile fills what its row of tiles leaves above Show rows, so the
+  // button and the rows it opens stay inside the block.
   return (
-    <>
+    <div className="canvas-sheet-metric">
       <DataBlocks block={resolved} />
       {drill === undefined ? null : <ReadingRows drill={drill} />}
-    </>
+    </div>
   );
 }
 

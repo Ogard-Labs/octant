@@ -1,5 +1,8 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasBlock } from "@octant/contracts/canvas";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CanvasBlockRenderer } from "./CanvasBlock";
 import { SharedReadingRows } from "./SheetReadings";
@@ -25,6 +28,11 @@ const sheet = {
     },
   ],
 };
+
+const canvasCss = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), "../../styles/canvas.css"),
+  "utf8",
+);
 
 /** The reading alone, with the sheet it reads among the Canvas's blocks. */
 function renderReading(reading: unknown) {
@@ -54,6 +62,25 @@ describe("a metric or table drawn from a sheet", () => {
     fireEvent.click(within(rows).getByRole("button", { name: "Close" }));
     expect(screen.queryByRole("region", { name: "Rows behind North" })).toBeNull();
     expect(screen.getByRole("button", { name: "Show 2 rows" })).toHaveFocus();
+  });
+
+  it("keeps the tile and the rows it opens inside the metric's block", () => {
+    renderReading({
+      blockId: "north-total",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric",
+      label: "North",
+      value: 0,
+      sourceSheet: { blockId: "orders", sheetId: "q1", range: "B1:B2", total: "sum" },
+    });
+    // A tile stretches to its block; beside Show rows it takes only what the
+    // button leaves, or the button and the rows spill over the next block.
+    const toggle = screen.getByRole("button", { name: "Show 2 rows" });
+    const metric = toggle.closest(".canvas-sheet-metric");
+    expect(metric?.querySelector(":scope > .canvas-block__metric")).not.toBeNull();
+    expect(canvasCss).toMatch(
+      /\.canvas-sheet-metric > \.canvas-block__metric \{[^}]*height: auto;[^}]*\}/u,
+    );
   });
 
   it("reads a table's columns and rows from the sheet's range", () => {
