@@ -856,9 +856,70 @@ function suggestionView(
   });
 }
 
+/**
+ * The same suggestion with a sheet the agent added and a metric that reads
+ * it. The person rejected the sheet, accepted the metric, and decided every
+ * other change but the closing heading. Deciding that one would have closed
+ * the suggestion with the metric reading a sheet it no longer has, so the
+ * host refused it and recorded nothing: the count stays one short.
+ */
+function refusedSuggestionView(): CanvasSuggestionView {
+  const waiting = suggestionView(false);
+  return decodeCanvasSuggestionView({
+    ...waiting,
+    definition: {
+      ...waiting.definition,
+      blocks: [
+        ...waiting.definition.blocks,
+        {
+          ...base,
+          blockId: "trips",
+          kind: "spreadsheet",
+          title: "Travel costs",
+          sheets: [
+            {
+              sheetId: "travel",
+              name: "Travel",
+              columns: [
+                { id: "trip", label: "Trip", type: "text" },
+                { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+              ],
+              rows: [
+                { id: "t1", cells: ["Berlin", 1_200] },
+                { id: "t2", cells: ["Oslo", 900] },
+              ],
+            },
+          ],
+        },
+        {
+          ...base,
+          blockId: "travel-total",
+          kind: "metric",
+          label: "Travel total",
+          value: 2_100,
+          sourceSheet: { blockId: "trips", sheetId: "travel", range: "B1:B2", total: "sum" },
+        },
+      ],
+    },
+    changes: [
+      ...waiting.changes,
+      { changeId: "block:trips", kind: "added", blockId: "trips" },
+      { changeId: "block:travel-total", kind: "added", blockId: "travel-total" },
+    ],
+    decisions: [
+      { changeId: "canvas", decision: "rejected" },
+      { changeId: "block:intro", decision: "accepted" },
+      { changeId: "block:budget", decision: "accepted" },
+      { changeId: "block:talk", decision: "accepted" },
+      { changeId: "block:trips", decision: "rejected" },
+      { changeId: "block:travel-total", decision: "accepted" },
+    ],
+  });
+}
+
 function SuggestionReviewScene(props: {
   readonly replaced?: "replaced-after-decisions";
-  readonly message?: string;
+  readonly refused?: "refused-closing-decision";
 }) {
   return (
     <OctantDialog
@@ -873,9 +934,17 @@ function SuggestionReviewScene(props: {
         base={SUGGESTION_BASE}
         busy={false}
         onClose={() => undefined}
-        message={props.message}
+        message={
+          props.refused === undefined
+            ? undefined
+            : "Travel total reads the sheet Travel, which you rejected. Accept both or reject both."
+        }
         onDecide={() => undefined}
-        suggestion={suggestionView(false, props.replaced)}
+        suggestion={
+          props.refused === undefined
+            ? suggestionView(false, props.replaced)
+            : refusedSuggestionView()
+        }
       />
     </OctantDialog>
   );
@@ -1375,9 +1444,7 @@ export const CANVAS_LOOK_RENDERERS = [
   },
   {
     id: CANVAS_SUGGESTION_REFUSED_SCENE,
-    render: () => (
-      <SuggestionReviewScene message="Travel total reads the sheet Costs, which you rejected. Accept both or reject both." />
-    ),
+    render: () => <SuggestionReviewScene refused="refused-closing-decision" />,
     settled: drawn(".canvas-suggestion-review__message"),
   },
   {
