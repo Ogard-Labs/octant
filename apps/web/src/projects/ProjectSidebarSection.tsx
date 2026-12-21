@@ -1137,7 +1137,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
             // Group heading: label on the left, count + chevron paired on the right.
             <>
               <span className="order-first">{shelf.label}</span>{" "}
-              <span className="ml-auto text-xs">{shelf.threads.length}</span>
+              <span className="activity-nav__fold-count">{shelf.threads.length}</span>
             </>
           ) : (
             <>

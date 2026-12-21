@@ -987,7 +987,6 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  margin-top: 0;
 }
 
 /* Navigation rows must not shrink when the Project tree below them grows. */
@@ -1047,9 +1046,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
 }
 
 /* Under the destination rows, where the rail folds into the list, 12px and a
-   hairline part the places from the threads the scope row names. */
+   hairline part the places from the threads the scope row names. Under it the
+   list's first heading stands the head's own gap away, as beside a rail. */
 .sidebar-navigation > .sidebar__head-scope {
-  margin-top: 4px;
+  margin: 4px 0 var(--oct-space-2);
   padding-top: 8px;
   border-top: 1px solid var(--oct-hairline);
 }

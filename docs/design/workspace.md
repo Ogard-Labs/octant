@@ -602,7 +602,9 @@ hairline above it and no ground of its own: the list scrolls above it, never
 under it, because an opaque ground drew a slab on the translucent sidebar (the
 narrow drawer scrolls as one column, so there the foot sticks and paints the
 drawer's opaque ground). Its headings have one form: the label, a trailing
-chevron and the count at the right edge. Its rows are the list's rows: plain at
+chevron and the count at the right edge, in the navigation group role as the
+list's own headings are, since a larger, lighter shelf heading read as a second
+kind of heading in one list. Its rows are the list's rows: plain at
 rest, washed when pointed at, and in the one selected look when open; the
 hairline alone sets the foot off from the list. A running thread is listed only
 there, with its spinner and live time; one waiting on an approval or an answer
