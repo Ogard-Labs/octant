@@ -945,11 +945,60 @@ export function parseCanvasSpreadsheetXlsx(
     });
   }
 
-  const importedSheets: CanvasSpreadsheetSheet[] = [];
+  // The names the block keeps are settled before any formula is kept. A name
+  // on a sheet the import leaves out, one that starts in a header row, a
+  // repeat ignoring case, or one past the limit is dropped, and a formula that
+  // reads a dropped name keeps its cached value with a warning, as any formula
+  // Octant cannot read does. A row that held formulas stays a row of data.
   const importedSheetsByName = new Map<
     string,
     { readonly sheetId: CanvasSpreadsheetSheet["sheetId"]; readonly headerRows: number }
   >();
+  for (const rawSheet of parsedRawSheets) {
+    const sheetId = `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"];
+    const headerRows = rawSheet.hasHeaderRow ? 1 : 0;
+    const workbookName = sheetSpecs[rawSheet.sIdx]?.name.trim().toLowerCase();
+    if (workbookName !== undefined) importedSheetsByName.set(workbookName, { sheetId, headerRows });
+    importedSheetsByName.set(rawSheet.name.toLowerCase(), { sheetId, headerRows });
+  }
+  const seenNames = new Set<string>();
+  const names = workbookNames
+    .flatMap((entry) => {
+      const sheet = importedSheetsByName.get(entry.sheetName.trim().toLowerCase());
+      const key = entry.name.toLowerCase();
+      if (sheet === undefined || seenNames.has(key)) return [];
+      // The workbook counts its header row; the sheet starts after it.
+      const startRow = entry.startRow - sheet.headerRows;
+      const endRow = entry.endRow - sheet.headerRows;
+      if (startRow < 1) return [];
+      const start = `${indexToColumnLetters(entry.startCol)}${String(startRow)}`;
+      const end = `${indexToColumnLetters(entry.endCol)}${String(endRow)}`;
+      const range = start === end ? start : `${start}:${end}`;
+      if (!canvasSpreadsheetNamedRangeIsValid(range)) return [];
+      seenNames.add(key);
+      return [{ name: entry.name, sheetId: sheet.sheetId, range }];
+    })
+    .slice(0, CANVAS_MAX_SPREADSHEET_NAMES);
+  const keptNames: SpreadsheetNamedRanges = new Map(
+    names.map((entry) => [entry.name.toLowerCase(), undefined]),
+  );
+  if (keptNames.size < nameKeys.size) {
+    for (const rawSheet of parsedRawSheets) {
+      const workbookName = sheetSpecs[rawSheet.sIdx]?.name ?? rawSheet.name;
+      for (const [row, rowMap] of rawSheet.grid) {
+        for (const [col, entry] of rowMap) {
+          if (!entry.hasFormula || !isFormulaCell(entry.cell)) continue;
+          if (isValidSpreadsheetFormulaSyntax(entry.cell.formula, keptNames)) continue;
+          warnings.push(
+            `Sheet "${workbookName}" cell ${indexToColumnLetters(col)}${String(row + 1)}: a formula reading a name Octant leaves out replaced with its cached value.`,
+          );
+          rowMap.set(col, { ...entry, cell: entry.cell.cached ?? null, hasFormula: false });
+        }
+      }
+    }
+  }
+
+  const importedSheets: CanvasSpreadsheetSheet[] = [];
   for (const rawSheet of parsedRawSheets) {
     const row0 = rawSheet.grid.get(0);
     const dataStartRow = rawSheet.hasHeaderRow ? 1 : 0;
@@ -1026,9 +1075,6 @@ export function parseCanvasSpreadsheetXlsx(
         range,
       }));
     const sheetId = `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"];
-    const workbookName = sheetSpecs[rawSheet.sIdx]?.name.trim().toLowerCase();
-    if (workbookName !== undefined) importedSheetsByName.set(workbookName, { sheetId, headerRows });
-    importedSheetsByName.set(rawSheet.name.toLowerCase(), { sheetId, headerRows });
     importedSheets.push({
       sheetId,
       name: rawSheet.name,
@@ -1045,24 +1091,6 @@ export function parseCanvasSpreadsheetXlsx(
   if (firstSheet === undefined) {
     return { ok: false, message: "XLSX workbook contained no readable cells." };
   }
-  const seenNames = new Set<string>();
-  const names = workbookNames
-    .flatMap((entry) => {
-      const sheet = importedSheetsByName.get(entry.sheetName.trim().toLowerCase());
-      const key = entry.name.toLowerCase();
-      if (sheet === undefined || seenNames.has(key)) return [];
-      // The workbook counts its header row; the sheet starts after it.
-      const startRow = entry.startRow - sheet.headerRows;
-      const endRow = entry.endRow - sheet.headerRows;
-      if (startRow < 1) return [];
-      const start = `${indexToColumnLetters(entry.startCol)}${String(startRow)}`;
-      const end = `${indexToColumnLetters(entry.endCol)}${String(endRow)}`;
-      const range = start === end ? start : `${start}:${end}`;
-      if (!canvasSpreadsheetNamedRangeIsValid(range)) return [];
-      seenNames.add(key);
-      return [{ name: entry.name, sheetId: sheet.sheetId, range }];
-    })
-    .slice(0, CANVAS_MAX_SPREADSHEET_NAMES);
   try {
     const block = decodeCanvasSpreadsheetBlock({
       schemaVersion: CANVAS_SCHEMA_VERSION,

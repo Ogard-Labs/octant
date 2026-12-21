@@ -1100,7 +1100,11 @@ and the envelope, refused every sheet with a cell.
   selection's name when one names exactly those cells, and its address
   otherwise: typing a name or an address there goes to it, and a new name
   names the selection. An XLSX file writes each name as a defined name of the
-  workbook and reads one back when it names a range on one sheet; a share
+  workbook and reads one back when it names a range on one sheet the import
+  keeps, below that sheet's header row, as the first of its spelling ignoring
+  case, and within the limit. The names are settled before any formula is
+  read, so a formula that reads a name the import leaves out keeps its cached
+  value with a warning, as any formula Octant cannot read does. A share
   drops names, because nothing in a share evaluates a formula. Why no dots:
   a name such as `Q4.Sales` holds a cell's address, which moving a formula's
   references would rewrite.

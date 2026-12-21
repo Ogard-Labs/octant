@@ -532,6 +532,68 @@ describe("canvasSpreadsheetIo", () => {
     expect(spreadsheetCellDisplayValue(total)).toBe(150);
   });
 
+  it("settles a workbook's names before keeping formulas, so one reading a dropped name keeps its cached value", () => {
+    const definedName = (name: string, reference: string) =>
+      `<definedName name="${name}">${reference}</definedName>`;
+    const kept = Array.from({ length: 31 }, (_, index) =>
+      definedName(`Range_${String(index + 1)}`, "Sheet1!$B$2"),
+    );
+    const text = (ref: string, value: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+    const formula = (ref: string, body: string, cached: number) =>
+      `<c r="${ref}"><f>${body}</f><v>${String(cached)}</v></c>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames>${[
+            // Starts in the header row, which the sheet does not hold.
+            definedName("Revenue", "Sheet1!$B$1:$B$13"),
+            // Names a sheet the import leaves out.
+            definedName("Elsewhere", "Missing!$B$2:$B$3"),
+            definedName("Costs", "Sheet1!$B$2:$B$3"),
+            // A repeat ignoring case: the first is kept, and a formula reads it.
+            definedName("COSTS", "Sheet1!$B$4"),
+            ...kept,
+            // Past the limit of names.
+            definedName("Extra", "Sheet1!$B$5"),
+          ].join("")}</definedNames></workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1">${text("A1", "Month")}${text("B1", "Revenue")}${text("C1", "Read")}</row><row r="2">${text("A2", "Jan")}<c r="B2"><v>100</v></c>${formula("C2", "SUM(Revenue)", 1200)}</row><row r="3">${text("A3", "Feb")}<c r="B3"><v>200</v></c>${formula("C3", "SUM(Elsewhere)", 7)}</row><row r="4">${text("A4", "Mar")}<c r="B4"><v>300</v></c>${formula("C4", "SUM(COSTS)", 300)}</row><row r="5">${text("A5", "Apr")}<c r="B5"><v>400</v></c>${formula("C5", "SUM(Extra)", 9)}</row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "named", title: "Named" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const names = parsed.block.names ?? [];
+    expect(names).toHaveLength(32);
+    expect(names[0]).toEqual({ name: "Costs", sheetId: "sheet-1", range: "B1:B2" });
+    for (const dropped of ["Revenue", "Elsewhere", "COSTS", "Extra"]) {
+      expect(names.map((entry) => entry.name)).not.toContain(dropped);
+    }
+    const read = parsed.block.sheets[0]?.rows.map((row) => row.cells[2]);
+    expect(read?.[0]).toBe(1200);
+    expect(read?.[1]).toBe(7);
+    expect(read?.[2]).toMatchObject({ formula: "=SUM(COSTS)" });
+    expect(spreadsheetCellDisplayValue(read?.[2])).toBe(300);
+    expect(read?.[3]).toBe(9);
+    for (const cell of ["C2", "C3", "C5"]) {
+      expect(parsed.warnings).toContain(
+        `Sheet "Sheet1" cell ${cell}: a formula reading a name Octant leaves out replaced with its cached value.`,
+      );
+    }
+    expect(parsed.warnings.some((warning) => warning.includes("cell C4"))).toBe(false);
+  });
+
   it("reads XLSX parts that open elements they never close in time that grows with their length", () => {
     const workbook = buildSupportBundleZip(
       [
