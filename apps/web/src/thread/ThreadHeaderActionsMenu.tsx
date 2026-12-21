@@ -20,18 +20,23 @@ import { resolveThreadHandOffClient, threadHandOffMessage } from "./threadHandOf
 import { ThreadVideoArchiveConfirmation } from "./ThreadVideoArchiveConfirmation";
 
 /**
- * The **…** Thread actions button a Code thread keeps in its pane's header,
- * where a Chat thread keeps its own: Share as link, Export and Hand off, each
- * through the same dialog and receipt the Chat menu and the row menu use. A
- * Code header once offered none of them, so the three were reached from the
- * row's More in Code and from the header in Chat.
+ * The **…** Thread actions button a Code thread keeps in its pane's header
+ * (or in a row of its own where no header is drawn), as a Chat thread keeps
+ * its own: Share as link, Export and Hand off, each through the same dialog
+ * and receipt the Chat menu and the row menu use. A Code header once offered
+ * none of them, so the three were reached from the row's More in Code and
+ * from the header in Chat.
  */
 export function ThreadHeaderActionsMenu(props: {
   readonly mode: OctantMode;
   readonly threadId: string;
   readonly title: string;
-  /** The pane header's place for the button; nothing is drawn without one. */
-  readonly triggerPlace: HTMLElement | null;
+  /**
+   * The pane header's place for the button. Absent where no header is drawn
+   * around the thread (a Zen card), which keeps the button in the row this
+   * menu is drawn in; null while the header's place has not mounted.
+   */
+  readonly triggerPlace?: HTMLElement | null;
   readonly serverUrl?: string;
   readonly windowCapability?: string;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
@@ -88,7 +93,7 @@ export function ThreadHeaderActionsMenu(props: {
           },
         ]),
   ];
-  if (items.length === 0 || props.triggerPlace === null) return null;
+  if (items.length === 0) return null;
 
   const exportThread = () => {
     if (exportClient === undefined || exporting) return;
@@ -121,25 +126,30 @@ export function ThreadHeaderActionsMenu(props: {
       .finally(() => setPreparing(false));
   };
 
+  const menu = (
+    <OctantMenu
+      items={items}
+      onValueChange={(value) => {
+        if (value === "share-thread") setConfirming("share");
+        else if (value === "export-thread") exportThread();
+        else if (value === "hand-off") setConfirming("hand-off");
+      }}
+      trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
+      triggerClassName="shell-icon-button"
+      triggerLabel="Thread actions"
+      triggerTooltip="Thread actions"
+      selectionMode="action"
+      value=""
+    />
+  );
+
   return (
     <>
-      {createPortal(
-        <OctantMenu
-          items={items}
-          onValueChange={(value) => {
-            if (value === "share-thread") setConfirming("share");
-            else if (value === "export-thread") exportThread();
-            else if (value === "hand-off") setConfirming("hand-off");
-          }}
-          trigger={<Ellipsis aria-hidden="true" className="icon" size={16} />}
-          triggerClassName="shell-icon-button"
-          triggerLabel="Thread actions"
-          triggerTooltip="Thread actions"
-          selectionMode="action"
-          value=""
-        />,
-        props.triggerPlace,
-      )}
+      {props.triggerPlace === undefined
+        ? menu
+        : props.triggerPlace === null
+          ? null
+          : createPortal(menu, props.triggerPlace)}
       {confirming === "share" ? (
         <OctantConfirmDialog
           title="Share as link"

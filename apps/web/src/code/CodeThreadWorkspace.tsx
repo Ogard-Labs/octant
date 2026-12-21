@@ -2603,13 +2603,16 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             connected={!connectionLost}
             onRetry={props.controller.retry}
           />
-          {headerActionsPlace === undefined || readOnly ? null : (
+          {/* In the pane's header where one is drawn; where none is (a Zen
+              card), the button keeps this row above the transcript, as a
+              Chat thread's does. */}
+          {readOnly ? null : (
             <div className="chat-workspace__thread-actions thread-column">
               <ThreadHeaderActionsMenu
                 mode="code"
                 threadId={String(props.threadId)}
                 title={view.thread.title}
-                triggerPlace={headerActionsPlace}
+                {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
                 {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
                 {...(props.windowCapability === undefined
                   ? {}

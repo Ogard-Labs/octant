@@ -846,8 +846,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   and **Hand off…**, with the dialogs Chat's open, so the three are found in
   the same place in both modes (a Code header had no menu, and they were
   reached only from the row's More). Where no pane header is drawn around
-  the thread (a side chat, the paired web client) the button keeps a row of its own above the
-  transcript. It had that row everywhere, 36px of every Chat thread held for
+  the thread (a side chat, a Zen card, the paired web client) the button
+  keeps a row of its own above the transcript. It had that row everywhere, 36px of every Chat thread held for
   one button. The board survey coordinator’s role follows its designation,
   so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·

@@ -30,6 +30,7 @@ import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import type { CodeAttachmentClient } from "./CodeThreadWorkspace";
 import type { CodeController } from "./useCodeController";
@@ -1029,6 +1030,39 @@ describe("CodeThreadWorkspace", () => {
     await user.type(screen.getByLabelText("Follow-up message"), "check tests too");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     expect(sendFollowUp).toHaveBeenCalledWith("check tests too", [], [], [], "approval-gated");
+  });
+
+  it("keeps Thread actions in the pane header's place, or in a row of its own where none is drawn", async () => {
+    const user = userEvent.setup();
+    const props = {
+      controller: controller(),
+      providerGroups: [providerGroup()],
+      serverUrl: "http://127.0.0.1:4000",
+      threadId,
+      windowCapability: "capability",
+    };
+    // A Zen card draws no pane header, so the button keeps its own row.
+    const { unmount } = render(<CodeThreadWorkspace {...props} />);
+    const own = screen.getByRole("button", { name: "Thread actions" });
+    expect(own.closest(".chat-workspace__thread-actions")).not.toBeNull();
+    await user.click(own);
+    expect(await screen.findByRole("menuitem", { name: "Hand off…" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Export…" })).toBeVisible();
+    unmount();
+
+    const place = document.createElement("div");
+    document.body.append(place);
+    try {
+      render(
+        <ThreadHeaderActionsContext.Provider value={place}>
+          <CodeThreadWorkspace {...props} />
+        </ThreadHeaderActionsContext.Provider>,
+      );
+      expect(within(place).getByRole("button", { name: "Thread actions" })).toBeVisible();
+      expect(screen.getAllByRole("button", { name: "Thread actions" })).toHaveLength(1);
+    } finally {
+      place.remove();
+    }
   });
 
   describe("a thread whose worktree was cleaned up", () => {
