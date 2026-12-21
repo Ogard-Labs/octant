@@ -107,11 +107,7 @@ const DATE_FORMAT = "yyyy-mm-dd";
 const PERCENT_FORMAT = "0.0%";
 const COMPACT_FORMAT = '[>=1000000]0.0,,"M";[>=1000]0.0,"K";0';
 
-/**
- * The Excel number format a column's values are drawn in, the way the grid
- * draws them; undefined for General. `wholeNumbers` says whether every number
- * in the column is whole, so a grouped format shows no decimals it never needs.
- */
+/** A currency's Excel format: its symbol where it has one, else its code, then the digits it keeps. */
 function xlsxCurrencyFormat(code: CanvasSpreadsheetCurrencyCode | undefined): string {
   const named = code ?? "USD";
   const digits = named === "JPY" ? "#,##0" : "#,##0.00";
@@ -119,6 +115,11 @@ function xlsxCurrencyFormat(code: CanvasSpreadsheetCurrencyCode | undefined): st
   return symbol === undefined ? `"${named} "${digits}` : `"${symbol}"${digits}`;
 }
 
+/**
+ * The Excel number format a column's values are drawn in, the way the grid
+ * draws them; undefined for General. `wholeNumbers` says whether every number
+ * in the column is whole, so a grouped format shows no decimals it never needs.
+ */
 export function xlsxColumnNumberFormat(
   column: CanvasSpreadsheetColumn,
   wholeNumbers: boolean,
