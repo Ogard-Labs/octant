@@ -80,6 +80,80 @@ describe("a running design's page", () => {
   });
 });
 
+describe("a running page's bridge asked for Present's step", () => {
+  /**
+   * The bridge written first in a page, run against a window of its own: the
+   * parent it posts to, the listeners the page adds, and the events it
+   * dispatches, so the test sees exactly what the bridge answers.
+   */
+  function bridgeIn(pageTakes: (step: string) => boolean) {
+    const html = renderCanvasDesignPage(checkout("<p>Cart</p>"), "cart", []);
+    const script = /<script>([\s\S]*?)<\/script>/.exec(html)?.[1] ?? "";
+    const posted: Array<Record<string, unknown>> = [];
+    const listeners = new Map<string, Array<(event: unknown) => void>>();
+    class Asked {
+      readonly type: string;
+      readonly cancelable: boolean;
+      readonly detail: { readonly step: string };
+      defaultPrevented = false;
+      constructor(type: string, init: { cancelable: boolean; detail: { step: string } }) {
+        this.type = type;
+        this.cancelable = init.cancelable;
+        this.detail = init.detail;
+      }
+      preventDefault() {
+        if (this.cancelable) this.defaultPrevented = true;
+      }
+    }
+    const parent = { postMessage: (message: Record<string, unknown>) => posted.push(message) };
+    const page = {
+      parent,
+      CustomEvent: Asked,
+      setInterval: () => 0,
+      addEventListener: (type: string, listener: (event: unknown) => void) => {
+        listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      },
+      dispatchEvent: (event: Asked) => {
+        for (const listener of listeners.get(event.type) ?? []) listener(event);
+        return !event.defaultPrevented;
+      },
+    };
+    const document = { addEventListener: () => undefined, documentElement: null };
+    new Function("window", "document", script)(page, document);
+    // The page's own script listens after the bridge, as it is written after it.
+    page.addEventListener("octant-step", (event) => {
+      const asked = event as Asked;
+      if (pageTakes(asked.detail.step)) asked.preventDefault();
+    });
+    const ask = (data: unknown, source: unknown = parent) => {
+      for (const listener of listeners.get("message") ?? []) listener({ source, data });
+    };
+    const answers = () => posted.filter((message) => message.type === "step-result");
+    return { ask, answers };
+  }
+  const channel = "octant-design-frame@1";
+
+  it("answers that the page used the step when its listener took it, and not otherwise", () => {
+    const { ask, answers } = bridgeIn((step) => step === "next");
+    ask({ channel, type: "step", step: "next", id: 1 });
+    ask({ channel, type: "step", step: "previous", id: 2 });
+    expect(answers()).toEqual([
+      { channel, type: "step-result", id: 1, used: true },
+      { channel, type: "step-result", id: 2, used: false },
+    ]);
+  });
+
+  it("answers nothing to a step it does not know, a malformed id, or a message from elsewhere", () => {
+    const { ask, answers } = bridgeIn(() => true);
+    ask({ channel, type: "step", step: "reload", id: 1 });
+    ask({ channel, type: "step", step: "next", id: -1 });
+    ask({ channel, type: "step", step: "next", id: 1.5 });
+    ask({ channel: "elsewhere", type: "step", step: "next", id: 1 });
+    ask({ channel, type: "step", step: "next", id: 1 }, { postMessage: () => undefined });
+    expect(answers()).toEqual([]);
+  });
+});
+
 describe("a running document design drawn from a named frame", () => {
   const report = {
     blockId: "report",

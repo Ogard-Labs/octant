@@ -28,7 +28,7 @@ import {
   type ReactNode,
 } from "react";
 import type { DesignAssetRuntime } from "./designDocument";
-import type { DesignRunRuntime } from "./designRunningFrame";
+import type { DesignRunRuntime, DesignStepAsk } from "./designRunningFrame";
 import { DesignFrameView, RunningSlidePage, useSize } from "./DesignBlock";
 import { MockupFrame } from "./MockupBlock";
 import { CanvasBlockRenderer } from "./CanvasBlock";
@@ -100,6 +100,11 @@ export function DeckSlideView(props: {
   readonly onRunStopped?: (message: string) => void;
   /** The desktop's reserved shortcut was pressed in a running slide. */
   readonly onRunLeave?: () => void;
+  /**
+   * Takes the way to ask a running slide's page for Present's next or
+   * previous, once the page beats; returns its release.
+   */
+  readonly onRunStepper?: (ask: DesignStepAsk) => () => void;
 }) {
   const { slide, block } = props.entry;
   const height = (props.width * SLIDE.height) / SLIDE.width;
@@ -136,6 +141,7 @@ export function DeckSlideView(props: {
               width={props.width}
               {...(props.onRunStopped === undefined ? {} : { onStopped: props.onRunStopped })}
               {...(props.onRunLeave === undefined ? {} : { onLeave: props.onRunLeave })}
+              {...(props.onRunStepper === undefined ? {} : { onStepper: props.onRunStepper })}
             />
           ) : (
             still

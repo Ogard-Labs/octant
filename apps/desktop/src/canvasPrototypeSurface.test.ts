@@ -863,6 +863,28 @@ describe("a person's input", () => {
     expect(decodeCanvasPrototypeInput(key(["meta"]), "linux")).toEqual(key(["meta"]));
   });
 
+  it("takes Present's next or previous step under a whole id, and nothing more on it", () => {
+    expect(decodeCanvasPrototypeInput({ type: "step", step: "next", id: 0 }, "darwin")).toEqual({
+      type: "step",
+      step: "next",
+      id: 0,
+    });
+    expect(
+      decodeCanvasPrototypeInput(
+        { type: "step", step: "previous", id: 7, script: "alert(1)" },
+        "linux",
+      ),
+    ).toEqual({ type: "step", step: "previous", id: 7 });
+    for (const refused of [
+      { type: "step", step: "first", id: 1 },
+      { type: "step", step: "next", id: -1 },
+      { type: "step", step: "next", id: 0.5 },
+      { type: "step", step: "next" },
+    ]) {
+      expect(decodeCanvasPrototypeInput(refused, "darwin")).toBeUndefined();
+    }
+  });
+
   it("takes only the pointer, wheel, key, focus, and edit commands a person can give", () => {
     for (const refused of [
       { type: "contextMenu", x: 0, y: 0 },

@@ -7,6 +7,7 @@ import {
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
   CANVAS_DESIGN_PAGE_PATH,
   CANVAS_DESIGN_RUN_TICKET_TTL_MS,
+  CANVAS_DESIGN_STEP_EVENT,
   CANVAS_DESIGN_VIEWPORT,
   type CanvasBlockId,
   type CanvasDesignAssetResolution,
@@ -302,7 +303,10 @@ export function canvasDesignPagePath(ticket: string): string {
  * keeps its own references so an author who replaces `setInterval` or
  * `postMessage` later does not silence it by accident. It is not a boundary:
  * the author's script can post the same messages, and the host bounds each
- * one. It asks the host for nothing.
+ * one. It asks the host for nothing. When Present asks for the next or
+ * previous step it offers the page a cancelable `octant-step` event and
+ * answers, under the question's id, whether the page took the step; the
+ * answer is a yes or no, and Present reads it only for a question it asked.
  */
 const BRIDGE_SCRIPT = `(function () {
   "use strict";
@@ -352,8 +356,25 @@ const BRIDGE_SCRIPT = `(function () {
     }
     window.addEventListener("resize", measure);
   });
+  var stepEvent = ${JSON.stringify(CANVAS_DESIGN_STEP_EVENT)};
+  var Asked = window.CustomEvent;
+  var dispatch = window.dispatchEvent.bind(window);
+  var step = function (data) {
+    var id = data.id;
+    if ((data.step !== "next" && data.step !== "previous") || typeof id !== "number" || id < 0 || id % 1 !== 0) return;
+    var used = false;
+    try {
+      used = !dispatch(new Asked(stepEvent, { cancelable: true, detail: { step: data.step } }));
+    } catch (_) {}
+    post("step-result", { id: id, used: used });
+  };
   window.addEventListener("message", function (event) {
-    if (event.source !== host || !event.data || event.data.channel !== channel || event.data.type !== "theme") return;
+    if (event.source !== host || !event.data || event.data.channel !== channel) return;
+    if (event.data.type === "step") {
+      step(event.data);
+      return;
+    }
+    if (event.data.type !== "theme") return;
     var root = document.documentElement;
     if (!root) return;
     if (event.data.scheme === "dark" || event.data.scheme === "light") {

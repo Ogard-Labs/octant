@@ -4269,6 +4269,18 @@ export const CANVAS_DESIGN_RUN_TICKET_TTL_MS = 10_000;
 export const CANVAS_DESIGN_BRIDGE_CHANNEL = "octant-design-frame@1";
 export const CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS = 1_000;
 export const CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH = 280;
+/**
+ * The event a running page's bridge dispatches on its window when Present asks
+ * it for the next or previous step (`event.detail.step` is `"next"` or
+ * `"previous"`). It is cancelable: a page that takes the step itself calls
+ * `preventDefault()`, and the bridge answers Present that it was used, so the
+ * deck stays on the slide. The question carries the step alone and the answer
+ * a yes or no; neither can carry anything else.
+ */
+export const CANVAS_DESIGN_STEP_EVENT = "octant-step";
+/** The steps Present asks a running slide's page to take. */
+export const CANVAS_DESIGN_STEPS = ["next", "previous"] as const;
+export type CanvasDesignStep = (typeof CANVAS_DESIGN_STEPS)[number];
 
 /**
  * The workspace theme a design frame is drawn in: the scheme and the computed

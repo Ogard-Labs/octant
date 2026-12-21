@@ -501,6 +501,8 @@ describe("createCanvasAgentTools", () => {
     expect(design.guidance?.design).toContain('<script type="text/jsx">');
     expect(design.guidance?.design).toContain('"react" (React 19.3.1');
     expect(design.guidance?.design).toContain('"reveal" (reveal.js 6.0.2, Reveal');
+    // A running slide is taught how to take Present's Next and Previous.
+    expect(design.guidance?.design).toContain('a cancelable "octant-step" event on window');
 
     const overview = (
       await set.execute({

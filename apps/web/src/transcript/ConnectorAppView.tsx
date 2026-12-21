@@ -548,9 +548,10 @@ function useAppBridge(stop: (note: string) => void) {
       // The reader has already clamped the height to the running bounds.
       if (message.type === "size") {
         setHeight(message.height);
-      } else {
+      } else if (message.type === "error") {
         setErrors((current) => [...current, message.message].slice(-RUNNING_DESIGN_MAX_ERRORS));
       }
+      // An app is never asked for a step, so an answer to one is ignored.
     },
     [stop],
   );

@@ -625,6 +625,251 @@ describe("deck interactive slides", () => {
   });
 });
 
+describe("deck interactive slides asked for Present's steps", () => {
+  const PAGE = `http://127.0.0.1:3773/api/canvas/design-page?ticket=${"b".repeat(43)}`;
+  const CHANNEL = "octant-design-frame@1";
+  const orbit = decodeCanvasBlock({
+    ...base,
+    blockId: "orbit",
+    kind: "design",
+    title: "Orbit",
+    size: "slide",
+    runsScript: true,
+    frames: [{ frameId: "scene", title: "Scene", html: "<p>Orbit</p><script>void 0;</script>" }],
+  });
+  const talk = decodeCanvasBlock({
+    ...base,
+    blockId: "talk",
+    kind: "deck",
+    title: "Talk",
+    slides: [
+      { slideId: "a", blockId: "orbit", frameId: "scene" },
+      { slideId: "b", blockId: "signups" },
+    ],
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete (window as { octantHost?: unknown }).octantHost;
+  });
+
+  function runtimeIn(drawnIn: DesignRunRuntime["drawnIn"]): DesignRunRuntime {
+    return {
+      start: async () => ({ kind: "ready", url: PAGE }),
+      contained: drawnIn === "desktop-surface",
+      drawnIn,
+      runsOnOpen: false,
+    };
+  }
+
+  const runningPages = (player: HTMLElement) =>
+    player.querySelectorAll("iframe[sandbox='allow-scripts']");
+
+  /** A message the running page in a frame posts to the window that holds it. */
+  function fromFrame(holder: Window, frame: HTMLIFrameElement, data: Record<string, unknown>) {
+    const Message = (holder as Window & typeof globalThis).MessageEvent;
+    act(() => {
+      holder.dispatchEvent(
+        new Message("message", {
+          data: { channel: CHANNEL, ...data },
+          origin: "null",
+          source: frame.contentWindow,
+        }),
+      );
+    });
+  }
+
+  /** Present open on the running slide, its page drawn in a frame of this window. */
+  async function runningInFrame() {
+    const user = userEvent.setup();
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [orbit, chart, talk] }}
+        designRunRuntime={runtimeIn("frame")}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Talk" });
+    await user.click(within(player).getByRole("button", { name: "Run" }));
+    const frame = await waitFor(() => {
+      const found = player.querySelector<HTMLIFrameElement>("iframe[sandbox='allow-scripts']");
+      if (found === null || found.contentWindow === null) throw new Error("not running yet");
+      return found;
+    });
+    const page = frame.contentWindow;
+    if (page === null) throw new Error("expected the page's window");
+    const asked: Array<{ readonly step: unknown; readonly id: number }> = [];
+    vi.spyOn(page, "postMessage").mockImplementation((message: unknown) => {
+      const sent = message as {
+        readonly type?: unknown;
+        readonly step: unknown;
+        readonly id: number;
+      };
+      if (sent.type === "step") asked.push(sent);
+    });
+    return { user, player, frame, asked };
+  }
+
+  it("offers the running slide Next first, and moves the deck only when the page did not use it", async () => {
+    const { user, player, frame, asked } = await runningInFrame();
+    fromFrame(window, frame, { type: "heartbeat" });
+    // On the first slide Previous is offered too while it runs: the page may
+    // have a step to take back.
+    expect(within(player).getByRole("button", { name: "Previous slide" })).toBeEnabled();
+
+    fireEvent.keyDown(player, { key: "ArrowRight" });
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toEqual({ channel: CHANNEL, type: "step", step: "next", id: asked[0]?.id });
+    // The page used it: the deck stays on the slide.
+    fromFrame(window, frame, { type: "step-result", id: asked[0]?.id, used: true });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(within(player).getByText("1 / 2")).toBeInTheDocument();
+    expect(runningPages(player)).toHaveLength(1);
+
+    // Next asks again; the page had nothing more, so the deck moves.
+    await user.click(within(player).getByRole("button", { name: "Next slide" }));
+    await waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toMatchObject({ step: "next" });
+    expect(asked[1]?.id).not.toBe(asked[0]?.id);
+    fromFrame(window, frame, { type: "step-result", id: asked[1]?.id, used: false });
+    await waitFor(() => expect(within(player).getByText("2 / 2")).toBeInTheDocument());
+    expect(runningPages(player)).toHaveLength(0);
+  });
+
+  it("moves the deck when the running slide does not answer in time, and reads no answer to another question", async () => {
+    const { player, frame, asked } = await runningInFrame();
+    fromFrame(window, frame, { type: "heartbeat" });
+    fireEvent.keyDown(player, { key: "ArrowLeft" });
+    await waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toMatchObject({ step: "previous" });
+    fireEvent.keyDown(player, { key: "ArrowRight" });
+    // An answer under an id Present never asked is not an answer.
+    fromFrame(window, frame, { type: "step-result", id: 9_999, used: true });
+    // Unanswered, Previous does nothing on the first slide and Next moves on.
+    await waitFor(() => expect(within(player).getByText("2 / 2")).toBeInTheDocument(), {
+      timeout: 3_000,
+    });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("moves the deck at once for a slide in the audience's window, which hears the page but cannot ask it", async () => {
+    const user = userEvent.setup();
+    const holder = document.createElement("iframe");
+    document.body.append(holder);
+    const page = holder.contentDocument;
+    const view = holder.contentWindow as (Window & typeof globalThis) | null;
+    if (page === null || view === null) throw new Error("expected the audience's window");
+    const audience = {
+      document: page,
+      innerWidth: 1280,
+      innerHeight: 720,
+      closed: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      close: vi.fn(),
+    };
+    vi.spyOn(window, "open").mockReturnValue(audience as unknown as Window);
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [orbit, chart, talk] }}
+        designRunRuntime={runtimeIn("frame")}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Talk" });
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    vi.useFakeTimers();
+    fireEvent.click(within(player).getByRole("button", { name: "Run" }));
+    await act(async () => {
+      for (let tick = 0; tick < 8; tick += 1) await Promise.resolve();
+    });
+    const slide = page.querySelector<HTMLIFrameElement>("iframe[sandbox='allow-scripts']");
+    if (slide === null || slide.contentWindow === null) throw new Error("expected the slide");
+    expect(runningPages(player)).toHaveLength(0);
+    // The page's messages are read in the audience's window, where its frame
+    // is: it beats there past the first allowance and keeps running.
+    for (let passed = 0; passed < 12_000; passed += 1_000) {
+      fromFrame(view, slide, { type: "heartbeat" });
+      act(() => vi.advanceTimersByTime(1_000));
+    }
+    expect(page.querySelector("iframe[sandbox='allow-scripts']")).toBe(slide);
+    const asked = vi.spyOn(slide.contentWindow, "postMessage");
+    fireEvent.keyDown(player, { key: "ArrowRight" });
+    expect(within(player).getByText("2 / 2")).toBeInTheDocument();
+    expect(asked).not.toHaveBeenCalled();
+    holder.remove();
+  });
+
+  it("asks a running slide on the desktop for Present's step through the prototype host", async () => {
+    const listeners = new Set<(event: unknown) => void>();
+    const inputs: Array<Record<string, unknown>> = [];
+    const opened: Array<string> = [];
+    (window as { octantHost?: unknown }).octantHost = {
+      prepareCanvasPrototypeSurface: async () => ({ status: "ready" }),
+      openCanvasPrototype: async (request: { readonly surfaceId: string }) => {
+        opened.push(request.surfaceId);
+        return { status: "open" };
+      },
+      subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      sendCanvasPrototypeInput: async (_surfaceId: string, input: Record<string, unknown>) => {
+        inputs.push(input);
+      },
+      resizeCanvasPrototype: async () => undefined,
+      acknowledgeCanvasPrototypeFrame: async () => undefined,
+      closeCanvasPrototype: async () => undefined,
+      setProviderCredential: () => undefined,
+      providerCredentialStatus: () => undefined,
+      clearProviderCredential: () => undefined,
+      listProviderApiKeys: () => undefined,
+      addProviderApiKey: () => undefined,
+      renameProviderApiKey: () => undefined,
+      replaceProviderApiKey: () => undefined,
+      removeProviderApiKey: () => undefined,
+      setActiveProviderApiKey: () => undefined,
+      moveProviderApiKey: () => undefined,
+    };
+    const fromHost = (payload: Record<string, unknown>) =>
+      act(() => {
+        for (const listener of listeners) {
+          listener({
+            kind: "bridge",
+            surfaceId: opened.at(-1),
+            payload: { channel: CHANNEL, ...payload },
+          });
+        }
+      });
+    const user = userEvent.setup();
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [orbit, chart, talk] }}
+        designRunRuntime={runtimeIn("desktop-surface")}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Talk" });
+    await user.click(within(player).getByRole("button", { name: "Run" }));
+    const surface = await within(player).findByRole("application");
+    await waitFor(() => expect(opened).toHaveLength(1));
+    fromHost({ type: "heartbeat" });
+
+    expect(surface).toBeInTheDocument();
+    // The arrow asks the page first, then moves the deck.
+    act(() => within(player).getByRole("button", { name: "Stop" }).focus());
+    fireEvent.keyDown(document.activeElement ?? player, { key: "ArrowRight" });
+    await waitFor(() => expect(inputs.filter((input) => input.type === "step")).toHaveLength(1));
+    const question = inputs.find((input) => input.type === "step");
+    expect(question).toEqual({ type: "step", step: "next", id: question?.id });
+    fromHost({ type: "step-result", id: question?.id, used: false });
+    await waitFor(() => expect(within(player).getByText("2 / 2")).toBeInTheDocument());
+  });
+});
+
 describe("deck slides copied as pictures", () => {
   const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
 

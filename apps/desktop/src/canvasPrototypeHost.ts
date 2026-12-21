@@ -197,6 +197,12 @@ export const CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL = "octant-canvas-prototype-bri
  * tool calls on. It repeats the string in `canvasPrototypePreload.ts`.
  */
 export const CANVAS_PROTOTYPE_APP_RESULT_CHANNEL = "octant-canvas-prototype-app-result";
+/**
+ * What the host sends a page's preload Present's next or previous step on,
+ * for the page's bridge to offer the page. It repeats the string in
+ * `canvasPrototypePreload.ts`.
+ */
+export const CANVAS_PROTOTYPE_STEP_CHANNEL = "octant-canvas-prototype-step";
 
 const SURFACE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** A prototype paints at most this often; each paint crosses two processes. */
@@ -224,6 +230,8 @@ export const MAX_BRIDGE_MESSAGES_PER_SECOND = 251;
 export const MAX_RELAYS_PER_PAGE = 8;
 
 export type CanvasPrototypeModifier = "shift" | "control" | "alt" | "meta";
+/** A step Present asks a running slide's page to take before it moves the deck. */
+export type CanvasPrototypeStep = "next" | "previous";
 export type CanvasPrototypeEditCommand = "copy" | "cut" | "paste" | "selectAll" | "undo" | "redo";
 const EDIT_COMMANDS: ReadonlySet<string> = new Set<CanvasPrototypeEditCommand>([
   "copy",
@@ -258,7 +266,15 @@ export type CanvasPrototypeInput =
       readonly modifiers: ReadonlyArray<CanvasPrototypeModifier>;
     }
   | { readonly type: "focus" | "blur" }
-  | { readonly type: "edit"; readonly command: CanvasPrototypeEditCommand };
+  | { readonly type: "edit"; readonly command: CanvasPrototypeEditCommand }
+  /**
+   * Present's next or previous, asked of the page by its bridge under `id`;
+   * the page's answer comes back as a bridge message naming the same id.
+   */
+  | { readonly type: "step"; readonly step: CanvasPrototypeStep; readonly id: number };
+
+/** The input played back on a page as a person's own: everything but a step. */
+export type CanvasPrototypePlayedInput = Exclude<CanvasPrototypeInput, { readonly type: "step" }>;
 
 /** The design page as the app fetched it from the host. */
 export interface CanvasPrototypeHostPage {
@@ -405,6 +421,8 @@ export interface CanvasPrototypeHostPagePort {
   readonly onBridge: (listener: (payload: unknown) => void) => void;
   /** Hands the page's preload the answer to one of the page's tool calls. */
   readonly answerAppCall: (answer: { readonly id: number; readonly payload: string }) => void;
+  /** Offers the page Present's step, through its preload and bridge. */
+  readonly askStep: (question: { readonly id: number; readonly step: CanvasPrototypeStep }) => void;
   readonly onGone: (listener: () => void) => void;
   readonly onNavigation: (listener: (event: CanvasPrototypeCancellable) => void) => void;
   readonly refuseNewWindows: () => void;
@@ -412,7 +430,7 @@ export interface CanvasPrototypeHostPagePort {
   /** Lets the page be closed whatever its `beforeunload` asks. */
   readonly refuseUnloadPrompts: () => void;
   readonly load: (url: string) => void;
-  readonly input: (input: CanvasPrototypeInput) => void;
+  readonly input: (input: CanvasPrototypePlayedInput) => void;
   readonly setSize: (width: number, height: number) => void;
   readonly close: () => void;
 }
@@ -564,6 +582,14 @@ function capBridgeMessages(forward: (payload: unknown) => void): (payload: unkno
  */
 function admittedInput(input: CanvasPrototypeInput): CanvasPrototypeInput | undefined {
   if (input.type === "edit" && !EDIT_COMMANDS.has(input.command)) return undefined;
+  if (
+    input.type === "step" &&
+    ((input.step !== "next" && input.step !== "previous") ||
+      !Number.isSafeInteger(input.id) ||
+      input.id < 0)
+  ) {
+    return undefined;
+  }
   return input;
 }
 
@@ -905,7 +931,12 @@ export function createCanvasPrototypeHost(options: CanvasPrototypeHostOptions) {
           return;
         case "input": {
           const input = admittedInput(command.input);
-          if (input !== undefined) pages.get(command.surfaceId)?.input(input);
+          if (input === undefined) return;
+          const page = pages.get(command.surfaceId);
+          // A step is a question for the page's bridge, never an event the
+          // page receives as the person's own.
+          if (input.type === "step") page?.askStep({ id: input.id, step: input.step });
+          else page?.input(input);
           return;
         }
         case "drawn":
@@ -1000,7 +1031,7 @@ function runEditCommand(contents: WebContents, command: CanvasPrototypeEditComma
 type ElectronInput = MouseInputEvent | MouseWheelInputEvent | KeyboardInputEvent;
 
 /** The event Chromium takes for a forwarded pointer, wheel, or key; focus and edits are not events. */
-function electronInput(input: CanvasPrototypeInput): ElectronInput | undefined {
+function electronInput(input: CanvasPrototypePlayedInput): ElectronInput | undefined {
   switch (input.type) {
     case "focus":
     case "blur":
@@ -1178,6 +1209,9 @@ export async function runCanvasPrototypeHost(): Promise<void> {
             answerAppCall: (answer) => {
               if (!contents.isDestroyed())
                 contents.send(CANVAS_PROTOTYPE_APP_RESULT_CHANNEL, answer);
+            },
+            askStep: (question) => {
+              if (!contents.isDestroyed()) contents.send(CANVAS_PROTOTYPE_STEP_CHANNEL, question);
             },
             onGone: (listener) => {
               contents.on("render-process-gone", () => listener());

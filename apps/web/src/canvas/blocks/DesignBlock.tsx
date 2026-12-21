@@ -35,6 +35,7 @@ import {
   type CanvasDesignDeviceSize,
   type CanvasDesignFontFaceResolution,
   type CanvasDesignSize,
+  type CanvasDesignStep,
 } from "@octant/contracts/canvas";
 import { CANVAS_NETWORK_PAGE_RENEW_INTERVAL_MS } from "@octant/contracts/canvas-network";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -67,8 +68,10 @@ import {
   RUNNING_DESIGN_MIN_HEIGHT,
   prepareDesktopSurface,
   RUNNING_DESIGN_SANDBOX,
+  RUNNING_DESIGN_STEP_ANSWER_MS,
   type DesignBridgeMessage,
   type DesignRunRuntime,
+  type DesignStepAsk,
 } from "./designRunningFrame";
 import { DesktopPrototypeSurface } from "./DesktopPrototypeSurface";
 import {
@@ -1887,6 +1890,7 @@ export function RunningSlidePage({
   still,
   onStopped,
   onLeave,
+  onStepper,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frameId: string;
@@ -1898,6 +1902,11 @@ export function RunningSlidePage({
   readonly onStopped?: (message: string) => void;
   /** The desktop's reserved shortcut was pressed in the page. */
   readonly onLeave?: () => void;
+  /**
+   * Takes the way to ask the page for Present's next or previous, once the
+   * page beats and can be asked; returns its release.
+   */
+  readonly onStepper?: (ask: DesignStepAsk) => () => void;
 }) {
   const [state, setState] = useState<RunState>({ kind: "idle" });
   const frameRef = useRef<HTMLElement | null>(null);
@@ -1993,6 +2002,7 @@ export function RunningSlidePage({
           onLeave={leave}
           onStop={stop}
           url={state.url}
+          {...(onStepper === undefined ? {} : { onStepper })}
         />
       ) : (
         still
@@ -2087,6 +2097,7 @@ function RunningFrame({
   onStop,
   onError,
   onLeave,
+  onStepper,
   box,
   frameId,
 }: {
@@ -2110,6 +2121,8 @@ function RunningFrame({
   readonly onStop: (why: RunStopReason) => void;
   readonly onError: (message: string) => void;
   readonly onLeave: () => void;
+  /** Takes the way to ask the page for Present's next or previous; returns its release. */
+  readonly onStepper?: (ask: DesignStepAsk) => () => void;
 }) {
   const [height, setHeight] = useState(() =>
     initialDocumentHeight(block, RUNNING_DESIGN_MIN_HEIGHT, RUNNING_DESIGN_MAX_HEIGHT),
@@ -2129,15 +2142,67 @@ function RunningFrame({
     },
     [frameRef],
   );
+  // Present's next and previous are asked of the page once it beats: each
+  // question waits for its answer under its own id, and an answer that does
+  // not come in time is a step the page did not use.
+  const [beating, setBeating] = useState(false);
+  const answers = useRef(new Map<number, (used: boolean) => void>());
+  const asked = useRef(0);
+  const desktopStepper = useRef<((step: CanvasDesignStep, id: number) => void) | undefined>(
+    undefined,
+  );
   const take = useCallback(
     (message: DesignBridgeMessage | undefined) => {
       if (message === undefined) return;
-      if (message.type === "heartbeat") heard();
-      else if (message.type === "size") setHeight(message.height);
+      if (message.type === "heartbeat") {
+        heard();
+        setBeating(true);
+      } else if (message.type === "size") setHeight(message.height);
+      else if (message.type === "step-result") answers.current.get(message.id)?.(message.used);
       else onError(message.message);
     },
     [heard, onError],
   );
+  const ask = useCallback<DesignStepAsk>(
+    (step) =>
+      new Promise<boolean>((resolve) => {
+        asked.current += 1;
+        const id = asked.current;
+        const settle = (used: boolean) => {
+          window.clearTimeout(timer);
+          answers.current.delete(id);
+          resolve(used);
+        };
+        const timer = window.setTimeout(() => settle(false), RUNNING_DESIGN_STEP_ANSWER_MS);
+        answers.current.set(id, settle);
+        const element = frameRef.current;
+        const page =
+          element !== null && element.tagName === "IFRAME"
+            ? (element as HTMLIFrameElement).contentWindow
+            : null;
+        if (onDesktopSurface && desktopStepper.current !== undefined) {
+          desktopStepper.current(step, id);
+        } else if (!onDesktopSurface && page !== null) {
+          page.postMessage({ channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "step", step, id }, "*");
+        } else settle(false);
+      }),
+    [frameRef, onDesktopSurface],
+  );
+  // A page in a browser frame takes only what its parent window posts, so a
+  // page Present draws in the audience's window is never asked from this
+  // one: there the arrows move the deck, as they do for a page that never
+  // answers.
+  useEffect(() => {
+    if (!beating || onStepper === undefined) return undefined;
+    const holder = frameRef.current?.ownerDocument.defaultView;
+    if (!onDesktopSurface && holder !== window) return undefined;
+    const release = onStepper(ask);
+    const pending = answers.current;
+    return () => {
+      release();
+      for (const settle of [...pending.values()]) settle(false);
+    };
+  }, [ask, beating, frameRef, onDesktopSurface, onStepper]);
   const countLoad = useCallback(
     (event: SyntheticEvent<HTMLIFrameElement>) => {
       loads.current += 1;
@@ -2208,6 +2273,7 @@ function RunningFrame({
         onLeave={onLeave}
         onPainted={painted}
         src={url}
+        stepper={desktopStepper}
         style={style}
         title={`${block.title}, running prototype`}
         width={page.width}

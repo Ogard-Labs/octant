@@ -2099,9 +2099,22 @@ Allow network switch
   where a running page is not network-contained, the line under the bar says
   so before Run; with Allow network on it says the slide can fetch public
   addresses. With the presenter view open the page runs in the audience's
-  window and the presenter's bar holds Running and Stop. Present's arrow keys
-  move the deck; a page the presenter clicked into keeps its keys, and the
-  desktop's reserved shortcut leaves it for Stop.
+  window and the presenter's bar holds Running and Stop.
+- **Present's steps.** A running page the presenter clicked into keeps its
+  keys, and the desktop's reserved shortcut leaves it for Stop. Elsewhere in
+  Present, the arrow and Page keys, Space, and Next and Previous offer the
+  step to the page first: the bridge raises a cancelable `octant-step` event
+  in the page whose `detail.step` is `next` or `previous`, and answers whether
+  the page cancelled it. The deck moves when the page did not use the step,
+  when no answer comes within half a second, before the page's first
+  heartbeat, and in a browser when the page runs in the audience's window,
+  where the presenter's window is not the page's parent and cannot ask it.
+  Steps pressed while one waits are offered in turn. While a slide runs,
+  Next and Previous stay enabled at the deck's ends, since the page may hold
+  a step of its own. The question carries the step and an id, the answer
+  that id and whether the page used it, and neither grants anything else. A
+  page that claims every step keeps Present on itself until the presenter
+  chooses Stop or leaves Present, both outside the page.
 - **No builds.** A running slide steps through itself, so a build on one is
   refused `deck-build-running-slide`.
 - **Shares.** From share version 34 (`CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION`)

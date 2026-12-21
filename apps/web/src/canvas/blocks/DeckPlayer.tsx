@@ -16,7 +16,7 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
 import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
 import type { DesignAssetRuntime } from "./designDocument";
-import type { DesignRunRuntime } from "./designRunningFrame";
+import type { DesignRunRuntime, DesignStepAsk } from "./designRunningFrame";
 import { FullscreenButton, useFullscreen, useSize } from "./DesignBlock";
 import { DeckSlideView, useReducedMotion, type DeckSlideEntry } from "./DeckSlide";
 import { openPresentAudience, type PresentAudience } from "./presentAudience";
@@ -98,6 +98,36 @@ export function DeckPlayer(props: {
     },
     [last, stepsOf],
   );
+  // A running slide's page is offered Next and Previous first, and the deck
+  // moves only when the page answers that it did not use the step, or does
+  // not answer in time. Steps asked while one waits are asked in turn, so a
+  // run of presses keeps its order. With no page to ask the deck moves at once.
+  const stepper = useRef<DesignStepAsk | undefined>(undefined);
+  const asking = useRef<Promise<void>>(Promise.resolve());
+  const waiting = useRef(0);
+  const takeStepper = useCallback((ask: DesignStepAsk) => {
+    stepper.current = ask;
+    return () => {
+      if (stepper.current === ask) stepper.current = undefined;
+    };
+  }, []);
+  const advance = useCallback(
+    (by: 1 | -1) => {
+      if (stepper.current === undefined && waiting.current === 0) {
+        step(by);
+        return;
+      }
+      waiting.current += 1;
+      asking.current = asking.current.then(async () => {
+        const ask = stepper.current;
+        const used =
+          ask === undefined ? false : await ask(by > 0 ? "next" : "previous").catch(() => false);
+        waiting.current -= 1;
+        if (!used) step(by);
+      });
+    },
+    [step],
+  );
   // The page's keys move the slides while the player is open, so they still
   // work after the last Next button is disabled and focus falls to the page.
   // A control that reads arrows itself (a field, a slider, a tab strip) keeps
@@ -115,9 +145,9 @@ export function DeckPlayer(props: {
       if (by === 0) return;
       event.preventDefault();
       event.stopPropagation();
-      step(by);
+      advance(by);
     },
-    [step],
+    [advance],
   );
   useEffect(() => {
     document.addEventListener("keydown", onKey, true);
@@ -191,6 +221,7 @@ export function DeckPlayer(props: {
             live: true,
             onRunStopped: runStoppedHere,
             onRunLeave: leaveRunning,
+            onRunStepper: takeStepper,
           }
         : {})}
     />
@@ -290,8 +321,8 @@ export function DeckPlayer(props: {
             ) : null}
             <OctantButton
               aria-label="Previous slide"
-              disabled={index === 0 && at.step === 0}
-              onClick={() => step(-1)}
+              disabled={index === 0 && at.step === 0 && !running}
+              onClick={() => advance(-1)}
               size="icon"
               type="button"
               variant="ghost"
@@ -300,8 +331,8 @@ export function DeckPlayer(props: {
             </OctantButton>
             <OctantButton
               aria-label="Next slide"
-              disabled={atEnd}
-              onClick={() => step(1)}
+              disabled={atEnd && !running}
+              onClick={() => advance(1)}
               size="icon"
               type="button"
               variant="ghost"
