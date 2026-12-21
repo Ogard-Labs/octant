@@ -3431,7 +3431,8 @@ the suggestion and replaces it. A revision that changes nothing clears it.
 
 The agent's tool result says that nothing changed yet: the revision waits for
 the person, the Canvas stays at its sequence, and the agent should tell the
-person what it suggested. `read` names the setting and the waiting suggestion
+person what it suggested. A revision that changes nothing says instead that
+nothing waits, and that the earlier suggestion, if one waited, is withdrawn. `read` names the setting and the waiting suggestion
 for the owning thread only. The guidance travels with `read` and the result,
 never in the first prompt.
 

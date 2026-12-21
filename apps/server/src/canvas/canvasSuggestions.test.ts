@@ -410,29 +410,34 @@ describe("the person's setting", () => {
   });
 });
 
+/** The Canvas tool as the Canvas's own thread runs it. */
+function canvasTool(service: CanvasService) {
+  const tools = createCanvasAgentTools({
+    windowId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+    thread: {
+      id: ids.thread,
+      projectId: ids.project,
+      providerInstanceId: ids.provider,
+      modelId: "octant-test-model",
+    } as never,
+    port: {
+      activeContext: () => ({ mode: "chat", projectId: ids.project }),
+      project: async () => ({ id: ids.project, type: "chat", lifecycle: "active" }),
+      canvas: service,
+      pendingSuggestion: (id) => service.pendingSuggestion(id),
+      markReader: () => ({ status: "nothing-to-mark" }),
+      uuid: () => crypto.randomUUID(),
+      hostId: "local" as never,
+    },
+  });
+  return (input: Record<string, unknown>) =>
+    tools.execute({ name: CANVAS_TOOL_NAME, inputJson: JSON.stringify(input) });
+}
+
 describe("the Canvas tool on a Canvas set to have its agent suggest", () => {
   it("says the revision waits for the person, and reads and edits the Canvas as the agent left it", async () => {
     const { service, head } = harness();
-    const tools = createCanvasAgentTools({
-      windowId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
-      thread: {
-        id: ids.thread,
-        projectId: ids.project,
-        providerInstanceId: ids.provider,
-        modelId: "octant-test-model",
-      } as never,
-      port: {
-        activeContext: () => ({ mode: "chat", projectId: ids.project }),
-        project: async () => ({ id: ids.project, type: "chat", lifecycle: "active" }),
-        canvas: service,
-        pendingSuggestion: (id) => service.pendingSuggestion(id),
-        markReader: () => ({ status: "nothing-to-mark" }),
-        uuid: () => crypto.randomUUID(),
-        hostId: "local" as never,
-      },
-    });
-    const run = (input: Record<string, unknown>) =>
-      tools.execute({ name: CANVAS_TOOL_NAME, inputJson: JSON.stringify(input) });
+    const run = canvasTool(service);
 
     const revised = await run({
       operation: "revise",
@@ -480,5 +485,32 @@ describe("the Canvas tool on a Canvas set to have its agent suggest", () => {
       waiting.kind === "ready" ? waiting.suggestion?.changes.map((change) => change.changeId) : [],
     ).toEqual(["block:body", "block:next"]);
     expect(head()?.definition.blocks).toHaveLength(2);
+  });
+
+  it("says nothing waits when a revision changes nothing, and that an earlier suggestion is withdrawn", async () => {
+    const { service } = harness();
+    const run = canvasTool(service);
+    const revise = (text: string) =>
+      run({
+        operation: "revise",
+        canvasId: ids.canvas,
+        expectedSequence: 1,
+        blocks: [heading, body(text)],
+      });
+    expect((await revise("A tighter draft.")).result).toMatchObject({ suggested: { changes: 1 } });
+    // Back to the Canvas as it stands: the waiting suggestion is taken back.
+    const back = await revise("First draft.");
+    expect(back.isError).toBeUndefined();
+    expect(back.result).toMatchObject({
+      suggested: { changes: 0, replacedEarlier: true },
+      note: expect.stringContaining("your earlier suggestion is withdrawn"),
+    });
+    expect(String((back.result as { note: string }).note)).not.toContain("waits for them");
+    expect(service.suggestions(canvasId, context, undefined)).not.toHaveProperty("suggestion");
+    // With nothing waiting, a revision that changes nothing makes no suggestion.
+    expect((await revise("First draft.")).result).toMatchObject({
+      suggested: { changes: 0 },
+      note: expect.stringContaining("no suggestion was made"),
+    });
   });
 });

@@ -2649,7 +2649,12 @@ function canvasToolSet(options: {
               changes: result.suggestion.changes,
               ...(result.suggestion.replaced ? { replacedEarlier: true } : {}),
             },
-            note: SUGGESTION_PENDING_NOTE,
+            note:
+              result.suggestion.changes > 0
+                ? SUGGESTION_PENDING_NOTE
+                : result.suggestion.replaced
+                  ? SUGGESTION_WITHDRAWN_NOTE
+                  : SUGGESTION_NONE_NOTE,
             ...(strayedHere.length === 0 ? {} : { warning: outsideRequestWarning(strayedHere) }),
           },
         };
@@ -2722,6 +2727,12 @@ const REQUESTED_CHANGES_GUIDANCE =
 // a size budget.
 const SUGGESTION_PENDING_NOTE =
   "Nothing changed yet: the person has this Canvas take your changes as suggestions, so your revision waits for them to accept or reject change by change. The Canvas stays at this sequence. Revise again against it to refine the suggestion (read shows the Canvas as you left it); that replaces the waiting suggestion. Tell the person what you suggested and that it waits for their review.";
+// A revision that changes nothing leaves no suggestion, and takes back the
+// one it would have replaced.
+const SUGGESTION_WITHDRAWN_NOTE =
+  "Nothing waits for the person: your revision changes nothing on the Canvas, so your earlier suggestion is withdrawn and the Canvas stays at this sequence. Tell the person if you meant to take it back; otherwise revise again with the changes you want them to review.";
+const SUGGESTION_NONE_NOTE =
+  "Nothing waits for the person: your revision changes nothing on the Canvas, so no suggestion was made and the Canvas stays at this sequence.";
 
 const SUGGESTIONS_GUIDANCE =
   "The person has this Canvas take your changes as suggestions. Revise as usual: each revision is held for them to accept or reject change by change, and only what they accept is written. While a suggestion of yours waits, blocks show the Canvas as you left it and revising builds on it.";
