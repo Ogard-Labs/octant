@@ -19,6 +19,8 @@ import { contrastRatio } from "@octant/theme/color";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { canvasDesignSystemSeries } from "@octant/domain/canvas-design-system-policy";
+import { EXPORT_SERIES_COLORS } from "./canvasExportChart";
 import { drawCanvasExportMindmap, drawCanvasExportWhiteboard } from "./canvasExportDiagrams";
 import {
   renderArtifactDocument,
@@ -1919,6 +1921,26 @@ describe("a Canvas that follows a design system", () => {
     expect(worn.body.lastIndexOf("@media print")).toBeGreaterThan(
       worn.body.indexOf("body{background:#fff"),
     );
+  });
+
+  it("draws a look's charts in the series the window draws, the look's own where it names none", () => {
+    const blocks = chartExampleBlocks()
+      .filter((block) => block.series.length > 1)
+      .slice(0, 1);
+    const brand = { "color-scheme": "dark", "color-primary": "#7dd3fc" };
+    const worn = renderArtifactHtml({
+      ...definition(blocks),
+      designSystem: { name: "Night", source: "look", brand },
+    });
+    if (worn.kind !== "rendered") throw new Error("not rendered");
+    const series = canvasDesignSystemSeries(brand);
+    expect(worn.body).toContain(`fill="${series[0] ?? ""}"`);
+    // The second series is the dark scheme's own, never the light theme's.
+    expect(series[1]).toBeDefined();
+    expect(worn.body).toContain(`"${series[1] ?? ""}"`);
+    expect(worn.body).not.toContain(`fill="${EXPORT_SERIES_COLORS[1] ?? ""}"`);
+    expect(worn.body).not.toContain(`stroke="${EXPORT_SERIES_COLORS[1] ?? ""}"`);
+    expect(worn.body).not.toContain("var(--oct-");
   });
 
   it("exports a map block as an offline SVG projection and disclosed stop/route tables without secrets or remote tile URLs", () => {

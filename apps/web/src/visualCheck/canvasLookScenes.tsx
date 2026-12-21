@@ -8,6 +8,7 @@ import {
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { chartExampleBlocks } from "@octant/domain";
 import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
 import type { HostId } from "@octant/contracts/host";
 import type { ReactNode } from "react";
@@ -24,6 +25,7 @@ import {
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
+  CANVAS_LOOK_CHARTS_SCENE,
   CANVAS_LOOK_PLANS_SCENE,
   CANVAS_SHEET_TOOLS_SCENE,
   CANVAS_DASHBOARD_TOOLS_SCENE,
@@ -152,6 +154,16 @@ const BOARD_BLOCKS: ReadonlyArray<unknown> = [
     routes: [{ routeId: "trunk", label: "Trunk", markerIds: ["north", "south"], style: "solid" }],
   },
 ];
+
+/**
+ * Charts whose marks cover the look's series: stacked and grouped bars, bars
+ * with a line, a donut, a radar, and a sankey. Every hue is the look's, and
+ * the axis, grid, and labels keep their roles.
+ */
+const CHART_TYPES_IN_A_LOOK = new Set(["stacked-bar", "bar-line", "donut", "radar", "sankey"]);
+const CHART_BLOCKS: ReadonlyArray<unknown> = chartExampleBlocks().filter((block) =>
+  CHART_TYPES_IN_A_LOOK.has(block.chartType),
+);
 
 /** A plan's Gantt bars and links, and display math. */
 const PLAN_BLOCKS: ReadonlyArray<unknown> = [
@@ -513,6 +525,12 @@ const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["editorial", "dark"],
 ];
 
+/** Charts in a warm light look beside a dark one with a vivid accent. */
+const CHART_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
+  ["studio", "light"],
+  ["stage", "dark"],
+];
+
 /** The look's faces load on first use; a picture waits for them. */
 async function facesLoaded() {
   await document.fonts.ready;
@@ -538,6 +556,14 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="diagram"] svg')();
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="map"] svg')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_LOOK_CHARTS_SCENE,
+    render: () => <CanvasLookPair blocks={CHART_BLOCKS} pair={CHART_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] [data-block-kind="chart"] svg')();
       await facesLoaded();
     },
   },

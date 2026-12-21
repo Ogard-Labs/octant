@@ -565,6 +565,21 @@ exactly as brands did before looks.
   look's faces from the app's own files. A deck's Present view and pinned
   blocks follow, and typed text takes the article's heading ladder
   ([Canvas visuals](canvas-visuals.md#design-frame-kit)).
+- **Charts.** Every chart type draws its series in the look's chart colours,
+  in the order [Canvas visuals](canvas-visuals.md#data-visualisation) sets:
+  `color-chart-1` to `color-chart-6`, its primary and secondary colours for
+  the first two where it names no chart colour, and its scheme's own series
+  for any it leaves out. The window, Present, a pinned block, the share
+  viewer, Copy as PNG, and the HTML and PDF exports all take these six
+  values (`canvasDesignSystemSeries`), so a series keeps its colour from the
+  screen to the file. The axis, the gridlines, and the labels keep the roles
+  Canvas visuals gives them, restated in the look's own lines and inks, and
+  hue stays on the marks. A thumbnail keeps the gallery's neutral inks and a
+  public link reads a chart as its readings, so neither draws a series
+  colour. _Why the export reads the look's roles:_ a look is drawn whole on
+  its scheme, so a dark look's unnamed series are its dark scheme's own;
+  filling them from the light theme, as a design system without a scheme
+  does, would draw one series in two colours, one on screen and one on paper.
 - **Designs.** A design in the workspace theme draws in the look
   (`canvasLookFrameTheme`), not in the theme of the window that asked: in the
   window, Present, a running prototype on any device, and the PNG and PDF

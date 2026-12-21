@@ -31,7 +31,11 @@ green, blue (`--oct-series-1..6`, each pinned per mode). A Canvas that follows
 a design system replaces these with the design system's chart palette (or its
 primary and secondary colours), and its accent with its primary colour, for
 every typed block it holds; the tones, text, and the second channel stay as
-here ([Project design systems](design-systems.md#where-it-is-used)). A seventh series
+here ([Project design systems](design-systems.md#where-it-is-used)). A Canvas
+wearing a [look](canvas.md#looks) draws all six in the look's chart colours,
+filling any it leaves out from its scheme, on every surface that draws a
+chart, exports included; the axis, grid, and label inks keep the roles below,
+restated in the look's lines and inks. A seventh series
 restarts the order, and the legend, the dash pattern, and the data table keep
 them apart. A series label is drawn in `--oct-fg-2`, never in the series hue: a
 12px label needs text contrast the mark's hue does not carry.

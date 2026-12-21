@@ -7,9 +7,9 @@ parts of 8 (the deck's PowerPoint export, PDF, and selectable slide text, and
 PDF for every other artifact), of 9 (the library kit and brand on running
 designs), of 10 (quick starts, imports, addressing comments, and copying
 out), of 11 and 12 (Design Studio), of 13 (the whiteboard, the formula bar,
-and chart from a selection), and of 14 (motion, recording, and running
-designs that read the Canvas's own tables and sheets); nothing else here
-is.** [Canvas](canvas.md),
+chart from a selection, and charts in a look), and of 14 (motion, recording,
+and running designs that read the Canvas's own tables and sheets); nothing
+else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -35,7 +35,7 @@ well it responds:
 | Documents              | Headings, safe Markdown `rich-text` in a document editor with an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports.                                                                                                                                                                          | Without a look, typed text draws in the app's face and theme. Text can name a Canvas or a thread inline, but not a Project file.                                                                                |
 | Sheets                 | Multi-sheet formulas (136 functions, 101 of them adopted from formula.js, cross-sheet references, cycle and error values) in a grid with range selection, fill, copy and paste, column widths, and frozen rows and columns. List and range validation, totals rows, banding, data bars, and tone-based conditional formatting. Charts bound to ranges, chart from a selection, a formula bar that completes names and shows arguments, sheet checks, and CSV, TSV, a styled XLSX that reopens as the sheet, and a PDF of every row, at 1,000 rows and 10,000 cells a sheet. | No named ranges, summaries, or sort and filter views. Formats are set per column, not per cell.                                                                                                                 |
 | Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and chart, table, metric, progress, and status blocks. Present with notes and fullscreen, one-click deck proposal, and a PNG or PDF page per slide.                                                                                                                                                                                                                                                                                                                                               | Each designed slide is styled by hand. Data slides are bare blocks with no slide layout. There are no builds, transitions, or presenter view. Running frames are refused, and the PDF holds slides as pictures. |
-| Dashboards and charts  | 13 chart types plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, and chart checks. A dashboard's PDF is one landscape page.                                                                                                                                                                 | A chart's look comes only from the workspace theme or a design system. The share viewer offers no filters, and a metric or table has no rows to drill into.                                                     |
+| Dashboards and charts  | 13 chart types plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, the rows behind a category of a chart drawn from a sheet, small multiples, and chart checks. A dashboard's PDF is one landscape page.                                                                                                                                                                 | The share viewer offers no filters, and a metric or table has no rows to drill into.                                                                                                                            |
 | Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page.                                                                                                                                                                                                                                                                                                                                                                                | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
 | Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                                                                                                                                                                                                      | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
 | Whiteboards            | Diagram boards with deterministic layouts.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | No freeform board for sticky notes, shapes, and loose ideas.                                                                                                                                                    |
@@ -557,8 +557,9 @@ the chart checks, at Canvas schema version 42
 starts unfiltered and draws a chart's series together, so it stays at share
 version 25, and the share viewer offers no filters yet. A drill opens under the
 chart rather than beside it, so it reads in a narrow dock, and a metric or a
-table drawn from a sheet has no sheet binding to drill into. Looks, the three
-chart types, data stories, and explorables remain.
+table drawn from a sheet has no sheet binding to drill into. Phase 13 built
+charts in a look ([Canvas: Looks](canvas.md#looks)), with no schema change.
+The three chart types, data stories, and explorables remain.
 
 - **Dashboard filters.** A dashboard whose cells draw from one spreadsheet may
   declare up to three filters over that sheet's columns. Every cell bound to the
@@ -572,7 +573,8 @@ chart types, data stories, and explorables remain.
   `packages/domain`, so the export draws the same grid.
 - **Looks.** Charts take the look's series palette, and the axis, grid, and
   label inks stay as [Canvas visuals](canvas-visuals.md#data-visualisation)
-  sets them.
+  sets them. _Built in phase 13:_ every surface that draws a chart, the
+  exports included, takes the same six series.
 - **Three more chart types.** A waterfall for how a total is built up and
   broken down, a bullet chart for a reading against its target and bands, and a
   slope chart for change between two points. Each has a pure layout in
@@ -862,7 +864,8 @@ that changes what people can do links a user guide PR.
 13. **Whiteboards, more charts, data stories, and sheet tools (in part).**
     The `whiteboard` block is built, at Canvas schema 45 and share version 27,
     with no new dependency, and so are the formula bar and chart from a
-    selection, with no Canvas schema change. Images on a board, waterfall,
+    selection, with no Canvas schema change, and so are charts in a look,
+    whose exports take the window's six series. Images on a board, waterfall,
     bullet, and slope charts, data stories, named ranges, and summaries remain.
 14. **Motion, recording, explorables, and data apps (built),** after the
     threat model update (F25 and F26). Motion at Canvas schema 46, with no

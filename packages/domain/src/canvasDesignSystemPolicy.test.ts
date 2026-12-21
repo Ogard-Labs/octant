@@ -165,6 +165,30 @@ describe("a Canvas's design system", () => {
     for (const [, value] of properties) expect(value).not.toMatch(/[;{}<>]/);
   });
 
+  it("gives every chart the six series the window draws a look's charts in", () => {
+    const brand = {
+      "color-scheme": "dark",
+      "color-background": "#101014",
+      "color-text": "#f4f4f5",
+      "color-primary": "#7dd3fc",
+      "color-chart-2": "#f97316",
+    };
+    const series = canvasDesignSystemSeries(brand);
+    const inWindow = new Map(canvasDesignSystemProperties({ brand }));
+    expect(series).toHaveLength(6);
+    expect(series[0]).toBe("#7dd3fc");
+    expect(series[1]).toBe("#f97316");
+    // Those the look leaves out come from its scheme's base, as in the window.
+    series.forEach((value, index) => {
+      expect(value).toBeDefined();
+      expect(value).toBe(inWindow.get(`--oct-series-${String(index + 1)}`));
+    });
+    // A look with no primary colour leads with its scheme's accent, as a value.
+    const plain = canvasDesignSystemSeries({ "color-scheme": "dark" });
+    expect(plain[0]).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(plain.every((value) => value !== undefined && !value.includes("var("))).toBe(true);
+  });
+
   it("draws a workspace-themed design in the look, and leaves other design systems to the window", () => {
     const theme = canvasLookFrameTheme({
       brand: { "color-scheme": "dark", "color-background": "#101014", "font-heading": "Fraunces" },
