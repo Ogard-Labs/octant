@@ -88,9 +88,10 @@
 .code-git-pane__changes-head,
 .code-git-pane__file {
   display: grid;
-  /* Discard keeps its column on every row, so a state word on a row that
-     cannot be discarded (a new file) lines up with the rest. */
-  grid-template-columns: 16px minmax(0, 1fr) auto var(--oct-rail-button-h);
+  /* The state word and Discard share the last column, so the words, the
+     count and the buttons above all end on one edge: a column kept empty for
+     Discard put the words 36px inside the buttons' edge. */
+  grid-template-columns: 16px minmax(0, 1fr) minmax(var(--oct-rail-button-h), auto);
   align-items: center;
   gap: var(--oct-space-2);
   padding-inline: var(--oct-space-3);
@@ -101,13 +102,23 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* The list's head reads like the page's other heads (Commit message): 13px
+   medium in the secondary ink, not a bold 15px title. */
+.code-git-pane__changes-head > .oct-section-label,
+.code-git-pane__message-head > label {
+  color: var(--oct-fg-2);
+  font-family: inherit;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+}
+
 .code-git-pane__changes-head > .oct-section-label {
   grid-column: 2;
 }
 
 .code-git-pane__included {
-  /* The state words' column, not Discard's: the count ends on the edge the
-     rows' New and Changed end on. */
+  /* The state words' column: the count ends on the edge the rows' New and
+     Changed, and the buttons above, end on. */
   grid-column: 3;
   justify-self: end;
 }
@@ -201,6 +212,8 @@ button.code-git-pane__path {
    fall into its 16px column. */
 .code-git-pane__state {
   grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   white-space: nowrap;
@@ -210,17 +223,27 @@ button.code-git-pane__path {
   color: var(--oct-danger-fg);
 }
 
-/* Discard waits behind the pointer or the keyboard, in a slot kept for it,
-   so the state word beside it never moves. */
+/* Discard waits behind the pointer or the keyboard over the state word, at
+   the row's trailing edge, and the word gives it the place while it shows, so
+   nothing moves. A row Discard cannot act on keeps its word. */
 .code-git-pane__file > [data-slot="tooltip-trigger"],
 .code-git-pane__discard {
-  grid-column: 4;
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
   opacity: 0;
 }
 
 .code-git-pane__file:hover .code-git-pane__discard,
 .code-git-pane__discard:focus-visible {
   opacity: 1;
+}
+
+.code-git-pane__file:is(:hover, :has(.code-git-pane__discard:focus-visible)):has(
+    .code-git-pane__discard
+  )
+  .code-git-pane__state {
+  visibility: hidden;
 }
 
 .code-git-pane__commit {

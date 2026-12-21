@@ -1806,9 +1806,14 @@ folder, and its state in a word (New, Changed, Deleted, Renamed, Conflict,
 "partly included" when only some of it is staged). Ticking a file stages it and
 clearing it unstages it, each through the same `stage-git` and `unstage-git`
 operations and approvals the pane always used; a head checkbox includes or
-leaves out every file. **Discard changes** sits on a tracked file's row and
-asks before it discards. Above the list, under the header, the commit message
-has a small **Suggest** that drafts one, then **Commit** (primary, naming how
+leaves out every file. **Discard changes** sits on a tracked file's row, over
+its state word at the row's trailing edge while the pointer or keyboard is on
+it, and asks before it discards: the words, the head's "None included" and the
+buttons above all end on one edge, where a column kept empty for Discard put
+the words 36px inside it. The list's head ("2 changed files") and "Commit
+message" are the page's two heads, 13px medium in the secondary ink. Above the
+list, under the header, the commit message has a small **Suggest** that drafts
+one, then **Commit** (primary, naming how
 many files go in) and **Push** (outline, naming the remote), both the ordinary
 28px buttons. Under the list (which keeps at most two fifths of the room) the
 chosen file's lines fill the pane to its foot, drawn by Review's diff view from
