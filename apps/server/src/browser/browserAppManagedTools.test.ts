@@ -591,6 +591,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
   function toolsFor(
     observation: unknown,
     act?: Parameters<typeof createBrowserAppManagedTools>[0]["browser"]["act"],
+    pageToolsEnabled?: () => boolean,
   ) {
     const running = snapshot({
       status: "running",
@@ -607,6 +608,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
       executionPolicy: "approval-gated",
       resolveAuthority: () => authority,
       browser: {
+        ...(pageToolsEnabled === undefined ? {} : { pageToolsEnabled }),
         inspectThread: () => running,
         create: vi.fn(async () => running),
         act: act ?? vi.fn(async () => running),
@@ -872,6 +874,47 @@ describe("browser diagnostics reach the provider-facing result", () => {
     });
   });
 
+  it("omits page tools by default and refuses old calls when the person turns them off", async () => {
+    const act = vi.fn();
+    const ordinary = toolsFor({ revision: 1 }, act);
+    const help = (tools: typeof ordinary) =>
+      tools.execute({ name: "octant_browser", inputJson: '{"operation":"help"}' });
+    expect(JSON.stringify(ordinary.definitions)).not.toMatch(
+      /page-tools|page-tool-call|"arguments"/,
+    );
+    expect(JSON.stringify(await help(ordinary))).not.toMatch(/page-tools|page-tool-call|WebMCP/);
+
+    let enabled = true;
+    const existing = toolsFor({ revision: 1 }, act, () => enabled);
+    expect(existing.definitions).toEqual([BROWSER_TOOL_DEFINITION]);
+    expect(JSON.stringify(await help(existing))).toContain("page-tool-call");
+    enabled = false;
+    expect(JSON.stringify(await help(existing))).not.toContain("page-tool-call");
+    for (const tools of [ordinary, existing]) {
+      for (const operation of ["page-tools", "page-tool-call"] as const) {
+        expect(
+          await tools.execute({
+            name: "octant_browser",
+            inputJson: JSON.stringify(BROWSER_CALL_OF_EACH_OPERATION[operation]),
+          }),
+        ).toMatchObject({ isError: true, result: { error: "browser-page-tools-disabled" } });
+      }
+    }
+    expect(
+      await existing.execute({
+        name: "octant_browser",
+        inputJson: JSON.stringify({
+          operation: "steps",
+          steps: [{ operation: "page-tools" }, { operation: "snapshot" }],
+        }),
+      }),
+    ).toMatchObject({
+      isError: true,
+      result: { failedStep: { step: 1, answer: { error: "browser-page-tools-disabled" } } },
+    });
+    expect(act).not.toHaveBeenCalled();
+  });
+
   it("advertises exactly the operations it accepts", async () => {
     // An operation in the advertised enum with no parser case is an
     // agent-visible trap: the model is told it may ask for something and the
@@ -926,7 +969,7 @@ describe("browser diagnostics reach the provider-facing result", () => {
       help: {},
     };
 
-    const tools = toolsFor({ revision: 1 });
+    const tools = toolsFor({ revision: 1 }, undefined, () => true);
     for (const operation of advertised) {
       const required = minimalInput[operation];
       expect(required, `no minimal input for advertised operation ${operation}`).toBeDefined();
@@ -3104,6 +3147,7 @@ describe("octant_browser in Plan mode", () => {
       executionPolicy: "plan",
       resolveAuthority: () => planAuthority,
       browser: {
+        pageToolsEnabled: () => true,
         inspectThread: () => open,
         create,
         act,

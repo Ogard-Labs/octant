@@ -48,6 +48,7 @@ export interface SettingsContainerProps {
   readonly projectTerminalClient?: ProjectTerminalClient;
   readonly projectActionStoragePrefix?: string;
   readonly onOpenServerProject?: (project: ServerProject) => void;
+  readonly onOpenWorkflowHistory: () => void;
   readonly onOpenRelayedServerProjectPreview?: Parameters<
     typeof ShellSettingsSurface
   >[0]["onOpenRelayedServerProjectPreview"];
@@ -443,6 +444,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
       chatClient={chatClient}
       codeProjects={codeProjects}
       onOpenUsageSubject={openUsageSubject}
+      onOpenWorkflowHistory={props.onOpenWorkflowHistory}
       {...(providerUsageLimitsClient === undefined ? {} : { providerUsageLimitsClient })}
       {...(localUsageHistoryClient === undefined ? {} : { localUsageHistoryClient })}
       backgroundImageLibrary={backgroundImageLibrary}

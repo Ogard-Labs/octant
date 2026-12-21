@@ -65,12 +65,12 @@ function seen(at: string): string {
 
 /**
  * Settings › Permissions › Your servers: machines in the person's own cloud
- * account. Absent when no cloud machine plugin is offered and nothing is on
- * record, and when this host refuses the list, as it does for a restricted
- * device. Every act is the host's to allow; a refusal is shown as it arrived.
+ * account. Keep live machines and their controls available even when new
+ * machines cannot be created. The host decides whether each act is allowed.
  */
 export function CloudMachinesSettings(props: {
   readonly client: CloudMachinesClient;
+  readonly provisioningEnabled: boolean;
   /** Bumped when a change elsewhere (a Project row's Resume) may have moved a machine. */
   readonly revision?: number;
   /** A machine's server Project may have been bound or changed. */
@@ -153,10 +153,10 @@ export function CloudMachinesSettings(props: {
   }
 
   if (view === undefined) return null;
-  if (view.targets.length === 0 && !view.machines.some(isLive)) return null;
+  const targets = props.provisioningEnabled ? view.targets : [];
+  if (targets.length === 0 && !view.machines.some(isLive)) return null;
 
-  const chosenTarget =
-    view.targets.find((target) => target.targetId === targetId) ?? view.targets[0];
+  const chosenTarget = targets.find((target) => target.targetId === targetId) ?? targets[0];
   const targetName = (id: string) =>
     view.targets.find((target) => target.targetId === id)?.displayName ?? id;
   const ready =
@@ -427,7 +427,7 @@ export function CloudMachinesSettings(props: {
               aria-label="Cloud"
               id={`${fieldId}-target`}
               onValueChange={(next) => setTargetId(next)}
-              options={view.targets.map((target) => ({
+              options={targets.map((target) => ({
                 id: target.targetId,
                 label: target.displayName,
               }))}

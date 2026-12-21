@@ -139,6 +139,8 @@ const settings = {
   shieldDenialsPerThread: 20,
   followUpLatenessLimitHours: 24,
   toolingCommandConfirmMinutes: 10,
+  browserPageToolsEnabled: false,
+  cloudMachineProvisioningEnabled: false,
   workflowsEnabled: false,
   workflowRunsActiveLimit: 8,
   workflowStepsPerRunLimit: 200,
@@ -708,6 +710,8 @@ describe("shell bootstrap contracts", () => {
 
   it("an older settings document decodes with workflows off and default limits", () => {
     const {
+      browserPageToolsEnabled: _pageTools,
+      cloudMachineProvisioningEnabled: _cloud,
       workflowsEnabled: _switch,
       workflowRunsActiveLimit: _runs,
       workflowStepsPerRunLimit: _steps,
@@ -717,6 +721,8 @@ describe("shell bootstrap contracts", () => {
     } = settings;
     const decoded = decodeShellSettings(older);
     expect(decoded).toMatchObject({
+      browserPageToolsEnabled: false,
+      cloudMachineProvisioningEnabled: false,
       workflowsEnabled: false,
       workflowRunsActiveLimit: 8,
       workflowStepsPerRunLimit: 200,

@@ -44,7 +44,12 @@ import {
   type BrowserToolInput,
   type BrowserToolRecordingOperation,
 } from "./browserToolOperations";
-import { BROWSER_TOOL_DEFINITION, BROWSER_TOOL_HELP } from "./browserToolDefinition";
+import {
+  BROWSER_TOOL_DEFINITION,
+  browserToolDefinition,
+  browserToolHelp,
+  isBrowserPageTool,
+} from "./browserToolDefinition";
 import { askOneUsePageScriptPermission } from "./browserPageScriptPermission";
 import type {
   BrowserDownloadSource,
@@ -124,6 +129,7 @@ export interface BrowserAppManagedToolsOptions {
   readonly strict?: () => boolean;
   readonly toolConstraints?: ReadonlyArray<string>;
   readonly browser: {
+    readonly pageToolsEnabled?: () => boolean;
     readonly inspectThread: (
       windowId: WindowId,
       threadId: BrowserThreadId,
@@ -348,7 +354,7 @@ export function createBrowserAppManagedTools(
         : { toolConstraints: options.toolConstraints }),
       readOnly: options.executionPolicy === "plan",
     }).status === "available"
-      ? [BROWSER_TOOL_DEFINITION]
+      ? [browserToolDefinition(options.browser.pageToolsEnabled?.() === true)]
       : [];
   // One operation, admitted on its own: a batch runs each step through here.
   const runOne = async (
@@ -500,6 +506,8 @@ export function createBrowserAppManagedTools(
     if (planNow() && browserOperationRefusedInPlan(input.operation)) {
       return failure("plan-mode-read-only");
     }
+    if (isBrowserPageTool(input.operation) && options.browser.pageToolsEnabled?.() !== true)
+      return failure("browser-page-tools-disabled");
     // The agent takes back a page the person took over. While the person
     // signs in, the page is theirs: no other agent action reaches it until
     // they press Continue or the ask ends. Status inspects without taking back.
@@ -972,6 +980,7 @@ export function createBrowserAppManagedTools(
       const approvals = options.approvals;
       const admitted = await admitBrowserPageToolCall({
         call: input.call,
+        pageToolsEnabled: options.browser.pageToolsEnabled,
         // Paying, buying or sending as the person still asks at every level.
         fullAccess: unasked(),
         readDeclared: () =>
@@ -1263,7 +1272,7 @@ export function createBrowserAppManagedTools(
       return runRecorded(input, signal);
     },
   };
-  return withToolFamilyHelp(tools, BROWSER_TOOL_HELP);
+  return withToolFamilyHelp(tools, browserToolHelp(options.browser.pageToolsEnabled));
 }
 
 /**

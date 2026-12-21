@@ -466,6 +466,8 @@ export function wireHarness(deps: HarnessDependencies) {
         });
   const cloudMachines = new CloudMachineService({
     journal: persistence.journal,
+    provisioningEnabled: () =>
+      persistence.readShellSettings()?.settings.cloudMachineProvisioningEnabled === true,
     personActor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
     uuid: randomUUID,
     clock: () => new Date().toISOString(),

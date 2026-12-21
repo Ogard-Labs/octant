@@ -34,7 +34,7 @@ import {
   type BrowserAppManagedToolsOptions,
   type BrowserModelBinding,
 } from "../browser/browserAppManagedTools";
-import { BROWSER_TOOL_DEFINITION } from "../browser/browserToolDefinition";
+import { BROWSER_TOOL_DEFINITION, browserToolDefinition } from "../browser/browserToolDefinition";
 import type { Journal } from "../persistence/journal";
 import {
   createAcpManagedToolsBridge,
@@ -220,7 +220,7 @@ export class TerminalBrowserGrantService {
     let endpoint: AcpManagedToolsBridge;
     try {
       endpoint = await createAcpManagedToolsBridge(
-        [BROWSER_TOOL_DEFINITION],
+        [browserToolDefinition(this.#options.browser?.automation.pageToolsEnabled?.() === true)],
         (name, inputJson, signal) =>
           grant === undefined
             ? Promise.resolve(UNAUTHORIZED)
@@ -603,6 +603,7 @@ export class TerminalBrowserGrantService {
       profileCaller: "terminal-grant",
       ...(thread.toolConstraints === undefined ? {} : { toolConstraints: thread.toolConstraints }),
       browser: {
+        pageToolsEnabled: () => lent.automation.pageToolsEnabled?.() === true,
         inspectThread: lent.automation.inspectThread,
         create: lent.automation.create,
         act: ({ windowId: actingWindow, threadId: actingThread, request, refuseStaleRevision }) =>

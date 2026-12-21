@@ -11,6 +11,9 @@ export interface ClaudeCodeModeSettingProps {
   readonly instance: ClaudeProviderInstance;
   readonly observed?: Pick<ProviderObservedState, "detectedVersion">;
   readonly disabled: boolean;
+  readonly focused?: boolean;
+  /** Experimental names the feature once and shares one warning across account rows. */
+  readonly sharedWarningId?: string;
   readonly onChange: (enabled: boolean) => Promise<boolean>;
 }
 
@@ -38,9 +41,9 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
   const checked = props.instance.configuration.codeMode === true;
   const unsupportedReason = codeModeUnsupportedReason(props.instance, props.observed);
   const settingId = `provider-${props.instance.id}-claude-code-mode`;
-  const warningId = `${settingId}-warning`;
-  return (
-    <div className="claude-code-mode-setting">
+  const warningId = props.sharedWarningId ?? `${settingId}-warning`;
+  const row = (
+    <>
       <SettingRow
         description={unsupportedReason ?? ENABLES}
         more={
@@ -52,7 +55,12 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
             Plan, and Strict, and does not require turning on Claude telemetry.
           </>
         }
-        label="Enable Claude Code Mode"
+        focused={props.focused === true}
+        label={
+          props.sharedWarningId === undefined
+            ? "Enable Claude Code Mode"
+            : props.instance.displayName
+        }
         scope="host"
         settingId={`provider-${props.instance.id}-claude-code-mode`}
       >
@@ -73,9 +81,6 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
           }}
         />
       </SettingRow>
-      <OctantAlert id={warningId} role="status" tone="warning">
-        {CLAUDE_CODE_MODE_WARNING}
-      </OctantAlert>
       <OctantDialogPresence>
         {confirming ? (
           <OctantConfirmDialog
@@ -92,6 +97,15 @@ export function ClaudeCodeModeSetting(props: ClaudeCodeModeSettingProps) {
           </OctantConfirmDialog>
         ) : null}
       </OctantDialogPresence>
+    </>
+  );
+  if (props.sharedWarningId !== undefined) return row;
+  return (
+    <div className="claude-code-mode-setting">
+      {row}
+      <OctantAlert id={warningId} role="status" tone="warning">
+        {CLAUDE_CODE_MODE_WARNING}
+      </OctantAlert>
     </div>
   );
 }

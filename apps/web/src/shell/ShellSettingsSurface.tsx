@@ -132,6 +132,7 @@ export interface ShellSettingsSurfaceProps {
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
   readonly onOpenServerProject?: (project: ServerProject) => void;
+  readonly onOpenWorkflowHistory?: () => void;
   readonly onOpenRelayedServerProjectPreview?: ServerProjectRelayedPreviewOpener;
   readonly replicaMembershipClient?: ReplicaMembershipClient;
   readonly replicaSyncStatusClient?: ReplicaSyncStatusClient;
@@ -286,6 +287,9 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
             {...(props.onOpenServerProject === undefined
               ? {}
               : { onOpenServerProject: props.onOpenServerProject })}
+            {...(props.onOpenWorkflowHistory === undefined
+              ? {}
+              : { onOpenWorkflowHistory: props.onOpenWorkflowHistory })}
             {...(props.onOpenRelayedServerProjectPreview === undefined
               ? {}
               : {

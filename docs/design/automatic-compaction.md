@@ -92,9 +92,10 @@ waits in the queue, as
 
 ## Settings and provider accounts
 
-Every rule sits on one Settings page, **Compaction**, and each can differ per
-provider account (maintainer decision, 2026-12-14; [Settings](settings.md)
-owns the page). The rows on the page are the defaults. An account's own
+**Settings › Compaction** holds the defaults for every rule. Each can differ
+per provider account (maintainer decision, 2026-12-14; [Settings](settings.md)
+owns the page). For Codex background compaction, the account row shows the
+current choice and opens **Settings › Experimental**. An account's own
 choices are kept in `accountCompaction` on the host settings, by provider
 instance id: the runtime share, the share for threads Octant keeps, the quiet
 minutes, the usage-limit share, Background compaction, and on a Claude Code
@@ -129,7 +130,11 @@ the compaction point; a one-request session gets none), and a runtime acts on
 it only where its driver reports `backgroundCompaction`. Nothing is written to
 the person's own runtime files.
 
-- **Codex** (0.177.4 and later; `unavailable` before): on, the thread config
+- **Codex** (0.177.4 and later; `unavailable` before). **Settings › Experimental ›
+  Codex background compaction** has one switch per account. It follows the
+  Compaction default until changed. **Use default** clears just that account's
+  background override. Existing preferences, the host default and the
+  other runtimes keep their behavior. With the switch on, the thread config
   carries `features.async_compaction = true` and
   `suppress_unstable_features_warning = true` on start and every resume. Off,
   nothing is sent, and the feature keeps Codex's default, off. Codex prepares

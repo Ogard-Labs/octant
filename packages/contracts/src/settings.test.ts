@@ -49,6 +49,7 @@ describe("SettingsSectionId", () => {
       "host",
       "diagnostics",
       "usage",
+      "experimental",
     ]);
   });
 

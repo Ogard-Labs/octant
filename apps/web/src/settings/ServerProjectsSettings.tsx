@@ -53,6 +53,7 @@ export interface ServerProjectsSettingsProps {
       >
     | undefined;
   readonly servers: Pick<ShieldServersClient, "read"> | undefined;
+  readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   /** Bumped when the registry above changes, so the server choices are read again. */
   readonly registryRevision?: number;
   readonly focusedSetting?: string | undefined;
@@ -451,6 +452,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
           {cloudClient === undefined ? null : (
             <CloudMachinesSettings
               client={cloudClient}
+              provisioningEnabled={props.cloudMachineProvisioningEnabled === true}
               onChanged={() => {
                 void load();
                 refreshServerProjectsContext();
@@ -568,6 +570,7 @@ export function ServerProjectsSettings(props: ServerProjectsSettingsProps) {
  * which read the registry again whenever it changes above.
  */
 export function ServerAccessSettings(props: {
+  readonly cloudMachineProvisioningEnabled?: boolean | undefined;
   readonly terminalClient?: ProjectTerminalClient;
   readonly actionStoragePrefix?: string;
   readonly codeProjectId?: ProjectId | undefined;
@@ -609,6 +612,7 @@ export function ServerAccessSettings(props: {
         projectNames={props.projectNames}
       />
       <ServerProjectsSettings
+        cloudMachineProvisioningEnabled={props.cloudMachineProvisioningEnabled}
         codeProjectId={props.codeProjectId}
         workProjectId={props.workProjectId}
         {...(props.workStrict === undefined ? {} : { workStrict: props.workStrict })}

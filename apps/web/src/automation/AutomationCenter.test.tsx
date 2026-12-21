@@ -16,6 +16,7 @@ import {
   automationRunFixture,
   automationSummaryFixture,
 } from "./automationTestFixtures";
+import { workflowRunFixture } from "./workflows/workflowTestFixtures";
 
 const workDraft = automationWorkDraftFixture();
 const definition = automationDefinitionFixture();
@@ -1161,6 +1162,61 @@ describe("AutomationCenter arranging", () => {
     const rows = screen.getByRole("list", { name: "Automations" });
     expect(within(rows).getAllByRole("listitem")).toHaveLength(1);
     expect(within(rows).getByRole("listitem", { name: "Needs confirm" })).toBeVisible();
+  });
+
+  it("keeps Workflows out of Automations while off, but opens history and linked runs for cancellation", async () => {
+    const suspended = workflowRunFixture("suspended");
+    const { runId } = suspended.run;
+    const projectId = String(workDraft.projectId);
+    const run = { ...suspended.run, projectId };
+    const workflows = {
+      client: {
+        definitions: vi.fn(async () => ({ status: "page" as const, items: [] })),
+        definition: vi.fn(),
+        runs: vi.fn(async () => ({ status: "page" as const, items: [run] })),
+        run: vi.fn(async () => ({ ...suspended, run })),
+        step: vi.fn(),
+        revision: vi.fn(),
+        turnOwner: vi.fn(),
+        command: vi.fn(async () => ({
+          status: "done" as const,
+          repeated: false,
+          outcome: { aggregateType: "run", aggregateId: runId, aggregateVersion: 1 },
+        })),
+      },
+      settings: { workflowsEnabled: false, workflowAgentTurnsPerRunLimit: 50 },
+      platform: "darwin",
+      threadsAwaitingPerson: new Set<string>(),
+      onOpenSettings: vi.fn(),
+    } satisfies NonNullable<AutomationCenterProps["workflows"]>;
+    const center = {
+      client: fakeClient(),
+      catalog: catalog(),
+      generateId: () => AUTOMATION_UI_TEST_IDS.runNowRequest,
+      workflows,
+    };
+    const { rerender } = render(<AutomationCenter {...center} />);
+    await screen.findByRole("list", { name: "Automations" });
+    expect(screen.queryByRole("button", { name: "Workflows" })).toBeNull();
+    expect(workflows.client.runs).not.toHaveBeenCalled();
+    expect(workflows.client.definitions).not.toHaveBeenCalled();
+
+    rerender(<AutomationCenter {...center} workflows={{ ...workflows, openHistory: true }} />);
+    const list = await screen.findByRole("list", { name: "Workflow runs" }, { timeout: 5_000 });
+    expect(within(list).getByText("Suspended")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Workflows" })).toBeNull();
+    expect(workflows.client.run).not.toHaveBeenCalled();
+
+    rerender(
+      <AutomationCenter {...center} workflows={{ ...workflows, focusRun: { projectId, runId } }} />,
+    );
+    const detail = await screen.findByRole("article");
+    await userEvent.click(within(detail).getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(workflows.client.command).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "cancel", runId }),
+      ),
+    );
   });
 
   it("switches between Automations and Workflows and keeps the routines list", async () => {

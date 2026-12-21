@@ -1,8 +1,8 @@
 import type { ShellSettings } from "@octant/contracts/shell";
-import { OctantBadge } from "../ui/base/OctantBadge";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { useHostPlatform } from "../platform";
-import { SettingRow, SettingsSection } from "./primitives";
+import { SettingRow } from "./primitives";
 
 /**
  * The switch that lets workflow files run on this computer. It lives with the
@@ -10,37 +10,44 @@ import { SettingRow, SettingsSection } from "./primitives";
  */
 export function WorkflowsSwitchRow(props: {
   readonly settings: ShellSettings;
+  readonly onOpenWorkflowHistory?: (() => void) | undefined;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly focused: boolean;
 }) {
   const unsupported = useHostPlatform() === "win32";
   return (
-    <SettingsSection
-      badge={<OctantBadge variant="secondary">Experimental</OctantBadge>}
-      id="settings-workflows"
-      title="Workflows"
+    <SettingRow
+      description={
+        unsupported
+          ? "Not supported on Windows yet."
+          : "Run scripts from a Project’s .octant/workflows folder."
+      }
+      focused={props.focused}
+      label="Workflows"
+      more="Turning this off suspends running workflows. Scheduled starts fail while it is off."
+      scope="host"
+      settingId="workflows"
     >
-      <div className="setgroup">
-        <SettingRow
-          description={
-            unsupported
-              ? "Files in a Project's .octant/workflows folder. Not supported on Windows yet."
-              : "Files in a Project's .octant/workflows folder."
-          }
-          focused={props.focused}
-          label="Run workflows on this computer"
-          more="It is off by default. Turning it off suspends running workflows until it is on again."
-          scope="host"
-          settingId="workflows"
-        >
-          <OctantSwitch
-            checked={props.settings.workflowsEnabled}
-            disabled={unsupported}
-            label="Workflows"
-            onCheckedChange={(workflowsEnabled) => props.onSettingsChange({ workflowsEnabled })}
-          />
-        </SettingRow>
+      <div className="row">
+        {!unsupported &&
+        !props.settings.workflowsEnabled &&
+        props.onOpenWorkflowHistory !== undefined ? (
+          <OctantButton
+            onClick={props.onOpenWorkflowHistory}
+            size="sm"
+            type="button"
+            variant="link"
+          >
+            View workflow history
+          </OctantButton>
+        ) : null}
+        <OctantSwitch
+          checked={props.settings.workflowsEnabled}
+          disabled={unsupported}
+          label="Workflows"
+          onCheckedChange={(workflowsEnabled) => props.onSettingsChange({ workflowsEnabled })}
+        />
       </div>
-    </SettingsSection>
+    </SettingRow>
   );
 }

@@ -15,11 +15,12 @@ import type { AppToolThreadLevel } from "@octant/domain";
 import { recognizedManagedWorktreeCheckoutId } from "../code/managedCodeThreadCreation";
 import type { CurrentBrowserSessionTarget } from "./browserSessionGrants";
 import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appManagedToolSet";
-import { BROWSER_TOOL_DEFINITION, BROWSER_TOOL_HELP } from "./browserToolDefinition";
+import { BROWSER_TOOL_DEFINITION, browserToolHelp } from "./browserToolDefinition";
 import { parseBrowserToolInput } from "./browserToolOperations";
 
 /** Account delegation supplements the ordinary Private path rather than replacing it. */
 export function withRoutineBrowserProfiles(input: {
+  readonly pageToolsEnabled?: (() => boolean) | undefined;
   readonly privateTools: AppManagedToolSet;
   readonly profileTools: AppManagedToolSet;
 }): AppManagedToolSet {
@@ -100,7 +101,7 @@ export function withRoutineBrowserProfiles(input: {
         return answer;
       },
     },
-    BROWSER_TOOL_HELP,
+    browserToolHelp(input.pageToolsEnabled),
   );
 }
 

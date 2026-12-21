@@ -4,11 +4,12 @@
 
 ## Routines and the Automation Center
 
-The Automation Center has a top-level switch, Automations and Workflows, in its
-header. Routines is everything below. Workflows is the page for scripted
-[Workflows](workflows.md#the-workflows-page): the switch is shown only where the
-shell supplies that page, and the "New automation" control belongs to Routines
-alone. It stands before the switch, so the switch ends on the header's right
+The Automation Center opens on Automations. Its header offers a switch between
+Automations and [Workflows](workflows.md#the-workflows-page) when the shell
+supplies that page and Workflows is enabled. While off, Workflows stays hidden
+unless the person explicitly opens a run or workflow history. Routines and
+their schedules keep working either way. The "New automation" control belongs
+to Automations alone. It stands before the switch, so the switch ends on the header's right
 edge on both tabs and stands still between them; on Workflows the control is
 absent. Held there unseen, it left a 150px hole after the switch. The page
 title names the page the switch shows, Automations or Workflows: "Automations"

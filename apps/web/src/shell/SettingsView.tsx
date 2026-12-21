@@ -7,7 +7,8 @@ import { SandboxRestrictionsSettings } from "../settings/SandboxRestrictionsSett
 import type { SandboxRestrictionsClient } from "@octant/client-runtime/sandbox-restrictions-client";
 import type { SandboxSettingsScope } from "../settings/SandboxRestrictionsSettings";
 import { HostResourceSettings } from "../settings/HostResourceSettings";
-import { WorkflowsSwitchRow } from "../settings/WorkflowsSettings";
+import { ExperimentalSettings } from "../settings/ExperimentalSettings";
+import { ExperimentalProviderSettings } from "../settings/ExperimentalProviderSettings";
 import {
   lazy,
   Suspense,
@@ -65,7 +66,7 @@ import {
 } from "../providers/providerCliInstallRequests";
 import { ProviderSettingsList } from "../providers/ProviderSettingsList";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantBadge } from "../ui/base/OctantBadge";
+
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -415,6 +416,7 @@ export interface SettingsViewProps {
   readonly codeProjectId?: ProjectId | undefined;
   readonly workProjectId?: ProjectId | undefined;
   readonly onOpenServerProject?: (project: ServerProject) => void;
+  readonly onOpenWorkflowHistory?: () => void;
   readonly onOpenRelayedServerProjectPreview?: ServerProjectRelayedPreviewOpener;
   /** Creating, joining, and revoking on this host; absent off it. */
   readonly replicaMembershipClient?: ReplicaMembershipClient;
@@ -481,7 +483,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   text: "Fonts and sizes for the interface, code, terminals and transcripts.",
   integrations: "The services Octant connects to on this computer.",
   host: "Octant's background service, and how much of this computer it may use.",
-  "remote-access": "Pair devices and other computers, and open a door to the internet.",
+  "remote-access": "Pair devices and other computers.",
+  experimental: "Try features that are still in development.",
   permissions: "Files agents may not touch, places they may reach, and what you have allowed.",
   limits: "How far an agent runs on its own before Octant stops it or asks you.",
   memory: "What Octant remembers about you, and how to keep things out.",
@@ -512,7 +515,14 @@ export function SettingsView(props: SettingsViewProps) {
   const hostEffectivePlugins = useFirstPartyPluginsEffective();
   const effectivePlugins = props.effectivePlugins ?? hostEffectivePlugins;
   const availableSections = withoutAbsentContributions(
-    listAvailableSections(octantSettingsRegistry, capabilities),
+    listAvailableSections(octantSettingsRegistry, capabilities).map((section) =>
+      section.id === "limits" && !props.settings.workflowsEnabled
+        ? {
+            ...section,
+            settings: section.settings.filter((row) => !row.id.startsWith("workflow-")),
+          }
+        : section,
+    ),
     (contributedSection) => isSettingsSectionAvailable(contributedSection, effectivePlugins),
   );
   // Integrations draws the section each enabled plugin contributes, in the
@@ -534,7 +544,12 @@ export function SettingsView(props: SettingsViewProps) {
     registry: octantSettingsRegistry,
     ...(props.initialDeepLink === undefined
       ? {}
-      : { initialDeepLink: currentSettingsLink(props.initialDeepLink) }),
+      : {
+          initialDeepLink: currentSettingsLink(
+            props.initialDeepLink,
+            props.settings.workflowsEnabled,
+          ),
+        }),
   });
   const narrow = props.isNarrow === true;
   const contentRef = useRef<HTMLDivElement>(null);
@@ -665,7 +680,7 @@ export function SettingsView(props: SettingsViewProps) {
     }
     if (appliedPendingRef.current) return;
     appliedPendingRef.current = true;
-    route.applyDeepLink(currentSettingsLink(pendingDeepLink));
+    route.applyDeepLink(currentSettingsLink(pendingDeepLink, props.settings.workflowsEnabled));
     onDeepLinkApplied?.();
   }, [pendingDeepLink, route, onDeepLinkApplied]);
 
@@ -1464,6 +1479,9 @@ function ActiveSectionContent({
                 id="settings-configured-providers"
               >
                 <ProvidersSection
+                  onOpenExperimental={() =>
+                    onApplyDeepLink({ section: "experimental", setting: "claude-code-mode" })
+                  }
                   discoveryController={props.discoveryController}
                   {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                   {...(props.hostBridge?.selectRuntimeBinary === undefined
@@ -1663,6 +1681,9 @@ function ActiveSectionContent({
               {/* An endpoint's detail page stands alone, without the catalog under it. */}
               <div hidden={harnessEndpointOpen && !catalogEntryOpen}>
                 <ProviderCatalogSection
+                  onOpenExperimental={() =>
+                    onApplyDeepLink({ section: "experimental", setting: "claude-code-mode" })
+                  }
                   discoveryController={props.discoveryController}
                   {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
                   {...(props.hostBridge?.selectRuntimeBinary === undefined
@@ -1682,6 +1703,9 @@ function ActiveSectionContent({
     case "compaction":
       return (
         <CompactionSettings
+          onOpenExperimental={() =>
+            onApplyDeepLink({ section: "experimental", setting: "codex-background-compaction" })
+          }
           extensionClient={props.extensionClient}
           focusedSetting={focusedSetting}
           instances={props.providerController?.instances ?? []}
@@ -1825,7 +1849,7 @@ function ActiveSectionContent({
               })}
         />
       ) : null;
-    case "remote-access":
+    case "experimental":
     case "public-entrance": {
       // Nightly administers none of this, but search still lands on its switch.
       const managedInOctant = props.hostBridge?.managedInOctant === true;
@@ -1855,6 +1879,25 @@ function ActiveSectionContent({
           />
         </Suspense>
       );
+      return (
+        <div className="settings-section-stack" id="settings-experimental">
+          <ExperimentalSettings
+            settings={props.settings}
+            focusedSetting={focusedSetting}
+            onOpenWorkflowHistory={props.onOpenWorkflowHistory}
+            onSettingsChange={props.onSettingsChange}
+          />
+          <ExperimentalProviderSettings
+            focusedSetting={focusedSetting}
+            providerController={props.providerController}
+            settings={props.settings}
+            onSettingsChange={props.onSettingsChange}
+          />
+          {publicEntrance}
+        </div>
+      );
+    }
+    case "remote-access": {
       if (props.hostBridge?.managedInOctant === true)
         return (
           <section aria-label="Remote access" id="settings-remote-access">
@@ -1862,7 +1905,6 @@ function ActiveSectionContent({
               Managed in Octant. Remote access, paired computers and hubs are set up in the Octant
               app.
             </p>
-            {publicEntrance}
           </section>
         );
       const administration = remoteAccessAdministrationOf(props.hostBridge);
@@ -1933,7 +1975,6 @@ function ActiveSectionContent({
             }
           />
           {agentAccess}
-          {publicEntrance}
         </div>
       ) : (
         <div className="settings-section-stack">
@@ -1948,18 +1989,10 @@ function ActiveSectionContent({
             <AccessActivitySection accessActivity={props.accessActivity} />
           </section>
           {agentAccess}
-          {publicEntrance}
         </div>
       );
     }
     case "host": {
-      const workflows = (
-        <WorkflowsSwitchRow
-          focused={focusedSetting === settingId("workflows")}
-          onSettingsChange={props.onSettingsChange}
-          settings={props.settings}
-        />
-      );
       const resources =
         props.agentRunSettingsClient === undefined ? undefined : (
           <HostResourceSettings
@@ -1987,12 +2020,10 @@ function ActiveSectionContent({
             : { hostFederationLifecycle: props.hostFederationLifecycle })}
           maintenance={maintenance}
           {...(resources === undefined ? {} : { resources })}
-          workflows={workflows}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
         />
       ) : (
         <section aria-label="This computer" className="settings-section-stack" id="settings-host">
-          {workflows}
           {resources}
           <p>Background service controls are available on the computer running Octant only.</p>
           {props.hostFederationLifecycle === undefined ? null : (
@@ -2074,6 +2105,7 @@ function ActiveSectionContent({
             {...(focusedSetting === undefined ? {} : { focusedSetting })}
           />
           <ServerAccessSettings
+            cloudMachineProvisioningEnabled={props.settings.cloudMachineProvisioningEnabled}
             codeProjectId={props.codeProjectId}
             workProjectId={props.workProjectId}
             {...(props.workSettings?.settings?.defaultStrict === undefined
@@ -2502,6 +2534,7 @@ function RememberedBrowserOriginsPanel(props: {
 }
 
 function ProvidersSection(props: {
+  readonly onOpenExperimental?: () => void;
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
   readonly hostBridge?: ProviderKeyHost | null;
@@ -2553,6 +2586,9 @@ function ProvidersSection(props: {
   return (
     <div id="settings-providers">
       <ProviderSettingsView
+        {...(props.onOpenExperimental === undefined
+          ? {}
+          : { onOpenExperimental: props.onOpenExperimental })}
         {...providerSettingsViewProps(
           props.providerController,
           props.hostBridge,
@@ -2664,6 +2700,7 @@ async function refreshAfterLocated(
  * binary, and credentials (which stay in the host's keychain) are that card's.
  */
 function ProviderCatalogSection(props: {
+  readonly onOpenExperimental?: () => void;
   readonly providerController: ProviderController;
   readonly discoveryController: DiscoveryController | undefined;
   readonly hostBridge?: ProviderKeyHost | null;
@@ -2765,6 +2802,9 @@ function ProviderCatalogSection(props: {
               probingIds={controller.probingIds}
               renderRuntimeCard={(instance) => (
                 <ProviderSettingsList
+                  {...(props.onOpenExperimental === undefined
+                    ? {}
+                    : { onOpenExperimental: props.onOpenExperimental })}
                   {...cardProps}
                   {...(onLocateBinary === undefined ? {} : { onLocateBinary })}
                   {...(onUseScannedBinary === undefined ? {} : { onUseScannedBinary })}
@@ -4031,60 +4071,6 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
                     ...(nextLayouts === undefined ? {} : { sidebarRowLayouts: nextLayouts }),
                   });
                 }}
-              />
-            </SettingRow>
-          ) : null}
-          {isAvailable("thread-folders") ? (
-            <SettingRow
-              badge={<OctantBadge variant="secondary">Experimental</OctantBadge>}
-              description="Group open threads into folders across Projects."
-              focused={focusedSetting === settingId("thread-folders")}
-              label="Thread folders"
-              more="Turning this off hides the Folders arrangement and keeps your saved folders on disk."
-              scope="app"
-              settingId="thread-folders"
-            >
-              <OctantSwitch
-                checked={props.settings.threadFoldersEnabled}
-                label="Thread folders"
-                onCheckedChange={(threadFoldersEnabled) =>
-                  props.onSettingsChange({ threadFoldersEnabled })
-                }
-              />
-            </SettingRow>
-          ) : null}
-          {props.settings.threadFoldersEnabled && isAvailable("thread-folders-agent-proposals") ? (
-            <SettingRow
-              description="Allow agents to read open thread metadata and propose folder groupings for approval."
-              focused={focusedSetting === settingId("thread-folders-agent-proposals")}
-              label="Let agents propose folders"
-              scope="app"
-              settingId="thread-folders-agent-proposals"
-            >
-              <OctantSwitch
-                checked={props.settings.threadFoldersAgentProposalsEnabled}
-                label="Let agents propose folders"
-                onCheckedChange={(threadFoldersAgentProposalsEnabled) =>
-                  props.onSettingsChange({ threadFoldersAgentProposalsEnabled })
-                }
-              />
-            </SettingRow>
-          ) : null}
-          {props.settings.threadFoldersEnabled && isAvailable("thread-folders-auto-file") ? (
-            <SettingRow
-              description="File newly created threads that match an enabled folder rule."
-              focused={focusedSetting === settingId("thread-folders-auto-file")}
-              label="Auto-file new threads"
-              more="Rules never move pinned threads or overwrite manual filing."
-              scope="app"
-              settingId="thread-folders-auto-file"
-            >
-              <OctantSwitch
-                checked={props.settings.threadFoldersAutoFileEnabled}
-                label="Auto-file new threads"
-                onCheckedChange={(threadFoldersAutoFileEnabled) =>
-                  props.onSettingsChange({ threadFoldersAutoFileEnabled })
-                }
               />
             </SettingRow>
           ) : null}

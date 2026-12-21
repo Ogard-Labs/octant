@@ -1695,6 +1695,7 @@ export function wireWork(deps: WorkDependencies) {
                 : { strict: () => resolveThreadStrict(String(input.thread.id)) }),
               resolveAuthority: (threadId, mode) => browserAuthority.resolve(threadId, mode),
               browser: {
+                pageToolsEnabled: browserAutomationService.pageToolsEnabled,
                 inspectThread: (ownerWindowId, threadId) =>
                   browserAutomationService.inspectThread(ownerWindowId, threadId),
                 create: (command) => browserAutomationService.create(command),
@@ -1787,6 +1788,7 @@ export function wireWork(deps: WorkDependencies) {
             : privateBrowser === undefined
               ? routineBrowser
               : withRoutineBrowserProfiles({
+                  pageToolsEnabled: browserAutomationService.pageToolsEnabled,
                   privateTools: privateBrowser,
                   profileTools: routineBrowser,
                 });

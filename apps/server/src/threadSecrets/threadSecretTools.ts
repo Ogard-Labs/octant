@@ -121,7 +121,7 @@ export function threadSecretOperations(options: {
           // A signing secret asked again as a file would reach the agent's commands.
           const note =
             purpose === "webhook-signing-secret"
-              ? "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Public entrance › Webhook endpoints."
+              ? "This turn cannot set a webhook endpoint's signing secret. Ask the person to paste it in Settings › Experimental › Public entrance › Webhook endpoints."
               : purpose === "browser-type-secret"
                 ? "This turn cannot use octant_browser type-secret."
                 : purpose === "computer-type-secret"

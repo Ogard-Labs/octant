@@ -13,6 +13,7 @@ import {
   isMediaProfileDriverKind,
   providerKeepsConversation,
 } from "@octant/domain/provider-policy";
+import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { SettingRow, SettingsFold, SettingsSection } from "./primitives";
@@ -30,6 +31,7 @@ export interface CompactionSettingsProps {
   /** The provider accounts this host has; an account that can compact gets its own choices. */
   readonly instances: ReadonlyArray<ProviderInstance>;
   readonly observedByInstance: ReadonlyMap<ProviderInstanceId, ProviderObservedState>;
+  readonly onOpenExperimental?: () => void;
 }
 
 const WINDOW_CHOICES: ReadonlyArray<number> = [50, 60, 70, 75, 80, 85, 90, 95];
@@ -230,9 +232,8 @@ const ACCOUNT_RULES: ReadonlyArray<AccountRule> = [
 const USE_DEFAULT = "default";
 
 /**
- * Every compaction rule on one page: the default each account follows, then
- * each account that can compact with its own choice where it made one
- * (maintainer decision, 2026-12-14). The host reads them per account.
+ * Host defaults and the accounts that follow or override them. Codex's
+ * background override opens Experimental and uses the same account record.
  */
 export function CompactionSettings(props: CompactionSettingsProps) {
   const runtimeDefaults = useRuntimeCompactionDefaults(props.extensionClient);
@@ -354,7 +355,7 @@ export function CompactionSettings(props: CompactionSettingsProps) {
           </SettingRow>
           <SettingRow
             description="Prepares a compaction's summary ahead, so the thread is not held while it compacts."
-            more="A summary prepared for a thread that never compacts still spends tokens."
+            more="An unused summary still spends tokens. Codex accounts follow this default unless you set their own switch in Experimental."
             focused={focusedSetting === settingId("background-compaction")}
             label="Background compaction"
             scope="host"
@@ -406,6 +407,18 @@ function accountFacts(
   };
 }
 
+/** Editing one rule keeps the account's other rules and the other accounts' choices. */
+export function accountCompactionPatch(
+  settings: ShellSettings,
+  instanceId: ProviderInstanceId,
+  own: AccountCompactionRules,
+): Pick<ShellSettings, "accountCompaction"> {
+  const { [instanceId]: _, ...others } = settings.accountCompaction ?? {};
+  return {
+    accountCompaction: Object.keys(own).length === 0 ? others : { ...others, [instanceId]: own },
+  };
+}
+
 /**
  * The accounts that can compact, each one line saying whether it keeps its
  * own choices, opening onto the rules that apply to its runtime.
@@ -416,17 +429,8 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
   );
   if (accounts.length === 0) return null;
   const chosen = props.settings.accountCompaction ?? {};
-  const save = (instance: ProviderInstance, own: AccountCompactionRules) => {
-    const next: Record<ProviderInstanceId, AccountCompactionRules> = {};
-    for (const [id, rules] of Object.entries(chosen)) {
-      const accountId = props.instances.find((candidate) => String(candidate.id) === id)?.id;
-      if (accountId !== undefined && String(accountId) !== String(instance.id)) {
-        next[accountId] = rules;
-      }
-    }
-    if (Object.keys(own).length > 0) next[instance.id] = own;
-    props.onSettingsChange({ accountCompaction: next });
-  };
+  const save = (instance: ProviderInstance, own: AccountCompactionRules) =>
+    props.onSettingsChange(accountCompactionPatch(props.settings, instance.id, own));
   return (
     <SettingsSection
       className="compaction-accounts"
@@ -460,26 +464,42 @@ function AccountCompactionChoices(props: CompactionSettingsProps) {
                 const defaultLabel = labelOf(choices, rule.defaultId(props.settings));
                 const options = [{ id: USE_DEFAULT, label: "Use default" }, ...choices];
                 const value = rule.read(own) ?? USE_DEFAULT;
+                const openExperimental =
+                  instance.driverKind === "codex" && rule.key === "background"
+                    ? props.onOpenExperimental
+                    : undefined;
                 // The fold's rows are the group's rows, one step in under the
                 // account's name, with the select at the page's 180px; the
                 // default each follows is said in the row, so the choice
                 // fits the select whole.
                 return (
                   <SettingRow
-                    description={`Default: ${defaultLabel}.`}
+                    description={
+                      openExperimental === undefined
+                        ? `Default: ${defaultLabel}.`
+                        : value === USE_DEFAULT
+                          ? `Follows the default (${defaultLabel}).`
+                          : `${labelOf(choices, value)} for this account.`
+                    }
                     key={rule.key}
                     label={rule.label}
                     scope="host"
                     settingId={`account-compaction-${String(instance.id)}-${rule.key}`}
                   >
-                    <OctantSelectField
-                      aria-label={`${rule.label} for ${instance.displayName}`}
-                      onValueChange={(id) =>
-                        save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
-                      }
-                      options={options}
-                      value={value}
-                    />
+                    {openExperimental === undefined ? (
+                      <OctantSelectField
+                        aria-label={`${rule.label} for ${instance.displayName}`}
+                        onValueChange={(id) =>
+                          save(instance, rule.write(own, id === USE_DEFAULT ? undefined : id))
+                        }
+                        options={options}
+                        value={value}
+                      />
+                    ) : (
+                      <OctantButton onClick={openExperimental} size="sm" variant="secondary">
+                        Open Experimental
+                      </OctantButton>
+                    )}
                   </SettingRow>
                 );
               })}

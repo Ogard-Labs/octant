@@ -51,6 +51,7 @@ export const SETTINGS_SECTION_IDS = [
   "host",
   "diagnostics",
   "usage",
+  "experimental",
 ] as const;
 
 export const SettingsSectionId = Schema.Literals(SETTINGS_SECTION_IDS);

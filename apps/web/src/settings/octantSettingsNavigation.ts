@@ -30,6 +30,7 @@ export const octantSettingsNavigation = {
   host: { id: "host", label: "This computer", scope: "host" },
   usage: { id: "usage", label: "Usage", scope: "host" },
   diagnostics: { id: "diagnostics", label: "Diagnostics", scope: "host" },
+  experimental: { id: "experimental", label: "Experimental", scope: "host" },
 } as const satisfies Record<
   string,
   Pick<SettingsSectionEntry, "id" | "label" | "scope" | "nativeRequired">
@@ -60,7 +61,12 @@ const PAGES_TAKEN_IN: Readonly<
     { label: "Linear", contributedSection: "linear" },
   ],
   data: [{ label: "To-dos" }],
-  "remote-access": [{ label: "Public entrance" }],
+  experimental: [
+    { label: "Public entrance" },
+    { label: "Workflows" },
+    { label: "Thread folders" },
+    { label: "WebMCP" },
+  ],
   skills: [{ label: "Plugins" }],
 };
 

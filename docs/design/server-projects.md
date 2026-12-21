@@ -1055,6 +1055,15 @@ Octant operates no hosted machines of its own; an Octant-operated hosted
 service stays out of scope
 ([Current Release Boundary](../architecture.md#current-release-boundary)).
 
+- **Cloud machine provisioning** in Settings › Experimental starts off on each
+  host. Creating a machine can start billing the person's cloud account. The
+  host checks the switch before storing a new cloud account key or creating a
+  machine, including on requests from paired devices. It checks again after
+  credential and SSH key preparation, before recording and sending a creation
+  request. A creation already sent to the provider finishes normally. Turning
+  provisioning off leaves the plugin, credentials, Projects and existing
+  machines in place. They still support binding, refresh, suspend, resume,
+  wake on open and confirmed destruction, so the person can still stop charges.
 - **A target is a plugin.** A cloud machine target is a plugin contribution
   (component kind `cloud-machine-target`, `@octant/plugin-api/cloud-machine-target`)
   that creates a machine from a recipe (the provider's image, size and region
@@ -1175,12 +1184,12 @@ service stays out of scope
 - **Screen.** Settings › Permissions › Your servers lists the machines (state,
   target, when the provider last answered, reported cost, endpoint and
   whether its key is pinned) with Refresh, Suspend, Resume, Bind Project and
-  Destroy, Destroy asking the host's one-time confirmation in a dialog, and
-  a Create form for an offered target (name, Project kind, folder, image,
-  size, region, a cloud account API key or saved credential reference, and an
-  optional setup script). The section is absent when no target is offered and
-  no live machine is on record, and when the host refuses the list, as it does
-  for a restricted device; every act is still the host's to refuse.
+  Destroy. Destroy asks for the host's one-time confirmation in a dialog.
+  When provisioning is on and a target is available, Create a machine opens
+  a form for the name, Project kind, folder, image, size, region, a cloud
+  account API key or saved credential reference, and an optional setup script.
+  The section stays hidden when it has neither a creation option nor a live
+  machine, or when the host refuses the list for a restricted device.
 
 _Rationale:_ creation is journaled first because the failure that matters is
 a paid machine nobody knows about; a refused or uncertain creation still

@@ -483,6 +483,7 @@ describe("machines in the person's cloud account", () => {
 
   function cloudSetup(options: {
     readonly cloud: CloudMachinesView | "refused";
+    readonly provisioningEnabled?: boolean;
     readonly projects?: ServerProjectsView;
     readonly answer?: (command: CloudMachinesCommand) => CloudMachinesCommandResult;
   }) {
@@ -502,6 +503,7 @@ describe("machines in the person's cloud account", () => {
     const user = userEvent.setup();
     render(
       <ServerProjectsSettings
+        cloudMachineProvisioningEnabled={options.provisioningEnabled}
         client={{
           read: async () => projects,
           command: async () => ({ kind: "server-projects-updated", view: projects }),
@@ -514,14 +516,20 @@ describe("machines in the person's cloud account", () => {
     return { cloudMachinesRead, cloudMachinesCommand, user };
   }
 
+  it("hides provisioning by default even when a cloud machine plugin is available", async () => {
+    const { cloudMachinesRead } = cloudSetup({ cloud: { targets: [TARGET], machines: [] } });
+    await waitFor(() => expect(cloudMachinesRead).toHaveBeenCalled());
+    expect(screen.queryByText("Machines in your cloud account")).toBeNull();
+  });
+
   it("is absent when no cloud machine plugin is offered and nothing is on record, and when the host refuses the list", async () => {
-    const empty = cloudSetup({ cloud: { targets: [], machines: [] } });
+    const empty = cloudSetup({ cloud: { targets: [], machines: [] }, provisioningEnabled: true });
     await screen.findByText("Projects on your servers");
     await waitFor(() => expect(empty.cloudMachinesRead).toHaveBeenCalled());
     expect(screen.queryByText("Machines in your cloud account")).toBeNull();
     cleanup();
 
-    const refused = cloudSetup({ cloud: "refused" });
+    const refused = cloudSetup({ cloud: "refused", provisioningEnabled: true });
     await screen.findByText("Projects on your servers");
     await waitFor(() => expect(refused.cloudMachinesRead).toHaveBeenCalled());
     expect(screen.queryByText("Machines in your cloud account")).toBeNull();
@@ -543,6 +551,8 @@ describe("machines in the person's cloud account", () => {
           : { kind: "cloud-machines-updated", view: { targets: [TARGET], machines: [MACHINE] } },
     });
     const list = await screen.findByRole("list", { name: "Cloud machines" });
+    expect(screen.queryByRole("button", { name: "Create a machine…" })).toBeNull();
+    expect(within(list).getByRole("button", { name: "Bind a Project on Build box" })).toBeEnabled();
     const row = within(list).getByText("Build box").closest("li");
     if (row === null) throw new Error("Expected the machine's row");
     expect(row.textContent).toContain("Running · Example Cloud · last seen");
@@ -573,6 +583,7 @@ describe("machines in the person's cloud account", () => {
 
   it("creates a machine from an offered target's recipe and shows the host's refusal as it arrived", async () => {
     const { cloudMachinesCommand, user } = cloudSetup({
+      provisioningEnabled: true,
       cloud: { targets: [TARGET], machines: [] },
       answer: () => ({
         kind: "cloud-machines-refused",
@@ -616,6 +627,7 @@ describe("machines in the person's cloud account", () => {
   it("stores a pasted cloud account API key through the broker before creating the machine", async () => {
     const storedRef = "0b7e5c1a-4c1e-4f3a-9d2b-7a6c5e4d3c2c" as CloudMachine["credentialReference"];
     const { cloudMachinesCommand, user } = cloudSetup({
+      provisioningEnabled: true,
       cloud: { targets: [TARGET], machines: [] },
       answer: (sent) =>
         sent.kind === "store-cloud-machine-credential"

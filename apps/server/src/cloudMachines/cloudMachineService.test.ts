@@ -134,8 +134,10 @@ function host(
   });
   projects.load();
   const handles: Array<{ reference: string; targetId: string; act: string }> = [];
+  const provisioningEnabled = vi.fn(() => true);
   const machines = new CloudMachineService({
     journal,
+    provisioningEnabled,
     personActor: person,
     uuid: randomUUID,
     clock,
@@ -154,7 +156,15 @@ function host(
     projects,
   });
   machines.load();
-  return { machines, projects, servers, handles, folderChecks, pinsAtFolderCheck };
+  return {
+    machines,
+    projects,
+    servers,
+    handles,
+    folderChecks,
+    pinsAtFolderCheck,
+    provisioningEnabled,
+  };
 }
 
 const createInput = {
@@ -177,6 +187,25 @@ function journaledEventNames(journal: Journal): ReadonlyArray<string> {
 }
 
 describe("machines in the person's cloud account", () => {
+  it("refuses creation before asking the broker and rechecks if provisioning was turned off while it answered", async () => {
+    const journal = openJournal();
+    const fake = fakeCloudMachineTarget();
+    const { machines, handles, provisioningEnabled } = host(journal, fake.target);
+    const request = { ...createInput, principal: "local-window" } as const;
+    const disabled = { kind: "refused", reason: "provisioning-disabled" };
+
+    provisioningEnabled.mockReturnValue(false);
+    expect(await machines.create(request)).toEqual(disabled);
+    expect(handles).toHaveLength(0);
+    provisioningEnabled.mockReturnValue(true);
+    const pending = machines.create(request);
+    expect(handles).toHaveLength(1);
+    provisioningEnabled.mockReturnValue(false);
+    expect(await pending).toEqual(disabled);
+    expect(fake.calls).toEqual([]);
+    expect(journaledEventNames(journal)).toEqual([]);
+  });
+
   it("creates a machine through an offered target, registers it as a server Project, and journals each step", async () => {
     const journal = openJournal();
     const fake = fakeCloudMachineTarget();
@@ -262,7 +291,7 @@ describe("machines in the person's cloud account", () => {
   it("lets a person-paired device create, operate and destroy a machine with v2 records and session-bound confirmation", async () => {
     const journal = openJournal();
     const fake = fakeCloudMachineTarget();
-    const { machines, projects } = host(journal, fake.target);
+    const { machines, projects, provisioningEnabled } = host(journal, fake.target);
     const deviceId = "71000000-0000-4000-8000-0000000000de";
     const deviceActor = decodeEventActor({
       kind: "remote-device",
@@ -288,6 +317,11 @@ describe("machines in the person's cloud account", () => {
     const machineId = String(created.machine.id);
     expect(projects.projects()).toHaveLength(1);
 
+    provisioningEnabled.mockReturnValue(false);
+    expect(await machines.create({ ...createInput, principal: deviceSessionA })).toMatchObject({
+      kind: "refused",
+      reason: "provisioning-disabled",
+    });
     expect((await machines.suspend({ machineId, principal: deviceSessionA })).kind).toBe("changed");
     expect((await machines.resume({ machineId, principal: deviceSessionA })).kind).toBe("changed");
 
@@ -785,8 +819,10 @@ describe("machines in the person's cloud account", () => {
       },
     });
     projects.load();
+    let provisioningEnabled = false;
     const machines = new CloudMachineService({
       journal,
+      provisioningEnabled: () => provisioningEnabled,
       personActor: person,
       uuid: randomUUID,
       clock: () => "2026-11-14T12:00:00.000Z",
@@ -828,7 +864,12 @@ describe("machines in the person's cloud account", () => {
     expect(
       await machines.storeCredential({ credential: "secret-api-key", principal: "agent" }),
     ).toMatchObject({ kind: "refused", reason: "needs-person" });
+    expect(
+      await machines.storeCredential({ credential: "secret-api-key", principal: "local-window" }),
+    ).toMatchObject({ kind: "refused", reason: "provisioning-disabled" });
+    expect(storedSecrets.size).toBe(0);
 
+    provisioningEnabled = true;
     const stored = await machines.storeCredential({
       credential: "secret-api-key",
       principal: "local-window",
@@ -974,6 +1015,7 @@ describe("machines in the person's cloud account", () => {
 
     const machines = new CloudMachineService({
       journal,
+      provisioningEnabled: () => true,
       personActor: person,
       uuid: randomUUID,
       clock: () => "2026-11-14T12:00:00.000Z",
@@ -1174,6 +1216,7 @@ describe("machines in the person's cloud account", () => {
         });
         const machines = new CloudMachineService({
           journal,
+          provisioningEnabled: () => true,
           personActor: person,
           uuid: randomUUID,
           clock: () => "2026-11-14T12:00:00.000Z",
@@ -1342,11 +1385,12 @@ describe("machines in the person's cloud account", () => {
         return base.target.resume(input);
       },
     };
-    const { machines } = host(journal, target);
+    const { machines, provisioningEnabled } = host(journal, target);
     const created = await machines.create({ ...createInput, principal: "local-window" });
     if (created.kind !== "changed" || created.machine?.projectId === undefined) {
       throw Error("Expected bound machine");
     }
+    provisioningEnabled.mockReturnValue(false);
     const machineId = String(created.machine.id);
     const projectId = String(created.machine.projectId);
 
@@ -1649,6 +1693,7 @@ describe("machines in the person's cloud account", () => {
     let handleSeq = 0;
     const machines = new CloudMachineService({
       journal,
+      provisioningEnabled: () => true,
       personActor: person,
       uuid: randomUUID,
       clock: () => "2026-12-11T12:00:00.000Z",
