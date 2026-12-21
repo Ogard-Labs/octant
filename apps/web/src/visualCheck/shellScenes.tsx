@@ -354,7 +354,6 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     // heading, then, 16px further down and with no heading, the row that
     // waits on the person first and the rest by activity, a row with its pull
     // requests, a row on another computer, and the working row in the foot.
-    // The mode switch stands after Forward in the window's own row.
     id: "shell-sidebar-rows",
     iconRail: "always",
     sidebarHidden: false,
