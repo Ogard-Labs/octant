@@ -10,6 +10,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import {
   canvasSuggestionChangeView,
+  canvasSuggestionChangesSentence,
   canvasSuggestionFieldsSentence,
   type CanvasSuggestionChangeView,
   type CanvasSuggestionWordRun,
@@ -97,8 +98,21 @@ function plural(count: number, one: string, many: string): string {
 function ChangeComparison(props: { readonly view: CanvasSuggestionChangeView }) {
   const { view } = props;
   switch (view.kind) {
-    case "text":
-      return <WordRuns runs={view.runs} />;
+    case "text": {
+      // A change that keeps every word says what it does change, so it never
+      // reads as nothing.
+      const wordsChange = view.runs.some((run) => run.kind !== "same");
+      return (
+        <>
+          <WordRuns runs={view.runs} />
+          {view.change.kind === "changed" && (view.settings.length > 0 || !wordsChange) ? (
+            <p className="canvas-suggestion-review__note">
+              {canvasSuggestionChangesSentence(view.settings, "this block")}
+            </p>
+          ) : null}
+        </>
+      );
+    }
     case "sheet": {
       const { sheet } = view;
       const notes = [

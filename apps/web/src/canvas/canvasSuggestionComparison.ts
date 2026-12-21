@@ -52,6 +52,8 @@ export type CanvasSuggestionChangeView =
       readonly change: CanvasSuggestionChange;
       readonly label: string;
       readonly runs: ReadonlyArray<CanvasSuggestionWordRun>;
+      /** What else of the block changes, as a sentence names it ("the heading level"). */
+      readonly settings: ReadonlyArray<string>;
     }
   | {
       readonly kind: "sheet";
@@ -104,18 +106,41 @@ const CANVAS_FIELDS: ReadonlyArray<{
 ];
 
 /**
- * What a change to the Canvas's own fields does, as a sentence: "Changes the
- * title." or "Changes the title, the look and the page setup."
+ * What a change does, as a sentence: "Changes the title." or "Changes the
+ * title, the look and the page setup." With nothing named, it names `whole`.
  */
-export function canvasSuggestionFieldsSentence(fields: ReadonlyArray<string>): string {
-  const last = fields.at(-1);
+export function canvasSuggestionChangesSentence(
+  names: ReadonlyArray<string>,
+  whole: string,
+): string {
+  const last = names.at(-1);
   const named =
     last === undefined
-      ? "the Canvas"
-      : fields.length === 1
+      ? whole
+      : names.length === 1
         ? last
-        : `${fields.slice(0, -1).join(", ")} and ${last}`;
+        : `${names.slice(0, -1).join(", ")} and ${last}`;
   return `Changes ${named}.`;
+}
+
+/** What a change to the Canvas's own fields does, as a sentence. */
+export function canvasSuggestionFieldsSentence(fields: ReadonlyArray<string>): string {
+  return canvasSuggestionChangesSentence(fields, "the Canvas");
+}
+
+/**
+ * What a text block's change does besides its words, as a sentence names it,
+ * so a change that keeps every word still says what it changes.
+ */
+function textSettingsChanged(was: CanvasBlock, now: CanvasBlock): ReadonlyArray<string> {
+  if (was.kind !== now.kind) return ["the kind of block"];
+  if (was.kind === "heading" && now.kind === "heading" && was.level !== now.level) {
+    return ["the heading level"];
+  }
+  if (was.kind === "callout" && now.kind === "callout" && was.tone !== now.tone) {
+    return ["the tone"];
+  }
+  return [];
 }
 
 function stableJson(value: unknown): string {
@@ -403,6 +428,7 @@ export function canvasSuggestionChangeView(
       change,
       label,
       runs: canvasSuggestionWordDiff(wordsBefore ?? "", wordsAfter ?? ""),
+      settings: was === undefined || now === undefined ? [] : textSettingsChanged(was, now),
     };
   }
   if (was?.kind === "spreadsheet" && now?.kind === "spreadsheet") {

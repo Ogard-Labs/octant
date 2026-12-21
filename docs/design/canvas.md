@@ -3441,7 +3441,10 @@ The tab shows a waiting suggestion in a notice above the Canvas, with
 and **Accept** and **Reject**:
 
 - **Text** (rich text, headings, callouts) shows the words removed struck
-  through and the words added underlined.
+  through and the words added underlined. A change besides the words is named
+  in a sentence, such as "Changes the heading level." or "Changes the tone.",
+  and a change that keeps every word and names nothing else reads "Changes
+  this block."
 - **A sheet** lists each changed cell by its address, with the value before
   and after, and the rows or columns added or removed.
 - **A deck** lists each slide added, removed, or changed by its place and

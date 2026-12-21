@@ -164,6 +164,54 @@ describe("canvas suggestion comparison", () => {
     expect(added).toMatchObject({ kind: "text", runs: [{ kind: "added", text: "Thanks" }] });
   });
 
+  it("says what a text change does when it keeps every word", () => {
+    const heading = {
+      ...block,
+      blockId: "title",
+      kind: "heading",
+      level: 1,
+      text: "Plan",
+    } as const;
+    const callout = {
+      ...block,
+      blockId: "risk",
+      kind: "callout",
+      tone: "info",
+      text: "Watch the budget.",
+    } as const;
+    // The last block is only declared at a newer version: nothing a reader sees.
+    const from = definition([heading, callout, { ...intro, schemaVersion: 1 }]);
+    const to = definition([{ ...heading, level: 2 }, { ...callout, tone: "warning" }, intro]);
+    const changeOf = (blockId: string) =>
+      canvasSuggestionChangeView(
+        { changeId: `block:${blockId}`, kind: "changed", blockId } as never,
+        from,
+        to,
+      );
+    expect(changeOf("title")).toMatchObject({ kind: "text", settings: ["the heading level"] });
+    expect(changeOf("risk")).toMatchObject({ kind: "text", settings: ["the tone"] });
+    render(
+      <CanvasSuggestionReview
+        base={from}
+        busy={false}
+        onClose={() => {}}
+        onDecide={() => {}}
+        suggestion={view({
+          definition: to,
+          changes: [
+            { changeId: "block:title", kind: "changed", blockId: "title" },
+            { changeId: "block:risk", kind: "changed", blockId: "risk" },
+            { changeId: "block:intro", kind: "changed", blockId: "intro" },
+          ] as never,
+        })}
+      />,
+    );
+    const rows = screen.getAllByTestId("canvas-suggestion-change");
+    expect(rows[0]).toHaveTextContent("Changes the heading level.");
+    expect(rows[1]).toHaveTextContent("Changes the tone.");
+    expect(rows[2]).toHaveTextContent("Changes this block.");
+  });
+
   it("names the Canvas's changed fields in a plain sentence", () => {
     expect(canvasSuggestionFieldsSentence(["the title"])).toBe("Changes the title.");
     expect(canvasSuggestionFieldsSentence(["the title", "the look"])).toBe(
