@@ -1,3 +1,4 @@
+import type { CanvasDesignStep } from "@octant/contracts/canvas";
 import {
   useEffect,
   useRef,
@@ -5,6 +6,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type MouseEvent,
+  type MutableRefObject,
 } from "react";
 import { getInjectedHostBridge, type CanvasPrototypeOpenRequest } from "../../shell/hostBridge";
 
@@ -201,6 +203,7 @@ export function DesktopPrototypeSurface({
   onGone,
   onLeave,
   onPainted,
+  stepper,
 }: {
   readonly src: string;
   /** The page's size in its own pixels. */
@@ -221,6 +224,11 @@ export function DesktopPrototypeSurface({
   readonly onLeave: () => void;
   /** The surface drew a frame of the page. */
   readonly onPainted?: () => void;
+  /**
+   * Filled with the way to offer the page Present's next or previous under an
+   * id; the page's answer comes back as a bridge message.
+   */
+  readonly stepper?: MutableRefObject<((step: CanvasDesignStep, id: number) => void) | undefined>;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [surfaceId] = useState(() => crypto.randomUUID());
@@ -326,6 +334,17 @@ export function DesktopPrototypeSurface({
       ?.sendCanvasPrototypeInput?.(surfaceId, input)
       .catch(() => undefined);
   };
+  useEffect(() => {
+    if (stepper === undefined) return undefined;
+    stepper.current = (step, id) => {
+      void getInjectedHostBridge()
+        ?.sendCanvasPrototypeInput?.(surfaceId, { type: "step", step, id })
+        .catch(() => undefined);
+    };
+    return () => {
+      stepper.current = undefined;
+    };
+  }, [stepper, surfaceId]);
 
   /** A point on the canvas in the page's own pixels, whatever the canvas is scaled to. */
   const at = (event: Pick<MouseEvent, "clientX" | "clientY">) => {

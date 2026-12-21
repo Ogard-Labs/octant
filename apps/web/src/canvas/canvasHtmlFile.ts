@@ -1,4 +1,9 @@
-import type { CanvasHtmlFileRequest, CanvasHtmlFileResult } from "@octant/contracts/canvas-export";
+import type { CanvasBlockId, CanvasNodeId } from "@octant/contracts/canvas";
+import type {
+  CanvasHtmlFileRequest,
+  CanvasHtmlFileResult,
+  CanvasHtmlFileSlide,
+} from "@octant/contracts/canvas-export";
 
 /**
  * Save or copy a Canvas as one self-contained HTML file, from this window.
@@ -59,6 +64,51 @@ export async function copyCanvasHtml(
     return "The clipboard refused the HTML. Use Save as HTML file instead.";
   }
   return withNotes("Copied the Canvas as HTML.", result);
+}
+
+/**
+ * The stills of a version's slides that run script, asked of the host as the
+ * slide's PNG, which it draws from the slide's running page in its own
+ * browser. Each slide is asked for once; a slide the host cannot draw has no
+ * still, and draws its markup instead.
+ */
+export function deckSlideStills(
+  load: CanvasHtmlFileLoader,
+  request: (slide: CanvasHtmlFileSlide) => CanvasHtmlFileRequest,
+): (deckBlockId: CanvasBlockId, slideId: CanvasNodeId) => Promise<string | undefined> {
+  const asked = new Map<string, Promise<string | undefined>>();
+  return (deckBlockId, slideId) => {
+    const key = `${String(deckBlockId)}\n${String(slideId)}`;
+    const known = asked.get(key);
+    if (known !== undefined) return known;
+    const still = render(load, request({ deckBlockId, slideId })).then((result) =>
+      result.kind === "ready-binary" && result.mimeType === "image/png"
+        ? `data:image/png;base64,${result.base64}`
+        : undefined,
+    );
+    asked.set(key, still);
+    return still;
+  };
+}
+
+/**
+ * The host's picture of a version's slide, asked for each time it is copied
+ * (the host keeps the decks it drew most recently, so a second copy is
+ * quick). It fails with the host's reason when there is no picture.
+ */
+export function deckSlidePictures(
+  load: CanvasHtmlFileLoader,
+  request: (slide: CanvasHtmlFileSlide) => CanvasHtmlFileRequest,
+): (deckBlockId: CanvasBlockId, slideId: CanvasNodeId) => Promise<Blob> {
+  return async (deckBlockId, slideId) => {
+    const result = await render(load, request({ deckBlockId, slideId }));
+    if (result.kind === "ready-binary" && result.mimeType === "image/png") {
+      return new Blob([decodeBase64Bytes(result.base64)], { type: "image/png" });
+    }
+    throw new Error(
+      result.kind === "refused" ? result.message : "This computer could not draw this slide.",
+    );
+  };
 }
 
 const PRINT_FRAME_SELECTOR = 'iframe[data-octant-print-frame="true"]';

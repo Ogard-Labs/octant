@@ -501,6 +501,7 @@ describe("createCanvasAgentTools", () => {
     expect(result.recipeGuide).toContain('"write an article" uses article');
     expect(result.recipeGuide).toContain("clickable-prototype");
     expect(result.previewGuide).toContain("script error");
+    expect(result.previewGuide).toContain("design-moves-under-reduced-motion");
   });
 
   it("hands the Project's brand kit to describe and tells the agent to use the brand theme", async () => {
@@ -523,6 +524,11 @@ describe("createCanvasAgentTools", () => {
     expect(design.guidance?.design).toContain('data-octant-component="card"');
     expect(design.guidance?.design).toContain('<script type="text/jsx">');
     expect(design.guidance?.design).toContain('"react" (React 19.3.1');
+    expect(design.guidance?.design).toContain('"reveal" (reveal.js 6.0.2, Reveal');
+    // A running slide is taught how to take Present's Next and Previous.
+    expect(design.guidance?.design).toContain('a cancelable "octant-step" event on window');
+    // A reveal.js page is told the kit takes the step for it.
+    expect(design.guidance?.design).toContain("With reveal named, Octant takes the step");
 
     const overview = (
       await set.execute({

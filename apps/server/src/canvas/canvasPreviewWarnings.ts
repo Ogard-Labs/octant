@@ -138,6 +138,17 @@ export type CanvasPreviewWarning =
     }
   | {
       /**
+       * A running design that still moves with Reduce motion on, once its
+       * page settled: animations still running, by name, or a picture that
+       * kept changing, as motion drawn by script does.
+       */
+      readonly kind: "design-moves-under-reduced-motion";
+      readonly blockId: string;
+      readonly animations: ReadonlyArray<string>;
+      readonly repaints: boolean;
+    }
+  | {
+      /**
        * A design the look could not read in full: it ran out of time, or a
        * frame did not answer. An unread frame may overflow or read badly and
        * nothing says so; warnings from the frames that were read still follow.
@@ -243,8 +254,9 @@ export type CanvasPreviewWarning =
 
 /**
  * What the browser measured in the drawn design frames, as warnings, in the
- * order the designs were drawn: each design's script errors, then its frames
- * that overflow, then its worst-reading text per frame.
+ * order the designs were drawn: each design's script errors, then its motion
+ * under Reduce motion, then its frames that overflow, then its worst-reading
+ * text per frame.
  */
 export function canvasPreviewDesignWarnings(
   designs: ReadonlyArray<CanvasPreviewDesignReading>,
@@ -254,6 +266,13 @@ export function canvasPreviewDesignWarnings(
   for (const design of designs) {
     for (const message of design.scriptErrors) {
       warnings.push({ kind: "design-script-error", blockId: design.blockId, message });
+    }
+    if (design.reducedMotion !== undefined) {
+      warnings.push({
+        kind: "design-moves-under-reduced-motion",
+        blockId: design.blockId,
+        ...design.reducedMotion,
+      });
     }
     if (!design.measured) {
       warnings.push({ kind: "design-not-measured", blockId: design.blockId });

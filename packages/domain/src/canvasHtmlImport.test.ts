@@ -1,7 +1,12 @@
 import { CANVAS_HTML_IMPORT_MAX_BYTES } from "@octant/contracts/canvas-cards";
 import { CANVAS_MAX_DESIGN_MARKUP_LENGTH } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
-import { importCanvasHtmlPage, type CanvasHtmlImport } from "./canvasHtmlImport";
+import {
+  canvasHtmlImportKitLibrary,
+  canvasHtmlImportKitStylesheet,
+  importCanvasHtmlPage,
+  type CanvasHtmlImport,
+} from "./canvasHtmlImport";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
 
 function imported(html: string): Extract<CanvasHtmlImport, { status: "imported" }> {
@@ -243,6 +248,168 @@ describe("importing an HTML page into a design", () => {
     expect(result.block.frames[0]?.html).not.toContain("octant-asset:missing");
     expect(result.block.styles).toContain("octant-asset:img-1");
     expect(result.block.styles).not.toContain("octant-asset:missing");
+  });
+});
+
+describe("a page that loads a library of the kit", () => {
+  const chart = (source: string, type = "") =>
+    `<html><head><script${type} src="${source}"></script></head><body><svg id="chart"></svg><script>d3.select("#chart").append("circle");</script></body></html>`;
+
+  it("names the kit's copy in place of the file, at the very version the kit pins", () => {
+    const result = imported(chart("https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js"));
+    expect(result.frame).toBe("running");
+    expect(result.block.libraries).toEqual(["d3"]);
+    expect(result.libraries).toEqual(["d3"]);
+    // The file is not missing, so it is not listed as taken out.
+    expect(result.dropped).toEqual([]);
+    expect(frameHtml(result)).not.toContain("jsdelivr");
+  });
+
+  it("takes out any other version, address, or script type as any script file", () => {
+    for (const page of [
+      chart("https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"),
+      chart("https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"),
+      chart("https://d3js.org/d3.v7.min.js"),
+      chart("http://unpkg.com/d3@7.9.2/dist/d3.min.js"),
+      chart("https://unpkg.com/d3@7.9.2/dist/d3.min.js", ' type="module"'),
+    ]) {
+      const result = imported(page);
+      expect(result.block.libraries).toBeUndefined();
+      expect(result.libraries).toEqual([]);
+      expect(result.dropped.map((drop) => drop.kind)).toEqual(["script-file"]);
+    }
+  });
+
+  it("takes the file out of a page left with no script of its own, which is static", () => {
+    const result = imported(
+      '<html><head><script src="https://unpkg.com/animejs@5.1.0/dist/bundles/anime.umd.min.js"></script></head><body><p>Hi</p></body></html>',
+    );
+    expect(result.frame).toBe("static");
+    expect(result.block.libraries).toBeUndefined();
+    expect(result.dropped).toEqual([
+      {
+        kind: "script-file",
+        count: 1,
+        examples: ["https://unpkg.com/animejs@5.1.0/dist/bundles/anime.umd.min.js"],
+      },
+    ]);
+  });
+
+  it("reads a library's package, a package published with it, and the mirrors that serve them", () => {
+    expect(canvasHtmlImportKitLibrary("https://unpkg.com/three@0.187.0", undefined)).toBe("three");
+    expect(
+      canvasHtmlImportKitLibrary(
+        "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/cjs/react-dom-client.production.js",
+        "text/javascript",
+      ),
+    ).toBe("react");
+    expect(canvasHtmlImportKitLibrary("https://unpkg.com/scheduler@19.3.1", undefined)).toBe(
+      undefined,
+    );
+    expect(canvasHtmlImportKitLibrary("https://cdn.jsdelivr.net/gh/d3/d3@7.9.2", undefined)).toBe(
+      undefined,
+    );
+    expect(canvasHtmlImportKitLibrary("not an address", undefined)).toBe(undefined);
+  });
+
+  it("reads only the kit's own files of a package, and the same build published another way", () => {
+    for (const [address, library] of [
+      ["https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "three"],
+      ["https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.js", "d3"],
+      ["https://unpkg.com/animejs@5.1.0/dist/bundles/anime.umd.js", "anime"],
+      ["https://unpkg.com/react@19.3.1/cjs/react.production.js", "react"],
+    ] as const) {
+      expect(canvasHtmlImportKitLibrary(address, undefined)).toBe(library);
+    }
+    for (const address of [
+      "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/controls/OrbitControls.js",
+      "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "https://unpkg.com/animejs@5.1.0/dist/bundles/anime.esm.js",
+      "https://unpkg.com/react@19.3.1/cjs/react-jsx-runtime.production.js",
+      "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/umd/react-dom.js",
+      "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/cjs/react.production.js",
+    ]) {
+      expect(canvasHtmlImportKitLibrary(address, undefined)).toBe(undefined);
+    }
+    // A page that loads three.js and one of its add-ons gets the library and is told the add-on is missing.
+    const addOn =
+      "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/controls/OrbitControls.js";
+    const result = imported(
+      `<html><head><script src="https://unpkg.com/three@0.187.0"></script><script src="${addOn}"></script></head><body><canvas id="scene"></canvas><script>new THREE.Scene();</script></body></html>`,
+    );
+    expect(result.block.libraries).toEqual(["three"]);
+    expect(result.dropped).toEqual([{ kind: "script-file", count: 1, examples: [addOn] }]);
+  });
+
+  it("makes a reveal.js page a slide-size slideshow with the kit's library and stylesheet", () => {
+    const result = imported(
+      [
+        "<html><head>",
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.css">',
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/theme/black.css">',
+        "</head><body>",
+        '<div class="reveal"><div class="slides"><section>One</section><section>Two</section></div></div>',
+        '<script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/notes.js"></script>',
+        "<script>Reveal.initialize({ plugins: [] });</script>",
+        "</body></html>",
+      ].join(""),
+    );
+    expect(result.frame).toBe("running");
+    expect(result.block.size).toBe("slide");
+    expect(result.block.libraries).toEqual(["reveal"]);
+    // Its own stylesheet comes with the library; its theme and its plugin are
+    // not in the kit, so the person is told they are missing.
+    expect(result.dropped).toEqual([
+      {
+        kind: "script-file",
+        count: 1,
+        examples: ["https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/notes.js"],
+      },
+      {
+        kind: "stylesheet",
+        count: 1,
+        examples: ["https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/theme/black.css"],
+      },
+    ]);
+    expect(frameHtml(result)).not.toContain("jsdelivr");
+  });
+
+  it("takes out a library's stylesheet when the page does not get the library", () => {
+    const result = imported(
+      '<html><head><link rel="stylesheet" href="https://unpkg.com/reveal.js@6.0.2/dist/reveal.css"></head><body><div class="reveal"><p>Hi</p></div></body></html>',
+    );
+    expect(result.frame).toBe("static");
+    expect(result.block.size).toBe("document");
+    expect(result.dropped).toEqual([
+      {
+        kind: "stylesheet",
+        count: 1,
+        examples: ["https://unpkg.com/reveal.js@6.0.2/dist/reveal.css"],
+      },
+    ]);
+  });
+
+  it("reads only a library's own build, and its own stylesheet, where its package publishes more", () => {
+    expect(canvasHtmlImportKitLibrary("https://unpkg.com/reveal.js@6.0.2", undefined)).toBe(
+      "reveal",
+    );
+    expect(
+      canvasHtmlImportKitLibrary(
+        "https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/zoom.js",
+        undefined,
+      ),
+    ).toBe(undefined);
+    expect(
+      canvasHtmlImportKitStylesheet("https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.css"),
+    ).toBe("reveal");
+    for (const address of [
+      "https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reset.css",
+      "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.css",
+      "https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js",
+    ]) {
+      expect(canvasHtmlImportKitStylesheet(address)).toBe(undefined);
+    }
   });
 });
 

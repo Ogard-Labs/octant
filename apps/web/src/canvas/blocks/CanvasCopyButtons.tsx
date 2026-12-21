@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { canvasReadingsMarkdown, copyCanvasText, copySvgAsPng } from "../canvasCopyOut";
+import {
+  canvasReadingsMarkdown,
+  copyCanvasText,
+  copyPngToClipboard,
+  copySvgAsPng,
+} from "../canvasCopyOut";
 
 type Outcome = "copied" | "failed" | undefined;
 
@@ -13,13 +18,17 @@ const SAID: Readonly<Record<Exclude<Outcome, undefined>, string>> = {
  * A small copy action that says, for a moment, in its own name, whether the
  * copy happened, as the app's other copy buttons do. It keeps no live region:
  * one under every chart and table stayed exposed beside an open dialog.
+ * `context` names what it copies to a screen reader, where several sit in one
+ * list.
  */
 function CopyButton({
   label,
   copy,
+  context,
 }: {
   readonly label: string;
   readonly copy: () => Promise<boolean>;
+  readonly context?: string;
 }) {
   const [outcome, setOutcome] = useState<Outcome>(undefined);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -38,6 +47,7 @@ function CopyButton({
       variant="ghost"
     >
       {outcome === undefined ? label : SAID[outcome]}
+      {context === undefined ? null : <span className="sr-only">{`, ${context}`}</span>}
     </OctantButton>
   );
 }
@@ -93,5 +103,21 @@ export function CopyPictureButton({
       }}
       label="Copy as PNG"
     />
+  );
+}
+
+/**
+ * Copy as PNG for a picture the host draws, such as a deck slide: the
+ * clipboard is handed the picture as it arrives, within the click.
+ */
+export function CopyDrawnPictureButton({
+  picture,
+  context,
+}: {
+  readonly picture: () => Promise<Blob>;
+  readonly context: string;
+}) {
+  return (
+    <CopyButton context={context} copy={() => copyPngToClipboard(picture)} label="Copy as PNG" />
   );
 }

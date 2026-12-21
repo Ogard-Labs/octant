@@ -5,9 +5,10 @@ import {
   canvasSlopeReadings,
   canvasWaterfallSteps,
   CANVAS_DESIGN_VIEWPORT,
-  CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
   canvasDocumentDateLabel,
+  canvasDeckShapeRevealTargets,
+  type CanvasDeckRevealShape,
   type CanvasShareDocumentSetup,
   type CanvasMatrixCellLayout,
   type CanvasMockupBranch,
@@ -37,20 +38,57 @@ import {
   WHITEBOARD_TYPE,
   wrapWhiteboardText,
 } from "./shareKit.ts";
+import { shareRunBlocker } from "./kit.ts";
 import type { FrameMode } from "./tokens.ts";
 
 type Block = CanvasStaticExportBlock;
 type Scalar = string | number | boolean | null;
 type NumberFormat = Parameters<typeof formatCanvasNumber>[1];
 
+/** A design slide drawn at one of its builds: the slide that names them, and the step. */
+export interface FrameStep {
+  readonly slideId: string;
+  readonly step: number;
+}
+
+/** Where a built element of a typed slide arrives: its build, counted from 1, and its entrance. */
+interface RevealMark {
+  readonly step: number;
+  readonly entrance: string;
+}
+
 export interface RenderContext {
   readonly shareId: string;
-  /** The user-content address a design block's frame is drawn from. */
-  readonly frameAddress: (blockId: string, mode: FrameMode, frameId?: string) => string;
+  /**
+   * The user-content address a design block's frame is drawn from; `step`
+   * draws a deck slide's frame with that many of the slide's builds shown.
+   */
+  readonly frameAddress: (
+    blockId: string,
+    mode: FrameMode,
+    frameId?: string,
+    step?: FrameStep,
+  ) => string;
+  /**
+   * The builds of the slide being drawn, by the attribute and id each element
+   * of its block is drawn with (`data-node-id:web`). Undefined everywhere else.
+   */
+  readonly reveal?: ReadonlyMap<string, RevealMark>;
   /** The one prototype the viewer asked to run, if any. */
   readonly runBlockId: string | undefined;
   /** The specific frame selected for the running prototype, if any. */
   readonly runFrameId?: string | undefined;
+  /**
+   * The deck slide the viewer asked to run, which shows `runBlockId`. Then
+   * that slide runs, and nothing else does: the design's own block keeps its
+   * Run link.
+   */
+  readonly runSlideId?: string | undefined;
+  /**
+   * The anchors of the deck slides that run on this page, from
+   * `runningSlideAnchors`; `renderBlocks` fills it in.
+   */
+  readonly runningSlides?: ReadonlySet<string>;
   /**
    * The address of an image the share carries, by the share's own name for
    * it, or undefined for one it does not carry. Each carried image is served
@@ -95,10 +133,15 @@ function table(
   headers: ReadonlyArray<string>,
   rows: ReadonlyArray<ReadonlyArray<string>>,
   caption?: string,
+  marks?: ReadonlyArray<string>,
 ): string {
-  // Cells arrive already escaped; headers are escaped here.
+  // Cells arrive already escaped; headers are escaped here. A row's mark
+  // names the build that shows it on a slide.
   const head = headers.map((header) => `<th scope="col">${e(header)}</th>`).join("");
-  const body = rows.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`);
+  const body = rows.map(
+    (row, index) =>
+      `<tr${marks?.[index] ?? ""}>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`,
+  );
   return `<div class="table-scroll"><table>${
     caption === undefined ? "" : `<caption>${e(caption)}</caption>`
   }<thead><tr>${head}</tr></thead><tbody>${body.join("")}</tbody></table></div>`;
@@ -185,11 +228,136 @@ function list(items: ReadonlyArray<string>, ordered = false): string {
   return `<${tag}>${items.map((item) => `<li>${item}</li>`).join("")}</${tag}>`;
 }
 
-function tree(items: ReadonlyArray<{ readonly depth: number; readonly text: string }>): string {
+/**
+ * The attributes that mark an element a slide's build shows: the build that
+ * shows it and its entrance, which the viewer's stylesheet reads from the
+ * step the address names. Empty outside a slide with builds, or for an
+ * element no build reaches, which is shown from the start.
+ */
+function revealMark(ctx: RenderContext, attribute: string, id: string): string {
+  const mark = ctx.reveal?.get(`${attribute}:${id}`);
+  return mark === undefined
+    ? ""
+    : ` data-build="${String(mark.step)}" data-entrance="${e(mark.entrance)}"`;
+}
+
+/** A list whose items a slide's builds may show one by one. */
+function markedList(
+  items: ReadonlyArray<{ readonly html: string; readonly mark: string }>,
+  ordered = false,
+): string {
+  if (items.length === 0) return "";
+  const tag = ordered ? "ol" : "ul";
+  return `<${tag}>${items.map((item) => `<li${item.mark}>${item.html}</li>`).join("")}</${tag}>`;
+}
+
+function tree(
+  items: ReadonlyArray<{ readonly depth: number; readonly text: string; readonly mark?: string }>,
+): string {
   if (items.length === 0) return "";
   return `<ul class="tree">${items
-    .map((item) => `<li class="depth-${String(Math.min(item.depth, 8))}">${e(item.text)}</li>`)
+    .map(
+      (item) =>
+        `<li class="depth-${String(Math.min(item.depth, 8))}"${item.mark ?? ""}>${e(item.text)}</li>`,
+    )
     .join("")}</ul>`;
+}
+
+/**
+ * A shared block as a slide's builds read it, with the same ids its own
+ * block has, so the link reveals exactly what Present does. A table's rows
+ * leave without their ids, so it reveals nothing; nor does any other kind.
+ */
+function revealShape(block: Block): CanvasDeckRevealShape | undefined {
+  switch (block.kind) {
+    case "diagram": {
+      const groups = block.groups ?? [];
+      const groupOf = new Map<string, string>();
+      for (const group of groups) {
+        for (const nodeId of group.nodeIds) groupOf.set(String(nodeId), String(group.groupId));
+      }
+      return {
+        kind: "graph",
+        nodes: block.nodes.map((node) => {
+          const within = groupOf.get(String(node.nodeId));
+          return within === undefined
+            ? { id: String(node.nodeId) }
+            : { id: String(node.nodeId), within };
+        }),
+        edges: block.edges.map((edge) => ({
+          id: String(edge.edgeId),
+          from: String(edge.source),
+          to: String(edge.target),
+        })),
+        groups: groups.map((group) =>
+          group.parentGroupId === undefined
+            ? { id: String(group.groupId) }
+            : { id: String(group.groupId), parent: String(group.parentGroupId) },
+        ),
+      };
+    }
+    case "sequence":
+      return {
+        kind: "graph",
+        nodes: block.participants.map((participant) => ({
+          id: String(participant.participantId),
+        })),
+        edges: block.messages.map((message) => ({
+          id: String(message.messageId),
+          from: String(message.from),
+          to: String(message.to),
+        })),
+      };
+    case "state":
+      return {
+        kind: "graph",
+        nodes: block.states.map((state) => ({ id: String(state.stateId) })),
+        edges: block.transitions.map((transition) => ({
+          id: String(transition.transitionId),
+          from: String(transition.source),
+          to: String(transition.target),
+        })),
+      };
+    case "er":
+      return {
+        kind: "graph",
+        nodes: block.entities.map((entity) => ({ id: String(entity.entityId) })),
+        edges: block.relationships.map((relationship) => ({
+          id: String(relationship.relationshipId),
+          from: String(relationship.source),
+          to: String(relationship.target),
+        })),
+      };
+    case "swimlane":
+      return {
+        kind: "graph",
+        nodes: block.steps.map((step) => ({ id: String(step.stepId) })),
+        edges: block.connections.map((connection) => ({
+          id: String(connection.connectionId),
+          from: String(connection.source),
+          to: String(connection.target),
+        })),
+      };
+    case "mindmap":
+      return { kind: "branches", nodes: block.nodes.map((node) => String(node.nodeId)) };
+    case "chart":
+      return { kind: "series", series: block.series.map((series) => String(series.seriesId)) };
+    default:
+      return undefined;
+  }
+}
+
+/** Each element a slide's builds show, keyed as `revealMark` reads it. */
+function slideReveal(slide: DeckSlide, block: Block): ReadonlyMap<string, RevealMark> | undefined {
+  const builds = slide.builds ?? [];
+  const shape = builds.length === 0 ? undefined : revealShape(block);
+  if (shape === undefined) return undefined;
+  return new Map(
+    canvasDeckShapeRevealTargets(shape, builds).map((target) => [
+      `${target.attribute}:${target.id}`,
+      { step: target.step, entrance: target.entrance },
+    ]),
+  );
 }
 
 function heading(level: number, text: string): string {
@@ -503,19 +671,11 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
       designFrameViewport(block, block.frames[0]),
     )}`;
   }
-  // The share service does not hold the library kit, so a prototype that
-  // names a library says it cannot run here rather than running without it.
-  if ((block.libraries?.length ?? 0) > 0) {
-    const names = (block.libraries ?? []).map((library) => CANVAS_LIBRARY_KIT[library].name);
-    return `${heading(2, block.title)}${titles}<p class="note">This prototype uses ${e(
-      names.join(", "),
-    )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.</p>`;
+  const refusal = runRefusal(block, "prototype");
+  if (refusal !== undefined) {
+    return `${heading(2, block.title)}${titles}<p class="note">${refusal}</p>`;
   }
-  // Only the host writes a table's or a sheet's values into a running page.
-  if ((block.data?.length ?? 0) > 0) {
-    return `${heading(2, block.title)}${titles}<p class="note">This prototype reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.</p>`;
-  }
-  if (ctx.runBlockId === id) {
+  if (ctx.runBlockId === id && ctx.runSlideId === undefined) {
     const activeFrame =
       ctx.runFrameId === undefined
         ? block.frames[0]
@@ -547,6 +707,32 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
 }
 
 /**
+ * Why a running design cannot run on this link, as escaped markup, or
+ * undefined when it can. The service writes the library kit into a running
+ * frame as the app does, pinned and checked, so a page that names a library
+ * runs; one it cannot write says why rather than running without it. Only
+ * the host turns JSX into script, which a share from version 36 carries
+ * beside it, and writes a table's or a sheet's values into a running page.
+ */
+function runRefusal(
+  block: Extract<Block, { readonly kind: "design" }>,
+  noun: "prototype" | "slide",
+): string | undefined {
+  const blocker = shareRunBlocker(block);
+  if (blocker === undefined) return undefined;
+  switch (blocker.kind) {
+    case "data":
+      return `This ${noun} reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.`;
+    case "jsx":
+      return `This ${noun} writes its script as JSX, which only Octant turns into script. Open it in Octant to run it.`;
+    case "kit":
+      return `This ${noun} uses ${e(blocker.library)} from Octant's library kit, which this link cannot run: ${e(
+        blocker.reason,
+      )} Open it in Octant to run it.`;
+  }
+}
+
+/**
  * An image's framing as classes the viewer's own stylesheet draws: the share's
  * `style-src 'self'` admits no style attribute, so a focus point is rounded to
  * the nearest 5% and an aspect names its class.
@@ -574,6 +760,53 @@ function slideLayout(slide: DeckSlide, kind: Block["kind"]): string {
 
 function slideAnchor(deckBlock: DeckBlock, slide: DeckSlide): string {
   return `${String(deckBlock.blockId)}--${String(slide.slideId)}`;
+}
+
+/**
+ * The anchors of the deck slides that run on this page: each slide the
+ * address names that shows the prototype it names, where that prototype can
+ * run on a slide here. Empty when no slide runs.
+ */
+export function runningSlideAnchors(
+  blocks: ReadonlyArray<Block>,
+  ctx: Pick<RenderContext, "runBlockId" | "runSlideId">,
+): ReadonlySet<string> {
+  const anchors = new Set<string>();
+  if (ctx.runSlideId === undefined || ctx.runBlockId === undefined) return anchors;
+  const design = blocks.find((block) => String(block.blockId) === ctx.runBlockId);
+  if (
+    design?.kind !== "design" ||
+    design.runsScript !== true ||
+    runRefusal(design, "slide") !== undefined
+  ) {
+    return anchors;
+  }
+  for (const block of blocks) {
+    if (block.kind !== "deck") continue;
+    for (const slide of block.slides) {
+      if (String(slide.slideId) === ctx.runSlideId && String(slide.blockId) === ctx.runBlockId) {
+        anchors.add(slideAnchor(block, slide));
+      }
+    }
+  }
+  return anchors;
+}
+
+/**
+ * A link to a place on this page. While a slide runs, a link to anywhere
+ * but that slide loads the page again without the run, so the slide being
+ * left stops: a link to a fragment alone keeps the address's run and only
+ * hides the slide, whose page would go on running out of sight with its
+ * Running label and Stop.
+ */
+export function inPageHref(
+  shareId: string,
+  runningSlides: ReadonlySet<string>,
+  anchor: string,
+): string {
+  return runningSlides.size === 0 || runningSlides.has(anchor)
+    ? `#${e(anchor)}`
+    : `/s/${e(shareId)}#${e(anchor)}`;
 }
 
 type DesignBlock = Extract<Block, { readonly kind: "design" }>;
@@ -612,7 +845,7 @@ export function shareSlideFitStylesheet(blocks: ReadonlyArray<Block>): string | 
     if (block.kind !== "deck") continue;
     for (const slide of block.slides) {
       const placed = byId.get(String(slide.blockId));
-      if (placed?.kind !== "design" || placed.runsScript === true) continue;
+      if (placed?.kind !== "design") continue;
       const frame =
         placed.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
         placed.frames[0];
@@ -662,21 +895,66 @@ function deckSlide(
       block.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
       block.frames[0];
     const title = frame === undefined ? block.title : `${block.title} — ${frame.title}`;
-    // A running design never draws in a share's deck: its slide reads as its title.
-    if (block.runsScript === true || frame === undefined) {
+    if (frame === undefined) {
       return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
         title,
-      )}</h3><p class="note">This slide is a prototype that runs script. It is shown in the Canvas in Octant.</p></div></div>`;
+      )}</h3></div></div>`;
     }
     const viewport = slideViewport(block, frame);
     const fit = slideFitClass(viewport);
-    return `<div class="deck-slide__canvas"><iframe class="deck-slide__picture${
-      fit === undefined ? "" : ` ${fit}`
-    }" title="${e(title)}" src="${e(
-      ctx.frameAddress(String(block.blockId), "static", String(frame.frameId)),
-    )}" sandbox="" referrerpolicy="no-referrer" width="${String(viewport.width)}" height="${String(
-      viewport.height,
-    )}"></iframe></div>`;
+    if (block.runsScript === true) {
+      // An interactive slide is its still until the viewer runs it, and only
+      // the slide the address names runs, in a frame of its own sandboxed to
+      // scripts, served from the share's user-content origin.
+      if (
+        ctx.runSlideId === String(slide.slideId) &&
+        ctx.runBlockId === String(block.blockId) &&
+        runRefusal(block, "slide") === undefined
+      ) {
+        return `<div class="deck-slide__canvas"><iframe class="deck-slide__picture${
+          fit === undefined ? "" : ` ${fit}`
+        }" title="${e(`${title}, running`)}" src="${e(
+          ctx.frameAddress(String(block.blockId), "running", String(frame.frameId)),
+        )}" sandbox="allow-scripts" referrerpolicy="no-referrer" width="${String(
+          viewport.width,
+        )}" height="${String(viewport.height)}"></iframe></div>`;
+      }
+      const still = slide.still === undefined ? undefined : ctx.imageAddress(String(slide.still));
+      return still === undefined
+        ? `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
+            title,
+          )}</h3><p class="note">This slide runs script.</p></div></div>`
+        : `<div class="deck-slide__canvas"><img class="deck-slide__still" src="${e(still)}" alt="${e(
+            title,
+          )}"></div>`;
+    }
+    const picture = (step: FrameStep | undefined, classes: string, name: string) =>
+      `<iframe class="deck-slide__picture${fit === undefined ? "" : ` ${fit}`}${classes}" title="${e(
+        name,
+      )}" src="${e(
+        ctx.frameAddress(String(block.blockId), "static", String(frame.frameId), step),
+      )}" sandbox="" referrerpolicy="no-referrer" width="${String(viewport.width)}" height="${String(
+        viewport.height,
+      )}"${step === undefined ? "" : ` data-frame-step="${String(step.step)}"`}></iframe>`;
+    const builds = slide.builds?.length ?? 0;
+    if (builds === 0) {
+      return `<div class="deck-slide__canvas">${picture(undefined, "", title)}</div>`;
+    }
+    // A frame runs nothing here, so each build is its own static page, drawn
+    // with that many builds shown; the stylesheet shows the one the address
+    // names, and the finished slide everywhere else. Every build's page loads
+    // with the page, eagerly, as every frame here does: its address is signed
+    // for FRAME_TOKEN_TTL_MS, and stepping changes only the page's fragment,
+    // so a page deferred until the reader stepped to it could meet a token
+    // that had already expired and draw a refusal in the slide.
+    const steps = Array.from({ length: builds + 1 }, (_, step) =>
+      picture(
+        { slideId: String(slide.slideId), step },
+        ` deck-frame-step${step === builds ? " deck-frame-final" : ""}`,
+        step === builds ? title : `${title}, build ${String(step)} of ${String(builds)}`,
+      ),
+    );
+    return `<div class="deck-slide__canvas">${steps.join("")}</div>`;
   }
   const layout = slideLayout(slide, block.kind);
   const header =
@@ -690,9 +968,57 @@ function deckSlide(
   const footer = `<p class="deck-slide__footer"><span>${
     deckBlock.footer === undefined ? "" : e(deckBlock.footer)
   }</span><span>${label}</span></p>`;
+  const reveal = slideReveal(slide, block);
+  const body = captioned(block, reveal === undefined ? ctx : { ...ctx, reveal });
   return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-${e(
     layout,
-  )}">${header}${title}<div class="deck-slide__body">${captioned(block, ctx)}</div>${takeaway}${footer}</div></div>`;
+  )}">${header}${title}<div class="deck-slide__body">${body}</div>${takeaway}${footer}</div></div>`;
+}
+
+/**
+ * The page's own controls for an interactive slide, outside the slide: Run,
+ * which opens the link again with the slide named, or, while it runs, the
+ * Running label and Stop, which opens it again without. Nothing runs before
+ * the viewer chooses Run, and leaving the slide's address stops it.
+ */
+function slideRun(
+  deckBlock: DeckBlock,
+  slide: DeckSlide,
+  block: Block,
+  ctx: RenderContext,
+): string {
+  if (block.kind !== "design" || block.runsScript !== true) return "";
+  const refusal = runRefusal(block, "slide");
+  if (refusal !== undefined) return `<p class="note deck-run">${refusal}</p>`;
+  const anchor = slideAnchor(deckBlock, slide);
+  if (ctx.runSlideId === String(slide.slideId) && ctx.runBlockId === String(block.blockId)) {
+    return `<p class="deck-run"><span class="deck-run__running">Running</span> <a class="run-link" href="/s/${e(
+      ctx.shareId,
+    )}#${e(anchor)}">Stop</a></p>`;
+  }
+  return `<p class="deck-run"><a class="run-link" href="/s/${e(ctx.shareId)}?run=${encodeURIComponent(
+    String(block.blockId),
+  )}&amp;slide=${encodeURIComponent(String(slide.slideId))}#${e(
+    anchor,
+  )}">Run slide</a> <span class="note">This slide runs script. Run it only if you trust the person who shared this link.</span></p>`;
+}
+
+/**
+ * How many builds a slide steps through on the link: its own, where the
+ * link can draw them. A design slide that runs script draws no builds.
+ */
+function slideBuilds(slide: DeckSlide, block: Block): number {
+  const builds = slide.builds?.length ?? 0;
+  if (builds === 0) return 0;
+  if (block.kind === "design") return block.runsScript === true ? 0 : builds;
+  return revealShape(block) === undefined ? 0 : builds;
+}
+
+/** The address of a slide at a build: the slide's own at the start, then one per build. */
+function stepAnchor(deckBlock: DeckBlock, slide: DeckSlide, step: number): string {
+  return step === 0
+    ? slideAnchor(deckBlock, slide)
+    : `${slideAnchor(deckBlock, slide)}~${String(step)}`;
 }
 
 /**
@@ -713,6 +1039,7 @@ function deck(
   });
   const count = slides.length;
   const deckId = String(deckBlock.blockId);
+  const to = (anchor: string) => inPageHref(ctx.shareId, ctx.runningSlides ?? new Set(), anchor);
   const nameOf = (slide: DeckSlide, block: Block, position: number) =>
     slide.title ??
     (block.kind === "design"
@@ -722,7 +1049,7 @@ function deck(
   const contents = `<nav class="deck-contents" aria-label="Slides"><ol>${slides
     .map(
       ({ slide, block }, index) =>
-        `<li><a href="#${e(slideAnchor(deckBlock, slide))}">${e(nameOf(slide, block, index + 1))}</a></li>`,
+        `<li><a href="${to(slideAnchor(deckBlock, slide))}">${e(nameOf(slide, block, index + 1))}</a></li>`,
     )
     .join("")}</ol></nav>`;
   const drawn = slides
@@ -730,26 +1057,66 @@ function deck(
       const position = index + 1;
       const previous = slides[index - 1];
       const next = slides[index + 1];
-      const link = (target: { readonly slide: DeckSlide } | undefined, text: string, rel: string) =>
-        target === undefined
+      const builds = slideBuilds(slide, block);
+      const link = (href: string | undefined, text: string, rel: string) =>
+        href === undefined
           ? `<span class="deck-nav__spacer"></span>`
-          : `<a rel="${rel}" href="#${e(slideAnchor(deckBlock, target.slide))}">${text}</a>`;
-      return `<section class="deck-slide" id="${e(slideAnchor(deckBlock, slide))}" aria-label="${e(
+          : `<a rel="${rel}" href="${to(href)}">${text}</a>`;
+      // Next shows the slide's next build, then the next slide at its start;
+      // Previous takes a build back, then shows the slide before finished,
+      // as Present does.
+      const nav = (step: number) => {
+        const back =
+          step > 0
+            ? stepAnchor(deckBlock, slide, step - 1)
+            : previous === undefined
+              ? undefined
+              : stepAnchor(deckBlock, previous.slide, slideBuilds(previous.slide, previous.block));
+        const forward =
+          step < builds
+            ? stepAnchor(deckBlock, slide, step + 1)
+            : next === undefined
+              ? undefined
+              : slideAnchor(deckBlock, next.slide);
+        const reached =
+          builds === 0
+            ? ""
+            : `<span class="deck-nav__build">Build ${String(step)} of ${String(builds)}</span>`;
+        return `<nav class="deck-nav"${builds === 0 ? "" : ` data-step="${String(step)}"`} aria-label="Slide ${String(
+          position,
+        )}">${link(back, "Previous", "prev")}<a href="${to(deckId)}">All slides</a>${reached}${link(
+          forward,
+          "Next",
+          "next",
+        )}</nav>`;
+      };
+      // Each build after the first is a mark of its own the address can name,
+      // ahead of the slide, so the stylesheet reads the step from it.
+      const marks = Array.from(
+        { length: builds },
+        (_, at) =>
+          `<i class="deck-step" id="${e(stepAnchor(deckBlock, slide, at + 1))}" data-step="${String(
+            at + 1,
+          )}"></i>`,
+      ).join("");
+      const navs = Array.from({ length: builds + 1 }, (_, step) => nav(step)).join("");
+      return `<section class="deck-slide${builds === 0 ? "" : " deck-slide--builds"}" id="${e(
+        slideAnchor(deckBlock, slide),
+      )}" aria-label="${e(
         `Slide ${String(position)} of ${String(count)}: ${nameOf(slide, block, position)}`,
-      )}">${deckSlide(deckBlock, slide, block, position, count, ctx)}<nav class="deck-nav" aria-label="Slide ${String(
-        position,
-      )}">${link(previous, "Previous", "prev")}<a href="#${e(deckId)}">All slides</a>${link(
-        next,
-        "Next",
-        "next",
-      )}</nav></section>`;
+      )}">${marks}${deckSlide(deckBlock, slide, block, position, count, ctx)}${slideRun(
+        deckBlock,
+        slide,
+        block,
+        ctx,
+      )}${navs}</section>`;
     })
     .join("");
   const first = slides[0];
   const present =
     first === undefined
       ? ""
-      : `<p><a class="run-link" href="#${e(slideAnchor(deckBlock, first.slide))}">Present</a></p>`;
+      : `<p><a class="run-link" href="${to(slideAnchor(deckBlock, first.slide))}">Present</a></p>`;
   return `${heading(2, deckBlock.title)}${present}${contents}<div class="deck-stage">${drawn}</div>`;
 }
 
@@ -822,6 +1189,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
       }
       const change = changeChartTable(block, caption);
       if (change !== undefined) return change;
+      // On a slide, each series' rows arrive with the build that shows it.
       return `${table(
         ["Series", "X", "Y"],
         block.series.flatMap((series) =>
@@ -832,6 +1200,9 @@ function blockBody(block: Block, ctx: RenderContext): string {
           ]),
         ),
         caption,
+        block.series.flatMap((series) =>
+          series.points.map(() => revealMark(ctx, "data-series-id", String(series.seriesId))),
+        ),
       )}${chartStory(block)}`;
     }
     case "timeline":
@@ -870,28 +1241,36 @@ function blockBody(block: Block, ctx: RenderContext): string {
       const names = new Map(block.nodes.map((node) => [String(node.nodeId), node.label]));
       return [
         heading(3, "Nodes"),
-        list(block.nodes.map((node) => e(node.label))),
+        markedList(
+          block.nodes.map((node) => ({
+            html: e(node.label),
+            mark: revealMark(ctx, "data-node-id", String(node.nodeId)),
+          })),
+        ),
         heading(3, "Connections"),
-        list(
+        markedList(
           block.edges.map((edge) => {
             const from = names.get(String(edge.source)) ?? "node";
             const to = names.get(String(edge.target)) ?? "node";
-            return `${e(from)} ${edge.style === "dashed" ? "⇢" : "→"} ${e(to)}${
-              edge.label === undefined ? "" : `: ${e(edge.label)}`
-            }`;
+            return {
+              html: `${e(from)} ${edge.style === "dashed" ? "⇢" : "→"} ${e(to)}${
+                edge.label === undefined ? "" : `: ${e(edge.label)}`
+              }`,
+              mark: revealMark(ctx, "data-edge-id", String(edge.edgeId)),
+            };
           }),
         ),
         ...(block.groups === undefined || block.groups.length === 0
           ? []
           : [
               heading(3, "Groups"),
-              list(
-                block.groups.map(
-                  (group) =>
-                    `${e(group.label)}: ${group.nodeIds
-                      .map((nodeId) => e(names.get(String(nodeId)) ?? "node"))
-                      .join(", ")}`,
-                ),
+              markedList(
+                block.groups.map((group) => ({
+                  html: `${e(group.label)}: ${group.nodeIds
+                    .map((nodeId) => e(names.get(String(nodeId)) ?? "node"))
+                    .join(", ")}`,
+                  mark: revealMark(ctx, "data-group-id", String(group.groupId)),
+                })),
               ),
             ]),
       ].join("");
@@ -905,17 +1284,22 @@ function blockBody(block: Block, ctx: RenderContext): string {
       );
       return [
         heading(3, "Participants"),
-        list(block.participants.map((participant) => e(participant.label))),
+        markedList(
+          block.participants.map((participant) => ({
+            html: e(participant.label),
+            mark: revealMark(ctx, "data-node-id", String(participant.participantId)),
+          })),
+        ),
         heading(3, "Messages"),
-        list(
+        markedList(
           [
-            ...block.messages.map(
-              (message) =>
-                `${e(names.get(String(message.from)) ?? "participant")} → ${e(
-                  names.get(String(message.to)) ?? "participant",
-                )}: ${e(message.label)}`,
-            ),
-            ...(block.notes ?? []).map((note) => `Note: ${e(note.text)}`),
+            ...block.messages.map((message) => ({
+              html: `${e(names.get(String(message.from)) ?? "participant")} → ${e(
+                names.get(String(message.to)) ?? "participant",
+              )}: ${e(message.label)}`,
+              mark: revealMark(ctx, "data-edge-id", String(message.messageId)),
+            })),
+            ...(block.notes ?? []).map((note) => ({ html: `Note: ${e(note.text)}`, mark: "" })),
           ],
           true,
         ),
@@ -925,19 +1309,20 @@ function blockBody(block: Block, ctx: RenderContext): string {
       const names = new Map(block.states.map((state) => [String(state.stateId), state.label]));
       return [
         heading(3, "States"),
-        list(
-          block.states.map((state) =>
-            state.role === undefined ? e(state.label) : `${e(state.label)} (${state.role})`,
-          ),
+        markedList(
+          block.states.map((state) => ({
+            html: state.role === undefined ? e(state.label) : `${e(state.label)} (${state.role})`,
+            mark: revealMark(ctx, "data-node-id", String(state.stateId)),
+          })),
         ),
         heading(3, "Transitions"),
-        list(
-          block.transitions.map(
-            (transition) =>
-              `${e(names.get(String(transition.source)) ?? "state")} → ${e(
-                names.get(String(transition.target)) ?? "state",
-              )}: ${e(transition.label)}`,
-          ),
+        markedList(
+          block.transitions.map((transition) => ({
+            html: `${e(names.get(String(transition.source)) ?? "state")} → ${e(
+              names.get(String(transition.target)) ?? "state",
+            )}: ${e(transition.label)}`,
+            mark: revealMark(ctx, "data-edge-id", String(transition.transitionId)),
+          })),
         ),
       ].join("");
     }
@@ -955,15 +1340,21 @@ function blockBody(block: Block, ctx: RenderContext): string {
               attribute.key === true ? "key" : "",
             ]),
       );
-      return `${table(["Entity", "Attribute", "Type", "Key"], rows)}${list(
-        block.relationships.map(
-          (relationship) =>
-            `${e(names.get(String(relationship.source)) ?? "entity")} ${relationship.sourceCardinality} — ${
-              relationship.targetCardinality
-            } ${e(names.get(String(relationship.target)) ?? "entity")}${
-              relationship.label === undefined ? "" : ` (${e(relationship.label)})`
-            }`,
+      // An entity's rows arrive together, with the build that shows it.
+      const marks = block.entities.flatMap((entity) =>
+        Array.from({ length: Math.max(1, entity.attributes.length) }, () =>
+          revealMark(ctx, "data-node-id", String(entity.entityId)),
         ),
+      );
+      return `${table(["Entity", "Attribute", "Type", "Key"], rows, undefined, marks)}${markedList(
+        block.relationships.map((relationship) => ({
+          html: `${e(names.get(String(relationship.source)) ?? "entity")} ${relationship.sourceCardinality} — ${
+            relationship.targetCardinality
+          } ${e(names.get(String(relationship.target)) ?? "entity")}${
+            relationship.label === undefined ? "" : ` (${e(relationship.label)})`
+          }`,
+          mark: revealMark(ctx, "data-edge-id", String(relationship.relationshipId)),
+        })),
       )}`;
     }
     case "swimlane": {
@@ -971,20 +1362,23 @@ function blockBody(block: Block, ctx: RenderContext): string {
       return `${block.lanes
         .map(
           (lane) =>
-            `${heading(3, lane.label)}${list(
+            `${heading(3, lane.label)}${markedList(
               block.steps
                 .filter((step) => String(step.laneId) === String(lane.laneId))
-                .map((step) => e(step.label)),
+                .map((step) => ({
+                  html: e(step.label),
+                  mark: revealMark(ctx, "data-node-id", String(step.stepId)),
+                })),
               true,
             )}`,
         )
-        .join("")}${list(
-        block.connections.map(
-          (connection) =>
-            `${e(names.get(String(connection.source)) ?? "step")} → ${e(
-              names.get(String(connection.target)) ?? "step",
-            )}${connection.label === undefined ? "" : `: ${e(connection.label)}`}`,
-        ),
+        .join("")}${markedList(
+        block.connections.map((connection) => ({
+          html: `${e(names.get(String(connection.source)) ?? "step")} → ${e(
+            names.get(String(connection.target)) ?? "step",
+          )}${connection.label === undefined ? "" : `: ${e(connection.label)}`}`,
+          mark: revealMark(ctx, "data-edge-id", String(connection.connectionId)),
+        })),
       )}`;
     }
     case "mindmap": {
@@ -999,13 +1393,16 @@ function blockBody(block: Block, ctx: RenderContext): string {
         }
         children.set(String(node.parentId), [...(children.get(String(node.parentId)) ?? []), id]);
       }
-      const items: Array<{ readonly depth: number; readonly text: string }> = [];
+      const items: Array<{ readonly depth: number; readonly text: string; readonly mark: string }> =
+        [];
       const walk = (id: string, depth: number, seen: ReadonlySet<string>): void => {
         const node = nodes.get(id);
         if (node === undefined || seen.has(id)) return;
+        // A topic arrives with its branch, as Present draws it.
         items.push({
           depth,
           text: node.note === undefined ? node.label : `${node.label} — ${node.note}`,
+          mark: revealMark(ctx, "data-node-id", id),
         });
         for (const child of children.get(id) ?? []) walk(child, depth + 1, new Set([...seen, id]));
       };
@@ -1358,6 +1755,7 @@ export function renderBlocks(blocks: ReadonlyArray<Block>, given: RenderContext)
   // A whiteboard draws the image blocks it places, which read nowhere else.
   const ctx: RenderContext = {
     ...given,
+    runningSlides: runningSlideAnchors(blocks, given),
     images: new Map(
       blocks
         .filter((block) => block.kind === "image")
@@ -1431,10 +1829,15 @@ function outline(blocks: ReadonlyArray<Block>): ReadonlyArray<Extract<Block, { k
   return headings;
 }
 
-/** A contents list of the document's headings, each linked to its section. */
+/**
+ * A contents list of the document's headings, each linked to its section,
+ * by `href` from the section's anchor (`inPageHref` on a page where a slide
+ * may run).
+ */
 export function renderContents(
   setup: CanvasShareDocumentSetup | undefined,
   blocks: ReadonlyArray<Block>,
+  href: (anchor: string) => string = (anchor) => `#${e(anchor)}`,
 ): string {
   if (setup?.contents !== true) return "";
   const headings = outline(blocks);
@@ -1443,7 +1846,7 @@ export function renderContents(
   return `<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>${headings
     .map(
       (entry) =>
-        `<li class="depth-${String(Math.min(8, entry.level - top))}"><a href="#${e(String(entry.blockId))}">${e(entry.text)}</a></li>`,
+        `<li class="depth-${String(Math.min(8, entry.level - top))}"><a href="${href(String(entry.blockId))}">${e(entry.text)}</a></li>`,
     )
     .join("")}</ol></nav>`;
 }

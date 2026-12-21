@@ -8,6 +8,7 @@ import { resolveModelContextWindow } from "@octant/domain/model-context-window";
 import {
   isEndpointLoopbackHostname,
   normalizeOpenAiCompatibleBaseUrl,
+  resolveToolsOffDirectRoute,
 } from "@octant/domain/provider-policy";
 import { readDirectoryOAuthCredential } from "@octant/provider-sdk/directory-oauth";
 import { readSubscriptionOAuthCredential } from "@octant/provider-sdk/subscription-oauth";
@@ -104,23 +105,9 @@ export function directToolsOffEndpoint(
   }
   const { contextWindow } = limits;
   const maxOutputTokens = Math.min(1_024, limits.maxOutput ?? 1_024);
-  const gemini = url.hostname === "generativelanguage.googleapis.com";
-  // A single route per send. Automatic protocol fallback would submit the
-  // same private history a second time after an ambiguous response.
-  const protocol =
-    config.kind === "anthropic-compatible-http"
-      ? "messages"
-      : config.protocol !== "auto"
-        ? config.protocol
-        : url.origin === "https://api.openai.com"
-          ? "responses"
-          : "chat-completions";
-  if (gemini && (protocol !== "chat-completions" || url.pathname !== "/v1beta/openai/")) {
-    return {
-      status: "unsupported",
-      message: "Choose Gemini's OpenAI-compatible endpoint with Chat Completions for Tools off.",
-    };
-  }
+  const route = resolveToolsOffDirectRoute(config, url);
+  if (route.status === "unsupported") return route;
+  const { gemini, protocol } = route;
   // Reconfiguring an account can change the recipient without changing its
   // ID. Preserve that boundary across restart without journaling the URL.
   const digest = createHash("sha256")

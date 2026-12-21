@@ -63,6 +63,7 @@ import { createCodeReadCursorStore } from "./code/codeControllerState";
 import { composerThreadDrafts } from "./composer/composerThreadDraftStore";
 import { newTaskTypedScope, newThreadDraftScope } from "./composer/useNewTaskPrompt";
 import { readLastModelChoice } from "./providers/modelChoiceMemory";
+import { setProjectDeveloperControls } from "./projects/projectDeveloperControls";
 import { composerTextWasTyped } from "@octant/client-runtime/typed-composer-text";
 import {
   threadUtilityDockKey,
@@ -2815,12 +2816,15 @@ describe("App", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Write hand-off" }));
     expect(await within(dialog).findByRole("button", { name: "Writing…" })).toBeVisible();
     expect(within(projectsNavigation).queryByText(/hand-off document/)).toBeNull();
-    expect(fetchMock).toHaveBeenCalledWith(
-      "http://127.0.0.1:13773/api/threads/hand-off",
-      expect.objectContaining({
-        method: "POST",
-        body: JSON.stringify({ mode: "code", threadId: String(codeThreadId) }),
-      }),
+    // The pending state can render before the hand-off request is dispatched.
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        "http://127.0.0.1:13773/api/threads/hand-off",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ mode: "code", threadId: String(codeThreadId) }),
+        }),
+      ),
     );
 
     handOff.resolve(
@@ -10940,6 +10944,47 @@ describe("App", () => {
     await waitFor(() => expect(tabs()).toEqual(["Files", "Terminal*", "Review"]));
   });
 
+  it.each(["a plain folder", "hidden developer tools"])(
+    "omits Review from the bottom panel launcher with %s",
+    async (context) => {
+      window.localStorage.clear();
+      seedBottomPanelTerminal();
+      const user = userEvent.setup();
+      const api = codes();
+      if (context === "a plain folder") {
+        const view = await api.thread(codeThreadId);
+        const bootstrap = await api.bootstrap();
+        const checkout = decodeCodeCheckoutIdentity({
+          ...view.checkout,
+          kind: "plain-folder",
+          head: { kind: "none" },
+        });
+        vi.mocked(api.thread).mockResolvedValue({ ...view, checkout });
+        vi.mocked(api.bootstrap).mockResolvedValue({ ...bootstrap, checkouts: [checkout] });
+      } else {
+        await setProjectDeveloperControls(projectId, false);
+      }
+      render(
+        <App
+          codeClient={api}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      const panel = await screen.findByRole("region", { name: "Bottom panel" });
+      await user.click(within(panel).getByRole("button", { name: "Add tool" }));
+      const menu = within(await screen.findByRole("menu", { name: "Add tool" }));
+      expect(menu.getByRole("menuitem", { name: "Files" })).toBeVisible();
+      expect(menu.queryByRole("menuitem", { name: "Review" })).toBeNull();
+    },
+  );
+
   it("shows the thread Terminal in a remembered bottom panel and still offers another", async () => {
     window.localStorage.clear();
     seedBottomPanelTerminal();
@@ -10976,6 +11021,13 @@ describe("App", () => {
       }),
     );
     expect(within(panel).getByRole("tab", { name: "Terminal" })).toBeVisible();
+    expect(within(panel).getByRole("tab", { name: "Review" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await act(async () => {
+      await setProjectDeveloperControls(projectId, false);
+    });
     expect(within(panel).getByRole("tab", { name: "Review" })).toHaveAttribute(
       "aria-selected",
       "true",

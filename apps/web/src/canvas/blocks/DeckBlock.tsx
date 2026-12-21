@@ -4,7 +4,9 @@ import { OctantButton } from "../../ui/base/OctantButton";
 import { MessageSquare } from "../../ui/icons";
 import { CanvasSelectionAskContext } from "../selectionAsk/canvasSelectionAsk";
 import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
+import { CopyDrawnPictureButton } from "./CanvasCopyButtons";
 import type { DesignAssetRuntime } from "./designDocument";
+import type { DesignRunRuntime } from "./designRunningFrame";
 import { DeckPresent, deckSlides } from "./DeckPresent";
 import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
 
@@ -29,10 +31,17 @@ export function DeckBlock(props: {
    */
   readonly presentTitle?: string;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /**
+   * Runs a slide that runs script in Present, after the presenter chooses
+   * Run. The list's thumbnails are always stills.
+   */
+  readonly designRunRuntime?: DesignRunRuntime;
   /** The document's design system colours; the player opens outside the document. */
   readonly designSystemStyle?: CSSProperties;
 }) {
   const slides = deckSlides(props.block, props.blocks);
+  // Where the host draws slides, each copies as the picture it draws.
+  const slidePicture = props.designAssetRuntime?.slidePicture;
   // A slide offers to ask the agent about it where the Canvas tab can send.
   const asks = useContext(CanvasSelectionAskContext) !== undefined;
   const [asking, setAsking] = useState<string | undefined>(undefined);
@@ -53,6 +62,9 @@ export function DeckBlock(props: {
           {...(props.designAssetRuntime === undefined
             ? {}
             : { designAssetRuntime: props.designAssetRuntime })}
+          {...(props.designRunRuntime === undefined
+            ? {}
+            : { designRunRuntime: props.designRunRuntime })}
           {...(props.designSystemStyle === undefined
             ? {}
             : { designSystemStyle: props.designSystemStyle })}
@@ -88,6 +100,14 @@ export function DeckBlock(props: {
                 <span className="canvas-deck__notes">{entry.slide.notes}</span>
               )}
             </span>
+            {slidePicture === undefined ? null : (
+              <span className="canvas-deck__copy">
+                <CopyDrawnPictureButton
+                  context={`slide ${String(index + 1)}, ${slideLabel(entry)}`}
+                  picture={() => slidePicture(props.block.blockId, entry.slide.slideId)}
+                />
+              </span>
+            )}
             {asks ? (
               <OctantButton
                 aria-expanded={asking === String(entry.slide.slideId)}

@@ -117,8 +117,11 @@ async function create(body: unknown = createBody()): Promise<Created> {
     method: "POST",
     body: JSON.stringify(body),
   });
-  expect(response.status).toBe(201);
-  return (await response.json()) as Created;
+  const answer: unknown = await response.json();
+  // A refused share fails with its refusal beside the status, so a fixture
+  // the service turns away says how.
+  expect({ status: response.status, answer }).toMatchObject({ status: 201 });
+  return answer as Created;
 }
 
 const owner = (secret: string) => ({ authorization: `Bearer ${secret}` });
@@ -1023,7 +1026,7 @@ describe("share service", () => {
     expect(other).not.toContain("<iframe");
   });
 
-  test("draws a running design's brand and says a design naming a kit library cannot run here", async () => {
+  test("draws a running design's brand, runs one that names kit libraries, and says what cannot run here", async () => {
     start();
     const branded = await create(
       createBody([
@@ -1056,13 +1059,89 @@ describe("share service", () => {
         }),
       ]),
     );
+    // The service holds the kit, so a page that names libraries runs after Run.
     const before = await (await fetch(kitted.url)).text();
-    expect(before).toContain(
-      "This prototype uses three.js, D3 from Octant's library kit, which this link cannot run.",
-    );
-    expect(before).not.toContain("?run=scene");
+    expect(before).toContain(`/s/${kitted.shareId}?run=scene#scene`);
+    expect(before).not.toContain("<iframe");
     const asked = await (await fetch(`${kitted.url}?run=scene`)).text();
-    expect(asked).not.toContain("<iframe");
+    const kitSrc = (/<iframe[^>]*src="([^"]+)"/.exec(asked)?.[1] ?? "").replace(/&amp;/g, "&");
+    const kitFrame = await fetch(kitSrc);
+    expect(kitFrame.status).toBe(200);
+    expect(kitFrame.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    const kitPage = await kitFrame.text();
+    // Each library is one classic script, ahead of the author's markup.
+    const three = kitPage.indexOf('globalThis["THREE"]');
+    expect(three).toBeGreaterThan(0);
+    expect(three).toBeLessThan(kitPage.indexOf("<h1>Hello</h1>"));
+
+    // reveal.js brings its stylesheet, written ahead of the page's own styles.
+    const slideshow = await create(
+      createBody([
+        design({ blockId: "talk", schemaVersion: 53, runsScript: true, libraries: ["reveal"] }),
+      ]),
+    );
+    const shownTalk = await (await fetch(`${slideshow.url}?run=talk`)).text();
+    const talkSrc = (/<iframe[^>]*src="([^"]+)"/.exec(shownTalk)?.[1] ?? "").replace(/&amp;/g, "&");
+    const talkPage = await (await fetch(talkSrc)).text();
+    const revealStyle = talkPage.indexOf("reveal.js 6.0.2's stylesheet");
+    expect(talkPage).toContain("reveal.js 6.0.2, from Octant's library kit");
+    expect(revealStyle).toBeGreaterThan(0);
+    expect(revealStyle).toBeLessThan(talkPage.indexOf("<h1>Hello</h1>"));
+
+    // A script written as JSX cannot run here: only Octant turns it into script.
+    const written = await create(
+      createBody([
+        design({
+          blockId: "app",
+          schemaVersion: 44,
+          runsScript: true,
+          libraries: ["react"],
+          frames: [
+            {
+              frameId: "home",
+              title: "Home",
+              html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<p>Hi</p>);</script>',
+            },
+          ],
+        }),
+      ]),
+    );
+    const jsx = await (await fetch(written.url)).text();
+    expect(jsx).toContain(
+      "This prototype writes its script as JSX, which only Octant turns into script.",
+    );
+    expect(jsx).not.toContain("?run=app");
+    expect(await (await fetch(`${written.url}?run=app`)).text()).not.toContain("<iframe");
+
+    // From share version 36 the host sends the plain script it made of the
+    // JSX beside it, and the link runs that; the service transforms nothing.
+    const plain = await create(
+      createBody([
+        design({
+          blockId: "app",
+          schemaVersion: 53,
+          runsScript: true,
+          libraries: ["react"],
+          frames: [
+            {
+              frameId: "home",
+              title: "Home",
+              html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<p>Hi</p>);</script>',
+              runningHtml:
+                '<div id="root"></div><script>ReactDOM.createRoot(root).render(React.createElement("p", null, "Hi"));</script>',
+            },
+          ],
+        }),
+      ]),
+    );
+    const offered = await (await fetch(plain.url)).text();
+    expect(offered).not.toContain("writes its script as JSX");
+    expect(offered).toContain(`/s/${plain.shareId}?run=app#app`);
+    const ran = await (await fetch(`${plain.url}?run=app`)).text();
+    const ranSrc = (/<iframe[^>]*src="([^"]+)"/.exec(ran)?.[1] ?? "").replace(/&amp;/g, "&");
+    const ranPage = await (await fetch(ranSrc)).text();
+    expect(ranPage).toContain('React.createElement("p", null, "Hi")');
+    expect(ranPage).not.toContain("text/jsx");
 
     const reading = await create(
       createBody([
@@ -2428,8 +2507,100 @@ describe("shared decks", () => {
     expect(css).toContain(
       ".deck-stage:has(.deck-slide:target) .deck-slide:not(:target) { display: none; }",
     );
-    // A public link moves between slides without motion.
-    expect(css).not.toContain("animation");
+    // A public link moves between slides without motion; only a build enters,
+    // and only for a reader who has not asked for less motion.
+    expect(css).not.toContain("transition");
+    const motion = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+    expect(motion).toBeGreaterThan(0);
+    expect(css.indexOf("animation")).toBeGreaterThan(motion);
+  });
+
+  test("steps through a slide's builds by its links, without script", async () => {
+    start();
+    const system = {
+      blockId: "system",
+      schemaVersion: 37,
+      kind: "diagram",
+      nodes: [
+        { nodeId: "web", label: "Web" },
+        { nodeId: "api", label: "API" },
+      ],
+      edges: [{ edgeId: "web-api", source: "web", target: "api" }],
+    };
+    const built = {
+      ...deck,
+      slides: [
+        {
+          slideId: "s1",
+          blockId: "slides",
+          frameId: "intro",
+          builds: [{ anchor: "headline", entrance: "fade" }],
+        },
+        {
+          slideId: "s2",
+          blockId: "system",
+          title: "How a request travels",
+          builds: [{ anchor: "web" }, { anchor: "api", entrance: "rise" }],
+        },
+        { slideId: "s3", blockId: "slides", frameId: "close" },
+      ],
+    };
+    const withAnchor = {
+      ...slides,
+      frames: slides.frames.map((frame) =>
+        frame.frameId === "intro"
+          ? {
+              ...frame,
+              html: '<section class="oct-slide"><h1 data-octant-id="headline">Q4</h1></section>',
+            }
+          : frame,
+      ),
+    };
+    const created = await create(createBody([withAnchor, system, built]));
+    const html = await (await fetch(created.url)).text();
+    expect(html.toLowerCase()).not.toContain("<script");
+    // The slide's own address is its start; each build is a mark the address names.
+    expect(html).toContain('<i class="deck-step" id="review--s2~1" data-step="1"></i>');
+    expect(html).toContain('<i class="deck-step" id="review--s2~2" data-step="2"></i>');
+    // Each element arrives with its build, the edge once both its ends are shown.
+    expect(html).toContain('<li data-build="1" data-entrance="appear">Web</li>');
+    expect(html).toContain('<li data-build="2" data-entrance="rise">API</li>');
+    expect(html).toContain('<li data-build="2" data-entrance="rise">Web → API</li>');
+    // Next takes the next build, then the next slide; Previous takes one back,
+    // then shows the slide before finished.
+    expect(html).toContain(
+      '<nav class="deck-nav" data-step="0" aria-label="Slide 2"><a rel="prev" href="#review--s1~1">Previous</a>',
+    );
+    expect(html).toContain(
+      '<span class="deck-nav__build">Build 1 of 2</span><a rel="next" href="#review--s2~2">Next</a>',
+    );
+    expect(html).toContain(
+      '<span class="deck-nav__build">Build 2 of 2</span><a rel="next" href="#review--s3">Next</a>',
+    );
+    // A design slide is a static frame for each build, and the finished one by default.
+    const frames = [
+      ...html.matchAll(/<iframe class="deck-slide__picture deck-frame-step[^>]*>/g),
+    ].map((match) => match[0]);
+    expect(frames).toHaveLength(2);
+    expect(frames[1]).toContain("deck-frame-final");
+    // Every build's page loads with the page: its address is signed for
+    // FRAME_TOKEN_TTL_MS in tokens.ts (ten minutes), and stepping changes only the fragment,
+    // so a page deferred until the reader stepped to it could meet an expired
+    // token and draw a refusal in the slide.
+    for (const frame of frames) expect(frame).not.toContain("loading=");
+    const stepZero = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
+    expect(stepZero).toContain("&slide=s1&step=0");
+    const page = await (await fetch(stepZero)).text();
+    expect(page).toContain('<html data-octant-step="0">');
+    expect(page).toContain('[data-octant-id="headline"] { visibility: hidden; animation: none; }');
+    // A step the slide does not have draws the frame finished.
+    const beyond = await (await fetch(stepZero.replace("&step=0", "&step=5"))).text();
+    expect(beyond).not.toContain("data-octant-step");
+    const css = await (await fetch(`${service?.publicUrl}/static/viewer.css`)).text();
+    expect(css).toContain(
+      '.deck-step[data-step="1"]:target ~ .deck-slide__canvas :is([data-build="2"], [data-build="3"], [data-build="4"], [data-build="5"], [data-build="6"], [data-build="7"], [data-build="8"], [data-build="9"], [data-build="10"], [data-build="11"], [data-build="12"]) { visibility: hidden; }',
+    );
+    expect(css).toContain(".deck-slide:target [data-build] { visibility: hidden; }");
   });
 
   test("lays a design slide out at its own size, fitted whole and centred on the slide", async () => {
@@ -2475,6 +2646,217 @@ describe("shared decks", () => {
     const plain = await create(createBody([slides, metric("arr", 12), deck]));
     expect(await (await fetch(plain.url)).text()).not.toContain("slides.css");
     expect((await fetch(`${service?.publicUrl}/s/${plain.shareId}/slides.css`)).status).toBe(404);
+  });
+
+  test("shows a slide that runs script as its still, and runs only that slide after Run", async () => {
+    start();
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const still = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: pixel.byteLength,
+      sha256: createHash("sha256").update(pixel).digest("hex"),
+      data: pixel.toString("base64"),
+    };
+    const orbit = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [
+        {
+          frameId: "scene",
+          title: "Scene",
+          html: '<p id="count">0</p><script>document.body.dataset.ready = "yes";</script>',
+        },
+      ],
+    };
+    const talk = {
+      ...deck,
+      slides: [
+        { slideId: "s1", blockId: "slides", frameId: "intro" },
+        { slideId: "s2", blockId: "orbit", frameId: "scene", still: "image-1" },
+      ],
+    };
+    // The page around the deck links within itself too: a contents list, and
+    // another deck, of two slides as every deck is, showing a design of its
+    // own, since a block is placed once.
+    const extra = {
+      blockId: "extra",
+      schemaVersion: 37,
+      kind: "design",
+      title: "Extra",
+      size: "slide",
+      frames: [
+        { frameId: "one", title: "One", html: '<section class="oct-slide"><h1>One</h1></section>' },
+        { frameId: "two", title: "Two", html: '<section class="oct-slide"><h1>Two</h1></section>' },
+      ],
+    };
+    const aside = {
+      blockId: "aside",
+      schemaVersion: 37,
+      kind: "deck",
+      title: "Aside",
+      slides: [
+        { slideId: "s8", blockId: "extra", frameId: "one" },
+        { slideId: "s9", blockId: "extra", frameId: "two" },
+      ],
+    };
+    const body = createBody([
+      { blockId: "opening", schemaVersion: 1, kind: "heading", level: 2, text: "Opening" },
+      slides,
+      orbit,
+      talk,
+      { blockId: "closing", schemaVersion: 1, kind: "heading", level: 2, text: "Closing" },
+      extra,
+      aside,
+    ]);
+    const created = await create({
+      ...body,
+      document: { ...body.document, images: [still], document: { contents: true } },
+    });
+    const html = await (await fetch(created.url)).text();
+    // Before Run the slide is its still, and nothing on the page runs.
+    expect(html).toContain(
+      `<img class="deck-slide__still" src="/s/${created.shareId}/images/${still.sha256}" alt="Orbit — Scene">`,
+    );
+    expect(html).not.toContain('sandbox="allow-scripts"');
+    expect(html).toContain(
+      `<a class="run-link" href="/s/${created.shareId}?run=orbit&amp;slide=s2#review--s2">Run slide</a>`,
+    );
+    expect(html).toContain("Run it only if you trust the person who shared this link.");
+
+    // Run opens that one slide in a frame of its own, sandboxed to scripts.
+    const ran = await (await fetch(`${created.url}?run=orbit&slide=s2`)).text();
+    const frames = ran.match(/<iframe[^>]*sandbox="allow-scripts"[^>]*>/g) ?? [];
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toContain('class="deck-slide__picture"');
+    expect(frames[0]).toContain('title="Orbit — Scene, running"');
+    expect(frames[0]).not.toContain("allow-same-origin");
+    expect(ran).toContain(`<a class="run-link" href="/s/${created.shareId}#review--s2">Stop</a>`);
+    // Every way out of the running slide loads the page without the run, so
+    // its page stops rather than running on hidden; a link to it stays put.
+    expect(ran).toContain(`<a rel="prev" href="/s/${created.shareId}#review--s1">Previous</a>`);
+    expect(ran).toContain(`<a href="/s/${created.shareId}#review">All slides</a>`);
+    expect(ran).toContain(`<li><a href="/s/${created.shareId}#review--s1">Intro</a></li>`);
+    expect(ran).toContain('<li><a href="#review--s2">Scene</a></li>');
+    expect(ran).toContain('<a rel="next" href="#review--s2">Next</a>');
+    expect(ran).not.toMatch(/href="#review(--s1)?"/);
+    // So does every other link within the page: its contents, and another deck.
+    expect(ran).toContain(`<a href="/s/${created.shareId}#opening">Opening</a>`);
+    expect(ran).toContain(`<a href="/s/${created.shareId}#closing">Closing</a>`);
+    expect(ran).toContain(`<li><a href="/s/${created.shareId}#aside--s9">Two</a></li>`);
+    expect(ran).not.toMatch(/href="#(opening|closing|aside[^"]*)"/);
+    // Before Run the links stay on the page.
+    expect(html).toContain('<a rel="prev" href="#review--s1">Previous</a>');
+    expect(html).toContain('<li><a href="#review--s1">Intro</a></li>');
+    expect(html).toContain('<a href="#opening">Opening</a>');
+    expect(html).toContain('<li><a href="#aside--s9">Two</a></li>');
+    const src = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
+    const page = await fetch(src);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toContain("sandbox allow-scripts;");
+    expect(page.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    expect(await page.text()).toContain('<p id="count">0</p>');
+
+    // A slide that does not show the prototype, or a prototype on no slide, runs nothing.
+    const wrongSlide = await (await fetch(`${created.url}?run=orbit&slide=s1`)).text();
+    expect(wrongSlide).not.toContain('sandbox="allow-scripts"');
+    const unknown = await (await fetch(`${created.url}?run=slides&slide=s1`)).text();
+    expect(unknown).not.toContain('sandbox="allow-scripts"');
+  });
+
+  test("runs a document design's slide from the frame it names alone", async () => {
+    start();
+    const report = {
+      blockId: "report",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Report",
+      size: "document",
+      runsScript: true,
+      frames: [
+        { frameId: "summary", title: "Summary", html: "<h1>Summary</h1>" },
+        {
+          frameId: "detail",
+          title: "Detail",
+          html: '<p id="detail">Detail</p><script>document.body.dataset.ready = "yes";</script>',
+        },
+      ],
+    };
+    const created = await create(
+      createBody([
+        slides,
+        report,
+        {
+          ...deck,
+          slides: [
+            { slideId: "s1", blockId: "slides", frameId: "intro" },
+            { slideId: "s2", blockId: "report", frameId: "detail" },
+          ],
+        },
+      ]),
+    );
+    const ran = await (await fetch(`${created.url}?run=report&slide=s2`)).text();
+    const frame = /<iframe[^>]*sandbox="allow-scripts"[^>]*>/.exec(ran)?.[0] ?? "";
+    const src = (/src="([^"]+)"/.exec(frame)?.[1] ?? "").replace(/&amp;/g, "&");
+    const page = await (await fetch(src)).text();
+    // The slide clips to its viewport, so the page draws the named frame
+    // alone rather than the document's first frame above it.
+    expect(page).toContain('<div class="octant-frame" id="detail" data-start>');
+    expect(page).toContain(".octant-frame:not([data-start]) { display: none; }");
+  });
+
+  test("names a running slide that has no still by its title, and keeps a slide that reads tables from running", async () => {
+    start();
+    const sales = {
+      blockId: "sales",
+      schemaVersion: 47,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const orbit = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      data: [{ name: "sales", blockId: "sales" }],
+      frames: [{ frameId: "scene", title: "Scene", html: "<canvas></canvas>" }],
+    };
+    const created = await create(
+      createBody([
+        sales,
+        orbit,
+        metric("arr", 12_000_000),
+        {
+          ...deck,
+          slides: [
+            { slideId: "s1", blockId: "orbit", frameId: "scene" },
+            {
+              slideId: "s2",
+              blockId: "arr",
+              title: "Revenue doubled",
+              takeaway: "Twelve million a year.",
+              layout: "big-number",
+            },
+          ],
+        },
+      ]),
+    );
+    const html = await (await fetch(created.url)).text();
+    expect(html).toContain('<h3 class="deck-slide__title">Orbit — Scene</h3>');
+    expect(html).toContain("This slide reads this Canvas's own tables and sheets");
+    expect(html).not.toContain("Run slide");
+    const asked = await (await fetch(`${created.url}?run=orbit&slide=s1`)).text();
+    expect(asked).not.toContain("<iframe");
   });
 
   test("frames an image at its focus and aspect from the viewer's own stylesheet", async () => {

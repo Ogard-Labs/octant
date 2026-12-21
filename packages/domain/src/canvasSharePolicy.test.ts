@@ -512,6 +512,147 @@ describe("Canvas share policy", () => {
     expect(JSON.stringify(receipt.document)).not.toContain("Pause here");
   });
 
+  it("shares a slide's builds but not the deck's transition or a table row's builds", () => {
+    const chartBlock = {
+      blockId: "trend",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      series: [
+        { seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] },
+        { seriesId: "t", label: "Trials", points: [{ x: "Q1", y: 5 }] },
+      ],
+    };
+    const tableBlock = {
+      blockId: "rows",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "name", label: "Name", type: "text" }],
+      rows: [{ id: "first", cells: ["Ada"] }],
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "deck",
+      title: "Review",
+      transition: "fade",
+      slides: [
+        {
+          slideId: "one",
+          blockId: "trend",
+          builds: [{ anchor: "s" }, { anchor: "t", entrance: "rise" }],
+        },
+        { slideId: "two", blockId: "rows", builds: [{ anchor: "first" }] },
+      ],
+    };
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [chartBlock, tableBlock, deck],
+        },
+      }),
+      context,
+    });
+    const shared = receipt.document.blocks.find((block) => block.blockId === "talk");
+    const { transition: _transition, ...withoutTransition } = deck;
+    expect(shared).toEqual({
+      ...withoutTransition,
+      schemaVersion: Math.min(deck.schemaVersion, CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION),
+      slides: [
+        {
+          slideId: "one",
+          blockId: "trend",
+          builds: [{ anchor: "s" }, { anchor: "t", entrance: "rise" }],
+        },
+        { slideId: "two", blockId: "rows" },
+      ],
+    });
+    // An older share version cannot carry the builds.
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...receipt.document, schemaVersion: 32 }),
+    ).toThrow();
+  });
+
+  it("shares a slide that runs script with the still the host drew of it", () => {
+    const still = {
+      mediaType: "image/png" as const,
+      data: "iVBORw0KGgo=",
+      byteLength: 8,
+      sha256: "c".repeat(64),
+    };
+    const scene = {
+      blockId: "orbit",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [{ frameId: "scene", title: "Scene", html: '<p id="count">0</p>' }],
+    };
+    const total = {
+      blockId: "total",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "deck",
+      title: "Talk",
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    const definition = {
+      ...current.definition,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      provenance: { ...current.definition.provenance, mode: "work" },
+      blocks: [scene, total, deck],
+    };
+    const stillKey = canvasShareImageKey({
+      kind: "slide-still",
+      deckBlockId: "talk",
+      slideId: "a",
+    } as never);
+    // The host draws a still only for a slide that runs script.
+    expect(canvasShareImageSources(definition as never)).toEqual([
+      { kind: "slide-still", deckBlockId: "talk", slideId: "a" },
+    ]);
+    const shared = (images: ReadonlyMap<string, typeof still>) =>
+      decodeCanvasStaticExportDocument(
+        exportStaticDocument({
+          request: {
+            ...request,
+            consent: { ...request.consent, acknowledgedMarkupSharedAsWritten: true },
+          },
+          current: { ...current, schemaVersion: CANVAS_SCHEMA_VERSION, definition },
+          context,
+          images,
+        }).document,
+      );
+    const drawn = shared(new Map([[stillKey, still]]));
+    expect(drawn.images).toEqual([{ imageRef: "image-1", ...still }]);
+    expect(drawn.blocks.find((block) => block.blockId === "talk")).toMatchObject({
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene", still: "image-1" },
+        { slideId: "b", blockId: "total" },
+      ],
+    });
+    // A slide the host could not draw leaves without a still.
+    const undrawn = shared(new Map());
+    expect(undrawn.images ?? []).toEqual([]);
+    const slides = undrawn.blocks.find((block) => block.kind === "deck");
+    expect(slides?.kind === "deck" ? slides.slides[0] : undefined).not.toHaveProperty("still");
+  });
+
   it("shares a dashboard with the blocks it places, so a reader draws the same grid", () => {
     const blocks = [...opsDashboardExample];
     const receipt = exportStaticDocument({
@@ -1006,12 +1147,12 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(53);
-    // Canvas version 54 names a Project's files, which every share writes as
-    // their names alone, and version 55 is the Canvas's own setting for how
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(39);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(56);
+    // Canvas version 57 names a Project's files, which every share writes as
+    // their names alone, and version 58 is the Canvas's own setting for how
     // its agent edits, which no share carries; so a share still names blocks
-    // up to version 53.
+    // up to version 56.
     expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION + 1);
     expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
@@ -1783,6 +1924,62 @@ describe("a public link's payload", () => {
     });
     expect(payload.blocks[0]).not.toHaveProperty("assets");
     expect(JSON.stringify(payload)).not.toContain("screens/home.png");
+  });
+
+  it("carries a running frame's JSX as plain script beside it when the host's transform is given", () => {
+    const counter = {
+      blockId: "counter",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<div id="root"></div><script type="text/jsx">render(<b>1</b>);</script>',
+        },
+        { frameId: "plain", title: "Plain", html: "<p>Plain</p><script>go();</script>" },
+        {
+          frameId: "broken",
+          title: "Broken",
+          html: '<script type="text/jsx">broken(</script>',
+        },
+      ],
+    };
+    const transform = (source: string) =>
+      source.includes("broken")
+        ? ({ ok: false, message: "Unexpected token" } as const)
+        : ({ ok: true, code: 'render(React.createElement("b", null, "1"));' } as const);
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([counter]).definition,
+      publishedAt,
+      markupAcknowledged: true,
+      jsxTransform: transform,
+    });
+    expect(payload.shareSchemaVersion).toBe(36);
+    const shared = payload.blocks[0];
+    if (shared?.kind !== "design") throw new Error("expected the design");
+    const [start, plain, broken] = shared.frames;
+    // The author's JSX leaves as written, and beside it the script it runs as.
+    expect(start?.html).toContain('type="text/jsx"');
+    expect(start?.runningHtml).toBe(
+      '<div id="root"></div><script>render(React.createElement("b", null, "1"));</script>',
+    );
+    // A frame with no JSX, and JSX that does not transform, carry none.
+    expect(plain).not.toHaveProperty("runningHtml");
+    expect(broken).not.toHaveProperty("runningHtml");
+    // Without the transform nothing is carried beside the JSX.
+    const untransformed = buildCanvasPublicShareDocument({
+      definition: atVersion([counter]).definition,
+      publishedAt,
+      markupAcknowledged: true,
+    });
+    const kept = untransformed.blocks[0];
+    if (kept?.kind !== "design") throw new Error("expected the design");
+    expect(kept.frames.some((frame) => frame.runningHtml !== undefined)).toBe(false);
   });
 
   it("refuses an action block", () => {

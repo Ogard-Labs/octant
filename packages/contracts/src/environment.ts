@@ -81,6 +81,9 @@ export const CodeEnvironmentObservation = Schema.Union([
   Schema.Struct({
     ...EnvironmentFailureFields,
     status: Schema.Literal("unavailable"),
+    // Git is unavailable, but the host verified this thread's plain folder.
+    // Older clients can still read the reason without knowing this field.
+    verifiedPlainFolder: Schema.optional(Schema.Literal(true)),
   }),
   Schema.Struct({
     ...EnvironmentFailureFields,

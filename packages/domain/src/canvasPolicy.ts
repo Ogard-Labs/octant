@@ -291,7 +291,7 @@ export type CanvasPolicyRejectionCode =
   | "duplicate-deck-slide"
   | "deck-slide-frame-missing"
   | "deck-slide-variant-missing"
-  | "deck-slide-design-refused"
+  | "deck-build-running-slide"
   | "deck-slide-layout-refused"
   | "deck-build-anchor-missing"
   | "duplicate-deck-build"
@@ -1795,13 +1795,14 @@ function validateDeck(
     }
     const placed = blocks.find((candidate) => String(candidate.blockId) === String(slide.blockId));
     if (placed?.kind === "design") {
-      // A running frame is the prototype tier and keeps its own Run; a deck
-      // presents the document's finished screens, exactly as a flow's screen
-      // refuses one.
-      if (placed.runsScript === true) {
+      // A design that runs script may be a slide from Canvas version 52, an
+      // interactive slide: Present runs it only after the presenter chooses
+      // Run, and everywhere else it is its still. Its page is opaque to the
+      // host, which cannot set a build's step in it, so it takes no builds.
+      if (placed.runsScript === true && slide.builds !== undefined) {
         reject(
-          "deck-slide-design-refused",
-          `${name} shows design ${String(slide.blockId)}, which runs script; a deck slide is a static frame.`,
+          "deck-build-running-slide",
+          `${name} builds slide ${String(slide.slideId)}, which shows design ${String(slide.blockId)}; a design that runs script steps through itself, so its slide takes no builds.`,
         );
       }
       if (slide.frameId === undefined) {

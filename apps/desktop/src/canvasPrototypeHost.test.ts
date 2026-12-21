@@ -16,6 +16,7 @@ import {
   CANVAS_PROTOTYPE_HOST_CHROMIUM_SWITCHES,
   canvasPrototypeHostChromiumSwitches,
   CANVAS_PROTOTYPE_APP_RESULT_CHANNEL,
+  CANVAS_PROTOTYPE_STEP_CHANNEL,
   CANVAS_PROTOTYPE_PAGE_BRIDGE_CHANNEL,
   CANVAS_PROTOTYPE_SCHEME,
   createCanvasPrototypeHost,
@@ -100,6 +101,7 @@ function fakePage() {
     refuseUnloadPrompts: vi.fn(),
     load: vi.fn(),
     answerAppCall: vi.fn<CanvasPrototypeHostPagePort["answerAppCall"]>(),
+    askStep: vi.fn<CanvasPrototypeHostPagePort["askStep"]>(),
     input: (input: CanvasPrototypeInput) => inputs.push(input),
     setSize: vi.fn(),
     close: vi.fn(),
@@ -608,6 +610,23 @@ describe("a page's input and bridge", () => {
     expect(pages[0]?.inputs).toEqual([{ type: "edit", command: "copy" }]);
   });
 
+  it("asks the page's bridge Present's step, and never plays it back as the person's input", async () => {
+    const { host: started, pages } = host();
+    await started.start();
+    started.receive(open);
+    started.receive({ kind: "input", surfaceId, input: { type: "step", step: "next", id: 3 } });
+    for (const input of [
+      { type: "step", step: "reload", id: 4 },
+      { type: "step", step: "previous", id: -1 },
+      { type: "step", step: "previous", id: 1.5 },
+    ]) {
+      started.receive({ kind: "input", surfaceId, input: input as CanvasPrototypeInput });
+    }
+    expect(pages[0]?.port.askStep).toHaveBeenCalledTimes(1);
+    expect(pages[0]?.port.askStep).toHaveBeenCalledWith({ id: 3, step: "next" });
+    expect(pages[0]?.inputs).toEqual([]);
+  });
+
   it("passes on no more bridge messages a second than shows the window a flood", async () => {
     vi.useFakeTimers();
     try {
@@ -635,6 +654,7 @@ describe("the page's preload", () => {
     expect(source).toContain(
       `const APP_RESULT_CHANNEL = "${CANVAS_PROTOTYPE_APP_RESULT_CHANNEL}";`,
     );
+    expect(source).toContain(`const STEP_CHANNEL = "${CANVAS_PROTOTYPE_STEP_CHANNEL}";`);
     expect(source).toContain(
       `const MAX_CALL_BYTES = ${String(CONNECTOR_APP_CALL_PAYLOAD_MAX_BYTES / 1024)} * 1024;`,
     );

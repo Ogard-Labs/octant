@@ -456,36 +456,48 @@ export const CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION = 50;
 // its one source and its alt text on that block, so it resolves, is checked,
 // and is shared exactly as an image block is; the board only places it.
 export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
-// Version 52 lets a range of cells read in a format of its own over its
+// Version 52 lets a deck's slide show a running design's frame: an
+// interactive slide. The slide's page is the design's own running page, under
+// the same route, ticket, sandbox, policy, and bridge. Present runs it only
+// after the presenter chooses Run, and only the current slide; every other
+// surface draws its still, a picture the host takes of the running page.
+export const CANVAS_RUNNING_SLIDES_SCHEMA_VERSION = 52;
+// Version 53 adds reveal.js to the offline kit (`Reveal`), with its
+// stylesheet, for a running design that is a slideshow of its own. It is
+// pinned and read from the host's own install as the kit's other libraries
+// are; its themes and plugins are not in the kit.
+export const CANVAS_REVEAL_KIT_SCHEMA_VERSION = 53;
+// Version 54 is held for a flow's transition, which lands beside these.
+// Version 55 lets a range of cells read in a format of its own over its
 // column's (`cellFormats` on a sheet), in the same vocabulary a column uses:
 // a number, compact, a percentage, bytes, a duration, or a currency.
-export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 52;
-// Version 53 lets a metric and a table read a sheet of the same Canvas
+export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 55;
+// Version 56 lets a metric and a table read a sheet of the same Canvas
 // (`sourceSheet`), as a chart does: a metric one cell, or a total over a
 // range; a table a range, its columns as the sheet names them. The host reads
 // the sheet whenever it saves the Canvas, so the stored value and rows are the
 // sheet's, and a reader can open the rows behind them.
-export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 53;
+export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 56;
 /**
  * The most rows behind one metric or table a reader opens and a share
  * carries, as a chart's drill bounds them; past it, none.
  */
 export const CANVAS_SHEET_READING_MAX_ROWS = 500;
-// Version 54 lets a document's prose name a file of the Canvas's own Project
+// Version 57 lets a document's prose name a file of the Canvas's own Project
 // inline, as a Markdown link to `octant:file/<path>`, the path relative to the
 // Project's folder. A reader the host lets open the Project's files opens it
 // through the Project's file surface; anyone else, and every share and export,
 // reads the name alone. Like an inline reference, this is a rule about text,
 // so the policy refuses the form in a block written before this version.
-export const CANVAS_FILE_REFERENCES_SCHEMA_VERSION = 54;
-// Version 55 lets the person have the Canvas's agent suggest its changes
+export const CANVAS_FILE_REFERENCES_SCHEMA_VERSION = 57;
+// Version 58 lets the person have the Canvas's agent suggest its changes
 // rather than make them (`agentEdits: "suggest"`; absent, the agent edits
 // directly). The host then holds an agent's revision beside the Canvas until
 // the person accepts or rejects each change, and only an accepted set becomes
 // a version. The setting is the person's: an agent's revision never changes it.
 // The number lives here alone, so a later renumbering is this line and the
 // identity list.
-export const CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION = 55;
+export const CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION = 58;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -969,7 +981,7 @@ export const CanvasMetricBlock = Schema.Struct({
    * tone of which side of it the value is on, and the tile says so in words.
    */
   target: Schema.optional(FiniteNumber),
-  /** From version 53, the cell or range of a sheet the value is read from. */
+  /** From version 56, the cell or range of a sheet the value is read from. */
   sourceSheet: Schema.optional(CanvasMetricSourceSheet),
 });
 export type CanvasMetricBlock = typeof CanvasMetricBlock.Type;
@@ -1108,7 +1120,7 @@ export const CanvasTableBlock = Schema.Struct({
     Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
   ),
   rows: Schema.Array(CanvasTableRow).check(Schema.isMaxLength(CANVAS_MAX_TABLE_ROWS)),
-  /** From version 53, the range of a sheet the columns and rows are read from. */
+  /** From version 56, the range of a sheet the columns and rows are read from. */
   sourceSheet: Schema.optional(CanvasTableSourceSheet),
 });
 export type CanvasTableBlock = typeof CanvasTableBlock.Type;
@@ -1163,7 +1175,7 @@ export function canvasSpreadsheetUsesSummaries(block: {
   );
 }
 
-/** Whether a spreadsheet gives a range of cells its own format, which version 52 introduced. */
+/** Whether a spreadsheet gives a range of cells its own format, which version 55 introduced. */
 export function canvasSpreadsheetUsesCellFormats(block: {
   readonly kind?: unknown;
   readonly sheets?: unknown;
@@ -1180,7 +1192,7 @@ export function canvasSpreadsheetUsesCellFormats(block: {
   );
 }
 
-/** Whether a metric or a table reads a sheet, which version 53 introduced. */
+/** Whether a metric or a table reads a sheet, which version 56 introduced. */
 export function canvasBlockReadsSheet(block: {
   readonly kind?: unknown;
   readonly sourceSheet?: unknown;
@@ -3525,10 +3537,10 @@ export type CanvasDesignFont = typeof CanvasDesignFont.Type;
 /**
  * The libraries of the offline kit a running design may name, in the order
  * the host writes them into its page: three.js (`THREE`), D3 (`d3`),
- * anime.js (`anime`), and, from version 44, React (`React` and `ReactDOM`),
- * each a global its script reads.
+ * anime.js (`anime`), from version 44 React (`React` and `ReactDOM`), and
+ * from version 53 reveal.js (`Reveal`), each a global its script reads.
  */
-export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime", "react"] as const;
+export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime", "react", "reveal"] as const;
 export const CanvasDesignKitLibrary = Schema.Literals(CANVAS_DESIGN_KIT_LIBRARIES);
 export type CanvasDesignKitLibrary = typeof CanvasDesignKitLibrary.Type;
 
@@ -4345,6 +4357,18 @@ export const CANVAS_DESIGN_RUN_TICKET_TTL_MS = 10_000;
 export const CANVAS_DESIGN_BRIDGE_CHANNEL = "octant-design-frame@1";
 export const CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS = 1_000;
 export const CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH = 280;
+/**
+ * The event a running page's bridge dispatches on its window when Present asks
+ * it for the next or previous step (`event.detail.step` is `"next"` or
+ * `"previous"`). It is cancelable: a page that takes the step itself calls
+ * `preventDefault()`, and the bridge answers Present that it was used, so the
+ * deck stays on the slide. The question carries the step alone and the answer
+ * a yes or no; neither can carry anything else.
+ */
+export const CANVAS_DESIGN_STEP_EVENT = "octant-step";
+/** The steps Present asks a running slide's page to take. */
+export const CANVAS_DESIGN_STEPS = ["next", "previous"] as const;
+export type CanvasDesignStep = (typeof CANVAS_DESIGN_STEPS)[number];
 
 /**
  * The workspace theme a design frame is drawn in: the scheme and the computed
@@ -4372,7 +4396,11 @@ export const CanvasDesignRunRequest = Schema.Struct({
   canvasId: CanvasId,
   versionId: CanvasVersionId,
   blockId: CanvasBlockId,
-  /** The frame the page opens on; the design's first frame when omitted. */
+  /**
+   * The frame the page opens on; the design's first frame when omitted. A
+   * document design run from a frame named here shows that frame alone, as
+   * a deck slide does.
+   */
   frameId: Schema.optional(CanvasDesignFrameId),
   /** The reader's workspace theme, used when a running document design carries `theme: "workspace"`. */
   frameTheme: Schema.optional(CanvasFrameTheme),
@@ -5771,6 +5799,16 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     requirement: `A picture on a whiteboard requires Canvas schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
   },
   {
+    since: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    carries: canvasDeckShowsRunningDesign,
+    requirement: `A deck slide that shows a design that runs script requires Canvas schema version ${String(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesRevealKit),
+    requirement: `reveal.js in the kit requires Canvas schema version ${String(CANVAS_REVEAL_KIT_SCHEMA_VERSION)}.`,
+  },
+  {
     since: CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesCellFormats),
     requirement: `A format on a range of cells requires Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`,
@@ -5786,6 +5824,37 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     requirement: `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
   },
 ];
+
+/** Whether a design names reveal.js from the kit, which schema version 53 introduced. */
+export function canvasDesignUsesRevealKit(block: Record<string, unknown>): boolean {
+  return (
+    block.kind === "design" && Array.isArray(block.libraries) && block.libraries.includes("reveal")
+  );
+}
+
+/**
+ * Whether a deck shows a design that runs script on one of its slides, which
+ * schema version 52 introduced. Read from loose shapes, as every gate is.
+ */
+export function canvasDeckShowsRunningDesign(definition: CanvasVersionGateInput): boolean {
+  const running = new Set(
+    definition.blocks
+      .filter((block) => block.kind === "design" && block.runsScript === true)
+      .map((block) => String(block.blockId)),
+  );
+  if (running.size === 0) return false;
+  return definition.blocks.some(
+    (block) =>
+      block.kind === "deck" &&
+      Array.isArray(block.slides) &&
+      block.slides.some(
+        (slide: unknown) =>
+          typeof slide === "object" &&
+          slide !== null &&
+          running.has(String((slide as Record<string, unknown>).blockId)),
+      ),
+  );
+}
 
 /** Whether a design says it is an animation, which schema version 46 introduced. */
 export function canvasDesignUsesMotion(block: Record<string, unknown>): boolean {

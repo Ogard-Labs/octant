@@ -70,6 +70,8 @@ import {
   CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+  CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+  CANVAS_REVEAL_KIT_SCHEMA_VERSION,
   CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
   CANVAS_SHEET_READINGS_SCHEMA_VERSION,
   CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
@@ -2437,9 +2439,10 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
     expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
-    expect(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(
-      CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1,
-    );
+    expect(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1);
+    expect(CANVAS_REVEAL_KIT_SCHEMA_VERSION).toBe(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION + 1);
+    // Version 54 is held for a flow's transition, which lands beside these.
+    expect(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(CANVAS_REVEAL_KIT_SCHEMA_VERSION + 2);
     expect(CANVAS_SHEET_READINGS_SCHEMA_VERSION).toBe(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION + 1);
     expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHEET_READINGS_SCHEMA_VERSION + 1);
     expect(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION).toBe(CANVAS_FILE_REFERENCES_SCHEMA_VERSION + 1);
@@ -2468,7 +2471,7 @@ describe("tabs and columns layout groups", () => {
     ).toThrow();
   });
 
-  it("gates a metric or table that reads a sheet at version 53", () => {
+  it("gates a metric or table that reads a sheet at its own version", () => {
     const sheet = {
       blockId: "book",
       kind: "spreadsheet",
@@ -2508,18 +2511,21 @@ describe("tabs and columns layout groups", () => {
       blocks: blocks.map((block) => ({ ...block, schemaVersion })),
     });
     for (const reader of [metric, table]) {
-      expect(decodeCanvasDefinition(document([sheet, reader], 53)).blocks[1]).toMatchObject({
-        sourceSheet: reader.sourceSheet,
-      });
-      expect(() => decodeCanvasDefinition(document([sheet, reader], 52))).toThrow(
-        "A metric or table that reads a sheet requires Canvas schema version 53.",
+      expect(
+        decodeCanvasDefinition(document([sheet, reader], CANVAS_SHEET_READINGS_SCHEMA_VERSION))
+          .blocks[1],
+      ).toMatchObject({ sourceSheet: reader.sourceSheet });
+      expect(() =>
+        decodeCanvasDefinition(document([sheet, reader], CANVAS_SHEET_READINGS_SCHEMA_VERSION - 1)),
+      ).toThrow(
+        `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
       );
     }
     expect(() =>
       decodeCanvasDefinition(
         document(
           [sheet, { ...metric, sourceSheet: { ...metric.sourceSheet, total: "median" } }],
-          53,
+          CANVAS_SHEET_READINGS_SCHEMA_VERSION,
         ),
       ),
     ).toThrow();
@@ -4574,6 +4580,139 @@ describe("a sheet's named ranges and summaries at version 50", () => {
   });
 });
 
+describe("an interactive slide at version 52", () => {
+  const runner = {
+    blockId: "orbit",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Orbit",
+    size: "slide" as const,
+    runsScript: true,
+    frames: [
+      {
+        frameId: "scene",
+        title: "Scene",
+        html: '<p id="count">0</p><script>document.body.dataset.ready = "yes";</script>',
+      },
+    ],
+  };
+  // A deck holds at least two slides: the running one and a static one.
+  const still = {
+    blockId: "still",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Still",
+    size: "slide" as const,
+    frames: [{ frameId: "scene", title: "Scene", html: "<p>Still</p>" }],
+  };
+  const deck = {
+    blockId: "talk",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "deck" as const,
+    title: "Talk",
+    slides: [
+      { slideId: "one", blockId: "orbit", frameId: "scene" },
+      { slideId: "two", blockId: "still", frameId: "scene" },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    title: "Talk",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a slide that shows a running design at version 52 and refuses it in a document that declares 51", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [runner, still, deck] }).blocks).toEqual([
+      runner,
+      still,
+      deck,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 51,
+        blocks: [
+          { ...runner, schemaVersion: 51 },
+          { ...still, schemaVersion: 51 },
+          { ...deck, schemaVersion: 51 },
+        ],
+      }),
+    ).toThrow(
+      "A deck slide that shows a design that runs script requires Canvas schema version 52.",
+    );
+  });
+
+  it("leaves a running design that no slide shows, and a deck of static designs, at their own floors", () => {
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 51,
+        blocks: [
+          { ...runner, schemaVersion: 51 },
+          { ...still, schemaVersion: 51 },
+          {
+            ...deck,
+            schemaVersion: 51,
+            slides: [
+              { slideId: "one", blockId: "still", frameId: "scene" },
+              { slideId: "two", blockId: "still", frameId: "scene" },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("reveal.js from the kit at version 53", () => {
+  const slideshow = {
+    blockId: "talk",
+    schemaVersion: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Talk",
+    size: "slide" as const,
+    runsScript: true,
+    libraries: ["reveal" as const],
+    frames: [
+      {
+        frameId: "show",
+        title: "Show",
+        html: '<div class="reveal"><div class="slides"><section>One</section><section>Two</section></div></div><script>Reveal.initialize({ hash: false });</script>',
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    title: "Talk",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a design that names reveal.js at version 53 and refuses it in a document that declares 52", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [slideshow] }).blocks).toEqual([
+      slideshow,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 52,
+        blocks: [{ ...slideshow, schemaVersion: 52 }],
+      }),
+    ).toThrow("reveal.js in the kit requires Canvas schema version 53.");
+  });
+
+  it("leaves the kit's other libraries at their own floor", () => {
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 52,
+        blocks: [{ ...slideshow, schemaVersion: 52, libraries: ["d3" as const] }],
+      }),
+    ).not.toThrow();
+  });
+});
+
 describe("a picture on a whiteboard at version 51", () => {
   const picture = {
     blockId: "sketch",
@@ -4638,7 +4777,7 @@ describe("a picture on a whiteboard at version 51", () => {
   });
 });
 
-describe("a range of cells in a format of its own at version 52", () => {
+describe("a range of cells in a format of its own at version 55", () => {
   const sheet = {
     sheetId: "costs",
     name: "Costs",
@@ -4670,29 +4809,29 @@ describe("a range of cells in a format of its own at version 52", () => {
     { range: "B1:B1", format: "currency", currencyCode: "NOK" },
   ];
 
-  it("decodes cell formats at version 52 and refuses them in a document that declares 51", () => {
-    expect(decodeCanvasDefinition(document(52, formats)).blocks[0]).toEqual(book(formats, 52));
-    expect(() => decodeCanvasDefinition(document(51, formats))).toThrow(
-      "A format on a range of cells requires Canvas schema version 52.",
+  it("decodes cell formats at version 55 and refuses them in a document that declares 54", () => {
+    expect(decodeCanvasDefinition(document(55, formats)).blocks[0]).toEqual(book(formats, 55));
+    expect(() => decodeCanvasDefinition(document(54, formats))).toThrow(
+      "A format on a range of cells requires Canvas schema version 55.",
     );
   });
 
   it("holds a cell format to its own sheet's cells, and a currency code to a currency", () => {
     expect(() =>
-      decodeCanvasDefinition(document(52, [{ range: "Other!B2", format: "number" }])),
+      decodeCanvasDefinition(document(55, [{ range: "Other!B2", format: "number" }])),
     ).toThrow("A cell format names cells of its own sheet, such as B2 or B2:D9.");
     // A row or a column past what a sheet holds names a cell never drawn.
     for (const range of ["B0", "B1001", "B2:B100000", "BA2", "A1:B2:C3"]) {
-      expect(() => decodeCanvasDefinition(document(52, [{ range, format: "number" }]))).toThrow(
+      expect(() => decodeCanvasDefinition(document(55, [{ range, format: "number" }]))).toThrow(
         "A cell format names cells of its own sheet, such as B2 or B2:D9.",
       );
     }
     expect(
-      decodeCanvasDefinition(document(52, [{ range: "AZ1:AZ1000", format: "number" }])).blocks,
+      decodeCanvasDefinition(document(55, [{ range: "AZ1:AZ1000", format: "number" }])).blocks,
     ).toHaveLength(1);
     expect(() =>
       decodeCanvasDefinition(
-        document(52, [{ range: "B2", format: "number", currencyCode: "EUR" }]),
+        document(55, [{ range: "B2", format: "number", currencyCode: "EUR" }]),
       ),
     ).toThrow("Only a currency format names a currency.");
   });

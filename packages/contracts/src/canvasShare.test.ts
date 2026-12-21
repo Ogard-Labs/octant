@@ -9,6 +9,10 @@ import {
   CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION,
   CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
   CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
+  CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
+  CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
+  CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION,
+  CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
@@ -748,11 +752,7 @@ describe("Canvas share contracts", () => {
     const refusedKinds = new Set(["action"]);
     const flattened = new Set([
       "deck.slides[].notes",
-      // A share draws each slide as its last step shows it.
-      "deck.slides[].builds",
-      "deck.slides[].builds[].anchor",
-      "deck.slides[].builds[].entrance",
-      // A public link moves between slides by its links, without motion.
+      // A share moves between slides by its links, without motion.
       "deck.transition",
       // The moment a poster shows is of video bytes that never leave.
       "video.posterAt",
@@ -1159,10 +1159,146 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
-  it("carries a format on a range of cells from share version 33", () => {
+  it("carries a slide that runs script, and its still, from share version 34", () => {
+    const still = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: 8,
+      sha256: "b".repeat(64),
+      data: "iVBORw0KGgo=",
+    };
+    const scene = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [{ frameId: "scene", title: "Scene", html: "<p>Orbit</p>" }],
+    };
+    const total = {
+      blockId: "total",
+      schemaVersion: 52,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: 52,
+      kind: "deck",
+      title: "Talk",
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene", still: "image-1" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    expect(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION).toBe(34);
+    const shared = {
+      ...document,
+      schemaVersion: CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
+      blocks: [scene, total, deck],
+      images: [still],
+    };
+    expect(decodeCanvasStaticExportDocument(shared)).toEqual(shared);
+    expect(() => decodeCanvasStaticExportDocument({ ...shared, schemaVersion: 33 })).toThrow(
+      "A slide that runs script, and its still, require Canvas share version 34.",
+    );
+    // A slide that runs script needs the version even when the host drew no still.
+    const undrawn = {
+      ...deck,
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 33,
+        blocks: [scene, total, undrawn],
+      }),
+    ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
+    // A still is one of the share's images, so it names one the share carries.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
+        blocks: [scene, total, deck],
+      }),
+    ).toThrow();
+  });
+
+  it("carries reveal.js from the kit from share version 35", () => {
+    const slideshow = {
+      blockId: "talk",
+      schemaVersion: 53,
+      kind: "design",
+      title: "Talk",
+      size: "slide",
+      runsScript: true,
+      libraries: ["reveal"],
+      frames: [
+        {
+          frameId: "show",
+          title: "Show",
+          html: '<div class="reveal"><div class="slides"><section>One</section></div></div><script>Reveal.initialize();</script>',
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION).toBe(35);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION,
+      blocks: [slideshow],
+    });
+    expect(shared.blocks).toEqual([slideshow]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 34,
+        blocks: [{ ...slideshow, schemaVersion: 52 }],
+      }),
+    ).toThrow("reveal.js in the kit requires Canvas share version 35.");
+  });
+
+  it("carries a running frame's JSX as plain script from share version 36, only beside the JSX", () => {
+    const jsx = '<div id="root"></div><script type="text/jsx">render(<b>1</b>);</script>';
+    const script = '<div id="root"></div><script>render(React.createElement("b"));</script>';
+    const prototype = {
+      blockId: "counter",
+      schemaVersion: 53,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [{ frameId: "start", title: "Start", html: jsx, runningHtml: script }],
+    };
+    expect(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION).toBe(36);
+    const at = (schemaVersion: number, block: Record<string, unknown>) =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion, blocks: [block] });
+    expect(at(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION, prototype).blocks).toEqual([prototype]);
+    const requirement =
+      "A running frame's JSX carried as plain script requires Canvas share version 36";
+    expect(() => at(35, prototype)).toThrow(requirement);
+    // Never beside a frame with no JSX, nor holding JSX itself, nor where
+    // nothing runs.
+    const frame = prototype.frames[0];
+    expect(() => at(36, { ...prototype, frames: [{ ...frame, html: "<p>Plain</p>" }] })).toThrow(
+      requirement,
+    );
+    expect(() => at(36, { ...prototype, frames: [{ ...frame, runningHtml: jsx }] })).toThrow(
+      requirement,
+    );
+    const { runsScript: _runs, libraries: _libraries, ...still } = prototype;
+    expect(() => at(36, still)).toThrow(requirement);
+  });
+
+  it("carries a format on a range of cells from share version 37", () => {
     const book = {
       blockId: "costs",
-      schemaVersion: 52,
+      schemaVersion: 55,
       kind: "spreadsheet",
       title: "Costs",
       sheets: [
@@ -1184,7 +1320,7 @@ describe("Canvas share contracts", () => {
         },
       ],
     };
-    expect(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(37);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION,
@@ -1192,8 +1328,8 @@ describe("Canvas share contracts", () => {
     });
     expect(shared.blocks).toEqual([book]);
     expect(() =>
-      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 32, blocks: [book] }),
-    ).toThrow("A format on a range of cells requires Canvas share version 33.");
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 36, blocks: [book] }),
+    ).toThrow("A format on a range of cells requires Canvas share version 37.");
     const [sheet] = book.sheets;
     expect(() =>
       decodeCanvasStaticExportDocument({
@@ -1625,7 +1761,7 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
-  it("carries a dashboard's filters from share version 34, as the host worked them out", () => {
+  it("carries a dashboard's filters from share version 38, as the host worked them out", () => {
     const chart = {
       blockId: "spend",
       schemaVersion: 42,
@@ -1654,7 +1790,7 @@ describe("Canvas share contracts", () => {
         charts: [{ blockId: "spend", points: [[0], [1], [-1]] }],
       },
     };
-    expect(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION).toBe(34);
+    expect(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION).toBe(38);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION,
@@ -1664,10 +1800,10 @@ describe("Canvas share contracts", () => {
     expect(() =>
       decodeCanvasStaticExportDocument({
         ...document,
-        schemaVersion: 33,
+        schemaVersion: 37,
         blocks: [dashboard, chart],
       }),
-    ).toThrow("A dashboard's filters require Canvas share version 34.");
+    ).toThrow("A dashboard's filters require Canvas share version 38.");
     const withFilters = (filters: unknown, blocks: ReadonlyArray<unknown> = [chart]) =>
       decodeCanvasStaticExportDocument({
         ...document,
@@ -1692,7 +1828,7 @@ describe("Canvas share contracts", () => {
     ).toThrow("A dashboard's filters reach only charts the share holds, point for point.");
   });
 
-  it("carries the rows behind a metric or table from share version 35", () => {
+  it("carries the rows behind a metric or table from share version 39", () => {
     const sheetRows = {
       sheetName: "Spend",
       columns: [
@@ -1706,7 +1842,7 @@ describe("Canvas share contracts", () => {
     };
     const metric = {
       blockId: "total",
-      schemaVersion: 53,
+      schemaVersion: 56,
       kind: "metric",
       label: "Total cost",
       value: 200,
@@ -1714,7 +1850,7 @@ describe("Canvas share contracts", () => {
     };
     const table = {
       blockId: "teams",
-      schemaVersion: 53,
+      schemaVersion: 56,
       kind: "table",
       columns: [
         { id: "team", label: "Team", type: "text" },
@@ -1726,7 +1862,7 @@ describe("Canvas share contracts", () => {
       ],
       sheetRows,
     };
-    expect(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION).toBe(39);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION,
@@ -1734,8 +1870,8 @@ describe("Canvas share contracts", () => {
     });
     expect(shared.blocks).toEqual([metric, table]);
     expect(() =>
-      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 34, blocks: [metric] }),
-    ).toThrow("The rows behind a metric or table require Canvas share version 35.");
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 38, blocks: [metric] }),
+    ).toThrow("The rows behind a metric or table require Canvas share version 39.");
     // A row short of a value, or a table whose rows behind it are not its
     // own rows one for one, is refused.
     expect(() =>
@@ -1762,7 +1898,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(39);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
@@ -1869,7 +2005,40 @@ describe("the deck kit in a share", () => {
     ).toThrow(/23/);
   });
 
-  it("refuses a slide's builds and a deck's transition, which stay on the host", () => {
+  it("carries a slide's builds from share version 33 and refuses them before it", () => {
+    const withBuilds = deck({
+      slides: [
+        { slideId: "a", blockId: "one", builds: [{ anchor: "x", entrance: "fade" }] },
+        { slideId: "b", blockId: "two" },
+      ],
+    });
+    const decoded = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
+      blocks: [metric("one"), metric("two"), withBuilds],
+    });
+    const shared = decoded.blocks.find((block) => block.kind === "deck");
+    expect(shared?.kind === "deck" ? shared.slides[0]?.builds : undefined).toEqual([
+      { anchor: "x", entrance: "fade" },
+    ]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION - 1,
+        blocks: [metric("one"), metric("two"), withBuilds],
+      }),
+    ).toThrow();
+    // The transition still stays on the host.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
+        blocks: [metric("one"), metric("two"), deck({ transition: "fade" })],
+      }),
+    ).toThrow();
+  });
+
+  it("refuses a deck's transition, and a slide's builds at the deck kit's version", () => {
     expect(() =>
       decodeCanvasStaticExportDocument({
         ...document,

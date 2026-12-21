@@ -25,6 +25,7 @@ import {
   WorkConfinementRejected,
   type CanvasShareResolvedImage,
   type CanvasShareResolvedImages,
+  type CanvasShareSlideStillSource,
 } from "@octant/domain";
 import { sniffGeneratedImageMediaType } from "../image/generatedImageStore";
 import { isProtectedSecretPath } from "../process/secretGuard";
@@ -289,10 +290,32 @@ export async function resolveCanvasDesignAssets(
 export async function resolveCanvasShareImages(
   definition: Pick<CanvasDefinition, "blocks" | "provenance">,
   ports: CanvasDesignAssetPorts,
+  drawStills?: CanvasShareStillDrawer,
 ): Promise<CanvasShareResolvedImages> {
   const resolved = new Map<string, CanvasShareResolvedImage>();
   let spent = 0;
+  const keep = (key: string, bytes: Uint8Array): boolean => {
+    const mediaType = sniffGeneratedImageMediaType(bytes);
+    if (mediaType === undefined || bytes.byteLength > CANVAS_SHARE_IMAGES_MAX_BYTES - spent) {
+      return false;
+    }
+    spent += bytes.byteLength;
+    resolved.set(key, {
+      mediaType,
+      data: Buffer.from(bytes).toString("base64"),
+      byteLength: bytes.byteLength,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    });
+    return true;
+  };
+  const stills: CanvasShareSlideStillSource[] = [];
   for (const source of canvasShareImageSources(definition)) {
+    // A slide's still is drawn, not read: it is taken below, after every
+    // image a block shows has had its share of the budget.
+    if (source.kind === "slide-still") {
+      stills.push(source);
+      continue;
+    }
     const remaining = CANVAS_SHARE_IMAGES_MAX_BYTES - spent;
     if (remaining <= 0) break;
     const read = await readCanvasDesignAssetSource(
@@ -302,18 +325,36 @@ export async function resolveCanvasShareImages(
       Math.min(CANVAS_DESIGN_ASSET_MAX_BYTES, remaining),
     );
     if (read.status !== "read") continue;
-    const mediaType = sniffGeneratedImageMediaType(read.bytes);
-    if (mediaType === undefined || read.bytes.byteLength > remaining) continue;
-    spent += read.bytes.byteLength;
-    resolved.set(canvasShareImageKey(source), {
-      mediaType,
-      data: Buffer.from(read.bytes).toString("base64"),
-      byteLength: read.bytes.byteLength,
-      sha256: createHash("sha256").update(read.bytes).digest("hex"),
-    });
+    keep(canvasShareImageKey(source), read.bytes);
+  }
+  if (stills.length === 0 || drawStills === undefined || spent >= CANVAS_SHARE_IMAGES_MAX_BYTES) {
+    return resolved;
+  }
+  // A still the host cannot draw, or one past the budget, leaves its slide
+  // without one; the share is still made.
+  let drawn: ReadonlyMap<string, Uint8Array>;
+  try {
+    drawn = await drawStills(stills);
+  } catch {
+    return resolved;
+  }
+  for (const source of stills) {
+    const key = canvasShareImageKey(source);
+    const bytes = drawn.get(key);
+    if (bytes !== undefined && bytes.byteLength <= CANVAS_DESIGN_ASSET_MAX_BYTES) keep(key, bytes);
   }
   return resolved;
 }
+
+/**
+ * Draws the stills of a version's slides that run script, as PNG bytes by
+ * the key `canvasShareImageKey` gives each, for a share of that version. The
+ * host draws them as it draws a deck's PNG export: in its own browser, with
+ * no route out, from the slides' running pages.
+ */
+export type CanvasShareStillDrawer = (
+  stills: ReadonlyArray<CanvasShareSlideStillSource>,
+) => Promise<ReadonlyMap<string, Uint8Array>>;
 
 /**
  * Read one file under a bound folder through the Work confinement sequence:

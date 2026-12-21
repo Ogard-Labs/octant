@@ -30,6 +30,14 @@ const second = {
   repositoryId: "repo_" + "b".repeat(64),
   fileAccess: "edit",
 };
+const folder = {
+  canonicalRoot: "/files/notes",
+  checkoutId: "00000000-0000-4000-8000-000000000706",
+  repositoryId: "repo_" + "c".repeat(64),
+  plainFolder: true,
+};
+const verifiedFolder = { ...folder, head: { kind: "none" } };
+const editableFolder = { ...verifiedFolder, fileAccess: "edit" };
 const envelope = { threadId, selectionVersion: 2 };
 const selection = { ...envelope, kind: "thread-repositories", repositories: [first, second] };
 const metadata = {
@@ -56,7 +64,7 @@ const reviewed = {
   indexReceipt: "Q".repeat(43),
 };
 
-function sectionFor(repo: typeof first) {
+function sectionFor(repo: { readonly canonicalRoot: string }) {
   return within(screen.getByRole("region", { name: repo.canonicalRoot }));
 }
 
@@ -88,10 +96,23 @@ async function setup(initial: object = selection, plan = false) {
     expect.any(AbortSignal),
   );
   const setVersion = (version: number) => rerender(dialog(version));
-  return { execute, user, selectProjectRoot, onClose, unmount, setVersion };
+  function updated(selectionVersion: number, repositories: ReadonlyArray<object>) {
+    execute
+      .mockResolvedValueOnce(
+        decodeCodeThreadRepositoryResult({
+          kind: "thread-repositories-updated",
+          threadId,
+          selectionVersion,
+        }),
+      )
+      .mockResolvedValueOnce(
+        decodeCodeThreadRepositoryResult({ ...selection, selectionVersion, repositories }),
+      );
+  }
+  return { execute, user, selectProjectRoot, onClose, unmount, setVersion, updated };
 }
 
-describe("thread repository controls", () => {
+describe("thread folder and repository controls", () => {
   it("keeps linked worktrees file-only and explains detachment on their main checkout", async () => {
     await setup({
       ...selection,
@@ -121,7 +142,7 @@ describe("thread repository controls", () => {
   });
 
   it("uses a fresh picker receipt, handles cancellation and removes only the selected checkout", async () => {
-    const { user, execute, selectProjectRoot } = await setup({
+    const { user, execute, selectProjectRoot, updated } = await setup({
       ...selection,
       selectionVersion: 1,
       repositories: [first],
@@ -132,11 +153,7 @@ describe("thread repository controls", () => {
     expect(execute).toHaveBeenCalledTimes(1);
     const receiptId = "A".repeat(43);
     selectProjectRoot.mockResolvedValueOnce({ kind: "selected", receiptId, displayName: "client" });
-    execute
-      .mockResolvedValueOnce(
-        decodeCodeThreadRepositoryResult({ ...envelope, kind: "thread-repositories-updated" }),
-      )
-      .mockResolvedValueOnce(decodeCodeThreadRepositoryResult(selection));
+    updated(2, [first, second]);
     await user.click(attach);
     expect(selectProjectRoot).toHaveBeenCalledWith("code");
     expect(execute).toHaveBeenNthCalledWith(
@@ -150,21 +167,7 @@ describe("thread repository controls", () => {
       },
       expect.any(AbortSignal),
     );
-    execute
-      .mockResolvedValueOnce(
-        decodeCodeThreadRepositoryResult({
-          ...envelope,
-          selectionVersion: 3,
-          kind: "thread-repositories-updated",
-        }),
-      )
-      .mockResolvedValueOnce(
-        decodeCodeThreadRepositoryResult({
-          ...selection,
-          selectionVersion: 3,
-          repositories: [second],
-        }),
-      );
+    updated(3, [second]);
     await user.click(
       within(screen.getByRole("region", { name: first.canonicalRoot })).getByRole("button", {
         name: "Remove",
@@ -185,44 +188,127 @@ describe("thread repository controls", () => {
     expect(screen.getByText(second.canonicalRoot)).toBeVisible();
   });
 
-  it("grants agent access to one checkout and shows it revoked after lowering file access", async () => {
-    const { user, execute } = await setup();
-    const agent = (repo: typeof first) =>
-      sectionFor(repo).getByRole("combobox", { name: "Agent access" });
-    expect(agent(first)).toHaveTextContent("Off");
-    expect(agent(second)).toHaveTextContent("Off");
-    await user.click(agent(first));
+  it("attaches a plain folder with a Code picker receipt and no implicit grants", async () => {
+    const { user, execute, selectProjectRoot, updated } = await setup({
+      ...selection,
+      selectionVersion: 0,
+      repositories: [],
+    });
+    const attach = screen.getByRole("button", { name: "Attach folder" });
+    selectProjectRoot.mockResolvedValueOnce({ kind: "cancelled" });
+    await user.click(attach);
+    expect(execute).toHaveBeenCalledTimes(1);
+    const receiptId = "E".repeat(43);
+    selectProjectRoot.mockResolvedValueOnce({ kind: "selected", receiptId, displayName: "notes" });
+    updated(1, [verifiedFolder]);
+    await user.click(attach);
+    expect(selectProjectRoot).toHaveBeenLastCalledWith("code");
+    expect(execute).toHaveBeenNthCalledWith(
+      2,
+      {
+        kind: "select-code-thread-folder",
+        threadId,
+        expectedVersion: 7,
+        expectedSelectionVersion: 0,
+        receiptId,
+      },
+      expect.any(AbortSignal),
+    );
+    const section = sectionFor(folder);
+    expect(section.getByText("Plain folder")).toBeVisible();
+    expect(section.queryByText("No commits")).toBeNull();
+    expect(section.getByRole("combobox", { name: "File access" })).toHaveTextContent("Inspect");
+    expect(section.getByRole("combobox", { name: "Agent access" })).toHaveTextContent("Off");
+    expect(section.queryByLabelText("File path")).toBeNull();
+    expect(execute).toHaveBeenCalledTimes(3);
+    updated(2, []);
+    await user.click(section.getByRole("button", { name: "Remove" }));
+    expect(execute).toHaveBeenNthCalledWith(
+      4,
+      {
+        kind: "remove-code-thread-repository",
+        threadId,
+        expectedVersion: 7,
+        expectedSelectionVersion: 1,
+        checkoutId: folder.checkoutId,
+      },
+      expect.any(AbortSignal),
+    );
+    expect(screen.queryByText(folder.canonicalRoot)).toBeNull();
+  });
+
+  it.each([second, editableFolder])(
+    "grants agent access only to $canonicalRoot and shows revocation after lowering file access",
+    async (target) => {
+      const { user, execute, updated } = await setup({
+        ...selection,
+        repositories: [first, target],
+      });
+      const agent = (repo: typeof first | typeof editableFolder) =>
+        sectionFor(repo).getByRole("combobox", { name: "Agent access" });
+      expect(agent(first)).toHaveTextContent("Off");
+      expect(agent(target)).toHaveTextContent("Off");
+      updated(3, [first, { ...target, agentAccess: "edit" }]);
+      await user.click(agent(target));
+      await user.click(await screen.findByRole("option", { name: "Edit" }));
+      await waitFor(() => expect(agent(target)).toHaveTextContent("Edit"));
+      expect(agent(first)).toHaveTextContent("Off");
+      expect(execute).toHaveBeenNthCalledWith(
+        2,
+        {
+          kind: "set-code-thread-repository-agent-access",
+          threadId,
+          expectedVersion: 7,
+          expectedSelectionVersion: 2,
+          checkoutId: target.checkoutId,
+          agentAccess: "edit",
+        },
+        expect.any(AbortSignal),
+      );
+      updated(4, [first, { ...target, fileAccess: "read", agentAccess: "off" }]);
+      await user.click(sectionFor(target).getByRole("combobox", { name: "File access" }));
+      await user.click(await screen.findByRole("option", { name: "Read" }));
+      await waitFor(() => expect(agent(target)).toHaveTextContent("Off"));
+      expect(execute).toHaveBeenNthCalledWith(
+        4,
+        {
+          kind: "set-code-thread-repository-access",
+          threadId,
+          expectedVersion: 7,
+          expectedSelectionVersion: 3,
+          checkoutId: target.checkoutId,
+          fileAccess: "read",
+        },
+        expect.any(AbortSignal),
+      );
+      await user.click(agent(target));
+      expect(await screen.findByRole("option", { name: "Edit" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      expect(screen.getByRole("option", { name: "Read" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      await user.keyboard("{Escape}");
+      expect(execute).toHaveBeenCalledTimes(5);
+    },
+  );
+
+  it("allows explicit agent Read on a folder in Plan and keeps files read-only", async () => {
+    const { user, execute, updated } = await setup(
+      { ...selection, repositories: [editableFolder] },
+      true,
+    );
+    const agent = () => sectionFor(folder).getByRole("combobox", { name: "Agent access" });
+    await user.click(agent());
     expect(await screen.findByRole("option", { name: "Edit" })).toHaveAttribute(
       "aria-disabled",
       "true",
     );
-    expect(screen.getByRole("option", { name: "Read" })).not.toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
-    const updated = (selectionVersion: number, repository: object) =>
-      execute
-        .mockResolvedValueOnce(
-          decodeCodeThreadRepositoryResult({
-            kind: "thread-repositories-updated",
-            threadId,
-            selectionVersion,
-          }),
-        )
-        .mockResolvedValueOnce(
-          decodeCodeThreadRepositoryResult({
-            ...selection,
-            selectionVersion,
-            repositories: [first, repository],
-          }),
-        );
-    updated(3, { ...second, agentAccess: "edit" });
-    await user.click(agent(second));
-    await user.click(await screen.findByRole("option", { name: "Edit" }));
-    await waitFor(() => expect(agent(second)).toHaveTextContent("Edit"));
-    expect(agent(first)).toHaveTextContent("Off");
+    updated(3, [{ ...editableFolder, agentAccess: "read" }]);
+    await user.click(screen.getByRole("option", { name: "Read" }));
+    await waitFor(() => expect(agent()).toHaveTextContent("Read"));
     expect(execute).toHaveBeenNthCalledWith(
       2,
       {
@@ -230,28 +316,43 @@ describe("thread repository controls", () => {
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 2,
-        checkoutId: second.checkoutId,
-        agentAccess: "edit",
+        checkoutId: folder.checkoutId,
+        agentAccess: "read",
       },
       expect.any(AbortSignal),
     );
-    updated(4, { ...second, fileAccess: "read", agentAccess: "off" });
-    await user.click(sectionFor(second).getByRole("combobox", { name: "File access" }));
-    await user.click(await screen.findByRole("option", { name: "Read" }));
-    await waitFor(() => expect(agent(second)).toHaveTextContent("Off"));
-    expect(execute).toHaveBeenNthCalledWith(
-      4,
-      {
-        kind: "set-code-thread-repository-access",
-        threadId,
-        expectedVersion: 7,
-        expectedSelectionVersion: 3,
-        checkoutId: second.checkoutId,
-        fileAccess: "read",
-      },
-      expect.any(AbortSignal),
+    execute.mockResolvedValueOnce(
+      decodeCodeThreadRepositoryResult({
+        ...file,
+        checkoutId: folder.checkoutId,
+        selectionVersion: 3,
+      }),
     );
-    expect(execute).toHaveBeenCalledTimes(5);
+    const section = sectionFor(folder);
+    await user.type(section.getByLabelText("File path"), file.relativePath);
+    await user.click(section.getByRole("button", { name: "Open file" }));
+    expect(section.getByLabelText(file.relativePath)).toHaveAttribute("readonly");
+    expect(section.queryByRole("button", { name: "Save file" })).toBeNull();
+  });
+
+  it("allows removal but no new file or agent grants for an unavailable folder", async () => {
+    const { user, execute } = await setup({ ...selection, repositories: [folder] });
+    const section = sectionFor(folder);
+    expect(section.getByText("Plain folder unavailable")).toBeVisible();
+    expect(section.getByRole("button", { name: "Remove" })).toBeEnabled();
+    expect(section.queryByLabelText("File path")).toBeNull();
+    for (const name of ["File access", "Agent access"]) {
+      await user.click(section.getByRole("combobox", { name }));
+      for (const choice of ["Read", "Edit"]) {
+        expect(await screen.findByRole("option", { name: choice })).toHaveAttribute(
+          "aria-disabled",
+          "true",
+        );
+      }
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull());
+    }
+    expect(execute).toHaveBeenCalledOnce();
   });
 
   it("keeps same-path changes grouped by checkout and rejects mismatched or stale responses", async () => {
@@ -396,20 +497,40 @@ describe("thread repository controls", () => {
     }
   });
 
-  it("saves against the opened identity and preserves edits on conflict", async () => {
-    const { user, execute, onClose } = await setup();
-    const section = within(screen.getByRole("region", { name: second.canonicalRoot }));
-    execute.mockResolvedValueOnce(decodeCodeThreadRepositoryResult(file));
+  it.each([second, editableFolder])("keeps edits on conflict in $canonicalRoot", async (target) => {
+    const { user, execute, onClose } = await setup({ ...selection, repositories: [first, target] });
+    const section = sectionFor(target);
+    expect(section.queryAllByRole("button", { name: /staged? changes/i })).toHaveLength(
+      "plainFolder" in target ? 0 : 2,
+    );
+    expect(sectionFor(first).getByRole("button", { name: "Staged changes" })).toBeEnabled();
+    execute.mockResolvedValueOnce(
+      decodeCodeThreadRepositoryResult({ ...file, checkoutId: target.checkoutId }),
+    );
     await user.type(section.getByLabelText("File path"), "notes.md");
     await user.click(section.getByRole("button", { name: "Open file" }));
+    expect(execute).toHaveBeenLastCalledWith(
+      {
+        kind: "open-code-thread-repository-file",
+        threadId,
+        expectedVersion: 7,
+        expectedSelectionVersion: 2,
+        checkoutId: target.checkoutId,
+        relativePath: file.relativePath,
+      },
+      expect.any(AbortSignal),
+    );
     const editor = section.getByLabelText("notes.md");
     await user.type(editor, "!");
     expect(screen.getByRole("button", { name: "Refresh" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Attach folder" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Attach repository" })).toBeDisabled();
+    expect(section.getByRole("button", { name: "Remove" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).not.toHaveBeenCalled();
     const save = {
       ...envelope,
-      checkoutId: second.checkoutId,
+      checkoutId: target.checkoutId,
       relativePath: file.relativePath,
       kind: "thread-repository-file-saved",
     };
@@ -426,7 +547,7 @@ describe("thread repository controls", () => {
         threadId,
         expectedVersion: 7,
         expectedSelectionVersion: 2,
-        checkoutId: second.checkoutId,
+        checkoutId: target.checkoutId,
         relativePath: file.relativePath,
         text: "test!",
         expectedIdentity: metadata.identity,

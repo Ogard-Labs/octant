@@ -118,6 +118,7 @@ import {
   buildCreateVersion,
   computeCanvasCheckpointDiff,
   importCanvasHtmlPage,
+  CANVAS_LIBRARY_KIT,
   listCanvasVersionHistory,
   projectThreadReferenceCardFromVersion,
   CanvasRefreshPolicyRejected,
@@ -1632,6 +1633,9 @@ export class CanvasService {
       card: opened.card,
       frame: page.frame,
       dropped: page.dropped,
+      ...(page.libraries.length === 0
+        ? {}
+        : { kitLibraries: page.libraries.map((library) => CANVAS_LIBRARY_KIT[library].name) }),
     });
   }
 

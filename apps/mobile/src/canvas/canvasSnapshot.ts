@@ -5,7 +5,12 @@ import {
   type CanvasPlanTaskStatus,
   type CanvasVersion,
 } from "@octant/contracts";
-import { whiteboardOutline, type WhiteboardPictureWords } from "@octant/domain";
+import {
+  canvasDeckSlideBlocks,
+  canvasDeckSlideTitle,
+  whiteboardOutline,
+  type WhiteboardPictureWords,
+} from "@octant/domain";
 
 const STATUS_MARK: Readonly<Record<CanvasPlanTaskStatus, string>> = {
   todo: "[ ]",
@@ -14,7 +19,11 @@ const STATUS_MARK: Readonly<Record<CanvasPlanTaskStatus, string>> = {
   done: "[x]",
 };
 
-function formatBlock(block: CanvasBlock, pictures: WhiteboardPictureWords): string | undefined {
+function formatBlock(
+  block: CanvasBlock,
+  pictures: WhiteboardPictureWords,
+  blocks: ReadonlyArray<CanvasBlock>,
+): string | undefined {
   switch (block.kind) {
     case "heading":
       return `${"#".repeat(Math.min(Math.max(block.level, 1), 6))} ${block.text}`;
@@ -68,6 +77,19 @@ function formatBlock(block: CanvasBlock, pictures: WhiteboardPictureWords): stri
       return `### ${block.title ?? "Chart"} (${block.chartType})`;
     case "map":
       return `### ${block.title ?? "Map"} (${block.markers.length} markers)`;
+    case "deck": {
+      // Each slide by its name and takeaway, in order; the notes stay behind.
+      const entries = canvasDeckSlideBlocks(block, blocks);
+      const lines = [
+        `### ${block.title} (Deck · ${entries.length} ${entries.length === 1 ? "slide" : "slides"})`,
+        ...entries.map((entry, index) => {
+          const name = canvasDeckSlideTitle(entry, index + 1);
+          const takeaway = entry.slide.takeaway;
+          return `${String(index + 1)}. ${name}${takeaway === undefined ? "" : ` — ${takeaway}`}`;
+        }),
+      ];
+      return lines.join("\n");
+    }
     case "whiteboard": {
       const outline = whiteboardOutline(block, pictures);
       const lines = [`### ${block.title ?? "Whiteboard"}`];
@@ -100,7 +122,7 @@ export function formatCanvasSnapshot(version: CanvasVersion): string {
   );
   const pictures: WhiteboardPictureWords = (imageBlockId) => alts.get(imageBlockId);
   for (const block of version.definition.blocks) {
-    const formatted = formatBlock(block, pictures);
+    const formatted = formatBlock(block, pictures, version.definition.blocks);
     if (formatted !== undefined && formatted.trim().length > 0) {
       sections.push(formatted);
     }

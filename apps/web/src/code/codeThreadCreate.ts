@@ -68,8 +68,31 @@ export function planCodeThreadCreate(input: CodeThreadCreateInput): CodeThreadCr
   // A remote root is a folder on a server; its managed worktree is made there.
   const remoteRoot = input.prepared.checkout.kind === "remote-root";
   const linked = input.prepared.linkedCheckouts;
+  // Send can overtake the composer's observation. Only the Project default
+  // may yield to a plain folder. Never redirect an explicit worktree start.
+  const plainFolder =
+    input.prepared.checkout.kind === "plain-folder" &&
+    input.prepared.checkout.availability === "available" &&
+    !linked?.length;
+  if (input.composer.observedPlainFolder === true && !plainFolder) {
+    return {
+      kind: "rejected",
+      message:
+        "The folder has changed. Select the Project again to review where this thread will work.",
+    };
+  }
+  if (
+    plainFolder &&
+    workspace === "managed-worktree" &&
+    (input.composer.worktreeFromDefault !== true || input.composer.repositories?.length)
+  ) {
+    return {
+      kind: "rejected",
+      message: "This folder has no Git repository for the requested worktree.",
+    };
+  }
 
-  if (workspace === "managed-worktree") {
+  if (workspace === "managed-worktree" && !plainFolder) {
     const repositories = input.composer.repositories?.length
       ? input.composer.repositories
       : !remoteRoot && linked?.length

@@ -165,10 +165,122 @@ describe("a public share document", () => {
     ).toThrow("A picture on a whiteboard requires Canvas share version 32.");
   });
 
-  it("carries a range of cells in a format of its own only from share version 33", () => {
+  it("carries a slide's builds only from share version 33", () => {
+    const metric = (blockId: string) => ({
+      blockId,
+      schemaVersion: 37,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    });
+    const deck = {
+      blockId: "talk",
+      schemaVersion: 37,
+      kind: "deck",
+      title: "Review",
+      slides: [
+        { slideId: "a", blockId: "one", builds: [{ anchor: "x", entrance: "rise" }] },
+        { slideId: "b", blockId: "two" },
+      ],
+    };
+    const blocks = [metric("one"), metric("two"), deck];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 32, blocks }),
+    ).toThrow("A slide's builds require Canvas share version 33.");
+  });
+
+  it("carries a slide that runs script only from share version 34", () => {
+    const scene = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [{ frameId: "scene", title: "Scene", html: "<p>Orbit</p>" }],
+    };
+    const total = {
+      blockId: "total",
+      schemaVersion: 52,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: 52,
+      kind: "deck",
+      title: "Talk",
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    const blocks = [scene, total, deck];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 34, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks }),
+    ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
+  });
+
+  it("carries reveal.js from the kit from share version 35", () => {
+    const blocks = [
+      {
+        blockId: "talk",
+        schemaVersion: 53,
+        kind: "design",
+        title: "Talk",
+        size: "slide",
+        runsScript: true,
+        libraries: ["reveal"],
+        frames: [{ frameId: "show", title: "Show", html: '<div class="reveal"></div>' }],
+      },
+    ];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 35, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 34, blocks }),
+    ).toThrow("reveal.js in the kit requires Canvas share version 35.");
+  });
+
+  it("carries a running frame's JSX as plain script from share version 36", () => {
+    const blocks = [
+      {
+        blockId: "counter",
+        schemaVersion: 53,
+        kind: "design",
+        title: "Counter",
+        size: "phone",
+        runsScript: true,
+        libraries: ["react"],
+        frames: [
+          {
+            frameId: "start",
+            title: "Start",
+            html: '<script type="text/jsx">render(<b>1</b>);</script>',
+            runningHtml: '<script>render(React.createElement("b"));</script>',
+          },
+        ],
+      },
+    ];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 36, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 35, blocks }),
+    ).toThrow("A running frame's JSX carried as plain script requires Canvas share version 36");
+  });
+
+  it("carries a range of cells in a format of its own only from share version 37", () => {
     const sheet = {
       blockId: "usage",
-      schemaVersion: 52,
+      schemaVersion: 55,
       kind: "spreadsheet",
       title: "Usage",
       sheets: [
@@ -185,12 +297,12 @@ describe("a public share document", () => {
       ],
     };
     expect(
-      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks: [sheet] })
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 37, blocks: [sheet] })
         .blocks,
     ).toEqual([sheet]);
     expect(() =>
-      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 32, blocks: [sheet] }),
-    ).toThrow("A format on a range of cells requires Canvas share version 33.");
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 36, blocks: [sheet] }),
+    ).toThrow("A format on a range of cells requires Canvas share version 37.");
   });
 
   it("carries no dashboard filters, which nothing on a public link could set", () => {
@@ -231,7 +343,7 @@ describe("a public share document", () => {
   it("writes a metric's reading and carries none of the rows behind it", () => {
     const metric = {
       blockId: "total",
-      schemaVersion: 53,
+      schemaVersion: 56,
       kind: "metric",
       label: "Total cost",
       value: 200,

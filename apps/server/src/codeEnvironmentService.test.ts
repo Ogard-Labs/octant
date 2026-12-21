@@ -1,11 +1,16 @@
+import { mkdtemp, realpath, rm, rmdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import {
   decodeCodeCheckoutId,
+  decodeCodeCheckoutIdentity,
   decodeCodeThreadId,
   decodeProjectId,
   decodeWindowId,
   type ProjectBootstrap,
 } from "@octant/contracts";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { plainFolderCheckoutIdentity } from "./code/codeCheckoutRootResolver";
 import { CodeEnvironmentService } from "./codeEnvironmentService";
 
 const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
@@ -128,6 +133,66 @@ describe("CodeEnvironmentService", () => {
       worktreeRoot: "/repo/.octant-worktrees/issue-204",
     });
     expect(git.observe).toHaveBeenCalledWith("/repo/.octant-worktrees/issue-204");
+  });
+
+  it("verifies a plain folder on every read without asking Git for checkout facts", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-environment-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const canonicalRoot = await realpath(root);
+    const bindingRevisionId = "30000000-0000-4000-8000-000000000052";
+    const { checkoutId, repositoryId } = plainFolderCheckoutIdentity({
+      projectId: codeProjectId,
+      bindingRevisionId,
+      canonicalRoot,
+    });
+    const checkout = decodeCodeCheckoutIdentity({
+      id: checkoutId,
+      repositoryId,
+      kind: "plain-folder",
+      availability: "available",
+      head: { kind: "none" },
+      observedAt,
+    });
+    const git = { observe: vi.fn(), commitsBehind: vi.fn() };
+    const service = new CodeEnvironmentService({
+      projects: { bootstrap: async () => bootstrapFixture(canonicalRoot) },
+      git,
+      clock: () => observedAt,
+      code: {
+        readThread: vi.fn().mockReturnValue({
+          id: codeThreadId,
+          projectId: codeProjectId,
+          bindingRevisionId,
+          repositoryId,
+          checkoutId,
+          version: 7,
+        }),
+        readCheckout: () => checkout,
+        resolveCheckoutRoot: () => realpath(root).catch(() => undefined),
+      },
+    });
+
+    const result = await service.observeThreadChanges(windowId, codeProjectId, codeThreadId);
+    expect(result).toEqual({
+      observation: {
+        projectId: codeProjectId,
+        projectName: "Octant",
+        threadId: codeThreadId,
+        checkoutId,
+        workingDirectory: ".",
+        threadVersion: 7,
+        observedAt,
+        status: "unavailable",
+        verifiedPlainFolder: true,
+        reason: "This thread uses a folder without a Git checkout.",
+      },
+    });
+    await rmdir(root);
+    await expect(
+      service.observeThread(windowId, codeProjectId, codeThreadId),
+    ).rejects.toMatchObject({ failure: { category: "unavailable" } });
+    expect(git.observe).not.toHaveBeenCalled();
+    expect(git.commitsBehind).not.toHaveBeenCalled();
   });
 
   it("counts commits behind the thread's delivery remote and names a paused background fetch", async () => {
@@ -439,7 +504,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function bootstrapFixture(): ProjectBootstrap {
+function bootstrapFixture(canonicalRoot = "/repo/.agent-worktrees/issue-52"): ProjectBootstrap {
   const common = {
     pinned: false,
     rank: "0/1" as never,
@@ -455,7 +520,7 @@ function bootstrapFixture(): ProjectBootstrap {
         type: "code",
         name: "Octant",
         lifecycle: "active",
-        binding: { canonicalRoot: "/repo/.agent-worktrees/issue-52" },
+        binding: { canonicalRoot },
         bindingRevisionId: "30000000-0000-4000-8000-000000000052" as never,
         codeAccessPersistence: "current-session",
       },

@@ -5216,8 +5216,13 @@ function LaunchedShell(
       bottomPanelState,
       bottomPanelAvailableIds,
     );
+    // Keep existing tabs and moves independent of which tools we suggest.
+    const launchableBottomPanelSurfaces = bottomPanelSurfaces.filter((surface) =>
+      offerTool(surface.id),
+    );
     const defaultBottomSurface =
-      bottomPanelSurfaces.find((surface) => surface.id === "terminal") ?? bottomPanelSurfaces[0];
+      launchableBottomPanelSurfaces.find((surface) => surface.id === "terminal") ??
+      launchableBottomPanelSurfaces[0];
     const activeBottomTab = retainedBottomPanelState.tabs.find(
       (tab) => tab.id === retainedBottomPanelState.active,
     );
@@ -5235,7 +5240,7 @@ function LaunchedShell(
       const surface = bottomPanelSurfaces.find((candidate) => candidate.id === tab.surface);
       return surface === undefined ? [] : [surface];
     });
-    const bottomPanelAvailable = activeMode !== "chat" && bottomPanelSurfaces.length > 0;
+    const bottomPanelAvailable = activeMode !== "chat" && activeBottomSurface !== undefined;
     // The panel belongs to the thread whose tab opened it. Held only as a window
     // flag, opening a terminal on one thread also opened the panel on every other
     // thread the reader switched to, showing that thread's own empty default
@@ -5325,6 +5330,7 @@ function LaunchedShell(
       dockShownTabs,
       dockSurface,
       dockTileColumns,
+      launchableBottomPanelSurfaces,
       launchableDockSurfaces,
       renderedBottomPanelState,
       retainedBottomPanelState,
@@ -5361,6 +5367,7 @@ function LaunchedShell(
     dockShownTabs,
     dockSurface,
     dockTileColumns,
+    launchableBottomPanelSurfaces,
     launchableDockSurfaces,
     renderedBottomPanelState,
     retainedBottomPanelState,
@@ -13138,6 +13145,7 @@ function LaunchedShell(
                     bottomPanelPresentation={bottomPanelPresentation}
                     bottomPanelPresentedOpen={bottomPanelPresentedOpen}
                     bottomPanelSurfaces={bottomPanelSurfaces}
+                    launchableBottomPanelSurfaces={launchableBottomPanelSurfaces}
                     bottomPanelTabs={bottomPanelTabs}
                     canvasRevisionsByThread={canvasRevisionsByThread}
                     chatReadCursorStore={chatReadCursorStore}

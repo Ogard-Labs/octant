@@ -1,6 +1,6 @@
 import { closeSync, constants, fstatSync, lstatSync, readSync, realpathSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import {
   decodeCodeCheckoutHead,
   decodeCodeRepositoryId,
@@ -12,6 +12,7 @@ import {
   type ProjectId,
 } from "@octant/contracts";
 import { openConfinedPathSync } from "../confinedPathOpen";
+import { plainFolderCheckoutIdentity } from "./codeCheckoutRootResolver";
 import { runHostGit } from "./hostGitReads";
 import { sameHostPath } from "./hostPaths";
 import type { ManagedWorktreeRepositoryPort } from "./managedWorktreeService";
@@ -23,6 +24,7 @@ import {
 } from "./repositoryIdentity";
 
 export interface ThreadRepositoryIdentity {
+  readonly plainFolder?: true;
   readonly canonicalRoot: string;
   readonly device: string;
   readonly inode: string;
@@ -30,6 +32,46 @@ export interface ThreadRepositoryIdentity {
   readonly worktreeOf?: CodeCheckoutId;
   readonly repositoryId: CodeRepositoryId;
   readonly head: CodeCheckoutHead;
+}
+
+/** Detect Git checkout markers, linked worktrees and bare repositories. */
+export function hasGitMarker(directory: string): boolean {
+  const exists = (name: string) =>
+    lstatSync(join(directory, name), { throwIfNoEntry: false }) !== undefined;
+  return exists(".git") || (exists("HEAD") && exists("objects"));
+}
+
+function outsideGit(root: string): boolean {
+  for (let path = root; ; path = dirname(path)) {
+    if (hasGitMarker(path)) return false;
+    if (path === dirname(path)) return true;
+  }
+}
+
+/** An explicit folder choice never falls back to Git discovery or the reverse. */
+export function observeThreadFolder(
+  thread: { readonly projectId: ProjectId; readonly bindingRevisionId: BindingRevisionId },
+  canonicalRoot: string,
+): ThreadRepositoryIdentity | undefined {
+  try {
+    if (realpathSync(canonicalRoot) !== canonicalRoot) return undefined;
+    const folder = lstatSync(canonicalRoot, { bigint: true });
+    if (!folder.isDirectory() || !outsideGit(canonicalRoot)) return undefined;
+    return {
+      ...plainFolderCheckoutIdentity({
+        projectId: thread.projectId,
+        bindingRevisionId: thread.bindingRevisionId,
+        canonicalRoot,
+      }),
+      plainFolder: true,
+      canonicalRoot,
+      device: String(folder.dev),
+      inode: String(folder.ino),
+      head: { kind: "none" },
+    };
+  } catch {
+    return undefined;
+  }
 }
 
 // Read only single-line pointers through a handle confined to the expected
@@ -72,6 +114,7 @@ function linkedRegistration(
   if (name === "" || name === "." || name === "..") return undefined;
   const parents = candidates.filter(
     (candidate) =>
+      !candidate.plainFolder &&
       candidate.worktreeOf === undefined &&
       pointsTo(pointer, root, join(candidate.canonicalRoot, ".git", "worktrees", name)),
   );
@@ -274,6 +317,7 @@ export function threadRepositoryIdentityMatches(
 ): boolean {
   return (
     current !== undefined &&
+    expected.plainFolder === current.plainFolder &&
     expected.canonicalRoot === current.canonicalRoot &&
     expected.device === current.device &&
     expected.inode === current.inode &&
@@ -298,6 +342,7 @@ export function selectedRootCurrent(
       String(folder.ino) !== selected.inode
     )
       return false;
+    if (selected.plainFolder) return selected.worktreeOf === undefined && outsideGit(root);
     const marker = join(root, ".git");
     const common = lstatSync(marker, { bigint: true });
     if (selected.worktreeOf !== undefined) {

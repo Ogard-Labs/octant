@@ -19,6 +19,8 @@ import {
   CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH,
   CANVAS_MAX_DECK_SLIDE_TITLE_LENGTH,
   CANVAS_DECK_LEGACY_SLIDE_KINDS,
+  CANVAS_MAX_DECK_BUILDS,
+  CanvasDeckBuild,
   CanvasDeckSlideLayout,
   CanvasImageAspect,
   CanvasImageFocus,
@@ -82,6 +84,7 @@ import {
   CanvasDesignMarkup,
   CanvasDesignSize,
   CanvasDesignTheme,
+  canvasDesignMarkupHasJsx,
   CANVAS_DESIGN_KIT_LIBRARIES,
   CanvasDesignKitLibrary,
   CANVAS_MAX_DESIGN_DATA_SOURCES,
@@ -246,16 +249,17 @@ export const CANVAS_SHARE_MAP_SCHEMA_VERSION = 21;
 export const CANVAS_SHARE_LOOKS_SCHEMA_VERSION = 22;
 // Version 23 accompanies Canvas schema version 37: a shared deck carries each
 // slide's title, takeaway, and layout, the deck's header and footer, and an
-// image its focus and aspect. A slide's builds and the deck's transition stay
-// behind: a share draws each slide as its last step shows it, and a public
-// link moves between slides by its links without motion. A video's poster
+// image its focus and aspect. A slide's builds (until share version 33) and
+// the deck's transition stay behind: a share draws each slide as its last
+// step shows it, and a public link moves between slides by its links without
+// motion. A video's poster
 // moment stays too, with the video bytes it names.
 export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
 export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
 // Version 24 accompanies Canvas schema version 38: a shared running design
 // carries its brand, which a running frame on the share is drawn in, and the
-// kit libraries it names. The public share service does not hold the kit, so
-// it says such a design cannot run there rather than running it without.
+// kit libraries it names. A public share service that cannot write a library
+// as pinned says such a design cannot run there rather than running it without.
 export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
 export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
 // Version 25 accompanies Canvas schema version 39: a share carries the
@@ -305,17 +309,45 @@ export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries req
 // draws it in the board's picture instead of in the list.
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION = 32;
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
-// Version 33 accompanies Canvas schema version 52: a range of cells in a
+// Version 33 carries a deck slide's builds, with no Canvas version of its
+// own: Canvas version 37 brought them. The authenticated viewer's Present
+// steps through them as the window's does, and a public link steps through
+// them by its links without script. A build naming a table row stays
+// behind with the row's id, and the deck's transition stays too: a share
+// moves between slides without motion.
+export const CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION = 33;
+export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require Canvas share version ${String(CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION)}.`;
+// Version 34 accompanies Canvas schema version 52: a deck slide that shows a
+// design that runs script, with its `still`, the picture the host took of the
+// running page, carried as one of the share's images. The authenticated
+// viewer's Present runs the slide after Run where that viewer runs prototypes
+// and shows the still everywhere else; a public link shows the still and a
+// Run link.
+export const CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION = 34;
+export const CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT = `A slide that runs script, and its still, require Canvas share version ${String(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION)}.`;
+// Version 35 accompanies Canvas schema version 53: a shared running design
+// may name reveal.js from the kit, which the share service writes into the
+// page it runs from its own pinned install, with the kit's stylesheet.
+export const CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION = 35;
+export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit requires Canvas share version ${String(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION)}.`;
+// Version 36 carries, with no Canvas version of its own, a running design's
+// frame written in JSX together with `runningHtml`: the same markup with each
+// JSX script turned into plain script by the host's pinned transform as the
+// share is built. A public link runs that; the share service transforms
+// nothing. It is carried only beside the JSX it stands for, and holds none.
+export const CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION = 36;
+export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires Canvas share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
+// Version 37 accompanies Canvas schema version 55: a range of cells in a
 // format of its own, which the share viewer reads its numbers in. A public
 // link writes a sheet's values as the host worked them out, as it always has.
-export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 33;
+export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 37;
 export const CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT = `A format on a range of cells requires Canvas share version ${String(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`;
-// Version 34 lets a dashboard's filters travel: each filter's column label and
+// Version 38 lets a dashboard's filters travel: each filter's column label and
 // values, and for each chart placed in it and drawn down one column of the
 // filtered sheet, which value each point holds in each filter, all worked out
 // by the host. The share viewer only hides the points a pick leaves out; a
 // public link draws the dashboard unfiltered, as it always has.
-export const CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION = 34;
+export const CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION = 38;
 export const CANVAS_SHARE_DASHBOARD_FILTERS_REQUIREMENT = `A dashboard's filters require Canvas share version ${String(CANVAS_SHARE_DASHBOARD_FILTERS_SCHEMA_VERSION)}.`;
 /** The most filters a shared dashboard offers, as many as a dashboard names. */
 export const CANVAS_SHARE_DASHBOARD_MAX_FILTERS = 3;
@@ -324,15 +356,15 @@ export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_VALUES = 64;
 /** The most points of one chart a shared dashboard's filters name. */
 export const CANVAS_SHARE_DASHBOARD_FILTER_MAX_POINTS = CANVAS_MAX_SPREADSHEET_ROWS;
 
-// Version 35 accompanies Canvas schema version 53: a metric or table drawn
+// Version 39 accompanies Canvas schema version 56: a metric or table drawn
 // from a sheet leaves with the rows behind it, as the host read them, so a
 // snapshot's reader opens them without a sheet. A public link carries none.
-export const CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION = 35;
+export const CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION = 39;
 export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or table require Canvas share version ${String(CANVAS_SHARE_SHEET_ROWS_SCHEMA_VERSION)}.`;
 
-export const CANVAS_SHARE_SCHEMA_VERSION = 35 as const;
+export const CANVAS_SHARE_SCHEMA_VERSION = 39 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 53 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 56 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -368,6 +400,10 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   32,
   33,
   34,
+  35,
+  36,
+  37,
+  38,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -562,6 +598,7 @@ export function canvasShareImagesAreConsistent(document: {
     readonly kind: string;
     readonly imageRef?: string | undefined;
     readonly assets?: ReadonlyArray<{ readonly imageRef: string }> | undefined;
+    readonly slides?: ReadonlyArray<{ readonly still?: string | undefined }> | undefined;
   }>;
   readonly images?: ReadonlyArray<CanvasShareImageEntry> | undefined;
 }): boolean {
@@ -573,6 +610,11 @@ export function canvasShareImagesAreConsistent(document: {
     if (block.kind === "image" && block.imageRef !== undefined) named.add(block.imageRef);
     if (block.kind === "design") {
       for (const asset of block.assets ?? []) named.add(asset.imageRef);
+    }
+    if (block.kind === "deck") {
+      for (const slide of block.slides ?? []) {
+        if (slide.still !== undefined) named.add(slide.still);
+      }
     }
   }
   if (named.size !== carried.size || [...named].some((ref) => !carried.has(ref))) return false;
@@ -676,7 +718,7 @@ const ExportUrl = Schema.String.check(
 const ExportScalar = Schema.Union([ExportText, Schema.Number, Schema.Boolean, Schema.Null]);
 
 /**
- * The rows behind a metric or table drawn from a sheet, from share version 35,
+ * The rows behind a metric or table drawn from a sheet, from share version 39,
  * as the host read them: the sheet's columns, and each row by its number on
  * the sheet with its values. The viewer formats them and computes nothing.
  */
@@ -1355,7 +1397,7 @@ export const CanvasStaticExportBlock = Schema.Union([
       }),
     ).check(Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS)),
     /**
-     * The filters a reader sets, from share version 34, as the host worked
+     * The filters a reader sets, from share version 38, as the host worked
      * them out: each filter's column label and the values it offers, and for
      * each chart the filters reach, the index of each point's value in each
      * filter (-1 for a value past the list, which no pick keeps).
@@ -1468,10 +1510,17 @@ export const CanvasStaticExportBlock = Schema.Union([
       ),
     ),
     styles: Schema.optional(CanvasDesignMarkup),
-    frames: Schema.Array(CanvasDesignFrame).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(CANVAS_MAX_DESIGN_FRAMES),
-    ),
+    frames: Schema.Array(
+      Schema.Struct({
+        ...CanvasDesignFrame.fields,
+        /**
+         * From share version 36, a running frame written in JSX as it runs:
+         * its markup with each JSX script turned into plain script by the
+         * host's pinned transform. A public link runs this in place of `html`.
+         */
+        runningHtml: Schema.optional(CanvasDesignMarkup),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(CANVAS_MAX_DESIGN_FRAMES)),
     /**
      * From share version 18, the declared images the frames name as
      * `octant-asset:<assetId>`, each one of the document's `images`. A
@@ -1489,8 +1538,9 @@ export const CanvasStaticExportBlock = Schema.Union([
   }), // A deck carries references and the presenter's notes never leave, so a
   // shared deck walks its slides without the notes panel. From share version
   // 23 a slide carries its title, takeaway, and layout and the deck its
-  // running header and footer; builds and the transition stay behind, because
-  // a share draws each slide as its last step shows it.
+  // running header and footer, from share version 33 its builds, and from
+  // share version 34 a running slide's still; the transition stays behind,
+  // because a share moves between slides without motion.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("deck"),
@@ -1510,6 +1560,15 @@ export const CanvasStaticExportBlock = Schema.Union([
           ExportLabel.check(Schema.isMaxLength(CANVAS_MAX_DECK_SLIDE_TAKEAWAY_LENGTH)),
         ),
         layout: Schema.optional(CanvasDeckSlideLayout),
+        builds: Schema.optional(
+          Schema.Array(CanvasDeckBuild).check(
+            Schema.isMinLength(1),
+            Schema.isMaxLength(CANVAS_MAX_DECK_BUILDS),
+          ),
+        ),
+        // A slide that shows a design that runs script carries the picture
+        // the host took of its running page, from share version 34.
+        still: Schema.optional(CanvasShareImageRef),
       }),
     ).check(Schema.isMinLength(2), Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES)),
   }), // A choice leaves as its questions. It carries no answer, and the reader
@@ -2017,6 +2076,22 @@ export const CanvasStaticExportDocument = Schema.Struct({
       { message: CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT },
     ),
     Schema.makeFilter(
+      (document) => canvasShareDeckBuildsIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_DECK_BUILDS_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareRunningSlidesIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareRevealKitIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_REVEAL_KIT_REQUIREMENT },
+    ),
+    Schema.makeFilter(
+      (document) => canvasShareJsxScriptIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT },
+    ),
+    Schema.makeFilter(
       (document) => canvasShareSheetCellFormatsIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT },
     ),
@@ -2033,12 +2108,80 @@ export const CanvasStaticExportDocument = Schema.Struct({
     ),
   );
 
-/** Whether a block carries the rows behind it, which share version 35 introduced. */
+/**
+ * Whether a share's blocks fit its version: a frame's JSX carried as plain
+ * script needs share version 36, and is carried only beside the JSX it stands
+ * for, in a design that runs script, holding no JSX itself.
+ */
+export function canvasShareJsxScriptIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return blocks.every(
+    (block) =>
+      block.kind !== "design" ||
+      block.frames.every(
+        (frame) =>
+          frame.runningHtml === undefined ||
+          (shareSchemaVersion >= CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION &&
+            block.runsScript === true &&
+            canvasDesignMarkupHasJsx(frame.html) &&
+            !canvasDesignMarkupHasJsx(frame.runningHtml)),
+      ),
+  );
+}
+
+/** Whether a share's blocks fit its version: reveal.js from the kit needs share version 35. */
+export function canvasShareRevealKitIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "design" && block.libraries?.includes("reveal") === true)
+  );
+}
+
+/**
+ * Whether a share's blocks fit its version: a slide that shows a design that
+ * runs script, and a slide's still, need share version 34.
+ */
+export function canvasShareRunningSlidesIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  if (shareSchemaVersion >= CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION) return true;
+  const running = new Set(
+    blocks
+      .filter((block) => block.kind === "design" && block.runsScript === true)
+      .map((block) => String(block.blockId)),
+  );
+  return !blocks.some(
+    (block) =>
+      block.kind === "deck" &&
+      block.slides.some((slide) => slide.still !== undefined || running.has(String(slide.blockId))),
+  );
+}
+
+/** Whether a share's blocks fit its version: a slide's builds need share version 33. */
+export function canvasShareDeckBuildsIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION ||
+    !blocks.some(
+      (block) => block.kind === "deck" && block.slides.some((slide) => slide.builds !== undefined),
+    )
+  );
+}
+
+/** Whether a block carries the rows behind it, which share version 39 introduced. */
 export function canvasShareBlockCarriesSheetRows(block: CanvasStaticExportBlock): boolean {
   return (block.kind === "metric" || block.kind === "table") && block.sheetRows !== undefined;
 }
 
-/** Whether a share's blocks fit its version: the rows behind a reading need share version 35. */
+/** Whether a share's blocks fit its version: the rows behind a reading need share version 39. */
 export function canvasShareSheetRowsIsAdmitted(
   blocks: ReadonlyArray<CanvasStaticExportBlock>,
   shareSchemaVersion: number,
@@ -2077,7 +2220,7 @@ export function canvasShareDashboardFiltersIssue(shared: {
   return undefined;
 }
 
-/** Whether a share's blocks fit its version: a dashboard's filters need share version 34. */
+/** Whether a share's blocks fit its version: a dashboard's filters need share version 38. */
 export function canvasShareDashboardFiltersIsAdmitted(
   blocks: ReadonlyArray<CanvasStaticExportBlock>,
   shareSchemaVersion: number,
@@ -2114,7 +2257,7 @@ export function canvasShareDashboardFiltersFitCharts(
   );
 }
 
-/** Whether a share's blocks fit its version: a format on a range of cells needs share version 33. */
+/** Whether a share's blocks fit its version: a format on a range of cells needs share version 37. */
 export function canvasShareSheetCellFormatsIsAdmitted(
   blocks: ReadonlyArray<CanvasStaticExportBlock>,
   shareSchemaVersion: number,

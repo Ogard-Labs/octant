@@ -258,7 +258,8 @@ export function isReservedPrototypeShortcut(
 
 /**
  * A pointer, wheel, key, focus, or edit command a window forwards for a page,
- * or `undefined` for anything else. The reserved shortcut is refused here too,
+ * or Present's next or previous step under an id the window chose, or
+ * `undefined` for anything else. The reserved shortcut is refused here too,
  * so a window that forwarded it by mistake still cannot hand the page the key.
  */
 export function decodeCanvasPrototypeInput(
@@ -268,6 +269,12 @@ export function decodeCanvasPrototypeInput(
   if (!isRecord(value) || typeof value.type !== "string") return undefined;
   const type = value.type;
   if (type === "focus" || type === "blur") return { type };
+  if (type === "step") {
+    const step = value.step === "next" || value.step === "previous" ? value.step : undefined;
+    return step === undefined || !wholeIn(value.id, 0, Number.MAX_SAFE_INTEGER)
+      ? undefined
+      : { type, step, id: value.id };
+  }
   if (type === "edit") {
     const command =
       typeof value.command === "string" ? EDIT_COMMANDS.get(value.command) : undefined;

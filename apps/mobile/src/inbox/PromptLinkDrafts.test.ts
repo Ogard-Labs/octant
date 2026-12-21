@@ -223,7 +223,7 @@ const mockSession = {
   refreshHosts: vi.fn(),
   transport: hostTransport,
   transports: [hostTransport],
-  transportForHost: () => hostTransport,
+  transportForHost: (): MobileRemoteTransport | undefined => hostTransport,
 };
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => mockSession,
@@ -327,12 +327,15 @@ describe("prompt links in NewThreadContext", () => {
     expect(uploadAttachmentsMock).not.toHaveBeenCalled();
   });
 
-  it("reconciles the same scratch thread after a transport reconnects", async () => {
-    let page: ReturnType<typeof useNewThreadPage> | undefined;
-    let reconnect: (() => void) | undefined;
+  async function mountCodeDraft() {
+    let page: ReturnType<typeof useNewThreadPage>;
+    let actions: ReturnType<typeof useNewThread>;
+    let triggerLink: (link: MobilePromptLinkTarget) => void;
+    let rerender: () => void;
     const retry = {
       threadId: "trip",
       operationId: "first",
+      sessionId: "session",
       deliveryTarget: decodeCodeDeliveryTarget({
         branchIntent: "main",
         remoteName: "origin",
@@ -342,43 +345,319 @@ describe("prompt links in NewThreadContext", () => {
         confirmedAt: "2026-12-12T12:00:00.000Z",
       }),
     } as const;
-    createCodeMock
-      .mockRejectedValueOnce(new MobileCodeCreationFailure("unavailable", "Offline", retry))
-      .mockResolvedValueOnce({ mode: "code", threadId: "trip", hostId });
     function Harness() {
       const [, update] = useState(0);
-      reconnect = () => update((value) => value + 1);
+      const [link, setLink] = useState<MobilePromptLinkTarget | undefined>();
+      rerender = () => update((value) => value + 1);
+      triggerLink = setLink;
       return createElement(NewThreadProvider, {
         onOpenPage: () => undefined,
         onOpenThread: () => undefined,
+        promptLinkStart: link,
+        onPromptLinkOpened: () => setLink(undefined),
         children: createElement(Probe, {
           onPage: (next) => {
             page = next;
           },
+          onActions: (next) => {
+            actions = next;
+          },
         }),
       });
     }
+    await mount(createElement(Harness));
+    return {
+      get page() {
+        return page;
+      },
+      reopen: () => act(async () => actions.openNewThread()),
+      link: (link: MobilePromptLinkTarget) => act(async () => triggerLink(link)),
+      rerender: () => act(async () => rerender()),
+      retry,
+      async loseReply() {
+        createCodeMock.mockRejectedValueOnce(
+          new MobileCodeCreationFailure("unavailable", "Offline", retry),
+        );
+        await act(async () => page.onSubmit());
+        expect(page.error).toBe("Offline");
+      },
+      async send() {
+        createCodeMock.mockResolvedValueOnce({ mode: "code", threadId: "trip", hostId });
+        await act(async () => page.onSubmit());
+      },
+    };
+  }
+
+  it("reconciles the same scratch thread after a transport reconnects", async () => {
     const original = mockSession.transportForHost;
     try {
-      await mount(createElement(Harness));
-      await act(async () => page?.onChangePrompt("Plan a trip"));
-      await act(async () => page?.onSubmit());
-      expect(page?.error).toBe("Offline");
+      const draft = await mountCodeDraft();
+      await act(async () => draft.page.onChangePrompt("Plan a trip"));
+      await draft.loseReply();
       const next = { ...hostTransport };
       mockSession.transportForHost = () => next;
-      await act(async () => reconnect?.());
-      await act(async () => page?.onSubmit());
+      await draft.rerender();
+      await draft.send();
       expect(createScratchMock).toHaveBeenCalledTimes(1);
       expect(createCodeMock).toHaveBeenLastCalledWith(
         expect.objectContaining({
           transport: next,
-          retry: expect.objectContaining(retry),
+          retry: expect.objectContaining(draft.retry),
         }),
       );
     } finally {
       mockSession.transportForHost = original;
     }
   });
+
+  it("keeps a displaced first send while its paired computer is offline", async () => {
+    const original = mockSession.transportForHost;
+    try {
+      const draft = await mountCodeDraft();
+      await act(async () => draft.page.onChangePrompt("Plan a trip"));
+      await draft.loseReply();
+      mockSession.transportForHost = () => undefined;
+      await draft.rerender();
+      await draft.link({ mode: "work", prompt: "Plan a menu", removedHiddenChars: 0 });
+      await act(async () => draft.page.pendingPromptLink?.onReplace());
+      mockSession.transportForHost = original;
+      await draft.rerender();
+      await act(async () => draft.page.savedDrafts[0]?.onRestore());
+      await draft.send();
+      expect(createScratchMock).toHaveBeenCalledTimes(1);
+      expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+        prompt: "Plan a trip",
+        retry: draft.retry,
+      });
+    } finally {
+      mockSession.transportForHost = original;
+    }
+  });
+
+  it("keeps the original checkout when the Project default changes during a retry", async () => {
+    const original = mockSession.transportForHost;
+    try {
+      const draft = await mountCodeDraft();
+      await draft.link({
+        mode: "code",
+        prompt: "Check the release",
+        projectId: projectAId,
+        removedHiddenChars: 0,
+      });
+      expect(draft.page.delivery?.workspace).toBe("current-checkout");
+      await draft.loseReply();
+      expect(createCodeMock.mock.calls[0]?.[0]).not.toHaveProperty("workspace");
+      const projects = await codeProjects();
+      codeProjects.mockResolvedValueOnce(
+        projects.map((project) => ({ ...project, newThreadWorkspace: "managed-worktree" })),
+      );
+      const next = { ...hostTransport };
+      mockSession.transportForHost = () => next;
+      await draft.rerender();
+      expect(draft.page.delivery?.workspace).toBe("current-checkout");
+      await draft.send();
+      expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+        workspace: "current-checkout",
+        retry: draft.retry,
+      });
+    } finally {
+      mockSession.transportForHost = original;
+    }
+  });
+
+  it("reopens a scratch send with its original model, folder and operation", async () => {
+    const draft = await mountCodeDraft();
+    await draft.link({
+      mode: "work",
+      prompt: "Plan a trip",
+      model: "sonnet",
+      removedHiddenChars: 0,
+    });
+    await act(async () => modelPickerControls.onChangeValue?.("reasoningEffort", "high"));
+    await draft.loseReply();
+    await draft.reopen();
+    expect(draft.page.modelLabel).toBe("Sonnet · High");
+    expect(draft.page.projectLabel).toBe("No project");
+    expect(createCodeMock).toHaveBeenCalledTimes(1);
+    await draft.send();
+    expect(createScratchMock).toHaveBeenCalledTimes(1);
+    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+      prompt: "Plan a trip",
+      project: createCodeMock.mock.calls[0]?.[0].project,
+      modelId: "sonnet",
+      modelOptionValues: { reasoningEffort: "high" },
+      retry: draft.retry,
+    });
+    await draft.reopen();
+    expect(draft.page.modelLabel).toBe("GPT-5");
+    await act(async () => draft.page.onChangePrompt("Plan a trip"));
+    await draft.send();
+    expect(createScratchMock).toHaveBeenCalledTimes(2);
+    expect(createCodeMock.mock.calls[2]?.[0]).not.toHaveProperty("retry");
+  });
+
+  it("keeps the pending operation when the same link reopens with model hints", async () => {
+    const draft = await mountCodeDraft();
+    const link = {
+      mode: "work",
+      prompt: "Plan a trip",
+      model: "sonnet",
+      removedHiddenChars: 0,
+    } as const;
+    await draft.link(link);
+    await draft.loseReply();
+    await draft.link(link);
+    expect(draft.page.pendingPromptLink).toBeDefined();
+    await act(async () => draft.page.pendingPromptLink?.onKeep());
+    await draft.send();
+    expect(createScratchMock).toHaveBeenCalledTimes(1);
+    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+      modelId: "sonnet",
+      retry: draft.retry,
+    });
+  });
+
+  it("restores the scratch operation only to the draft displaced by a link", async () => {
+    const draft = await mountCodeDraft();
+    await act(async () => {
+      draft.page.onChangePrompt("Plan a trip");
+      modelPickerControls.onChangeValue?.("reasoningEffort", "high");
+      attachControls.onPasteImage?.();
+    });
+    createScratchMock.mockResolvedValueOnce({
+      status: "created",
+      project: { projectId: "trip", root: "/tmp/trip", origin: "scratch" },
+    });
+    await draft.loseReply();
+    await draft.link({ mode: "work", prompt: "Plan a menu", removedHiddenChars: 0 });
+    await act(async () => draft.page.pendingPromptLink?.onReplace());
+    await act(async () => modelPickerControls.onChangeValue?.("reasoningEffort", "low"));
+    await draft.send();
+    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+      prompt: "Plan a menu",
+      project: { projectId: "scratch" },
+    });
+    expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
+    await act(async () => draft.page.savedDrafts[0]?.onRestore());
+    expect(draft.page.modelLabel).toBe("GPT-5 · High");
+    expect(draft.page.projectLabel).toBe("No project");
+    expect(draft.page.attachments.held).toHaveLength(1);
+    await draft.send();
+    expect(draft.page.attachments.held).toHaveLength(0);
+    expect(uploadAttachmentsMock).not.toHaveBeenCalled();
+    expect(createScratchMock).toHaveBeenCalledTimes(2);
+    expect(createCodeMock.mock.calls[2]?.[0]).toMatchObject({
+      prompt: "Plan a trip",
+      project: { projectId: "trip", root: "/tmp/trip" },
+      modelOptionValues: { reasoningEffort: "high" },
+      retry: draft.retry,
+    });
+  });
+
+  it("restores the original Project, branch and checkout for a Code retry", async () => {
+    const draft = await mountCodeDraft();
+    await draft.link({
+      mode: "code",
+      prompt: "Review the release",
+      projectId: projectAId,
+      branch: "main",
+      removedHiddenChars: 0,
+    });
+    await act(async () => {
+      draft.page.delivery?.onSelectWorkspace("managed-worktree");
+      draft.page.coordinator?.onToggle(true);
+    });
+    await draft.loseReply();
+    await draft.link({
+      mode: "code",
+      prompt: "Check beta",
+      projectId: projectBId,
+      removedHiddenChars: 0,
+    });
+    await act(async () => draft.page.pendingPromptLink?.onReplace());
+    await act(async () => draft.page.delivery?.onSelectWorkspace("current-checkout"));
+    await act(async () => draft.page.savedDrafts[0]?.onRestore());
+    await draft.reopen();
+    expect(draft.page.linkedBranch).toBe("main");
+    expect(draft.page.selectedProjectId).toBe(projectAId);
+    await draft.send();
+    expect(createScratchMock).not.toHaveBeenCalled();
+    expect(createCodeMock.mock.calls[1]?.[0]).toMatchObject({
+      project: { projectId: projectAId },
+      workspace: "managed-worktree",
+      coordinator: true,
+      retry: draft.retry,
+    });
+  });
+
+  it("checks current phone access before reconciling a reopened scratch send", async () => {
+    const draft = await mountCodeDraft();
+    await act(async () => draft.page.onChangePrompt("Plan a trip"));
+    await draft.loseReply();
+    vi.mocked(hostTransport.authenticatedFetch).mockResolvedValueOnce(
+      Response.json({ ...standing, accessLevel: "read-only" }),
+    );
+    await act(async () => draft.page.onRefreshHost());
+    await draft.reopen();
+    expect(draft.page.editable).toBe(false);
+    await act(async () => draft.page.onSubmit());
+    expect(createScratchMock).toHaveBeenCalledTimes(1);
+    expect(createCodeMock).toHaveBeenCalledTimes(1);
+    expect(createWorkMock).not.toHaveBeenCalled();
+    expect(createChatMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    "edit",
+    "clear and retype",
+    "discard",
+    "change project",
+    "change model settings",
+    "add a file",
+    "pair again",
+  ])(
+    "starts a new request when the person reopens an unanswered draft and chooses to %s",
+    async (change) => {
+      const hosts = mockSession.hosts;
+      try {
+        const draft = await mountCodeDraft();
+        await act(async () => draft.page.onChangePrompt("Plan a trip"));
+        await draft.loseReply();
+        await draft.reopen();
+        if (change === "edit") await act(async () => draft.page.onChangePrompt("Plan a menu"));
+        if (change === "clear and retype") {
+          await act(async () => draft.page.onChangePrompt(""));
+          await act(async () => draft.page.onChangePrompt("Plan a trip"));
+        }
+        if (change === "discard") {
+          await draft.link({ mode: "work", prompt: "Plan a menu", removedHiddenChars: 0 });
+          await act(async () => draft.page.pendingPromptLink?.onReplace());
+          await act(async () => draft.page.savedDrafts[0]?.onDiscard());
+          expect(draft.page.savedDrafts).toHaveLength(0);
+          await act(async () => draft.page.onChangePrompt("Plan a trip"));
+        }
+        if (change === "change project") {
+          await act(async () => draft.page.onSelectProject(projectAId));
+        }
+        if (change === "change model settings") {
+          await act(async () => modelPickerControls.onChangeValue?.("reasoningEffort", "high"));
+        }
+        if (change === "add a file") await act(async () => attachControls.onPasteImage?.());
+        if (change === "pair again") {
+          mockSession.hosts = hosts.map((host) => ({ ...host, keyId: "another" }));
+          await draft.rerender();
+        }
+        await draft.send();
+        expect(createScratchMock).toHaveBeenCalledTimes(change === "change project" ? 1 : 2);
+        expect(createCodeMock.mock.calls[1]?.[0]).not.toHaveProperty("retry");
+        if (change === "change project") {
+          expect(createCodeMock.mock.calls[1]?.[0].project.projectId).toBe(projectAId);
+        }
+      } finally {
+        mockSession.hosts = hosts;
+      }
+    },
+  );
 
   it.each(["scratch", "project", "older-host"])(
     "uploads a first photo to the confirmed %s thread",

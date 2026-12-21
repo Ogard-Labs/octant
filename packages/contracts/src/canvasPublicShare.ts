@@ -35,6 +35,14 @@ import {
   CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT,
   canvasShareWhiteboardImagesIsAdmitted,
   CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT,
+  canvasShareDeckBuildsIsAdmitted,
+  CANVAS_SHARE_DECK_BUILDS_REQUIREMENT,
+  canvasShareRunningSlidesIsAdmitted,
+  CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT,
+  canvasShareRevealKitIsAdmitted,
+  CANVAS_SHARE_REVEAL_KIT_REQUIREMENT,
+  canvasShareJsxScriptIsAdmitted,
+  CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT,
   canvasShareSheetCellFormatsIsAdmitted,
   CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT,
   canvasShareBlockCarriesSheetRows,
@@ -227,6 +235,22 @@ export const CanvasPublicShareDocument = Schema.Struct({
     (document) =>
       canvasShareWhiteboardImagesIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareDeckBuildsIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_DECK_BUILDS_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareRunningSlidesIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareRevealKitIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_REVEAL_KIT_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareJsxScriptIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT },
   ),
   Schema.makeFilter(
     (document) =>

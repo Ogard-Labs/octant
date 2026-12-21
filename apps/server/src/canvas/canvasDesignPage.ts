@@ -7,6 +7,7 @@ import {
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
   CANVAS_DESIGN_PAGE_PATH,
   CANVAS_DESIGN_RUN_TICKET_TTL_MS,
+  CANVAS_DESIGN_STEP_EVENT,
   CANVAS_DESIGN_VIEWPORT,
   type CanvasBlockId,
   type CanvasDesignAssetResolution,
@@ -136,6 +137,11 @@ export interface CanvasDesignRunGrant {
   readonly network?: true;
   /** The reader's workspace theme when serving a workspace-themed running document design. */
   readonly frameTheme?: DesignFrameThemeValues;
+  /**
+   * The reader named the frame, as a deck slide does: a document design then
+   * shows that frame alone rather than every frame in order.
+   */
+  readonly soleFrame?: true;
   /**
    * Principal identity that requested the ticket, checked when redeeming via
    * the authenticated `/api/canvas/design-page-document` route so one device
@@ -272,6 +278,7 @@ export function issueSharedDesignRun(
       versionId: document.versionId,
       blockId: run.blockId,
       startFrameId: String(startFrameId),
+      ...(run.frameId === undefined ? {} : { soleFrame: true as const }),
       // A shared design names its images by the share's own references; the
       // page draws them from the bytes the snapshot carries.
       block: block as CanvasDesignBlock,
@@ -296,12 +303,36 @@ export function canvasDesignPagePath(ticket: string): string {
  * keeps its own references so an author who replaces `setInterval` or
  * `postMessage` later does not silence it by accident. It is not a boundary:
  * the author's script can post the same messages, and the host bounds each
- * one. It asks the host for nothing.
+ * one. It asks the host for nothing. When Present asks for the next or
+ * previous step it offers the page a cancelable `octant-step` event and
+ * answers, under the question's id, whether the page took the step; the
+ * answer is a yes or no, and Present reads it only for a question it asked.
+ *
+ * Because it runs first, it also stops at once any message to the page that
+ * did not come from the frame that holds it, the page itself, or a frame of
+ * the page's own, before the page's listeners or a library's hear it: another
+ * page beside it in the same window, another running prototype, can reach it
+ * through its parent's frames, and reveal.js answers its API to any message.
  */
 const BRIDGE_SCRIPT = `(function () {
   "use strict";
   var channel = ${JSON.stringify(CANVAS_DESIGN_BRIDGE_CHANNEL)};
   var host = window.parent;
+  var own = function (source) {
+    if (source === null || source === window || source === host) return true;
+    try {
+      for (var at = source, hops = 0; at && hops < 32; hops++) {
+        var up = at.parent;
+        if (up === window) return true;
+        if (!up || up === at) return false;
+        at = up;
+      }
+    } catch (_) {}
+    return false;
+  };
+  window.addEventListener("message", function (event) {
+    if (!own(event.source)) event.stopImmediatePropagation();
+  }, true);
   var send = host.postMessage.bind(host);
   var every = window.setInterval.bind(window);
   var post = function (type, fields) {
@@ -346,8 +377,25 @@ const BRIDGE_SCRIPT = `(function () {
     }
     window.addEventListener("resize", measure);
   });
+  var stepEvent = ${JSON.stringify(CANVAS_DESIGN_STEP_EVENT)};
+  var Asked = window.CustomEvent;
+  var dispatch = window.dispatchEvent.bind(window);
+  var step = function (data) {
+    var id = data.id;
+    if ((data.step !== "next" && data.step !== "previous") || typeof id !== "number" || id < 0 || id % 1 !== 0) return;
+    var used = false;
+    try {
+      used = !dispatch(new Asked(stepEvent, { cancelable: true, detail: { step: data.step } }));
+    } catch (_) {}
+    post("step-result", { id: id, used: used });
+  };
   window.addEventListener("message", function (event) {
-    if (event.source !== host || !event.data || event.data.channel !== channel || event.data.type !== "theme") return;
+    if (event.source !== host || !event.data || event.data.channel !== channel) return;
+    if (event.data.type === "step") {
+      step(event.data);
+      return;
+    }
+    if (event.data.type !== "theme") return;
     var root = document.documentElement;
     if (!root) return;
     if (event.data.scheme === "dark" || event.data.scheme === "light") {
@@ -522,6 +570,12 @@ const DOCUMENT_FRAME_RULES = [
   "body { display: flow-root; }",
   ".octant-frame { display: block; }",
 ].join("\n");
+/**
+ * A document drawn from a frame the reader named, as a deck slide names one:
+ * that frame alone, at the top of the page the slide clips to its viewport,
+ * rather than the document's first frame with the named one somewhere below.
+ */
+const SOLE_DOCUMENT_FRAME_RULE = ".octant-frame:not([data-start]) { display: none; }";
 // A running design is the author's own page; one that sets no colours reads
 // as a browser would show it, whatever theme Octant is in.
 const UNTHEMED_PAGE = "html { color-scheme: light; background: white; color: black; }";
@@ -596,7 +650,8 @@ function designDataScripts(
  * the bridge and before its markup, each matched to its pin; when one cannot
  * be, the page says so in place of the design, whose script never runs
  * without the library it was written for. The tables and sheets it reads
- * follow the kit, as values, and count toward the page's cap.
+ * follow the kit, as values, and count toward the page's cap. `soleFrame`
+ * draws a document design's start frame alone, for a reader that named it.
  */
 export function renderCanvasDesignPage(
   design: CanvasDesignBlock,
@@ -606,10 +661,16 @@ export function renderCanvasDesignPage(
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
   frameTheme?: DesignFrameThemeValues,
   data?: CanvasDesignPageData,
+  soleFrame = false,
 ): string {
   // Scripts written as JSX are written into the page as plain script.
   const block = canvasDesignWithoutJsx(design);
   const isDocument = block.size === "document";
+  const frameRules = isDocument
+    ? soleFrame
+      ? `${DOCUMENT_FRAME_RULES}\n${SOLE_DOCUMENT_FRAME_RULE}`
+      : DOCUMENT_FRAME_RULES
+    : DEVICE_FRAME_RULES;
   const startFrame =
     block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
   const viewportWidth = isDocument
@@ -660,9 +721,10 @@ export function renderCanvasDesignPage(
     `<script>${BRIDGE_SCRIPT}</script>`,
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
     ...kit.scripts.map((script) => `<script>${script}</script>`),
+    ...kit.styles.map((style) => `<style>${style}</style>`),
     ...designDataScripts(block, data),
     `<meta name="viewport" content="width=${viewportWidth}">`,
-    `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
+    `<style>${frameRules}</style>`,
     pageThemeStyles,
   ].join("");
   // Images get what the page leaves of the cap once everything else is in,
@@ -783,7 +845,12 @@ export function renderCanvasDesignExportFrames(
       '<html><head><meta charset="utf-8">',
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
       `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
-      ...(kit?.status === "ready" ? kit.scripts.map((script) => `<script>${script}</script>`) : []),
+      ...(kit?.status === "ready"
+        ? [
+            ...kit.scripts.map((script) => `<script>${script}</script>`),
+            ...kit.styles.map((style) => `<style>${style}</style>`),
+          ]
+        : []),
       ...designDataScripts(block, data),
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,

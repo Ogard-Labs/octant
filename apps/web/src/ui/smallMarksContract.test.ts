@@ -113,7 +113,7 @@ describe("the three small marks", () => {
 
   it("draws a state's dot with OctantStatusDot, and names the dots that are something else", () => {
     const system = stylesheets.find(({ name }) => name === "styles/octant.css")?.rules ?? "";
-    for (const tone of ["active", "success", "warning", "danger", "accent"]) {
+    for (const tone of ["active", "progress", "success", "warning", "danger", "accent"]) {
       expect(system).toContain(`.octant-status-dot[data-tone="${tone}"]`);
     }
     // The dots these pages drew themselves are gone; each now only places the

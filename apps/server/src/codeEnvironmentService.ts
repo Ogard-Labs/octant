@@ -201,7 +201,11 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
         message: "The Code thread checkout is unavailable.",
       });
 
-    const result = await waitForGitObservation(this.#observeGit(root, fresh), signal);
+    signal?.throwIfAborted();
+    const result =
+      checkout.kind === "plain-folder"
+        ? { status: "plain-folder" as const }
+        : await waitForGitObservation(this.#observeGit(root, fresh), signal);
     const base = {
       projectId: project.id,
       projectName: project.name,
@@ -221,6 +225,16 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
       threadVersion: thread.version,
       observedAt: this.options.clock(),
     };
+    if (result.status === "plain-folder") {
+      return {
+        observation: decodeCodeEnvironmentObservation({
+          ...base,
+          status: "unavailable",
+          verifiedPlainFolder: true,
+          reason: "This thread uses a folder without a Git checkout.",
+        }),
+      };
+    }
     if (result.status === "ready") {
       // Behind is counted for the branch HEAD holds, against the delivery
       // remote the thread pushes to; a detached HEAD has no such branch.
