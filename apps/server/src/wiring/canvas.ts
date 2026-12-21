@@ -53,6 +53,7 @@ import type { CanvasProjectionEntry } from "../canvas/canvasProjection";
 import { CanvasService, type CanvasServiceDependencies } from "../canvas/canvasService";
 import { CanvasChoiceAnswerService } from "../canvas/canvasChoiceAnswerService";
 import { CanvasCommentService } from "../canvas/canvasCommentService";
+import { CanvasSuggestionStore } from "../canvas/canvasSuggestionStore";
 import { CanvasTagService, MediaArtifactTagService } from "../canvas/canvasTagService";
 import type { VideoRouteHandler } from "../video/videoRoutes";
 import { CanvasShareEventStore } from "../canvas/canvasShareEventStore";
@@ -744,6 +745,14 @@ export function wireCanvas(deps: CanvasDependencies) {
       onLocalVersionCommitted: (version) => {
         void canvasVersionImages.record(version);
       },
+      // An agent's revision of a Canvas set to have it suggest is held here,
+      // in the Canvas's own suggestions aggregate, never as a version; neither
+      // the mirror nor artifact sync is told until the person accepts.
+      suggestions: new CanvasSuggestionStore({
+        journal: persistence.journal,
+        uuid: randomUUID,
+        actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
+      }),
     },
     {
       // Reauthorize every source against authoritative server state; the
@@ -1102,6 +1111,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       });
     },
     canvas: canvasService,
+    pendingSuggestion: (canvasId) => canvasService.pendingSuggestion(canvasId),
     commentRequests: (canvasId) => canvasCommentService.agentRequests(canvasId),
     addAgentComments: (input) => canvasCommentService.addAgentComments(input),
     choiceAnswers: (canvasId) => canvasChoiceAnswerService.answersForAgent(canvasId),

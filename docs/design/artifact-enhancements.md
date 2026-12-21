@@ -315,17 +315,18 @@ for the board`), since a provider would otherwise receive `/deck` as a
   Canvas schema version (threat model row T21). **Chart this range** asks the
   agent to choose and place a chart, where the sheet's own **Chart this** adds
   one at once.
-- **Suggestions (remain).** An agent's edit to a document, sheet, or deck can arrive as
-  suggestions instead of a new version: each change is marked in place, and the
-  person accepts or rejects it change by change or all at once. Accepted
-  changes are journaled as one version with the `agent-turn` stamp, and
-  rejected ones are never written. Suggestions are view state on the host until
-  accepted. No share or export carries them. A setting on the Canvas chooses
-  between suggestions and direct edits. Direct edits stay the default, so
-  today's behaviour is unchanged. They need the agent's revision held on the
-  host as a pending proposal rather than journaled, a change-by-change
-  comparison each editor (document, sheet, and deck) marks in place, and the
-  setting on the Canvas.
+- **Suggestions (built).** An agent's edit to a document, sheet, or deck can arrive as
+  suggestions instead of a new version, and the person accepts or rejects it
+  change by change or all at once. Accepted changes are journaled as one
+  version with the `agent-turn` stamp, and rejected ones are never written. A
+  setting on the Canvas, at Canvas schema version 55, chooses between
+  suggestions and direct edits. Direct edits stay the default, so today's
+  behaviour is unchanged. The host holds the agent's revision as a pending
+  suggestion in its own journal aggregate, never as a version, and the review
+  compares each change: words in text, cells in a sheet, and slides in a deck.
+  No share, export, or sync carries a suggestion (threat model rows T22 and
+  A18). The [Canvas specification](canvas.md#suggestions-from-the-agent) owns
+  the rules.
 - **Address comments (built).** **Ask agent to address comments** sends every
   open comment of an artifact in one turn, as the existing send-to-agent does
   for one. The agent answers in the thread with a line per comment saying what
@@ -935,7 +936,8 @@ that changes what people can do links a user guide PR.
     import reads with the parser the editor already uses, now a direct
     dependency of the domain. Composer commands are
     built too, with no schema change, and so are actions on a selection.
-    Suggestions, and Copy as PNG for frames and slides, remain.
+    Suggestions are built at Canvas schema version 55. Copy as PNG for frames
+    and slides remains.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,

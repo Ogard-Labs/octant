@@ -64,6 +64,12 @@ import {
   type CanvasDocumentImportRequest,
 } from "@octant/contracts/canvas-document-import";
 import { DesignSystemList } from "@octant/contracts/design-systems";
+import {
+  CanvasSuggestionDecideResult,
+  CanvasSuggestionsOutcome,
+  type CanvasAgentEditsCommand,
+  type CanvasSuggestionDecideCommand,
+} from "@octant/contracts/canvas-suggestion";
 import { CanvasLibraryResult, type CanvasLibraryCommand } from "@octant/contracts/canvas-library";
 import type {
   ConnectorAppRunOutcome,
@@ -305,6 +311,14 @@ export interface CanvasClient {
   listDesignSystems?(canvasId: string): Promise<DesignSystemList>;
   /** Switch the design system the Canvas follows; the host reads the file itself. */
   applyDesignSystem?(body: unknown): Promise<CanvasDiagramLayoutReviseResult>;
+  /**
+   * The agent's suggestion waiting on a Canvas, the person's decision on it,
+   * and their choice of whether the agent suggests or edits directly.
+   * Optional: a host without the routes holds no suggestions.
+   */
+  suggestions?(canvasId: CanvasId): Promise<CanvasSuggestionsOutcome>;
+  decideSuggestion?(command: CanvasSuggestionDecideCommand): Promise<CanvasSuggestionDecideResult>;
+  setAgentEdits?(command: CanvasAgentEditsCommand): Promise<CanvasDiagramLayoutReviseResult>;
   /** The person's own looks and templates on this host. */
   library?(): Promise<CanvasLibraryResult>;
   /** Save, import, or remove a look or a template; the host reads a saved Canvas itself. */
@@ -766,6 +780,40 @@ export function createCanvasClient(
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasDiagramLayoutReviseResult),
+      );
+    },
+    suggestions(canvasId) {
+      const url = new URL("/api/canvas/suggestions", options.baseUrl);
+      url.searchParams.set("canvasId", String(canvasId));
+      return request(
+        options.fetch,
+        url.toString(),
+        { method: "GET", headers },
+        decodeHostAnswer(CanvasSuggestionsOutcome),
+      );
+    },
+    decideSuggestion(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/suggestion-decide", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
+        },
+        decodeHostAnswer(CanvasSuggestionDecideResult),
+      );
+    },
+    setAgentEdits(command) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/agent-edits", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify(command),
         },
         decodeHostAnswer(CanvasDiagramLayoutReviseResult),
       );

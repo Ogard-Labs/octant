@@ -1,0 +1,484 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import {
+  CANVAS_SCHEMA_VERSION,
+  CanvasCreated,
+  CanvasVersionAppended,
+  decodeCanvasId,
+  decodeCanvasVersion,
+  type CanvasVersion,
+} from "@octant/contracts";
+import { EventActor } from "@octant/contracts/events";
+import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
+import { EventRegistry } from "../persistence/eventRegistry";
+import { Journal } from "../persistence/journal";
+import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
+import { ProjectionRegistry } from "../persistence/projection";
+import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
+import { CANVAS_CREATED, CANVAS_VERSION_APPENDED, CanvasEventStore } from "./canvasEventStore";
+import { registerCanvasOutsideContentEvents } from "./canvasOutsideContentMark";
+import { CanvasProjection } from "./canvasProjection";
+import { CANVAS_TOOL_NAME, createCanvasAgentTools } from "./canvasAgentTools";
+import { CanvasService } from "./canvasService";
+import {
+  CANVAS_SUGGESTION_AGGREGATE_TYPE,
+  CanvasSuggestionStore,
+  registerCanvasSuggestionEvents,
+} from "./canvasSuggestionStore";
+
+const directories: Array<string> = [];
+const now = "2026-12-21T18:00:00.000Z";
+const later = "2026-12-21T18:01:00.000Z";
+
+afterEach(() => {
+  while (directories.length > 0) {
+    const directory = directories.pop();
+    if (directory !== undefined) rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+const ids = {
+  canvas: "11111111-1111-4111-8111-111111111111",
+  version: "22222222-2222-4222-8222-222222222222",
+  project: "66666666-6666-4666-8666-666666666666",
+  thread: "77777777-7777-4777-8777-777777777777",
+  provider: "88888888-8888-4888-8888-888888888888",
+  person: "99999999-9999-4999-8999-999999999999",
+  agent: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+} as const;
+const canvasId = decodeCanvasId(ids.canvas);
+const person = { kind: "local-user", actorId: ids.person } as const;
+const agent = { kind: "agent", actorId: ids.agent } as const;
+const eventActor = Schema.decodeUnknownSync(EventActor)(person);
+const context = { mode: "chat" as const, projectId: ids.project };
+
+const heading = {
+  blockId: "intro",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "heading",
+  level: 1,
+  text: "A plan",
+} as const;
+const body = (text: string) =>
+  ({ blockId: "body", schemaVersion: CANVAS_SCHEMA_VERSION, kind: "rich-text", text }) as const;
+
+function firstVersion(suggest: boolean): CanvasVersion {
+  return decodeCanvasVersion({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    canvasId: ids.canvas,
+    versionId: ids.version,
+    sequence: 1,
+    definition: {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      title: "Plan",
+      provenance: {
+        mode: "chat",
+        hostId: "local",
+        projectId: ids.project,
+        threadId: ids.thread,
+        actor: person,
+        providerInstanceId: ids.provider,
+        modelId: "octant-test-model",
+        createdAt: now,
+      },
+      sourceManifest: [],
+      ...(suggest ? { agentEdits: "suggest" } : {}),
+      blocks: [heading, body("First draft.")],
+    },
+    createdBy: person,
+    createdAt: now,
+  });
+}
+
+function openConnection(): SqliteConnection {
+  const directory = mkdtempSync(join(tmpdir(), "octant-canvas-suggestions-"));
+  directories.push(directory);
+  const connection = openSqlite(join(directory, "events.sqlite3"));
+  applyMigrations(connection, MIGRATIONS, () => now);
+  return connection;
+}
+
+function harness(options: { readonly suggest?: boolean; readonly holds?: boolean } = {}) {
+  const connection = openConnection();
+  const projection = new CanvasProjection();
+  const registry = registerCanvasSuggestionEvents(
+    registerCanvasOutsideContentEvents(
+      new EventRegistry()
+        .register(CANVAS_CREATED, 1, CanvasCreated)
+        .register(CANVAS_VERSION_APPENDED, 1, CanvasVersionAppended),
+    ),
+  );
+  const journal = new Journal({
+    connection,
+    registry,
+    projections: new ProjectionRegistry()
+      .register(new AggregateHeadsProjection())
+      .register(projection),
+    clock: () => now,
+  });
+  let counter = 0;
+  const uuid = () => {
+    counter += 1;
+    return `bbbbbbbb-bbbb-4bbb-8bbb-${counter.toString(16).padStart(12, "0")}`;
+  };
+  const eventStore = new CanvasEventStore({ journal, uuid, actor: eventActor });
+  let authorized = true;
+  const start = () =>
+    new CanvasService(
+      {
+        projection,
+        eventStore,
+        uuid,
+        clock: () => later as never,
+        ...(options.holds === false
+          ? {}
+          : { suggestions: new CanvasSuggestionStore({ journal, uuid, actor: eventActor }) }),
+      },
+      { authorize: () => authorized },
+    );
+  const version = firstVersion(options.suggest ?? true);
+  eventStore.appendCreate({ canvasId, version, occurredAt: now as never });
+  projection.applyCreated({ canvasId, version });
+  return {
+    service: start(),
+    /** A fresh service on the same journal, as after a restart. */
+    restart: start,
+    journal,
+    projection,
+    deny: () => {
+      authorized = false;
+    },
+    head: () => projection.getById(canvasId)?.currentVersion,
+    versionsAppended: () =>
+      journal
+        .replayAggregate({
+          aggregateType: "canvas",
+          aggregateId: ids.canvas as never,
+          afterVersion: 0,
+          limit: 100,
+        })
+        .filter((event) => event.eventName === CANVAS_VERSION_APPENDED).length,
+    suggestionFrames: () =>
+      journal.replayAggregate({
+        aggregateType: CANVAS_SUGGESTION_AGGREGATE_TYPE,
+        aggregateId: ids.canvas as never,
+        afterVersion: 0,
+        limit: 100,
+      }),
+  };
+}
+
+function revise(
+  service: CanvasService,
+  options: {
+    readonly expectedSequence?: number;
+    readonly actor?: typeof person | typeof agent;
+    readonly text?: string;
+  } = {},
+) {
+  return service.revise(
+    {
+      schemaVersion: 1,
+      kind: "canvas-revise",
+      requestId: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      canvasId: ids.canvas,
+      expectedSequence: options.expectedSequence ?? 1,
+      prompt: "Tighten the plan",
+      hostId: "local",
+      mode: "chat",
+      workspace: { kind: "chat-virtual", projectId: null },
+      originThreadId: ids.thread,
+      actor: options.actor ?? agent,
+      providerInstanceId: ids.provider,
+      modelId: "octant-revise-model",
+      requestedAuthority: {
+        filesystem: false,
+        shell: false,
+        git: false,
+        network: false,
+        tools: true,
+        subagents: false,
+        executionPolicy: "plan",
+        permissionPersistence: "current-session",
+      },
+      turnId: "turn-7",
+    },
+    context,
+    undefined,
+    [heading, body(options.text ?? "A tighter draft.")] as never,
+  );
+}
+
+function decide(
+  service: CanvasService,
+  suggestionId: string,
+  scope: { readonly kind: "all" } | { readonly kind: "change"; readonly changeId: string },
+  decision: "accepted" | "rejected",
+  expectedSequence = 1,
+) {
+  return service.decideSuggestion(
+    {
+      kind: "canvas-suggestion-decide",
+      canvasId: ids.canvas,
+      suggestionId,
+      scope,
+      decision,
+      expectedSequence,
+    },
+    context,
+    undefined,
+  );
+}
+
+function suggestionIdOf(result: ReturnType<CanvasService["revise"]>): string {
+  if (result.kind !== "suggested") throw new Error(`expected a suggestion, got ${result.kind}`);
+  return String(result.suggestion.suggestionId);
+}
+
+describe("an agent's revision of a Canvas set to have it suggest", () => {
+  it("is held as a suggestion, and the Canvas is unchanged", () => {
+    const { service, head, versionsAppended } = harness();
+    const result = revise(service);
+    expect(result).toMatchObject({
+      kind: "suggested",
+      suggestion: { baseSequence: 1, changes: 1, replaced: false },
+    });
+    expect(head()?.sequence).toBe(1);
+    expect(versionsAppended()).toBe(0);
+    const read = service.suggestions(canvasId, context, undefined);
+    expect(read).toMatchObject({
+      kind: "ready",
+      suggestion: {
+        stale: false,
+        author: agent,
+        changes: [{ changeId: "block:body", kind: "changed" }],
+      },
+    });
+  });
+
+  it("is written directly when the Canvas has no such setting, and a person's own revision is never held", () => {
+    const direct = harness({ suggest: false });
+    expect(revise(direct.service).kind).toBe("accepted");
+    expect(direct.head()?.sequence).toBe(2);
+    const held = harness();
+    expect(revise(held.service, { actor: person }).kind).toBe("accepted");
+    expect(held.head()?.sequence).toBe(2);
+    expect(held.head()?.definition.agentEdits).toBe("suggest");
+  });
+
+  it("is refused, not written, on a host that cannot hold suggestions", () => {
+    const { service, head } = harness({ holds: false });
+    expect(revise(service)).toMatchObject({ kind: "denied", denialCode: "unavailable" });
+    expect(head()?.sequence).toBe(1);
+  });
+
+  it("builds on the agent's waiting suggestion and replaces it", () => {
+    const { service } = harness();
+    const first = suggestionIdOf(revise(service));
+    expect(service.pendingSuggestion(canvasId)?.suggestionId).toBe(first);
+    const second = revise(service, { text: "A tighter, shorter draft." });
+    expect(second).toMatchObject({ kind: "suggested", suggestion: { replaced: true, changes: 1 } });
+    const read = service.suggestions(canvasId, context, undefined);
+    expect(read.kind === "ready" ? String(read.suggestion?.suggestionId) : "none").toBe(
+      suggestionIdOf(second),
+    );
+  });
+});
+
+describe("the person's decision on a suggestion", () => {
+  it("writes the accepted set as one agent-turn version, with its decision in the same transaction", () => {
+    const { service, head, versionsAppended, suggestionFrames } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    expect(decide(service, suggestionId, { kind: "all" }, "accepted")).toMatchObject({
+      kind: "accepted",
+      closed: true,
+      applied: { sequence: 2 },
+    });
+    expect(versionsAppended()).toBe(1);
+    expect(head()).toMatchObject({
+      sequence: 2,
+      createdBy: agent,
+      checkpoint: { kind: "agent-turn", turnId: "turn-7", touchedBlockIds: ["body"] },
+    });
+    expect(head()?.definition.blocks[1]).toMatchObject({ text: "A tighter draft." });
+    // The setting is the person's and stays.
+    expect(head()?.definition.agentEdits).toBe("suggest");
+    expect(suggestionFrames().map((frame) => frame.eventName)).toEqual([
+      "canvas.suggestion-proposed@1",
+      "canvas.suggestion-decided@1",
+    ]);
+    expect(service.suggestions(canvasId, context, undefined)).not.toHaveProperty("suggestion");
+  });
+
+  it("writes nothing when the person rejects it", () => {
+    const { service, head, versionsAppended } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    expect(
+      decide(service, suggestionId, { kind: "change", changeId: "block:body" }, "rejected"),
+    ).toMatchObject({ kind: "accepted", closed: true });
+    expect(versionsAppended()).toBe(0);
+    expect(head()?.sequence).toBe(1);
+  });
+
+  it("refuses to accept once the head moved on, and lets Reject all clear it", () => {
+    const { service, head } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    expect(revise(service, { actor: person, text: "The person's own draft." }).kind).toBe(
+      "accepted",
+    );
+    expect(service.suggestions(canvasId, context, undefined)).toMatchObject({
+      suggestion: { stale: true },
+    });
+    // The agent no longer builds on a suggestion made against an older head.
+    expect(service.pendingSuggestion(canvasId)).toBeUndefined();
+    expect(decide(service, suggestionId, { kind: "all" }, "accepted", 2)).toMatchObject({
+      kind: "denied",
+      denialCode: "stale-head",
+    });
+    expect(decide(service, suggestionId, { kind: "all" }, "rejected", 2)).toMatchObject({
+      kind: "accepted",
+      closed: true,
+    });
+    expect(head()?.definition.blocks[1]).toMatchObject({ text: "The person's own draft." });
+  });
+
+  it("is refused where the workspace may not reach the Canvas, before anything is written", () => {
+    const { service, deny, suggestionFrames } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    deny();
+    expect(service.suggestions(canvasId, context, undefined)).toEqual({
+      kind: "unauthorized",
+      canvasId,
+    });
+    expect(decide(service, suggestionId, { kind: "all" }, "accepted")).toMatchObject({
+      kind: "denied",
+      denialCode: "unauthorized",
+    });
+    expect(suggestionFrames()).toHaveLength(1);
+  });
+});
+
+describe("suggestions after a restart", () => {
+  it("rebuild from the journal to the same waiting suggestion and decisions", () => {
+    const { service, restart } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    const before = service.suggestions(canvasId, context, undefined);
+    const again = restart();
+    expect(again.suggestions(canvasId, context, undefined)).toEqual(before);
+    // A decision made after the restart lands on the rebuilt state.
+    expect(decide(again, suggestionId, { kind: "all" }, "accepted")).toMatchObject({
+      kind: "accepted",
+      applied: { sequence: 2 },
+    });
+    expect(restart().suggestions(canvasId, context, undefined)).toEqual({
+      kind: "ready",
+      canvasId,
+      sequence: 2,
+    });
+  });
+});
+
+describe("the person's setting", () => {
+  it("turns suggestions on as a version of the person's own", () => {
+    const { service, head } = harness({ suggest: false });
+    expect(
+      service.setAgentEdits(
+        {
+          kind: "canvas-agent-edits",
+          canvasId: ids.canvas,
+          versionId: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          // Whatever actor the request names, the host records its person.
+          actor: agent,
+          expectedSequence: 1,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          issuedAt: later,
+          agentEdits: "suggest",
+        },
+        context,
+        undefined,
+      ),
+    ).toMatchObject({ kind: "accepted", sequence: 2 });
+    expect(head()).toMatchObject({
+      createdBy: { kind: "local-user" },
+      checkpoint: { kind: "manual-edit" },
+      definition: { agentEdits: "suggest" },
+    });
+    expect(revise(service, { expectedSequence: 2 }).kind).toBe("suggested");
+  });
+});
+
+describe("the Canvas tool on a Canvas set to have its agent suggest", () => {
+  it("says the revision waits for the person, and reads and edits the Canvas as the agent left it", async () => {
+    const { service, head } = harness();
+    const tools = createCanvasAgentTools({
+      windowId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" as never,
+      thread: {
+        id: ids.thread,
+        projectId: ids.project,
+        providerInstanceId: ids.provider,
+        modelId: "octant-test-model",
+      } as never,
+      port: {
+        activeContext: () => ({ mode: "chat", projectId: ids.project }),
+        project: async () => ({ id: ids.project, type: "chat", lifecycle: "active" }),
+        canvas: service,
+        pendingSuggestion: (id) => service.pendingSuggestion(id),
+        markReader: () => ({ status: "nothing-to-mark" }),
+        uuid: () => crypto.randomUUID(),
+        hostId: "local" as never,
+      },
+    });
+    const run = (input: Record<string, unknown>) =>
+      tools.execute({ name: CANVAS_TOOL_NAME, inputJson: JSON.stringify(input) });
+
+    const revised = await run({
+      operation: "revise",
+      canvasId: ids.canvas,
+      expectedSequence: 1,
+      blocks: [heading, body("A tighter draft.")],
+    });
+    expect(revised.isError).toBeUndefined();
+    expect(revised.result).toMatchObject({
+      sequence: 1,
+      suggested: { changes: 1 },
+      note: expect.stringContaining("Nothing changed yet"),
+    });
+    expect(head()?.sequence).toBe(1);
+
+    const read = await run({ operation: "read", canvasId: ids.canvas });
+    expect(read.result).toMatchObject({
+      sequence: 1,
+      suggestsChanges: true,
+      pendingSuggestion: { changes: 1 },
+      blocks: [{ blockId: "intro" }, { blockId: "body", text: "A tighter draft." }],
+    });
+
+    // An edit lands on the agent's own suggestion, so both steps are kept.
+    const edited = await run({
+      operation: "revise",
+      canvasId: ids.canvas,
+      expectedSequence: 1,
+      blockEdits: [
+        {
+          op: "insert-after",
+          afterBlockId: "body",
+          block: {
+            blockId: "next",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "rich-text",
+            text: "Next steps.",
+          },
+        },
+      ],
+    });
+    expect(edited.result).toMatchObject({ suggested: { changes: 2, replacedEarlier: true } });
+    const waiting = service.suggestions(canvasId, context, undefined);
+    expect(
+      waiting.kind === "ready" ? waiting.suggestion?.changes.map((change) => change.changeId) : [],
+    ).toEqual(["block:body", "block:next"]);
+    expect(head()?.definition.blocks).toHaveLength(2);
+  });
+});

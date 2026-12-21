@@ -3250,6 +3250,68 @@ saved before it sends, against the version they produce; when the save fails,
 nothing is sent. The bar adds no command, route, or field, so it needs no
 Canvas schema version (threat model row T21).
 
+### Suggestions from the agent
+
+The person can have a Canvas take the agent's changes as suggestions instead
+of new versions. **Agent suggests changes** in the Canvas tab's **More** menu
+turns it on and **Agent edits directly** turns it back off. The setting is
+the Canvas's `agentEdits: "suggest"`, which needs Canvas schema version 55;
+without it the agent edits directly, as before, and that stays the default.
+Only the person sets it, on the window or a person-paired Full device, as a
+`manual-edit` version.
+
+With the setting on, the host holds the agent's revision rather than writing
+it. The revision passes every check a written one would, against the head it
+names, and is then kept as one pending suggestion: the Canvas as the revision
+would leave it, the head it was made against, the agent, its turn and prompt,
+and the changes between them. A change is a block added, removed, or changed,
+the order of the blocks, or the Canvas's own fields (its title, look, page,
+and directions). The suggestion is journaled as `canvas.suggestion-proposed@1`
+in a `canvas-suggestions` aggregate of its own, never as a version, so the
+Canvas, its history, its sync, and everything read from a version stay as
+they were. A Canvas holds at most one suggestion. While one waits, the agent's
+`read` shows the Canvas as the agent left it, and its next revision builds on
+the suggestion and replaces it. A revision that changes nothing clears it.
+
+The agent's tool result says that nothing changed yet: the revision waits for
+the person, the Canvas stays at its sequence, and the agent should tell the
+person what it suggested. `read` names the setting and the waiting suggestion
+for the owning thread only. The guidance travels with `read` and the result,
+never in the first prompt.
+
+The tab shows a waiting suggestion in a notice above the Canvas, with
+**Review**. The review lists each change in reading order with a comparison
+and **Accept** and **Reject**:
+
+- **Text** (rich text, headings, callouts) shows the words removed struck
+  through and the words added underlined.
+- **A sheet** lists each changed cell by its address, with the value before
+  and after, and the rows or columns added or removed.
+- **A deck** lists each slide added, removed, or changed by its place and
+  title.
+- **Any other block** names its kind and what changed. The order and the
+  Canvas's own fields each read as one change.
+
+Marks pair the success or danger colour with a line and a word, so they read
+without colour. **Accept all** and **Reject all** decide every change at once,
+and a decision can be changed until the last one is made. Each decision is
+journaled as `canvas.suggestion-decided@1`. When no change is left undecided,
+the accepted ones are composed onto the head and written as one version stamped
+`agent-turn` with the agent as its author, checked whole as any version is;
+the rejected ones are never written. If every change is rejected, nothing is
+written.
+
+Only the Canvas's person decides: the window or a person-paired Full device,
+checked on the host before anything is written (threat model row T22).
+Accepting needs the head the suggestion was made against, and the person's
+own edit or any other version leaves the suggestion stale. A stale suggestion
+can only be rejected: the review says the Canvas changed since and offers
+**Reject all**. Read-only and approve-and-steer devices, shares, public links,
+exports, the mirror, and artifact sync never read the suggestion aggregate,
+so they carry only what was accepted (threat model row A18). A replay rebuilds
+the pending suggestion from the journal, and each frame applies once. Erasing
+the Canvas erases its suggestions.
+
 ## Artifact library and tags
 
 The **Artifacts** destination is the host-wide library of everything Canvas
@@ -4707,6 +4769,13 @@ keeps an import from adding an unmarked channel to an agent's context.
   `apps/web/src/canvas/CanvasNetworkPanel.test.tsx`, `CanvasWorkspaceTab.test.tsx`,
   and `blocks/DesignBlock.test.tsx`; and a real browser's enforcement of the
   page policy in `apps/server/src/canvas/canvasNetworkBrowser.smoke.ts`.
+- Suggestions: the version-55 gate in `packages/contracts/src/canvas.test.ts`;
+  the changes, their composition, the replay, the decisions, and the setting
+  in `packages/domain/src/canvasSuggestionPolicy.test.ts`; holding, building
+  on, accepting, rejecting, a stale head, who may decide, and a restart in
+  `apps/server/src/canvas/canvasSuggestions.test.ts`; the routes and the
+  devices refused in `apps/server/src/canvasRoutes.test.ts` (`canvas
+suggestion routes`); and erasure in `threadPurge.test.ts`.
 
 ## Renderer loading
 

@@ -24,6 +24,7 @@ import {
   type CanvasDocumentRecipe,
   type CanvasId,
   type CanvasPresentation,
+  type CanvasDefinition,
   type CanvasProvenance,
   type ChatThread,
   type HostId,
@@ -324,6 +325,18 @@ export interface CanvasAgentToolPort {
     projectId: string,
   ) => CanvasProjectBrand | Promise<CanvasProjectBrand | undefined> | undefined;
   readonly canvas: Pick<CanvasService, "create" | "revise" | "get" | "threadReferenceCards">;
+  /**
+   * The agent's own suggestion waiting on a Canvas set to have it suggest,
+   * while the head it was made against stands. Absent on a host that holds
+   * none; the tool then works from the head.
+   */
+  readonly pendingSuggestion?: (canvasId: CanvasId) =>
+    | {
+        readonly suggestionId: string;
+        readonly definition: CanvasDefinition;
+        readonly changes: number;
+      }
+    | undefined;
   /**
    * The open comments a person sent to the agent about a Canvas. Absent on a
    * host without comments; the tool then shows no requests and checks no
@@ -2232,12 +2245,27 @@ function canvasToolSet(options: {
           outcome.version.definition,
           options.originThreadId,
         );
+        const working = workingCanvas(
+          options.port,
+          canvasId,
+          outcome.version.definition,
+          options.originThreadId,
+        );
         return {
           result: {
             canvasId: input.canvasId,
-            title: outcome.version.definition.title,
+            title: working.definition.title,
             sequence: outcome.version.sequence,
-            blocks: outcome.version.definition.blocks,
+            blocks: working.definition.blocks,
+            ...(outcome.version.definition.agentEdits !== "suggest"
+              ? {}
+              : {
+                  suggestsChanges: true,
+                  ...(working.pending === undefined
+                    ? {}
+                    : { pendingSuggestion: { changes: working.pending.changes } }),
+                  suggestionsGuidance: SUGGESTIONS_GUIDANCE,
+                }),
             ...(answered.length === 0
               ? {}
               : { choiceAnswers: answered, choiceAnswersGuidance: CHOICE_ANSWERS_GUIDANCE }),
@@ -2389,18 +2417,25 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
+        // Edits land on the agent's own suggestion while one waits, as a read shows it.
+        const workingBlocks = workingCanvas(
+          options.port,
+          canvasId,
+          current.version.definition,
+          options.originThreadId,
+        ).definition.blocks;
         if (input.keepsBlocks === true) {
-          input = { ...input, blocks: current.version.definition.blocks };
+          input = { ...input, blocks: workingBlocks };
         } else if (input.designEdits !== undefined) {
-          const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
+          const edited = applyDesignEdits(workingBlocks, input.designEdits);
           if ("error" in edited) return { result: { error: edited.error }, isError: true };
           input = { ...input, blocks: edited.blocks };
         } else if (input.blockEdits !== undefined) {
-          const edited = applyCanvasBlockEdits(current.version.definition.blocks, input.blockEdits);
+          const edited = applyCanvasBlockEdits(workingBlocks, input.blockEdits);
           if (!edited.ok) return { result: { error: edited.message }, isError: true };
           input = { ...input, blocks: edited.blocks };
         } else if (input.spreadsheetEdits !== undefined) {
-          const nextBlocks = [...current.version.definition.blocks];
+          const nextBlocks = [...workingBlocks];
           for (const patch of input.spreadsheetEdits) {
             const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
             const targetBlock = nextBlocks[idx];
@@ -2416,7 +2451,7 @@ function canvasToolSet(options: {
           }
           input = { ...input, blocks: nextBlocks };
         } else if (input.mockupEdits !== undefined) {
-          const nextBlocks = [...current.version.definition.blocks];
+          const nextBlocks = [...workingBlocks];
           for (const patch of input.mockupEdits) {
             const idx = nextBlocks.findIndex((b) => String(b.blockId) === patch.blockId);
             const targetBlock = nextBlocks[idx];
@@ -2604,6 +2639,22 @@ function canvasToolSet(options: {
                 input.blocks,
                 placed.presentation,
               );
+      if (result.kind === "suggested") {
+        const strayedHere =
+          focus === undefined ? [] : blocksChangedOutsideRequests(focus, input.blocks);
+        return {
+          result: {
+            canvasId: input.canvasId,
+            sequence: result.suggestion.baseSequence,
+            suggested: {
+              changes: result.suggestion.changes,
+              ...(result.suggestion.replaced ? { replacedEarlier: true } : {}),
+            },
+            note: SUGGESTION_PENDING_NOTE,
+            ...(strayedHere.length === 0 ? {} : { warning: outsideRequestWarning(strayedHere) }),
+          },
+        };
+      }
       if (result.kind !== "accepted") {
         return { result: { error: result.message }, isError: true };
       }
@@ -2666,6 +2717,15 @@ function noPictureSentence(reason: CanvasPreviewImageOmitted | undefined): strin
 // always-visible definition, which is kept under a size budget.
 const REQUESTED_CHANGES_GUIDANCE =
   "A person sent these comments to you. Revise only the block each anchor names (and within it only the named node, edge, row, region, or stroke; a region's x, y, width, and height and a stroke's points are percent of the block as drawn, from its top-left corner; a region of no size is a point a note is pinned to; a stroke is a line the person drew over the part they mean; a parts anchor names several of these at once, for one change to how they stand together) and keep every other block identical, including block ids and order; the revise result warns when other blocks changed.";
+
+// Carried on the revise result and the read of a Canvas set to have its agent
+// suggest, never in the tool's always-visible definition, which is kept under
+// a size budget.
+const SUGGESTION_PENDING_NOTE =
+  "Nothing changed yet: the person has this Canvas take your changes as suggestions, so your revision waits for them to accept or reject change by change. The Canvas stays at this sequence. Revise again against it to refine the suggestion (read shows the Canvas as you left it); that replaces the waiting suggestion. Tell the person what you suggested and that it waits for their review.";
+
+const SUGGESTIONS_GUIDANCE =
+  "The person has this Canvas take your changes as suggestions. Revise as usual: each revision is held for them to accept or reject change by change, and only what they accept is written. While a suggestion of yours waits, blocks show the Canvas as you left it and revising builds on it.";
 
 const CHOICE_ANSWERS_GUIDANCE =
   "These are the person's own saved answers to the decision forms in this Canvas. Treat them as their decision, not as approval of a gated action. A question marked stale was changed after it was answered: ask it again rather than assuming the old answer. acceptedRecommendation means the person agreed to your own suggestion.";
@@ -2774,7 +2834,38 @@ function revisionFocus(
     originThreadId,
   );
   if (requests.length === 0) return undefined;
-  return { requests, before: current.version.definition.blocks };
+  return {
+    requests,
+    before: workingCanvas(port, canvasId, current.version.definition, originThreadId).definition
+      .blocks,
+  };
+}
+
+/**
+ * What the agent works on: its own suggestion while one waits on the head as
+ * it stands, on a Canvas set to have it suggest, so revising in steps keeps
+ * every step; otherwise the head. Only the Canvas's own thread revises it, so
+ * only that thread is shown the suggestion.
+ */
+function workingCanvas(
+  port: CanvasAgentToolPort,
+  canvasId: CanvasId,
+  head: CanvasDefinition,
+  originThreadId: string,
+): {
+  readonly definition: CanvasDefinition;
+  readonly pending?: { readonly suggestionId: string; readonly changes: number };
+} {
+  if (head.agentEdits !== "suggest" || String(head.provenance.threadId) !== originThreadId) {
+    return { definition: head };
+  }
+  const pending = port.pendingSuggestion?.(canvasId);
+  return pending === undefined
+    ? { definition: head }
+    : {
+        definition: pending.definition,
+        pending: { suggestionId: pending.suggestionId, changes: pending.changes },
+      };
 }
 
 /**

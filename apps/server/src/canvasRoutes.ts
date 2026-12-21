@@ -174,6 +174,10 @@ import {
 } from "@octant/contracts/canvas-project-files";
 import { searchCanvasProjectFiles } from "./canvas/canvasProjectFiles";
 import {
+  decodeCanvasSuggestionDecideResult,
+  decodeCanvasSuggestionsOutcome,
+} from "@octant/contracts/canvas-suggestion";
+import {
   ComposerArtifactCommandName,
   decodeCanvasThreadArtifact,
   type CanvasThreadArtifact,
@@ -478,6 +482,9 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "plan-revise" &&
       route !== "deck-propose" &&
       route !== "design-system-apply" &&
+      route !== "agent-edits" &&
+      route !== "suggestions" &&
+      route !== "suggestion-decide" &&
       route !== "design-systems" &&
       route !== "library" &&
       route !== "comments" &&
@@ -1202,7 +1209,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           route === "document-revise" ||
           route === "plan-revise" ||
           route === "deck-propose" ||
-          route === "design-system-apply") &&
+          route === "design-system-apply" ||
+          route === "agent-edits") &&
         request.method === "POST"
       ) {
         const what =
@@ -1214,7 +1222,9 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
                 ? "deck proposal"
                 : route === "design-system-apply"
                   ? "design system switch"
-                  : "layout revision";
+                  : route === "agent-edits"
+                    ? "setting for the agent's edits"
+                    : "layout revision";
         const body = await readJson(request);
         const malformed = () =>
           jsonResponse(
@@ -1350,6 +1360,23 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             origin,
           );
         }
+        if (route === "agent-edits") {
+          // How the agent edits is the person's own choice: the person context
+          // above admits this host's windows and the devices its person paired,
+          // and no agent operation reaches this route.
+          return jsonResponse(
+            decodeCanvasDiagramLayoutReviseResult(
+              dependencies.canvasService.setAgentEdits(
+                body.value,
+                authorization,
+                context.project,
+                deviceActor,
+              ),
+            ),
+            200,
+            origin,
+          );
+        }
         const result =
           route === "document-revise"
             ? dependencies.canvasService.reviseDocument(
@@ -1451,6 +1478,118 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           context.project,
         );
         return jsonResponse(decodeCanvasSpreadsheetImportResult(result), 200, origin);
+      }
+
+      // An agent's suggestions are the person's to review and decide: the
+      // person context admits this host's windows and the devices its person
+      // paired, and refuses every other device before anything is read.
+      if (route === "suggestions" && request.method === "GET") {
+        if (url.searchParams.size !== 1 || !url.searchParams.has("canvasId")) {
+          return failureResponse("Canvas suggestions request is invalid.", 400, origin);
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(url.searchParams.get("canvasId") ?? "");
+        } catch {
+          return failureResponse("Canvas ID is invalid.", 400, origin);
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized" || !principalActsAsHostPerson(principal)) {
+          return jsonResponse(
+            decodeCanvasSuggestionsOutcome({ kind: "unauthorized", canvasId }),
+            200,
+            origin,
+          );
+        }
+        if (context.kind === "unavailable") {
+          return jsonResponse(
+            decodeCanvasSuggestionsOutcome({
+              kind: "unavailable",
+              canvasId,
+              reason: context.reason,
+            }),
+            200,
+            origin,
+          );
+        }
+        return jsonResponse(
+          dependencies.canvasService.suggestions(
+            canvasId,
+            {
+              mode: context.activeContext.mode,
+              projectId:
+                context.activeContext.projectId === null
+                  ? null
+                  : String(context.activeContext.projectId),
+            },
+            context.project,
+          ),
+          200,
+          origin,
+        );
+      }
+
+      if (route === "suggestion-decide" && request.method === "POST") {
+        const denied = (
+          denialCode: "malformed-request" | "unauthorized" | "unavailable",
+          message: string,
+        ) =>
+          jsonResponse(
+            decodeCanvasSuggestionDecideResult({ kind: "denied", denialCode, message }),
+            200,
+            origin,
+          );
+        const body = await readJson(request);
+        if (body.kind === "too-large" || body.kind === "invalid") {
+          return denied("malformed-request", "The decision on a suggestion is malformed.");
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId((body.value as { canvasId?: unknown }).canvasId ?? "");
+        } catch {
+          return denied("malformed-request", "The decision on a suggestion is malformed.");
+        }
+        if (!principalActsAsHostPerson(principal)) {
+          return denied("unauthorized", "Only the Canvas's person decides its suggestions.");
+        }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") {
+          return denied(
+            "unauthorized",
+            "Deciding suggestions is not authorized in this workspace.",
+          );
+        }
+        if (context.kind === "unavailable") return denied("unavailable", context.reason);
+        const deviceActor =
+          principal.kind === "remote-device" ? eventActorForPrincipal(principal) : undefined;
+        return jsonResponse(
+          decodeCanvasSuggestionDecideResult(
+            dependencies.canvasService.decideSuggestion(
+              body.value,
+              {
+                mode: context.activeContext.mode,
+                projectId:
+                  context.activeContext.projectId === null
+                    ? null
+                    : String(context.activeContext.projectId),
+              },
+              context.project,
+              deviceActor,
+            ),
+          ),
+          200,
+          origin,
+        );
       }
 
       if (route === "comments" && request.method === "GET") {

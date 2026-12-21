@@ -156,6 +156,16 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
       "applyDesignSystem",
       "Design systems are unavailable.",
     ) as NonNullable<CanvasClient["applyDesignSystem"]>,
+    suggestions: callOptional("suggestions", "Suggestions are unavailable.") as NonNullable<
+      CanvasClient["suggestions"]
+    >,
+    decideSuggestion: callOptional(
+      "decideSuggestion",
+      "Suggestions are unavailable.",
+    ) as NonNullable<CanvasClient["decideSuggestion"]>,
+    setAgentEdits: callOptional("setAgentEdits", "Suggestions are unavailable.") as NonNullable<
+      CanvasClient["setAgentEdits"]
+    >,
     exportFolder: callOptional("exportFolder", "Export folders are unavailable.") as NonNullable<
       CanvasClient["exportFolder"]
     >,
