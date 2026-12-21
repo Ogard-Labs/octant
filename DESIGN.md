@@ -3271,15 +3271,7 @@ pass or redesign leaves these rules intact. If the lock in
   each other, and leave with the card (maintainer decision, 2026-12-18: card,
   note field, queue line and composer were four blocks at the foot of a
   thread; now there are two). The queue with no card stays above the
-  composer. Its line opens and folds the messages with one quiet (ghost)
-  button at the answers' 28px, **Show** or **Hide** after a chevron that
-  turns with the fold, named "Show queued messages" or "Hide queued
-  messages" and saying whether it is expanded. Open, the messages scroll
-  inside a height of their own, about three one-line messages with their
-  Send now row (17rem) and at most 30% of the window, and the edge they
-  scroll past fades (maintainer decision, 2026-12-21: a 24px button of bare
-  grey text read as a label, and opening two messages took the card from
-  229px to 420px, which moved the request up the thread).
+  composer.
 - **Answers.** One button family: full buttons at least 28px tall, 8px
   apart, one shape. Deny and every longer-lived grant take the one outline
   button, and the one answer that proceeds is the solid ink (maintainer

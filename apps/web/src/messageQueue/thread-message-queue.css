@@ -25,52 +25,6 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
-/* Open in the card that asks, the list keeps a height of its own: about three
-   one-line messages with their Send now row (17rem), at most 30% of the window,
-   so the card's answers stay put and keep to the window at 900 by 700
-   (maintainer decision, 2026-12-21: two open messages took the card from 229px
-   to 420px and moved the request up the thread). Its scrolled edges fade as
-   the app's scrolling lists do, and a focused row clears the fade. */
-@property --queue-fade-top {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --queue-fade-bottom {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-.ask-card__tail .thread-message-queue ol {
-  max-height: min(17rem, 30vh);
-  scroll-padding-block: var(--oct-space-6);
-  mask-image: linear-gradient(
-    transparent,
-    var(--oct-fg) var(--queue-fade-top),
-    var(--oct-fg) calc(100% - var(--queue-fade-bottom)),
-    transparent
-  );
-  animation:
-    queue-fade-top linear both,
-    queue-fade-bottom linear both;
-  animation-range:
-    0 var(--oct-space-6),
-    calc(100% - var(--oct-space-6)) 100%;
-  animation-timeline: scroll(self block), scroll(self block);
-}
-@keyframes queue-fade-top {
-  to {
-    --queue-fade-top: var(--oct-space-6);
-  }
-}
-@keyframes queue-fade-bottom {
-  from {
-    --queue-fade-bottom: var(--oct-space-6);
-  }
-  to {
-    --queue-fade-bottom: 0px;
-  }
-}
 /* Folded while a card asks above the composer: the state line alone. */
 .thread-message-queue ol:is(:empty, [hidden]) {
   display: none;
