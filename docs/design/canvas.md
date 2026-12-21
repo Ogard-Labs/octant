@@ -2840,7 +2840,18 @@ The server decides its
 scope; a renderer never assembles it from Project reads of its own. A paired
 device is admitted to read it clamped to the Projects the remote catalog
 allows, and an artifact it may not see is absent rather than shown
-unavailable. A Canvas a Chat thread owns outside every Project is listed for
+unavailable.
+
+A Code thread started with **No project** keeps its Canvas under the
+thread's private [scratch Project](workspace.md#scratch-folders). The library
+omits the Project name and filter entry but keeps the Project ID. Opening
+the thread after a restart restores the same document and its version
+history from the journal. The thread card and document read use the same
+host-resolved checkout when available, including a plain folder without
+a Git head. A document edit adds a Canvas version. It creates no Work
+artifact and needs no Project promotion.
+
+A Canvas a Chat thread owns outside every Project is listed for
 a window on this host only, under **No Project**, while its thread still
 holds it, and opens in a Chat tab; a paired device has no Project to be
 clamped to, so it sees none of them. Creation stays thread-scoped: an
