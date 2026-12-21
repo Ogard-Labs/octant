@@ -11,7 +11,9 @@ import { canvasFixture } from "../test-fixtures";
 import {
   CANVAS_SELECTION_STALE_MESSAGE,
   CanvasSelectionAskContext,
+  CanvasSelectionAttemptsContext,
   CanvasSelectionShownContext,
+  createCanvasSelectionAttempts,
   type CanvasSelectionAsk,
 } from "./canvasSelectionAsk";
 import { SelectionAskBar } from "./SelectionAskBar";
@@ -113,6 +115,42 @@ describe("the bar on a selection", () => {
     // Another request about the same selection is a send of its own.
     await press("Rewrite");
     expect(ask.mock.calls[3]?.[2]).not.toBe(keys[2]);
+  });
+
+  it("keeps the key for a retry when the bar is drawn again", async () => {
+    const user = userEvent.setup();
+    const answers: Array<Awaited<ReturnType<CanvasSelectionAsk>>> = [
+      { status: "refused", message: "This computer did not confirm the message." },
+      { status: "sent" },
+      { status: "sent" },
+    ];
+    const ask = vi.fn<CanvasSelectionAsk>(
+      async () => answers.shift() ?? { status: "refused", message: "No answer." },
+    );
+    const attempts = createCanvasSelectionAttempts();
+    const tab = (drawn: boolean) => (
+      <CanvasSelectionAskContext.Provider value={ask}>
+        <CanvasSelectionAttemptsContext.Provider value={attempts}>
+          {drawn ? <SelectionAskBar part={passage} /> : null}
+        </CanvasSelectionAttemptsContext.Provider>
+      </CanvasSelectionAskContext.Provider>
+    );
+    const view = render(tab(true));
+    const press = async () => {
+      await user.click(screen.getByRole("button", { name: "Shorten" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Shorten" })).toBeEnabled());
+    };
+    await press();
+    // The selection moves away and comes back, so the bar is drawn anew.
+    view.rerender(tab(false));
+    view.rerender(tab(true));
+    await press();
+    view.rerender(tab(false));
+    view.rerender(tab(true));
+    await press();
+    const keys = ask.mock.calls.map(([, , key]) => key);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
   });
 
   it("does not send a selection held before the Canvas followed a newer version, and asks for a new one", async () => {

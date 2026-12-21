@@ -160,9 +160,55 @@ export type CanvasSelectionAsk = (
 export const CanvasSelectionAskContext = createContext<CanvasSelectionAsk | undefined>(undefined);
 
 /**
- * How many versions made elsewhere, by the agent or another window, the
- * Canvas tab has followed. A selection held before the latest of them may no
- * longer say what the Canvas shows, so it is not sent.
+ * The key each ask about a selection keeps until it is sent. The Canvas tab
+ * holds them rather than the bar, so a retry after the bar was drawn again
+ * (the selection moved and came back, or a slide's row closed and opened)
+ * still reaches the turn the first press queued.
+ */
+export interface CanvasSelectionAttempts {
+  /** The key this ask already holds, or a new one it holds from now on. */
+  readonly keyFor: (part: CanvasSelectionPart, request: string) => string;
+  /** The ask was sent, so its next press is a send of its own. */
+  readonly sent: (part: CanvasSelectionPart, request: string, key: string) => void;
+}
+
+const MAX_HELD_SELECTION_ATTEMPTS = 32;
+
+export function createCanvasSelectionAttempts(
+  newKey: () => string = () => globalThis.crypto.randomUUID(),
+): CanvasSelectionAttempts {
+  const held = new Map<string, string>();
+  const askOf = (part: CanvasSelectionPart, request: string) => JSON.stringify([part, request]);
+  return {
+    keyFor: (part, request) => {
+      const ask = askOf(part, request);
+      const kept = held.get(ask);
+      if (kept !== undefined) return kept;
+      const key = newKey();
+      held.set(ask, key);
+      if (held.size > MAX_HELD_SELECTION_ATTEMPTS) {
+        const oldest = held.keys().next().value;
+        if (oldest !== undefined) held.delete(oldest);
+      }
+      return key;
+    },
+    sent: (part, request, key) => {
+      const ask = askOf(part, request);
+      if (held.get(ask) === key) held.delete(ask);
+    },
+  };
+}
+
+/** The tab's keys for its asks; a bar outside a tab keeps its own. */
+export const CanvasSelectionAttemptsContext = createContext<CanvasSelectionAttempts | undefined>(
+  undefined,
+);
+
+/**
+ * How many versions made elsewhere, by the agent or another window, or
+ * accepted from the agent's suggestion, the Canvas tab has followed. A
+ * selection held before the latest of them may no longer say what the Canvas
+ * shows, so it is not sent.
  */
 export const CanvasSelectionShownContext = createContext(0);
 

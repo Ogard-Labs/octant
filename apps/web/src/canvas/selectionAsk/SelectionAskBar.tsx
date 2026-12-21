@@ -6,8 +6,10 @@ import {
   CANVAS_SELECTION_REQUEST_MAX,
   CANVAS_SELECTION_STALE_MESSAGE,
   CanvasSelectionAskContext,
+  CanvasSelectionAttemptsContext,
   CanvasSelectionShownContext,
   canvasSelectionActions,
+  createCanvasSelectionAttempts,
   canvasSelectionLabel,
   type CanvasSelectionPart,
 } from "./canvasSelectionAsk";
@@ -34,31 +36,27 @@ export function SelectionAskBar(props: { readonly part: CanvasSelectionPart }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
   // One key for a selection and a request until it is sent, so a retry after
-  // an answer that never came reaches the turn the first press queued.
-  const attempt = useRef<
-    { readonly part: string; readonly request: string; readonly key: string } | undefined
-  >(undefined);
+  // an answer that never came reaches the turn the first press queued. The
+  // tab holds the keys, so they outlast this bar being drawn again.
+  const tabAttempts = useContext(CanvasSelectionAttemptsContext);
+  const [ownAttempts] = useState(() => createCanvasSelectionAttempts());
+  const attempts = tabAttempts ?? ownAttempts;
   if (ask === undefined) return null;
   const part = held?.part ?? props.part;
   const label = canvasSelectionLabel(part);
   const send = async (about: CanvasSelectionPart, request: string) => {
     if (busy || request.trim() === "") return;
     if (held !== undefined && held.shown !== shown) {
-      // The agent or another window changed the Canvas since: the words
-      // stay, and the next send asks about what is selected now.
+      // The agent, another window, or an accepted suggestion changed the
+      // Canvas since: the words stay, and the next send asks about what is
+      // selected now.
       setHeld(undefined);
       setStatus(CANVAS_SELECTION_STALE_MESSAGE);
       return;
     }
     setBusy(true);
     setStatus(undefined);
-    const asked = JSON.stringify(about);
-    const previous = attempt.current;
-    const key =
-      previous !== undefined && previous.part === asked && previous.request === request
-        ? previous.key
-        : globalThis.crypto.randomUUID();
-    attempt.current = { part: asked, request, key };
+    const key = attempts.keyFor(about, request);
     const outcome = await ask(about, request, key).catch(
       (): CanvasCommentAgentSendResult => ({
         status: "refused",
@@ -67,7 +65,7 @@ export function SelectionAskBar(props: { readonly part: CanvasSelectionPart }) {
     );
     setBusy(false);
     if (outcome.status === "sent") {
-      if (attempt.current?.key === key) attempt.current = undefined;
+      attempts.sent(about, request, key);
       setDraft(undefined);
       setHeld(undefined);
       setStatus("Sent to the thread. The agent answers there.");
