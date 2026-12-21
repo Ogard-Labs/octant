@@ -8,8 +8,13 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { FakeMediaRecorder, fakeTabCapture, type FakeTabCapture } from "../tabCapture.test-support";
-import { TAB_RECORDING_REFUSED, TAB_RECORDING_UNAVAILABLE } from "../tabRecording";
-import { TabCaptureContext } from "../TabRecordControls";
+import {
+  TAB_RECORDING_REFUSED,
+  TAB_RECORDING_TARGET,
+  TAB_RECORDING_UNAVAILABLE,
+  type TabCapturePort,
+} from "../tabRecording";
+import { TAB_RECORDING_CROPPED, TabCaptureContext } from "../TabRecordControls";
 import { canvasFixture } from "../test-fixtures";
 import { FlowBoard, flowDesignHotspotTarget, linkFlowScreens, retimeFlowEdge } from "./FlowBoard";
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
@@ -463,7 +468,7 @@ describe("recording Play", () => {
   });
 
   /** Play in a browser whose tab capture the test describes, with a download that goes nowhere. */
-  async function play(capture: FakeTabCapture) {
+  async function play(capture: Pick<FakeTabCapture, "port">) {
     vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
     vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
     vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
@@ -512,6 +517,59 @@ describe("recording Play", () => {
       expect(FakeMediaRecorder.made).toEqual([]);
     },
   );
+
+  it("records the stage itself with Element Capture, leaving the page unmarked", async () => {
+    const capture = fakeTabCapture({ restricts: true });
+    const { player, user } = await play(capture);
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
+    expect(capture.restricted).toHaveLength(1);
+    expect(capture.restricted[0]).toHaveClass("canvas-flow-player__stage");
+    expect(capture.restricted[0]).toHaveAttribute(TAB_RECORDING_TARGET);
+    expect(capture.cropped).toEqual([]);
+    // Nothing drawn over the stage reaches the video, so nothing is hidden.
+    expect(document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+    await user.click(stopRecording);
+    await within(player).findByText("Saved Search flow recording.mp4.");
+    expect(capture.restricted[0]).not.toHaveAttribute(TAB_RECORDING_TARGET);
+  });
+
+  it("marks the page while the crop alone limits the recording, and clears it when it ends", async () => {
+    const capture = fakeTabCapture();
+    const { player, user } = await play(capture);
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
+    expect(capture.cropped).toHaveLength(1);
+    expect(document.documentElement).toHaveAttribute(TAB_RECORDING_CROPPED);
+    await user.click(stopRecording);
+    await within(player).findByText("Saved Search flow recording.mp4.");
+    expect(document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+  });
+
+  it("records nothing, and lets the capture go, when Play closes while the capture is being limited", async () => {
+    const capture = fakeTabCapture();
+    const cropTo = capture.port.cropTo;
+    if (cropTo === undefined) throw new Error("expected a crop");
+    let cropping: (() => void) | undefined;
+    const port: TabCapturePort = {
+      ...capture.port,
+      cropTo: (track, element) =>
+        new Promise<void>((resolve, reject) => {
+          cropping = () => void cropTo(track, element).then(resolve, reject);
+        }),
+    };
+    const { player, user } = await play({ port });
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    await waitFor(() => expect(cropping).toBeDefined());
+    await user.click(within(player).getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Playing Search flow" })).toBeNull(),
+    );
+    cropping?.();
+    await waitFor(() => expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]));
+    expect(FakeMediaRecorder.made).toEqual([]);
+    expect(document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+  });
 
   it("records nothing when the person closes the browser's prompt", async () => {
     const { player, user } = await play(fakeTabCapture({ picks: "nothing" }));

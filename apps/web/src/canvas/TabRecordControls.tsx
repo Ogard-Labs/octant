@@ -46,10 +46,35 @@ export interface TabRecorder {
   readonly stop: () => void;
 }
 
+/** The page's mark while a recording limited only by the crop runs. */
+export const TAB_RECORDING_CROPPED = "data-octant-recording-cropped";
+
+/** Recordings limited only by the crop, running now in this window. */
+let croppedRecordings = 0;
+
+/**
+ * Marks the page while a recording limited only by the crop runs, so the
+ * player's style keeps Octant's own tooltips and toasts off the screen: the
+ * crop records whatever is drawn over the player's box. Element Capture
+ * leaves anything drawn over the player out, so it needs no mark.
+ */
+function markCroppedRecording(): () => void {
+  croppedRecordings += 1;
+  document.documentElement.setAttribute(TAB_RECORDING_CROPPED, "");
+  let cleared = false;
+  return () => {
+    if (cleared) return;
+    cleared = true;
+    croppedRecordings -= 1;
+    if (croppedRecordings === 0) document.documentElement.removeAttribute(TAB_RECORDING_CROPPED);
+  };
+}
+
 /**
  * A player's recording through the browser's capture of this tab, saved
  * under `title` on this computer. A capture held, or a recording running,
- * when the player closes is let go, or stopped and saved.
+ * when the player closes is let go, or stopped and saved; a player that
+ * closes while the capture is being limited to it records nothing.
  */
 export function useTabRecording(title: string): TabRecorder {
   // The capture is read once, for the player's life.
@@ -59,13 +84,15 @@ export function useTabRecording(title: string): TabRecorder {
   const [state, setState] = useState<TabRecordingState>({ kind: "idle" });
   const held = useRef<TabCapture | undefined>(undefined);
   const active = useRef<DesignRecording | undefined>(undefined);
-  useEffect(
-    () => () => {
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
       held.current?.release();
       active.current?.stop();
-    },
-    [],
-  );
+    };
+  }, []);
 
   const capture = useCallback(async () => {
     setState({ kind: "asking" });
@@ -87,12 +114,16 @@ export function useTabRecording(title: string): TabRecorder {
         setState({ kind: "done", message: TAB_RECORDING_REFUSED.failed });
         return;
       }
-      const started = await captured.record(player, seconds);
+      const started = await captured.record(player, seconds, () => mounted.current);
       if (started.kind === "refused") {
         setState({ kind: "done", message: started.message });
         return;
       }
       const recording = started.recording;
+      const unmark = started.limit === "region" ? markCroppedRecording() : undefined;
+      void recording.outcome.then(unmark, unmark);
+      // Closed in the moment the recording began: it ends with the player.
+      if (!mounted.current) recording.stop();
       active.current = recording;
       setState({ kind: "recording" });
       // A recording that ends as the player closes is still saved: it is

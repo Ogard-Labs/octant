@@ -7,12 +7,14 @@
 // person at the share prompt, and pick one of two answers:
 //
 // - This tab. Chrome's fake media UI grants the tab that asks, without the
-//   prompt. Recording must be offered, and the saved video's picture must be
-//   the player's size, not the page's, which proves the crop took.
+//   prompt. Recording must be offered, the capture limited to the player with
+//   Element Capture where this Chrome has it (the crop otherwise), and the
+//   saved video's picture must be the player's size, not the page's, which
+//   proves the limit took.
 // - Another tab. A second tab is open in the same browser, and the prompt's
 //   automatic choice by title picks it. The capture is a browser tab, so only
-//   the crop can tell it is not this one: the crop must not take, and nothing
-//   may be recorded.
+//   the limits can tell it is not this one: neither may take, and nothing may
+//   be recorded.
 //
 // The fake media UI is left off the second run: it answers before the prompt
 // does, with the tab that asks, so no choice the prompt makes would count.
@@ -63,6 +65,8 @@ const PAGE = `<!doctype html>
   body { margin: 0; font: 16px system-ui; background: #f4f4f4; }
   #outside { height: 120px; padding: 16px; background: #222; color: #fff; }
   #player { width: ${PLAYER.width}px; height: ${PLAYER.height}px; margin: 40px; display: grid; place-items: center; font-size: 48px; }
+  /* As the player's own stylesheet: Element Capture records the marked element alone. */
+  [data-octant-recording-target] { isolation: isolate; transform-style: flat; }
 </style>
 </head>
 <body>
@@ -83,7 +87,8 @@ const PAGE = `<!doctype html>
   requestAnimationFrame(move);
   const real = browserTabCapture();
   window.smokeSupport = tabRecordingSupport(real);
-  // What the prompt handed over, and how the crop answered, for the log.
+  window.smokeElementCapture = real.restrictTo !== undefined;
+  // What the prompt handed over, and how each limit answered, for the log.
   const seen = {};
   window.smokeSeen = seen;
   // The run that picks another tab asks the prompt that lists every tab.
@@ -105,6 +110,19 @@ const PAGE = `<!doctype html>
       seen.audioTracks = stream.getAudioTracks().length;
       return stream;
     },
+    ...(real.restrictTo === undefined
+      ? {}
+      : {
+          restrictTo: async (track, element) => {
+            try {
+              await real.restrictTo(track, element);
+              seen.restrict = "took";
+            } catch (error) {
+              seen.restrict = String(error && error.name) + ": " + String(error && error.message);
+              throw error;
+            }
+          },
+        }),
     cropTo: async (track, element) => {
       try {
         await real.cropTo(track, element);
@@ -143,6 +161,7 @@ const PAGE = `<!doctype html>
       }
       window.smokeResult = {
         kind: "recorded",
+        limit: started.limit,
         extension: outcome.extension,
         bytes: outcome.video.size,
         picture: await dimensions(outcome.video),
@@ -185,6 +204,7 @@ type Result =
   | { readonly kind: "threw"; readonly message: string }
   | {
       readonly kind: "recorded";
+      readonly limit: "element" | "region";
       readonly extension: string;
       readonly bytes: number;
       readonly picture: { readonly width: number; readonly height: number };
@@ -196,6 +216,7 @@ interface Seen {
   readonly label?: string | null;
   readonly handle?: unknown;
   readonly audioTracks?: number;
+  readonly restrict?: string;
   readonly crop?: string;
 }
 
@@ -203,7 +224,12 @@ async function pressRecord(
   executablePath: string,
   origin: string,
   picks: "this-tab" | "other-tab",
-): Promise<{ readonly support: unknown; readonly seen: Seen; readonly result: Result }> {
+): Promise<{
+  readonly support: unknown;
+  readonly elementCapture: boolean;
+  readonly seen: Seen;
+  readonly result: Result;
+}> {
   const browser = await chromium.launch({
     executablePath,
     headless: true,
@@ -226,6 +252,9 @@ async function pressRecord(
     await page.bringToFront();
     await page.waitForFunction(() => "smokeSupport" in window, undefined, { timeout: 10_000 });
     const support = await page.evaluate(() => Reflect.get(window, "smokeSupport"));
+    const elementCapture = await page.evaluate(
+      () => Reflect.get(window, "smokeElementCapture") === true,
+    );
     // A real press, so the page holds the activation the share prompt needs.
     await page.click("#record");
     const answered = await page
@@ -238,7 +267,7 @@ async function pressRecord(
     const result: Result = answered
       ? await page.evaluate(() => Reflect.get(window, "smokeResult"))
       : { kind: "timeout" };
-    return { support, seen, result };
+    return { support, elementCapture, seen, result };
   } finally {
     await browser.close();
   }
@@ -297,16 +326,23 @@ async function main(): Promise<number> {
         );
       }
     }
-    if (accepted.seen.crop !== "took") {
-      failures.push(`The crop did not take on this tab: ${JSON.stringify(accepted.seen)}`);
+    // Element Capture where this Chrome has it; the crop only where it does not.
+    const expected = accepted.elementCapture ? "element" : "region";
+    if (recorded.kind === "recorded" && recorded.limit !== expected) {
+      failures.push(
+        `The recording was limited by ${recorded.limit}, not ${expected}: ${JSON.stringify(accepted.seen)}`,
+      );
+    }
+    if (accepted.seen.restrict !== "took" && accepted.seen.crop !== "took") {
+      failures.push(`No limit took on this tab: ${JSON.stringify(accepted.seen)}`);
     }
     const elsewhere = await pressRecord(executablePath, origin, "other-tab");
     // The prompt must have handed over a tab, or the run proves nothing about the crop.
     if (elsewhere.seen.surface !== "browser") {
       failures.push(`The prompt did not pick the other tab: ${JSON.stringify(elsewhere.seen)}`);
     }
-    if (elsewhere.seen.crop === "took") {
-      failures.push(`The crop took on another tab: ${JSON.stringify(elsewhere.seen)}`);
+    if (elsewhere.seen.restrict === "took" || elsewhere.seen.crop === "took") {
+      failures.push(`A limit took on another tab: ${JSON.stringify(elsewhere.seen)}`);
     }
     if (
       elsewhere.result.kind !== "refused" ||
@@ -319,6 +355,7 @@ async function main(): Promise<number> {
       JSON.stringify({
         status: failures.length === 0 ? "passed" : "failed",
         executable: executablePath,
+        elementCapture: accepted.elementCapture,
         thisTab: { seen: accepted.seen, result: accepted.result },
         otherTab: { seen: elsewhere.seen, result: elsewhere.result },
         failures,

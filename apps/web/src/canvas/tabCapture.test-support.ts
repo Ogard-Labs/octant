@@ -52,6 +52,7 @@ export class FakeCaptureTrack extends EventTarget {
 export interface FakeTabCapture {
   readonly port: TabCapturePort;
   readonly asked: TabCaptureOptions[];
+  readonly restricted: Element[];
   readonly cropped: Element[];
   readonly tracks: FakeCaptureTrack[];
 }
@@ -59,18 +60,22 @@ export interface FakeTabCapture {
 /**
  * A window's tab capture as a test describes it: what the person picks in the
  * prompt (this tab, a window, a screen, or nothing), whether sound came with
- * it, and whether the crop takes, which it does only for this tab.
+ * it, and whether the element limit and the crop take, which they do only for
+ * this tab. A browser has Element Capture only where a test says so, and
+ * `restricts: "fails"` has it refuse even this tab.
  */
 export function fakeTabCapture(
   options: {
     readonly picks?: "this-tab" | "other-tab" | "window" | "monitor" | "nothing";
     readonly withSound?: boolean;
+    readonly restricts?: boolean | "fails";
     readonly crops?: boolean;
     readonly records?: boolean;
   } = {},
 ): FakeTabCapture {
   const picks = options.picks ?? "this-tab";
   const asked: TabCaptureOptions[] = [];
+  const restricted: Element[] = [];
   const cropped: Element[] = [];
   const tracks: FakeCaptureTrack[] = [];
   const port: TabCapturePort = {
@@ -89,6 +94,17 @@ export function fakeTabCapture(
       };
       return stream as unknown as MediaStream;
     },
+    ...(options.restricts === undefined || options.restricts === false
+      ? {}
+      : {
+          restrictTo: async (_track: MediaStreamTrack, element: Element) => {
+            // Element Capture limits only a capture of the tab that holds the element.
+            if (picks !== "this-tab" || options.restricts === "fails") {
+              throw new DOMException("Not this tab", "NotSupportedError");
+            }
+            restricted.push(element);
+          },
+        }),
     ...(options.crops === false
       ? {}
       : {
@@ -102,5 +118,5 @@ export function fakeTabCapture(
         }),
     isTypeSupported: (mimeType) => options.records !== false && mimeType.startsWith("video/mp4"),
   };
-  return { port, asked, cropped, tracks };
+  return { port, asked, restricted, cropped, tracks };
 }

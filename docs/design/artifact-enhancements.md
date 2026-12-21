@@ -720,8 +720,11 @@ clickable app and a handoff to code.
   muxer or other dependency was needed. Run in the desktop app records the
   canvas the desktop paints. Play, and Run in a browser, whose sandboxed frame
   the window cannot read, record the browser's capture of this tab once the
-  person picks it in the share prompt, cropped to the player with Region
-  Capture; only a Chromium-based browser, or the desktop app, can crop.
+  person picks it in the share prompt, limited to the player with Element
+  Capture, or cropped to its box with Region Capture where the browser has
+  only that (then what Octant draws over the box can appear too, so its
+  tooltips and notices are hidden while it records); only a Chromium-based
+  browser, or the desktop app, can limit a recording to the player.
   Elsewhere there is no Record, and a line under the player's bar says why:
   "Recording is off: this browser can't limit a recording to the frame."
 
@@ -929,8 +932,9 @@ that changes what people can do links a user guide PR.
     the runtime's own media recorder instead of WebCodecs and a muxer, and the
     data is written into the page as values rather than asked for over the
     bridge. The Design Studio finish records Play, and a design run in a
-    browser, through the browser's capture of this tab, cropped to the player
-    with Region Capture (F1 and F26 rewritten), at no schema version.
+    browser, through the browser's capture of this tab, limited to the player
+    with Element Capture or, failing that, Region Capture (F1 and F26
+    rewritten), at no schema version.
 
 ## Decisions
 

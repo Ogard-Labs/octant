@@ -216,6 +216,20 @@
   border-bottom: 1px solid var(--oct-border);
 }
 
+/* Element Capture records the player only while it forms its own flat
+   stacking context; the mark is on it for as long as it records. */
+[data-octant-recording-target] {
+  isolation: isolate;
+  transform-style: flat;
+}
+
+/* The crop alone records whatever is drawn over the player's box, so while
+   such a recording runs Octant's own tooltips and notices stay hidden. */
+:root[data-octant-recording-cropped] .octant-tooltip__positioner,
+:root[data-octant-recording-cropped] .toast-stack {
+  visibility: hidden;
+}
+
 .canvas-design__errors {
   display: grid;
   gap: var(--oct-space-1);

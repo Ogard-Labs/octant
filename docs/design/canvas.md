@@ -4083,18 +4083,25 @@ slides, and beside a design run in a browser frame (**Record video** for an
 animation, which captures first, then runs it again from its start). It opens
 the browser's share prompt, asking for this tab first, as video alone, with no
 switching away; nothing is recorded until the person picks this tab. The
-capture must be one picture of a browser tab with no sound, and Region Capture
-then crops it to the player's stage, or to the running frame, so nothing else
-on the page reaches the video. The crop takes only on a capture of the tab
-that holds the player, so it is also the check that the person picked this
-tab. Picking a window, a screen, or another tab, or closing the prompt, lets
-the capture go at once and says plainly that nothing was recorded and why.
-While it records, Play shows **Recording** beside **Stop recording**, and the
-browser shows its own sharing mark; the browser's **Stop sharing**, **Stop
-recording**, the end of the run, closing the player, or five minutes end it,
-and the video is saved as above. Only a browser with the share prompt, Region
-Capture, and a recorder that writes MP4 or WebM offers it, which today means a
-Chromium-based one. Elsewhere there is no **Record**: a line under the
+capture must be one picture of a browser tab with no sound, and it is then
+limited to the player's stage, or to the running frame. With Element Capture,
+where the browser has it, only that element and what it draws are recorded,
+so nothing else on the page, and nothing Octant draws over the player, reaches
+the video. Where the browser has only Region Capture, the crop keeps the
+player's box, so what Octant draws over that box can appear too; while such a
+recording runs, Octant hides its own tooltips and notices. Either limit takes
+only on a capture of the tab that holds the player, so it is also the check
+that the person picked this tab. Picking a window, a screen, or another tab,
+or closing the prompt, lets the capture go at once and says plainly that
+nothing was recorded and why, and a player that closes while the limit is
+being applied records nothing. While it records, the player's bar shows
+**Recording**, with a live dot, beside **Stop recording**; that is the one
+mark in the desktop app, and a browser also shows its own sharing mark. The
+browser's **Stop sharing**, **Stop recording**, the end of the run, closing
+the player, or five minutes end it, and the video is saved as above. Only a
+browser with the share prompt, Element or Region Capture, and a recorder that
+writes MP4 or WebM offers it, which today means a Chromium-based one.
+Elsewhere there is no **Record**: a line under the
 player's bar says why in its place, "Recording is off: this browser can't
 limit a recording to the frame." (or can't record a tab, or records no video
 Octant can save). An off button read as one that was on. In the desktop app the window's own session

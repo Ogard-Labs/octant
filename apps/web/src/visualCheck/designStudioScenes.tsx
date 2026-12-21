@@ -688,7 +688,7 @@ const sceneTabCapture: TabCapturePort = {
   isTypeSupported: () => true,
 };
 
-/** A browser that captures a tab but cannot crop it to the player. */
+/** A browser that captures a tab but cannot limit it to the player. */
 const sceneTabCaptureWithoutCrop: TabCapturePort = {
   getDisplayMedia: sceneSharePrompt,
   isTypeSupported: () => true,
