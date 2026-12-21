@@ -664,10 +664,15 @@ export function HostDataSettingsSection({
                 {...(backupLabelValid
                   ? {}
                   : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
+                autoCapitalize="off"
+                autoComplete="off"
                 id={backupLabelId}
                 maxLength={64}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                placeholder="Label (optional)"
+                // The placeholder shows the form a label takes; a word that is
+                // not one is no misspelling to underline.
+                placeholder="before-upgrade"
+                spellCheck={false}
                 value={backupLabel}
               />
               <OctantButton

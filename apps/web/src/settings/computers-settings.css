@@ -46,3 +46,12 @@
 .setfold__body > .remote-setup__details {
   margin-top: 0;
 }
+
+/* A refused value keeps its danger edge while the person types in it. The
+   pointer's focus edge (octant.css) outweighs the shared invalid edge
+   (components.css), so a backup label with a capital lost its red edge while
+   its red line showed. */
+:is(#settings-data, #settings-remote-access, #settings-host, #settings-permissions)
+  .oct-field[aria-invalid="true"]:focus {
+  border-color: var(--destructive);
+}
