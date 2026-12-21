@@ -2504,7 +2504,9 @@ some computers, it reads, lists and names only those (maintainer decision,
 
 - **Rows** stand under the Board's own headings, Waiting, In progress and Ready,
   newest first, and say the Board's own state: the same derivation, and for a
-  waiting row the Board's own reason. No other status word exists here. A row
+  waiting row the Board's own reason. No other status word exists here. A
+  heading's count stands 8px after its name, as a Home tile's does: at the far
+  edge of a wide page it stood 1,000px from the word it counts. A row
   is a thread, a coordinator, a subagent under the thread it works for, or a
   thread whose routine run has not ended. A coordinator delivers nothing, so no
   delivery evidence ever files it. A Chat thread, which has no board, is a row
