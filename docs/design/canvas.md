@@ -3440,6 +3440,10 @@ nothing waits, and that the earlier suggestion, if one waited, is withdrawn.
 only. The guidance travels with `read` and the result, never in the first
 prompt.
 
+**Refine** tells the person the same: "The agent's revision is held for your
+review above the Canvas." A revision that changes nothing says instead that
+the agent's earlier suggestion was withdrawn, or that nothing waits for review.
+
 The tab shows a waiting suggestion in a notice above the Canvas, with
 **Review**. The review lists each change in reading order with a comparison
 and **Accept** and **Reject**:

@@ -224,6 +224,7 @@ import {
   canvasDocumentWithPage,
 } from "./CanvasPageSetupPanel";
 import type {
+  CanvasReviseSuggested,
   CanvasSuggestionDecision,
   CanvasSuggestionScope,
   CanvasSuggestionView,
@@ -1084,12 +1085,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   );
 
   const handleRevise = useCallback(
-    async (request: CanvasReviseRequest): Promise<boolean | "suggested"> => {
+    async (request: CanvasReviseRequest): Promise<boolean | CanvasReviseSuggested> => {
       if (props.client?.revise === undefined) return false;
       const result = await props.client.revise(request);
       if (result.kind === "suggested") {
         await loadSuggestions();
-        return "suggested";
+        return result.suggestion;
       }
       if (result.kind !== "accepted") return false;
       const loaded = await loadCanvas();

@@ -4,6 +4,7 @@ import type {
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
+import type { CanvasReviseSuggested } from "@octant/contracts/canvas-suggestion";
 import { useCallback, useState } from "react";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -22,12 +23,22 @@ export interface ReviseCanvasDraftProps {
     "schemaVersion" | "kind" | "requestId" | "expectedSequence" | "prompt"
   >;
   /**
-   * True when the revision was saved, `"suggested"` when the Canvas holds
-   * the agent's revision as a suggestion for the person to review instead.
+   * True when the revision was saved. When the Canvas has its agent suggest,
+   * what became of the suggestion instead: held for the person to review, or,
+   * when it changes nothing, none left waiting.
    */
-  readonly onRevise: (request: CanvasReviseRequest) => Promise<boolean | "suggested">;
+  readonly onRevise: (request: CanvasReviseRequest) => Promise<boolean | CanvasReviseSuggested>;
   /** Closes the dialog without revising; absent, the form offers no Cancel. */
   readonly onCancel?: () => void;
+}
+
+/** What Refine says when the Canvas held the agent's revision rather than saving it. */
+export function suggestedMessage(suggested: CanvasReviseSuggested): string {
+  if (suggested.changes > 0)
+    return "The agent's revision is held for your review above the Canvas.";
+  return suggested.replaced
+    ? "The revision changed nothing, so the agent's earlier suggestion was withdrawn."
+    : "The revision changed nothing, so nothing waits for your review.";
 }
 
 export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
@@ -55,9 +66,9 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
     };
     const accepted = await props.onRevise(request);
     setSubmitting(false);
-    if (accepted === "suggested") {
+    if (typeof accepted === "object") {
       setPrompt("");
-      setMessage("Held as a suggestion. Review it above the Canvas.");
+      setMessage(suggestedMessage(accepted));
       return;
     }
     if (accepted) {

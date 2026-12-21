@@ -68,7 +68,23 @@ describe("Canvas revision UI", () => {
     );
   });
 
-  it("says a revision the Canvas held as a suggestion waits for review", async () => {
+  it.each([
+    {
+      outcome: "held for review",
+      suggested: { changes: 2, replaced: false },
+      says: "The agent's revision is held for your review above the Canvas.",
+    },
+    {
+      outcome: "taking back the earlier suggestion",
+      suggested: { changes: 0, replaced: true },
+      says: "The revision changed nothing, so the agent's earlier suggestion was withdrawn.",
+    },
+    {
+      outcome: "leaving nothing to review",
+      suggested: { changes: 0, replaced: false },
+      says: "The revision changed nothing, so nothing waits for your review.",
+    },
+  ])("says when the Canvas held the agent's revision: $outcome", async ({ suggested, says }) => {
     const user = userEvent.setup();
     render(
       <ReviseCanvasDraft
@@ -93,14 +109,18 @@ describe("Canvas revision UI", () => {
             permissionPersistence: "current-session",
           },
         }}
-        onRevise={async () => "suggested"}
+        onRevise={async () => ({
+          suggestionId: "44444444-4444-4444-8444-444444444444" as never,
+          canvasId: "11111111-1111-4111-8111-111111111111" as never,
+          baseVersionId: "55555555-5555-4555-8555-555555555555" as never,
+          baseSequence: 1 as never,
+          ...suggested,
+        })}
       />,
     );
     await user.type(screen.getByLabelText("Revision prompt"), "Shorten the intro");
     await user.click(screen.getByTestId("canvas-revise-submit"));
-    expect(
-      await screen.findByText("Held as a suggestion. Review it above the Canvas."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(says)).toBeInTheDocument();
     expect(screen.getByLabelText("Revision prompt")).toHaveValue("");
   });
 
