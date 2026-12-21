@@ -22,7 +22,11 @@ import {
 import { canvasDesignSystemSeries } from "@octant/domain/canvas-design-system-policy";
 import { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 import { layoutCanvasSankey } from "@octant/domain/canvas-sankey-layout";
-import { canvasSlopeReadings, layoutCanvasSlope } from "@octant/domain/canvas-slope-layout";
+import {
+  canvasSlopeReadingFormat,
+  canvasSlopeReadings,
+  layoutCanvasSlope,
+} from "@octant/domain/canvas-slope-layout";
 import {
   canvasWaterfallSteps,
   layoutCanvasWaterfall,
@@ -321,9 +325,13 @@ export function canvasExportChangeChartReadings(
       const points = block.series[0]?.points;
       const from = categoryText(points?.[0]?.x ?? "", block, label);
       const to = categoryText(points?.[1]?.x ?? "", block, label);
+      // Every reading of a slope shares the chart's decimals, as its picture does.
+      const shared = canvasSlopeReadingFormat(block);
+      const readShared = (value: number) => label(formatCanvasChartReading(value, shared));
+      const changeShared = (value: number) => label(formatCanvasChartChange(value, shared));
       return canvasSlopeReadings(block.series).map(
         (reading) =>
-          `${label(reading.label)}: ${read(reading.start)} at ${from}, ${read(reading.end)} at ${to}, ${change(reading.change)}${
+          `${label(reading.label)}: ${readShared(reading.start)} at ${from}, ${readShared(reading.end)} at ${to}, ${changeShared(reading.change)}${
             reading.ratio === undefined ? "" : ` (${formatCanvasChartPercent(reading.ratio, true)})`
           }`,
       );
@@ -1054,7 +1062,7 @@ function waterfall(
  * A bullet chart as the window draws it, from the same layout: each row's
  * bands in the axis ink lightening as they rise, its reading as a narrow bar
  * in the first series colour, its target as a tick in the text ink, and its
- * reading written at the right.
+ * reading written just after the row's marks.
  */
 function bullet(
   block: ChartBlock,
@@ -1093,9 +1101,7 @@ function bullet(
       ),
       `<rect x="${round(row.bar.x)}" y="${round(row.bar.y)}" width="${round(row.bar.width)}" height="${round(row.bar.height)}" fill="${seriesColor(0, palette)}"/>`,
       `<rect x="${round(row.targetX - 1)}" y="${round(row.top + 3)}" width="2" height="${round(row.height - 6)}" fill="${EXPORT_INK}"/>`,
-      svgText(WIDTH, row.middle + 4, formatCanvasChartReading(row.reading, block), {
-        anchor: "end",
-      }),
+      svgText(row.end + 8, row.middle + 4, formatCanvasChartReading(row.reading, block)),
     );
   }
   return {
@@ -1128,6 +1134,7 @@ function slope(
     height,
     gutter: 150,
   });
+  const shared = canvasSlopeReadingFormat(block);
   const parts: string[] = [];
   for (const [index, x] of [layout.x1, layout.x2].entries()) {
     const category = layout.categories[index === 0 ? 0 : 1];
@@ -1143,8 +1150,8 @@ function slope(
   for (const line of layout.lines) {
     const color = seriesColor(line.seriesIndex, palette);
     const dash = seriesDash(line.seriesIndex);
-    const start = formatCanvasChartReading(line.start, block);
-    const end = formatCanvasChartReading(line.end, block);
+    const start = formatCanvasChartReading(line.start, shared);
+    const end = formatCanvasChartReading(line.end, shared);
     parts.push(
       `<line x1="${round(layout.x1)}" y1="${round(line.y1)}" x2="${round(layout.x2)}" y2="${round(line.y2)}" stroke="${color}" stroke-width="${String(CHART_LINE_WIDTH)}" stroke-linecap="round"${dash === undefined ? "" : ` stroke-dasharray="${dash}"`}/>`,
       `<circle cx="${round(layout.x1)}" cy="${round(line.y1)}" r="${String(CHART_DOT_RADIUS)}" fill="${color}"/>`,

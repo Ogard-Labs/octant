@@ -83,6 +83,12 @@ export interface CanvasBulletRowLayout extends CanvasBulletRow {
     readonly height: number;
   };
   readonly targetX: number;
+  /**
+   * Where the row's marks end on the right: its last band, its reading, or
+   * its target, whichever reaches furthest. The reading is written just after
+   * it, so it stays beside its own row rather than at the axis's far end.
+   */
+  readonly end: number;
 }
 
 export interface CanvasBulletLayout {
@@ -107,7 +113,7 @@ const BAR_SHARE = 1 / 3;
 /**
  * Rows top to bottom in series order, each `rowHeight` tall with a gap
  * between, labels in a left gutter of `gutter`, and room on the right of
- * `tail` for each row's written reading. The axis's labels sit below the last
+ * `tail` for a reading written after a row that reaches the axis's end. The axis's labels sit below the last
  * row in `bottom`.
  */
 export function layoutCanvasBullet(input: {
@@ -137,6 +143,8 @@ export function layoutCanvasBullet(input: {
       const x = xAt(lower);
       return { level, x, width: Math.max(0, xAt(upper) - x) };
     });
+    const barWidth = Math.max(1, xAt(row.reading) - xAt(0));
+    const targetX = xAt(row.target);
     return {
       ...row,
       top: rowTop,
@@ -146,10 +154,11 @@ export function layoutCanvasBullet(input: {
       bar: {
         x: xAt(0),
         y: rowTop + (rowHeight - barHeight) / 2,
-        width: Math.max(1, xAt(row.reading) - xAt(0)),
+        width: barWidth,
         height: barHeight,
       },
-      targetX: xAt(row.target),
+      targetX,
+      end: Math.max(xAt(0) + barWidth, targetX, ...bandRects.map((band) => band.x + band.width)),
     };
   });
   return {

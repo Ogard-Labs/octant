@@ -374,8 +374,16 @@ describe("rendering a canvas as a document", () => {
     expect(markdown.body).toContain("- This year: total 510");
     expect(markdown.body).toContain("- North: 84, goal 90, 93.3% of goal, band 3 of 3");
     expect(markdown.body).toContain("- Free: 6.9 at Spring, 6.4 at Autumn, \u22120.5 (\u22127.2%)");
+    expect(markdown.body).toContain("- Pro: 7.8 at Spring, 8.0 at Autumn, +0.2 (+2.6%)");
     const html = renderArtifactHtml(definition(blocks));
     if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    // A bullet's reading follows its own row's marks rather than the axis's
+    // far end, and a slope writes Pro's 8 as 8.0 beside its 7.8.
+    const north = /<text x="([\d.]+)"([^>]*)>84<\/text>/.exec(html.body);
+    expect(north?.[2]).not.toContain("text-anchor");
+    expect(Number(north?.[1])).toBeLessThan(500);
+    expect(html.body).toContain(">Pro 7.8</text>");
+    expect(html.body).toContain(">8.0 Pro</text>");
     expect(html.body).toContain('aria-label="waterfall chart of 6 steps"');
     expect(html.body).toContain('aria-label="bullet chart of 3 rows against their goals"');
     expect(html.body).toContain("Price rise: +180, running total 600");

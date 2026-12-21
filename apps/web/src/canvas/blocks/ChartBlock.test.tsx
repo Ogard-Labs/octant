@@ -69,6 +69,10 @@ describe("chart marks", () => {
     expect(within(slope as HTMLElement).getByRole("row", { name: /Free/ })).toHaveTextContent(
       "Free6.96.4\u22120.5\u22127.2%",
     );
+    // Every reading of a slope shares the chart's decimals: Pro's 8 reads 8.0.
+    expect(within(slope as HTMLElement).getByRole("row", { name: /Pro/ })).toHaveTextContent(
+      "Pro7.88.0+0.2+2.6%",
+    );
     // A waterfall keys its rises, falls, and totals in words, not by colour alone.
     expect(screen.getAllByRole("list", { name: "Key" })[0]).toHaveTextContent("RiseFallTotal");
   });

@@ -44,4 +44,19 @@ describe("bullet layout", () => {
     expect(north?.bandRects[1]?.x).toBeCloseTo(192);
     expect(north?.bandRects[1]?.width).toBeCloseTo(37.333, 2);
   });
+
+  it("ends each row where its furthest mark ends, so its reading sits beside it", () => {
+    const layout = layoutCanvasBullet({ points, width: 400, gutter: 80, tail: 40 });
+    // North's last band (100) reaches past its reading (84) and goal (90);
+    // the axis runs on to 150, which a reading at the far edge would follow.
+    expect(layout.rows[0]?.end).toBeCloseTo(80 + (100 * 280) / 150);
+    expect(layout.rows[0]?.end).toBeLessThan(layout.plot.right);
+    const [past] = layoutCanvasBullet({
+      points: [{ x: "East", y: 130, target: 100, bands: [60, 80, 120] }],
+      width: 400,
+      gutter: 80,
+      tail: 40,
+    }).rows;
+    expect(past?.end).toBeCloseTo((past?.bar.x ?? 0) + (past?.bar.width ?? 0));
+  });
 });

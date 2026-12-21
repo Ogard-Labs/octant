@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { satisfactionShiftExample } from "./canvasChartExamples";
-import { canvasSlopeReadings, layoutCanvasSlope, spreadCanvasLabels } from "./canvasSlopeLayout";
+import { formatCanvasChartReading } from "./canvasChartReadings";
+import {
+  canvasSlopeReadingFormat,
+  canvasSlopeReadings,
+  layoutCanvasSlope,
+  spreadCanvasLabels,
+} from "./canvasSlopeLayout";
 
 describe("slope layout", () => {
   const series = satisfactionShiftExample.series;
+
+  it("writes every reading to the places the chart's readings share", () => {
+    const shared = canvasSlopeReadingFormat(satisfactionShiftExample);
+    expect(shared.decimals).toBe(1);
+    expect(formatCanvasChartReading(8, shared, "en-US")).toBe("8.0");
+    expect(formatCanvasChartReading(7.8, shared, "en-US")).toBe("7.8");
+  });
 
   it("reads each series' start, end, and change", () => {
     const readings = canvasSlopeReadings(series);

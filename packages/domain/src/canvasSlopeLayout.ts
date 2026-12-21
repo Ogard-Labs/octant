@@ -1,5 +1,7 @@
+import type { CanvasNumberFormat } from "@octant/contracts/canvas";
 import {
   canvasChartAxisShare,
+  canvasChartReadingDecimals,
   canvasChartValueAxis,
   type CanvasChartValueAxis,
 } from "./canvasChartReadings";
@@ -32,6 +34,30 @@ export interface CanvasSlopeReading {
   readonly change: number;
   /** The change as a share of the start, or undefined when the start is zero. */
   readonly ratio: number | undefined;
+}
+
+/**
+ * How a slope chart writes its readings: its format and unit, with every
+ * plain reading to the places the chart's readings share, so both ends of
+ * every line, and the change between them, read alike ("8.0" beside "7.5").
+ * Every series counts, shown or hidden, so hiding one never rewrites the rest.
+ */
+export function canvasSlopeReadingFormat(block: {
+  readonly format?: CanvasNumberFormat | undefined;
+  readonly unit?: string | undefined;
+  readonly series: ReadonlyArray<CanvasSlopeSeries>;
+}): {
+  readonly format?: CanvasNumberFormat | undefined;
+  readonly unit?: string | undefined;
+  readonly decimals: number;
+} {
+  return {
+    format: block.format,
+    unit: block.unit,
+    decimals: canvasChartReadingDecimals(
+      block.series.flatMap((item) => item.points.slice(0, 2).map((point) => point.y)),
+    ),
+  };
 }
 
 /** Each series' start, end, and change, in series order. */

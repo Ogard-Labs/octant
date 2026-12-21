@@ -416,10 +416,15 @@ the axis ink carries each bar's end level across to the next bar. A bullet
 row draws its bands behind the reading as greys that lighten as they rise:
 the text ink at 16%, 10%, and 6%. The reading is a bar a third of the row
 high in the first series hue. The target is a 2px tick in the text ink,
-keyed as Goal by its shape. A slope draws each series as a line in its hue and dash with a
-dot at both ends. The series name and first reading sit at the left end, and
-the last reading at the right. End labels that would collide are spread
-apart, and a moved label keeps a short leader in the axis ink. The legend of
+keyed as Goal by its shape. The row's reading is written 8px after the
+furthest of its bands, bar, and target, so it stays beside its own row on a
+wide window rather than at the axis's far end. A slope draws each series as
+a line in its hue and dash with a dot at both ends, at most 520px between its
+two axes, because a wider span flattens the slopes it exists to show. The
+series name and first reading sit at the left end, and the last reading at
+the right. Every reading and change is written to the places the chart's
+readings share, so 8 reads 8.0 beside 7.5. End labels that would collide are
+spread apart, and a moved label keeps a short leader in the axis ink. The legend of
 a waterfall and a bullet is a fixed key, because they hold one series. A
 slope's legend toggles its series. Under forced colours a waterfall's totals
 and a bullet's bands fall to `GrayText` and the target to `CanvasText`, so

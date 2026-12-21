@@ -10,7 +10,11 @@ import {
   formatCanvasChartPercent,
   formatCanvasChartReading,
 } from "@octant/domain/canvas-chart-readings";
-import { canvasSlopeReadings, layoutCanvasSlope } from "@octant/domain/canvas-slope-layout";
+import {
+  canvasSlopeReadingFormat,
+  canvasSlopeReadings,
+  layoutCanvasSlope,
+} from "@octant/domain/canvas-slope-layout";
 import {
   canvasWaterfallSteps,
   layoutCanvasWaterfall,
@@ -305,7 +309,8 @@ function WaterfallChart({
 /**
  * Rows top to bottom on one value axis from zero: each row's bands behind it
  * in neutral fills, its reading as a narrow bar in the series hue, and its
- * target as a tick across the bar. The reading is written at the right.
+ * target as a tick across the bar. The reading is written just after the
+ * row's marks, so it stays beside its own row at any width.
  */
 function BulletChart({
   block,
@@ -444,8 +449,7 @@ function BulletChart({
                 aria-hidden="true"
                 className="canvas-chart__reading"
                 dominantBaseline="middle"
-                textAnchor="end"
-                x={width}
+                x={row.end + 8}
                 y={row.middle}
               >
                 {read(row.reading)}
@@ -471,12 +475,16 @@ function BulletChart({
 
 const SLOPE_MIN_HEIGHT = 220;
 const SLOPE_LABEL_SPACING = 14;
+// Between its two axes a slope reads as a slope only so wide: past this the
+// lines flatten and the labels drift from each other across a wide window.
+const SLOPE_MAX_SPAN = 520;
 
 /**
  * One line per series from its reading at the first category, on the left
  * axis, to its reading at the second, on the right, each end named beside it.
  * Ends too close to read apart have their labels pushed apart, with a short
- * leader back to the end.
+ * leader back to the end. The span between the axes stops at
+ * `SLOPE_MAX_SPAN`, and every reading shares the chart's decimals.
  */
 function SlopeChart({
   block,
@@ -494,7 +502,8 @@ function SlopeChart({
   const visible = block.series
     .map((series, index) => ({ series, index }))
     .filter((item) => !hidden.has(item.series.seriesId));
-  const read = (value: number) => formatCanvasChartReading(value, block);
+  const shared = canvasSlopeReadingFormat(block);
+  const read = (value: number) => formatCanvasChartReading(value, shared);
   const longest = Math.max(
     0,
     ...visible.flatMap((item) =>
@@ -503,9 +512,10 @@ function SlopeChart({
   );
   const gutter = Math.min(width * 0.34, Math.max(72, longest * 6.5 + 16));
   const height = Math.max(SLOPE_MIN_HEIGHT, visible.length * SLOPE_LABEL_SPACING + 48);
+  const drawnWidth = Math.min(width, gutter * 2 + SLOPE_MAX_SPAN);
   const layout = layoutCanvasSlope({
     series: visible.map((item) => item.series),
-    width,
+    width: drawnWidth,
     height,
     gutter,
   });
@@ -518,7 +528,7 @@ function SlopeChart({
     if (line === undefined) return "";
     const share =
       line.ratio === undefined ? "" : ` (${formatCanvasChartPercent(line.ratio, true)})`;
-    return `${formatCanvasChartChange(line.change, block)}${share}`;
+    return `${formatCanvasChartChange(line.change, shared)}${share}`;
   };
   const hovered = hover === undefined ? undefined : layout.lines[hover];
   const hoveredIndex = hover === undefined ? 0 : (visible[hover]?.index ?? 0);
@@ -532,7 +542,8 @@ function SlopeChart({
             { seriesIndex: hoveredIndex, seriesLabel: toName, valueLabel: read(hovered.end) },
             { seriesIndex: hoveredIndex, seriesLabel: "Change", valueLabel: change(hover) },
           ],
-          x: 0.5,
+          // The tip is placed from the plot's full width; the chart may stop short of it.
+          x: width > 0 ? clampUnit(drawnWidth / 2 / width) : 0.5,
           y: clampUnit(Math.min(hovered.y1, hovered.y2) / height),
         };
   const labelRoom = gutter - 12;
@@ -545,8 +556,8 @@ function SlopeChart({
           className="canvas-chart__svg"
           height={height}
           role="img"
-          viewBox={`0 0 ${String(width)} ${String(height)}`}
-          width={width}
+          viewBox={`0 0 ${String(drawnWidth)} ${String(height)}`}
+          width={drawnWidth}
         >
           <g aria-hidden="true">
             {[
@@ -721,7 +732,8 @@ export function BulletTable({ block }: { readonly block: CanvasChartBlock }) {
 export function SlopeTable({ block }: { readonly block: CanvasChartBlock }) {
   const readings = canvasSlopeReadings(block.series);
   const points = block.series[0]?.points;
-  const read = (value: number) => formatCanvasChartReading(value, block);
+  const shared = canvasSlopeReadingFormat(block);
+  const read = (value: number) => formatCanvasChartReading(value, shared);
   return (
     <table aria-label="Chart readings" className="ds-table">
       <thead>
@@ -739,7 +751,7 @@ export function SlopeTable({ block }: { readonly block: CanvasChartBlock }) {
             <th scope="row">{reading.label}</th>
             <td>{read(reading.start)}</td>
             <td>{read(reading.end)}</td>
-            <td>{formatCanvasChartChange(reading.change, block)}</td>
+            <td>{formatCanvasChartChange(reading.change, shared)}</td>
             <td>
               {reading.ratio === undefined ? "—" : formatCanvasChartPercent(reading.ratio, true)}
             </td>
