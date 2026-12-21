@@ -62,6 +62,15 @@ describe("XLSX number formats", () => {
   });
 });
 
+/**
+ * How long reading the unclosed parts below may take. Each part repeats a
+ * tag hundreds of thousands of times, so a read whose time grows with the
+ * square of its length runs for minutes on them; a read that grows with the
+ * length took about two seconds on a loaded Windows runner. Ten seconds
+ * leaves that runner room and still fails a read that scales badly.
+ */
+const UNCLOSED_PARTS_READ_CEILING_MS = 10_000;
+
 describe("XLSX worksheet parts", () => {
   it("reads frozen panes, custom widths, banding, data bars, and validation", () => {
     const sheet = `<worksheet><sheetViews><sheetView workbookViewId="0"><pane xSplit="1" ySplit="3" topLeftCell="B4" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><cols><col min="1" max="1" width="22.86" customWidth="1"/><col min="2" max="3" width="9.14"/></cols><sheetData/><conditionalFormatting sqref="A2:C9"><cfRule type="expression" dxfId="0" priority="1"><formula>MOD(ROW(),2)=1</formula></cfRule></conditionalFormatting><conditionalFormatting sqref="C2:C9"><cfRule type="dataBar" priority="2"><dataBar><cfvo type="min"/><cfvo type="max"/><color rgb="FF638EC6"/></dataBar></cfRule></conditionalFormatting><dataValidations count="4"><dataValidation type="list" sqref="A2:A9"><formula1>&quot;Design, Platform,Design&quot;</formula1></dataValidation><dataValidation type="decimal" operator="between" sqref="C2:C9"><formula1>0</formula1><formula2>100</formula2></dataValidation><dataValidation type="list" sqref="B2:B9"><formula1>$F$1:$F$4</formula1></dataValidation><dataValidation type="whole" operator="lessThanOrEqual" sqref="D2:E9"><formula1>5</formula1></dataValidation></dataValidations></worksheet>`;
@@ -91,33 +100,39 @@ describe("XLSX worksheet parts", () => {
     });
   });
 
-  it("reads a worksheet written to repeat an unclosed part in time that grows with its length", () => {
-    const parts = [
-      "<numFmt numFmtId='1'".repeat(100_000),
-      `<cellXfs>${"<xf numFmtId='14'".repeat(100_000)}`,
-      "<col min='1'".repeat(100_000),
-      "<pane state='frozen'".repeat(100_000),
-      "<conditionalFormatting sqref='A1'><cfRule type='dataBar'>".repeat(50_000),
-      "<dataValidation type='list' sqref='A1'><formula1>".repeat(50_000),
-      "<definedName name='OctantTotals'>".repeat(100_000),
-      "<conditionalFormatting sqref='A1'><cfRule type='expression' dxfId='0'><formula>".repeat(
-        50_000,
-      ),
-      `<dxfs>${"<dxf><fill><patternFill><bgColor".repeat(100_000)}`,
-      "<definedName name='OctantFormat_percent_1'>".repeat(100_000),
-    ];
-    const started = performance.now();
-    for (const part of parts) {
-      readXlsxStyleClasses(part);
-      readXlsxSheetParts(part);
-      readXlsxTotalsRows(part);
-      readXlsxDifferentialFills(part);
-      readXlsxCellFormats(part);
-    }
-    readXlsxToneRuleFormula(`${"NOT(".repeat(100_000)}LEN(A2)=0${")".repeat(100_000)}`);
-    readXlsxToneRuleFormula(`ISNUMBER(SEARCH("${'""'.repeat(100_000)}",A2))`);
-    expect(performance.now() - started).toBeLessThan(2_000);
-  });
+  it(
+    "reads a worksheet written to repeat an unclosed part in time that grows with its length",
+    () => {
+      const parts = [
+        "<numFmt numFmtId='1'".repeat(100_000),
+        `<cellXfs>${"<xf numFmtId='14'".repeat(100_000)}`,
+        "<col min='1'".repeat(100_000),
+        "<pane state='frozen'".repeat(100_000),
+        "<conditionalFormatting sqref='A1'><cfRule type='dataBar'>".repeat(50_000),
+        "<dataValidation type='list' sqref='A1'><formula1>".repeat(50_000),
+        "<definedName name='OctantTotals'>".repeat(100_000),
+        "<conditionalFormatting sqref='A1'><cfRule type='expression' dxfId='0'><formula>".repeat(
+          50_000,
+        ),
+        `<dxfs>${"<dxf><fill><patternFill><bgColor".repeat(100_000)}`,
+        "<definedName name='OctantFormat_percent_1'>".repeat(100_000),
+      ];
+      const started = performance.now();
+      for (const part of parts) {
+        readXlsxStyleClasses(part);
+        readXlsxSheetParts(part);
+        readXlsxTotalsRows(part);
+        readXlsxDifferentialFills(part);
+        readXlsxCellFormats(part);
+      }
+      readXlsxToneRuleFormula(`${"NOT(".repeat(100_000)}LEN(A2)=0${")".repeat(100_000)}`);
+      readXlsxToneRuleFormula(`ISNUMBER(SEARCH("${'""'.repeat(100_000)}",A2))`);
+      expect(performance.now() - started).toBeLessThan(UNCLOSED_PARTS_READ_CEILING_MS);
+      // The test's own time limit sits past the ceiling, so a slow read fails
+      // on the ceiling with its time rather than on the runner's limit.
+    },
+    3 * UNCLOSED_PARTS_READ_CEILING_MS,
+  );
 
   it("reads a part's attributes in either quote, as XML allows", () => {
     const parts = readXlsxSheetParts(
