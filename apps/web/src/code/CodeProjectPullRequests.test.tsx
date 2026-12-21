@@ -466,6 +466,29 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText(/octant\/octant#14 ready to merge/)).toBeNull();
   });
 
+  it("counts the pull requests the bulk dialog cannot list in its one line under the title", async () => {
+    const user = userEvent.setup();
+    const base = view().rows[0];
+    if (base === undefined) throw new Error("fixture has a row");
+    const snapshot = view({ rows: [base, { ...base, number: 20, linkedThreads: [] }] });
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        babysitClient={{
+          queryProjectPullRequestSwitches: vi.fn(),
+          setProjectPullRequestAutoFix: vi.fn(),
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Babysit pull requests" }));
+    // Two lines under the title were two detail lines; the count joins the one.
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      "Each thread repairs its pull request until it is ready to merge. " +
+        "1 pull request has no linked Code thread and is not listed.",
+    );
+  });
+
   it("bulk-starts only chosen PRs with shared rules, preserves active watches and retries just the failure", async () => {
     const user = userEvent.setup();
     const base = view().rows[0]!;

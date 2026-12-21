@@ -1906,17 +1906,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The list of requests stands apart from the rules under it, which apply to
-   every request ticked: run together, the checks rule read as one more row. */
-/* The pull requests end on a hairline 12px above the rules for all of them,
-   so "Require all checks" does not read as one more pull request. */
+/* The list of requests stands 16px above the rules that apply to every
+   request ticked, with no hairline: it was the one rule inside a dialog's body
+   in this group of dialogs. */
 .pr-page__watch-choices {
   display: grid;
   gap: var(--oct-space-2);
   max-height: 40dvh;
   margin-block-end: var(--oct-space-1);
   padding-block-end: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
   overflow-y: auto;
 }
 
