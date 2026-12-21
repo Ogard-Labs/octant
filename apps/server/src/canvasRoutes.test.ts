@@ -61,6 +61,7 @@ import { liveWorkFilesystem } from "./work/workFilesystemPort";
 import { CanvasProjection } from "./canvas/canvasProjection";
 import { CanvasService } from "./canvas/canvasService";
 import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canvasLibraryService";
+import { transformCanvasJsx } from "./canvas/canvasDesignJsx";
 import { CanvasDesignRunTickets } from "./canvas/canvasDesignPage";
 import { CanvasShareEventStore, registerCanvasShareEvents } from "./canvas/canvasShareEventStore";
 import {
@@ -1214,7 +1215,10 @@ describe("canvas routes", () => {
     expect(body.workspace).toEqual({ kind: "chat-virtual", projectId: null });
   });
 
-  it("hands an authorized window its Canvas as one HTML file with its images, and another Project's window nothing", async () => {
+  it("hands an authorized window its Canvas as one HTML file with its images and its JSX as script, and another Project's window nothing", async () => {
+    // Nothing in this file has loaded the JSX transform yet, so the file is
+    // drawn by a server that has not.
+    expect(transformCanvasJsx("<b />").ok).toBe(false);
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
@@ -1250,6 +1254,22 @@ describe("canvas routes", () => {
                   frameId: "home" as never,
                   title: "Home",
                   html: '<img src="octant-asset:hero" alt="">',
+                },
+              ],
+            },
+            {
+              blockId: "counter" as never,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Counter",
+              size: "phone",
+              runsScript: true,
+              libraries: ["react"],
+              frames: [
+                {
+                  frameId: "start" as never,
+                  title: "Start",
+                  html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(document.getElementById("root")).render(<b>Hi</b>);</script>',
                 },
               ],
             },
@@ -1346,6 +1366,11 @@ describe("canvas routes", () => {
     expect(html).toContain("<h1>Quarterly summary</h1>");
     expect(html).toContain('sandbox=""');
     expect(html).toContain("data:image/png;base64,iVBORw0KGgo=");
+    // The running design's JSX is written as script, not as a page that
+    // throws because the transform had not loaded.
+    expect(html).toContain("React.createElement(");
+    expect(html).not.toContain("text/jsx");
+    expect(html).not.toContain("has not loaded");
     // The file is the reader's; none of the host's identities travel in it.
     for (const leak of [
       String(projectId),

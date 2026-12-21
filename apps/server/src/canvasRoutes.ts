@@ -3738,6 +3738,9 @@ async function renderCanvasHtmlFileForReader(
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
+  // A running design's JSX is written as script, so the transform loads
+  // before the file is drawn, as on every other path that draws one.
+  await loadCanvasJsxTransform(definition.blocks);
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
     ...(frameTheme === undefined ? {} : { frameTheme }),
