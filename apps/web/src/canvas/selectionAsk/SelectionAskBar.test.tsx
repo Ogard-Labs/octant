@@ -77,24 +77,40 @@ describe("the bar on a selection", () => {
       chartType: "line",
       series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
     });
+    const revenue = decodeCanvasBlock({
+      ...base,
+      blockId: "revenue",
+      kind: "metric",
+      label: "Revenue",
+      value: 12,
+    });
+    // A deck holds two slides at the least.
     const decoded = decodeCanvasBlock({
       ...base,
       blockId: "deck",
       kind: "deck",
       title: "Launch deck",
-      slides: [{ slideId: "a", blockId: "signups" }],
+      slides: [
+        { slideId: "a", blockId: "signups" },
+        { slideId: "b", blockId: "revenue" },
+      ],
     });
     if (decoded.kind !== "deck") throw new Error("expected a deck");
     const deck: CanvasDeckBlock = decoded;
     const ask = vi.fn<CanvasSelectionAsk>(async () => ({ status: "sent" }));
     render(
       <CanvasSelectionAskContext.Provider value={ask}>
-        <DeckBlock block={deck} blocks={[chart, deck]} />
+        <DeckBlock block={deck} blocks={[chart, revenue, deck]} />
       </CanvasSelectionAskContext.Provider>,
+    );
+    expect(screen.getByRole("button", { name: "Ask the agent about slide 2" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
     );
     const open = screen.getByRole("button", { name: "Ask the agent about slide 1" });
     expect(open).toHaveAttribute("aria-expanded", "false");
     await user.click(open);
+    expect(open).toHaveAttribute("aria-expanded", "true");
     await user.click(screen.getByRole("button", { name: "Visualize this point" }));
     expect(ask).toHaveBeenCalledWith(
       { kind: "slide", blockId: "deck", slideBlockId: "signups", position: 1, title: "Chart" },
