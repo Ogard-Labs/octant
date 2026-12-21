@@ -1508,7 +1508,9 @@ The shelf's `data-shelf` value stays `completed`, separate from its label.
 
 The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
-them and the page's rows never disagree. A Code thread's
+them and the page's rows never disagree. Empty, it says so in those terms, "No
+unread finished threads": "Nothing waiting for review" read as nothing waiting
+anywhere while Agents listed an opened thread waiting on the Board. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and

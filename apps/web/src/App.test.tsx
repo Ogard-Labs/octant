@@ -2956,7 +2956,7 @@ describe("App", () => {
 
     // Nothing in this fixture is waiting, and the page says so.
     expect(await screen.findByRole("heading", { level: 1, name: "To review" })).toBeVisible();
-    expect(screen.getByText("Nothing waiting for review")).toBeVisible();
+    expect(screen.getByText("No unread finished threads")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: "Back to workspace" }));
     expect(screen.queryByRole("heading", { level: 1, name: "To review" })).toBeNull();
