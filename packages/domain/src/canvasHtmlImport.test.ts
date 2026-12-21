@@ -299,7 +299,7 @@ describe("a page that loads a library of the kit", () => {
     expect(canvasHtmlImportKitLibrary("https://unpkg.com/three@0.187.0", undefined)).toBe("three");
     expect(
       canvasHtmlImportKitLibrary(
-        "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/umd/react-dom.js",
+        "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/cjs/react-dom-client.production.js",
         "text/javascript",
       ),
     ).toBe("react");
@@ -310,6 +310,35 @@ describe("a page that loads a library of the kit", () => {
       undefined,
     );
     expect(canvasHtmlImportKitLibrary("not an address", undefined)).toBe(undefined);
+  });
+
+  it("reads only the kit's own files of a package, and the same build published another way", () => {
+    for (const [address, library] of [
+      ["https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js", "three"],
+      ["https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.js", "d3"],
+      ["https://unpkg.com/animejs@5.1.0/dist/bundles/anime.umd.js", "anime"],
+      ["https://unpkg.com/react@19.3.1/cjs/react.production.js", "react"],
+    ] as const) {
+      expect(canvasHtmlImportKitLibrary(address, undefined)).toBe(library);
+    }
+    for (const address of [
+      "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/controls/OrbitControls.js",
+      "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.js",
+      "https://unpkg.com/animejs@5.1.0/dist/bundles/anime.esm.js",
+      "https://unpkg.com/react@19.3.1/cjs/react-jsx-runtime.production.js",
+      "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/umd/react-dom.js",
+      "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/cjs/react.production.js",
+    ]) {
+      expect(canvasHtmlImportKitLibrary(address, undefined)).toBe(undefined);
+    }
+    // A page that loads three.js and one of its add-ons gets the library and is told the add-on is missing.
+    const addOn =
+      "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/controls/OrbitControls.js";
+    const result = imported(
+      `<html><head><script src="https://unpkg.com/three@0.187.0"></script><script src="${addOn}"></script></head><body><canvas id="scene"></canvas><script>new THREE.Scene();</script></body></html>`,
+    );
+    expect(result.block.libraries).toEqual(["three"]);
+    expect(result.dropped).toEqual([{ kind: "script-file", count: 1, examples: [addOn] }]);
   });
 
   it("makes a reveal.js page a slide-size slideshow with the kit's library and stylesheet", () => {

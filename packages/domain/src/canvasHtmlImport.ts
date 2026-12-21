@@ -560,9 +560,11 @@ function registryAddress(source: string): RegistryAddress | undefined {
  * address that names the package and the very version the kit pins counts,
  * on a registry mirror that serves a package's files by those two, and only
  * for a classic script, whose library defines the global the page's own
- * script reads. Where the package also publishes scripts the kit does not
- * hold, only the library's own build counts. Any other version, address,
- * file, or script type is taken out as any script file is.
+ * script reads. Only the kit's own files of the package count, the same
+ * build published another way (`scriptPaths`), or the package named alone:
+ * any other file of it, an add-on, a plugin, or another build, is not the
+ * library and is taken out with any other version, address, or script type,
+ * as any script file is.
  */
 export function canvasHtmlImportKitLibrary(
   source: string,
@@ -573,13 +575,17 @@ export function canvasHtmlImportKitLibrary(
   if (address === undefined) return undefined;
   return CANVAS_DESIGN_KIT_LIBRARIES.find((library) => {
     const entry = CANVAS_LIBRARY_KIT[library];
+    const own = entry.packageName === address.packageName;
+    if (entry.version !== address.version) return false;
+    if (!own && !(entry.companions ?? []).includes(address.packageName)) return false;
     return (
-      entry.version === address.version &&
-      (entry.packageName === address.packageName ||
-        (entry.companions ?? []).includes(address.packageName)) &&
-      (entry.scriptPaths === undefined ||
-        address.path === "" ||
-        entry.scriptPaths.includes(address.path))
+      address.path === "" ||
+      entry.files.some(
+        (file) =>
+          (file.packageName ?? entry.packageName) === address.packageName &&
+          file.path === address.path,
+      ) ||
+      (own && (entry.scriptPaths ?? []).includes(address.path))
     );
   });
 }

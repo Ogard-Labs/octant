@@ -4535,10 +4535,13 @@ allow-scripts`, page policy, bridge, prototype host, and Run rules above;
   `https://unpkg.com/<package>@<version>/…`), is not taken out as missing:
   the design names that library in `libraries`, and the host writes its own
   pinned copy into the page, as it does for an agent's design. `react-dom` at
-  React's version is React. Where a package also publishes scripts the kit
-  does not hold, only the library's own build counts: reveal.js is
-  `dist/reveal.js` or the package named alone, and a plugin is taken out.
-  Any other version, address, file, or script type (a module defines no
+  React's version is React. Only the library's own build counts: the kit's
+  own files of the package (three.js's `build/three.module.js`, reveal.js's
+  `dist/reveal.js`), the same build published unminified (D3's
+  `dist/d3.js`, anime.js's `dist/bundles/anime.umd.js`), or the package
+  named alone. Any other file of the package, an add-on (three.js's
+  `examples/jsm/…`), a plugin, or another build, is not the library and is
+  taken out. Any other version, address, file, or script type (a module defines no
   global the page's own script reads) is taken out and listed as any script
   file is, and so is a library on a page left with no script of its own,
   which is static. A stylesheet `link` to the kit's own stylesheet for a

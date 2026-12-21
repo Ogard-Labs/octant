@@ -88,10 +88,11 @@ export interface CanvasLibraryKitEntry {
    */
   readonly companions?: ReadonlyArray<string>;
   /**
-   * The paths in its package a page may load the library by, where the
-   * package also publishes scripts the kit does not hold (a library's
-   * plugins): a page that loads another of its files is not given the
-   * library for it. A page that names the package alone still is.
+   * Other paths in the library's own package a page may load it by: the
+   * build the kit holds, published another way (unminified, say). A page is
+   * given the library for one of these, for one of the kit's own files, or
+   * for the package named alone, and for no other file of the package: an
+   * add-on, a plugin, or another build is taken out as any script file is.
    */
   readonly scriptPaths?: ReadonlyArray<string>;
   /**
@@ -160,6 +161,8 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
         sha256: "912111098ea99503a6f4967361d2bbdc9dbf58cf9c678c8e27e5b02d1a07f0c1",
       },
     ],
+    // The same build, unminified.
+    scriptPaths: ["dist/d3.js"],
     // `d3-delaunay` in the published file bundles these two.
     notices: [
       {
@@ -213,6 +216,8 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
         sha256: "9df840054841d06180fd6c745210647316baaef08b63b066497c38c4590defd2",
       },
     ],
+    // The same build, unminified; its module builds define no global.
+    scriptPaths: ["dist/bundles/anime.umd.js"],
     notices: [
       {
         packageName: "animejs",
@@ -321,7 +326,6 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
       },
     ],
     // Its plugins and themes are published beside it and are not in the kit.
-    scriptPaths: ["dist/reveal.js"],
     stylesheets: [
       {
         path: "dist/reveal.css",

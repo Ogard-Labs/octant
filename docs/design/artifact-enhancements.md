@@ -276,8 +276,9 @@ the same bytes with no second route to authorize; a path would have widened
 ([threat model F24](../security/canvas-html-frames-threat-model.md)). Pointing
 an imported page's library at the kit's copy and running a kit page on a
 public link followed with no schema change: an imported page's classic script
-file that names a kit library at its pinned version on a registry mirror
-becomes the design's `libraries`, and the public share service installs the
+file that names a kit library's own build at its pinned version on a
+registry mirror becomes the design's `libraries`, and any other file of the
+package, an add-on or a plugin, is taken out and listed; the public share service installs the
 same pinned packages and writes them into a running frame as the host does
 ([Canvas: HTML import](canvas.md#html-import),
 [Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
