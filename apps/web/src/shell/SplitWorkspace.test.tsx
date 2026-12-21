@@ -441,6 +441,7 @@ describe("SplitWorkspace", () => {
     ["work", "Welcome to Work", "New thread"],
     ["code", "Welcome to Code", "New thread"],
     ["code", "New task", "New thread"],
+    ["work", "Welcome to Code", "Welcome to Code"],
     ["chat", "Second", "Second"],
   ])("presents the %s welcome pane %s as %s", (mode, title, label) => {
     const layout = decodeWorkspaceLayoutNode({
