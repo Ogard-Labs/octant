@@ -53,6 +53,12 @@ import "./richTextEditor.css";
 /** A typed block the `/` menu adds after the text, never markup inside it. */
 export type RichTextBlockInsert = "callout" | "table";
 
+/** A sheet of this Canvas that `/` may chart: the chart is bound to it, never copied. */
+export interface RichTextChartSource {
+  readonly id: string;
+  readonly label: string;
+}
+
 /** Something text may mention: its address in the document, and how the menu names it. */
 export interface RichTextReferenceOption {
   readonly href: string;
@@ -71,6 +77,11 @@ export interface RichTextEditorProps {
   /** Edit the Markdown itself instead. */
   readonly onEditSource?: () => void;
   readonly onInsertBlock?: (kind: RichTextBlockInsert) => void;
+  /** The sheets `/` may chart, each a chart after the text bound to the sheet. */
+  readonly chartSources?: ReadonlyArray<RichTextChartSource>;
+  readonly onInsertChart?: (sourceId: string) => void;
+  /** Opens the picture picker; `/` offers Image only when it is present. */
+  readonly onInsertImage?: () => void;
   /** What `@` may mention, as the host lists it for this window. */
   readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
 }
@@ -223,6 +234,39 @@ export function RichTextEditor(props: RichTextEditorProps) {
           "A block after this text",
         );
       items.push(block("callout", "Callout"), block("table", "Table"));
+    }
+    // A chart and a picture need what they show: a chart reads one of the
+    // Canvas's sheets, and a picture is one the person picks. Each is a block
+    // after the text, never markup inside it.
+    const chart = propsRef.current.onInsertChart;
+    if (chart !== undefined) {
+      for (const source of propsRef.current.chartSources ?? []) {
+        items.push(
+          command(
+            `chart-${source.id}`,
+            `Chart of ${source.label}`,
+            (_state, dispatch) => {
+              if (dispatch !== undefined) chart(source.id);
+              return true;
+            },
+            "A chart after this text, drawn from the sheet",
+          ),
+        );
+      }
+    }
+    const image = propsRef.current.onInsertImage;
+    if (image !== undefined) {
+      items.push(
+        command(
+          "image",
+          "Image…",
+          (_state, dispatch) => {
+            if (dispatch !== undefined) image();
+            return true;
+          },
+          "A picture after this text",
+        ),
+      );
     }
     return items;
   }, []);

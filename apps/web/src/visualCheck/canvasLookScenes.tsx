@@ -10,9 +10,21 @@ import {
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { chartExampleBlocks } from "@octant/domain";
 import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
+import type { ImageGenerationScopeId, ImageJob } from "@octant/contracts";
+import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { HostId } from "@octant/contracts/host";
 import type { ReactNode } from "react";
 import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
+import {
+  CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
+  CANVAS_IMAGE_PICKER_TITLE_ID,
+  CanvasImagePicker,
+} from "../canvas/CanvasImagePicker";
+import {
+  CANVAS_PAGE_SETUP_DESCRIPTION_ID,
+  CANVAS_PAGE_SETUP_TITLE_ID,
+  CanvasPageSetupPanel,
+} from "../canvas/CanvasPageSetupPanel";
 import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -33,6 +45,9 @@ import {
   CANVAS_DOCUMENT_IMPORT_SCENE,
   CANVAS_SHEET_PAPER_SCENE,
   CANVAS_SHEET_SUMMARIES_SCENE,
+  CANVAS_PAGE_SETUP_SCENE,
+  CANVAS_IMAGE_PICKER_SCENE,
+  CANVAS_DOCUMENT_REORDER_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -570,6 +585,111 @@ function DocumentImportScene() {
   );
 }
 
+/** Page setup as the Canvas tab opens it, on a letter page with a footer and numbers. */
+function PageSetupScene() {
+  return (
+    <OctantDialog
+      describedBy={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
+      label="Page setup"
+      labelledBy={CANVAS_PAGE_SETUP_TITLE_ID}
+      onClose={() => undefined}
+      open
+    >
+      <CanvasPageSetupPanel
+        onApply={() => undefined}
+        onClose={() => undefined}
+        page={{ size: "letter", margins: "narrow", footer: "Draft", pageNumbers: true }}
+      />
+    </OctantDialog>
+  );
+}
+
+/** Three pictures the thread made, each a flat field of colour so the picture holds still. */
+const PICTURE_FILLS = ["#5b7fa6", "#7a9a6b", "#b07a5a"] as const;
+
+const PICTURE_JOBS = PICTURE_FILLS.map(
+  (_fill, index) =>
+    ({
+      id: `a3000000-0000-4000-8000-00000000010${String(index)}`,
+      status: "completed",
+      threadKind: "chat-thread",
+      scopeId: "a3000000-0000-4000-8000-000000000002",
+      profileInstanceId: "a3000000-0000-4000-8000-000000000005",
+      modelId: "image-model",
+      promptHash: "a".repeat(64),
+      artifacts: [{ attachmentId: `a3000000-0000-4000-8000-00000000020${String(index)}` }],
+      version: 1,
+      createdAt: `2026-08-3${String(index)}T00:00:00.000Z`,
+      updatedAt: `2026-08-3${String(index)}T00:00:00.000Z`,
+    }) as unknown as ImageJob,
+);
+
+const PICTURE_RESULTS: ThreadImageResults = {
+  list: async () => ({ jobs: PICTURE_JOBS }),
+  artifact: async (jobId) => {
+    const index = PICTURE_JOBS.findIndex((job) => job.id === jobId);
+    const fill = PICTURE_FILLS[index] ?? PICTURE_FILLS[0];
+    return new Blob(
+      [
+        `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${fill}"/><circle cx="48" cy="40" r="18" fill="#fff" fill-opacity="0.6"/></svg>`,
+      ],
+      { type: "image/svg+xml" },
+    );
+  },
+} as unknown as ThreadImageResults;
+
+function ImagePickerScene() {
+  return (
+    <OctantDialog
+      describedBy={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
+      label="Insert a picture"
+      labelledBy={CANVAS_IMAGE_PICKER_TITLE_ID}
+      onClose={() => undefined}
+      open
+    >
+      <CanvasImagePicker
+        onClose={() => undefined}
+        onPick={() => undefined}
+        results={PICTURE_RESULTS}
+        scopeId={"a3000000-0000-4000-8000-000000000002" as ImageGenerationScopeId}
+        threadKind="chat-thread"
+      />
+    </OctantDialog>
+  );
+}
+
+/** A short document as a person edits it, so each top-level block has its grip. */
+const REORDER_BLOCKS: ReadonlyArray<unknown> = [
+  { ...base, blockId: "intro", kind: "heading", level: 2, text: "Rollout" },
+  {
+    ...base,
+    blockId: "plan",
+    kind: "rich-text",
+    text: "Ship behind a flag, watch errors, and drop the old path once the numbers hold.",
+  },
+  {
+    ...base,
+    blockId: "risk",
+    kind: "callout",
+    tone: "info",
+    title: "Keep the old path",
+    text: "Until a week of numbers holds.",
+  },
+];
+
+function DocumentReorderScene() {
+  return (
+    <div aria-label="Moving blocks" className="visual-check__looks" role="group">
+      <div className="visual-check__look">
+        <CanvasDocument
+          definition={lookDocument("technical", "light", REORDER_BLOCKS)}
+          documentEditRuntime={{ onUpdateBlock: () => undefined, onMoveBlockTo: () => undefined }}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -689,6 +809,24 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_DOCUMENT_IMPORT_SCENE,
     render: () => <DocumentImportScene />,
     settled: drawn('[data-testid="canvas-import-document-form"]'),
+  },
+  {
+    id: CANVAS_PAGE_SETUP_SCENE,
+    render: () => <PageSetupScene />,
+    settled: drawn(".canvas-page-setup"),
+  },
+  {
+    id: CANVAS_IMAGE_PICKER_SCENE,
+    render: () => <ImagePickerScene />,
+    settled: drawn(".canvas-image-picker__grid img"),
+  },
+  {
+    id: CANVAS_DOCUMENT_REORDER_SCENE,
+    render: () => <DocumentReorderScene />,
+    settled: async () => {
+      await drawn('[data-grip-for="plan"]')();
+      await facesLoaded();
+    },
   },
   {
     id: CANVAS_LOOK_PLANS_SCENE,

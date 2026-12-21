@@ -634,3 +634,48 @@ export function spreadsheetSelectionChart(input: {
     return { kind: "refused", reason: "The range could not be drawn as a chart." };
   }
 }
+
+/** A sheet `/` in the text editor may chart whole, and the chart it makes. */
+export interface CanvasChartableSheet {
+  /** The spreadsheet block and the sheet, as one id the editor's menu carries. */
+  readonly id: string;
+  readonly label: string;
+  readonly chart: (chartBlockId: string) => CanvasChartBlock | undefined;
+}
+
+/**
+ * The sheets of a document that chart whole: every row, the first column
+ * naming the categories and each column after it a series of numbers. Only
+ * these are offered, so a chart inserted from the text editor always draws;
+ * a sheet that needs a narrower range is charted from the sheet itself with
+ * **Chart this**. A sheet is named by its spreadsheet's title, or by its own
+ * name in that spreadsheet when the spreadsheet holds several.
+ */
+export function canvasChartableSheets(
+  blocks: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasChartableSheet> {
+  const sheets: CanvasChartableSheet[] = [];
+  for (const block of blocks) {
+    if (block.kind !== "spreadsheet") continue;
+    for (const sheet of block.sheets) {
+      if (sheet.rows.length === 0 || sheet.columns.length < 2) continue;
+      const range: SpreadsheetCellRange = {
+        top: 0,
+        left: 0,
+        bottom: sheet.rows.length - 1,
+        right: sheet.columns.length - 1,
+      };
+      const chart = (chartBlockId: string) => {
+        const made = spreadsheetSelectionChart({ block, sheet, range, chartBlockId });
+        return made.kind === "chart" ? made.chart : undefined;
+      };
+      if (chart("chart-probe") === undefined) continue;
+      sheets.push({
+        id: `${String(block.blockId)}/${String(sheet.sheetId)}`,
+        label: block.sheets.length === 1 ? block.title : `${sheet.name} in ${block.title}`,
+        chart,
+      });
+    }
+  }
+  return sheets;
+}

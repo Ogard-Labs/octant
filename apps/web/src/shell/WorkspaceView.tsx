@@ -3315,6 +3315,9 @@ function renderNonCodeTab(
           key={tab.id}
           agentEditing={agentEditing}
           client={props.canvasClient}
+          {...(props.imageGenerationClient === undefined
+            ? {}
+            : { imageResults: props.imageGenerationClient })}
           {...(liveCanvas === undefined ? {} : { revisionKey: liveCanvas.versionId })}
           {...(props.runningThreadIds === undefined
             ? {}

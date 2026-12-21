@@ -98,6 +98,29 @@ describe("RichTextEditor", () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("Intro."));
   });
 
+  it("charts a sheet of the Canvas and opens the picture picker from the / menu", async () => {
+    const onInsertChart = vi.fn();
+    const onInsertImage = vi.fn();
+    setup("Intro.\n\n/", {
+      chartSources: [{ id: "budget/costs", label: "Quarter budget" }],
+      onInsertChart,
+      onInsertImage,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    const menu = await screen.findByRole("listbox", { name: "Insert" });
+    expect(within(menu).getByRole("option", { name: /Image…/ })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole("option", { name: /Chart of Quarter budget/ }));
+    expect(onInsertChart).toHaveBeenCalledWith("budget/costs");
+  });
+
+  it("offers no chart or picture where the Canvas cannot give one", async () => {
+    setup("Intro.\n\n/", { onInsertBlock: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    const menu = await screen.findByRole("listbox", { name: "Insert" });
+    expect(within(menu).queryByRole("option", { name: /Chart of/ })).toBeNull();
+    expect(within(menu).queryByRole("option", { name: /Image…/ })).toBeNull();
+  });
+
   it("names a Canvas the host lists with @, as a link to it", async () => {
     const searchReferences = vi.fn(async () => [
       { href: `octant:canvas/${ID}`, title: "Q3 plan", meta: "Canvas" },

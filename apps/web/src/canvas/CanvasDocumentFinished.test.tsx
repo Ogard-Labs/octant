@@ -1,10 +1,11 @@
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasDefinition,
   type CanvasDefinition,
 } from "@octant/contracts/canvas";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "./CanvasDocument";
 import { canvasFixture } from "./test-fixtures";
 
@@ -143,5 +144,30 @@ describe("a finished document", () => {
     unmount();
     const plain = render(<CanvasDocument definition={finished(blocks)} />);
     expect(plain.container.querySelector(".canvas-view > style")).toBeNull();
+  });
+});
+
+describe("moving blocks while the person edits", () => {
+  it("offers each top-level block's grip, whose steps move it past its neighbours", async () => {
+    const onMoveBlockTo = vi.fn();
+    render(
+      <CanvasDocument
+        definition={finished(blocks)}
+        documentEditRuntime={{ onUpdateBlock: vi.fn(), onMoveBlockTo }}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Move Summary" }));
+    // The first block has nowhere higher to go.
+    expect(await screen.findByRole("menuitem", { name: "Move up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await userEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    expect(onMoveBlockTo).toHaveBeenCalledWith("summary", "intro", "after");
+  });
+
+  it("draws no grips for a reader who cannot edit", () => {
+    render(<CanvasDocument definition={finished(blocks)} />);
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
   });
 });

@@ -11,6 +11,7 @@ import {
   CANVAS_MAX_DIRECTIONS,
   CanvasBlock,
   CanvasDirection,
+  CanvasDocumentSetup,
   CanvasPlanTaskId,
   CanvasPlanTaskStatus,
 } from "./canvas";
@@ -58,6 +59,12 @@ export const CanvasDocumentReviseCommand = Schema.Struct({
   directions: Schema.optional(
     Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
   ),
+  /**
+   * The document's header and page setup as the person left them. Absent keeps
+   * the current setup, so a client that edits only blocks (the phone) never
+   * clears it; an empty setup takes it away.
+   */
+  document: Schema.optional(CanvasDocumentSetup),
   actor: CanvasActor,
   expectedSequence: Schema.Int.check(Schema.isGreaterThan(0)),
   schemaVersion: CanvasSchemaVersion,

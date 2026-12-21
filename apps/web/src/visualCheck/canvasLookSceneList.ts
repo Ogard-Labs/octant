@@ -22,6 +22,12 @@ export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
 export const CANVAS_SHEET_PAPER_SCENE = "canvas-sheet-paper";
 /** A sheet sorted as a view, with a named range and two summaries under it. */
 export const CANVAS_SHEET_SUMMARIES_SCENE = "canvas-sheet-summaries";
+/** The Canvas tab's Page setup dialog, filled in for a letter page with a footer. */
+export const CANVAS_PAGE_SETUP_SCENE = "canvas-page-setup";
+/** The picture picker `/` opens: the thread's pictures, one chosen, and what it shows. */
+export const CANVAS_IMAGE_PICKER_SCENE = "canvas-image-picker";
+/** A document being edited, one block's grip open on its steps. */
+export const CANVAS_DOCUMENT_REORDER_SCENE = "canvas-document-reorder";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -42,4 +48,7 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_DOCUMENT_IMPORT_SCENE },
   { id: CANVAS_SHEET_PAPER_SCENE },
   { id: CANVAS_SHEET_SUMMARIES_SCENE },
+  { id: CANVAS_PAGE_SETUP_SCENE },
+  { id: CANVAS_IMAGE_PICKER_SCENE },
+  { id: CANVAS_DOCUMENT_REORDER_SCENE, open: '[data-grip-for="plan"]' },
 ];

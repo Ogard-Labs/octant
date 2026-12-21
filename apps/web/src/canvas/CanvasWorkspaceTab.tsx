@@ -185,6 +185,21 @@ import { WindowNoticeContext } from "../shell/windowNotice";
 import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
+import { canvasMoveBlock } from "./canvasBlockOrder";
+import {
+  CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
+  CANVAS_IMAGE_PICKER_TITLE_ID,
+  CanvasImagePicker,
+} from "./CanvasImagePicker";
+import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
+import { decodeImageGenerationScopeId, type ImageJobThreadKind } from "@octant/contracts";
+import { canvasChartableSheets } from "@octant/domain/canvas-spreadsheet-sheet-tools";
+import {
+  CANVAS_PAGE_SETUP_DESCRIPTION_ID,
+  CANVAS_PAGE_SETUP_TITLE_ID,
+  CanvasPageSetupPanel,
+  canvasDocumentWithPage,
+} from "./CanvasPageSetupPanel";
 import "../styles/canvas.css";
 
 const CANVAS_TOOL_DIALOGS = [
@@ -193,10 +208,17 @@ const CANVAS_TOOL_DIALOGS = [
   "share",
   "export",
   "design-system",
+  "page-setup",
   "save-template",
   "network",
 ] as const;
 const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
+/** Whose pictures a Canvas's thread holds, by the thread's mode. */
+const IMAGE_THREAD_KINDS: Readonly<Record<string, ImageJobThreadKind | undefined>> = {
+  chat: "chat-thread",
+  work: "work-thread",
+  code: "code-thread",
+};
 type CanvasToolDialog = (typeof CANVAS_TOOL_DIALOGS)[number];
 
 type CanvasLoadResult =
@@ -207,6 +229,11 @@ type CanvasLoadResult =
 
 export interface CanvasWorkspaceTabProps {
   readonly client: CanvasClient | undefined;
+  /**
+   * The pictures the Canvas's thread generated, which `/` in the text editor
+   * may place as an image block. Absent, the editor offers no picture.
+   */
+  readonly imageResults?: ThreadImageResults | undefined;
   readonly onAttachContext?: (selection: CanvasContextSelection) => void;
   /**
    * Optional external revision token (for example, the thread card's latest
@@ -1347,6 +1374,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         title: draft.title,
         blocks: draft.blocks,
         ...(draft.directions === undefined ? {} : { directions: draft.directions }),
+        // The setup as the person left it: an empty one takes it away.
+        document: draft.document ?? {},
         actor: LOCAL_PERSON,
         expectedSequence: sequence,
         schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -1387,6 +1416,29 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     props.client,
     props.tab.projectId,
     String(props.tab.canvasId),
+  );
+  // The pictures `/` may place are the Canvas's own thread's: the image block
+  // names one by id, and the host resolves it under the Canvas's authority.
+  const [imageAfter, setImageAfter] = useState<string | undefined>(undefined);
+  const imagePicker = useMemo(() => {
+    if (props.imageResults === undefined || reviseBase === null) return undefined;
+    const threadKind = IMAGE_THREAD_KINDS[reviseBase.mode];
+    if (threadKind === undefined) return undefined;
+    try {
+      return {
+        results: props.imageResults,
+        threadKind,
+        scopeId: decodeImageGenerationScopeId(String(reviseBase.originThreadId)),
+      };
+    } catch {
+      return undefined;
+    }
+  }, [props.imageResults, reviseBase]);
+  // The sheets `/` may chart whole, read from the document as it is being edited.
+  const editedBlocks = (editSession.draft ?? definition)?.blocks;
+  const chartSources = useMemo(
+    () => (editedBlocks === undefined ? [] : canvasChartableSheets(editedBlocks)),
+    [editedBlocks],
   );
   const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
@@ -1445,6 +1497,37 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         });
       },
       ...(searchReferences === undefined ? {} : { searchReferences }),
+      ...(chartSources.length === 0
+        ? {}
+        : {
+            chartSources: chartSources.map((source) => ({ id: source.id, label: source.label })),
+            onInsertChartAfter: (blockId: string, sourceId: string) => {
+              editSession.edit((current) => {
+                if (current === undefined) return current;
+                const index = current.blocks.findIndex(
+                  (block) => String(block.blockId) === blockId,
+                );
+                const source = canvasChartableSheets(current.blocks).find(
+                  (candidate) => candidate.id === sourceId,
+                );
+                const chart = source?.chart(`chart-${globalThis.crypto.randomUUID()}`);
+                if (index === -1 || chart === undefined) return current;
+                const next = [...current.blocks];
+                next.splice(index + 1, 0, chart);
+                return { ...current, blocks: next };
+              });
+            },
+          }),
+      ...(imagePicker === undefined
+        ? {}
+        : { onPickImageAfter: (blockId: string) => setImageAfter(blockId) }),
+      onMoveBlockTo: (blockId, targetBlockId, place) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const moved = canvasMoveBlock(current.blocks, blockId, targetBlockId, place);
+          return moved === undefined ? current : { ...current, blocks: moved };
+        });
+      },
       onMoveBlock: (blockId, direction) => {
         editSession.edit((current) => {
           if (current === undefined) return current;
@@ -1478,6 +1561,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     reviseBase,
     reviseDocument,
     searchReferences,
+    chartSources,
+    imagePicker,
   ]);
 
   const headSequence = history.reduce(
@@ -2457,6 +2542,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     String(selectedVersionId) !== tipVersionId
       ? []
       : [{ label: "Look…", value: "design-system" }]),
+    // How the head prints: an edit like any other, so it needs the editable head.
+    ...(documentEditRuntime === undefined || definition === undefined
+      ? []
+      : [{ label: "Page setup…", value: "page-setup" }]),
     // The host keeps the head version, so an older one on screen offers none.
     ...(props.client?.changeLibrary === undefined ||
     definition === undefined ||
@@ -3551,6 +3640,72 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 }}
               />
             )}
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {imageAfter !== undefined && imagePicker !== undefined ? (
+          <OctantDialog
+            describedBy={CANVAS_IMAGE_PICKER_DESCRIPTION_ID}
+            label="Insert a picture"
+            labelledBy={CANVAS_IMAGE_PICKER_TITLE_ID}
+            onClose={() => setImageAfter(undefined)}
+            open
+          >
+            <CanvasImagePicker
+              onClose={() => setImageAfter(undefined)}
+              onPick={(pick) => {
+                const afterBlockId = imageAfter;
+                editSession.edit((current) => {
+                  if (current === undefined) return current;
+                  const index = current.blocks.findIndex(
+                    (block) => String(block.blockId) === afterBlockId,
+                  );
+                  if (index === -1) return current;
+                  const next = [...current.blocks];
+                  next.splice(
+                    index + 1,
+                    0,
+                    decodeCanvasBlock({
+                      blockId: `image-${globalThis.crypto.randomUUID()}`,
+                      schemaVersion: CANVAS_SCHEMA_VERSION,
+                      kind: "image",
+                      generatedImageId: pick.attachmentId,
+                      alt: pick.alt,
+                    }),
+                  );
+                  return { ...current, blocks: next };
+                });
+              }}
+              results={imagePicker.results}
+              scopeId={imagePicker.scopeId}
+              threadKind={imagePicker.threadKind}
+            />
+          </OctantDialog>
+        ) : null}
+      </OctantDialogPresence>
+      <OctantDialogPresence>
+        {dialog === "page-setup" && definition !== undefined ? (
+          <OctantDialog
+            describedBy={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
+            label="Page setup"
+            labelledBy={CANVAS_PAGE_SETUP_TITLE_ID}
+            onClose={() => setDialog(undefined)}
+            open
+          >
+            <CanvasPageSetupPanel
+              onApply={(page) => {
+                editSession.edit((current) => {
+                  if (current === undefined) return current;
+                  const { document: _previous, ...rest } = current;
+                  const document = canvasDocumentWithPage(current.document, page);
+                  return document === undefined ? rest : { ...rest, document };
+                });
+                void editSession.flush();
+              }}
+              onClose={() => setDialog(undefined)}
+              page={(editSession.draft ?? definition).document?.page}
+            />
           </OctantDialog>
         ) : null}
       </OctantDialogPresence>

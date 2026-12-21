@@ -8433,3 +8433,45 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   gap: var(--oct-space-2);
   margin: var(--oct-space-1) 0;
 }
+
+/* While the person edits, a block's grip hangs in the left margin, as its
+   comment marker hangs in the right: 20px wide inside the view's 24px
+   padding, shown with the block under the pointer or the keyboard on it. A
+   metric tile keeps it inside its own corner, since the tile before it fills
+   the margin. */
+.canvas-block__grip.shell-icon-button {
+  position: absolute;
+  top: 0;
+  left: calc(-1 * (20px + 2px));
+  width: 20px;
+  min-width: 20px;
+  cursor: grab;
+  opacity: 0;
+}
+
+.canvas-metrics .canvas-block__grip.shell-icon-button {
+  top: 2px;
+  left: 2px;
+}
+
+.canvas-block:hover > .canvas-block__grip,
+.canvas-block__grip:focus-visible,
+.canvas-block__grip[aria-expanded="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .canvas-block__grip.shell-icon-button {
+    opacity: 1;
+  }
+}
+
+/* Where a dragged block would land: a 2px accent rule on that edge of the
+   block it is over, drawn as a shadow so it adds no box and moves nothing. */
+.canvas-block[data-drop="before"] {
+  box-shadow: 0 -2px 0 var(--oct-accent);
+}
+
+.canvas-block[data-drop="after"] {
+  box-shadow: 0 2px 0 var(--oct-accent);
+}

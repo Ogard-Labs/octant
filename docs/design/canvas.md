@@ -868,8 +868,13 @@ exports, and the public link number and resolve the same way.
   a page setup prints on A4 with 12 mm margins, as before. On paper every
   document keeps a figure, table, callout, math block, or row of metrics on
   one page, and a heading with the block after it. The page setup stays on
-  the host; a public link is drawn for the screen. A person sets it through
-  the agent: the tab has no page setup control yet.
+  the host; a public link is drawn for the screen. A person sets it with
+  **Page setup…** in the Canvas tab's menu, while the Canvas is open for
+  editing: the paper, the margins, a cover page, the running header and
+  footer, and page numbers, applied as an edit to the head that saves as a
+  version and undoes with the rest. **Remove page setup** takes it away. The
+  person's revision carries the setup as they left it, and a revision without
+  one, such as the phone's, keeps the setup as it stands.
 - **Word styles.** The `.docx` export writes the header as Title, Subtitle,
   and Byline paragraphs, captions as Caption paragraphs, footnotes in the
   FootnoteText style, and tables in a `CanvasTable` style drawn in the look's
@@ -928,8 +933,22 @@ and every export are unchanged.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
   blocks: a callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,
-  and a callout with a placeholder; nothing is made up. A chart, an image,
-  and a chart from a selection need their data and are not offered.
+  and a callout with a placeholder; nothing is made up. **Chart of** each
+  sheet of the Canvas whose columns after the first hold numbers adds a chart
+  bound to the whole sheet through `sourceSheet`, as **Chart this** binds one,
+  so it redraws as the sheet changes; a sheet that would not chart whole is not
+  offered. **Image…** opens a picker of the pictures the Canvas's own thread
+  generated, and the person says what the picture shows before it is added:
+  the `image` block names the picture by its id, so the host resolves it under
+  the Canvas's authority wherever it is drawn, exactly as a picture the agent
+  placed. A Canvas without a sheet or without a thread to read is offered
+  neither.
+- **Moving a block.** While a document is edited, each top-level block, group,
+  or dashboard has a grip at its left edge, shown on hover or focus. Dragging
+  the grip drops the block before or after another, marked by a line where it
+  will land; the grip's menu moves it up or down a step, for the keyboard. The
+  move is an edit to the head like any other. A block inside a group or a
+  dashboard moves with its parent.
 - **Inline references.** From Canvas schema version 40, text may name another
   Canvas or a thread inline, as a link to `octant:canvas/<canvasId>` or
   `octant:thread/<threadId>`. `@` in the editor offers the Canvases of the

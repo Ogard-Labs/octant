@@ -520,3 +520,46 @@
   gap: var(--oct-space-2);
   text-align: start;
 }
+
+/* Page setup: each choice row sits at its own width under its label, so the
+   paper and the margins read as two short rows rather than stretched bars. */
+.canvas-page-setup__choices {
+  align-self: flex-start;
+}
+
+/* The picture picker: the thread's pictures as square choices, four to a row
+   at the dialog's width, the chosen one ringed in the accent. */
+.canvas-image-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: var(--oct-space-2);
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.canvas-image-picker__option {
+  aspect-ratio: 1;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-1);
+  cursor: pointer;
+}
+
+.canvas-image-picker__option[aria-checked="true"] {
+  outline: 2px solid var(--oct-accent);
+  outline-offset: 1px;
+}
+
+.canvas-image-picker__option:focus-visible {
+  outline: 2px solid var(--oct-focus-edge);
+  outline-offset: 2px;
+}
+
+.canvas-image-picker__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

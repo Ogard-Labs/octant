@@ -324,8 +324,14 @@ Phase 4 built the header, figures and cross-references, footnotes, coloured
 code, and reading view ([Finished documents](canvas.md#finished-documents)).
 Phase 5 built the structured editor and inline references to a Canvas or a
 thread ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
-An inline reference to a Project file, drag to reorder blocks from the
-editor, and inserting a chart or an image from `/` remain.
+Page setup from the Canvas tab, moving a block by its grip, and a chart of a
+sheet or a picture the thread made from `/` are built with no schema change
+([Finished documents](canvas.md#finished-documents),
+[The document editor](canvas.md#the-document-editor-and-inline-references)). An inline reference to a
+Project file remains: the host's file surface answers for a thread's own root,
+and a Canvas is read outside any thread, so it needs a Canvas-scoped file
+search that checks the Canvas's Project binding and the reader's access, and a
+way to open the file from a reader that is not in the thread.
 
 - **A structured editor in `rich-text` blocks.** ProseMirror (MIT) replaces
   editing the Markdown in place with real formatting, keyboard shortcuts,
@@ -831,12 +837,14 @@ that changes what people can do links a user guide PR.
    figures and cross-references, footnotes, coloured code, reading view, page
    setup, PDF breaks, contents, Word styles, and document checks, at Canvas
    schema version 39 and share version 25. Inline references move to phase 5,
-   where `@` is typed in the editor. A person sets the page setup through the
-   agent; a page setup control in the tab remains.
+   where `@` is typed in the editor. **Page setup…** in the Canvas tab sets it
+   by hand.
 5. **The document editor (built).** ProseMirror in `rich-text`, with its
    round-trip acceptance, and inline references to a Canvas or a thread at
-   Canvas schema version 40, which a share carries as names at share version 25. A Project file reference, drag to reorder from the editor, and a chart
-   or image from `/` remain.
+   Canvas schema version 40, which a share carries as names at share version 25.
+   Moving a block by its grip, and a chart of a sheet or a picture from `/`, are
+   built with no schema change. A Project file reference remains
+   ([Documents](#documents)).
 6. **Sheets (built).** formula.js, grid interaction, validation, formats,
    sheet look, data bars, styled XLSX, and sheet checks, at Canvas schema
    version 41. A share leaves validation, banding, and data bars on the host

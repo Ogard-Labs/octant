@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/canvas";
 import { evaluateCanvasSpreadsheet, fillSpreadsheetFormula } from "./canvasSpreadsheetFormula";
 import {
+  canvasChartableSheets,
   canvasSheetChecks,
   clearSpreadsheetRange,
   fillSpreadsheetRange,
@@ -387,5 +388,52 @@ describe("chart from a selection", () => {
         chartBlockId: "chart-1",
       }),
     ).toEqual({ kind: "refused", reason: "Select rows that hold values." });
+  });
+});
+
+describe("sheets / may chart", () => {
+  it("offers each sheet whose columns after the first hold numbers, named by its spreadsheet", () => {
+    const costs = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "costs",
+      kind: "spreadsheet",
+      title: "Costs",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Sketches", 120] },
+            { id: "r2", cells: ["Prototype", 300] },
+          ],
+        },
+        {
+          sheetId: "empty",
+          name: "Empty",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [],
+        },
+      ],
+    });
+    const sheets = canvasChartableSheets([budget(), costs]);
+    // The budget's second column holds team names, so only the costs sheet charts whole.
+    expect(sheets.map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: "costs/q1", label: "Q1 in Costs" },
+    ]);
+    const chart = sheets[0]?.chart("chart-1");
+    expect(chart?.blockId).toBe("chart-1");
+    expect(chart?.sourceSheet).toMatchObject({
+      blockId: "costs",
+      sheetId: "q1",
+      categoryRange: "A1:A2",
+      series: [{ label: "Cost", valueRange: "B1:B2" }],
+    });
   });
 });
