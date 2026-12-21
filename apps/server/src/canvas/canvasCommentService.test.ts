@@ -85,6 +85,12 @@ function fixture(authorize: () => boolean = () => true) {
             level: 1,
             text: "A bounded Canvas",
           },
+          {
+            blockId: "block-2",
+            schemaVersion: CANVAS_SCHEMA_VERSION,
+            kind: "rich-text",
+            text: "The plan the heading promises.",
+          },
         ],
       },
       createdBy: actor,
@@ -438,5 +444,61 @@ describe("CanvasCommentService", () => {
     ).toMatchObject({ kind: "accepted", sequence: 3 });
     const outcome = service().comments(canvasId, context, project);
     expect(outcome).toMatchObject({ kind: "ready", sequence: 3, threads: [] });
+  });
+
+  it("journals a comment on several parts, refuses one that names them badly, and rebuilds it after a restart", () => {
+    const { service } = fixture();
+    const heading = { kind: "block", blockId: "block-1" } as const;
+    const plan = { kind: "block", blockId: "block-2" } as const;
+    const onParts = (anchor: unknown) => ({ ...add(0, "These two disagree"), anchor });
+    const first = service();
+    for (const badly of [
+      // Placed on a block that is not its first part's.
+      { kind: "parts", blockId: "block-2", parts: [heading, plan] },
+      // One part is no comment on several.
+      { kind: "parts", blockId: "block-1", parts: [heading] },
+      // The same part twice.
+      { kind: "parts", blockId: "block-1", parts: [heading, heading] },
+    ]) {
+      expect(first.comment(onParts(badly), context, project, { kind: "host" })).toMatchObject({
+        kind: "denied",
+      });
+    }
+    expect(
+      first.comment(
+        onParts({ kind: "parts", blockId: "block-1", parts: [heading, plan] }),
+        context,
+        project,
+        { kind: "host" },
+      ),
+    ).toEqual({ kind: "accepted", canvasId, sequence: 1 });
+    expect(
+      first.comment(
+        {
+          kind: "canvas-comment-reply",
+          canvasId: ids.canvas,
+          commentId: ids.comment,
+          replyId: ids.reply,
+          author: actor,
+          body: "The plan wins",
+          expectedSequence: 1,
+          issuedAt: now,
+        },
+        context,
+        project,
+        { kind: "host" },
+      ),
+    ).toMatchObject({ kind: "accepted", sequence: 2 });
+
+    const outcome = service().comments(canvasId, context, project);
+    expect(outcome.kind).toBe("ready");
+    if (outcome.kind !== "ready") return;
+    expect(outcome.sequence).toBe(2);
+    expect(outcome.threads).toHaveLength(1);
+    expect(outcome.threads[0]?.comment).toMatchObject({
+      body: "These two disagree",
+      anchor: { kind: "parts", blockId: "block-1", parts: [heading, plan] },
+    });
+    expect(outcome.threads[0]?.replies[0]).toMatchObject({ body: "The plan wins" });
   });
 });
