@@ -15,6 +15,9 @@ describe("the share service's library kit", () => {
     if (loaded.status !== "ready") throw new Error(`${loaded.library}: ${loaded.reason}`);
     expect(loaded.scripts).toHaveLength(1);
     expect(loaded.scripts[0]).toContain("reveal.js 6.0.2, from Octant's library kit");
+    // Its file bundles fitty, whose licence the kit keeps rather than reads.
+    expect(loaded.scripts[0]).toContain("fitty (MIT, bundled in reveal.js):");
+    expect(loaded.scripts[0]).toContain("Rik Schennink");
     expect(loaded.styles).toHaveLength(1);
     expect(loaded.styles[0]).toContain(".reveal-viewport{");
   });

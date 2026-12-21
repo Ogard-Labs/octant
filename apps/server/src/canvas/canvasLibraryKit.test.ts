@@ -92,6 +92,11 @@ describe("the offline library kit on this host", () => {
     expect(style).toContain("reveal.js 6.0.2's stylesheet, from Octant's library kit");
     expect(style).toContain("reveal.js (MIT):");
     expect(style).toContain("Hakim El Hattab");
+    // Its file bundles fitty, whose licence the kit keeps, so both carry that too.
+    for (const text of [reveal, style]) {
+      expect(text).toContain("fitty (MIT, bundled in reveal.js):");
+      expect(text).toContain("Rik Schennink");
+    }
     expect(style).toContain(".reveal-viewport{");
     expect(style.endsWith("> .reveal { height: 100vh; }")).toBe(true);
     expect(style).not.toMatch(/<\/style/i);
@@ -149,7 +154,10 @@ describe("the offline library kit on this host", () => {
       ...[...entry.files, ...(entry.stylesheets ?? [])].map(
         (file) => [file.packageName ?? entry.packageName, file] as const,
       ),
-      ...entry.notices.map((notice) => [notice.packageName, notice.file] as const),
+      // A licence the kit keeps is not read, so nothing is copied for it.
+      ...entry.notices
+        .filter((notice) => notice.text === undefined)
+        .map((notice) => [notice.packageName, notice.file] as const),
     ]);
     expect(copies.map(([from, to]) => `${to}/${basename(from)}`).sort()).toEqual(
       pinned.map(([, file]) => `dist/canvas-kit/${file.copy}`).sort(),

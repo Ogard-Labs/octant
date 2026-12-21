@@ -47,6 +47,13 @@ export interface CanvasLibraryKitNotice {
   readonly bundled: boolean;
   /** Its licence file; `copy` is its path beside the built server. */
   readonly file: CanvasLibraryKitFile;
+  /**
+   * The licence's text, kept in the kit when its package is one the
+   * library's build bundled and its published package neither carries nor
+   * installs. It is pinned by `file`'s length and SHA-256 all the same, and
+   * nothing is read or copied for it.
+   */
+  readonly text?: string;
 }
 
 export interface CanvasLibraryKitEntry {
@@ -338,6 +345,30 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
           bytes: 1_108,
           sha256: "b2883e4b610bfa1b4d8fff84c4d4b825cc7d553cbd9fec4777c04068a2859dc0",
         },
+      },
+      // reveal.js's build bundles fitty 2.4.2, which sizes its fitted text;
+      // fitty is only a development dependency of reveal.js, so it is not
+      // installed with it and its licence, from its published 2.4.2
+      // package, is kept here.
+      {
+        packageName: "fitty",
+        licence: "MIT",
+        bundled: true,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/reveal.js/fitty/LICENSE",
+          bytes: 1_084,
+          sha256: "53e4fe18b1542d7c8193cc5a733624aa77b09542730e447736dd6ea8ac0e5c66",
+        },
+        text: [
+          "Copyright (c) 2017-2021 Rik Schennink - All rights reserved.",
+          "",
+          'Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:',
+          "",
+          "The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.",
+          "",
+          'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.',
+        ].join("\n"),
       },
     ],
   },

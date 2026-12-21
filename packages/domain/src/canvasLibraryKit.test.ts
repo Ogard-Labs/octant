@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { CANVAS_DESIGN_KIT_LIBRARIES } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
@@ -108,6 +109,32 @@ describe("the offline library kit", () => {
       "react-dom",
       "scheduler",
     ]);
+    // reveal.js's file bundles fitty, which it does not install, so the kit keeps that licence.
+    expect(
+      CANVAS_LIBRARY_KIT.reveal.notices.map((notice) => [
+        notice.packageName,
+        notice.licence,
+        notice.bundled,
+        notice.text !== undefined,
+      ]),
+    ).toEqual([
+      ["reveal.js", "MIT", false, false],
+      ["fitty", "MIT", true, true],
+    ]);
+  });
+
+  it("keeps a licence's text only for a bundled package, matched to its pin", () => {
+    const kept = Object.values(CANVAS_LIBRARY_KIT).flatMap((entry) =>
+      entry.notices.filter((notice) => notice.text !== undefined),
+    );
+    expect(kept.map((notice) => notice.packageName)).toEqual(["fitty"]);
+    for (const notice of kept) {
+      expect(notice.bundled).toBe(true);
+      const bytes = new TextEncoder().encode(notice.text);
+      expect(bytes.byteLength).toBe(notice.file.bytes);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(notice.file.sha256);
+    }
+    expect(CANVAS_LIBRARY_KIT.reveal.notices[1]?.text).toContain("Rik Schennink");
   });
 
   it("writes each named library once, in the kit's order", () => {

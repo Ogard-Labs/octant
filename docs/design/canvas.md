@@ -4059,9 +4059,12 @@ could end its own (`</style`), is refused. Each library
 is written in after a comment holding its licence notices, its own and those
 of the packages its file bundles (D3 bundles `delaunator`, ISC, and
 `robust-predicates`, the Unlicense; React's carries `react`, `react-dom`, and
-`scheduler`), and a library's stylesheet after the same notices, which the
-kit pins and copies beside the
-packaged server as it does the library; a notice that is missing or differs
+`scheduler`; reveal.js bundles `fitty`, MIT), and a library's stylesheet after
+the same notices, which the kit pins and copies beside the
+packaged server as it does the library. A bundled package that is only a
+build-time dependency of its library, as `fitty` is of reveal.js, is not
+installed with it, so the kit keeps that licence's text, taken from the
+version the library's build bundled and pinned all the same; a notice that is missing or differs
 refuses the page as the library would, so an HTML export that holds a library
 holds its notices. A library loads nothing and adds no API the page lacked,
 and every surface the host draws writes the same bytes. The page stays within

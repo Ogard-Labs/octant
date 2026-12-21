@@ -108,7 +108,13 @@ function loadLibrary(
   }
   const notices: string[] = [];
   for (const notice of entry.notices) {
-    const got = readPinned(reader, notice.packageName, notice.file);
+    // A licence the kit keeps is pinned as one read from a package is.
+    const kept = notice.text;
+    const got = readPinned(
+      kept === undefined ? reader : () => new TextEncoder().encode(kept),
+      notice.packageName,
+      notice.file,
+    );
     if (got.kind !== "read") {
       return {
         kind: "refused",
