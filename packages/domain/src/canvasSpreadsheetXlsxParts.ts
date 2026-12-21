@@ -283,6 +283,13 @@ export interface XlsxStyleBook {
   readonly barColor: string;
 }
 
+function wholeNumbersIn(sheet: CanvasSpreadsheetSheet, col: number): boolean {
+  return sheet.rows.every((row) => {
+    const cell = row.cells[col];
+    return typeof cell !== "number" || Number.isInteger(cell);
+  });
+}
+
 /**
  * Each cell a range gives its own format, by `row:col`, with the Excel number
  * format it is drawn in; a later range wins where two overlap, as in the grid.
@@ -941,18 +948,27 @@ function keptText(text: string): boolean {
   return text.trim().length > 0 && text.length <= 512;
 }
 
+/** The longest formula a tone rule is read from: a rule's words and a cell, with room. */
+const MAX_TONE_RULE_FORMULA = 2_048;
+
 /** What one of the formulas Octant writes for a tone rule tests, or undefined for any other. */
 export function readXlsxToneRuleFormula(
   formula: string,
 ): Omit<XlsxToneRule, "sqref" | "dxfId"> | undefined {
   const text = formula.trim();
+  if (text.length > MAX_TONE_RULE_FORMULA) return undefined;
+  // Octant writes "not equal" as one NOT around its "equal", never deeper.
   const negated = NEGATED.exec(text);
   if (negated !== null) {
-    const inner = readXlsxToneRuleFormula(negated[1] ?? "");
+    const inner = readPlainToneRuleFormula((negated[1] ?? "").trim());
     return inner?.predicate === "eq" && inner.value !== undefined
       ? { predicate: "neq", value: inner.value }
       : undefined;
   }
+  return readPlainToneRuleFormula(text);
+}
+
+function readPlainToneRuleFormula(text: string): Omit<XlsxToneRule, "sqref" | "dxfId"> | undefined {
   const compared = COMPARED.exec(text);
   if (compared !== null) {
     const operator = compared[1] as keyof typeof COMPARED_PREDICATES;

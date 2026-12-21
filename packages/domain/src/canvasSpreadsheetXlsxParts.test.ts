@@ -2,8 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   excelSerialToIsoDate,
   isoDateToExcelSerial,
+  readXlsxCellFormats,
+  readXlsxDifferentialFills,
   readXlsxSheetParts,
   readXlsxStyleClasses,
+  readXlsxToneRuleFormula,
   readXlsxTotalsRows,
   xlsxFormatClass,
   xlsxFormulaWithoutPrefixes,
@@ -83,6 +86,7 @@ describe("XLSX worksheet parts", () => {
       widths: new Map(),
       banded: false,
       dataBars: [],
+      toneRules: [],
       validations: [],
     });
   });
@@ -96,13 +100,22 @@ describe("XLSX worksheet parts", () => {
       "<conditionalFormatting sqref='A1'><cfRule type='dataBar'>".repeat(50_000),
       "<dataValidation type='list' sqref='A1'><formula1>".repeat(50_000),
       "<definedName name='OctantTotals'>".repeat(100_000),
+      "<conditionalFormatting sqref='A1'><cfRule type='expression' dxfId='0'><formula>".repeat(
+        50_000,
+      ),
+      `<dxfs>${"<dxf><fill><patternFill><bgColor".repeat(100_000)}`,
+      "<definedName name='OctantFormat_percent_1'>".repeat(100_000),
     ];
     const started = performance.now();
     for (const part of parts) {
       readXlsxStyleClasses(part);
       readXlsxSheetParts(part);
       readXlsxTotalsRows(part);
+      readXlsxDifferentialFills(part);
+      readXlsxCellFormats(part);
     }
+    readXlsxToneRuleFormula(`${"NOT(".repeat(100_000)}LEN(A2)=0${")".repeat(100_000)}`);
+    readXlsxToneRuleFormula(`ISNUMBER(SEARCH("${'""'.repeat(100_000)}",A2))`);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 

@@ -606,7 +606,7 @@ function PageSetupScene() {
 }
 
 /** Three pictures the thread made, each a flat field of colour so the picture holds still. */
-const PICTURE_FILLS = ["#5b7fa6", "#7a9a6b", "#b07a5a"] as const;
+const PICTURE_FILLS = ["steelblue", "darkseagreen", "sienna"] as const;
 
 const PICTURE_JOBS = PICTURE_FILLS.map(
   (_fill, index) =>
@@ -632,7 +632,7 @@ const PICTURE_RESULTS: ThreadImageResults = {
     const fill = PICTURE_FILLS[index] ?? PICTURE_FILLS[0];
     return new Blob(
       [
-        `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${fill}"/><circle cx="48" cy="40" r="18" fill="#fff" fill-opacity="0.6"/></svg>`,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><rect width="96" height="96" fill="${fill}"/><circle cx="48" cy="40" r="18" fill="white" fill-opacity="0.6"/></svg>`,
       ],
       { type: "image/svg+xml" },
     );
