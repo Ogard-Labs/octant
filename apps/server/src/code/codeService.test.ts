@@ -1526,6 +1526,10 @@ describe("private thread folders and repository selections", () => {
     receiptId: receipt(store, path),
     expectedSelectionVersion: version,
   });
+  const selectFolder = (store: BindingReceiptStore, path: string, version: number) => ({
+    ...select(store, path, version),
+    kind: "select-code-thread-folder",
+  });
   it("requires a live owner and reserves the folder even after its first thread is archived", async () => {
     const fixture = serviceFixture({
       threads: [],
@@ -1790,7 +1794,7 @@ describe("private thread folders and repository selections", () => {
     }
   }
 
-  async function openEditingHost(files: CodeFileOperationPort) {
+  async function openEditingHost(files: CodeFileOperationPort, kind: "git" | "plain" = "git") {
     const directory = realpathSync(mkdtempSync(join(tmpdir(), "octant-owner-edit-")));
     const receipts = new BindingReceiptStore();
     const git = promisify(execFile);
@@ -1823,8 +1827,10 @@ describe("private thread folders and repository selections", () => {
         join(directory, "unselected"),
       ] as const;
       for (const root of roots) {
-        await git("git", ["init", "-b", "main", root]);
+        if (kind === "plain") mkdirSync(root);
+        else await git("git", ["init", "-b", "main", root]);
         writeFileSync(join(root, "file.txt"), "original");
+        if (kind === "plain") continue;
         await git("git", ["-C", root, "add", "file.txt"]);
         await git("git", [
           "-C",
@@ -1838,8 +1844,9 @@ describe("private thread folders and repository selections", () => {
           "initial",
         ]);
       }
-      await host.execute(select(receipts, roots[0], 0));
-      await host.execute(select(receipts, roots[1], 1));
+      const attach = kind === "plain" ? selectFolder : select;
+      await host.execute(attach(receipts, roots[0], 0));
+      await host.execute(attach(receipts, roots[1], 1));
       const [one, two] = selectedThreadRepositories(thread(), host.latest).repositories;
       if (!one || !two) throw new Error("missing repository selection");
       const target = (repo: typeof one, expectedSelectionVersion: number) => ({
@@ -1897,6 +1904,7 @@ describe("private thread folders and repository selections", () => {
         observe,
         close,
         restart,
+        receipts,
         roots,
         one,
         two,
@@ -1914,6 +1922,192 @@ describe("private thread folders and repository selections", () => {
       throw error;
     }
   }
+
+  it("requires a desktop owner's picker receipt for the plain folder command", async () => {
+    const host = await openEditingHost({ execute: vi.fn() }, "plain");
+    try {
+      const path = host.roots[2];
+      const command = selectFolder(host.receipts, path, 2);
+      const denied = { failure: { category: "unauthorized" } };
+      const deviceId = randomUUID();
+      const fromDevice = (request: unknown) =>
+        host.fixture.service.execute(ids.window, request, undefined, {
+          ...owner,
+          actor: decodeEventActor({ kind: "remote-device", actorId: deviceId, deviceId }),
+        });
+      await expect(fromDevice(read)).resolves.toMatchObject({ repositories: [] });
+      await expect(fromDevice(command)).rejects.toMatchObject(denied);
+      await expect(
+        fromDevice({ ...host.target(host.one, 2), kind: "remove-code-thread-repository" }),
+      ).rejects.toMatchObject(denied);
+      await expect(host.select(path, 2)).rejects.toBeInstanceOf(CodeServiceError);
+      await expect(host.fixture.service.execute(ids.window, command)).rejects.toMatchObject(denied);
+      await expect(host.execute({ ...command, canonicalRoot: path })).rejects.toMatchObject({
+        failure: { category: "invalid" },
+      });
+      await expect(
+        host.fixture.service.execute(decodeWindowId(randomUUID()), command, undefined, owner),
+      ).rejects.toMatchObject(denied);
+      await expect(host.execute(command)).resolves.toMatchObject({ selectionVersion: 3 });
+      await expect(host.execute({ ...command, expectedSelectionVersion: 3 })).rejects.toMatchObject(
+        denied,
+      );
+      expect(selectedThreadRepositories(thread(), host.latest).repositories[2]).toMatchObject({
+        canonicalRoot: path,
+        plainFolder: true,
+      });
+    } finally {
+      host.close();
+    }
+  });
+
+  it("keeps plain folder edits separate from Git and the Project's file scope", async () => {
+    const host = await openEditingHost(
+      { execute: async (request) => ({ ok: true, result: existingText(request) }) },
+      "plain",
+    );
+    try {
+      const { one, two } = host;
+      const denied = { failure: { category: "unauthorized" } };
+      const inspect = { plainFolder: true, head: { kind: "none" }, fileAccess: "inspect" };
+      expect(await host.execute(read)).toMatchObject({
+        repositories: [
+          { ...inspect, canonicalRoot: host.roots[0] },
+          { ...inspect, canonicalRoot: host.roots[1] },
+        ],
+      });
+      await expect(host.openFile(one, 2)).rejects.toMatchObject(denied);
+      await host.grant(one, 2, "read");
+      expect(await host.openFile(one, 3)).toMatchObject({ text: "original" });
+      await expect(host.execute(host.save(one, 3))).rejects.toMatchObject(denied);
+      await expect(host.openFile(two, 3)).rejects.toMatchObject(denied);
+      await host.grant(one, 3, "edit");
+      const diff = host.diff(one, 4, "unstaged");
+      const unavailable = { failure: { category: "unavailable" } };
+      await expect(host.execute(diff)).rejects.toMatchObject(unavailable);
+      await expect(
+        host.execute({
+          ...diff,
+          kind: "update-code-thread-repository-index",
+          indexReceipt: "A".repeat(43),
+        }),
+      ).rejects.toMatchObject(unavailable);
+      expect(host.observe).not.toHaveBeenCalled();
+      expect(host.readDiff).not.toHaveBeenCalled();
+      expect(host.updateIndex).not.toHaveBeenCalled();
+      expect(host.fixture.roots.resolve).not.toHaveBeenCalled();
+      expect(scratch).not.toHaveProperty("extraFolders");
+    } finally {
+      host.close();
+    }
+  });
+
+  it("replays and revokes agent access separately for each plain folder", async () => {
+    const host = await openEditingHost(
+      { execute: async (request) => ({ ok: true, result: existingText(request) }) },
+      "plain",
+    );
+    try {
+      const { one, two } = host;
+      const denied = { failure: { category: "unauthorized" } };
+      const agent = (version: number, turn = thread()) =>
+        host.fixture.service.repositoryAgentScope(ids.window, turn, version, () => true);
+      const openFile = {
+        kind: "open-code-thread-repository-file",
+        checkoutId: two.checkoutId,
+        relativePath: decodeCodeRelativePath("file.txt"),
+      } as const;
+      const signal = new AbortController().signal;
+      await host.grant(one, 2, "read");
+      await expect(host.grantAgent(one, 3, "edit")).rejects.toMatchObject({
+        failure: { category: "invalid" },
+      });
+      await host.grant(two, 3, "edit");
+      expect(agent(4).list()).toEqual([]);
+      await host.grantAgent(one, 4, "read");
+      await expect(agent(5).execute(openFile, signal)).rejects.toMatchObject(denied);
+      const plan = thread({ executionPolicy: "plan" });
+      host.fixture.persistence.readCodeThread.mockReturnValue(plan);
+      await expect(host.grantAgent(two, 5, "edit")).rejects.toMatchObject(denied);
+      host.fixture.persistence.readCodeThread.mockReturnValue(thread());
+      await host.grantAgent(two, 5, "edit");
+      host.restart();
+      expect(selectedThreadRepositories(thread(), host.latest)).toMatchObject({
+        version: 6,
+        repositories: [
+          { checkoutId: one.checkoutId, fileAccess: "read", agentAccess: "read" },
+          { checkoutId: two.checkoutId, fileAccess: "edit", agentAccess: "edit" },
+        ],
+      });
+      expect(
+        selectedThreadRepositories(thread({ id: ids.unauthorizedThread }), host.latest)
+          .repositories,
+      ).toEqual([]);
+      const editor = agent(6);
+      await expect(
+        editor.execute({ ...openFile, checkoutId: one.checkoutId }, signal),
+      ).resolves.toMatchObject({ checkoutId: one.checkoutId, text: "original" });
+      const opened = await editor.execute(openFile, signal);
+      if (opened.kind !== "thread-repository-file") throw new Error("Expected a file");
+      await expect(
+        agent(6, plan).execute(
+          {
+            ...openFile,
+            kind: "save-code-thread-repository-file",
+            expectedIdentity: opened.metadata.identity,
+            expectedDigest: opened.metadata.digest,
+            text: "updated",
+          },
+          signal,
+        ),
+      ).rejects.toMatchObject(denied);
+      await host.grantAgent(two, 6, "off");
+      expect(editor.current()).toBe(false);
+      host.restart();
+      expect(agent(7).list()).toMatchObject([{ checkoutId: one.checkoutId, agentAccess: "read" }]);
+      await expect(agent(7).execute(openFile, signal)).rejects.toMatchObject(denied);
+      expect(await host.openFile(two, 7)).toMatchObject({ text: "original" });
+      await host.grant(one, 7, "inspect");
+      await host.grant(one, 8, "read");
+      expect(agent(9).list()).toEqual([]);
+    } finally {
+      host.close();
+    }
+  });
+
+  it("loses access to a replaced folder or one that acquires a Git marker", async () => {
+    const execute = vi.fn<CodeFileOperationPort["execute"]>();
+    const host = await openEditingHost({ execute }, "plain");
+    try {
+      const { one, two, roots } = host;
+      await host.grant(one, 2, "read");
+      await host.grant(two, 3, "edit");
+      await rename(roots[0], join(roots[0], "..", "moved"));
+      await rename(roots[2], roots[0]);
+      mkdirSync(join(roots[1], ".git"));
+      const view = await host.execute(read);
+      if (view.kind !== "thread-repositories") throw new Error("Expected folder selections");
+      expect(view.repositories).toMatchObject([
+        { checkoutId: one.checkoutId, plainFolder: true },
+        { checkoutId: two.checkoutId, plainFolder: true },
+      ]);
+      for (const entry of view.repositories) expect(entry).not.toHaveProperty("head");
+      await expect(host.openFile(one, 4)).rejects.toMatchObject({ failure: { category: "stale" } });
+      await expect(host.execute(host.save(two, 4))).rejects.toMatchObject({
+        failure: { category: "stale" },
+      });
+      expect(execute).not.toHaveBeenCalled();
+      await host.execute({ ...host.target(two, 4), kind: "remove-code-thread-repository" });
+      host.restart();
+      expect(selectedThreadRepositories(thread(), host.latest)).toMatchObject({
+        version: 5,
+        repositories: [{ checkoutId: one.checkoutId, plainFolder: true }],
+      });
+      expect(readFileSync(join(roots[1], "file.txt"), "utf8")).toBe("original");
+    } finally {
+      host.close();
+    }
+  });
 
   it("pins agent operations to one granted checkout and stops a pending write on revocation", async () => {
     const entered = Promise.withResolvers<void>();
@@ -2411,7 +2605,7 @@ describe("private thread folders and repository selections", () => {
 
   const helperPath = process.env.OCTANT_CODE_FILE_HELPER_PATH;
   it.skipIf(process.platform !== "darwin" || !helperPath)(
-    "reopens agent grants for two repositories and a linked worktree, then honors revocation",
+    "reopens and revokes agent grants across Git roots, a linked worktree and a plain folder",
     async () => {
       if (!helperPath) throw new Error("native helper required");
       const transport = createFileHelperProcessTransport({ helperPath });
@@ -2459,13 +2653,22 @@ describe("private thread folders and repository selections", () => {
         await host.select(linked, 2);
         const child = selectedThreadRepositories(turn, host.latest).repositories[2];
         if (!child || child.worktreeOf !== one.checkoutId) throw new Error("Missing worktree");
-        let version = 3;
-        for (const checkout of [one, two, child]) {
+        const folderRoot = join(roots[0], "..", "folder");
+        mkdirSync(folderRoot);
+        writeFileSync(join(folderRoot, "file.txt"), "original");
+        await host.execute(selectFolder(host.receipts, folderRoot, 3));
+        const folder = selectedThreadRepositories(turn, host.latest).repositories[3];
+        if (!folder) throw new Error("Missing plain folder");
+        let version = 4;
+        for (const checkout of [one, two, child, folder]) {
           await host.grant(checkout, version++, "edit");
           await host.grantAgent(checkout, version++, "edit");
         }
         host.restart();
         const agent = start(version);
+        expect(
+          await agent.call({ operation: "run", checkoutId: folder.checkoutId, command: "pwd" }),
+        ).toMatchObject({ isError: true });
         const readFile = (checkoutId: CodeCheckoutId) => ({
           operation: "read",
           checkoutId,
@@ -2475,6 +2678,7 @@ describe("private thread folders and repository selections", () => {
           [one, "first"],
           [two, "second"],
           [child, "linked"],
+          [folder, "plain"],
         ] as const) {
           const { checkoutId } = repo;
           expect(await agent.call(readFile(checkoutId))).toMatchObject({
@@ -2490,15 +2694,18 @@ describe("private thread folders and repository selections", () => {
             }),
           ).toMatchObject({ isError: false, result: { checkoutId, saved: true } });
           const diff = await agent.call({ operation: "diff", checkoutId, scope: "unstaged" });
-          if (repo === child) expect(diff).toMatchObject({ result: { error: "tool-refused" } });
+          if (repo === folder) expect(diff).toMatchObject({ isError: true });
+          else if (repo === child)
+            expect(diff).toMatchObject({ result: { error: "tool-refused" } });
           else
             expect(diff).toMatchObject({
               result: { checkoutId, text: expect.stringContaining("+" + text) },
             });
         }
-        expect(
-          [...roots, linked].map((root) => readFileSync(join(root, "file.txt"), "utf8")),
-        ).toEqual(["first", "second", "original", "linked"]);
+        const contents = [...roots, linked, folderRoot].map((root) =>
+          readFileSync(join(root, "file.txt"), "utf8"),
+        );
+        expect(contents).toEqual(["first", "second", "original", "linked", "plain"]);
         await host.grantAgent(one, version++, "off");
         expect(await agent.call(readFile(one.checkoutId))).toMatchObject({ isError: true });
         await agent.close?.();
@@ -2509,6 +2716,7 @@ describe("private thread folders and repository selections", () => {
             repositories: [
               { checkoutId: two.checkoutId },
               { checkoutId: child.checkoutId, worktree: true },
+              { checkoutId: folder.checkoutId, agentAccess: "edit" },
             ],
           },
         });

@@ -3387,6 +3387,7 @@ export class CodeService {
                   name: basename(entry.canonicalRoot),
                   agentAccess: entry.agentAccess,
                   worktree: entry.worktreeOf !== undefined,
+                  ...(entry.plainFolder ? { plainFolder: true as const } : {}),
                 },
               ]
             : [],
@@ -3493,7 +3494,7 @@ export class CodeService {
         )
           throw this.#failure(
             "unavailable",
-            "Select repositories on an active plain-folder thread.",
+            "Select folders and repositories on an active plain-folder thread.",
           );
         const effective = this.#sessionAuthority.effectiveThread(authenticatedWindowId, live);
         return {

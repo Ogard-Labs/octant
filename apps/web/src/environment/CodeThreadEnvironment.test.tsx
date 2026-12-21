@@ -1,9 +1,13 @@
 import type { ProjectClient } from "@octant/client-runtime/project-client";
 import {
+  decodeAggregateVersion,
+  decodeBindingRevisionId,
   decodeCodeAttachmentReference,
+  decodeCodeCheckoutId,
   decodeCodeProjectPullRequestView,
   decodeCodeOperationId,
   decodeCodeThreadId,
+  decodeCodeThreadRepositoryResult,
   decodeProjectId,
   decodeProjectWorkingFolderId,
   decodeThreadWorkingDirectory,
@@ -1585,6 +1589,34 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     expect(screen.queryByRole("button", { name: "Branch feature/issue-204" })).toBeNull();
     expect(screen.queryByText("Commit or push")).toBeNull();
     expect(screen.queryByText("Pull requests")).toBeNull();
+  });
+
+  it("opens thread folders and repositories from Environment on a plain folder", async () => {
+    const execute = vi.fn().mockResolvedValue(
+      decodeCodeThreadRepositoryResult({
+        kind: "thread-repositories",
+        threadId: codeThreadId,
+        selectionVersion: 0,
+        repositories: [],
+      }),
+    );
+    const { user } = await openBranchMenu({
+      checkoutKind: "plain-folder",
+      repositoryControls: {
+        client: { execute },
+        bridge: { selectProjectRoot: vi.fn() },
+        checkoutId: decodeCodeCheckoutId("00000000-0000-4000-8000-000000000704"),
+        bindingRevisionId: decodeBindingRevisionId("00000000-0000-4000-8000-000000000705"),
+        version: decodeAggregateVersion(7),
+      },
+    });
+    const name = "Thread folders and repositories";
+    await user.click(screen.getByRole("button", { name }));
+    const dialog = within(await screen.findByRole("dialog", { name }));
+    expect(await dialog.findByText("No folders or repositories attached yet.")).toBeVisible();
+    expect(dialog.getByRole("button", { name: "Attach folder" })).toBeEnabled();
+    expect(dialog.getByRole("button", { name: "Attach repository" })).toBeEnabled();
+    expect(execute).toHaveBeenCalledOnce();
   });
 
   it("moves a thread on a shared checkout into a new worktree and says its changes were copied", async () => {

@@ -67,6 +67,26 @@ const thread = {
 } as const;
 
 describe("Code identity and path contracts", () => {
+  it("attaches a plain folder by picker receipt without a path or implicit grant", () => {
+    const request = {
+      kind: "select-code-thread-folder",
+      threadId: ids.thread,
+      expectedVersion: 1,
+      expectedSelectionVersion: 0,
+      receiptId: "A".repeat(43),
+    };
+    expect(decodeCodeCommand(request)).toEqual(request);
+    for (const extra of [
+      { receiptId: undefined },
+      { expectedSelectionVersion: undefined },
+      { canonicalRoot: "/other" },
+      { fileAccess: "read" },
+      { agentAccess: "edit" },
+    ]) {
+      expect(() => decodeCodeCommand({ ...request, ...extra })).toThrow();
+    }
+  });
+
   it("requires a checkout and both versions without accepting a root or implicit permission", () => {
     const target = {
       threadId: ids.thread,
