@@ -432,7 +432,9 @@ export function AutomationCenter(props: AutomationCenterProps) {
               )}
             </>
           }
-          title="Automations"
+          // The title names the page the switch shows: "Automations" over
+          // the Workflows page read as the wrong page.
+          title={showingWorkflows ? "Workflows" : "Automations"}
           {...(props.onClose === undefined ? {} : { onBack: props.onClose })}
         />
       }
