@@ -2253,8 +2253,8 @@ function ActivityThreadList(props: {
   /**
    * False draws the unpinned rows as one run with no heading and no fold.
    * Pinned keeps its heading either way. The run under it stays unheaded, so
-   * the toolbar's "Threads" is not said twice: the list's gap between groups
-   * ends the pins, and the run's region name tells them apart to a reader.
+   * the toolbar's "Threads" is not said twice: a wider gap ends the pins, and
+   * the run's region name tells them apart to a reader.
    */
   readonly headings?: boolean;
 }) {

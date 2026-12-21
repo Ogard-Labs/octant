@@ -7,6 +7,8 @@ import {
   type SidebarRowLayouts,
   type SidebarRowProperties,
 } from "@octant/contracts/shell";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
@@ -24,6 +26,8 @@ import {
 import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRules";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
+
+const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 
 // Status is the default arrangement, so tests that read the Project tree choose it first.
 function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code"]): void {
@@ -1760,7 +1764,13 @@ describe("ProjectSidebarSection activity view", () => {
         row.getAttribute("data-thread-id"),
       );
       expect(order).toEqual(["thread-c", "thread-b"]);
+      // With no heading to end the pins, the rows after them stand one step
+      // further off than the list's groups do.
+      document.head.insertAdjacentHTML("beforeend", `<style data-pins-gap>${stylesheet}</style>`);
+      expect(getComputedStyle(rest).marginTop).toBe("var(--oct-space-1)");
+      expect(getComputedStyle(pins).marginTop).not.toBe("var(--oct-space-1)");
     } finally {
+      document.head.querySelector("style[data-pins-gap]")?.remove();
       window.localStorage.clear();
       window.sessionStorage.clear();
     }

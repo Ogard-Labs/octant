@@ -749,8 +749,8 @@ through it.
 
 **The list's order.** The list, the default arrangement, leads with its pins.
 While any thread is pinned or a coordinator is listed, they stand first under
-a **Pinned** heading and the rest follows, after the list's gap between
-groups and with no heading of its own
+a **Pinned** heading and the rest follows, 16px further down and with no
+heading of its own
 ([Workspace](workspace.md#navigation-and-projects)): the
 rows that wait on the person first, then every other thread by activity,
 newest first, where a pin, a rename, a snooze and the Undo of a Settle are not activity

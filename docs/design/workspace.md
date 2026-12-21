@@ -552,9 +552,11 @@ under a heading is in
 [Workspace presentation: Sidebar](workspace-presentation.md#sidebar)).
 "Threads" is said once, by the list's toolbar: a second **Threads** heading
 under the pins named the same list twice, a few rows apart (maintainer
-decision, 2026-12-21). The pins end at the list's gap between groups, the
-step that stands before any heading in the list, so the rows after the pins
-start clear of them without a word over them. The run under the pins keeps
+decision, 2026-12-21). The pins end at a gap: 16px, one step of the spacing
+scale past the 12px that stands between any two groups and before any
+heading in the list. Without a heading, 12px between three-line rows set 2px
+apart did not show where the pins end, so the step makes up for the word that
+went. The run under the pins keeps
 the name **Threads** for a screen reader, which is not drawn, so a reader
 still hears where the pins end.
 Settings › Sidebar ›

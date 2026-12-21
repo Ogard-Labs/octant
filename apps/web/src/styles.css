@@ -1127,6 +1127,12 @@ strong {
   display: grid;
   gap: var(--oct-space-3);
 }
+
+/* The unheaded rows after Pinned start one step further off (16px): with no
+   heading of their own, 12px between three-line rows did not end the pins. */
+.activity-nav__group:has(> h2) + .activity-nav__group:not(:has(> h2)) {
+  margin-top: var(--oct-space-1);
+}
 /* A group heading is a navigation group label (`oct-nav-group`). */
 .activity-nav__group > h2 {
   margin-bottom: 0;
@@ -1136,8 +1142,9 @@ strong {
   color: var(--oct-meta);
 }
 
-/* A status group's heading stands 20px clear of the rows above it; the first
-   group stands 12px below the Project scope header. */
+/* A group heading stands 12px clear of the rows above it: the list's gap,
+   since `oct-nav-group` takes the heading's own margin away. Where the toolbar
+   stands right before the list, the first group stands 12px below it. */
 .project-nav__toolbar + .activity-nav {
   margin-top: var(--oct-space-3);
 }
