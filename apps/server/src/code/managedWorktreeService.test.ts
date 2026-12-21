@@ -3,6 +3,7 @@ import {
   decodeBindingRevisionId,
   decodeCodeRepositoryId,
   decodeCodeThreadId,
+  decodeProjectAction,
   decodeProjectId,
   decodeWindowId,
 } from "@octant/contracts";
@@ -25,6 +26,7 @@ import {
   type ManagedWorktreeGitPort,
   type ManagedWorktreeReceiptPort,
   type ManagedWorktreeRepositoryPort,
+  type ManagedWorktreeServiceOptions,
 } from "./managedWorktreeService";
 
 const decodeCheckoutId = Schema.decodeUnknownSync(CodeCheckoutId);
@@ -165,7 +167,7 @@ class MemoryReceipts implements ManagedWorktreeReceiptPort {
 }
 
 function harness(
-  options: {
+  options: Pick<ManagedWorktreeServiceOptions, "setupRecipe" | "cloneDependencies"> & {
     readonly observations?: readonly ReturnType<typeof repositoryObservation>[];
     readonly pathExists?: boolean;
     readonly branchExists?: boolean;
@@ -290,6 +292,8 @@ function harness(
   };
   const receipts = new MemoryReceipts(events);
   const service = new ManagedWorktreeService({
+    ...(options.setupRecipe && { setupRecipe: options.setupRecipe }),
+    ...(options.cloneDependencies && { cloneDependencies: options.cloneDependencies }),
     grants: new ManagedRootGrantStore(
       () => "60000000-0000-4000-8000-000000000007",
       undefined,
@@ -509,6 +513,79 @@ describe("ManagedWorktreeService", () => {
     );
   });
 
+  it.each([true, false])(
+    "clones a child after confirmation and before readiness with setup enabled: %s",
+    async (setup) => {
+      const observations = [
+        repositoryObservation(),
+        repositoryObservation(),
+        repositoryObservation({ target: "ready" }),
+      ];
+      const recipe = decodeProjectAction({
+        id: windowId,
+        name: "Prepare",
+        command: "prepare",
+        directory: ".",
+        preparesWorktrees: true,
+      });
+      const cloneDependencies = vi.fn(async () => {
+        events.push(`clone after ${vi.mocked(repository.observe).mock.calls.length} observations`);
+      });
+      const { service, events, repository } = harness({
+        observations,
+        cloneDependencies,
+        setupRecipe: () => (setup ? recipe : undefined),
+      });
+      const { grant } = await plan(service);
+      const signal = new AbortController().signal;
+      const result = await service.create(
+        { ...planInput, grantId: grant.grantId, child: true },
+        signal,
+      );
+      if (result.status !== "ready") throw new Error("expected ready");
+      expect(result.cloneDependencies).toBeUndefined();
+      expect(events).toEqual([
+        "receipt:creating",
+        "git:add",
+        "clone after 3 observations",
+        "receipt:ready",
+      ]);
+      expect(cloneDependencies).toHaveBeenCalledWith({
+        projectId,
+        projectFolder: repositoryRoot,
+        worktreeRoot: targetPath,
+        receiptId: expect.any(String),
+        signal,
+      });
+    },
+  );
+
+  it.each([true, false])(
+    "skips a personal move and tolerates a rejected clone (move: %s)",
+    async (move) => {
+      const cloneDependencies = vi.fn(async () => {
+        throw new Error("clone failed");
+      });
+      const { service } = harness({
+        observations: [
+          repositoryObservation(),
+          repositoryObservation(),
+          repositoryObservation({ target: "ready" }),
+        ],
+        cloneDependencies,
+      });
+      const { grant } = await plan(service);
+      const result = await service.create(
+        { ...planInput, grantId: grant.grantId, ...(move && { personalMove: true }) },
+        new AbortController().signal,
+      );
+      if (result.status !== "ready") throw new Error("expected ready");
+      expect(cloneDependencies).not.toHaveBeenCalled();
+      await result.cloneDependencies?.();
+      expect(cloneDependencies).toHaveBeenCalledTimes(move ? 0 : 1);
+    },
+  );
+
   it("writes creating before mutation and marks ready only after fresh identity confirmation", async () => {
     const { service, receipts, git, events } = harness({
       observations: [
@@ -567,8 +644,10 @@ describe("ManagedWorktreeService", () => {
     expect(git.addWorktree).toHaveBeenCalledOnce();
   });
 
-  it("adopts an exact durable creating receipt after a crash without repeating Git mutation", async () => {
+  it("clones when adopting an exact creating receipt after a crash without repeating Git mutation", async () => {
+    const cloneDependencies = vi.fn(async () => undefined);
     const { service, receipts, git } = harness({
+      cloneDependencies,
       observations: [repositoryObservation({ target: "ready" })],
     });
     const receipt = await receipts.create({
@@ -582,20 +661,29 @@ describe("ManagedWorktreeService", () => {
       expectedHead: head,
     });
 
-    await expect(
-      service.create(
-        {
-          ...planInput,
-          grantId: "60000000-0000-4000-8000-000000000099" as never,
-        },
-        new AbortController().signal,
-      ),
-    ).resolves.toMatchObject({
+    const adopted = await service.create(
+      {
+        ...planInput,
+        grantId: "60000000-0000-4000-8000-000000000099" as never,
+      },
+      new AbortController().signal,
+    );
+    if (adopted.status !== "ready") throw new Error("expected ready");
+    expect(adopted).toMatchObject({
       status: "ready",
       targetPath,
       receipt: { receiptId: receipt.receiptId, state: "ready" },
     });
     expect(git.addWorktree).not.toHaveBeenCalled();
+    expect(cloneDependencies).not.toHaveBeenCalled();
+    await adopted.cloneDependencies?.();
+    expect(cloneDependencies).toHaveBeenCalledWith(
+      expect.objectContaining({
+        receiptId: receipt.receiptId,
+        projectFolder: repositoryRoot,
+        worktreeRoot: targetPath,
+      }),
+    );
   });
 
   it("refuses crash adoption when the owned branch no longer points at the persisted head", async () => {

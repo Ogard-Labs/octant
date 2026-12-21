@@ -21,6 +21,8 @@ export interface SettingsNativeCapabilities {
    * such section, so search does not offer it. Absent counts as not available.
    */
   readonly worktreeListsAvailable?: boolean;
+  /** A Project's .env opt-in is available only at a window on this computer. */
+  readonly envFileCloningOffered?: boolean;
   /** The disk-cleanup lists ("Worktrees on this computer", Xcode builds). */
   readonly diskCleanupAvailable?: boolean;
 }

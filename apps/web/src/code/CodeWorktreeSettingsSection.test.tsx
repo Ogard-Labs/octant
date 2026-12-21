@@ -26,6 +26,84 @@ async function openLocation(user: ReturnType<typeof userEvent.setup>): Promise<H
 }
 
 describe("CodeWorktreeSettingsSection", () => {
+  it("enables dependency cloning by default and lets a Project with its own settings turn it off", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const project = projects[0].id;
+    const custom = {
+      ...settings,
+      worktrees: { byProject: { [project]: { startFromOrigin: true } } },
+    };
+    render(
+      <CodeWorktreeSettingsSection
+        codeProjects={projects}
+        onUpdate={update}
+        settings={custom as never}
+      />,
+    );
+    const user = userEvent.setup();
+    const control = () =>
+      screen.getByRole("switch", { name: "Clone dependencies into new worktrees" });
+    expect(control()).toBeChecked();
+    await user.click(control());
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: { ...custom.worktrees, cloneDependencies: false },
+      }),
+    );
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Applies to" }),
+      "Octant (custom)",
+    );
+    expect(control()).toBeChecked();
+    await user.click(control());
+    expect(update).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        worktrees: {
+          byProject: { [project]: { startFromOrigin: true, cloneDependencies: false } },
+        },
+      }),
+    );
+  });
+
+  it("offers Also clone .env files only for a Project on this computer, even when following defaults", async () => {
+    const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
+    const user = userEvent.setup();
+    const envSwitch = () => screen.queryByRole("switch", { name: "Also clone .env files" });
+    const panel = (offer: boolean, selected: ReadonlyArray<string>) => (
+      <CodeWorktreeSettingsSection
+        codeProjects={projects}
+        offerEnvFileCloning={offer}
+        onUpdate={update}
+        settings={{ ...settings, cloneEnvFilesProjectIds: selected } as never}
+      />
+    );
+    const { rerender } = render(panel(true, [projects[1].id]));
+    expect(envSwitch()).toBeNull();
+    await chooseSelectFieldOption(
+      user,
+      screen.getByRole("combobox", { name: "Applies to" }),
+      "Octant",
+    );
+    expect(envSwitch()).toBeEnabled();
+    expect(envSwitch()).not.toBeChecked();
+    expect(
+      screen.getByRole("switch", { name: "Clone dependencies into new worktrees" }),
+    ).toHaveAttribute("aria-disabled", "true");
+    await user.click(screen.getByRole("switch", { name: "Also clone .env files" }));
+    expect(update.mock.lastCall?.[0].cloneEnvFilesProjectIds).toEqual([
+      projects[1].id,
+      projects[0].id,
+    ]);
+    expect(update.mock.lastCall?.[0]).not.toHaveProperty("worktrees");
+    rerender(panel(true, [projects[0].id]));
+    expect(envSwitch()).toBeChecked();
+    await user.click(screen.getByRole("switch", { name: "Also clone .env files" }));
+    expect(update.mock.lastCall?.[0].cloneEnvFilesProjectIds).toEqual([]);
+    rerender(panel(false, []));
+    expect(envSwitch()).toBeNull();
+  });
+
   it("shows defaults and saves custom location, start-from-remote, naming, and cleanup choices", async () => {
     const update = vi.fn(async (_input: CodeSettingsUpdate) => true);
     render(<CodeWorktreeSettingsSection onUpdate={update} settings={settings as never} />);

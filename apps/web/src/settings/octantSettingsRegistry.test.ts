@@ -670,6 +670,8 @@ describe("octantSettingsRegistry", () => {
       "code-worktree-scope",
       "code-worktree-location",
       "code-worktree-start-from-origin",
+      "code-worktree-clone-dependencies",
+      "code-worktree-clone-env-files",
       "code-background-fetch",
       "code-auto-pull-default-branch",
       "code-worktree-branch-prefix",
@@ -687,6 +689,23 @@ describe("octantSettingsRegistry", () => {
       "cleaned-up-worktrees",
       "host-worktrees",
     ]);
+  });
+
+  it("finds the Project .env option only in a window that offers it", () => {
+    const search = (envFileCloningOffered: boolean) => {
+      const caps = { ...capabilities, envFileCloningOffered };
+      return searchSettings(
+        listAvailableSections(octantSettingsRegistry, caps),
+        caps,
+        "clone .env files",
+      );
+    };
+    const setting = expect.objectContaining({
+      settingId: "code-worktree-clone-env-files",
+      scope: "project",
+    });
+    expect(search(false)).not.toContainEqual(setting);
+    expect(search(true)).toContainEqual(setting);
   });
 
   it("does not offer the worktree lists in search where the window has no such section", () => {

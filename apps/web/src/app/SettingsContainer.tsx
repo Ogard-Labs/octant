@@ -316,6 +316,7 @@ export const SettingsContainer = memo(function SettingsContainer(props: Settings
   }, [activeMode, navigation, projectNamesById]);
   const settingsSurface = (
     <ShellSettingsSurface
+      offerEnvFileCloning={props.hostBridge !== undefined}
       {...(props.availableFonts === undefined ? {} : { availableFonts: props.availableFonts })}
       {...(themeController.draft?.typography === undefined && props.typography === undefined
         ? {}

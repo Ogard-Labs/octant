@@ -696,8 +696,12 @@ archive cleanup; a worktree nobody committed to is not counted as delivered;
 off by default), and **unchanged** (after an hour idle when the worktree is
 clean and has zero commits beyond its starting commit; off by default). By
 default (`ignoredFiles: "keep"`), restorable cleanup refuses any worktree that
-holds ignored files; setting `ignoredFiles: "remove"` keeps uncommitted edits
-and untracked files refused while allowing `git worktree remove` to delete
+holds ignored files. That includes the dependency folders and opted-in
+`.env` files [cloned at creation](#project-actions-hooks-and-worktree-setup).
+With **Ignored files on automatic cleanup** set to **Keep them**, even archive
+cleanup keeps these worktrees, just as it does after a setup command installs
+dependencies. Setting `ignoredFiles: "remove"` keeps uncommitted edits and
+untracked files refused while allowing `git worktree remove` to delete
 ignored files (such as `.env` and `node_modules`). With no automatic rule on
 (globally or per Project) the host removes nothing, and the timer reads no thread's
 activity: it looks at the receipts once at startup, to settle a cleanup a restart
@@ -1460,6 +1464,57 @@ rather than being presented as proof that nothing changed.
   restrictions. A refusal or a reached limit is visible with the result.
   Provider-native hooks remain subject to the runtime's own settings.
 
+- **Dependency clone.** [Settings › Worktrees](settings.md#permissions) turns
+  **Clone dependencies into new worktrees** on by default. After Git confirms
+  each new managed checkout and the journal binds it to its thread, the host
+  clones installed dependencies from the Project's repository. This keeps
+  unbound checkouts free of clone artifacts so recovery can still protect all
+  ignored files. The same order applies when adopting an interrupted creation
+  and to every worktree-set member, each using its own repository. A delegated
+  child has no thread binding. It clones from the Project folder before its
+  receipt becomes ready, even when the parent works elsewhere.
+  Personal moves, restores and existing checkouts skip it.
+  Cloning runs with or without a setup recipe. First turns and setup retries
+  from any window wait for every member's clone to finish. A reviewed recipe
+  then runs and can reconcile dependencies with the new lockfile.
+
+  Only a Mac with both paths on the same APFS volume can clone. The host
+  checks the filesystem type and device for each source and target parent.
+  It uses copy-on-write with no full-copy fallback. Git's ignored directory
+  entries select `node_modules`, `Pods`, `.turbo` and only the `cache` inside
+  `.next` at any depth. The host does not descend into other ignored folders,
+  clone Python environments or build output, or run repository programs.
+  [Secret guard](secret-guard.md#secret-guard) checks each folder as a search
+  root, so a protected entry excludes the folder. An admitted folder is
+  cloned intact, including its internal links.
+
+  **Also clone .env files** is independent, off by default and per Project
+  only. A local window can select a Project even while it follows every-Project
+  settings. The host refuses changes from paired devices, hub-introduced
+  devices and agent grants, including at Full access and with Strict off.
+  This protects the hard line that a phone or web client never exceeds what
+  the person allowed on the host. Saving other worktree choices preserves
+  this list. Only Git-ignored `.env` and `.env.*` files in existing worktree
+  folders qualify. Each must pass Secret guard individually. Keys (including
+  `.env.keys`), certificates and credentials are excluded. The agent can
+  read the cloned files in its checkout, as it can in the Project folder.
+  Octant never injects their values into the provider's environment.
+
+  The host skips linked sources and redirected parents and never overwrites
+  existing entries. It stages each clone beside its destination and renames
+  it only after success. Each worktree gets at most 256 folders, 64 environment
+  files and 120 seconds. A timeout stops the clone and removes the partial
+  entry. A skip or failure leaves creation and setup free to continue.
+
+  **Check out files** stays Running during creation. **Clone dependencies**
+  then shows its own time, deducted from checkout, before **Run project
+  setup** and **Start agent**. The stage reports the first three folder
+  names, any remaining count and the number of environment files, or the
+  reason for a skip or failure. Only the latest 64 receipts have results
+  in host memory. Inspection returns them even without a recipe. The
+  journal holds no clone outcome, so after restart the stage shows
+  **Skipped** without detail.
+
 - **Worktree setup.** A Code Project may designate one saved action as its
   optional worktree preparation recipe (intentionally local-host only;
   maintainer decision, 2026-12-11). The person reviews the command and
@@ -1472,8 +1527,10 @@ rather than being presented as proof that nothing changed.
   Plan and tasks without shell/write authority cannot execute setup. A child’s admitted network ceiling remains enforced. Enabling a recipe does not grant wider access.
   The shared confined process runner owns the recipe's shell, bounded output,
   ten minute timeout, cancellation and descendant cleanup; an existing task startup ceiling may end automatic child preparation earlier. Its environment is
-  allowlisted; no secret files, arbitrary credentials or parent environment are
-  copied. The recipe folder resolves inside the new checkout. A changed recipe
+  allowlisted. The recipe runner copies no secret files, arbitrary credentials
+  or parent environment. The independent Project opt-in above can already
+  have placed permitted `.env` files in the checkout. The recipe folder resolves
+  inside the new checkout. A changed recipe
   or revoked task authority refuses launch and cancels an active preparation.
 
   Pending, running, succeeded, failed, cancelled, interrupted, skipped and
