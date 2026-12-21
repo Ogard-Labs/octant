@@ -1,4 +1,6 @@
 import {
+  CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
+  CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
   CANVAS_MAX_TEXT_LENGTH,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
@@ -1007,8 +1009,11 @@ describe("Canvas share policy", () => {
     expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(53);
     // Canvas version 54 names a Project's files, which every share writes as
-    // their names alone, so a share still names blocks up to version 53.
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION + 1);
+    // their names alone, and version 55 is the Canvas's own setting for how
+    // its agent edits, which no share carries; so a share still names blocks
+    // up to version 53.
+    expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
     const { assets: _assets, components: _components, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([

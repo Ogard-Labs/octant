@@ -73,6 +73,7 @@ import {
   CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
   CANVAS_SHEET_READINGS_SCHEMA_VERSION,
   CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2441,7 +2442,30 @@ describe("tabs and columns layout groups", () => {
     );
     expect(CANVAS_SHEET_READINGS_SCHEMA_VERSION).toBe(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION + 1);
     expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHEET_READINGS_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_FILE_REFERENCES_SCHEMA_VERSION);
+    expect(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION).toBe(CANVAS_FILE_REFERENCES_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION);
+  });
+
+  it("gates having the agent suggest its changes at its own version", () => {
+    const at = (schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      agentEdits: "suggest",
+      blocks: [text("summary", schemaVersion)],
+    });
+    expect(decodeCanvasDefinition(at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)).agentEdits).toBe(
+      "suggest",
+    );
+    expect(() => decodeCanvasDefinition(at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION - 1))).toThrow(
+      `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
+    );
+    // Direct edits are the absence of the setting; no other value is a setting.
+    expect(() =>
+      decodeCanvasDefinition({
+        ...at(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION),
+        agentEdits: "direct",
+      }),
+    ).toThrow();
   });
 
   it("gates a metric or table that reads a sheet at version 53", () => {

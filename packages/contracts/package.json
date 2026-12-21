@@ -99,6 +99,7 @@
     "./canvas-document-import": "./src/canvasDocumentImport.ts",
     "./canvas-inventory": "./src/canvasInventory.ts",
     "./canvas-revision": "./src/canvasRevision.ts",
+    "./canvas-suggestion": "./src/canvasSuggestion.ts",
     "./canvas-refresh": "./src/canvasRefresh.ts",
     "./canvas-skill": "./src/canvasSkill.ts",
     "./canvas-share": "./src/canvasShare.ts",

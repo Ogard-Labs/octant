@@ -282,6 +282,7 @@ export * from "./managedRepositoryPolicy";
 export * from "./canvasShareSnapshotPolicy";
 export * from "./canvasShareAccessLogPolicy";
 export * from "./canvasBoardPolicy";
+export * from "./canvasSuggestionPolicy";
 export * from "./canvasChoiceAnswerPolicy";
 export * from "./canvasTagsPolicy";
 export * from "./workspacePresetPolicy";

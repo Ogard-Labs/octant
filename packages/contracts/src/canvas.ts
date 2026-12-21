@@ -473,6 +473,14 @@ export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 53;
 // reads the name alone. Like an inline reference, this is a rule about text,
 // so the policy refuses the form in a block written before this version.
 export const CANVAS_FILE_REFERENCES_SCHEMA_VERSION = 54;
+// Version 55 lets the person have the Canvas's agent suggest its changes
+// rather than make them (`agentEdits: "suggest"`; absent, the agent edits
+// directly). The host then holds an agent's revision beside the Canvas until
+// the person accepts or rejects each change, and only an accepted set becomes
+// a version. The setting is the person's: an agent's revision never changes it.
+// The number lives here alone, so a later renumbering is this line and the
+// identity list.
+export const CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION = 55;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -5477,6 +5485,7 @@ interface CanvasVersionGateInput {
   readonly presentation?: unknown;
   readonly designSystem?: unknown;
   readonly directions?: unknown;
+  readonly agentEdits?: unknown;
   readonly provenance: unknown;
   readonly blocks: ReadonlyArray<Record<string, unknown>>;
 }
@@ -5766,6 +5775,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: (definition) => definition.blocks.some(canvasBlockReadsSheet),
     requirement: `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
+    carries: (definition) => definition.agentEdits !== undefined,
+    requirement: `Having the agent suggest its changes requires Canvas schema version ${String(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION)}.`,
+  },
 ];
 
 /** Whether a design says it is an animation, which schema version 46 introduced. */
@@ -6003,6 +6017,10 @@ export const CanvasDocumentSetup = Schema.Struct({
 });
 export type CanvasDocumentSetup = typeof CanvasDocumentSetup.Type;
 
+/** The one way a person can have the agent's revisions held: as suggestions. */
+export const CanvasAgentEdits = Schema.Literal("suggest");
+export type CanvasAgentEdits = typeof CanvasAgentEdits.Type;
+
 export const CanvasDefinition = Schema.Struct({
   schemaVersion: CanvasSchemaVersion,
   title: boundedNonEmptyText(256),
@@ -6014,6 +6032,12 @@ export const CanvasDefinition = Schema.Struct({
   directions: Schema.optional(
     Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
   ),
+  /**
+   * How the Canvas takes its agent's revisions: `suggest` holds each one for
+   * the person to accept or reject change by change; absent, the agent edits
+   * directly. Only the person sets it.
+   */
+  agentEdits: Schema.optional(CanvasAgentEdits),
   blocks: Schema.Array(CanvasBlock)
     .check(Schema.isMaxLength(CANVAS_MAX_BLOCKS))
     .check(
