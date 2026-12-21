@@ -1713,9 +1713,7 @@ float follows [Translucency](#translucency).
   20% pressed, the label then taking a quarter of the strong ink as a
   destructive menu row does; never a fill at rest: a pink fill in a confirm and on a
   Settings row beside a menu's red text read as two danger styles, so every
-  danger answer now matches the destructive menu row; its edge is the border
-  with 45% of the danger colour, since in dark red ink alone did not tell it
-  from Cancel beside it), `link`, `bare`, `rail`, `chip` (24px, border,
+  danger answer now matches the destructive menu row), `link`, `bare`, `rail`, `chip` (24px, border,
   muted ink). Sizes `xs` 20, `sm` 24, `default` 28, `lg` 32, `icon-xs` 20,
   `icon-sm` 24, `icon` 28. `OctantIconButton` takes a required `label` and is
   the 28px ghost icon.
@@ -1875,9 +1873,8 @@ is costly to render mounts only while open.
   one row at the trailing edge, 8px apart, 16px under the body: Cancel
   (outline) then the confirm answer (default or `destructive`), both 28px. The
   entry once said 17/600, the size token's step, while the code drew 18. A `destructive`
-  answer is the outline button with its label in the danger ink and a
-  danger-tinted edge, the one danger look shared with Settings rows and
-  destructive menu rows.
+  answer is the outline button with its label in the danger ink, the one
+  danger look shared with Settings rows and destructive menu rows.
 - **States.** `pending` disables both and ignores Escape and the scrim.
 - **Accessibility.** Labelled by its title, described by its body; focus starts
   on Cancel and returns to the opener. Git confirmations say **Keep changes** and
