@@ -252,7 +252,9 @@ export function ThemeAppearanceEditor(props: {
                     {visibleAccents.map((swatch) => (
                       <OctantRadioGroupItem
                         aria-label={swatch.label}
-                        className="settings-accent__swatch hover:no-underline"
+                        // Pointing at a swatch washes the round behind its dot, as
+                        // pointing at any button changes its fill.
+                        className="settings-accent__swatch rounded-full hover:bg-(--oct-fill-3) hover:no-underline"
                         key={swatch.id}
                         style={
                           {
@@ -366,7 +368,14 @@ export function ThemeAppearanceEditor(props: {
                 <SettingRow
                   atDefault={shownContrast === DEFAULT_PRESET_CONTRAST}
                   defaultValue="50"
-                  description="Softens or sharpens borders, controls, and quiet text on built-in presets."
+                  description={
+                    // "built-in" stays whole: the sentence broke it at its
+                    // hyphen, leaving "in presets." alone on the next line.
+                    <>
+                      Softens or sharpens borders, controls, and quiet text on{" "}
+                      <span className="whitespace-nowrap">built-in</span> presets.
+                    </>
+                  }
                   more={
                     draft.increasedContrast
                       ? "Unavailable while Increased contrast is on."
