@@ -149,10 +149,11 @@
 }
 
 /* The name takes the room and the tags keep a fixed column, as the page table's
-   rule says: the tags taking it left a wide empty column on most lists. */
+   rule says: the tags taking it left a wide empty column on most lists. 8rem
+   holds "+ Tag" and a short tag; more tags scroll sideways in it. */
 .artifact-table__head,
 .artifact-table-row {
-  --surface-table-columns: minmax(0, 1fr) 11rem 7rem 9rem 11rem;
+  --surface-table-columns: minmax(0, 1fr) 8rem 7rem 9rem 11rem;
 }
 
 /* The open button is the name column alone: the name over where it lives. */
