@@ -2471,7 +2471,10 @@ described menu row. The commands for the thread in front (Pin, Settle, the
 snooze times, Archive) name no thread: each acts on the one in front, and its
 title under ten rows read every thread twice. A search with no match draws "No commands match." (in the
 New thread list "No Projects match.") with a link **Clear search** where the
-rows were, and the footer drops the keys that would act on a row. The palette's
+rows were, starting at the rows' words, and the footer drops the keys that
+would act on a row. The New thread Project list's rows are the palette's
+described rows, the Project's 16px mark in the icon column, each 44px: padded
+on their own they stood 51px and 52px and their words 12px right of that line. The palette's
 footer shows the keys that move (↑ ↓) and close
 (Esc): a line naming where its commands came from told a person nothing they
 could act on. The composer's typeaheads (`/`, `@`, `#`) are floats like

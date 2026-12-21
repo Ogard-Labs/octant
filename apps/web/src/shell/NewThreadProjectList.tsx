@@ -257,7 +257,7 @@ export function NewThreadProjectList(props: NewThreadProjectListProps) {
                   ? { title: row.project.folder }
                   : {})}
               >
-                <span aria-hidden="true" className="new-thread-projects__icon">
+                <span aria-hidden="true" className="command-palette__result-icon">
                   {row.kind === "project" ? (
                     <ProjectMark name={row.project.name} projectId={String(row.project.id)} />
                   ) : row.kind === "no-project" ? (
