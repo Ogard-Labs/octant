@@ -209,7 +209,10 @@ describe("Undo after a sidebar state change", () => {
       [CODE_ID, false],
     ]);
     const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map(
-      (call) => (call[1] as (version: number) => { kind: string })(3).kind,
+      (call) =>
+        (call[1] as (version: number, thread: { title: string }) => { kind: string })(3, {
+          title: "T",
+        }).kind,
     );
     expect(built).toEqual(["complete-work-thread", "reopen-work-thread"]);
   });

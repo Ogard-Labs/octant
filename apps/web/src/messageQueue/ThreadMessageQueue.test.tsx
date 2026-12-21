@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -686,7 +687,10 @@ describe("message queue controls", () => {
 
     // In the card the open list scrolls inside a few messages' height and
     // fades at the edge it scrolls past, instead of growing the card.
-    const css = readFileSync(new URL("./thread-message-queue.css", import.meta.url), "utf8");
+    const css = readFileSync(
+      resolve(process.cwd(), "src/messageQueue/thread-message-queue.css"),
+      "utf8",
+    );
     const rule = /\.ask-card__tail \.thread-message-queue ol \{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toContain("max-height: min(17rem, 30vh);");
     expect(rule).toContain("mask-image: linear-gradient(");

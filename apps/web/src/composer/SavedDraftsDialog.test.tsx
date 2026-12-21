@@ -40,6 +40,7 @@ describe("SavedDraftsDialog", () => {
             context: [],
           },
           draft: draft(""),
+          prepare: vi.fn(),
         }}
         busy={false}
         entries={[

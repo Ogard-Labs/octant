@@ -152,7 +152,7 @@ describe("CodeWorkspaceTab repository tests", () => {
 
   it("says a checkout it cannot reach as every checkout tool does, and lists again on Try again", async () => {
     const client = codeClient();
-    const listing = await client.listTests?.(ids.thread, ids.checkout);
+    const listing = await client.listTests?.(ids.thread as never, ids.checkout as never);
     const listTests = client.listTests as ReturnType<typeof vi.fn>;
     listTests.mockReset();
     listTests.mockRejectedValueOnce(
