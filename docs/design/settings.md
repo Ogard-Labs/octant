@@ -256,7 +256,11 @@ account…** opening the fields in a Settings form dialog (a key is set once,
 so its four fields no longer fill the page every visit). The group's last row,
 in the shared notice as Automation notifications ends its group (a grey box
 under the group was a second notice look), shows the host's audience, whether a pilot is required,
-pilot size when applicable and aggregate registration and failure counts.
+pilot size when applicable and aggregate registration and failure counts, in
+plain words: a pilot is a trial group ("Trial group of 4 phones."), and
+whether one is required is said only where the audience does not already say
+it (an audience that is off), since "Pilot not required." was the host's own
+term beside an audience that was unrestricted.
 Unavailable counts stay distinct from zero. This snapshot is independent of
 the switch and proves neither permission nor delivery. Next come **Push for other
 computers**, a **Push sender** row whose secondary **Open Remote access** opens
