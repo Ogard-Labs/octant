@@ -980,24 +980,43 @@ function withSharedDashboardFilters(
     ),
   );
   if (dashboards.size === 0) return shared;
-  const sharedCharts = new Set(
-    shared.flatMap((block) => (block.kind === "chart" ? [String(block.blockId)] : [])),
+  const sharedCharts = new Map(
+    shared.flatMap((block) =>
+      block.kind === "chart" ? [[String(block.blockId), block.blockId] as const] : [],
+    ),
   );
   return shared.map((block) => {
     if (block.kind !== "dashboard") return block;
     const dashboard = dashboards.get(String(block.blockId));
-    const filters =
+    const worked =
       dashboard === undefined ? undefined : canvasDashboardSharedFilters(dashboard, live);
-    if (filters === undefined) return block;
-    const reached = {
-      filters: filters.filters,
-      charts: filters.charts.filter((chart) => sharedCharts.has(chart.blockId)),
+    // A filter with no values to offer has nothing to pick, and the
+    // dashboard then travels unfiltered rather than with a list it refuses.
+    const filters = worked?.filters.flatMap((filter): ReadonlyArray<SharedDashboardFilter> => {
+      const [value, ...values] = filter.values;
+      return value === undefined ? [] : [{ label: filter.label, values: [value, ...values] }];
+    });
+    const [first, ...rest] = filters ?? [];
+    if (worked === undefined || first === undefined || rest.length + 1 !== worked.filters.length) {
+      return block;
+    }
+    const withFilters: SharedDashboardBlock = {
+      ...block,
+      filters: {
+        filters: [first, ...rest],
+        charts: worked.charts.flatMap((chart) => {
+          const blockId = sharedCharts.get(chart.blockId);
+          return blockId === undefined ? [] : [{ blockId, points: chart.points }];
+        }),
+      },
     };
-    const withFilters = { ...block, filters: reached } as CanvasStaticExportBlock;
     assertNoSecretShape(withFilters, `block.${block.blockId}`);
     return withFilters;
   });
 }
+
+type SharedDashboardBlock = Extract<CanvasStaticExportBlock, { readonly kind: "dashboard" }>;
+type SharedDashboardFilter = NonNullable<SharedDashboardBlock["filters"]>["filters"][number];
 
 /**
  * The look a share carries: the Canvas design system's brand when it names its
