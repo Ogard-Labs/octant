@@ -2074,8 +2074,9 @@ is costly to render mounts only while open.
   unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
   Settings row uses it. In Settings its unit stands inside it, in a slot at
   its trailing end that every number field keeps, unit or not, as wide as the
-  longest unit with 4px on each side and growing with the text size (a fixed
-  32px left "lines" touching the field's edge), so the field ends on the content edge with the selects and
+  longest unit with 4px on each side and growing with the text size, as the
+  number's room does (a fixed 32px left "lines" touching the field's edge, and
+  a fixed 88px cut "10000" at the largest size), so the field ends on the content edge with the selects and
   switches, every number on a page ends on one x and the units read down one
   column: with the slot after the field, the fields ended at 1160 beside
   controls ending at 1200. Units are short and spelled one
