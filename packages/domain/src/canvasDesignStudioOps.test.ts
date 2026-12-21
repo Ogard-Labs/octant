@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import { Schema } from "effect";
+import { CanvasDesignFrameId, type CanvasDesignFrame } from "@octant/contracts/canvas";
+import {
+  applyDesignFrameLayerOps,
+  parseDesignLayerOp,
+  readDesignFrameLayers,
+  readDesignFrameLinks,
+  readDesignResponsiveRules,
+} from "./canvasDesignLayerPolicy";
+
+const frameId = Schema.decodeUnknownSync(CanvasDesignFrameId);
+
+function frame(html: string): CanvasDesignFrame {
+  return { frameId: frameId("home"), title: "Home", html };
+}
+
+const page =
+  '<main data-octant-id="root"><h1 data-octant-id="title" style="font-size: 64px">Plan trips</h1><p data-octant-id="lede">Together</p><a data-octant-id="cta" href="#old">Start</a></main>';
+
+describe("responsive styles", () => {
+  it("writes a style for one width as a rule that beats the layer's own style, and keeps the inline style", () => {
+    const outcome = applyDesignFrameLayerOps({
+      frame: frame(page),
+      ops: [
+        {
+          op: "set-style",
+          targetId: "title",
+          styles: { "font-size": "32px", "line-height": "1.1" },
+          media: { maxWidth: 390 },
+        },
+      ],
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.frame.html).toContain('style="font-size: 64px"');
+    expect(outcome.frame.html.startsWith("<style data-octant-responsive")).toBe(true);
+    expect(outcome.frame.html).toContain(
+      '@media (max-width: 390px) {\n[data-octant-id="title"] { font-size: 32px !important; line-height: 1.1 !important; }\n}',
+    );
+    expect(readDesignResponsiveRules(outcome.frame.html)).toEqual([
+      { maxWidth: 390, layerId: "title", styles: { "font-size": "32px", "line-height": "1.1" } },
+    ]);
+    // The stylesheet is not a layer, so the Layers panel and the agent's
+    // layer reads see the same tree as before.
+    expect(readDesignFrameLayers(outcome.frame.html).map((layer) => layer.id)).toEqual([
+      "root",
+      "title",
+      "lede",
+      "cta",
+    ]);
+  });
+
+  it("orders widths widest first so the narrowest matching rule wins, merges, and removes", () => {
+    let html = page;
+    for (const op of [
+      {
+        op: "set-style",
+        targetId: "title",
+        styles: { "font-size": "40px" },
+        media: { maxWidth: 820 },
+      },
+      {
+        op: "set-style",
+        targetId: "title",
+        styles: { "font-size": "32px" },
+        media: { maxWidth: 390 },
+      },
+      { op: "set-style", targetId: "lede", styles: { display: "none" }, media: { maxWidth: 390 } },
+      { op: "set-style", targetId: "title", styles: { color: "red" }, media: { maxWidth: 390 } },
+    ] as const) {
+      const outcome = applyDesignFrameLayerOps({ frame: frame(html), ops: [op] });
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) html = outcome.frame.html;
+    }
+    const rules = readDesignResponsiveRules(html);
+    expect(rules.map((rule) => [rule.maxWidth, rule.layerId])).toEqual([
+      [820, "title"],
+      [390, "lede"],
+      [390, "title"],
+    ]);
+    expect(rules[2]?.styles).toEqual({ "font-size": "32px", color: "red" });
+    expect(html.indexOf("max-width: 820px")).toBeLessThan(html.indexOf("max-width: 390px"));
+
+    let cleared = html;
+    for (const op of [
+      {
+        op: "set-style",
+        targetId: "title",
+        styles: { "font-size": null, color: null },
+        media: { maxWidth: 390 },
+      },
+      { op: "set-style", targetId: "lede", styles: { display: null }, media: { maxWidth: 390 } },
+      {
+        op: "set-style",
+        targetId: "title",
+        styles: { "font-size": null },
+        media: { maxWidth: 820 },
+      },
+    ] as const) {
+      const outcome = applyDesignFrameLayerOps({ frame: frame(cleared), ops: [op] });
+      expect(outcome.ok).toBe(true);
+      if (outcome.ok) cleared = outcome.frame.html;
+    }
+    expect(cleared).toBe(page);
+  });
+
+  it("refuses a value that could leave its declaration, a width out of range, and a missing layer", () => {
+    for (const value of [
+      "red; } body { color: blue",
+      "1px</style><script>",
+      "url(x)\\",
+      "red !important",
+    ]) {
+      const outcome = applyDesignFrameLayerOps({
+        frame: frame(page),
+        ops: [
+          {
+            op: "set-style",
+            targetId: "title",
+            styles: { color: value },
+            media: { maxWidth: 390 },
+          },
+        ],
+      });
+      expect(outcome.ok).toBe(false);
+    }
+    expect(
+      parseDesignLayerOp({
+        op: "set-style",
+        targetId: "title",
+        styles: { color: "red" },
+        media: { maxWidth: 100 },
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      parseDesignLayerOp({
+        op: "set-style",
+        targetId: "title",
+        styles: { color: "red" },
+        media: { maxWidth: 390, minWidth: 1 },
+      }),
+    ).toMatchObject({ ok: false });
+    expect(
+      applyDesignFrameLayerOps({
+        frame: frame(page),
+        ops: [
+          {
+            op: "set-style",
+            targetId: "missing",
+            styles: { color: "red" },
+            media: { maxWidth: 390 },
+          },
+        ],
+      }),
+    ).toMatchObject({ ok: false });
+  });
+
+  it("refuses a remote load in a responsive value as it does in an inline one", () => {
+    const outcome = applyDesignFrameLayerOps({
+      frame: frame(page),
+      ops: [
+        {
+          op: "set-style",
+          targetId: "title",
+          styles: { background: "url(https://example.com/x.png)" },
+          media: { maxWidth: 390 },
+        },
+      ],
+    });
+    expect(outcome.ok).toBe(false);
+  });
+
+  it("leaves a responsive stylesheet it did not write alone", () => {
+    const written = `<style data-octant-responsive="">h1 { color: red }</style>${page}`;
+    const outcome = applyDesignFrameLayerOps({
+      frame: frame(written),
+      ops: [
+        { op: "set-style", targetId: "title", styles: { color: "blue" }, media: { maxWidth: 390 } },
+      ],
+    });
+    expect(outcome).toMatchObject({ ok: false, message: expect.stringContaining("did not write") });
+  });
+});
+
+describe("frame links", () => {
+  it("points a link's own href at the frame and reads it back", () => {
+    const outcome = applyDesignFrameLayerOps({
+      frame: frame(page),
+      ops: [{ op: "link", targetId: "cta", frameId: "checkout" }],
+    });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.frame.html).toContain('href="#checkout"');
+    expect(readDesignFrameLinks(outcome.frame.html)).toEqual([
+      { layerId: "cta", frameId: "checkout" },
+    ]);
+  });
+
+  it("puts a link that takes no room around a layer that is not one, then moves and removes it", () => {
+    const linked = applyDesignFrameLayerOps({
+      frame: frame(page),
+      ops: [{ op: "link", targetId: "title", frameId: "detail" }],
+    });
+    expect(linked.ok).toBe(true);
+    if (!linked.ok) return;
+    expect(linked.createdIds).toEqual(["title-link"]);
+    expect(linked.frame.html).toContain(
+      '<a data-octant-id="title-link" data-octant-link="" href="#detail" style="display:contents;color:inherit;text-decoration:none"><h1 data-octant-id="title"',
+    );
+    expect(readDesignFrameLinks(linked.frame.html)).toContainEqual({
+      layerId: "title",
+      frameId: "detail",
+    });
+
+    const moved = applyDesignFrameLayerOps({
+      frame: linked.frame,
+      ops: [{ op: "link", targetId: "title", frameId: "summary" }],
+    });
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(moved.frame.html).toContain('href="#summary"');
+    expect(moved.frame.html.match(/data-octant-link/g)).toHaveLength(1);
+
+    const removed = applyDesignFrameLayerOps({
+      frame: moved.frame,
+      ops: [{ op: "link", targetId: "title", frameId: null }],
+    });
+    expect(removed.ok).toBe(true);
+    if (removed.ok) expect(removed.frame.html).toBe(page);
+  });
+
+  it("refuses to nest links or put one in a button, and refuses a frame id that is not one", () => {
+    const nested =
+      '<a data-octant-id="outer" href="#a"><span data-octant-id="inner">Go</span></a><button data-octant-id="buy"><span data-octant-id="label">Buy</span></button>';
+    for (const targetId of ["inner", "buy", "label"]) {
+      expect(
+        applyDesignFrameLayerOps({
+          frame: frame(nested),
+          ops: [{ op: "link", targetId, frameId: "b" }],
+        }).ok,
+      ).toBe(false);
+    }
+    expect(parseDesignLayerOp({ op: "link", targetId: "title", frameId: "a b" })).toMatchObject({
+      ok: false,
+    });
+    expect(parseDesignLayerOp({ op: "link", targetId: "title" })).toMatchObject({ ok: false });
+  });
+});

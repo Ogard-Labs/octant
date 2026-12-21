@@ -1,5 +1,13 @@
 import "../../styles/canvas-design-studio.css";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   CANVAS_MAX_DESIGN_FONTS,
   CANVAS_MAX_DESIGN_FRAMES,
@@ -17,7 +25,10 @@ import {
   type CanvasDesignLayerOp,
 } from "@octant/domain";
 import {
+  Code,
   Hand,
+  LayoutGrid,
+  Link,
   Maximize2,
   MessageSquare,
   Minus,
@@ -27,6 +38,8 @@ import {
   Play,
   Plus,
   Redo2,
+  Smartphone,
+  Sparkles,
   Square,
   SquareDashed,
   Type,
@@ -34,7 +47,8 @@ import {
   X,
 } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
-import { OctantMenu } from "../../ui/base/OctantMenu";
+import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
+import { OctantMenu, type OctantMenuItem } from "../../ui/base/OctantMenu";
 import { OctantTooltip } from "../../ui/base/OctantTooltip";
 import {
   designFrameDimensions,
@@ -48,11 +62,25 @@ import {
 } from "./DesignArtboard";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
+import { useDesignStudioHost, type DesignStudioAgentOutcome } from "./designStudioHost";
+import { StudioAskBar } from "./StudioAskBar";
+import {
+  StudioExploreDialog,
+  StudioPhoneDialog,
+  StudioStartFromDialog,
+} from "./StudioAgentDialogs";
+import { StudioAssetsPanel, StudioPrototypePanel } from "./StudioSidePanels";
+import { printStudioFrames } from "./studioPrintFrames";
 import {
   STUDIO_DEFAULT_BOX_HTML,
   STUDIO_DEFAULT_TEXT_HTML,
   STUDIO_FRAME_PRESETS,
+  STUDIO_PRESET_GROUP_LABEL,
+  STUDIO_RESPONSIVE_WIDTHS,
   type StudioFramePreset,
+  type StudioMark,
+  type StudioMarkKind,
+  type StudioPick,
   type StudioSelection,
   type StudioTool,
 } from "./studioTypes";
@@ -93,6 +121,31 @@ export interface DesignStudioProps {
   readonly externalNotice?: string;
   /** Discards conflicting local edits and reloads the latest server head. */
   readonly onDiscardReload?: () => void;
+  /**
+   * A running design's Run view, drawn in place of the artboard when the
+   * person switches to Run. In Design its markup is edited like a static
+   * frame's, drawn without script in the Studio's own sandbox.
+   */
+  readonly runView?: ReactNode;
+}
+
+/** The most picks and marks one ask carries; the host turns them into at most 16 selections. */
+const MAX_STUDIO_PICKS = 12;
+const MAX_STUDIO_MARKS = 12;
+
+const NO_WIDTHS: ReadonlyArray<number> = [];
+const RESPONSIVE_PIXELS: ReadonlyArray<number> = STUDIO_RESPONSIVE_WIDTHS.map(
+  (entry) => entry.width,
+);
+
+type StudioSideTab = "inspect" | "assets" | "prototype";
+type StudioAgentDialog = "explore" | "start-from" | "phone";
+
+function samePick(left: StudioPick, right: StudioPick): boolean {
+  if (left.frameId !== right.frameId) return false;
+  if (left.kind === "frame" && right.kind === "frame") return true;
+  if (left.kind === "layer" && right.kind === "layer") return left.layerId === right.layerId;
+  return false;
 }
 
 function isEditableFocus(target: EventTarget | null): boolean {
@@ -358,8 +411,21 @@ export function DesignStudio({
   onClose,
   externalNotice,
   onDiscardReload,
+  runView,
 }: DesignStudioProps) {
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
+  const host = useDesignStudioHost();
+  const running = block.runsScript === true;
+  const [stage, setStage] = useState<"design" | "run">("design");
+  const [responsive, setResponsive] = useState(false);
+  const [picks, setPicks] = useState<ReadonlyArray<StudioPick>>([]);
+  const [marks, setMarks] = useState<ReadonlyArray<StudioMark>>([]);
+  const [markKind, setMarkKind] = useState<StudioMarkKind>("arrow");
+  const [askOpen, setAskOpen] = useState(false);
+  const [sideTab, setSideTab] = useState<StudioSideTab>("inspect");
+  const [agentDialog, setAgentDialog] = useState<StudioAgentDialog | undefined>(undefined);
+  const agentMenuRef = useRef<HTMLButtonElement | null>(null);
+  const handoffMenuRef = useRef<HTMLButtonElement | null>(null);
   const studioRootRef = useRef<HTMLDivElement | null>(null);
   const [studioFocused, setStudioFocused] = useState(false);
   const [selection, setSelection] = useState<StudioSelection>({ frameId: firstFrameId });
@@ -474,6 +540,7 @@ export function DesignStudio({
         frame: normalizedTarget,
         ops,
         declaredAssets: new Set((block.assets ?? []).map((asset) => String(asset.assetId))),
+        runsScript: block.runsScript === true,
       });
       if (!result.ok) {
         setNotice(result.message);
@@ -553,11 +620,28 @@ export function DesignStudio({
     [activeFrameId, commitFrameOps, layers],
   );
 
+  // While a responsive width is chosen, a style is written as a media rule
+  // for that width and narrower instead of onto the layer itself.
+  const responsiveWidth = responsive ? selection.width : undefined;
+  const styleOp = useCallback(
+    (layerId: string, styles: Readonly<Record<string, string | null>>): CanvasDesignLayerOp =>
+      responsiveWidth === undefined
+        ? { op: "set-style", targetId: layerId, styles }
+        : { op: "set-style", targetId: layerId, styles, media: { maxWidth: responsiveWidth } },
+    [responsiveWidth],
+  );
+
   const handleSetLayerStyle = useCallback(
     (layerId: string, styles: Readonly<Record<string, string | null>>, coalesceKey?: string) => {
-      commitFrameOps(activeFrameId, [{ op: "set-style", targetId: layerId, styles }], coalesceKey);
+      commitFrameOps(
+        activeFrameId,
+        [styleOp(layerId, styles)],
+        coalesceKey === undefined || responsiveWidth === undefined
+          ? coalesceKey
+          : `${coalesceKey}@${String(responsiveWidth)}`,
+      );
     },
-    [activeFrameId, commitFrameOps],
+    [activeFrameId, commitFrameOps, responsiveWidth, styleOp],
   );
 
   const handleSetLayerText = useCallback(
@@ -670,13 +754,9 @@ export function DesignStudio({
         ...computePositionDeltaStyles(layer, dx, dy, computedPosition),
       };
       if (Object.keys(styles).length === 0) return;
-      commitFrameOps(
-        frameId,
-        [{ op: "set-style", targetId: layerId, styles }],
-        `resize:${layerId}`,
-      );
+      commitFrameOps(frameId, [styleOp(layerId, styles)], `resize:${layerId}`);
     },
-    [block.frames, commitFrameOps],
+    [block.frames, commitFrameOps, styleOp],
   );
 
   const handleMoveLayerPosition = useCallback(
@@ -693,19 +773,9 @@ export function DesignStudio({
       const layer = frameLayers.find((entry) => entry.id === layerId);
       const positionStyles = computePositionDeltaStyles(layer, dx, dy, computedPosition);
       if (Object.keys(positionStyles).length === 0) return;
-      commitFrameOps(
-        frameId,
-        [
-          {
-            op: "set-style",
-            targetId: layerId,
-            styles: positionStyles,
-          },
-        ],
-        `move:${layerId}`,
-      );
+      commitFrameOps(frameId, [styleOp(layerId, positionStyles)], `move:${layerId}`);
     },
-    [block.frames, commitFrameOps],
+    [block.frames, commitFrameOps, styleOp],
   );
 
   const handleAddFrame = useCallback(
@@ -841,6 +911,7 @@ export function DesignStudio({
             },
           ],
           declaredAssets: new Set((latestBlock.assets ?? []).map((asset) => String(asset.assetId))),
+          runsScript: latestBlock.runsScript === true,
         });
         if (applied.ok) {
           nextFrames = latestBlock.frames.map((frame) =>
@@ -934,6 +1005,178 @@ export function DesignStudio({
     [block.blockId, onAttachDesignElement],
   );
 
+  const handlePick = useCallback((pick: StudioPick, additive: boolean) => {
+    setPicks((current) => {
+      if (current.some((entry) => samePick(entry, pick))) {
+        return current.filter((entry) => !samePick(entry, pick));
+      }
+      return (additive ? [...current, pick] : [pick]).slice(-MAX_STUDIO_PICKS);
+    });
+    setAskOpen(true);
+  }, []);
+
+  const handleMark = useCallback((mark: StudioMark) => {
+    setMarks((current) => [...current, mark].slice(-MAX_STUDIO_MARKS));
+    setAskOpen(true);
+  }, []);
+
+  const pickedFrameIds = useMemo(
+    () => picks.flatMap((pick) => (pick.kind === "frame" ? [pick.frameId] : [])),
+    [picks],
+  );
+
+  const frameTitle = useCallback(
+    (frameId: string) =>
+      block.frames.find((frame) => String(frame.frameId) === frameId)?.title ?? frameId,
+    [block.frames],
+  );
+
+  const reportAgent = useCallback((outcome: DesignStudioAgentOutcome, sent: string) => {
+    setNotice(outcome.status === "sent" ? sent : outcome.message);
+  }, []);
+
+  const handleAsk = useCallback(
+    async (prompt: string): Promise<DesignStudioAgentOutcome> => {
+      if (host?.ask === undefined) {
+        return { status: "refused", message: "This Canvas has no thread to ask." };
+      }
+      const outcome = await host.ask({ blockId: String(block.blockId), prompt, picks, marks });
+      if (outcome.status === "sent") {
+        setPicks([]);
+        setMarks([]);
+        setTool("select");
+      }
+      return outcome;
+    },
+    [block.blockId, host, marks, picks],
+  );
+
+  const handleCritique = useCallback(() => {
+    const critique = host?.critique;
+    if (critique === undefined) return;
+    void critique({ blockId: String(block.blockId), frameIds: pickedFrameIds }).then(
+      (outcome) =>
+        reportAgent(
+          outcome,
+          "Asked the thread for a critique. Its findings arrive as comments on the layers.",
+        ),
+      () => setNotice("The thread did not take the request. Try again."),
+    );
+  }, [block.blockId, host, pickedFrameIds, reportAgent]);
+
+  const handleBuildInCode = useCallback(() => {
+    host?.buildInCode?.({ blockId: String(block.blockId), frameIds: pickedFrameIds });
+  }, [block.blockId, host, pickedFrameIds]);
+
+  const handlePrintFrames = useCallback(() => {
+    const frameIds = pickedFrameIds.length > 0 ? pickedFrameIds : [activeFrameId];
+    void printStudioFrames(block, frameIds, {
+      assetUrls,
+      ...(theme === undefined ? {} : { theme }),
+      ...(effectiveResolvedFonts === undefined ? {} : { resolvedFonts: effectiveResolvedFonts }),
+    }).then(setNotice);
+  }, [activeFrameId, assetUrls, block, effectiveResolvedFonts, pickedFrameIds, theme]);
+
+  const handleInsertAsset = useCallback(
+    (html: string) => {
+      const anchor = selectedLayer;
+      const siblings =
+        anchor === undefined ? [] : layers.filter((layer) => layer.parentId === anchor.parentId);
+      const next =
+        anchor === undefined
+          ? undefined
+          : siblings[siblings.findIndex((layer) => layer.id === anchor.id) + 1];
+      const outcome = commitFrameOps(activeFrameId, [
+        {
+          op: "insert-html",
+          ...(anchor?.parentId === undefined ? {} : { parentId: anchor.parentId }),
+          ...(next === undefined ? {} : { beforeId: next.id }),
+          html,
+        },
+      ]);
+      const created = outcome?.createdIds[0];
+      if (created !== undefined) setSelection({ frameId: activeFrameId, layerId: created });
+    },
+    [activeFrameId, commitFrameOps, layers, selectedLayer],
+  );
+
+  const handleLinkLayer = useCallback(
+    (layerId: string, frameId: string | null) => {
+      commitFrameOps(activeFrameId, [{ op: "link", targetId: layerId, frameId }]);
+    },
+    [activeFrameId, commitFrameOps],
+  );
+
+  const toggleSide = useCallback(
+    (tab: StudioSideTab) => {
+      if (inspectorOpen && sideTab === tab) {
+        setInspectorOpen(false);
+        return;
+      }
+      setSideTab(tab);
+      setInspectorOpen(true);
+      if (compact) setLayersOpen(false);
+    },
+    [compact, inspectorOpen, sideTab],
+  );
+
+  const agentItems = useMemo(() => {
+    const items: OctantMenuItem[] = [];
+    if (host?.ask !== undefined) {
+      items.push({
+        label: "Ask about a selection",
+        description: "Point, select, or mark, then prompt",
+        value: "ask",
+      });
+    }
+    if (host?.critique !== undefined) {
+      items.push({
+        label: "Critique",
+        description: "Findings left as comments on layers",
+        value: "critique",
+      });
+    }
+    if (host?.explore !== undefined && !readOnly) {
+      items.push({
+        label: "Explore directions…",
+        description: "Two to five, each with its own model",
+        value: "explore",
+      });
+    }
+    if (host?.startFrom !== undefined && !readOnly) {
+      items.push({
+        label: "Start from a picture…",
+        description: "Recreate a screenshot as layers",
+        value: "start-from",
+      });
+    }
+    return items;
+  }, [host, readOnly]);
+
+  const handoffItems = useMemo(() => {
+    const items: OctantMenuItem[] = [];
+    if (host?.buildInCode !== undefined) {
+      items.push({
+        label: "Build in Code",
+        description: "A Code thread in this Project with the design",
+        value: "build",
+      });
+    }
+    if (host?.phoneLink !== undefined) {
+      items.push({
+        label: "Open on phone…",
+        description: "A code the phone app reads",
+        value: "phone",
+      });
+    }
+    items.push({
+      label: pickedFrameIds.length > 1 ? "Print chosen frames…" : "Print this frame…",
+      description: "Save as one PDF from the print dialog",
+      value: "print",
+    });
+    return items;
+  }, [host, pickedFrameIds.length]);
+
   const draftCommittersRef = useRef(new Set<() => void>());
   const registerDraftCommitter = useCallback((commit: () => void) => {
     draftCommittersRef.current.add(commit);
@@ -948,7 +1191,7 @@ export function DesignStudio({
   }, []);
 
   useLayoutEffect(() => {
-    if (!shortcutsActive) return;
+    if (!shortcutsActive || agentDialog !== undefined || (running && stage === "run")) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (mode === "inline") {
         if (document.querySelector('[role="dialog"]') !== null) return;
@@ -993,6 +1236,11 @@ export function DesignStudio({
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape" && (tool === "lasso" || tool === "mark")) {
+        event.preventDefault();
+        setTool("select");
+        return;
+      }
       if (event.key === "Escape" && selection.layerId !== undefined) {
         event.preventDefault();
         event.stopPropagation();
@@ -1008,7 +1256,13 @@ export function DesignStudio({
       } else if (!readOnly && key === "r") setTool("box");
       else if (!readOnly && key === "t") setTool("text");
       else if (key === "c" && onAttachDesignElement !== undefined) setTool("comment");
-      else if (key === "0") handleResetView();
+      else if (key === "l" && host?.ask !== undefined) {
+        setTool("lasso");
+        setAskOpen(true);
+      } else if (key === "m" && host?.ask !== undefined) {
+        setTool("mark");
+        setAskOpen(true);
+      } else if (key === "0") handleResetView();
       else if (key === "=" || key === "+") {
         setZoom((z) => Math.min(3, Math.round((z + 0.1) * 100) / 100));
       } else if (key === "-") {
@@ -1047,6 +1301,7 @@ export function DesignStudio({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [
     activeFrameId,
+    agentDialog,
     commitPendingDrafts,
     handleAddFrame,
     handleDeleteLayer,
@@ -1059,15 +1314,20 @@ export function DesignStudio({
     onSave,
     onUndo,
     readOnly,
+    host,
+    running,
     selectedLayer,
     selection.layerId,
     shortcutsActive,
+    stage,
+    tool,
   ]);
 
   const framePresetItems = useMemo(
     () =>
       STUDIO_FRAME_PRESETS.map((preset) => ({
-        label: `${preset.label} (${String(preset.width)}×${String(preset.height)})`,
+        label: preset.label,
+        description: `${STUDIO_PRESET_GROUP_LABEL[preset.group]} · ${String(preset.width)} × ${String(preset.height)}`,
         value: preset.id,
       })),
     [],
@@ -1150,6 +1410,66 @@ export function DesignStudio({
           ) : mode === "dialog" ? (
             <span className="design-studio__title">{block.title}</span>
           ) : null}
+          {host?.pages !== undefined &&
+          (host.pages.list.length > 1 || (host.pages.onAdd !== undefined && !readOnly)) ? (
+            <OctantMenu
+              {...(host.pages.onAdd === undefined || readOnly
+                ? {}
+                : { actions: [{ label: "New page", onSelect: host.pages.onAdd }] })}
+              items={host.pages.list.map((page) => ({
+                label: page.title,
+                value: page.blockId,
+                ...(page.runsScript ? { description: "Runs script" } : {}),
+              }))}
+              onValueChange={host.pages.onSelect}
+              selectionMode="radio"
+              trigger={
+                <span className="design-studio__title" data-testid="design-studio-pages">
+                  {host.pages.list.length > 1
+                    ? `Page ${String(
+                        host.pages.list.findIndex(
+                          (page) => page.blockId === host.pages?.activeBlockId,
+                        ) + 1,
+                      )} of ${String(host.pages.list.length)}`
+                    : "1 page"}
+                </span>
+              }
+              triggerLabel={`Pages, ${block.title} open`}
+              value={host.pages.activeBlockId}
+            />
+          ) : null}
+          {running && runView !== undefined ? (
+            <div
+              aria-label="Design or run"
+              className="design-studio__stage-switch"
+              data-testid="design-studio-stage"
+              role="group"
+            >
+              <OctantButton
+                aria-pressed={stage === "design"}
+                data-testid="design-studio-stage-design"
+                onClick={() => setStage("design")}
+                size="sm"
+                type="button"
+                variant={stage === "design" ? "secondary" : "ghost"}
+              >
+                Design
+              </OctantButton>
+              <OctantButton
+                aria-pressed={stage === "run"}
+                data-testid="design-studio-stage-run"
+                onClick={() => {
+                  commitPendingDrafts();
+                  setStage("run");
+                }}
+                size="sm"
+                type="button"
+                variant={stage === "run" ? "secondary" : "ghost"}
+              >
+                Run
+              </OctantButton>
+            </div>
+          ) : null}
           {readOnly ? (
             <span className="design-studio__readonly-pill" data-testid="design-studio-readonly">
               History · read-only
@@ -1167,6 +1487,64 @@ export function DesignStudio({
           ) : null}
         </div>
         <div className="design-studio__topbar-right">
+          {agentItems.length === 0 || stage === "run" ? null : (
+            <OctantMenu
+              items={agentItems}
+              onValueChange={(value) => {
+                if (value === "ask") setAskOpen(true);
+                else if (value === "critique") handleCritique();
+                else if (value === "explore" || value === "start-from") setAgentDialog(value);
+              }}
+              selectionMode="action"
+              trigger={<Sparkles aria-hidden="true" size={16} />}
+              triggerLabel="Agent"
+              triggerRef={agentMenuRef}
+              triggerTooltip="Work on this design with the agent"
+              value=""
+            />
+          )}
+          {stage === "run" ? null : (
+            <OctantMenu
+              items={handoffItems}
+              onValueChange={(value) => {
+                if (value === "build") handleBuildInCode();
+                else if (value === "phone") setAgentDialog("phone");
+                else if (value === "print") handlePrintFrames();
+              }}
+              selectionMode="action"
+              trigger={<Code aria-hidden="true" size={16} />}
+              triggerLabel="Hand off"
+              triggerRef={handoffMenuRef}
+              triggerTooltip="Hand off: build, phone, print"
+              value=""
+            />
+          )}
+          {stage === "run" ? null : (
+            <OctantTooltip
+              label={responsive ? "Hide responsive widths" : "Show responsive widths"}
+              side="bottom"
+            >
+              <OctantButton
+                aria-label="Responsive widths"
+                aria-pressed={responsive}
+                data-testid="design-studio-responsive"
+                onClick={() => {
+                  if (responsive && selection.width !== undefined) {
+                    setSelection({
+                      frameId: selection.frameId,
+                      ...(selection.layerId === undefined ? {} : { layerId: selection.layerId }),
+                    });
+                  }
+                  setResponsive((value) => !value);
+                }}
+                size="icon-sm"
+                type="button"
+                variant={responsive ? "secondary" : "ghost"}
+              >
+                <Smartphone aria-hidden="true" size={16} />
+              </OctantButton>
+            </OctantTooltip>
+          )}
           <OctantTooltip label="Zoom out (-)" side="bottom">
             <OctantButton
               aria-label="Zoom out"
@@ -1218,22 +1596,60 @@ export function DesignStudio({
               </OctantButton>
             </OctantTooltip>
           )}
-          {readOnly ? null : (
-            <OctantTooltip
-              label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-              side="bottom"
-            >
-              <OctantButton
-                aria-label={inspectorOpen ? "Hide inspector" : "Show inspector"}
-                aria-pressed={inspectorOpen}
-                onClick={toggleInspector}
-                size="icon-sm"
-                type="button"
-                variant={inspectorOpen ? "secondary" : "ghost"}
+          {readOnly || stage === "run" ? null : (
+            <>
+              <OctantTooltip
+                label={sideTab === "assets" && inspectorOpen ? "Hide assets" : "Show assets"}
+                side="bottom"
               >
-                <PanelRight aria-hidden="true" size={16} />
-              </OctantButton>
-            </OctantTooltip>
+                <OctantButton
+                  aria-label="Assets"
+                  aria-pressed={inspectorOpen && sideTab === "assets"}
+                  data-testid="design-studio-assets-toggle"
+                  onClick={() => toggleSide("assets")}
+                  size="icon-sm"
+                  type="button"
+                  variant={inspectorOpen && sideTab === "assets" ? "secondary" : "ghost"}
+                >
+                  <LayoutGrid aria-hidden="true" size={16} />
+                </OctantButton>
+              </OctantTooltip>
+              <OctantTooltip
+                label={
+                  sideTab === "prototype" && inspectorOpen ? "Hide prototype" : "Show prototype"
+                }
+                side="bottom"
+              >
+                <OctantButton
+                  aria-label="Prototype"
+                  aria-pressed={inspectorOpen && sideTab === "prototype"}
+                  data-testid="design-studio-prototype-toggle"
+                  onClick={() => toggleSide("prototype")}
+                  size="icon-sm"
+                  type="button"
+                  variant={inspectorOpen && sideTab === "prototype" ? "secondary" : "ghost"}
+                >
+                  <Link aria-hidden="true" size={16} />
+                </OctantButton>
+              </OctantTooltip>
+              <OctantTooltip
+                label={inspectorOpen && sideTab === "inspect" ? "Hide inspector" : "Show inspector"}
+                side="bottom"
+              >
+                <OctantButton
+                  aria-label={
+                    inspectorOpen && sideTab === "inspect" ? "Hide inspector" : "Show inspector"
+                  }
+                  aria-pressed={inspectorOpen && sideTab === "inspect"}
+                  onClick={() => toggleSide("inspect")}
+                  size="icon-sm"
+                  type="button"
+                  variant={inspectorOpen && sideTab === "inspect" ? "secondary" : "ghost"}
+                >
+                  <PanelRight aria-hidden="true" size={16} />
+                </OctantButton>
+              </OctantTooltip>
+            </>
           )}
           {mode === "inline" && onExpandDialog !== undefined ? (
             <OctantTooltip label="Expand Design Studio" side="bottom">
@@ -1268,6 +1684,11 @@ export function DesignStudio({
       {notice === undefined ? null : (
         <p className="design-studio__notice" role="status">
           {notice}
+        </p>
+      )}
+      {responsiveWidth === undefined || stage === "run" ? null : (
+        <p className="design-studio__notice" data-testid="design-studio-width-note">
+          {`Styles you change now apply at ${String(responsiveWidth)} px and narrower. Pick the frame itself to change them everywhere.`}
         </p>
       )}
       {mode === "dialog" && externalNotice !== undefined ? (
@@ -1307,7 +1728,14 @@ export function DesignStudio({
             onHoverLayer={setHoveredLayerId}
             onMoveLayer={handleMoveLayer}
             onSelectFrame={focusFrame}
-            onSelectLayer={(layerId) => setSelection({ frameId: activeFrameId, layerId })}
+            onSelectLayer={(layerId) =>
+              setSelection({
+                frameId: activeFrameId,
+                layerId,
+                // A layer picked from the list keeps the width being edited.
+                ...(responsiveWidth === undefined ? {} : { width: responsiveWidth }),
+              })
+            }
             onToggleLayerVisibility={handleToggleLayerVisibility}
             readOnly={readOnly}
             selection={selection}
@@ -1316,156 +1744,227 @@ export function DesignStudio({
         ) : null}
 
         <div className="design-studio__center">
-          <DesignArtboard
-            agentEditing={agentEditing}
-            assetUrls={assetUrls}
-            block={block}
-            onCommitInlineText={handleSetLayerText}
-            onHoverLayer={setHoveredLayerId}
-            onInsertElementAt={handleInsertElementAt}
-            onMoveLayerPosition={handleMoveLayerPosition}
-            onPanChange={setPan}
-            onResizeLayer={handleResizeLayer}
-            onSelect={setSelection}
-            onViewportSize={handleViewportSize}
-            onZoomChange={setZoom}
-            pan={pan}
-            readOnly={readOnly}
-            registerDraftCommitter={registerDraftCommitter}
-            selection={selection}
-            shortcutsActive={shortcutsActive && (mode === "dialog" || studioFocused)}
-            tool={tool}
-            zoom={zoom}
-            {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
-            {...(onAttachDesignElement === undefined
-              ? {}
-              : {
-                  onCommentAt: handleAttachDesignElement,
-                })}
-            {...(effectiveResolvedFonts === undefined
-              ? {}
-              : { resolvedFonts: effectiveResolvedFonts })}
-            {...(theme === undefined ? {} : { theme })}
-          />
+          {running && stage === "run" && runView !== undefined ? (
+            <div className="design-studio__run" data-testid="design-studio-run">
+              {runView}
+            </div>
+          ) : (
+            <DesignArtboard
+              agentEditing={agentEditing}
+              marks={marks}
+              markKind={markKind}
+              picks={picks}
+              responsiveWidths={responsive ? RESPONSIVE_PIXELS : NO_WIDTHS}
+              assetUrls={assetUrls}
+              block={block}
+              onCommitInlineText={handleSetLayerText}
+              onHoverLayer={setHoveredLayerId}
+              onInsertElementAt={handleInsertElementAt}
+              onMoveLayerPosition={handleMoveLayerPosition}
+              onPanChange={setPan}
+              onResizeLayer={handleResizeLayer}
+              onSelect={setSelection}
+              onViewportSize={handleViewportSize}
+              onZoomChange={setZoom}
+              pan={pan}
+              readOnly={readOnly}
+              registerDraftCommitter={registerDraftCommitter}
+              selection={selection}
+              shortcutsActive={shortcutsActive && (mode === "dialog" || studioFocused)}
+              tool={tool}
+              zoom={zoom}
+              {...(hoveredLayerId === undefined ? {} : { hoveredLayerId })}
+              {...(onAttachDesignElement === undefined
+                ? {}
+                : {
+                    onCommentAt: handleAttachDesignElement,
+                  })}
+              {...(effectiveResolvedFonts === undefined
+                ? {}
+                : { resolvedFonts: effectiveResolvedFonts })}
+              {...(theme === undefined ? {} : { theme })}
+              {...(host?.ask === undefined ? {} : { onPick: handlePick, onMark: handleMark })}
+            />
+          )}
 
-          <div
-            aria-label="Design Studio tools"
-            className="design-studio__floating-bar"
-            data-testid="design-studio-toolbar"
-            role="toolbar"
-          >
-            <OctantTooltip label="Select (V)" side="top">
-              <OctantButton
-                aria-label="Select tool"
-                aria-pressed={tool === "select"}
-                onClick={() => setTool("select")}
-                size="icon-sm"
-                type="button"
-                variant={tool === "select" ? "secondary" : "ghost"}
-              >
-                <MousePointer2 aria-hidden="true" size={16} />
-              </OctantButton>
-            </OctantTooltip>
-            <OctantTooltip label="Hand pan (H)" side="top">
-              <OctantButton
-                aria-label="Hand tool"
-                aria-pressed={tool === "hand"}
-                onClick={() => setTool("hand")}
-                size="icon-sm"
-                type="button"
-                variant={tool === "hand" ? "secondary" : "ghost"}
-              >
-                <Hand aria-hidden="true" size={16} />
-              </OctantButton>
-            </OctantTooltip>
-            {readOnly ? null : (
-              <>
-                <OctantMenu
-                  items={framePresetItems}
-                  onValueChange={(presetId) => {
-                    const preset = STUDIO_FRAME_PRESETS.find((p) => p.id === presetId);
-                    if (preset !== undefined) handleAddFrame(preset);
-                  }}
-                  selectionMode="action"
-                  trigger={<SquareDashed aria-hidden="true" size={16} />}
-                  triggerLabel="Add frame preset (F)"
-                  value=""
-                />
-                <OctantTooltip label="Insert box (R)" side="top">
-                  <OctantButton
-                    aria-label="Box tool"
-                    aria-pressed={tool === "box"}
-                    data-testid="design-studio-tool-box"
-                    onClick={() => setTool("box")}
-                    size="icon-sm"
-                    type="button"
-                    variant={tool === "box" ? "secondary" : "ghost"}
-                  >
-                    <Square aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-                <OctantTooltip label="Insert text (T)" side="top">
-                  <OctantButton
-                    aria-label="Text tool"
-                    aria-pressed={tool === "text"}
-                    data-testid="design-studio-tool-text"
-                    onClick={() => setTool("text")}
-                    size="icon-sm"
-                    type="button"
-                    variant={tool === "text" ? "secondary" : "ghost"}
-                  >
-                    <Type aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-              </>
-            )}
-            {onAttachDesignElement === undefined ? null : (
-              <OctantTooltip label="Comment / attach element (C)" side="top">
+          {askOpen && host?.ask !== undefined && stage === "design" ? (
+            <StudioAskBar
+              frameTitle={frameTitle}
+              markKind={markKind}
+              marks={marks}
+              onClearMarks={() => setMarks([])}
+              onClose={() => {
+                setAskOpen(false);
+                setPicks([]);
+                setMarks([]);
+                if (tool === "lasso" || tool === "mark") setTool("select");
+              }}
+              onRemovePick={(index) =>
+                setPicks((current) => current.filter((_, position) => position !== index))
+              }
+              onSend={handleAsk}
+              onSetMarkKind={setMarkKind}
+              onSetTool={setTool}
+              picks={picks}
+              tool={tool}
+            />
+          ) : null}
+
+          {stage === "run" ? null : (
+            <div
+              aria-label="Design Studio tools"
+              className="design-studio__floating-bar"
+              data-testid="design-studio-toolbar"
+              role="toolbar"
+            >
+              <OctantTooltip label="Select (V)" side="top">
                 <OctantButton
-                  aria-label="Comment tool"
-                  aria-pressed={tool === "comment"}
-                  onClick={() => setTool("comment")}
+                  aria-label="Select tool"
+                  aria-pressed={tool === "select"}
+                  onClick={() => setTool("select")}
                   size="icon-sm"
                   type="button"
-                  variant={tool === "comment" ? "secondary" : "ghost"}
+                  variant={tool === "select" ? "secondary" : "ghost"}
                 >
-                  <MessageSquare aria-hidden="true" size={16} />
+                  <MousePointer2 aria-hidden="true" size={16} />
                 </OctantButton>
               </OctantTooltip>
-            )}
-            {readOnly ? null : (
-              <>
-                <span aria-hidden="true" className="design-studio__toolbar-sep" />
-                <OctantTooltip label="Undo" side="top">
+              <OctantTooltip label="Hand pan (H)" side="top">
+                <OctantButton
+                  aria-label="Hand tool"
+                  aria-pressed={tool === "hand"}
+                  onClick={() => setTool("hand")}
+                  size="icon-sm"
+                  type="button"
+                  variant={tool === "hand" ? "secondary" : "ghost"}
+                >
+                  <Hand aria-hidden="true" size={16} />
+                </OctantButton>
+              </OctantTooltip>
+              {readOnly ? null : (
+                <>
+                  <OctantMenu
+                    items={framePresetItems}
+                    onValueChange={(presetId) => {
+                      const preset = STUDIO_FRAME_PRESETS.find((p) => p.id === presetId);
+                      if (preset !== undefined) handleAddFrame(preset);
+                    }}
+                    selectionMode="action"
+                    trigger={<SquareDashed aria-hidden="true" size={16} />}
+                    triggerLabel="Add frame preset (F)"
+                    value=""
+                  />
+                  <OctantTooltip label="Insert box (R)" side="top">
+                    <OctantButton
+                      aria-label="Box tool"
+                      aria-pressed={tool === "box"}
+                      data-testid="design-studio-tool-box"
+                      onClick={() => setTool("box")}
+                      size="icon-sm"
+                      type="button"
+                      variant={tool === "box" ? "secondary" : "ghost"}
+                    >
+                      <Square aria-hidden="true" size={16} />
+                    </OctantButton>
+                  </OctantTooltip>
+                  <OctantTooltip label="Insert text (T)" side="top">
+                    <OctantButton
+                      aria-label="Text tool"
+                      aria-pressed={tool === "text"}
+                      data-testid="design-studio-tool-text"
+                      onClick={() => setTool("text")}
+                      size="icon-sm"
+                      type="button"
+                      variant={tool === "text" ? "secondary" : "ghost"}
+                    >
+                      <Type aria-hidden="true" size={16} />
+                    </OctantButton>
+                  </OctantTooltip>
+                </>
+              )}
+              {onAttachDesignElement === undefined ? null : (
+                <OctantTooltip label="Comment / attach element (C)" side="top">
                   <OctantButton
-                    aria-label="Undo"
-                    disabled={!canUndo || onUndo === undefined}
-                    onClick={() => onUndo?.()}
+                    aria-label="Comment tool"
+                    aria-pressed={tool === "comment"}
+                    onClick={() => setTool("comment")}
                     size="icon-sm"
                     type="button"
-                    variant="ghost"
+                    variant={tool === "comment" ? "secondary" : "ghost"}
                   >
-                    <Undo2 aria-hidden="true" size={16} />
+                    <MessageSquare aria-hidden="true" size={16} />
                   </OctantButton>
                 </OctantTooltip>
-                <OctantTooltip label="Redo" side="top">
-                  <OctantButton
-                    aria-label="Redo"
-                    disabled={!canRedo || onRedo === undefined}
-                    onClick={() => onRedo?.()}
-                    size="icon-sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    <Redo2 aria-hidden="true" size={16} />
-                  </OctantButton>
-                </OctantTooltip>
-              </>
-            )}
-          </div>
+              )}
+              {readOnly ? null : (
+                <>
+                  <span aria-hidden="true" className="design-studio__toolbar-sep" />
+                  <OctantTooltip label="Undo" side="top">
+                    <OctantButton
+                      aria-label="Undo"
+                      disabled={!canUndo || onUndo === undefined}
+                      onClick={() => onUndo?.()}
+                      size="icon-sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Undo2 aria-hidden="true" size={16} />
+                    </OctantButton>
+                  </OctantTooltip>
+                  <OctantTooltip label="Redo" side="top">
+                    <OctantButton
+                      aria-label="Redo"
+                      disabled={!canRedo || onRedo === undefined}
+                      onClick={() => onRedo?.()}
+                      size="icon-sm"
+                      type="button"
+                      variant="ghost"
+                    >
+                      <Redo2 aria-hidden="true" size={16} />
+                    </OctantButton>
+                  </OctantTooltip>
+                </>
+              )}
+            </div>
+          )}
         </div>
 
-        {inspectorOpen && activeFrame !== undefined && !readOnly ? (
+        {inspectorOpen && stage === "design" && !readOnly && sideTab === "assets" ? (
+          <StudioAssetsPanel
+            block={block}
+            onInsert={(html) => handleInsertAsset(html)}
+            {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
+            {...(host?.generateImage === undefined
+              ? {}
+              : {
+                  onGenerateImage: (layerId: string, prompt: string) =>
+                    host.generateImage?.({
+                      blockId: String(block.blockId),
+                      frameId: activeFrameId,
+                      layerId,
+                      prompt,
+                    }) ??
+                    Promise.resolve<DesignStudioAgentOutcome>({
+                      status: "refused",
+                      message: "This Canvas has no thread to ask.",
+                    }),
+                })}
+          />
+        ) : null}
+        {inspectorOpen && stage === "design" && !readOnly && sideTab === "prototype" ? (
+          <StudioPrototypePanel
+            activeFrameId={activeFrameId}
+            block={block}
+            onLink={handleLinkLayer}
+            onSelectLayer={(frameId, layerId) => setSelection({ frameId, layerId })}
+            {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
+          />
+        ) : null}
+        {inspectorOpen &&
+        stage === "design" &&
+        sideTab === "inspect" &&
+        activeFrame !== undefined &&
+        !readOnly ? (
           <DesignInspectorPanel
             activeFrame={activeFrame}
             allowProjectFonts={allowProjectFonts}
@@ -1492,6 +1991,62 @@ export function DesignStudio({
           />
         ) : null}
       </div>
+
+      <OctantDialogPresence>
+        {agentDialog === "explore" && host?.explore !== undefined ? (
+          <StudioExploreDialog
+            onClose={() => setAgentDialog(undefined)}
+            onStart={async (briefs) => {
+              const outcome = await (host.explore?.start({
+                blockId: String(block.blockId),
+                briefs,
+              }) ??
+                Promise.resolve<DesignStudioAgentOutcome>({
+                  status: "refused",
+                  message: "Directions are unavailable here.",
+                }));
+              if (outcome.status === "sent") {
+                setAgentDialog(undefined);
+                setNotice(
+                  `Asked for ${String(briefs.length)} directions. Each arrives as its own page.`,
+                );
+              }
+              return outcome;
+            }}
+            providerGroups={host.explore.providerGroups}
+            restoreFocus={agentMenuRef}
+          />
+        ) : null}
+        {agentDialog === "start-from" && host?.startFrom !== undefined ? (
+          <StudioStartFromDialog
+            onClose={() => setAgentDialog(undefined)}
+            onStart={async (source, note) => {
+              const outcome = await (host.startFrom?.({
+                blockId: String(block.blockId),
+                source,
+                note,
+              }) ??
+                Promise.resolve<DesignStudioAgentOutcome>({
+                  status: "refused",
+                  message: "Starting from a picture is unavailable here.",
+                }));
+              if (outcome.status === "sent") {
+                setAgentDialog(undefined);
+                setNotice("Asked the thread to recreate the picture as a new frame.");
+              }
+              return outcome;
+            }}
+            restoreFocus={agentMenuRef}
+          />
+        ) : null}
+        {agentDialog === "phone" && host?.phoneLink !== undefined ? (
+          <StudioPhoneDialog
+            link={host.phoneLink}
+            onClose={() => setAgentDialog(undefined)}
+            restoreFocus={handoffMenuRef}
+          />
+        ) : null}
+      </OctantDialogPresence>
     </div>
   );
 }

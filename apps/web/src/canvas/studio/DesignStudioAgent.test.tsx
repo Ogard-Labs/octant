@@ -1,0 +1,266 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { ReactNode } from "react";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  type CanvasDesignBlock,
+} from "@octant/contracts/canvas";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DesignBlock } from "../blocks/DesignBlock";
+import { DesignStudio } from "./DesignStudio";
+import { DesignStudioHostContext, type DesignStudioHost } from "./designStudioHost";
+
+function design(extra: Record<string, unknown> = {}): CanvasDesignBlock {
+  const block = decodeCanvasBlock({
+    blockId: "site",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "design",
+    title: "Site",
+    size: "desktop",
+    frames: [
+      {
+        frameId: "hero",
+        title: "Hero",
+        customSize: { width: 1200, height: 800 },
+        html: '<section data-octant-id="root"><h1 data-octant-id="headline" style="font-size:48px">Launch</h1><a data-octant-id="cta" href="#pricing">Pricing</a></section>',
+      },
+      {
+        frameId: "pricing",
+        title: "Pricing",
+        customSize: { width: 1200, height: 800 },
+        html: '<section data-octant-id="root"><p data-octant-id="plans">Plans</p></section>',
+      },
+    ],
+    ...extra,
+  });
+  if (block.kind !== "design") throw new Error("Expected a design block.");
+  return block;
+}
+
+function running(): CanvasDesignBlock {
+  return design({
+    runsScript: true,
+    frames: [
+      {
+        frameId: "hero",
+        title: "Hero",
+        customSize: { width: 1200, height: 800 },
+        html: '<section data-octant-id="root"><h1 data-octant-id="headline">Live</h1></section><script>document.body.dataset.ran = "yes";</script>',
+      },
+    ],
+  });
+}
+
+function withHost(host: DesignStudioHost, children: ReactNode) {
+  return (
+    <DesignStudioHostContext.Provider value={host}>{children}</DesignStudioHostContext.Provider>
+  );
+}
+
+function sandboxes(container: HTMLElement): ReadonlyArray<string> {
+  return Array.from(container.querySelectorAll("iframe")).map(
+    (frame) => frame.getAttribute("sandbox") ?? "",
+  );
+}
+
+afterEach(() => {
+  cleanup();
+});
+
+describe("Design Studio with the agent", () => {
+  it("draws a running design without script in Design and hands Run to its own runner", () => {
+    const { container } = render(
+      <DesignStudio
+        assetUrls={new Map()}
+        block={running()}
+        onUpdateBlock={vi.fn()}
+        runView={<div data-testid="runner">Runner</div>}
+      />,
+    );
+    expect(sandboxes(container)).toEqual(["allow-same-origin"]);
+    const srcdoc = container.querySelector("iframe")?.getAttribute("srcdoc") ?? "";
+    expect(srcdoc).toContain("default-src 'none'");
+    expect(srcdoc).not.toContain("script-src");
+
+    fireEvent.click(screen.getByTestId("design-studio-stage-run"));
+    expect(screen.getByTestId("design-studio-run").textContent).toContain("Runner");
+    expect(container.querySelectorAll("iframe")).toHaveLength(0);
+    expect(screen.queryByTestId("design-studio-toolbar")).toBeNull();
+
+    fireEvent.click(screen.getByTestId("design-studio-stage-design"));
+    expect(sandboxes(container)).toEqual(["allow-same-origin"]);
+    for (const sandbox of sandboxes(container)) {
+      expect(sandbox.includes("allow-scripts") && sandbox.includes("allow-same-origin")).toBe(
+        false,
+      );
+    }
+  });
+
+  it("offers no Run switch for a static design", () => {
+    render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
+    expect(screen.queryByTestId("design-studio-stage")).toBeNull();
+  });
+
+  it("opens a running design in Studio from the Canvas, with Run beside Design", async () => {
+    render(<DesignBlock block={running()} editRuntime={{ onUpdateBlock: vi.fn() }} inlineStudio />);
+    expect(await screen.findByTestId("design-studio-stage")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("design-studio-stage-run"));
+    expect(screen.getByTestId("design-studio-run").textContent).toContain("prototype");
+  });
+
+  it("shows the frame at each responsive width and writes a style changed there as a media rule", () => {
+    let current = design();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const view = (block: CanvasDesignBlock) => (
+      <DesignStudio assetUrls={new Map()} block={block} onUpdateBlock={onUpdateBlock} />
+    );
+    const { container, rerender } = render(view(current));
+    fireEvent.click(screen.getByTestId("design-studio-responsive"));
+    expect(container.querySelector('[data-studio-responsive-width="390"]')).not.toBeNull();
+    expect(container.querySelector('[data-studio-responsive-width="820"]')).not.toBeNull();
+    for (const sandbox of sandboxes(container)) expect(sandbox).toBe("allow-same-origin");
+
+    fireEvent.click(screen.getByRole("button", { name: /Hero · 390 px and narrower/ }));
+    expect(screen.getByTestId("design-studio-width-note").textContent).toContain("390 px");
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.change(screen.getByTestId("design-inspector-font-size"), {
+      target: { value: "28px" },
+    });
+    rerender(view(current));
+    const html = current.frames[0]?.html ?? "";
+    expect(html).toContain("data-octant-responsive");
+    expect(html).toContain("@media (max-width: 390px)");
+    expect(html).toContain("font-size: 28px !important");
+    expect(html).toContain('style="font-size:48px"');
+  });
+
+  it("sends the picked frame and the prompt to the thread, then clears the picks", async () => {
+    let answer: (value: { readonly status: "sent" }) => void = () => undefined;
+    const ask = vi.fn(
+      () =>
+        new Promise<{ readonly status: "sent" }>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    render(
+      withHost(
+        { ask },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    fireEvent.click(screen.getByTestId("design-studio-frame-label-hero"), { shiftKey: true });
+    expect(screen.getByTestId("design-studio-ask").textContent).toContain("Hero");
+    fireEvent.change(screen.getByTestId("design-studio-ask-input"), {
+      target: { value: "Make the headline calmer" },
+    });
+    fireEvent.click(screen.getByTestId("design-studio-ask-send"));
+    expect(ask).toHaveBeenCalledWith({
+      blockId: "site",
+      prompt: "Make the headline calmer",
+      picks: [{ kind: "frame", frameId: "hero" }],
+      marks: [],
+    });
+    await act(async () => {
+      answer({ status: "sent" });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("design-studio-ask").textContent).not.toContain("Hero");
+    });
+  });
+
+  it("keeps the picks and says why when the thread refuses", async () => {
+    const ask = vi.fn(async () => ({
+      status: "refused" as const,
+      message: "This computer refused the message: thread busy.",
+    }));
+    render(
+      withHost(
+        { ask },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    fireEvent.click(screen.getByTestId("design-studio-frame-label-pricing"), {
+      shiftKey: true,
+    });
+    fireEvent.change(screen.getByTestId("design-studio-ask-input"), {
+      target: { value: "Three plans" },
+    });
+    fireEvent.click(screen.getByTestId("design-studio-ask-send"));
+    expect(await screen.findByText("This computer refused the message: thread busy.")).toBeTruthy();
+    expect(screen.getByTestId("design-studio-ask").textContent).toContain("Pricing");
+  });
+
+  it("asks for a critique from the agent menu and says where the findings arrive", async () => {
+    const user = userEvent.setup();
+    const critique = vi.fn(async () => ({ status: "sent" as const }));
+    render(
+      withHost(
+        { critique },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Agent" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Critique" }));
+    expect(critique).toHaveBeenCalledWith({ blockId: "site", frameIds: [] });
+    expect(await screen.findByText(/arrive as comments on the layers/)).toBeTruthy();
+  });
+
+  it("inserts a page section after the selected layer from Assets", () => {
+    let current = design();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    render(<DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />);
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.click(screen.getByTestId("design-studio-assets-toggle"));
+    fireEvent.click(screen.getByTestId("design-studio-section-hero"));
+    const html = current.frames[0]?.html ?? "";
+    expect(html).toContain("oct-hero");
+    expect(html.indexOf("oct-hero")).toBeGreaterThan(html.indexOf("Launch"));
+    expect(html.indexOf("oct-hero")).toBeLessThan(html.indexOf('data-octant-id="cta"'));
+  });
+
+  it("lists the links that move between frames in Prototype", () => {
+    render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
+    fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));
+    expect(screen.getByRole("button", { name: "#cta → Pricing" })).toBeTruthy();
+  });
+
+  it("lists the Canvas's pages and opens the one chosen", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const onAdd = vi.fn();
+    render(
+      withHost(
+        {
+          pages: {
+            list: [
+              { blockId: "site", title: "Site", runsScript: false },
+              { blockId: "proto", title: "Prototype", runsScript: true },
+            ],
+            activeBlockId: "site",
+            onSelect,
+            onAdd,
+          },
+        },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    expect(screen.getByTestId("design-studio-pages").textContent).toBe("Page 1 of 2");
+    await user.click(screen.getByRole("button", { name: "Pages, Site open" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Prototype" }));
+    expect(onSelect).toHaveBeenCalledWith("proto");
+    await user.click(screen.getByRole("button", { name: "Pages, Site open" }));
+    await user.click(await screen.findByRole("menuitem", { name: "New page" }));
+    expect(onAdd).toHaveBeenCalledOnce();
+  });
+
+  it("offers no agent menu where the Canvas cannot reach its thread", () => {
+    render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Agent" })).toBeNull();
+    expect(screen.queryByTestId("design-studio-ask")).toBeNull();
+  });
+});

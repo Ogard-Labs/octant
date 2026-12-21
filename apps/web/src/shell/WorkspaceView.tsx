@@ -3313,6 +3313,13 @@ function renderNonCodeTab(
           {...(props.onStartPlanTask === undefined
             ? {}
             : { onStartPlanTask: props.onStartPlanTask })}
+          {...((tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ===
+          undefined
+            ? {}
+            : {
+                providerGroups:
+                  (tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ?? [],
+              })}
         />
       </Suspense>
     );

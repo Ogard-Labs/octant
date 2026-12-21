@@ -2094,6 +2094,12 @@ unauthorized reads with no bodies, and stamps each comment's origin (`host` or
 the authenticated `remote-device`) beside its `local-user` author. The host
 stamps that author (and a resolve's or delete's actor) itself and ignores the
 actor the request names, so a renderer can never author a comment as an agent.
+An agent leaves comments only through the Canvas tool's `comment` operation:
+one to 12, each a body and a block or design-frame anchor (with an optional
+layer) that the Canvas's head holds, on a Canvas its own thread made, or that
+thread's helper. The host appends them to the same aggregate with the agent as
+author, `host` as origin, and the head version as context, after the same
+authorization and comment budget a person's comment meets.
 A person can send an open comment, with its replies, to the Canvas's owning
 thread as a focused revision request (**Send to agent**, event
 `canvas.comment-sent-to-agent@1`, command `canvas-comment-send-to-agent`). The
@@ -3627,8 +3633,8 @@ agent co-editing cues without widening frame isolation.
      during reads, previews, exports, or Plan mode.
 - **Direct Figma-like Design Studio for static `design` frames.** Design Studio
   is a specialized editing surface over Artifacts rather than a separate library
-  or store. When an Artifact's sole block is a static visual `design` block
-  (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
+  or store. When every block of an Artifact is a visual `design` block
+  (`size !== "document"`), static or running, the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
   (the whole frame fitted into the pane on first open and again when the pane
   is resized while the person has not panned or zoomed, so it never runs past
@@ -3677,14 +3683,61 @@ agent co-editing cues without widening frame isolation.
   artboard, Fill & Brand swatches, Border & Radius, Shadow, Frame presets and
   custom `W × H` via `frame.customSize`, and Quick Export). Studio frames run
   with `sandbox="allow-same-origin"` only — never combining `allow-scripts` and
-  `allow-same-origin` — and running prototypes (`runsScript: true`) never open
-  in Studio. Every edit flows through `applyDesignFrameLayerOps` into
-  `useCanvasEditSession` undo/redo and `manual-edit` checkpoints; historical
-  versions remain pannable and inspectable in read-only mode.
+  `allow-same-origin`. A running prototype (`runsScript: true`) opens in Studio
+  too, from **Edit in Studio** on its card or as a Studio document, with a
+  **Design** and **Run** switch: Design draws and edits its markup in that same
+  sandbox, where its script is kept but never runs (no `allow-scripts`, and the
+  frame policy names no script source), and Run hands the centre to the running
+  tier's own frame, ticket, and containment, unchanged. Every edit flows through
+  `applyDesignFrameLayerOps` into `useCanvasEditSession` undo/redo and
+  `manual-edit` checkpoints; historical versions remain pannable and
+  inspectable in read-only mode.
+- **Pages, responsive widths, and building blocks.** A Canvas whose blocks are
+  all such designs is one Studio with each design a page: the bar lists them,
+  opens one at a time, and **New page** adds a static design after the open one
+  in its size, look, styles, and fonts, never its script. **Responsive widths**
+  draws the open frame again at 390 and 820 px beside it; a style changed while
+  a width is picked is written as that width's rule in a style element marked
+  `data-octant-responsive` at the top of the frame (`set-style` with
+  `media: { maxWidth }`, 240 to 2560), widest first so the narrowest matching
+  rule wins, beside the layer's own inline style, and a value holding `{`, `}`,
+  `;`, `<`, `>`, `@`, a backslash, or `!important` is refused. **Assets** inserts
+  the frame kit's page sections (hero, feature grid, testimonial, pricing,
+  questions, footer) and the app's own icons as inline SVG after the selected
+  layer, and asks the thread for a generated image in a layer. Frame presets
+  add print (A4, Letter) and social (square post, link card, story) sizes.
+  **Prototype** links the selected layer to another frame with the `link`
+  layer edit: an `<a>` takes the fragment `href`, any other layer is wrapped in
+  a `data-octant-link` link that draws nothing of its own, a link inside
+  another link or a button is refused, and removing the link unwraps it. **Hand
+  off** prints the chosen frames (or the open one) as one PDF, one frame to a
+  sheet at its own size, with no script; starts a Code thread draft in the
+  Canvas's Project with **Build in Code**; and shows **Open on phone**, a QR code
+  of the owning thread's `octant://hosts/…/threads/…` address for the phone app.
+- **Working with the agent from Studio.** Where the Canvas can reach its owning
+  thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
+  draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
+  circle, a scribble, or a note, then prompt), **Critique**, **Explore
+  directions**, and, in Work and Code, **Start from a picture**. Each saves the
+  person's Studio edits first and is then the person's ordinary message in the
+  owning thread's queue, like **Send to agent**, run under that thread's own
+  authority, naming the version the save made; the design and every picked
+  frame or layer ride along as Canvas selections, at most 16. Marks are never
+  saved into the design: they travel as their shapes in frame pixels and the
+  layers they cover. Critique asks for findings against a fixed rubric
+  (hierarchy, spacing, alignment, contrast, consistency with the look,
+  accessibility), at most 12, left as the agent's comments anchored to a block,
+  a frame, or a layer through the Canvas tool's `comment` operation. Explore
+  takes two to five named briefs, each on the thread's own routing or a
+  tool-capable model from the mode's providers, saves a named direction per
+  brief, and asks the thread to run one helper per direction with `delegate`
+  in one compare group; the person compares and adopts as directions already
+  allow. Start from a picture names a Project file or a Browser capture of the
+  thread for the agent to declare as an asset and recreate as layers.
 - **Atomic HTML layer patching and computed preview measurements.** Agents can
   revise static `design` frames incrementally through `designEdits.frameEdits`
-  (`insert-html`, `set-text`, `set-style`, `set-attribute`, `duplicate`,
-  `delete`, `reorder`) addressed by `data-octant-id` (re-validating every CSS
+  (`insert-html`, `set-text`, `set-style` with an optional width, `set-attribute`,
+  `duplicate`, `delete`, `reorder`, `link`) addressed by `data-octant-id` (re-validating every CSS
   declaration and final markup against the markup containment policy, capped at
   48 ops per edit and 3,000 elements per frame) without clobbering untouched
   manual edits. Headless Chromium `preview` also returns bounded computed

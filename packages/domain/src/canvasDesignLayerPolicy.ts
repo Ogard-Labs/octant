@@ -1,4 +1,9 @@
-import { CANVAS_MAX_DESIGN_MARKUP_LENGTH, type CanvasDesignFrame } from "@octant/contracts/canvas";
+import {
+  CANVAS_DESIGN_FRAME_MAX_WIDTH,
+  CANVAS_DESIGN_FRAME_MIN_WIDTH,
+  CANVAS_MAX_DESIGN_MARKUP_LENGTH,
+  type CanvasDesignFrame,
+} from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
 
 export const DESIGN_MAX_LAYER_OPS_PER_EDIT = 48;
@@ -202,6 +207,12 @@ export type CanvasDesignLayerOp =
       readonly op: "set-style";
       readonly targetId: string;
       readonly styles: Readonly<Record<string, string | null>>;
+      /**
+       * Writes the styles for screens up to this width instead of on the
+       * layer itself: a rule in the frame's responsive stylesheet, which
+       * beats the layer's own style while the frame is that narrow.
+       */
+      readonly media?: { readonly maxWidth: number };
     }
   | {
       readonly op: "set-attribute";
@@ -222,6 +233,16 @@ export type CanvasDesignLayerOp =
       readonly targetId: string;
       readonly parentId?: string;
       readonly beforeId?: string;
+    }
+  | {
+      /**
+       * Makes a layer open another frame when clicked, with a fragment link:
+       * the layer's own `href` when it is a link, or a link around it that
+       * takes no room of its own. `null` removes the link.
+       */
+      readonly op: "link";
+      readonly targetId: string;
+      readonly frameId: string | null;
     };
 
 export type ApplyDesignFrameLayerOpsOutcome =
@@ -1465,6 +1486,7 @@ const VALID_LAYER_OP_NAMES = [
   "duplicate",
   "delete",
   "reorder",
+  "link",
 ] as const;
 
 function parseRequiredLayerIdField(
@@ -1590,13 +1612,23 @@ export function parseDesignLayerOp(
       return { ok: true, op: { op: "set-text", targetId: targetId.value, text } };
     }
     case "set-style": {
-      const extra = unknownLayerOpField(record, ["op", "targetId", "styles"], opName);
+      const extra = unknownLayerOpField(record, ["op", "targetId", "styles", "media"], opName);
       if (extra !== undefined) return { ok: false, message: extra };
       const targetId = parseRequiredLayerIdField(record, "targetId", opName);
       if (!targetId.ok) return targetId;
       const styles = parseNullableStringMap(record["styles"], "styles", opName);
       if (!styles.ok) return styles;
-      return { ok: true, op: { op: "set-style", targetId: targetId.value, styles: styles.map } };
+      const media = parseLayerMedia(record["media"], opName);
+      if (!media.ok) return media;
+      return {
+        ok: true,
+        op: {
+          op: "set-style",
+          targetId: targetId.value,
+          styles: styles.map,
+          ...(media.value === undefined ? {} : { media: media.value }),
+        },
+      };
     }
     case "set-attribute": {
       const extra = unknownLayerOpField(record, ["op", "targetId", "attributes"], opName);
@@ -1656,6 +1688,17 @@ export function parseDesignLayerOp(
           ...(beforeId.value === undefined ? {} : { beforeId: beforeId.value }),
         },
       };
+    }
+    case "link": {
+      const extra = unknownLayerOpField(record, ["op", "targetId", "frameId"], opName);
+      if (extra !== undefined) return { ok: false, message: extra };
+      const targetId = parseRequiredLayerIdField(record, "targetId", opName);
+      if (!targetId.ok) return targetId;
+      const frameId = record["frameId"];
+      if (frameId !== null && (typeof frameId !== "string" || !LAYER_ID_PATTERN.test(frameId))) {
+        return { ok: false, message: `${opName} requires frameId as a frame id or null.` };
+      }
+      return { ok: true, op: { op: "link", targetId: targetId.value, frameId } };
     }
     default:
       return {
@@ -1794,6 +1837,12 @@ export function applyDesignFrameLayerOps(input: {
             return { ok: false, message: `${step} refused: ${cssRefusal}` };
           }
         }
+      }
+      if (op.media !== undefined) {
+        const responsive = writeResponsiveStyles(tree, op.targetId, op.media.maxWidth, op.styles);
+        if (!responsive.ok) return { ok: false, message: `${step} refused: ${responsive.message}` };
+        tree = responsive.nodes;
+        continue;
       }
       const mapped = mapElementById(tree, op.targetId, (el) => {
         const currentStyle = parseInlineStyle(getAttr(el, "style") ?? "");
@@ -1949,6 +1998,13 @@ export function applyDesignFrameLayerOps(input: {
       continue;
     }
 
+    if (op.op === "link") {
+      const linked = linkLayerToFrame(tree, op.targetId, op.frameId, usedIds, createdIds);
+      if (!linked.ok) return { ok: false, message: `${step} refused: ${linked.message}` };
+      tree = linked.nodes;
+      continue;
+    }
+
     const unsupportedOp: never = op;
     return { ok: false, message: `Unsupported layer operation: ${String(unsupportedOp)}` };
   }
@@ -1981,4 +2037,318 @@ export function applyDesignFrameLayerOps(input: {
     createdIds,
     duplicatedIdMap,
   };
+}
+
+function parseLayerMedia(
+  raw: unknown,
+  opName: string,
+):
+  | { readonly ok: true; readonly value: { readonly maxWidth: number } | undefined }
+  | { readonly ok: false; readonly message: string } {
+  if (raw === undefined) return { ok: true, value: undefined };
+  const maxWidth =
+    typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)["maxWidth"]
+      : undefined;
+  if (
+    typeof maxWidth !== "number" ||
+    !Number.isInteger(maxWidth) ||
+    maxWidth < CANVAS_DESIGN_FRAME_MIN_WIDTH ||
+    maxWidth > CANVAS_DESIGN_FRAME_MAX_WIDTH ||
+    Object.keys(raw as Record<string, unknown>).some((key) => key !== "maxWidth")
+  ) {
+    return {
+      ok: false,
+      message: `${opName} media must be { maxWidth } with a whole number of pixels from ${String(CANVAS_DESIGN_FRAME_MIN_WIDTH)} to ${String(CANVAS_DESIGN_FRAME_MAX_WIDTH)}.`,
+    };
+  }
+  return { ok: true, value: { maxWidth } };
+}
+
+/**
+ * The attribute that marks the frame's responsive stylesheet: a `<style>`
+ * element at the top of the frame that only these edits write, holding one
+ * `@media (max-width)` block per width with one rule per layer.
+ */
+export const DESIGN_RESPONSIVE_STYLE_ATTRIBUTE = "data-octant-responsive";
+/** The marker of a link Studio put around a layer that is not a link itself. */
+export const DESIGN_FRAME_LINK_ATTRIBUTE = "data-octant-link";
+
+/** Styles that apply to one layer while its frame is at most `maxWidth` pixels wide. */
+export interface DesignResponsiveRule {
+  readonly maxWidth: number;
+  readonly layerId: string;
+  readonly styles: Readonly<Record<string, string>>;
+}
+
+const RESPONSIVE_MEDIA_BLOCK = /@media \(max-width: (\d+)px\) \{\n([\s\S]*?)\n\}/g;
+const RESPONSIVE_RULE = /^\[data-octant-id="([A-Za-z0-9][A-Za-z0-9._:-]{0,127})"\] \{ (.*) \}$/;
+// A declaration value is written into a stylesheet, so nothing in it may end
+// the declaration, the rule, or the element, or start an at-rule or escape.
+const RESPONSIVE_VALUE_REFUSED = /[{};<>@\\]|!\s*important/i;
+
+function responsiveStyleElement(
+  nodes: ReadonlyArray<DesignHtmlNode>,
+): (DesignHtmlNode & { readonly kind: "element" }) | undefined {
+  return nodes.find(
+    (node): node is DesignHtmlNode & { readonly kind: "element" } =>
+      node.kind === "element" &&
+      node.tag.toLowerCase() === "style" &&
+      getAttr(node, DESIGN_RESPONSIVE_STYLE_ATTRIBUTE) !== undefined,
+  );
+}
+
+/** A raw-text element's text as written: a stylesheet is never entity-decoded. */
+function rawElementText(element: DesignHtmlNode & { readonly kind: "element" }): string {
+  return element.children.map((child) => (child.kind === "text" ? child.text : "")).join("");
+}
+
+function parseResponsiveRules(
+  text: string,
+): ReadonlyArray<DesignResponsiveRule> | { readonly unreadable: true } {
+  const rules: DesignResponsiveRule[] = [];
+  let consumed = "";
+  for (const match of text.matchAll(RESPONSIVE_MEDIA_BLOCK)) {
+    consumed += match[0];
+    const maxWidth = Number(match[1]);
+    for (const line of (match[2] ?? "").split("\n")) {
+      const rule = RESPONSIVE_RULE.exec(line.trim());
+      if (rule === null || rule[1] === undefined || rule[2] === undefined) {
+        return { unreadable: true };
+      }
+      const styles: Record<string, string> = {};
+      for (const [prop, value] of Object.entries(parseInlineStyle(rule[2]))) {
+        styles[prop] = value.replace(CSS_IMPORTANT_SUFFIX, "").trim();
+      }
+      rules.push({ maxWidth, layerId: rule[1], styles });
+    }
+  }
+  if (consumed.replace(/\s+/g, "") !== text.replace(/\s+/g, "")) return { unreadable: true };
+  return rules;
+}
+
+function serializeResponsiveRules(rules: ReadonlyArray<DesignResponsiveRule>): string {
+  const widths = [...new Set(rules.map((rule) => rule.maxWidth))].toSorted((a, b) => b - a);
+  // Wider first, so the rule for the narrowest screen that matches comes last
+  // and wins. Every declaration is important so it beats the layer's own style.
+  return widths
+    .map((width) => {
+      const lines = rules
+        .filter((rule) => rule.maxWidth === width)
+        .toSorted((a, b) => a.layerId.localeCompare(b.layerId))
+        .map(
+          (rule) =>
+            `[data-octant-id="${rule.layerId}"] { ${Object.entries(rule.styles)
+              .map(([prop, value]) => `${prop}: ${value} !important;`)
+              .join(" ")} }`,
+        );
+      return `@media (max-width: ${String(width)}px) {\n${lines.join("\n")}\n}`;
+    })
+    .join("\n");
+}
+
+/** The responsive rules a frame holds, for the Studio to show which widths a layer changes at. */
+export function readDesignResponsiveRules(html: string): ReadonlyArray<DesignResponsiveRule> {
+  const element = responsiveStyleElement(parseDesignHtmlTree(html));
+  if (element === undefined) return [];
+  const parsed = parseResponsiveRules(rawElementText(element));
+  return "unreadable" in parsed ? [] : parsed;
+}
+
+function writeResponsiveStyles(
+  tree: ReadonlyArray<DesignHtmlNode>,
+  targetId: string,
+  maxWidth: number,
+  styles: Readonly<Record<string, string | null>>,
+):
+  | { readonly ok: true; readonly nodes: ReadonlyArray<DesignHtmlNode> }
+  | { readonly ok: false; readonly message: string } {
+  if (findElementById(tree, targetId) === undefined) {
+    return { ok: false, message: `layer "${targetId}" was not found.` };
+  }
+  for (const value of Object.values(styles)) {
+    if (value !== null && RESPONSIVE_VALUE_REFUSED.test(value)) {
+      return {
+        ok: false,
+        message: `a value for one screen width may not hold {, }, ;, <, >, @, a backslash, or !important.`,
+      };
+    }
+  }
+  const existing = responsiveStyleElement(tree);
+  const parsed = existing === undefined ? [] : parseResponsiveRules(rawElementText(existing));
+  if ("unreadable" in parsed) {
+    return {
+      ok: false,
+      message: `the frame's responsive stylesheet holds rules Studio did not write; edit it as markup.`,
+    };
+  }
+  const current = parsed.find((rule) => rule.maxWidth === maxWidth && rule.layerId === targetId);
+  const nextStyles: Record<string, string> = { ...current?.styles };
+  for (const [prop, value] of Object.entries(styles)) {
+    const key = normalizeCssPropertyName(prop);
+    delete nextStyles[key];
+    if (value !== null && value.trim().length > 0) nextStyles[key] = value.trim();
+  }
+  const others = parsed.filter((rule) => rule !== current);
+  const rules =
+    Object.keys(nextStyles).length === 0
+      ? others
+      : [...others, { maxWidth, layerId: targetId, styles: nextStyles }];
+  const rest = tree.filter((node) => node !== existing);
+  if (rules.length === 0) return { ok: true, nodes: rest };
+  const element: DesignHtmlNode = {
+    kind: "element",
+    tag: "style",
+    attributes: [{ name: DESIGN_RESPONSIVE_STYLE_ATTRIBUTE, value: "" }],
+    selfClosing: false,
+    children: [{ kind: "text", text: serializeResponsiveRules(rules) }],
+  };
+  return { ok: true, nodes: [element, ...rest] };
+}
+
+function findParentElement(
+  nodes: ReadonlyArray<DesignHtmlNode>,
+  targetId: string,
+  parent?: DesignHtmlNode & { readonly kind: "element" },
+): { readonly found: boolean; readonly parent?: DesignHtmlNode & { readonly kind: "element" } } {
+  for (const node of nodes) {
+    if (node.kind !== "element") continue;
+    if (getAttr(node, "data-octant-id") === targetId) {
+      return parent === undefined ? { found: true } : { found: true, parent };
+    }
+    const nested = findParentElement(node.children, targetId, node);
+    if (nested.found) return nested;
+  }
+  return { found: false };
+}
+
+function containsTag(node: DesignHtmlNode, tag: string): boolean {
+  if (node.kind !== "element") return false;
+  return node.children.some(
+    (child) =>
+      child.kind === "element" && (child.tag.toLowerCase() === tag || containsTag(child, tag)),
+  );
+}
+
+function hasAncestorTag(nodes: ReadonlyArray<DesignHtmlNode>, targetId: string, tag: string) {
+  const visit = (list: ReadonlyArray<DesignHtmlNode>, inside: boolean): boolean | undefined => {
+    for (const node of list) {
+      if (node.kind !== "element") continue;
+      if (getAttr(node, "data-octant-id") === targetId) return inside;
+      const nested = visit(node.children, inside || node.tag.toLowerCase() === tag);
+      if (nested !== undefined) return nested;
+    }
+    return undefined;
+  };
+  return visit(nodes, false) === true;
+}
+
+function linkLayerToFrame(
+  tree: ReadonlyArray<DesignHtmlNode>,
+  targetId: string,
+  frameId: string | null,
+  usedIds: Set<string>,
+  createdIds: string[],
+):
+  | { readonly ok: true; readonly nodes: ReadonlyArray<DesignHtmlNode> }
+  | { readonly ok: false; readonly message: string } {
+  const target = findElementById(tree, targetId);
+  if (target === undefined) return { ok: false, message: `layer "${targetId}" was not found.` };
+  const href = frameId === null ? null : `#${frameId}`;
+  if (target.tag.toLowerCase() === "a") {
+    if (getAttr(target, DESIGN_FRAME_LINK_ATTRIBUTE) !== undefined && frameId === null) {
+      return unwrapLink(tree, targetId, usedIds);
+    }
+    const mapped = mapElementById(tree, targetId, (el) => ({
+      ...el,
+      attributes: setAttr(el.attributes, "href", href),
+    }));
+    return { ok: true, nodes: mapped.nodes };
+  }
+  const { parent } = findParentElement(tree, targetId);
+  if (parent !== undefined && getAttr(parent, DESIGN_FRAME_LINK_ATTRIBUTE) !== undefined) {
+    const wrapperId = getAttr(parent, "data-octant-id");
+    if (wrapperId === undefined) return { ok: false, message: "the link around it has no id." };
+    if (frameId === null) return unwrapLink(tree, wrapperId, usedIds);
+    const mapped = mapElementById(tree, wrapperId, (el) => ({
+      ...el,
+      attributes: setAttr(el.attributes, "href", href),
+    }));
+    return { ok: true, nodes: mapped.nodes };
+  }
+  if (frameId === null) return { ok: true, nodes: tree };
+  if (hasAncestorTag(tree, targetId, "a") || containsTag(target, "a")) {
+    return {
+      ok: false,
+      message: `layer "${targetId}" is inside a link or holds one; link that one instead.`,
+    };
+  }
+  if (target.tag.toLowerCase() === "button" || hasAncestorTag(tree, targetId, "button")) {
+    // A link inside a button, or a button inside a link, is not one control.
+    return { ok: false, message: `a button cannot open a frame by a link; use a link instead.` };
+  }
+  const wrapperId = usedIds.has(`${targetId}-link`)
+    ? nextUniqueId(usedIds, `${targetId}-link`)
+    : `${targetId}-link`;
+  usedIds.add(wrapperId);
+  createdIds.push(wrapperId);
+  const mapped = mapElementById(tree, targetId, (el) => ({
+    kind: "element",
+    tag: "a",
+    attributes: [
+      { name: "data-octant-id", value: wrapperId },
+      { name: DESIGN_FRAME_LINK_ATTRIBUTE, value: "" },
+      { name: "href", value: `#${frameId}` },
+      { name: "style", value: "display:contents;color:inherit;text-decoration:none" },
+    ],
+    selfClosing: false,
+    children: [el],
+  }));
+  return { ok: true, nodes: mapped.nodes };
+}
+
+function unwrapLink(
+  tree: ReadonlyArray<DesignHtmlNode>,
+  wrapperId: string,
+  usedIds: Set<string>,
+): { readonly ok: true; readonly nodes: ReadonlyArray<DesignHtmlNode> } {
+  usedIds.delete(wrapperId);
+  const mapped = mapElementById(tree, wrapperId, (el) => el.children);
+  return { ok: true, nodes: mapped.nodes };
+}
+
+/** One layer that opens a frame: the layer a person linked, and the frame it opens. */
+export interface DesignFrameLink {
+  readonly layerId: string;
+  readonly frameId: string;
+}
+
+/**
+ * The fragment links a frame holds, by the layer a person linked: a link
+ * Studio put around a layer names the layer inside it.
+ */
+export function readDesignFrameLinks(html: string): ReadonlyArray<DesignFrameLink> {
+  const links: DesignFrameLink[] = [];
+  const visit = (nodes: ReadonlyArray<DesignHtmlNode>) => {
+    for (const node of nodes) {
+      if (node.kind !== "element") continue;
+      const href = node.tag.toLowerCase() === "a" ? getAttr(node, "href") : undefined;
+      if (href !== undefined && href.startsWith("#") && href.length > 1) {
+        const wrapped =
+          getAttr(node, DESIGN_FRAME_LINK_ATTRIBUTE) === undefined
+            ? undefined
+            : node.children.find(
+                (child): child is DesignHtmlNode & { readonly kind: "element" } =>
+                  child.kind === "element",
+              );
+        const layerId =
+          (wrapped === undefined ? undefined : getAttr(wrapped, "data-octant-id")) ??
+          getAttr(node, "data-octant-id");
+        if (layerId !== undefined) links.push({ layerId, frameId: href.slice(1) });
+      }
+      visit(node.children);
+    }
+  };
+  visit(parseDesignHtmlTree(html));
+  return links;
 }

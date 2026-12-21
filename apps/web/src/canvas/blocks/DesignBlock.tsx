@@ -10,6 +10,7 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   type SyntheticEvent,
 } from "react";
@@ -167,12 +168,40 @@ export function DesignBlock({
           }),
     [block.frames, block.runsScript],
   );
-  if (block.runsScript === true) {
+  // A running design opens in Studio like a static one. Design edits its
+  // markup drawn without script; Run hands the centre to the runner below,
+  // which alone gives a page script, and never same-origin with it.
+  const runView =
+    block.runsScript === true ? (
+      <RunningDesignBlock
+        block={block}
+        {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+      />
+    ) : undefined;
+  if (
+    block.runsScript === true &&
+    (inlineVisual || block.size === "document" || (!inlineStudio && editRuntime === undefined))
+  ) {
     return (
       <RunningDesignBlock
         block={block}
         inlineVisual={inlineVisual}
         {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+      />
+    );
+  }
+  if (block.runsScript === true && !inlineStudio) {
+    return (
+      <StaticDesignBlock
+        block={block}
+        {...(runView === undefined ? {} : { runView })}
+        {...(runRuntime === undefined ? {} : { runRuntime })}
+        {...(assetRuntime === undefined ? {} : { assetRuntime })}
+        {...(fontRuntime === undefined ? {} : { fontRuntime })}
+        {...(editRuntime === undefined ? {} : { editRuntime })}
+        {...(agentEditing === undefined ? {} : { agentEditing })}
+        {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+        {...(onQuickExport === undefined ? {} : { onQuickExport })}
       />
     );
   }
@@ -182,6 +211,7 @@ export function DesignBlock({
         block={block}
         compactStudio={compactStudio}
         inlineStudio
+        {...(runView === undefined ? {} : { runView })}
         {...(assetRuntime === undefined ? {} : { assetRuntime })}
         {...(fontRuntime === undefined ? {} : { fontRuntime })}
         {...(editRuntime === undefined ? {} : { editRuntime })}
@@ -252,12 +282,18 @@ function StaticDesignBlock({
   inlineVisual = false,
   onAttachDesignElement,
   onQuickExport,
+  runView,
+  runRuntime,
 }: {
   readonly block: CanvasDesignBlock;
   readonly assetRuntime?: DesignAssetRuntime;
   readonly fontRuntime?: DesignFontRuntime;
   readonly editRuntime?: CanvasDocumentEditRuntime;
   readonly agentEditing?: boolean;
+  /** A running design's runner, which Studio shows when the person switches to Run. */
+  readonly runView?: ReactNode;
+  /** Runs a running design drawn on the Canvas outside Studio. */
+  readonly runRuntime?: DesignRunRuntime;
   readonly inlineStudio?: boolean;
   readonly compactStudio?: boolean;
   readonly inlineVisual?: boolean;
@@ -318,6 +354,7 @@ function StaticDesignBlock({
             {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
             {...(onQuickExport === undefined ? {} : { onQuickExport })}
             {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+            {...(runView === undefined ? {} : { runView })}
             {...(theme === undefined ? {} : { theme })}
           />
         </Suspense>
@@ -363,6 +400,7 @@ function StaticDesignBlock({
                   {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
                   {...(onQuickExport === undefined ? {} : { onQuickExport })}
                   {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                  {...(runView === undefined ? {} : { runView })}
                   {...(theme === undefined ? {} : { theme })}
                 />
               </Suspense>
@@ -387,7 +425,14 @@ function StaticDesignBlock({
 
   return (
     <>
-      {block.size === "document" ? (
+      {runView !== undefined ? (
+        <RunningDesignBlock
+          block={block}
+          studioButton={studioButton}
+          {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+          {...(onOpenStudio === undefined ? {} : { onOpenStudio })}
+        />
+      ) : block.size === "document" ? (
         <DesignDocumentBlock
           agentEditing={agentEditing}
           block={block}
@@ -443,6 +488,7 @@ function StaticDesignBlock({
                 {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
                 {...(onQuickExport === undefined ? {} : { onQuickExport })}
                 {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                {...(runView === undefined ? {} : { runView })}
                 {...(theme === undefined ? {} : { theme })}
               />
             </Suspense>
@@ -1362,10 +1408,15 @@ function RunningDesignBlock({
   block,
   runtime,
   inlineVisual = false,
+  onOpenStudio,
+  studioButton,
 }: {
   readonly block: CanvasDesignBlock;
   readonly runtime?: DesignRunRuntime;
   readonly inlineVisual?: boolean;
+  /** Opens the design in Studio; absent where it cannot be edited. */
+  readonly onOpenStudio?: () => void;
+  readonly studioButton?: RefObject<HTMLButtonElement | null>;
 }) {
   const [state, setState] = useState<RunState>({ kind: "idle" });
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
@@ -1642,6 +1693,19 @@ function RunningDesignBlock({
           <h3 className="canvas-design__title">{block.title}</h3>
           <span className="canvas-design__meta">{`${SIZE_NAME[block.size]} · prototype`}</span>
         </div>
+        {onOpenStudio === undefined ? null : (
+          <OctantButton
+            data-testid="design-open-studio"
+            onClick={onOpenStudio}
+            ref={studioButton}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <Pencil aria-hidden="true" size={16} />
+            Edit in Studio
+          </OctantButton>
+        )}
         {runControls}
       </header>
       {notices}

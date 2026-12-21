@@ -10,10 +10,13 @@ import {
   decodeCanvasActor,
   decodeCanvasBlock,
   decodeCanvasBlockEdit,
+  decodeCanvasCommentAnchor,
   decodeCanvasId,
+  CANVAS_COMMENT_BODY_MAX_CHARS,
   type CanvasActor,
   type CanvasBlockEdit,
   type CanvasChoiceAnswer,
+  type CanvasCommentAnchor,
   type CanvasDesignBrand,
   type CanvasDocumentRecipe,
   type CanvasId,
@@ -33,7 +36,11 @@ import type { ChildCanvasWorkspaceResolution } from "./childCanvasWorkspace";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ReaderMarking } from "../context/inheritedExternalContentMark";
 import type { CanvasService } from "./canvasService";
-import type { CanvasCommentAgentRequestView } from "./canvasCommentService";
+import type {
+  AgentCanvasComment,
+  AgentCanvasCommentOutcome,
+  CanvasCommentAgentRequestView,
+} from "./canvasCommentService";
 import type {
   CanvasPreviewImageOmitted,
   CanvasPreviewOutcome,
@@ -75,6 +82,8 @@ import {
   applyCanvasSpreadsheetEdits,
   applyDesignFrameLayerOps,
   DESIGN_MAX_LAYER_OPS_PER_EDIT,
+  ensureDesignLayerIds,
+  readDesignFrameLayers,
   mergeMockupAgentEdits,
   parseDesignLayerOp,
   canvasChoiceFormState,
@@ -134,6 +143,11 @@ const MAX_BLOCK_EDITS = 32;
 const MAX_TITLE_CHARS = 120;
 const MAX_DESCRIBED_BLOCK_KINDS = 3;
 const MAX_DESIGN_EDITS = 16;
+/**
+ * How many comments one call may leave. A critique's findings are a short
+ * list a person reads and acts on, not a line-by-line review.
+ */
+const MAX_AGENT_COMMENTS = 12;
 
 function memberKind(member: (typeof CanvasBlock.members)[number]): string {
   const kind = member.fields.kind.literal;
@@ -167,7 +181,7 @@ export const canvasDefinitionSchema = {
   properties: {
     operation: {
       type: "string",
-      enum: ["describe", "list", "read", "create", "revise", "preview"],
+      enum: ["describe", "list", "read", "create", "revise", "preview", "comment"],
     },
     blockKinds: {
       type: "array",
@@ -175,7 +189,7 @@ export const canvasDefinitionSchema = {
       minItems: 1,
       maxItems: MAX_DESCRIBED_BLOCK_KINDS,
       description:
-        "For describe: up to three block kinds whose schemas to return, with guidance and examples for the kinds that have them. Omit to list every kind, the recipes, and a create example.",
+        "For describe: up to three block kinds whose schemas to return, with guidance and examples. Omit to list every kind, the recipes, and a create example.",
     },
     guide: {
       type: "string",
@@ -190,12 +204,11 @@ export const canvasDefinitionSchema = {
     version: {
       type: "integer",
       minimum: 1,
-      description:
-        "For preview: the version sequence to look at. Omit to preview the current version.",
+      description: "For preview: the version sequence to look at. Omit for the current one.",
     },
     width: {
       description:
-        "For preview: where the Canvas is being shown. inline draws it at the thread width, sidebar at the card width, or give a width in pixels from 320 to 1200. Defaults to sidebar.",
+        "For preview: inline draws it at the thread width, sidebar at the card width, or give a width in pixels from 320 to 1200. Defaults to sidebar.",
       oneOf: [
         { type: "string", enum: ["inline", "sidebar"] },
         { type: "integer", minimum: 320, maximum: 1200 },
@@ -204,17 +217,17 @@ export const canvasDefinitionSchema = {
     theme: {
       type: "string",
       enum: ["light", "dark"],
-      description: "For preview: the theme to draw it on. Defaults to light.",
+      description: "For preview: the theme. Defaults to light.",
     },
     expectedSequence: {
       type: "integer",
       minimum: 1,
       description:
-        "For revise: the last observed sequence. Creation starts at 1; use the sequence returned by each revision.",
+        "For revise: the last observed sequence. Creation starts at 1; use the one each revision returns.",
     },
     prompt: {
       type: "string",
-      description: "Optional provenance note. The blocks must contain the actual document.",
+      description: "Optional provenance note. The blocks hold the actual document.",
     },
     blocks: {
       type: "array",
@@ -241,11 +254,16 @@ export const canvasDefinitionSchema = {
       type: "object",
       description: "For create or revise: { look, scheme } from describe, or { name, brand }.",
     },
+    comments: {
+      type: "array",
+      items: { type: "object" },
+      description: "For comment: [{ anchor, body }].",
+    },
     presentation: {
       type: "string",
       enum: ["inline", "sidebar"],
       description:
-        "For create and revise: inline draws in the thread (a mockup, long choice form, or device-size design shows a preview card instead); sidebar, the default, opens beside the thread. Revise keeps the choice when omitted.",
+        "For create and revise: inline draws in the thread (a mockup, long choice form, or device-size design shows a preview card instead); sidebar, the default, opens beside the thread. Revise keeps it when omitted.",
     },
   },
   required: ["operation"],
@@ -299,6 +317,19 @@ export interface CanvasAgentToolPort {
    * revision against them.
    */
   readonly commentRequests?: (canvasId: CanvasId) => ReadonlyArray<CanvasCommentAgentRequestView>;
+  /**
+   * Keeps comments the agent of the Canvas's owning thread leaves, such as a
+   * critique's findings, as the agent's own. Absent on a host without
+   * comments; the comment operation is then refused.
+   */
+  readonly addAgentComments?: (input: {
+    readonly canvasId: CanvasId;
+    readonly context: Parameters<CanvasService["get"]>[1];
+    readonly project: Parameters<CanvasService["get"]>[2];
+    readonly author: CanvasActor;
+    readonly comments: ReadonlyArray<AgentCanvasComment>;
+    readonly issuedAt: string;
+  }) => AgentCanvasCommentOutcome;
   /**
    * The answers a person saved to a Canvas's decision forms. Absent on a host
    * without them; `read` then shows no answers. They are the person's own and
@@ -852,7 +883,7 @@ export function canvasToolDescription(
     scope === "run"
       ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."
       : "When the request iterates on earlier work, revise the thread's existing Canvas instead of creating another: list returns this thread's Canvases, and read returns one's current blocks and sequence.",
-    "Operations: describe, list, read, create, revise, preview. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds it returns their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
+    "Operations: describe, list, read, create, revise, preview, comment. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds, their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
     "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
     "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Do not claim the user has read it or invent a download URL.",
     "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison (or screenshots from a visual review): a chart, a map, metrics, a small dashboard, a table, a diagram, a read-only plan, a compact choice, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, editable plans, long forms, mockups, and device-size designs stay in the sidebar (omit presentation); when shown as a card, presentationNote says why.",
@@ -1231,6 +1262,11 @@ type CanvasToolInput =
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
   | {
+      readonly operation: "comment";
+      readonly canvasId: string;
+      readonly comments: ReadonlyArray<AgentCanvasComment>;
+    }
+  | {
       readonly operation: "preview";
       readonly canvasId: string;
       readonly version?: number;
@@ -1401,6 +1437,88 @@ function choiceCandidateRefusal(
   return undefined;
 }
 
+const AGENT_COMMENT_ANCHOR_SHAPE =
+  '{"kind": "frame", "blockId", "frameId", "elementId"?} for a design frame or one of its layers, or {"kind": "block", "blockId"}';
+
+/** The comments an agent leaves, each a block or design frame anchor and a body. */
+function parseCommentInput(
+  record: Record<string, unknown>,
+): CanvasToolInput | { readonly error: string } {
+  const canvasId = record["canvasId"];
+  if (typeof canvasId !== "string") return { error: "A comment needs the canvasId it is on." };
+  const comments = record["comments"];
+  if (!Array.isArray(comments) || comments.length === 0 || comments.length > MAX_AGENT_COMMENTS) {
+    return {
+      error: `Send one to ${String(MAX_AGENT_COMMENTS)} comments, each { anchor, body }.`,
+    };
+  }
+  const parsed: AgentCanvasComment[] = [];
+  for (const [index, entry] of comments.entries()) {
+    const at = `Comment ${String(index + 1)}`;
+    if (typeof entry !== "object" || entry === null) {
+      return { error: `${at} is not { anchor, body }.` };
+    }
+    const body: unknown = Reflect.get(entry, "body");
+    if (
+      typeof body !== "string" ||
+      body.trim() === "" ||
+      body.trim().length > CANVAS_COMMENT_BODY_MAX_CHARS
+    ) {
+      return {
+        error: `${at} needs a body of 1 to ${String(CANVAS_COMMENT_BODY_MAX_CHARS)} characters.`,
+      };
+    }
+    let anchor: CanvasCommentAnchor;
+    try {
+      anchor = decodeCanvasCommentAnchor(Reflect.get(entry, "anchor"));
+    } catch {
+      return { error: `${at} needs an anchor: ${AGENT_COMMENT_ANCHOR_SHAPE}.` };
+    }
+    if (anchor.kind !== "frame" && anchor.kind !== "block") {
+      return { error: `${at} anchors to a ${anchor.kind}; use ${AGENT_COMMENT_ANCHOR_SHAPE}.` };
+    }
+    parsed.push({ anchor, body: body.trim() });
+  }
+  return { operation: "comment", canvasId, comments: parsed };
+}
+
+/**
+ * Why an agent's comment cannot stand on this version: each names a block it
+ * holds and, for a design, one of its frames and a layer that frame draws.
+ */
+export function agentCommentAnchorRefusal(
+  blocks: ReadonlyArray<CanvasBlock>,
+  comments: ReadonlyArray<AgentCanvasComment>,
+): string | undefined {
+  for (const [index, { anchor }] of comments.entries()) {
+    const at = `Comment ${String(index + 1)}`;
+    if (anchor.kind !== "frame" && anchor.kind !== "block") {
+      return `${at} anchors to a ${anchor.kind}; use ${AGENT_COMMENT_ANCHOR_SHAPE}.`;
+    }
+    const block = blocks.find((entry) => String(entry.blockId) === String(anchor.blockId));
+    if (block === undefined) {
+      return `${at} names block ${String(anchor.blockId)}, which this version does not hold.`;
+    }
+    if (anchor.kind === "block") continue;
+    if (block.kind !== "design") {
+      return `${at} names a frame of ${String(anchor.blockId)}, which is not a design.`;
+    }
+    const frame = block.frames.find((entry) => String(entry.frameId) === String(anchor.frameId));
+    if (frame === undefined) {
+      return `${at} names frame ${String(anchor.frameId)}, which ${String(anchor.blockId)} does not hold.`;
+    }
+    if (
+      anchor.elementId !== undefined &&
+      !readDesignFrameLayers(ensureDesignLayerIds(frame.html).html).some(
+        (layer) => layer.id === String(anchor.elementId),
+      )
+    ) {
+      return `${at} names layer ${String(anchor.elementId)}, which frame ${String(anchor.frameId)} does not draw.`;
+    }
+  }
+  return undefined;
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1488,12 +1606,14 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   }
   // Keeping a look or a template is the person's act; say so plainly, so
   // the agent asks them rather than reporting a save that never happened.
+  if (operation === "comment") return parseCommentInput(record);
   if (typeof operation === "string" && /^(?:save|keep|store)/i.test(operation)) {
     return { error: CANVAS_SAVE_REFUSAL };
   }
   if (operation !== "create" && operation !== "revise") {
     return {
-      error: "Canvas tool operation must be describe, list, read, create, revise, or preview.",
+      error:
+        "Canvas tool operation must be describe, list, read, create, revise, preview, or comment.",
     };
   }
   let designEdits: ReadonlyArray<CanvasDesignEdit> | undefined;
@@ -2092,6 +2212,63 @@ function canvasToolSet(options: {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
         return previewToolResult(outcome, imagesInToolResults);
+      }
+
+      if (input.operation === "comment") {
+        const addAgentComments = options.port.addAgentComments;
+        if (addAgentComments === undefined) {
+          return { result: { error: "Comments are unavailable on this host." }, isError: true };
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(input.canvasId);
+        } catch {
+          return { result: { error: "That Canvas is unavailable." }, isError: true };
+        }
+        const current = options.port.canvas.get(canvasId, target.context, target.project);
+        if (current.kind !== "ready") {
+          return { result: { error: "That Canvas is unavailable." }, isError: true };
+        }
+        // A comment speaks for the Canvas's own thread, as its revisions do:
+        // another thread may read a Project's Canvas but not annotate it.
+        if (String(current.version.definition.provenance.threadId) !== options.originThreadId) {
+          return {
+            result: {
+              error: "Only the thread that made this Canvas, and its helpers, can comment on it.",
+            },
+            isError: true,
+          };
+        }
+        const refusal = agentCommentAnchorRefusal(
+          current.version.definition.blocks,
+          input.comments,
+        );
+        if (refusal !== undefined) return { result: { error: refusal }, isError: true };
+        const outcome = addAgentComments({
+          canvasId,
+          context: target.context,
+          project: target.project,
+          author:
+            options.author ?? decodeCanvasActor({ kind: "agent", actorId: options.port.uuid() }),
+          comments: input.comments,
+          issuedAt: new Date().toISOString(),
+        });
+        if (outcome.kind === "denied") {
+          return {
+            result: {
+              error: outcome.message,
+              ...(outcome.commentIds.length === 0 ? {} : { kept: outcome.commentIds.length }),
+            },
+            isError: true,
+          };
+        }
+        return {
+          result: {
+            canvasId: input.canvasId,
+            sequence: current.version.sequence,
+            commented: outcome.commentIds.length,
+          },
+        };
       }
 
       if (

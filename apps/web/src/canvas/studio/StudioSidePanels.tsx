@@ -1,0 +1,287 @@
+import { useId, useState, type MouseEvent } from "react";
+import type { CanvasDesignBlock } from "@octant/contracts/canvas";
+import { readDesignFrameLinks } from "@octant/domain";
+import {
+  Bell,
+  Calendar,
+  Camera,
+  Check,
+  Clock,
+  Compass,
+  Globe,
+  Image,
+  Info,
+  Link,
+  Lock,
+  Mail,
+  Menu,
+  MessageSquare,
+  Search,
+  Settings,
+  Sparkles,
+  Star,
+  User,
+  Users,
+} from "../../ui/icons";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantSelectField } from "../../ui/base/OctantSelect";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { designFrameTheme } from "../blocks/designDocument";
+import type { DesignStudioAgentOutcome } from "./designStudioHost";
+import { STUDIO_SECTION_PATTERNS, studioIconMarkup } from "./studioAssets";
+
+const STUDIO_ICONS = [
+  { label: "Search", icon: Search },
+  { label: "Settings", icon: Settings },
+  { label: "Menu", icon: Menu },
+  { label: "User", icon: User },
+  { label: "People", icon: Users },
+  { label: "Mail", icon: Mail },
+  { label: "Message", icon: MessageSquare },
+  { label: "Notifications", icon: Bell },
+  { label: "Calendar", icon: Calendar },
+  { label: "Time", icon: Clock },
+  { label: "Done", icon: Check },
+  { label: "Favourite", icon: Star },
+  { label: "Locked", icon: Lock },
+  { label: "World", icon: Globe },
+  { label: "Explore", icon: Compass },
+  { label: "Photo", icon: Camera },
+  { label: "Picture", icon: Image },
+  { label: "Link", icon: Link },
+  { label: "Information", icon: Info },
+  { label: "New", icon: Sparkles },
+] as const;
+
+/**
+ * The Assets panel: the app's own icons and the kit's page sections, placed
+ * into the frame as layers, and Generate image for a selected layer through
+ * the thread's image generator.
+ */
+export function StudioAssetsPanel({
+  block,
+  selectedLayerId,
+  onInsert,
+  onGenerateImage,
+}: {
+  readonly block: CanvasDesignBlock;
+  readonly selectedLayerId?: string;
+  readonly onInsert: (html: string, label: string) => void;
+  readonly onGenerateImage?: (layerId: string, prompt: string) => Promise<DesignStudioAgentOutcome>;
+}) {
+  const promptId = useId();
+  const [imagePrompt, setImagePrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | undefined>(undefined);
+  const unthemed = designFrameTheme(block) === "none" && block.brand === undefined;
+  const insertIcon = (event: MouseEvent<HTMLButtonElement>, label: string) => {
+    const svg = event.currentTarget.querySelector("svg");
+    const markup = svg === null ? undefined : studioIconMarkup(svg, label);
+    if (markup !== undefined) onInsert(markup, label);
+  };
+  return (
+    <aside
+      aria-label="Assets"
+      className="design-studio__panel design-studio__panel--right"
+      data-testid="design-studio-assets"
+    >
+      <section className="design-studio__section">
+        <div className="design-studio__section-header">
+          <span className="design-studio__section-title">Page sections</span>
+        </div>
+        {unthemed ? (
+          <p className="design-studio__panel-note">
+            Sections take the design's look. Give the design a look to style them.
+          </p>
+        ) : null}
+        <div className="design-studio__asset-grid">
+          {STUDIO_SECTION_PATTERNS.map((pattern) => (
+            <OctantButton
+              data-testid={`design-studio-section-${pattern.id}`}
+              key={pattern.id}
+              onClick={() => onInsert(pattern.html, pattern.label)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              {pattern.label}
+            </OctantButton>
+          ))}
+        </div>
+      </section>
+      <section className="design-studio__section">
+        <div className="design-studio__section-header">
+          <span className="design-studio__section-title">Icons</span>
+        </div>
+        <div className="design-studio__icon-grid">
+          {STUDIO_ICONS.map((entry) => {
+            const Icon = entry.icon;
+            return (
+              <OctantButton
+                aria-label={`Insert ${entry.label} icon`}
+                data-testid={`design-studio-icon-${entry.label.toLowerCase()}`}
+                key={entry.label}
+                onClick={(event) => insertIcon(event, entry.label)}
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <Icon aria-hidden="true" size={16} />
+              </OctantButton>
+            );
+          })}
+        </div>
+      </section>
+      {onGenerateImage === undefined ? null : (
+        <section className="design-studio__section">
+          <div className="design-studio__section-header">
+            <label className="design-studio__section-title" htmlFor={promptId}>
+              Generate image
+            </label>
+          </div>
+          <OctantTextarea
+            disabled={selectedLayerId === undefined || busy}
+            id={promptId}
+            maxLength={600}
+            onChange={(event) => setImagePrompt(event.target.value)}
+            placeholder={
+              selectedLayerId === undefined
+                ? "Select the layer the image goes in"
+                : "What the image shows"
+            }
+            rows={2}
+            value={imagePrompt}
+          />
+          <OctantButton
+            data-testid="design-studio-generate-image"
+            disabled={selectedLayerId === undefined || busy || imagePrompt.trim() === ""}
+            onClick={() => {
+              if (selectedLayerId === undefined) return;
+              setBusy(true);
+              setStatus(undefined);
+              void onGenerateImage(selectedLayerId, imagePrompt.trim())
+                .catch(
+                  (): DesignStudioAgentOutcome => ({
+                    status: "refused",
+                    message: "The thread did not take the request. Try again.",
+                  }),
+                )
+                .then((outcome) => {
+                  setBusy(false);
+                  if (outcome.status === "sent") {
+                    setImagePrompt("");
+                    setStatus("Asked the thread for the image. It is placed when it is made.");
+                  } else {
+                    setStatus(outcome.message);
+                  }
+                });
+            }}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            {busy ? "Asking…" : "Generate image…"}
+          </OctantButton>
+          {status === undefined ? null : (
+            <p className="design-studio__panel-note" role="status">
+              {status}
+            </p>
+          )}
+        </section>
+      )}
+    </aside>
+  );
+}
+
+const NO_LINK = "";
+
+/**
+ * The Prototype panel: connect the selected layer to a frame, so a click on
+ * it in Play goes there, written as a fragment link the static tier already
+ * follows; and the design's links, listed by frame.
+ */
+export function StudioPrototypePanel({
+  block,
+  activeFrameId,
+  selectedLayerId,
+  onLink,
+  onSelectLayer,
+}: {
+  readonly block: CanvasDesignBlock;
+  readonly activeFrameId: string;
+  readonly selectedLayerId?: string;
+  readonly onLink: (layerId: string, frameId: string | null) => void;
+  readonly onSelectLayer: (frameId: string, layerId: string) => void;
+}) {
+  const activeFrame = block.frames.find((frame) => String(frame.frameId) === activeFrameId);
+  const links = activeFrame === undefined ? [] : readDesignFrameLinks(activeFrame.html);
+  const current =
+    selectedLayerId === undefined
+      ? undefined
+      : links.find(
+          (link) => link.layerId === selectedLayerId || link.layerId === `${selectedLayerId}-link`,
+        );
+  const title = (frameId: string) =>
+    block.frames.find((frame) => String(frame.frameId) === frameId)?.title ?? frameId;
+  const options = [
+    { id: NO_LINK, label: "No link" },
+    ...block.frames
+      .filter((frame) => String(frame.frameId) !== activeFrameId)
+      .map((frame) => ({ id: String(frame.frameId), label: frame.title })),
+  ];
+  return (
+    <aside
+      aria-label="Prototype"
+      className="design-studio__panel design-studio__panel--right"
+      data-testid="design-studio-prototype"
+    >
+      <section className="design-studio__section">
+        <div className="design-studio__section-header">
+          <span className="design-studio__section-title">On click</span>
+        </div>
+        {selectedLayerId === undefined ? (
+          <p className="design-studio__panel-note">
+            Select a layer, then choose the frame a click on it opens in Play.
+          </p>
+        ) : block.runsScript === true ? (
+          <p className="design-studio__panel-note">
+            A running design links frames in its own script; ask the agent to wire it.
+          </p>
+        ) : (
+          <OctantSelectField
+            aria-label={`Frame a click on #${selectedLayerId} opens`}
+            data-testid="design-studio-link-target"
+            onValueChange={(value) => onLink(selectedLayerId, value === NO_LINK ? null : value)}
+            options={options}
+            value={current?.frameId ?? NO_LINK}
+          />
+        )}
+      </section>
+      <section className="design-studio__section design-studio__section--grow">
+        <div className="design-studio__section-header">
+          <span className="design-studio__section-title">Links in this frame</span>
+          <span className="design-studio__section-count">{links.length}</span>
+        </div>
+        {links.length === 0 ? (
+          <p className="design-studio__panel-note">No layer in this frame links to another yet.</p>
+        ) : (
+          <ul className="design-studio__layer-list">
+            {links.map((link) => (
+              <li key={link.layerId}>
+                <OctantButton
+                  className="design-studio__link-row"
+                  onClick={() => onSelectLayer(activeFrameId, link.layerId)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {`#${link.layerId} → ${title(link.frameId)}`}
+                </OctantButton>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </aside>
+  );
+}

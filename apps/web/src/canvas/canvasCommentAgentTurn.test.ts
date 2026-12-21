@@ -264,6 +264,42 @@ describe("enqueueCanvasCommentTurn", () => {
     });
   });
 
+  it("carries the further parts a Studio turn points at, each under its own stable id, within the composer's limit", async () => {
+    const execute = vi.fn(async (command) => ({
+      status: "applied" as const,
+      requestId: command.requestId,
+      snapshot: snapshot("work"),
+    }));
+    const layer = (index: number) => ({
+      ...selection,
+      scope: "element" as const,
+      target: {
+        kind: "frame" as const,
+        blockId: "design" as never,
+        frameId: "home" as never,
+        elementId: `layer-${String(index)}`,
+        label: `Home #layer-${String(index)}`,
+      },
+    });
+    const turn = {
+      attemptKey: "studio",
+      mode: "work" as const,
+      threadId,
+      prompt: "Tighten the hero",
+      canvasSelection: selection,
+      moreSelections: Array.from({ length: 20 }, (_, index) => layer(index)),
+    };
+    const client = { read: async () => snapshot("work"), execute };
+    await enqueueCanvasCommentTurn(client, turn);
+    await enqueueCanvasCommentTurn(client, turn);
+    const [first, retry] = execute.mock.calls.map(([command]) => command);
+    const sent = first?.payload.canvasSelections ?? [];
+    expect(sent).toHaveLength(16);
+    expect(sent[1]).toMatchObject({ target: { elementId: "layer-0" } });
+    expect(new Set(sent.map((entry: { readonly id: string }) => entry.id)).size).toBe(16);
+    expect(retry).toEqual(first);
+  });
+
   it("reports a refused or unreachable queue instead of claiming the comment was sent", async () => {
     const refused = await enqueueCanvasCommentTurn(
       {

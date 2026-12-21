@@ -1,0 +1,291 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasDefinition,
+  type CanvasDefinition,
+  type CanvasDesignBlock,
+} from "@octant/contracts/canvas";
+import { decodeCanvasContextSelection } from "@octant/contracts/canvasContext";
+import { chatProvenance } from "../test-fixtures";
+import {
+  buildDesignStudioHost,
+  designStudioDirectionId,
+  designStudioNewPage,
+  designStudioPages,
+  designStudioSelectionLabel,
+  designStudioTurnSelections,
+  type DesignStudioHostInput,
+  type DesignStudioTurn,
+} from "./designStudioHostValue";
+
+const canvasId = "11111111-1111-4111-8111-111111111111" as never;
+const versionId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee" as never;
+const savedVersionId = "ffffffff-ffff-4fff-8fff-ffffffffffff" as never;
+
+function design(blockId: string, extra: Record<string, unknown> = {}) {
+  return {
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blockId,
+    kind: "design",
+    title: `Page ${blockId}`,
+    size: "desktop",
+    frames: [
+      {
+        frameId: "home",
+        title: "Home / landing",
+        html: '<section data-octant-id="root"><h1 data-octant-id="title">Hi</h1></section>',
+      },
+      { frameId: "pricing", title: "Pricing", html: '<section data-octant-id="root"></section>' },
+    ],
+    ...extra,
+  };
+}
+
+function canvas(blocks: ReadonlyArray<Record<string, unknown>>): CanvasDefinition {
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Launch / site",
+    provenance: { ...chatProvenance, mode: "work" },
+    sourceManifest: [],
+    blocks,
+  });
+}
+
+function pageOf(definition: CanvasDefinition, index = 0): CanvasDesignBlock {
+  const block = definition.blocks[index];
+  if (block?.kind !== "design") throw new Error("Expected a design block.");
+  return block;
+}
+
+function hostInput(
+  definition: CanvasDefinition,
+  extra: Partial<DesignStudioHostInput> = {},
+): DesignStudioHostInput {
+  return {
+    definition,
+    canvasId,
+    versionId,
+    sequence: 4,
+    mode: "work",
+    activeBlockId: "a",
+    onSelectPage: vi.fn(),
+    ...extra,
+  };
+}
+
+describe("Design Studio host", () => {
+  it("treats a Canvas as Studio pages only when every block is a design that is not a document", () => {
+    expect(
+      designStudioPages(canvas([design("a"), design("b", { runsScript: true })])),
+    ).toHaveLength(2);
+    expect(designStudioPages(canvas([design("a"), design("doc", { size: "document" })]))).toBe(
+      undefined,
+    );
+    expect(
+      designStudioPages(
+        canvas([
+          design("a"),
+          { schemaVersion: CANVAS_SCHEMA_VERSION, blockId: "note", kind: "rich-text", text: "x" },
+        ]),
+      ),
+    ).toBe(undefined);
+  });
+
+  it("sends the design first, then each picked frame or layer, as selections the contract takes", () => {
+    const definition = canvas([design("a")]);
+    const selections = designStudioTurnSelections({
+      canvasId,
+      versionId,
+      sequence: 4,
+      displayName: definition.title,
+      block: pageOf(definition),
+      targets: [
+        { frameId: "home", layerId: "title" },
+        { frameId: "pricing" },
+        { frameId: "gone" },
+        { frameId: "pricing", layerId: "has space" },
+        ...Array.from({ length: 30 }, (_, index) => ({
+          frameId: "home",
+          layerId: `layer-${String(index)}`,
+        })),
+      ],
+    });
+    expect(selections).toHaveLength(16);
+    expect(selections[0]).toMatchObject({
+      displayName: "Launch - site",
+      target: { kind: "block", blockId: "a", label: "Page a" },
+    });
+    expect(selections[1]).toMatchObject({
+      target: {
+        kind: "frame",
+        frameId: "home",
+        elementId: "title",
+        label: "Home - landing #title",
+      },
+    });
+    expect(selections[2]).toMatchObject({ target: { kind: "frame", frameId: "pricing" } });
+    expect(selections[2]).not.toHaveProperty("target.elementId");
+    expect(selections[3]).toMatchObject({ target: { frameId: "pricing", label: "Pricing" } });
+    expect(selections[3]).not.toHaveProperty("target.elementId");
+    for (const selection of selections) {
+      expect(() =>
+        decodeCanvasContextSelection({ ...selection, id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" }),
+      ).not.toThrow();
+    }
+    expect(designStudioSelectionLabel(" / ")).toBe("-");
+    expect(designStudioSelectionLabel("   ")).toBe("Design");
+  });
+
+  it("names each direction once, among the ones the Canvas already holds", () => {
+    const taken = new Set(["dir-bold"]);
+    expect(designStudioDirectionId("Bold!", taken)).toBe("dir-bold-2");
+    expect(designStudioDirectionId("Calm and airy", taken)).toBe("dir-calm-and-airy");
+    expect(designStudioDirectionId("☀️", taken)).toBe("dir-direction");
+  });
+
+  it("adds a page after the open one in its size and styles, without its script", () => {
+    const definition = canvas([
+      design("a", { runsScript: true, styles: "body { margin: 0 }" }),
+      design("b"),
+    ]);
+    const added = designStudioNewPage(definition, pageOf(definition));
+    if (!added.ok) throw new Error(added.message);
+    expect(added.blocks.map((block) => String(block.blockId))).toEqual(["a", "page-3", "b"]);
+    expect(added.page).toMatchObject({ size: "desktop", styles: "body { margin: 0 }" });
+    expect(added.page.runsScript).toBe(undefined);
+    expect(() => canvas(added.blocks)).not.toThrow();
+  });
+
+  it("saves the person's changes before asking, and names the version that save made", async () => {
+    const definition = canvas([design("a")]);
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const settle = vi.fn(async () => ({
+      ok: true as const,
+      versionId: savedVersionId,
+      sequence: 5,
+    }));
+    const host = buildDesignStudioHost(hostInput(definition, { send, settle }));
+    const outcome = await host.ask?.({
+      blockId: "a",
+      prompt: "Bigger title",
+      picks: [{ kind: "layer", frameId: "home", layerId: "title" }],
+      marks: [],
+    });
+    expect(outcome).toEqual({ status: "sent" });
+    expect(settle).toHaveBeenCalledOnce();
+    const turn = send.mock.calls[0]?.[0];
+    expect(turn?.prompt).toContain("version 5");
+    expect(turn?.selections[0]).toMatchObject({ versionId: savedVersionId, sequence: 5 });
+    expect(turn?.selections[1]).toMatchObject({ target: { elementId: "title" } });
+  });
+
+  it("asks nothing when the changes could not be saved", async () => {
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const host = buildDesignStudioHost(
+      hostInput(canvas([design("a")]), {
+        send,
+        settle: async () => ({ ok: false as const, message: "Could not save." }),
+      }),
+    );
+    expect(await host.critique?.({ blockId: "a", frameIds: [] })).toEqual({
+      status: "refused",
+      message: "Could not save.",
+    });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("offers directions and pictures only in Work and Code, and only with somewhere to send", () => {
+    const definition = canvas([design("a")]);
+    const send = vi.fn(async () => ({ status: "sent" as const }));
+    const branchDirections = vi.fn();
+    const offline = buildDesignStudioHost(hostInput(definition));
+    expect(offline.ask).toBe(undefined);
+    expect(offline.critique).toBe(undefined);
+    expect(offline.pages?.list.map((page) => page.blockId)).toEqual(["a"]);
+    const chat = buildDesignStudioHost(
+      hostInput(definition, { mode: "chat", send, branchDirections, providerGroups: [] }),
+    );
+    expect(chat.ask).toBeTypeOf("function");
+    expect(chat.explore).toBe(undefined);
+    expect(chat.startFrom).toBe(undefined);
+    const work = buildDesignStudioHost(
+      hostInput(definition, { send, branchDirections, providerGroups: [] }),
+    );
+    expect(work.explore).toBeDefined();
+    expect(work.startFrom).toBeTypeOf("function");
+    expect(work.buildInCode).toBe(undefined);
+  });
+
+  it("branches and saves a direction per brief, then asks the thread to delegate each", async () => {
+    const definition = canvas([design("a")]);
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const settle = vi.fn();
+    const branchDirections = vi.fn(async () => ({
+      ok: true as const,
+      directions: [
+        { directionId: "dir-bold", blockId: "a-dir-bold" },
+        { directionId: "dir-calm", blockId: "a-dir-calm" },
+      ],
+      versionId: savedVersionId,
+      sequence: 6,
+    }));
+    const host = buildDesignStudioHost(
+      hostInput(definition, { send, settle, branchDirections, providerGroups: [] }),
+    );
+    const outcome = await host.explore?.start({
+      blockId: "a",
+      briefs: [
+        { name: "Bold", brief: "Big type" },
+        { name: "Calm", brief: "Air" },
+      ],
+    });
+    expect(outcome).toEqual({ status: "sent" });
+    expect(branchDirections).toHaveBeenCalledWith("a", [
+      { directionId: "dir-bold", name: "Bold", brief: "Big type" },
+      { directionId: "dir-calm", name: "Calm", brief: "Air" },
+    ]);
+    expect(settle).not.toHaveBeenCalled();
+    const turn = send.mock.calls[0]?.[0];
+    expect(turn?.prompt).toContain('compareGroup "explore-a-6"');
+    expect(turn?.prompt).toContain("blockId a-dir-calm");
+    expect(turn?.selections[0]).toMatchObject({ versionId: savedVersionId, sequence: 6 });
+  });
+
+  it("keeps the compare group within what a delegate accepts, however long the names", async () => {
+    const longId = `page-${"x".repeat(80)}`;
+    const definition = canvas([design(longId)]);
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const names = ["Minimal Scandinavian layout", "Editorial magazine spread", "Playful hero"];
+    const host = buildDesignStudioHost(
+      hostInput(definition, {
+        send,
+        providerGroups: [],
+        branchDirections: async (_blockId, named) => ({
+          ok: true as const,
+          directions: named.map((entry) => ({
+            directionId: entry.directionId,
+            blockId: `${longId.slice(0, 40)}-${entry.directionId}`,
+          })),
+          versionId: savedVersionId,
+          sequence: 123_456,
+        }),
+      }),
+    );
+    await host.explore?.start({
+      blockId: longId,
+      briefs: names.map((name) => ({ name, brief: "A direction" })),
+    });
+    const group = /compareGroup "([^"]+)"/.exec(send.mock.calls[0]?.[0].prompt ?? "")?.[1];
+    expect(group).toBeDefined();
+    expect(group?.length).toBeLessThanOrEqual(64);
+  });
+
+  it("hands the design to a Code thread draft, sending nothing itself", () => {
+    const startCodeThread = vi.fn();
+    const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCodeThread }));
+    host.buildInCode?.({ blockId: "a", frameIds: ["pricing"] });
+    expect(startCodeThread).toHaveBeenCalledWith(
+      expect.stringContaining('Frames to build: frame "Pricing" (frameId pricing).'),
+    );
+  });
+});

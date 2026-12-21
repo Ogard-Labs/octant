@@ -168,7 +168,7 @@ describe("DesignStudio", () => {
     expect(screen.getByTestId("design-font-status").textContent).toContain("Playfair Display");
   });
 
-  it("offers Edit in Studio on editable static designs and hides it on running prototypes", async () => {
+  it("offers Edit in Studio on editable static designs and running prototypes, and opens a running one with Run beside Design", async () => {
     const staticDesign = studioFixture();
     const { rerender } = render(
       <DesignBlock block={staticDesign} editRuntime={{ onUpdateBlock: vi.fn() }} />,
@@ -192,6 +192,11 @@ describe("DesignStudio", () => {
     if (runningBlock.kind !== "design") throw new Error("Expected design block.");
 
     rerender(<DesignBlock block={runningBlock} editRuntime={{ onUpdateBlock: vi.fn() }} />);
+    fireEvent.click(screen.getByTestId("design-open-studio"));
+    expect(await screen.findByTestId("design-studio-stage")).toBeTruthy();
+
+    // Without a way to edit it, a running prototype is only run.
+    rerender(<DesignBlock block={runningBlock} />);
     expect(screen.queryByTestId("design-open-studio")).toBeNull();
   });
 

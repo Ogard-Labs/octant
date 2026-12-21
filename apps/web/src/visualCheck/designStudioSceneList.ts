@@ -1,0 +1,47 @@
+import type { SceneMeta } from "./sceneList";
+
+/** Studio with the agent's menu open: ask, critique, directions, and a picture to start from. */
+export const DESIGN_STUDIO_AGENT_MENU_SCENE = "design-studio-agent-menu";
+/** The Ask bar over the artboard, with a picked layer, a region, and a mark. */
+export const DESIGN_STUDIO_ASK_SCENE = "design-studio-ask";
+/** The open frame beside its phone and tablet widths. */
+export const DESIGN_STUDIO_RESPONSIVE_SCENE = "design-studio-responsive";
+/** Assets: page sections, icons, and a generated image. */
+export const DESIGN_STUDIO_ASSETS_SCENE = "design-studio-assets";
+/** A running design switched to Run. */
+export const DESIGN_STUDIO_RUN_SCENE = "design-studio-run";
+/** Explore: directions, each with its own brief and model. */
+export const DESIGN_STUDIO_EXPLORE_SCENE = "design-studio-explore";
+/** The code the phone app reads to open the design's thread. */
+export const DESIGN_STUDIO_PHONE_SCENE = "design-studio-phone";
+
+/**
+ * Design Studio's ways to work with the agent and hand a design on, kept apart
+ * from the components that draw them so the check, which runs in Node, can
+ * read the list without importing a stylesheet.
+ */
+export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
+  {
+    id: DESIGN_STUDIO_AGENT_MENU_SCENE,
+    open: '.design-studio__topbar-right button[aria-label="Agent"]',
+    waitFor: '[role="menu"]',
+  },
+  { id: DESIGN_STUDIO_ASK_SCENE, narrow: true },
+  {
+    id: DESIGN_STUDIO_RESPONSIVE_SCENE,
+    open: '[data-testid="design-studio-responsive"]',
+    waitFor: '[data-studio-responsive-width="820"] iframe',
+  },
+  {
+    id: DESIGN_STUDIO_ASSETS_SCENE,
+    open: '[data-testid="design-studio-assets-toggle"]',
+    waitFor: '[data-testid="design-studio-assets"]',
+  },
+  {
+    id: DESIGN_STUDIO_RUN_SCENE,
+    open: '[data-testid="design-studio-stage-run"]',
+    waitFor: '[data-testid="design-studio-run"] .canvas-design',
+  },
+  { id: DESIGN_STUDIO_EXPLORE_SCENE, waitFor: '[role="dialog"]', narrow: true },
+  { id: DESIGN_STUDIO_PHONE_SCENE, waitFor: '[data-testid="design-studio-phone-qr"]' },
+];

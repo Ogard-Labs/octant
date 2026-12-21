@@ -555,11 +555,11 @@ as a single running design, shown with Play, for a person who brings one.
 
 ## Design Studio for designs and prototypes
 
-Design Studio today edits static frames on an artboard with layers, an
-inspector, fonts, comments, agent presence, and restore before a turn
+Design Studio edits frames on an artboard with layers, an inspector, fonts,
+comments, agent presence, and restore before a turn
 ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
-Running prototypes never open there. The aim is one studio where a person
-mocks up, designs, and prototypes with agents, from a first sketch to a
+Phase 11 built its first part, marked below. The aim is one studio where a
+person mocks up, designs, and prototypes with agents, from a first sketch to a
 clickable app and a handoff to code.
 
 **One studio for every tier**
@@ -580,8 +580,10 @@ clickable app and a handoff to code.
 - **Point, select, and prompt.** Several layers or frames, or a region drawn
   with a lasso, can be selected and sent to the agent with a prompt. The person
   can also draw marks (an arrow, a circle, a scribble, a short note) over a
-  frame. The marks travel with the prompt as a picture and as the anchors they
-  cover, and they are never saved into the design.
+  frame. The marks travel with the prompt as their shapes in frame pixels and
+  as the anchors they cover, and they are never saved into the design (built).
+  Sending a picture of the marks too remains: a Canvas tab has no way yet to
+  attach an image to the owning thread's turn.
 - **Explore directions in parallel.** **Explore** asks for two to five
   directions, each with its own short brief and its own provider and model from
   the new-thread picker. Each runs as its own thread and writes a named
@@ -618,9 +620,10 @@ clickable app and a handoff to code.
 **Prototyping**
 
 - **Interactions without code.** A **Prototype** tab connects a layer to a
-  frame by dragging. In a static design this writes a fragment link. In a flow
-  it adds a transition, an overlay, or a step with the flow block's existing
-  overlay, validation, and loading patterns. Play runs it.
+  frame. In a static design this writes a fragment link (built, with a frame
+  picker). Connecting by dragging, and in a flow a transition, an overlay, or a
+  step with the flow block's existing overlay, validation, and loading
+  patterns, remain. Play runs it.
 - **React prototypes.** An agent may write a running design as React
   components in JSX, because that is what agents write best. The host turns the
   JSX into plain script with a pinned transform (Sucrase, MIT) when it serves the
@@ -629,7 +632,8 @@ clickable app and a handoff to code.
 - **Preview on a phone.** **Open on phone** sends the prototype to a paired
   phone, or shows a QR code that the phone app reads, using the installed QR
   library. The phone already opens a design page by single-use ticket in its
-  sandboxed web view.
+  sandboxed web view. The QR code of the owning thread's address is built;
+  sending to a paired phone remains.
 - **Record a walkthrough.** Play and Run can be recorded to a video file in the
   host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
   the library check, so a prototype can be shown where it cannot run.
@@ -642,6 +646,8 @@ clickable app and a handoff to code.
   ordinary authority.
 - **Export.** Selected frames export as one PDF or as PNGs, and **Copy as PNG**
   copies one frame. HTML export and **Save mockups as TSX** stay as they are.
+  One PDF of the chosen frames, a sheet each at its own size, is built; PNGs of
+  chosen frames remain, because the journaled export names no frames yet.
 - **Brand on running designs** and the **library kit**, as above (built in
   phase 9).
 
@@ -764,11 +770,13 @@ that changes what people can do links a user guide PR.
 10. **Creating and editing with agents.** Quick starts, composer commands,
     actions on a selection, suggestions, addressing comments, comments on
     several parts, imports, Copy as PNG, and Copy data. No new dependency.
-11. **Design Studio, first part.** Design and Run, pages, responsive views,
-    point and prompt with marks, parallel directions, critique, starting from a
-    picture or page, page sections, icons and generated images in place, size
-    presets, interactions without code, phone preview, Build in Code, and
-    selected-frame export. No new dependency.
+11. **Design Studio, first part (built).** Design and Run, pages, responsive
+    views, point and prompt with marks, parallel directions, critique, starting
+    from a picture or page, page sections, icons and generated images in place,
+    size presets, fragment links from the Prototype tab, the phone's QR code,
+    Build in Code, and one PDF of chosen frames. No new dependency and no schema
+    change. A picture of the marks, dragging to connect and flow transitions,
+    sending to a paired phone, and PNGs of chosen frames remain.
 12. **Design Studio, second part.** Components and instances, and React
     prototypes with their pinned transform.
 13. **Whiteboards, more charts, data stories, and sheet tools.** The

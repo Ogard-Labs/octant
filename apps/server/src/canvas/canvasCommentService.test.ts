@@ -118,6 +118,66 @@ function add(expectedSequence: number, body = "Rename the API box") {
 }
 
 describe("CanvasCommentService", () => {
+  it("keeps an agent's comments as its own, against the head, and refuses a workspace that cannot reach the Canvas", () => {
+    const { service } = fixture();
+    const comments = service();
+    const agent = decodeCanvasActor({ kind: "agent", actorId: ids.provider });
+    const kept = comments.addAgentComments({
+      canvasId,
+      context,
+      project,
+      author: agent,
+      comments: [
+        { anchor: { kind: "block", blockId: "block-1" } as never, body: "Hierarchy: one title." },
+        { anchor: { kind: "block", blockId: "block-1" } as never, body: "Contrast passes." },
+      ],
+      issuedAt: now,
+    });
+    expect(kept).toEqual({
+      kind: "accepted",
+      commentIds: [expect.any(String), expect.any(String)],
+    });
+    const read = comments.comments(canvasId, context, project);
+    expect(read.kind).toBe("ready");
+    if (read.kind !== "ready") return;
+    expect(read.sequence).toBe(2);
+    expect(read.threads.map((thread) => thread.comment)).toEqual([
+      expect.objectContaining({
+        author: agent,
+        origin: { kind: "host" },
+        body: "Hierarchy: one title.",
+        context: { versionId: ids.version, sequence: 1 },
+      }),
+      expect.objectContaining({ author: agent, body: "Contrast passes." }),
+    ]);
+    // A fresh service replays the journal to the same comments.
+    expect(service().comments(canvasId, context, project)).toEqual(read);
+
+    // Only an agent leaves comments this way; a person's go through `comment`.
+    expect(
+      comments.addAgentComments({
+        canvasId,
+        context,
+        project,
+        author: decodeCanvasActor(actor),
+        comments: [{ anchor: { kind: "block", blockId: "block-1" } as never, body: "Mine" }],
+        issuedAt: now,
+      }),
+    ).toMatchObject({ kind: "denied", commentIds: [] });
+
+    const refused = fixture(() => false).service();
+    expect(
+      refused.addAgentComments({
+        canvasId,
+        context,
+        project,
+        author: agent,
+        comments: [{ anchor: { kind: "block", blockId: "block-1" } as never, body: "Hidden" }],
+        issuedAt: now,
+      }),
+    ).toMatchObject({ kind: "denied", commentIds: [] });
+  });
+
   it("journals a comment, its reply, and its resolution, and rebuilds them after a restart", () => {
     const { service } = fixture();
     const first = service();

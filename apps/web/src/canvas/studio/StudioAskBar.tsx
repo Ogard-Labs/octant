@@ -1,0 +1,229 @@
+import { useId, useState } from "react";
+import { ArrowUpRight, Circle, MessageSquare, PenLine, Target, X } from "../../ui/icons";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantTextarea } from "../../ui/base/OctantTextarea";
+import { OctantTooltip } from "../../ui/base/OctantTooltip";
+import type { DesignStudioAgentOutcome } from "./designStudioHost";
+import type { StudioMark, StudioMarkKind, StudioPick, StudioTool } from "./studioTypes";
+
+const MARK_TOOLS: ReadonlyArray<{
+  readonly kind: StudioMarkKind;
+  readonly label: string;
+  readonly icon: typeof Circle;
+}> = [
+  { kind: "arrow", label: "Draw an arrow", icon: ArrowUpRight },
+  { kind: "circle", label: "Circle something", icon: Circle },
+  { kind: "scribble", label: "Scribble", icon: PenLine },
+  { kind: "note", label: "Pin a note", icon: MessageSquare },
+];
+
+/** The most characters an ask carries; a longer request belongs in the thread. */
+export const STUDIO_ASK_MAX_CHARS = 2_000;
+
+export function studioPickLabel(pick: StudioPick, frameTitle: (frameId: string) => string): string {
+  switch (pick.kind) {
+    case "frame":
+      return frameTitle(pick.frameId);
+    case "layer":
+      return `#${pick.layerId}`;
+    case "region":
+      return pick.layerIds.length === 1
+        ? `Region with #${pick.layerIds[0] ?? ""}`
+        : `Region with ${String(pick.layerIds.length)} layers`;
+  }
+}
+
+/**
+ * The bar where the person points at parts of the design and asks the agent
+ * to change them. Shift-click adds layers and frames, the lasso adds a region,
+ * and marks are drawn over a frame; all of it travels with the prompt to the
+ * Canvas's owning thread and none of it is saved into the design.
+ */
+export function StudioAskBar({
+  picks,
+  marks,
+  tool,
+  markKind,
+  frameTitle,
+  onSetTool,
+  onSetMarkKind,
+  onRemovePick,
+  onClearMarks,
+  onSend,
+  onClose,
+}: {
+  readonly picks: ReadonlyArray<StudioPick>;
+  readonly marks: ReadonlyArray<StudioMark>;
+  readonly tool: StudioTool;
+  readonly markKind: StudioMarkKind;
+  readonly frameTitle: (frameId: string) => string;
+  readonly onSetTool: (tool: StudioTool) => void;
+  readonly onSetMarkKind: (kind: StudioMarkKind) => void;
+  readonly onRemovePick: (index: number) => void;
+  readonly onClearMarks: () => void;
+  readonly onSend: (prompt: string) => Promise<DesignStudioAgentOutcome>;
+  readonly onClose: () => void;
+}) {
+  const promptId = useId();
+  const statusId = useId();
+  const [prompt, setPrompt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<string | undefined>(undefined);
+  const empty = prompt.trim() === "";
+  const send = async () => {
+    if (busy || empty) return;
+    setBusy(true);
+    setStatus(undefined);
+    const outcome = await onSend(prompt.trim()).catch(
+      (): DesignStudioAgentOutcome => ({
+        status: "refused",
+        message: "The thread did not take the message. Try again.",
+      }),
+    );
+    setBusy(false);
+    if (outcome.status === "sent") {
+      setPrompt("");
+      setStatus("Sent to the thread. The agent revises this design there.");
+    } else {
+      setStatus(outcome.message);
+    }
+  };
+  return (
+    <section
+      aria-label="Ask the agent about this design"
+      className="design-studio__ask"
+      data-testid="design-studio-ask"
+    >
+      <div className="design-studio__ask-row">
+        <div aria-label="Point at the design" className="design-studio__ask-tools" role="group">
+          <OctantTooltip label="Select a region (L)" side="top">
+            <OctantButton
+              aria-label="Lasso"
+              aria-pressed={tool === "lasso"}
+              data-testid="design-studio-tool-lasso"
+              onClick={() => onSetTool(tool === "lasso" ? "select" : "lasso")}
+              size="icon-sm"
+              type="button"
+              variant={tool === "lasso" ? "secondary" : "ghost"}
+            >
+              <Target aria-hidden="true" size={16} />
+            </OctantButton>
+          </OctantTooltip>
+          {MARK_TOOLS.map((entry) => {
+            const active = tool === "mark" && markKind === entry.kind;
+            const Icon = entry.icon;
+            return (
+              <OctantTooltip key={entry.kind} label={entry.label} side="top">
+                <OctantButton
+                  aria-label={entry.label}
+                  aria-pressed={active}
+                  data-testid={`design-studio-mark-${entry.kind}`}
+                  onClick={() => {
+                    if (active) {
+                      onSetTool("select");
+                      return;
+                    }
+                    onSetMarkKind(entry.kind);
+                    onSetTool("mark");
+                  }}
+                  size="icon-sm"
+                  type="button"
+                  variant={active ? "secondary" : "ghost"}
+                >
+                  <Icon aria-hidden="true" size={16} />
+                </OctantButton>
+              </OctantTooltip>
+            );
+          })}
+        </div>
+        <ul aria-label="Picked" className="design-studio__ask-picks">
+          {picks.map((pick, index) => (
+            <li className="design-studio__ask-chip" key={`${pick.kind}:${String(index)}`}>
+              <span>{studioPickLabel(pick, frameTitle)}</span>
+              <OctantButton
+                aria-label={`Remove ${studioPickLabel(pick, frameTitle)}`}
+                onClick={() => onRemovePick(index)}
+                size="icon-xs"
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" size={12} />
+              </OctantButton>
+            </li>
+          ))}
+          {marks.length === 0 ? null : (
+            <li className="design-studio__ask-chip">
+              <span>{marks.length === 1 ? "1 mark" : `${String(marks.length)} marks`}</span>
+              <OctantButton
+                aria-label="Clear marks"
+                onClick={onClearMarks}
+                size="icon-xs"
+                type="button"
+                variant="ghost"
+              >
+                <X aria-hidden="true" size={12} />
+              </OctantButton>
+            </li>
+          )}
+          {picks.length === 0 && marks.length === 0 ? (
+            <li className="design-studio__ask-hint">
+              Shift-click layers or frames, draw a region, or mark the design.
+            </li>
+          ) : null}
+        </ul>
+        <OctantButton
+          aria-label="Close Ask"
+          onClick={onClose}
+          size="icon-sm"
+          type="button"
+          variant="ghost"
+        >
+          <X aria-hidden="true" size={16} />
+        </OctantButton>
+      </div>
+      <form
+        className="design-studio__ask-row"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <label className="sr-only" htmlFor={promptId}>
+          What should change
+        </label>
+        <OctantTextarea
+          aria-describedby={status === undefined ? undefined : statusId}
+          className="design-studio__ask-input"
+          data-testid="design-studio-ask-input"
+          id={promptId}
+          maxLength={STUDIO_ASK_MAX_CHARS}
+          onChange={(event) => setPrompt(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          placeholder="What should change?"
+          rows={1}
+          value={prompt}
+        />
+        <OctantButton
+          data-testid="design-studio-ask-send"
+          disabled={busy || empty}
+          size="sm"
+          type="submit"
+          variant="default"
+        >
+          {busy ? "Sending…" : "Send"}
+        </OctantButton>
+      </form>
+      {status === undefined ? null : (
+        <p className="design-studio__ask-status" id={statusId} role="status">
+          {status}
+        </p>
+      )}
+    </section>
+  );
+}

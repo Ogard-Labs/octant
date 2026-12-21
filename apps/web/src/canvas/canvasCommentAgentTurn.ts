@@ -7,6 +7,7 @@ import type {
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import {
   decodeCanvasContextSelectionId,
+  MAX_CHAT_TURN_CANVAS_SELECTIONS,
   type CanvasContextSelection,
 } from "@octant/contracts/canvasContext";
 import type { OctantMode } from "@octant/contracts/modes";
@@ -25,6 +26,14 @@ import {
  * next turn. It carries the prompt and the Canvas as context, and nothing
  * about authority: the host runs the turn under the thread's own.
  */
+/**
+ * A Canvas selection before the turn gives it its id. It keeps each kind of
+ * selection whole, so one that points at a part still names its target.
+ */
+export type CanvasSelectionWithoutId = WithoutId<CanvasContextSelection>;
+
+type WithoutId<Selection> = Selection extends unknown ? Omit<Selection, "id"> : never;
+
 export interface CanvasCommentAgentTurn {
   readonly mode: OctantMode;
   readonly threadId: string;
@@ -35,7 +44,12 @@ export interface CanvasCommentAgentTurn {
    * only works when every id of the turn is derived from this key.
    */
   readonly attemptKey: string;
-  readonly canvasSelection: Omit<CanvasContextSelection, "id">;
+  readonly canvasSelection: CanvasSelectionWithoutId;
+  /**
+   * Further parts of the Canvas the turn points at, such as the layers a person
+   * picked in Design Studio. The turn carries at most the composer's own limit.
+   */
+  readonly moreSelections?: ReadonlyArray<CanvasSelectionWithoutId>;
 }
 
 export type CanvasCommentAgentSendResult =
@@ -187,6 +201,16 @@ export async function enqueueCanvasCommentTurn(
     ...turn.canvasSelection,
     id: decodeCanvasContextSelectionId(await stableUuid(turn.attemptKey, "selection")),
   };
+  const moreEntries = await Promise.all(
+    (turn.moreSelections ?? [])
+      .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1)
+      .map(async (selection, index) => ({
+        ...selection,
+        id: decodeCanvasContextSelectionId(
+          await stableUuid(turn.attemptKey, `selection:${String(index + 1)}`),
+        ),
+      })),
+  );
   const command = decodeThreadMessageQueueCommand({
     kind: "enqueue",
     scope,
@@ -196,7 +220,7 @@ export async function enqueueCanvasCommentTurn(
     payload: {
       mode: turn.mode,
       prompt: turn.prompt,
-      canvasSelections: [selectionEntry],
+      canvasSelections: [selectionEntry, ...moreEntries],
     },
   });
   let result: ThreadMessageQueueResult;

@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -26,6 +27,9 @@ import { installFrameFonts } from "../blocks/designFrameFonts";
 import type {
   StudioDistanceGuide,
   StudioElementRect,
+  StudioMark,
+  StudioMarkKind,
+  StudioPick,
   StudioSelection,
   StudioTool,
 } from "./studioTypes";
@@ -255,11 +259,101 @@ export interface DesignArtboardProps {
   ) => void;
   readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
   readonly registerDraftCommitter?: (commit: () => void) => () => void;
+  /** What the person picked to send to the agent, drawn over the frames. */
+  readonly picks?: ReadonlyArray<StudioPick>;
+  /** Marks drawn over the frames; they are never written into the design. */
+  readonly marks?: ReadonlyArray<StudioMark>;
+  readonly markKind?: StudioMarkKind;
+  /** Shift-click, a frame caption, or the lasso picks; `additive` keeps earlier picks. */
+  readonly onPick?: (pick: StudioPick, additive: boolean) => void;
+  readonly onMark?: (mark: StudioMark) => void;
+  /** Widths the selected frame is also shown at, beside it. */
+  readonly responsiveWidths?: ReadonlyArray<number>;
 }
 
 type ResizeHandle = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw";
 
 const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+
+const NO_PICKS: ReadonlyArray<StudioPick> = [];
+const NO_MARKS: ReadonlyArray<StudioMark> = [];
+const NO_WIDTHS: ReadonlyArray<number> = [];
+
+/** The most layers one region or mark names; past this the agent gets the region alone. */
+const MAX_COVERED_LAYERS = 24;
+/** The most points a scribble keeps; a longer stroke is thinned evenly. */
+const MAX_MARK_POINTS = 64;
+
+interface StudioPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+function boundsOf(points: ReadonlyArray<StudioPoint>): StudioElementRect {
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  return { left, top, width: Math.max(...xs) - left, height: Math.max(...ys) - top };
+}
+
+/** A stroke thinned to at most `MAX_MARK_POINTS`, keeping its ends, in whole pixels. */
+export function thinStudioStroke(points: ReadonlyArray<StudioPoint>): ReadonlyArray<StudioPoint> {
+  const rounded = points.map((point) => ({ x: Math.round(point.x), y: Math.round(point.y) }));
+  if (rounded.length <= MAX_MARK_POINTS) return rounded;
+  const step = (rounded.length - 1) / (MAX_MARK_POINTS - 1);
+  return Array.from({ length: MAX_MARK_POINTS }, (_, index) => {
+    const point = rounded[Math.round(index * step)];
+    return point ?? { x: 0, y: 0 };
+  });
+}
+
+/**
+ * The layers a region holds whole, outermost first: a layer inside another
+ * covered layer is named by its parent. Rects are frame pixels.
+ */
+export function studioLayersWithin(
+  doc: Document | null | undefined,
+  rect: StudioElementRect,
+): ReadonlyArray<string> {
+  if (doc === null || doc === undefined) return [];
+  const right = rect.left + rect.width;
+  const bottom = rect.top + rect.height;
+  const inside: Element[] = [];
+  for (const element of Array.from(doc.querySelectorAll("[data-octant-id]"))) {
+    const box = element.getBoundingClientRect();
+    if (box.width === 0 && box.height === 0) continue;
+    if (
+      box.left >= rect.left - 1 &&
+      box.top >= rect.top - 1 &&
+      box.right <= right + 1 &&
+      box.bottom <= bottom + 1
+    ) {
+      inside.push(element);
+    }
+  }
+  return inside
+    .filter((element) => !inside.some((other) => other !== element && other.contains(element)))
+    .slice(0, MAX_COVERED_LAYERS)
+    .flatMap((element) => {
+      const id = element.getAttribute("data-octant-id");
+      return id === null || id === "" ? [] : [id];
+    });
+}
+
+function studioLayerAt(doc: Document | null | undefined, point: StudioPoint): string | undefined {
+  if (doc === null || doc === undefined || typeof doc.elementFromPoint !== "function") {
+    return undefined;
+  }
+  const hit = doc.elementFromPoint(point.x, point.y);
+  return hit?.closest("[data-octant-id]")?.getAttribute("data-octant-id") ?? undefined;
+}
+
+function newMarkId(): string {
+  return typeof globalThis.crypto?.randomUUID === "function"
+    ? globalThis.crypto.randomUUID()
+    : `mark-${String(Date.now())}-${String(Math.round(Math.random() * 1e6))}`;
+}
 
 function computeDistanceGuides(
   a: StudioElementRect,
@@ -339,6 +433,12 @@ export function DesignArtboard({
   onInsertElementAt,
   onCommentAt,
   registerDraftCommitter,
+  picks = NO_PICKS,
+  marks = NO_MARKS,
+  markKind = "arrow",
+  onPick,
+  onMark,
+  responsiveWidths = NO_WIDTHS,
 }: DesignArtboardProps) {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [spacePressed, setSpacePressed] = useState(false);
@@ -508,41 +608,60 @@ export function DesignArtboard({
           } as CSSProperties
         }
       >
-        {block.frames.map((frame) => {
-          const isSelectedFrame = selection.frameId === String(frame.frameId);
-          const frameSelectedLayerId = isSelectedFrame ? selection.layerId : undefined;
-          const frameHoveredLayerId = isSelectedFrame ? hoveredLayerId : undefined;
-          return (
-            <StudioFrameCanvas
-              agentEditing={agentEditing}
-              altPressed={altPressed}
-              assetUrls={assetUrls}
-              block={block}
-              frame={frame}
-              key={String(frame.frameId)}
-              panningMode={panningMode}
-              readOnly={readOnly}
-              selected={isSelectedFrame}
-              tool={tool}
-              zoom={zoom}
-              onCommitInlineText={onCommitInlineText}
-              onHoverLayer={onHoverLayer}
-              onInsertElementAt={onInsertElementAt}
-              onResizeLayer={onResizeLayer}
-              onSelect={onSelect}
-              {...(onMoveLayerPosition === undefined ? {} : { onMoveLayerPosition })}
-              {...(frameHoveredLayerId === undefined
-                ? {}
-                : { hoveredLayerId: frameHoveredLayerId })}
-              {...(frameSelectedLayerId === undefined
-                ? {}
-                : { selectedLayerId: frameSelectedLayerId })}
-              {...(onCommentAt === undefined ? {} : { onCommentAt })}
-              {...(registerDraftCommitter === undefined ? {} : { registerDraftCommitter })}
-              {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
-              {...(theme === undefined ? {} : { theme })}
-            />
-          );
+        {block.frames.flatMap((frame) => {
+          const frameId = String(frame.frameId);
+          const isSelectedFrame = selection.frameId === frameId;
+          // The selected frame is also drawn at each responsive width, after
+          // itself; a selection made in one of those copies names its width.
+          const widths: ReadonlyArray<number | undefined> = isSelectedFrame
+            ? [undefined, ...responsiveWidths]
+            : [undefined];
+          const framePicks = picks.filter((pick) => pick.frameId === frameId);
+          const frameMarks = marks.filter((mark) => mark.frameId === frameId);
+          return widths.map((width) => {
+            const inThisCopy = isSelectedFrame && selection.width === width;
+            const frameSelectedLayerId = inThisCopy ? selection.layerId : undefined;
+            const frameHoveredLayerId = inThisCopy ? hoveredLayerId : undefined;
+            return (
+              <StudioFrameCanvas
+                agentEditing={agentEditing}
+                altPressed={altPressed}
+                assetUrls={assetUrls}
+                block={block}
+                frame={frame}
+                key={width === undefined ? frameId : `${frameId}@${String(width)}`}
+                marks={width === undefined ? frameMarks : NO_MARKS}
+                markKind={markKind}
+                panningMode={panningMode}
+                picks={width === undefined ? framePicks : NO_PICKS}
+                readOnly={readOnly}
+                selected={inThisCopy}
+                tool={
+                  width === undefined ? tool : tool === "lasso" || tool === "mark" ? "select" : tool
+                }
+                zoom={zoom}
+                onCommitInlineText={onCommitInlineText}
+                onHoverLayer={onHoverLayer}
+                onInsertElementAt={onInsertElementAt}
+                onResizeLayer={onResizeLayer}
+                onSelect={width === undefined ? onSelect : (next) => onSelect({ ...next, width })}
+                {...(width === undefined ? {} : { widthOverride: width })}
+                {...(onMoveLayerPosition === undefined ? {} : { onMoveLayerPosition })}
+                {...(frameHoveredLayerId === undefined
+                  ? {}
+                  : { hoveredLayerId: frameHoveredLayerId })}
+                {...(frameSelectedLayerId === undefined
+                  ? {}
+                  : { selectedLayerId: frameSelectedLayerId })}
+                {...(onCommentAt === undefined || width !== undefined ? {} : { onCommentAt })}
+                {...(onPick === undefined || width !== undefined ? {} : { onPick })}
+                {...(onMark === undefined || width !== undefined ? {} : { onMark })}
+                {...(registerDraftCommitter === undefined ? {} : { registerDraftCommitter })}
+                {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                {...(theme === undefined ? {} : { theme })}
+              />
+            );
+          });
         })}
       </div>
     </div>
@@ -572,6 +691,12 @@ function StudioFrameCanvas({
   onInsertElementAt,
   onCommentAt,
   registerDraftCommitter,
+  picks = NO_PICKS,
+  marks = NO_MARKS,
+  markKind = "arrow",
+  onPick,
+  onMark,
+  widthOverride,
 }: {
   readonly block: CanvasDesignBlock;
   readonly frame: CanvasDesignFrame;
@@ -613,11 +738,30 @@ function StudioFrameCanvas({
   ) => void;
   readonly onCommentAt?: (frameId: string, layerId: string | undefined, label: string) => void;
   readonly registerDraftCommitter?: (commit: () => void) => () => void;
+  readonly picks?: ReadonlyArray<StudioPick>;
+  readonly marks?: ReadonlyArray<StudioMark>;
+  readonly markKind?: StudioMarkKind;
+  readonly onPick?: (pick: StudioPick, additive: boolean) => void;
+  readonly onMark?: (mark: StudioMark) => void;
+  /** Draws this frame at a responsive width instead of its own. */
+  readonly widthOverride?: number;
 }) {
   const frameId = String(frame.frameId);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
-  const dims = designFrameDimensions(block, frame);
+  const markerId = useId();
+  const ownDims = designFrameDimensions(block, frame);
+  const dims =
+    widthOverride === undefined ? ownDims : { width: widthOverride, height: ownDims.height };
+  const [stroke, setStroke] = useState<
+    | { readonly kind: "lasso" | StudioMarkKind; readonly points: ReadonlyArray<StudioPoint> }
+    | undefined
+  >(undefined);
+  const strokeRef = useRef(stroke);
+  strokeRef.current = stroke;
+  const [noteDraft, setNoteDraft] = useState<
+    { readonly at: StudioPoint; readonly value: string } | undefined
+  >(undefined);
   const [selectedRect, setSelectedRect] = useState<StudioElementRect | undefined>(undefined);
   const [selectedResizable, setSelectedResizable] = useState(true);
   const [hoveredRect, setHoveredRect] = useState<StudioElementRect | undefined>(undefined);
@@ -655,9 +799,17 @@ function StudioFrameCanvas({
     const ensured = ensureDesignLayerIds(frame.html);
     return {
       ...block,
-      frames: [{ ...frame, html: ensured.html }],
+      frames: [
+        {
+          ...frame,
+          html: ensured.html,
+          ...(widthOverride === undefined
+            ? {}
+            : { customSize: { width: widthOverride, height: ownDims.height } }),
+        },
+      ],
     };
-  }, [block, frame]);
+  }, [block, frame, ownDims.height, widthOverride]);
 
   const srcDoc = useMemo(
     () =>
@@ -750,7 +902,115 @@ function StudioFrameCanvas({
   const readComputedPosition = (layerId: string): StudioComputedPosition | undefined =>
     readComputedLayerPosition(iframeRef.current, layerId);
 
+  const framePoint = (clientX: number, clientY: number): StudioPoint | undefined => {
+    const overlay = overlayRef.current;
+    if (overlay === null) return undefined;
+    const bounds = overlay.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(dims.width, (clientX - bounds.left) / zoom)),
+      y: Math.max(0, Math.min(dims.height, (clientY - bounds.top) / zoom)),
+    };
+  };
+
+  const drawing =
+    !panningMode &&
+    ((tool === "lasso" && onPick !== undefined) || (tool === "mark" && onMark !== undefined));
+
+  const beginStroke = (event: PointerEvent<HTMLDivElement>): boolean => {
+    if (!drawing || event.button !== 0) return false;
+    const start = framePoint(event.clientX, event.clientY);
+    if (start === undefined) return true;
+    event.preventDefault();
+    event.stopPropagation();
+    if (tool === "mark" && markKind === "note") {
+      setNoteDraft({ at: start, value: "" });
+      return true;
+    }
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    const next = { kind: tool === "lasso" ? ("lasso" as const) : markKind, points: [start] };
+    strokeRef.current = next;
+    setStroke(next);
+    return true;
+  };
+
+  const extendStroke = (event: PointerEvent<HTMLDivElement>): boolean => {
+    const active = strokeRef.current;
+    if (active === undefined) return false;
+    const point = framePoint(event.clientX, event.clientY);
+    if (point === undefined) return true;
+    const first = active.points[0] ?? point;
+    const next = {
+      kind: active.kind,
+      points:
+        active.kind === "scribble" || active.kind === "circle"
+          ? [...active.points, point]
+          : [first, point],
+    };
+    strokeRef.current = next;
+    setStroke(next);
+    return true;
+  };
+
+  const finishStroke = (event: PointerEvent<HTMLDivElement>): boolean => {
+    const active = strokeRef.current;
+    if (active === undefined) return false;
+    strokeRef.current = undefined;
+    setStroke(undefined);
+    suppressNextClickRef.current = true;
+    const box = boundsOf(active.points);
+    const doc = iframeRef.current?.contentDocument;
+    if (active.kind === "lasso") {
+      if (box.width < 4 && box.height < 4) return true;
+      const rect = {
+        left: Math.round(box.left),
+        top: Math.round(box.top),
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+      };
+      onPick?.(
+        { kind: "region", frameId, rect, layerIds: studioLayersWithin(doc, rect) },
+        event.shiftKey,
+      );
+      return true;
+    }
+    if (Math.max(box.width, box.height) < 6) return true;
+    const last = active.points[active.points.length - 1] ?? { x: box.left, y: box.top };
+    const covered =
+      active.kind === "arrow"
+        ? [studioLayerAt(doc, last)].filter((id): id is string => id !== undefined)
+        : studioLayersWithin(doc, box);
+    const center = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const centerLayer = covered.length === 0 ? studioLayerAt(doc, center) : undefined;
+    onMark?.({
+      markId: newMarkId(),
+      frameId,
+      kind: active.kind,
+      points: thinStudioStroke(active.points),
+      layerIds: centerLayer === undefined ? covered : [centerLayer],
+    });
+    return true;
+  };
+
+  const commitNote = () => {
+    const draft = noteDraft;
+    setNoteDraft(undefined);
+    if (draft === undefined || draft.value.trim() === "") return;
+    const doc = iframeRef.current?.contentDocument;
+    const layer = studioLayerAt(doc, draft.at);
+    onMark?.({
+      markId: newMarkId(),
+      frameId,
+      kind: "note",
+      points: thinStudioStroke([draft.at]),
+      text: draft.value.trim().slice(0, 280),
+      layerIds: layer === undefined ? [] : [layer],
+    });
+  };
+
   const handleOverlayPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (beginStroke(event)) return;
     if (
       readOnly ||
       panningMode ||
@@ -779,6 +1039,7 @@ function StudioFrameCanvas({
   };
 
   const handleOverlayPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    if (extendStroke(event)) return;
     const active = moveState.current;
     if (active === null) return;
     const rawDx = event.clientX - active.startX;
@@ -800,6 +1061,7 @@ function StudioFrameCanvas({
   };
 
   const handleOverlayPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (finishStroke(event)) return;
     const active = moveState.current;
     if (active === null) return;
     moveState.current = null;
@@ -814,7 +1076,14 @@ function StudioFrameCanvas({
   };
 
   const handleOverlayMove = (event: MouseEvent<HTMLDivElement>) => {
-    if (panningMode || resizeState.current !== null || moveState.current?.moved === true) return;
+    if (
+      panningMode ||
+      strokeRef.current !== undefined ||
+      resizeState.current !== null ||
+      moveState.current?.moved === true
+    ) {
+      return;
+    }
     const hitId = hitTestLayer(event.clientX, event.clientY);
     onHoverLayer(hitId);
     setHoveredRect(measureLayer(hitId));
@@ -827,7 +1096,17 @@ function StudioFrameCanvas({
     }
     if (panningMode) return;
     event.stopPropagation();
+    if (tool === "lasso" || tool === "mark") return;
     const hitId = hitTestLayer(event.clientX, event.clientY);
+    if (tool === "select" && event.shiftKey && onPick !== undefined) {
+      onPick(
+        hitId === undefined
+          ? { kind: "frame", frameId }
+          : { kind: "layer", frameId, layerId: hitId },
+        true,
+      );
+      return;
+    }
     if (!readOnly && (tool === "box" || tool === "text")) {
       onInsertElementAt(frameId, hitId, tool);
       return;
@@ -1009,17 +1288,32 @@ function StudioFrameCanvas({
       ]
         .filter(Boolean)
         .join(" ")}
-      data-studio-frame={frameId}
+      data-studio-frame={widthOverride === undefined ? frameId : undefined}
+      data-studio-responsive-width={widthOverride}
+      data-picked={picks.some((pick) => pick.kind === "frame") ? "true" : undefined}
     >
       <div className="design-studio__frame-bar">
         <OctantButton
           className="design-studio__frame-label"
-          onClick={() => onSelect({ frameId })}
+          data-testid={
+            widthOverride === undefined ? `design-studio-frame-label-${frameId}` : undefined
+          }
+          onClick={(event) => {
+            if (event.shiftKey && onPick !== undefined) {
+              onPick({ kind: "frame", frameId }, true);
+              return;
+            }
+            onSelect({ frameId });
+          }}
           size="sm"
           type="button"
           variant="bare"
         >
-          <span>{frame.title}</span>
+          <span>
+            {widthOverride === undefined
+              ? frame.title
+              : `${frame.title} · ${String(widthOverride)} px and narrower`}
+          </span>
           <span className="design-studio__frame-dims">
             {`${String(dims.width)} × ${String(dims.height)}`}
           </span>
@@ -1058,6 +1352,8 @@ function StudioFrameCanvas({
           onPointerCancel={() => {
             moveState.current = null;
             setMoveDraft(undefined);
+            strokeRef.current = undefined;
+            setStroke(undefined);
           }}
           onPointerDown={handleOverlayPointerDown}
           onPointerMove={handleOverlayPointerMove}
@@ -1125,6 +1421,106 @@ function StudioFrameCanvas({
               <span className="design-studio__guide-label">{`${String(guide.distance)}px`}</span>
             </div>
           ))}
+          {picks.map((pick) => {
+            if (pick.kind === "frame") return null;
+            const box = pick.kind === "region" ? pick.rect : measureLayer(pick.layerId);
+            if (box === undefined) return null;
+            return (
+              <div
+                aria-hidden="true"
+                className={`design-studio__pick design-studio__pick--${pick.kind}`}
+                data-testid={`design-studio-pick-${pick.kind}`}
+                key={
+                  pick.kind === "region"
+                    ? `region:${String(box.left)}:${String(box.top)}:${String(box.width)}`
+                    : `layer:${pick.layerId}`
+                }
+                style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
+              />
+            );
+          })}
+          {marks.length > 0 || stroke !== undefined ? (
+            <svg
+              aria-hidden="true"
+              className="design-studio__marks"
+              data-testid="design-studio-marks"
+              height={dims.height}
+              viewBox={`0 0 ${String(dims.width)} ${String(dims.height)}`}
+              width={dims.width}
+            >
+              <defs>
+                <marker
+                  id={`${markerId}-head`}
+                  markerHeight="8"
+                  markerWidth="8"
+                  orient="auto-start-reverse"
+                  refX="7"
+                  refY="4"
+                  viewBox="0 0 8 8"
+                >
+                  <path className="design-studio__mark-head" d="M0,0 L8,4 L0,8 z" />
+                </marker>
+              </defs>
+              {[
+                ...marks,
+                ...(stroke === undefined
+                  ? []
+                  : [{ markId: "draft", frameId, layerIds: [], ...stroke }]),
+              ].map((mark) => (
+                <StudioMarkShape
+                  key={mark.markId}
+                  kind={mark.kind}
+                  markerId={`${markerId}-head`}
+                  points={mark.points}
+                />
+              ))}
+            </svg>
+          ) : null}
+          {marks
+            .filter((mark) => mark.kind === "note")
+            .map((mark) => (
+              <span
+                className="design-studio__mark-note"
+                key={mark.markId}
+                style={{ left: mark.points[0]?.x ?? 0, top: mark.points[0]?.y ?? 0 }}
+              >
+                {mark.text}
+              </span>
+            ))}
+          {noteDraft === undefined ? null : (
+            <div
+              className="design-studio__inline-editor"
+              onClick={(event) => event.stopPropagation()}
+              onPointerDown={(event) => event.stopPropagation()}
+              style={{ left: noteDraft.at.x, top: noteDraft.at.y, minWidth: 180 }}
+            >
+              <OctantInput
+                aria-label="Note for the agent"
+                autoFocus
+                data-testid="design-studio-note-input"
+                maxLength={280}
+                onBlur={commitNote}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setNoteDraft((current) =>
+                    current === undefined ? current : { ...current, value },
+                  );
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    commitNote();
+                  } else if (event.key === "Escape") {
+                    event.preventDefault();
+                    setNoteDraft(undefined);
+                  }
+                }}
+                placeholder="Note for the agent"
+                type="text"
+                value={noteDraft.value}
+              />
+            </div>
+          )}
           {inlineEdit !== undefined ? (
             <div
               className="design-studio__inline-editor"
@@ -1168,4 +1564,65 @@ function StudioFrameCanvas({
       </div>
     </div>
   );
+}
+
+/** One mark as the person drew it: an arrow, a circle round what it means, or a scribble. */
+function StudioMarkShape({
+  kind,
+  points,
+  markerId,
+}: {
+  readonly kind: "lasso" | StudioMarkKind;
+  readonly points: ReadonlyArray<StudioPoint>;
+  readonly markerId: string;
+}) {
+  const first = points[0];
+  const last = points[points.length - 1];
+  if (first === undefined || last === undefined) return null;
+  switch (kind) {
+    case "lasso": {
+      const box = boundsOf(points);
+      return (
+        <rect
+          className="design-studio__lasso"
+          height={box.height}
+          width={box.width}
+          x={box.left}
+          y={box.top}
+        />
+      );
+    }
+    case "arrow":
+      return (
+        <line
+          className="design-studio__mark"
+          markerEnd={`url(#${markerId})`}
+          x1={first.x}
+          x2={last.x}
+          y1={first.y}
+          y2={last.y}
+        />
+      );
+    case "circle": {
+      const box = boundsOf(points);
+      return (
+        <ellipse
+          className="design-studio__mark"
+          cx={box.left + box.width / 2}
+          cy={box.top + box.height / 2}
+          rx={Math.max(4, box.width / 2)}
+          ry={Math.max(4, box.height / 2)}
+        />
+      );
+    }
+    case "scribble":
+      return (
+        <polyline
+          className="design-studio__mark"
+          points={points.map((point) => `${String(point.x)},${String(point.y)}`).join(" ")}
+        />
+      );
+    case "note":
+      return <circle className="design-studio__mark-pin" cx={first.x} cy={first.y} r={5} />;
+  }
 }

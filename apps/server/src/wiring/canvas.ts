@@ -1099,6 +1099,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     },
     canvas: canvasService,
     commentRequests: (canvasId) => canvasCommentService.agentRequests(canvasId),
+    addAgentComments: (input) => canvasCommentService.addAgentComments(input),
     choiceAnswers: (canvasId) => canvasChoiceAnswerService.answersForAgent(canvasId),
     markReader: ({ readerId, canvasId }) => {
       const entry = persistence.canvasProjection.getById(canvasId);

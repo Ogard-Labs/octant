@@ -1,0 +1,412 @@
+import {
+  CANVAS_MAX_BLOCKS,
+  decodeCanvasBlockId,
+  type CanvasDefinition,
+  type CanvasDesignBlock,
+} from "@octant/contracts/canvas";
+import { CanvasDesignFrameId } from "@octant/contracts/canvas-identity";
+import { Schema } from "effect";
+import {
+  MAX_CHAT_TURN_CANVAS_SELECTIONS,
+  type CanvasContextSelection,
+} from "@octant/contracts/canvasContext";
+import type { OctantMode } from "@octant/contracts/modes";
+import type { PickerGroup } from "@octant/domain";
+import type { CanvasSelectionWithoutId } from "../canvasCommentAgentTurn";
+import type { DesignStudioAgentOutcome, DesignStudioHost } from "./designStudioHost";
+import {
+  studioAskPrompt,
+  studioBuildInCodePrompt,
+  studioCritiquePrompt,
+  studioExplorePrompt,
+  studioGenerateImagePrompt,
+  studioPickedLayers,
+  studioStartFromPrompt,
+  type StudioPromptCanvas,
+} from "./studioAgentPrompts";
+
+/** One turn Studio hands the owning thread, with the parts of the Canvas it points at. */
+export interface DesignStudioTurn {
+  readonly prompt: string;
+  /** Names the send, so a retry of the same request is the same turn. */
+  readonly attemptKey: string;
+  readonly selections: ReadonlyArray<CanvasSelectionWithoutId>;
+}
+
+/** A page of a Studio Canvas: every block is a design that is not a document. */
+export function designStudioPages(
+  definition: Pick<CanvasDefinition, "blocks">,
+): ReadonlyArray<CanvasDesignBlock> | undefined {
+  const pages = definition.blocks.filter(
+    (block): block is CanvasDesignBlock => block.kind === "design" && block.size !== "document",
+  );
+  return pages.length === 0 || pages.length !== definition.blocks.length ? undefined : pages;
+}
+
+/** A display name the selection contract takes: trimmed, short, and free of path separators. */
+export function designStudioSelectionLabel(text: string): string {
+  const cleaned = text
+    .replace(/[\\/]+/g, "-")
+    .trim()
+    .slice(0, 256)
+    .trim();
+  return cleaned === "" ? "Design" : cleaned;
+}
+
+function promptCanvas(
+  definition: Pick<CanvasDefinition, "title">,
+  canvasId: string,
+  sequence: number,
+  block: CanvasDesignBlock,
+): StudioPromptCanvas {
+  return {
+    canvasTitle: definition.title,
+    canvasId,
+    sequence,
+    block: {
+      blockId: String(block.blockId),
+      title: block.title,
+      frames: block.frames.map((frame) => ({
+        frameId: String(frame.frameId),
+        title: frame.title,
+      })),
+    },
+  };
+}
+
+/** The element ids a Canvas selection may name, as its contract reads them. */
+const SELECTION_ELEMENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+/**
+ * The Canvas parts a Studio turn carries as context: the design first, then
+ * each picked frame or layer, within the composer's own limit.
+ */
+export function designStudioTurnSelections(input: {
+  readonly canvasId: CanvasContextSelection["canvasId"];
+  readonly versionId: CanvasContextSelection["versionId"];
+  readonly sequence: number;
+  readonly displayName: string;
+  readonly block: CanvasDesignBlock;
+  readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
+}): ReadonlyArray<CanvasSelectionWithoutId> {
+  const base = {
+    canvasId: input.canvasId,
+    versionId: input.versionId,
+    sequence: input.sequence,
+    displayName: designStudioSelectionLabel(input.displayName),
+    scope: "element" as const,
+  };
+  const first: CanvasSelectionWithoutId = {
+    ...base,
+    target: {
+      kind: "block" as const,
+      blockId: input.block.blockId,
+      label: designStudioSelectionLabel(input.block.title),
+    },
+  };
+  const rest = input.targets
+    .flatMap((target): ReadonlyArray<CanvasSelectionWithoutId> => {
+      const frame = input.block.frames.find((entry) => String(entry.frameId) === target.frameId);
+      if (frame === undefined) return [];
+      // A layer id the selection cannot name points at its frame instead.
+      const layerId =
+        target.layerId !== undefined && SELECTION_ELEMENT_ID.test(target.layerId)
+          ? target.layerId
+          : undefined;
+      return [
+        {
+          ...base,
+          target: {
+            kind: "frame",
+            blockId: input.block.blockId,
+            frameId: frame.frameId,
+            ...(layerId === undefined ? {} : { elementId: layerId }),
+            label: designStudioSelectionLabel(
+              layerId === undefined ? frame.title : `${frame.title} #${layerId}`,
+            ),
+          },
+        },
+      ];
+    })
+    .slice(0, MAX_CHAT_TURN_CANVAS_SELECTIONS - 1);
+  return [first, ...rest];
+}
+
+const NEW_PAGE_HTML =
+  '<section data-octant-id="root" style="padding:32px;display:flex;flex-direction:column;gap:16px"><h1 data-octant-id="heading">New page</h1><p data-octant-id="body">Draw boxes and text, or insert a section from Assets.</p></section>';
+
+/**
+ * A new page after the one open: a static design in the same size, look,
+ * styles, and fonts, with one frame. A running design's script and libraries
+ * stay on their own page.
+ */
+export function designStudioNewPage(
+  definition: Pick<CanvasDefinition, "blocks">,
+  source: CanvasDesignBlock,
+):
+  | {
+      readonly ok: true;
+      readonly blocks: CanvasDefinition["blocks"];
+      readonly page: CanvasDesignBlock;
+    }
+  | { readonly ok: false; readonly message: string } {
+  if (definition.blocks.length >= CANVAS_MAX_BLOCKS) {
+    return {
+      ok: false,
+      message: `A Canvas holds at most ${String(CANVAS_MAX_BLOCKS)} blocks, so no page can be added.`,
+    };
+  }
+  const taken = new Set(definition.blocks.map((block) => String(block.blockId)));
+  let index = definition.blocks.length + 1;
+  while (taken.has(`page-${String(index)}`)) index += 1;
+  const frame = source.frames[0];
+  const page: CanvasDesignBlock = {
+    kind: "design",
+    // The page takes its source's version, so the size, look, and fonts it
+    // copies stay within the gates that version passed.
+    schemaVersion: source.schemaVersion,
+    blockId: decodeCanvasBlockId(`page-${String(index)}`),
+    title: `Page ${String(index)}`,
+    size: source.size,
+    ...(source.theme === undefined ? {} : { theme: source.theme }),
+    ...(source.brand === undefined ? {} : { brand: source.brand }),
+    ...(source.styles === undefined ? {} : { styles: source.styles }),
+    // The shared styles may name the source's declared images.
+    ...(source.assets === undefined ? {} : { assets: source.assets }),
+    ...(source.fonts === undefined ? {} : { fonts: source.fonts }),
+    frames: [
+      {
+        frameId: Schema.decodeUnknownSync(CanvasDesignFrameId)("frame-1"),
+        title: "Frame 1",
+        html: NEW_PAGE_HTML,
+        ...(frame?.customSize === undefined ? {} : { customSize: frame.customSize }),
+      },
+    ],
+  };
+  const at = definition.blocks.findIndex((block) => block.blockId === source.blockId);
+  const blocks = [...definition.blocks];
+  blocks.splice(at === -1 ? blocks.length : at + 1, 0, page);
+  return { ok: true, blocks, page };
+}
+
+const STUDIO_DIRECTION_SLUG = /[^a-z0-9]+/g;
+
+/** A direction id from its name, unique among the ones the Canvas already holds. */
+export function designStudioDirectionId(name: string, taken: ReadonlySet<string>): string {
+  const slug =
+    name
+      .toLowerCase()
+      .replace(STUDIO_DIRECTION_SLUG, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 24) || "direction";
+  let candidate = `dir-${slug}`;
+  for (let index = 2; taken.has(candidate); index += 1) {
+    candidate = `dir-${slug}-${String(index)}`;
+  }
+  return candidate;
+}
+
+export interface DesignStudioHostInput {
+  readonly definition: CanvasDefinition;
+  readonly canvasId: CanvasContextSelection["canvasId"];
+  readonly versionId: CanvasContextSelection["versionId"];
+  readonly sequence: number;
+  readonly mode: OctantMode;
+  readonly activeBlockId: string;
+  readonly onSelectPage: (blockId: string) => void;
+  /** Adds a page; absent where the Canvas cannot be edited. */
+  readonly onAddPage?: () => void;
+  /** Sends a turn to the Canvas's owning thread; absent where it cannot be reached. */
+  readonly send?: (turn: DesignStudioTurn) => Promise<DesignStudioAgentOutcome>;
+  /**
+   * Saves what the person changed in Studio before a turn is sent, and answers
+   * the version the agent will read. Absent where nothing can be edited.
+   */
+  readonly settle?: () => Promise<
+    | {
+        readonly ok: true;
+        readonly versionId: CanvasContextSelection["versionId"];
+        readonly sequence: number;
+      }
+    | { readonly ok: false; readonly message: string }
+  >;
+  /** The models a direction may run on; absent outside Work and Code. */
+  readonly providerGroups?: ReadonlyArray<PickerGroup>;
+  /**
+   * Saves directions branched from a design and answers their ids and blocks,
+   * or why it could not; absent where the Canvas cannot be edited.
+   */
+  readonly branchDirections?: (
+    blockId: string,
+    names: ReadonlyArray<{
+      readonly directionId: string;
+      readonly name: string;
+      readonly brief: string;
+    }>,
+  ) => Promise<
+    | {
+        readonly ok: true;
+        readonly directions: ReadonlyArray<{
+          readonly directionId: string;
+          readonly blockId: string;
+        }>;
+        readonly versionId: CanvasContextSelection["versionId"];
+        readonly sequence: number;
+      }
+    | { readonly ok: false; readonly message: string }
+  >;
+  /** Opens a Code thread draft in the Canvas's Project; absent without one. */
+  readonly startCodeThread?: (prompt: string) => void;
+  readonly phoneLink?: string;
+  readonly lookName?: string;
+}
+
+/** What Studio is given to reach its pages, the owning thread, and hand-off. */
+export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudioHost {
+  const pages = designStudioPages(input.definition) ?? [];
+  const blockOf = (blockId: string) => pages.find((block) => String(block.blockId) === blockId);
+  const missing: DesignStudioAgentOutcome = {
+    status: "refused",
+    message: "This design is no longer on the Canvas.",
+  };
+  const send = input.send;
+  const workLike = input.mode === "work" || input.mode === "code";
+  const host: {
+    -readonly [Key in keyof DesignStudioHost]: DesignStudioHost[Key];
+  } = {
+    pages: {
+      list: pages.map((block) => ({
+        blockId: String(block.blockId),
+        title: block.title,
+        runsScript: block.runsScript === true,
+      })),
+      activeBlockId: input.activeBlockId,
+      onSelect: input.onSelectPage,
+      ...(input.onAddPage === undefined ? {} : { onAdd: input.onAddPage }),
+    },
+    ...(input.phoneLink === undefined ? {} : { phoneLink: input.phoneLink }),
+  };
+  if (send !== undefined) {
+    // Each turn is made against the version the agent will read: what the
+    // person changed in Studio is saved first, and the prompt and its
+    // selections name the version that save made.
+    const sendAbout = async (
+      kind: string,
+      blockId: string,
+      make: (canvas: StudioPromptCanvas) => {
+        readonly prompt: string;
+        readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
+      },
+      at?: { readonly versionId: CanvasContextSelection["versionId"]; readonly sequence: number },
+    ): Promise<DesignStudioAgentOutcome> => {
+      const block = blockOf(blockId);
+      if (block === undefined) return missing;
+      let head = at ?? { versionId: input.versionId, sequence: input.sequence };
+      if (at === undefined && input.settle !== undefined) {
+        const settled = await input.settle();
+        if (!settled.ok) return { status: "refused", message: settled.message };
+        head = settled;
+      }
+      const made = make(
+        promptCanvas(input.definition, String(input.canvasId), head.sequence, block),
+      );
+      return send({
+        prompt: made.prompt,
+        attemptKey: [kind, String(input.canvasId), String(head.sequence), made.prompt].join("\n"),
+        selections: designStudioTurnSelections({
+          canvasId: input.canvasId,
+          versionId: head.versionId,
+          sequence: head.sequence,
+          displayName: input.definition.title,
+          block,
+          targets: made.targets,
+        }),
+      });
+    };
+    host.ask = (request) =>
+      sendAbout("studio-ask", request.blockId, (canvas) => ({
+        prompt: studioAskPrompt({
+          canvas,
+          prompt: request.prompt,
+          picks: request.picks,
+          marks: request.marks,
+        }),
+        targets: studioPickedLayers(request.picks, request.marks),
+      }));
+    host.critique = (request) =>
+      sendAbout("studio-critique", request.blockId, (canvas) => ({
+        prompt: studioCritiquePrompt({ canvas, frameIds: request.frameIds }),
+        targets: request.frameIds.map((frameId) => ({ frameId })),
+      }));
+    host.generateImage = (request) =>
+      sendAbout("studio-image", request.blockId, (canvas) => ({
+        prompt: studioGenerateImagePrompt({
+          canvas,
+          frameId: request.frameId,
+          layerId: request.layerId,
+          prompt: request.prompt,
+        }),
+        targets: [{ frameId: request.frameId, layerId: request.layerId }],
+      }));
+    if (workLike) {
+      host.startFrom = (request) =>
+        sendAbout("studio-start", request.blockId, (canvas) => ({
+          prompt: studioStartFromPrompt({ canvas, source: request.source, note: request.note }),
+          targets: [],
+        }));
+    }
+    const branch = input.branchDirections;
+    if (workLike && branch !== undefined && input.providerGroups !== undefined) {
+      host.explore = {
+        providerGroups: input.providerGroups,
+        start: async (request) => {
+          if (blockOf(request.blockId) === undefined) return missing;
+          const taken = new Set(
+            (input.definition.directions ?? []).map((direction) => String(direction.directionId)),
+          );
+          const named = request.briefs.map((brief) => {
+            const directionId = designStudioDirectionId(brief.name, taken);
+            taken.add(directionId);
+            return { directionId, name: brief.name, brief: brief.brief };
+          });
+          const branched = await branch(request.blockId, named);
+          if (!branched.ok) return { status: "refused", message: branched.message };
+          // One group per Explore, within the 64 characters a delegate's
+          // compare group may hold: the design and the version it branched at.
+          const compareGroup = `explore-${request.blockId.slice(0, 32)}-${String(branched.sequence)}`;
+          return sendAbout(
+            "studio-explore",
+            request.blockId,
+            (canvas) => ({
+              prompt: studioExplorePrompt({
+                canvas,
+                compareGroup,
+                directions: branched.directions.flatMap((direction, index) => {
+                  const brief = request.briefs[index];
+                  return brief === undefined ? [] : [{ ...direction, brief }];
+                }),
+              }),
+              targets: [],
+            }),
+            branched,
+          );
+        },
+      };
+    }
+  }
+  const startCodeThread = input.startCodeThread;
+  if (startCodeThread !== undefined) {
+    host.buildInCode = (request) => {
+      const block = blockOf(request.blockId);
+      if (block === undefined) return;
+      startCodeThread(
+        studioBuildInCodePrompt({
+          canvas: promptCanvas(input.definition, String(input.canvasId), input.sequence, block),
+          frameIds: request.frameIds,
+          lookName: input.lookName,
+        }),
+      );
+    };
+  }
+  return host;
+}

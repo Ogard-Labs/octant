@@ -86,7 +86,16 @@ export async function printCanvasHtml(
   return withNotes("Opened the print dialog for this Canvas.", result);
 }
 
-function printHtmlInFrame(html: string, title: string): Promise<boolean> {
+/**
+ * Print a page in a hidden frame that never runs script. `prepare` runs once
+ * the page has loaded and before the print dialog opens, such as to hand the
+ * page the faces it is drawn in.
+ */
+export function printHtmlInFrame(
+  html: string,
+  title: string,
+  prepare?: (iframe: HTMLIFrameElement) => Promise<unknown>,
+): Promise<boolean> {
   if (typeof document === "undefined" || document.body === null) {
     return Promise.resolve(false);
   }
@@ -118,6 +127,25 @@ function printHtmlInFrame(html: string, title: string): Promise<boolean> {
     const onError = () => finish(false, true);
 
     const onLoad = () => {
+      if (prepare === undefined) {
+        printLoaded();
+        return;
+      }
+      // The page has loaded, so preparing it gets its own time, and the print
+      // goes ahead without what it prepares once that runs out.
+      clearTimeout(loadTimer);
+      let started = false;
+      const start = () => {
+        if (started) return;
+        started = true;
+        clearTimeout(prepareTimer);
+        printLoaded();
+      };
+      const prepareTimer = setTimeout(start, PRINT_LOAD_TIMEOUT_MS);
+      void prepare(iframe).then(start, start);
+    };
+
+    const printLoaded = () => {
       const frameWindow = iframe.contentWindow;
       if (frameWindow === null || typeof frameWindow.print !== "function") {
         finish(false, true);
