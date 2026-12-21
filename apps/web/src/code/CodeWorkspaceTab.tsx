@@ -307,7 +307,11 @@ export default function CodeWorkspaceTab(props: {
             : { windowCapability: props.windowCapability })}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           onRequestFileRefresh={editorFile.refresh}
-          {...(editorFile.file === undefined && definitions === undefined ? {} : { projections })}
+          {...(editorFile.file === undefined &&
+          testListing.definitions === undefined &&
+          testListing.unreadable === undefined
+            ? {}
+            : { projections })}
           tab={props.tab}
         />
       </Suspense>
