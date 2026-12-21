@@ -62,85 +62,87 @@ const dataStory = decodeCanvasDefinition({
 /**
  * A shared snapshot holding a dashboard whose filters the host worked out
  * when it shared it: a Region and a Channel picker above the grid, a chart
- * they reach and a tile they do not. The scene opens the first picker.
+ * they reach and a tile they do not. The scene opens the first picker. It is
+ * decoded when the scene draws, so a fixture the share contract refuses fails
+ * this scene alone rather than the page every scene loads in.
  */
-const sharedDashboard = decodeCanvasStaticExportDocument({
-  schemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
-  kind: "canvas-static-export-document",
-  exportId: "5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e",
-  canvasId: "11111111-1111-4111-8111-111111111111",
-  versionId: "22222222-2222-4222-8222-222222222222",
-  sequence: 1,
-  exportedAt: "2026-12-01T09:00:00.000Z",
-  title: "Quarter orders",
-  channel: "authenticated-snapshot",
-  sharingEnabled: true,
-  provenance: {
-    hostId: "local",
-    projectId: "66666666-6666-4666-8666-666666666666",
-    mode: "chat",
-    threadId: "13131313-1313-4313-8313-131313131313",
-    createdAt: "2026-12-01T08:00:00.000Z",
-    providerLabel: "Test Provider",
-    modelLabel: "octant-test-model",
-    actorKind: "local-user",
-  },
-  sourceManifest: [],
-  blocks: [
-    {
-      blockId: "by-month",
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "chart",
-      chartType: "bar",
-      title: "November sold most",
-      series: [
-        {
-          seriesId: "amount",
-          label: "Amount",
-          points: [
-            { x: "Oct", y: 120 },
-            { x: "Nov", y: 260 },
-            { x: "Dec", y: 180 },
-            { x: "Jan", y: 140 },
-          ],
-        },
-      ],
+const sharedDashboard = () =>
+  decodeCanvasStaticExportDocument({
+    schemaVersion: CANVAS_SHARE_SCHEMA_VERSION,
+    kind: "canvas-static-export-document",
+    exportId: "5e5e5e5e-5e5e-4e5e-8e5e-5e5e5e5e5e5e",
+    canvasId: "11111111-1111-4111-8111-111111111111",
+    versionId: "22222222-2222-4222-8222-222222222222",
+    sequence: 1,
+    exportedAt: "2026-12-01T09:00:00.000Z",
+    title: "Quarter orders",
+    channel: "authenticated-snapshot",
+    sharingEnabled: true,
+    provenance: {
+      hostId: "local",
+      projectId: "66666666-6666-4666-8666-666666666666",
+      mode: "chat",
+      threadId: "13131313-1313-4313-8313-131313131313",
+      createdAt: "2026-12-01T08:00:00.000Z",
+      providerLabel: "Test Provider",
+      modelLabel: "octant-test-model",
+      actorKind: "local-user",
     },
-    {
-      blockId: "open",
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "metric",
-      label: "Open orders",
-      value: 42,
-    },
-    {
-      blockId: "board",
-      schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "dashboard",
-      title: "Quarter orders",
-      columns: 2,
-      cells: [{ blockId: "by-month" }, { blockId: "open" }],
-      filters: {
-        filters: [
-          { label: "Region", values: ["North", "South"] },
-          { label: "Channel", values: ["Online", "Shop"] },
-        ],
-        charts: [
+    sourceManifest: [],
+    blocks: [
+      {
+        blockId: "by-month",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "chart",
+        chartType: "bar",
+        series: [
           {
-            blockId: "by-month",
+            seriesId: "amount",
+            label: "Amount",
             points: [
-              [0, 0],
-              [1, 0],
-              [0, 1],
-              [1, 1],
+              { x: "Oct", y: 120 },
+              { x: "Nov", y: 260 },
+              { x: "Dec", y: 180 },
+              { x: "Jan", y: 140 },
             ],
           },
         ],
       },
-    },
-  ],
-  threatModelId: "canvas-share-authenticated-snapshot-v1",
-});
+      {
+        blockId: "open",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "metric",
+        label: "Open orders",
+        value: 42,
+      },
+      {
+        blockId: "board",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "dashboard",
+        title: "Quarter orders",
+        columns: 2,
+        cells: [{ blockId: "by-month" }, { blockId: "open" }],
+        filters: {
+          filters: [
+            { label: "Region", values: ["North", "South"] },
+            { label: "Channel", values: ["Online", "Shop"] },
+          ],
+          charts: [
+            {
+              blockId: "by-month",
+              points: [
+                [0, 0],
+                [1, 0],
+                [0, 1],
+                [1, 1],
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    threatModelId: "canvas-share-authenticated-snapshot-v1",
+  });
 
 export const CANVAS_CHART_RENDERERS = [
   {
@@ -157,7 +159,7 @@ export const CANVAS_CHART_RENDERERS = [
     id: CANVAS_SHARED_FILTERS_SCENE,
     render: () => (
       <div className="visual-check__pane visual-check__pane--padded">
-        <SharedSnapshotView document={sharedDashboard} onClose={() => undefined} />
+        <SharedSnapshotView document={sharedDashboard()} onClose={() => undefined} />
       </div>
     ),
     settled: drawn('.canvas-block__chart--bar svg[role="img"]'),
