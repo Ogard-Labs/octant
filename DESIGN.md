@@ -2994,8 +2994,9 @@ The kit is `settings/primitives.tsx`; contents are in
   its text each ended at its own x. A slider's track is 180px with its
   readout in a fixed slot after it, so tracks end on one edge (a readout with
   its unit as a word, "16 shades", widens every slot of its group). A select's
-  list is as wide as the select. Every button in a row stands at 28px, whatever
-  size it asks for. A field's problem is said under that field
+  list is as wide as the select; a model chooser opens the model picker, whose
+  frame starts at the chooser's left edge. Every button in a row stands at
+  28px, whatever size it asks for. A field's problem is said under that field
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
   last row. A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
