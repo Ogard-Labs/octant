@@ -3481,7 +3481,11 @@ setting, the read, and the decision before anything about the Canvas is read.
 Shares, public links, exports, the mirror, and artifact sync never read the
 suggestion aggregate, so they carry only what was accepted (threat model row
 A18). A replay rebuilds the pending suggestion from the journal, and each
-frame applies once. Erasing the Canvas erases its suggestions.
+frame applies once. A frame this computer cannot read still keeps the
+suggestions' sequence in step with the journal, and no suggestion waits after
+it, so nothing is accepted on a state the host cannot read and the agent can
+suggest again. Erasing the Canvas erases its suggestions, from the journal and
+from what the host holds.
 
 ## Artifact library and tags
 

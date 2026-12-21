@@ -244,18 +244,38 @@ export class CanvasSuggestionStore {
     });
   }
 
+  /**
+   * Drop what is held for erased Canvases, so a read after the erase finds no
+   * suggestion and the journal's purge is not undone from memory.
+   */
+  forget(canvasIds: ReadonlyArray<string>): void {
+    for (const canvasId of canvasIds) this.#state.delete(canvasId);
+  }
+
   #replay(): void {
     this.#replayed = true;
     for (const envelope of replayAggregateTypesInOrder(this.#journal, [
       CANVAS_SUGGESTION_AGGREGATE_TYPE,
     ])) {
+      // The journal's own aggregate and version place each frame, so a frame
+      // this host cannot read still keeps the sequence in step with the
+      // journal and the next append does not conflict forever.
+      const key = String(envelope.aggregateId);
+      const current = this.#state.get(key) ?? EMPTY_CANVAS_SUGGESTION_STATE;
+      const version = envelope.aggregateVersion;
       const event = eventFromEnvelope(envelope);
-      if (event === undefined) continue;
-      const key = String(event.event.canvasId);
-      this.#state.set(
-        key,
-        applyCanvasSuggestionEvent(this.#state.get(key) ?? EMPTY_CANVAS_SUGGESTION_STATE, event),
-      );
+      if (
+        event !== undefined &&
+        String(event.event.canvasId) === key &&
+        event.event.sequence === version
+      ) {
+        this.#state.set(key, applyCanvasSuggestionEvent(current, event));
+        continue;
+      }
+      // What an unreadable frame did to the waiting suggestion cannot be
+      // known, so none waits: nothing is accepted on a state the host cannot
+      // read, and the agent can suggest again.
+      if (version > current.sequence) this.#state.set(key, { sequence: version });
     }
   }
 }

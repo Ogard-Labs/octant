@@ -16,7 +16,11 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { ProjectionRegistry } from "../persistence/projection";
 import { openSqlite, type SqliteConnection } from "../persistence/sqlitePort";
-import { CanvasCommentService, registerCanvasCommentEvents } from "./canvasCommentService";
+import {
+  CANVAS_COMMENT_AGGREGATE_TYPE,
+  CanvasCommentService,
+  registerCanvasCommentEvents,
+} from "./canvasCommentService";
 import { CanvasProjection } from "./canvasProjection";
 
 const directories: Array<string> = [];
@@ -52,6 +56,21 @@ function openConnection(): SqliteConnection {
   const connection = openSqlite(join(directory, "events.sqlite3"));
   applyMigrations(connection, MIGRATIONS, () => now);
   return connection;
+}
+
+/** The journal as a host reads it that cannot make sense of one frame's payload. */
+function withUnreadableFrame(journal: Journal, eventId: string) {
+  return {
+    append: journal.append.bind(journal),
+    replayAggregateType: (cursor: Parameters<Journal["replayAggregateType"]>[0]) =>
+      journal
+        .replayAggregateType(cursor)
+        .map((envelope) =>
+          String(envelope.eventId) === eventId
+            ? { ...envelope, payload: { written: "by a later Octant" } }
+            : envelope,
+        ),
+  };
 }
 
 function fixture(authorize: () => boolean = () => true) {
@@ -107,7 +126,7 @@ function fixture(authorize: () => boolean = () => true) {
   const uuid = () => `bbbbbbbb-bbbb-4bbb-8bbb-${(++counter).toString(16).padStart(12, "0")}`;
   const service = () =>
     new CanvasCommentService({ journal, projection, uuid, actor: eventActor }, { authorize });
-  return { journal, projection, uuid, service };
+  return { journal, projection, uuid, authorize, service };
 }
 
 function add(expectedSequence: number, body = "Rename the API box") {
@@ -377,6 +396,72 @@ describe("CanvasCommentService", () => {
 
     appended(3, decodeCanvasActor({ kind: "agent", actorId: ids.provider }));
     expect(comments.agentRequests(canvasId)).toEqual([]);
+  });
+
+  it("keeps step with a frame it cannot read, so the frames after it apply and the next comment lands", () => {
+    const { journal, projection, uuid, authorize, service } = fixture();
+    const first = service();
+    expect(first.comment(add(0), context, project, { kind: "host" }).kind).toBe("accepted");
+    const reply = (expectedSequence: number, replyId: string, body: string) =>
+      first.comment(
+        {
+          kind: "canvas-comment-reply",
+          canvasId: ids.canvas,
+          commentId: ids.comment,
+          replyId,
+          author: actor,
+          body,
+          expectedSequence,
+          issuedAt: now,
+        },
+        context,
+        project,
+        { kind: "host" },
+      );
+    expect(reply(1, ids.reply, "Unreadable later")).toMatchObject({ sequence: 2 });
+    expect(reply(2, "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4", "Agreed")).toMatchObject({
+      sequence: 3,
+    });
+    const frames = journal.replayAggregate({
+      aggregateType: CANVAS_COMMENT_AGGREGATE_TYPE,
+      aggregateId: ids.canvas as never,
+      afterVersion: 0,
+      limit: 10,
+    });
+    const unreadable = frames[1];
+    if (unreadable === undefined) throw new Error("expected the reply's frame");
+    const restarted = new CanvasCommentService(
+      {
+        journal: withUnreadableFrame(journal, String(unreadable.eventId)),
+        projection,
+        uuid,
+        actor: eventActor,
+      },
+      { authorize },
+    );
+    const outcome = restarted.comments(canvasId, context, project);
+    expect(outcome.kind).toBe("ready");
+    if (outcome.kind !== "ready") return;
+    // Only what the unreadable frame said is missing.
+    expect(outcome.sequence).toBe(3);
+    expect(outcome.threads[0]?.replies.map((entry) => entry.body)).toEqual(["Agreed"]);
+    expect(
+      restarted.comment(
+        { ...add(3, "Also this"), commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3" },
+        context,
+        project,
+        { kind: "host" },
+      ),
+    ).toMatchObject({ kind: "accepted", sequence: 4 });
+  });
+
+  it("forgets an erased Canvas's comments", () => {
+    const { service } = fixture();
+    const live = service();
+    expect(live.comment(add(0), context, project, { kind: "host" }).kind).toBe("accepted");
+    live.forget([ids.canvas]);
+    const outcome = live.comments(canvasId, context, project);
+    expect(outcome.kind === "ready" ? outcome.threads : undefined).toEqual([]);
   });
 
   it("refuses the second of two comments written against the same sequence", () => {

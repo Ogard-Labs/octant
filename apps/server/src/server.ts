@@ -4188,6 +4188,7 @@ export function startOctantServer(
       chatService,
       browserCaptures,
       canvasService,
+      canvasCommentService,
       imageJobService,
       evictGeneratedImageScope: (scopeId) => imageRoutes.evictScope(scopeId),
       liveTurns,

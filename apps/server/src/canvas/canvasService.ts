@@ -823,6 +823,11 @@ export class CanvasService {
     };
   }
 
+  /** Drop the suggestions held for erased Canvases, whose frames the erase purged. */
+  forgetSuggestions(canvasIds: ReadonlyArray<string>): void {
+    this.#suggestions?.forget(canvasIds);
+  }
+
   /**
    * Record the person's decision on the waiting suggestion. When it leaves no
    * change undecided and some accepted, their version is appended in the same

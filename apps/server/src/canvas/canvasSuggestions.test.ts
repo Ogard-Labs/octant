@@ -101,6 +101,24 @@ function openConnection(): SqliteConnection {
   return connection;
 }
 
+type SuggestionJournal = ConstructorParameters<typeof CanvasSuggestionStore>[0]["journal"];
+
+/** The journal as a host reads it that cannot make sense of one frame's payload. */
+function withUnreadableFrame(journal: Journal, eventId: string): SuggestionJournal {
+  return {
+    append: journal.append.bind(journal),
+    transaction: journal.transaction.bind(journal),
+    replayAggregateType: (cursor) =>
+      journal
+        .replayAggregateType(cursor)
+        .map((envelope) =>
+          String(envelope.eventId) === eventId
+            ? { ...envelope, payload: { written: "by a later Octant" } }
+            : envelope,
+        ),
+  };
+}
+
 function harness(options: { readonly suggest?: boolean; readonly holds?: boolean } = {}) {
   const connection = openConnection();
   const projection = new CanvasProjection();
@@ -126,7 +144,7 @@ function harness(options: { readonly suggest?: boolean; readonly holds?: boolean
   };
   const eventStore = new CanvasEventStore({ journal, uuid, actor: eventActor });
   let authorized = true;
-  const start = () =>
+  const start = (suggestionJournal: SuggestionJournal = journal) =>
     new CanvasService(
       {
         projection,
@@ -135,7 +153,13 @@ function harness(options: { readonly suggest?: boolean; readonly holds?: boolean
         clock: () => later as never,
         ...(options.holds === false
           ? {}
-          : { suggestions: new CanvasSuggestionStore({ journal, uuid, actor: eventActor }) }),
+          : {
+              suggestions: new CanvasSuggestionStore({
+                journal: suggestionJournal,
+                uuid,
+                actor: eventActor,
+              }),
+            }),
       },
       { authorize: () => authorized },
     );
@@ -404,6 +428,39 @@ describe("suggestions after a restart", () => {
       canvasId,
       sequence: 2,
     });
+  });
+});
+
+describe("suggestions the journal holds a frame of that this host cannot read", () => {
+  it("keep step with the journal, so the agent's next suggestion still lands", () => {
+    const { service, restart, journal, suggestionFrames } = harness();
+    suggestionIdOf(revise(service));
+    suggestionIdOf(revise(service, { text: "A shorter draft." }));
+    const unreadable = suggestionFrames()[1];
+    if (unreadable === undefined) throw new Error("expected a second frame");
+    const again = restart(withUnreadableFrame(journal, String(unreadable.eventId)));
+    // What the frame did cannot be known, so nothing waits to be accepted.
+    expect(again.suggestions(canvasId, context, undefined)).toEqual({
+      kind: "ready",
+      canvasId,
+      sequence: 2,
+    });
+    const next = suggestionIdOf(revise(again));
+    expect(suggestionFrames()).toHaveLength(3);
+    expect(decide(again, next, { kind: "all" }, "accepted")).toMatchObject({
+      kind: "accepted",
+      applied: { sequence: 2 },
+    });
+  });
+});
+
+describe("an erased Canvas's suggestions", () => {
+  it("are no longer held once the erase forgets the Canvas", () => {
+    const { service } = harness();
+    suggestionIdOf(revise(service));
+    expect(service.pendingSuggestion(canvasId)).toBeDefined();
+    service.forgetSuggestions([ids.canvas]);
+    expect(service.pendingSuggestion(canvasId)).toBeUndefined();
   });
 });
 
