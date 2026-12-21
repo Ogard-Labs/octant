@@ -2095,7 +2095,10 @@ command palette's **Go to Image generator**, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame, and leaving it returns to
 Artifacts. The header's **New look…** and **New template…** open the
 [look and template generator](#making-a-look-or-a-template-with-an-agent) in a
-window that offers it; a paired device shows neither. The listing carries no filesystem path; an artifact's kind
+window that offers it; a paired device shows neither. In a header too narrow
+for all five buttons, the four beside New artifact fold into one **…** menu
+(More ways to start) before it, so the header keeps one row: wrapped, New
+artifact stood alone on a second line. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is

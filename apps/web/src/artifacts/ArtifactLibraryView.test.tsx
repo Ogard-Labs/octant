@@ -320,6 +320,19 @@ describe("the artifact gallery", () => {
     expect(onNewTemplate).toHaveBeenCalledOnce();
   });
 
+  it("offers the header's other ways to start from one menu, for a header too narrow for them", async () => {
+    const user = userEvent.setup();
+    const onNewLook = vi.fn();
+    const onNewTemplate = vi.fn();
+    view({ onNewLook, onNewTemplate });
+
+    await user.click(screen.getByRole("button", { name: "More ways to start" }));
+    expect(screen.getByRole("menuitem", { name: "New look…" })).toBeVisible();
+    await user.click(screen.getByRole("menuitem", { name: "New template…" }));
+    expect(onNewTemplate).toHaveBeenCalledOnce();
+    expect(onNewLook).not.toHaveBeenCalled();
+  });
+
   it("offers no generator where the window has none", () => {
     view();
 
