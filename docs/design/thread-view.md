@@ -2174,7 +2174,15 @@ the composer (a provider's question or a tool approval, in Code and in Chat), an
 which opens the bubbles in place (and **Hide** folds them again), and the line
 is the card's last row, under its answers and the note field (maintainer
 decision, 2026-12-18): card, note field, queue line and composer were four
-stacked blocks at the foot of the thread, and now they are two. A held queue never folds. With nothing asking above it,
+stacked blocks at the foot of the thread, and now they are two. **Show** and
+**Hide** are one quiet button at the answers' 28px with a chevron that turns
+with the fold, named "Show queued messages" or "Hide queued messages" and
+saying whether it is expanded. Open inside the card, the bubbles scroll within
+about three one-line messages with their Send now row (17rem), at most 30% of
+the window, with the scrolled edge fading, and every message and its
+**Send now** stays reachable from the keyboard (maintainer decision,
+2026-12-21: opening two messages took the card from 229px to 420px and moved
+the request up the thread). A held queue never folds. With nothing asking above it,
 the queue stands one turn's space under the last reply, as a person's message
 would: the transcript's foot alone, without the composer's own top margin,
 which left 56px between a stopped turn's time and the messages it held. A held queue leads with the held count,
