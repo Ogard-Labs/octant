@@ -30,9 +30,10 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The search is the first row's control, at the Settings control's width. */
+/* The search is the first row's control, at the 288px of Settings' wide
+   fields; at 240 it stood on an edge no other Settings field has. */
 .settings-view .setrow-control .keybinding-settings__search {
-  width: 240px;
+  width: 288px;
 }
 
 /* An area the search filtered out stays mounted for the page's links, but
