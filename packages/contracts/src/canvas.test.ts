@@ -2411,7 +2411,7 @@ describe("tabs and columns layout groups", () => {
   it("gates a running design's brand and kit libraries at version 38", () => {
     const running = {
       blockId: "scene",
-      schemaVersion: CANVAS_SCHEMA_VERSION,
+      schemaVersion: 38,
       kind: "design",
       title: "Scene",
       size: "desktop",
