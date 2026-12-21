@@ -3433,11 +3433,18 @@ browser, under the preview's no-route switches and request interception. A
 Canvas that holds device-size or slide designs is drawn one frame to a sheet at
 the frame's own size: a PNG per frame, named `Title 1.png`, `Title 2.png` and so
 on (padded to the count), or one PDF with a page per frame at that size. A PDF
-holds each frame as a picture drawn at twice its size, because print mode drops
-backgrounds inside frames and flattens blur and large shadows; text in design
-frames is not selectable there. A design's page is served with a sandboxing
-policy, so it cannot be drawn same-origin for print as a deck's design slide
-is. A deck's slides are drawn as the deck section above describes. A
+prints a frame that runs no script as the page draws it, so its text stays
+selectable: the frame is written into its sheet same-origin, its colours exact
+ahead of the author's rules, and it still runs nothing, since its sandbox is
+`allow-same-origin` alone and neither its policy nor the sheet page's admits
+script (a frame written into the sheet page inherits that page's policy, so the
+page admits the inline images and faces a frame's own policy does). Where print
+would not keep a frame as drawn, by the check a deck's slides take
+(`readSlidesPrintAsDrawn`: a shadow, a backdrop blur, colours an author set to
+print otherwise, or more than 20,000 elements), and for a running frame, whose
+page is served with a sandboxing policy, the sheet holds the frame's picture
+drawn at twice its size instead. A deck's slides are drawn as the deck section
+above describes. A
 running design is drawn as a single sheet after the preview's settle wait. A
 Canvas with no such frames is drawn as the thread draws it: one PNG (cut off at
 a fixed height) or an A4 PDF laid on paper by what the Canvas shows. A document

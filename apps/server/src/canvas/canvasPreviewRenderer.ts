@@ -219,7 +219,10 @@ export const CANVAS_EXPORT_DOCUMENT_PICTURE_MAX_HEIGHT = 16_384;
  */
 export const CANVAS_EXPORT_DOCUMENT_PDF_WIDTH = 700;
 const CANVAS_EXPORT_DOCUMENT_PDF_MARGIN = "12mm";
-/** Design frames in a PDF are pictures; drawn at twice their size they stay crisp. */
+/**
+ * A design frame print would not keep as drawn is a picture in its PDF; drawn
+ * at twice its size it stays crisp.
+ */
 const CANVAS_EXPORT_PDF_FRAME_SCALE = 2;
 
 /**
@@ -232,6 +235,8 @@ export const CANVAS_PREVIEW_ASSET_FOLDER = "canvas-preview";
 export const CANVAS_PREVIEW_PAGE = "canvas-preview.html";
 /** The page that lays a design's frames out one to a sheet, built in memory. */
 const CANVAS_EXPORT_SHEETS_PAGE = "canvas-export-sheets.html";
+/** Each sheet of that page. */
+const CANVAS_EXPORT_SHEET_SELECTOR = ".octant-sheet";
 /** Where the preview page finds a running design's page, by its position. */
 const CANVAS_PREVIEW_DESIGN_PAGE_PREFIX = "/design-page/";
 /** How long the page may take to load and settle before the look is abandoned. */
@@ -407,13 +412,76 @@ export function createPlaywrightCanvasPreviewRenderer(
     for (let index = 0; index < frames.length; index += 1) {
       pictures.push(
         await tab
-          .locator(".octant-sheet")
+          .locator(CANVAS_EXPORT_SHEET_SELECTOR)
           .nth(index)
           .screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS }),
       );
     }
     await context.close();
     return pictures;
+  }
+
+  /**
+   * One PDF of design frames, a page each at the frame's own size. A frame
+   * that runs no script is printed as the page draws it, its text
+   * selectable, where print keeps it as drawn (`readSlidesPrintAsDrawn`);
+   * every other sheet is printed as its picture, drawn at twice its size.
+   */
+  async function printSheets(
+    browser: Browser,
+    frames: ReadonlyArray<CanvasExportPictureFrame>,
+    theme: "light" | "dark",
+  ): Promise<CanvasExportPictureOutcome> {
+    const context = await openContext(browser, {
+      viewport: {
+        width: Math.max(...frames.map((frame) => frame.width)),
+        height: Math.max(...frames.map((frame) => frame.height)),
+      },
+      theme,
+      deviceScaleFactor: CANVAS_EXPORT_PDF_FRAME_SCALE,
+      page: { name: CANVAS_EXPORT_SHEETS_PAGE, html: canvasExportPrintSheetsPage(frames) },
+      designPages: frames.map((frame) => ({ html: frame.page })),
+    });
+    const tab = await context.newPage();
+    await tab.goto(`${CANVAS_PREVIEW_ORIGIN}/${CANVAS_EXPORT_SHEETS_PAGE}`, {
+      waitUntil: "load",
+      timeout: SETTLE_TIMEOUT_MS,
+    });
+    await tab.waitForFunction(deckPrintFramesSettled, CANVAS_EXPORT_SHEET_SELECTOR, {
+      timeout: SETTLE_TIMEOUT_MS,
+    });
+    await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+    if (frames.some((frame) => frame.sandbox === "allow-scripts")) {
+      await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+    }
+    const asDrawn = await tab.evaluate(readSlidesPrintAsDrawn, CANVAS_EXPORT_SHEET_SELECTOR);
+    const pictures: Array<string | null> = [];
+    for (let index = 0; index < frames.length; index += 1) {
+      pictures.push(
+        asDrawn[index] === true
+          ? null
+          : `data:image/png;base64,${Buffer.from(
+              await tab
+                .locator(CANVAS_EXPORT_SHEET_SELECTOR)
+                .nth(index)
+                .screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS }),
+            ).toString("base64")}`,
+      );
+    }
+    await tab.evaluate(placeDeckPrintPictures, {
+      selector: CANVAS_EXPORT_SHEET_SELECTOR,
+      slides: pictures,
+      sheets: [],
+    });
+    // Each sheet declares its own page size, so the PDF has one page per
+    // frame at the frame's size and no margin.
+    const pdf = await tab.pdf({
+      printBackground: true,
+      preferCSSPageSize: true,
+      margin: NO_MARGIN,
+    });
+    await context.close();
+    return { kind: "rendered", files: [pdf] };
   }
 
   /**
@@ -797,15 +865,16 @@ export function createPlaywrightCanvasPreviewRenderer(
         viewport = CANVAS_DECK_SLIDE_SIZE;
         designPages = [];
       }
-      const drawsFramesAsImages = request.format === "pdf" && opened.kind === "sheets";
       let browser: Browser | undefined;
       try {
         browser = await launch(executable);
         if (subject.kind === "slides") return await drawSlides(browser, request, subject);
+        if (subject.kind === "frames" && request.format === "pdf") {
+          return await printSheets(browser, subject.frames, request.theme);
+        }
         const context = await openContext(browser, {
           viewport,
           theme: request.theme,
-          deviceScaleFactor: drawsFramesAsImages ? CANVAS_EXPORT_PDF_FRAME_SCALE : 1,
           page:
             opened.kind === "sheets"
               ? { name: CANVAS_EXPORT_SHEETS_PAGE, html: opened.html }
@@ -830,33 +899,7 @@ export function createPlaywrightCanvasPreviewRenderer(
           if (tab === undefined) return { kind: "unavailable", reason: "failed" };
         }
         let files: Uint8Array[];
-        if (request.format === "pdf" && opened.kind === "sheets") {
-          // Each sheet is drawn as the screen draws it and the PDF holds those
-          // pictures, one page per sheet (see the sheets page for why).
-          const pictures: Uint8Array[] = [];
-          for (let index = 0; index < opened.frames.length; index += 1) {
-            pictures.push(
-              await tab
-                .locator(".octant-sheet")
-                .nth(index)
-                .screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS }),
-            );
-          }
-          const printTab = await context.newPage();
-          await printTab.setContent(canvasExportSheetsPage(opened.frames, pictures), {
-            waitUntil: "load",
-            timeout: SETTLE_TIMEOUT_MS,
-          });
-          // Each sheet declares its own page size, so the PDF has one page per
-          // frame at the frame's size and no margin.
-          files = [
-            await printTab.pdf({
-              printBackground: true,
-              preferCSSPageSize: true,
-              margin: NO_MARGIN,
-            }),
-          ];
-        } else if (
+        if (
           request.format === "pdf" &&
           subject.kind === "document" &&
           subject.definition.document?.page !== undefined
@@ -907,7 +950,7 @@ export function createPlaywrightCanvasPreviewRenderer(
           for (let index = 0; index < opened.frames.length; index += 1) {
             files.push(
               await tab
-                .locator(".octant-sheet")
+                .locator(CANVAS_EXPORT_SHEET_SELECTOR)
                 .nth(index)
                 .screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS }),
             );
@@ -948,13 +991,85 @@ const NO_MARGIN = { top: "0", right: "0", bottom: "0", left: "0" } as const;
  * on screen. The page loads nothing but those frames; its policy says so.
  *
  * With `pictures` (one PNG per frame) each sheet holds the frame's picture
- * instead, inline: a PDF printed from that page keeps what the screen drew,
- * where print mode drops backgrounds inside child frames and flattens blur
- * filters and large shadows.
+ * instead, inline, and the page loads nothing at all.
  */
 export function canvasExportSheetsPage(
   frames: ReadonlyArray<CanvasExportPictureFrame>,
   pictures?: ReadonlyArray<Uint8Array>,
+): string {
+  return sheetsPage(frames, {
+    policy: `default-src 'none'; style-src 'unsafe-inline'; ${pictures === undefined ? "frame-src 'self'" : "img-src data:"}`,
+    styles: [],
+    content: (frame, index, size) => {
+      const picture = pictures?.[index];
+      return picture === undefined
+        ? servedFrame(frame, index, size)
+        : `<img alt="" src="data:image/png;base64,${Buffer.from(picture).toString("base64")}" style="${size}">`;
+    },
+  });
+}
+
+/**
+ * The page a PDF of design frames is printed from. A frame that runs no
+ * script is written into its sheet same-origin, its colours exact ahead of
+ * the author's rules, so print keeps its ground and its text stays
+ * selectable; it still runs nothing, since its sandbox grants no script and
+ * both its own policy and this page's admit none. A frame written so
+ * inherits this page's policy, so the page admits the inline images and
+ * faces a frame's own policy admits, and nothing it does not. A running
+ * frame stays the served page it is on screen, and prints as its picture.
+ * Measured in the host's browser: a same-origin frame printed with exact
+ * colour keeps its ground, gradients, and filter blur; shadows and backdrop
+ * blur do not survive, which `readSlidesPrintAsDrawn` checks for.
+ */
+export function canvasExportPrintSheetsPage(
+  frames: ReadonlyArray<CanvasExportPictureFrame>,
+): string {
+  return sheetsPage(frames, {
+    policy:
+      "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src 'self'",
+    styles: [
+      "html { print-color-adjust: exact; -webkit-print-color-adjust: exact; }",
+      // A sheet print would not keep is given its picture, at the sheet's size.
+      ".octant-sheet img { width: 100%; height: 100%; }",
+    ],
+    content: (frame, index, size) =>
+      frame.sandbox === ""
+        ? `<iframe sandbox="allow-same-origin" srcdoc="${srcdocAttribute(printedFramePage(frame.page))}" style="${size}"></iframe>`
+        : servedFrame(frame, index, size),
+  });
+}
+
+function servedFrame(frame: CanvasExportPictureFrame, index: number, size: string): string {
+  return `<iframe sandbox="${frame.sandbox}" src="${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}" style="${size}"></iframe>`;
+}
+
+/** How every exported frame's page begins (`renderCanvasDesignExportFrames`). */
+const EXPORTED_FRAME_PAGE_START = '<!doctype html><html><head><meta charset="utf-8">';
+
+/**
+ * A frame's page with its colours exact, written first so an author who sets
+ * otherwise wins and the frame prints as its picture. A page that does not
+ * begin as an exported frame does is left as it is, and prints as a picture.
+ */
+function printedFramePage(page: string): string {
+  return page.startsWith(EXPORTED_FRAME_PAGE_START)
+    ? `${EXPORTED_FRAME_PAGE_START}<style>:root { print-color-adjust: exact; -webkit-print-color-adjust: exact; }</style>${page.slice(EXPORTED_FRAME_PAGE_START.length)}`
+    : page;
+}
+
+/** A page as a double-quoted `srcdoc` value: nothing in it can end the attribute. */
+function srcdocAttribute(page: string): string {
+  return page.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+}
+
+function sheetsPage(
+  frames: ReadonlyArray<CanvasExportPictureFrame>,
+  input: {
+    readonly policy: string;
+    readonly styles: ReadonlyArray<string>;
+    readonly content: (frame: CanvasExportPictureFrame, index: number, size: string) => string;
+  },
 ): string {
   const sizes = new Map<string, { readonly width: number; readonly height: number }>();
   const pageNames: string[] = [];
@@ -973,23 +1088,19 @@ export function canvasExportSheetsPage(
     .map((frame, index) => {
       const style = `width:${String(frame.width)}px;height:${String(frame.height)}px;page:${pageNames[index] ?? "auto"}`;
       const size = `width:${String(frame.width)}px;height:${String(frame.height)}px`;
-      const picture = pictures?.[index];
-      const content =
-        picture === undefined
-          ? `<iframe sandbox="${frame.sandbox}" src="${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}" style="${size}"></iframe>`
-          : `<img alt="" src="data:image/png;base64,${Buffer.from(picture).toString("base64")}" style="${size}">`;
-      return `<div class="octant-sheet" style="${style}">${content}</div>`;
+      return `<div class="octant-sheet" style="${style}">${input.content(frame, index, size)}</div>`;
     })
     .join("");
   return [
     "<!doctype html>",
     '<html><head><meta charset="utf-8">',
-    `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; ${pictures === undefined ? "frame-src 'self'" : "img-src data:"}">`,
+    `<meta http-equiv="Content-Security-Policy" content="${input.policy}">`,
     "<style>",
     "html, body { margin: 0; background: white; }",
     ".octant-sheet { overflow: hidden; break-after: page; page-break-after: always; }",
     ".octant-sheet:last-child { break-after: auto; page-break-after: auto; }",
     ".octant-sheet iframe, .octant-sheet img { display: block; border: 0; }",
+    ...input.styles,
     pageRules,
     "</style></head>",
     `<body>${sheets}</body></html>`,

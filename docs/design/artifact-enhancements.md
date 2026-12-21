@@ -155,7 +155,7 @@ document ([Finished documents](canvas.md#finished-documents)). Phase 8 built
 PDF for every artifact ([Design block](canvas.md#design-block), with the
 picture exports), and a deck's PDF on 16:9 pages with builds in their final
 state and its slides' text selectable. Selectable text in a design's own
-frames remains.
+frames is built since.
 
 - **Page setup.** A Canvas may carry a page setup: size (A4 or Letter),
   margins, a cover page drawn from its title, subtitle, byline, and date, and a
@@ -178,9 +178,11 @@ frames remains.
   blur, with selectable text, but drew a large box shadow as a solid block and
   lost a backdrop blur. So a deck's slide prints as drawn, its text
   selectable, unless something in it casts a shadow or blurs what is behind
-  it, and then prints as its picture. A design's own frames stay pictures:
-  their pages are served with a sandboxing policy, so drawing them
-  same-origin for print is still to come with the rest of this section.
+  it, and then prints as its picture. A design's own frames that run no
+  script are built since the same way: each is written into its sheet
+  same-origin, still running nothing, and prints as drawn under the same
+  check, or as its picture. A running frame's page is served with a
+  sandboxing policy, so it stays a picture.
 - **Word carries the look.** The `.docx` export writes the look's faces,
   heading colours, and table style into the document's own styles.
 - **Every artifact exports to PDF**, in its look (built):
@@ -850,13 +852,14 @@ that changes what people can do links a user guide PR.
    the host, so it needs no share version of its own either. Filters in the
    share viewer, a check for overlapping labels, and a drill from a metric or
    table remain.
-8. **PowerPoint export, PDF for every artifact, and selectable PDF frames (in
-   part).** The deck parts are built: the PowerPoint export of slide pictures,
-   the deck PDF at one 16:9 page per slide, and selectable slide text where
-   print keeps the slide. PDF for every other artifact is built with no Canvas
-   schema change: a sheet prints for paper, a dashboard on one landscape page,
-   and a diagram on one page turned to its shape. Selectable text in a design's
-   own frames remains.
+8. **PowerPoint export, PDF for every artifact, and selectable PDF frames
+   (built).** The deck parts are built: the PowerPoint export of slide
+   pictures, the deck PDF at one 16:9 page per slide, and selectable slide text
+   where print keeps the slide. PDF for every other artifact is built with no
+   Canvas schema change: a sheet prints for paper, a dashboard on one landscape
+   page, and a diagram on one page turned to its shape. Selectable text in a
+   design's own frames, where print keeps the frame, is built since with no
+   schema change; a running frame stays a picture.
 9. **The library kit, brand on running designs, and interactive slides,**
    including Run on the public link, after the threat model update (the library
    kit, host-written tokens in running pages, and rows F6 and F8) and the WebGL
