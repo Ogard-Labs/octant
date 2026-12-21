@@ -59,7 +59,13 @@ export async function uploadStagedThreadAttachment(
 
 export type StagedBatchUploadResult =
   | { readonly status: "ok"; readonly uploaded: ReadonlyArray<PendingAttachment> }
-  | { readonly status: "failed"; readonly message: string; readonly rejected: boolean };
+  | {
+      readonly status: "failed";
+      readonly message: string;
+      readonly rejected: boolean;
+      /** A later refusal leaves earlier uploads staged on the host. */
+      readonly uploaded?: ReadonlyArray<PendingAttachment>;
+    };
 
 /**
  * Uploads a batch of validated share attachments to a thread, respecting the
@@ -83,14 +89,12 @@ export async function uploadStagedThreadAttachments(input: {
         await uploadStagedThreadAttachment(input.mode, input.transport, input.threadId, item),
       );
     } catch (cause) {
-      if (cause instanceof MobileInboxFailure) {
-        return {
-          status: "failed",
-          message: cause.message,
-          rejected: cause.category === "rejected",
-        };
-      }
-      return { status: "failed", message: MOBILE_COPY.attachFailed, rejected: false };
+      return {
+        status: "failed",
+        message: cause instanceof MobileInboxFailure ? cause.message : MOBILE_COPY.attachFailed,
+        rejected: cause instanceof MobileInboxFailure && cause.category === "rejected",
+        ...(uploaded.length === 0 ? {} : { uploaded }),
+      };
     }
   }
   return { status: "ok", uploaded };

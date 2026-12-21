@@ -115,6 +115,38 @@ it("fails the send with the computer's reason and keeps the files for the next t
   expect(discard).not.toHaveBeenCalled();
 });
 
+it("retries only missing files on the same checkout thread and keeps the original order", async () => {
+  pick.mockResolvedValueOnce(photo("map.jpg")).mockResolvedValueOnce(photo("hotel.jpg"));
+  await act(async () => files.pick("library"));
+  await act(async () => files.pick("library"));
+  read.mockResolvedValue({ status: "ok", bytes: new Uint8Array([1]) });
+  uploadAll.mockResolvedValueOnce({
+    status: "failed",
+    rejected: false,
+    message: "Offline",
+    uploaded: [{ id: "map" }],
+  });
+  await expect(files.upload(transport, "trip", files.held, "code")).rejects.toThrow("Offline");
+  expect(files.held).toHaveLength(2);
+  uploadAll.mockResolvedValueOnce({ status: "ok", uploaded: [{ id: "hotel" }] });
+  await expect(files.upload(transport, "trip", files.held, "code")).resolves.toEqual([
+    "map",
+    "hotel",
+  ]);
+  expect(uploadAll).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      mode: "code",
+      existingCount: 1,
+      items: [expect.objectContaining({ displayName: "hotel.jpg" })],
+    }),
+  );
+  uploadAll.mockResolvedValueOnce({ status: "ok", uploaded: [{ id: "a" }, { id: "b" }] });
+  await expect(
+    files.upload({ ...transport, hostId: "another-host" }, "trip", files.held, "code"),
+  ).resolves.toEqual(["a", "b"]);
+  expect(uploadAll).toHaveBeenLastCalledWith(expect.objectContaining({ existingCount: 0 }));
+});
+
 it("deletes the copy of a file taken off the message, and takes no more than a message carries", async () => {
   pick.mockResolvedValue(photo("a.jpg"));
   await act(async () => files.pick("library"));
