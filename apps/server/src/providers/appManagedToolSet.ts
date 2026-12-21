@@ -162,12 +162,13 @@ export function withToolFamilyHelp(
   return {
     ...set,
     execute: async (input) => {
-      const usage = help[input.name];
       if (
-        usage !== undefined &&
+        Object.hasOwn(help, input.name) &&
         set.definitions.some((definition) => definition.name === input.name) &&
         requestsHelp(input.inputJson)
       ) {
+        // A family's usage can follow a live setting. Read it only for help.
+        const usage = help[input.name];
         return { result: { tool: input.name, help: usage }, isError: false };
       }
       return set.execute(input);

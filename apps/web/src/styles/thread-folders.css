@@ -1,5 +1,5 @@
 /* ── Opt-in sidebar thread folders ──────────────────────────────────────────
-   Loaded lazily only when Settings › Sidebar › Thread folders is turned on.
+   Loaded lazily only when Settings › Experimental › Thread folders is turned on.
    Uses existing semantic palette and spacing tokens; zero backdrop-filter,
    zero hardcoded colour literals. */
 

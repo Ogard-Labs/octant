@@ -2090,6 +2090,7 @@ const PAGE_TOOLS_NOTE =
  */
 export async function admitBrowserPageToolCall(input: {
   readonly call: BrowserPageToolCall;
+  readonly pageToolsEnabled: (() => boolean) | undefined;
   readonly fullAccess: boolean;
   readonly readDeclared: () => Promise<BrowserAutomationSnapshot>;
   readonly ask:
@@ -2099,7 +2100,13 @@ export async function admitBrowserPageToolCall(input: {
   | { readonly status: "admitted"; readonly asked: boolean }
   | { readonly status: "refused"; readonly answer: BrowserToolAnswer }
 > {
+  const disabled = {
+    status: "refused",
+    answer: { result: { error: "browser-page-tools-disabled" }, isError: true },
+  } as const;
+  if (input.pageToolsEnabled?.() !== true) return disabled;
   const declared = await input.readDeclared();
+  if (input.pageToolsEnabled?.() !== true) return disabled;
   const tools = declared.observation?.pageTools?.tools;
   if (declared.failure !== undefined || tools === undefined) {
     return { status: "refused", answer: browserToolResult(declared) };
@@ -2121,6 +2128,7 @@ export async function admitBrowserPageToolCall(input: {
     };
   }
   const outcome = await input.ask(tool);
+  if (input.pageToolsEnabled?.() !== true) return disabled;
   return outcome === "approved"
     ? { status: "admitted", asked: true }
     : {

@@ -106,6 +106,7 @@ import type {
   RecordExternalContentIngestionInput,
 } from "../context/externalContentIngestionStore";
 import { browserExpiryFailure, browserOriginRefusal } from "./browserRecoveryMessages";
+import { isBrowserPageTool } from "./browserToolDefinition";
 import { ToolCallAuthorityService } from "../toolCallAuthorityService";
 import type { KeepBrowserCaptureInput, RecordBrowserStepInput } from "./browserCaptureService";
 import type { BrowserDownloadRecorder } from "./browserDownloadJournal";
@@ -236,6 +237,8 @@ export interface BrowserAutomationServiceOptions {
    * no download is ever held.
    */
   readonly agentDownloadsEnabled?: () => boolean;
+  /** The host's experimental Browser page tools switch, read again at dispatch. */
+  readonly pageToolsEnabled?: () => boolean;
   /**
    * The person's size and held-file limits for an agent's downloads, read each
    * time. Absent, the defaults.
@@ -493,15 +496,6 @@ const RECORDING_ACTIONS: ReadonlySet<BrowserActionRequest["kind"]> = new Set([
   "record-start",
   "record-stop",
 ]);
-/**
- * The actions on the tools a page declares. Only the agent tool sends them:
- * it asks the person before a call wherever a call is asked, and a route that
- * names no caller would skip that ask.
- */
-const PAGE_TOOL_ACTIONS: ReadonlySet<BrowserActionRequest["kind"]> = new Set([
-  "page-tools",
-  "page-tool-call",
-]);
 /** The person's pane actions that change what the page shows or holds. */
 const PERSON_PAGE_ACTIONS: ReadonlySet<BrowserActionRequest["kind"]> = new Set([
   "navigate",
@@ -544,6 +538,7 @@ export type PairedLeaseReclaimedListener = (
 ) => void;
 
 export class BrowserAutomationService {
+  readonly pageToolsEnabled: () => boolean;
   readonly #executionOwner: BrowserAutomationServiceOptions["executionOwner"];
   readonly #sharedRuntime: boolean;
   readonly #dataDirectory: string | undefined;
@@ -617,6 +612,7 @@ export class BrowserAutomationService {
         ? (options.isUnattendedScope ?? (() => false))
         : () => true;
     this.#agentDownloadsEnabled = options.agentDownloadsEnabled ?? (() => false);
+    this.pageToolsEnabled = options.pageToolsEnabled ?? (() => false);
     this.#transferLimits =
       options.transferLimits ??
       (() => ({
@@ -1996,6 +1992,23 @@ export class BrowserAutomationService {
         "interrupted",
       );
     }
+    // Check again after queueing, before taking a page back. Only the agent
+    // tool asks for the approvals a page-declared action may need.
+    if (isBrowserPageTool(input.request.kind)) {
+      if (input.capturedBy !== "agent" || !this.pageToolsEnabled()) {
+        return failedSnapshot(
+          owned.threadId,
+          {
+            category: "policy-denied",
+            message:
+              input.capturedBy !== "agent"
+                ? "Only the agent's own call reads or calls the tools a page declares."
+                : "Browser page tools are off in Settings › Experimental.",
+          },
+          "failed",
+        );
+      }
+    }
     // The tool checked the hold before it queued this call, but the person may
     // have taken the page while it waited behind another action. Checked again
     // here, after dequeuing: the agent tool's own call takes back a page the
@@ -2154,16 +2167,6 @@ export class BrowserAutomationService {
     if (RECORDING_ACTIONS.has(input.request.kind)) {
       const settled = this.#arbitrateRecording(owned, input.request, input.capturedBy);
       if (settled !== undefined) return settled;
-    }
-    if (PAGE_TOOL_ACTIONS.has(input.request.kind) && input.capturedBy !== "agent") {
-      return this.#failure(
-        owned,
-        {
-          category: "policy-denied",
-          message: "Only the agent's own call reads or calls the tools a page declares.",
-        },
-        "failed",
-      );
     }
     // An address the person typed loads in this page: its site joins this
     // page's own allowed sites, and no other page's (maintainer decision,

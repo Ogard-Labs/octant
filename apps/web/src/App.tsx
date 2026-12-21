@@ -1727,7 +1727,7 @@ function LaunchedShell(
       : projectPullRequestKey(selectedProjectPullRequest);
   const [automationCenterOpen, setAutomationCenterOpen] = useState(false);
   const [automationCenterFocusId, setAutomationCenterFocusId] = useState<string>();
-  const [workflowRunFocus, setWorkflowRunFocus] = useState<WorkflowRunTarget>();
+  const [workflowRunFocus, setWorkflowRunFocus] = useState<WorkflowRunTarget | "history">();
   // The focus is a one-shot request; keeping it past closing would reselect
   // the routine, or reopen the workflow run, the next time the center opens
   // from the sidebar.
@@ -10262,17 +10262,25 @@ function LaunchedShell(
 
   function openAutomationCenter() {
     closeWorkspaceReaders();
+    setWorkflowRunFocus(undefined);
     setAutomationCenterOpen(true);
   }
 
   function openRoutine(automationId: string) {
     closeWorkspaceReaders();
+    setWorkflowRunFocus(undefined);
     setAutomationCenterFocusId(automationId);
     setAutomationCenterOpen(true);
   }
 
-  function openWorkflowRun(target: WorkflowRunTarget) {
+  function openWorkflowRun(target: WorkflowRunTarget | "history") {
+    if (zen.active) zen.exitZen();
     closeWorkspaceReaders();
+    // A link from Chat needs a work mode. The usual mode picker also lands on
+    // Home or a draft, which would close the reader we are opening.
+    if (activeMode === "chat") {
+      void controller.setMode(controller.settings?.workEnabled === true ? "work" : "code");
+    }
     setWorkflowRunFocus(target);
     setAutomationCenterOpen(true);
   }
@@ -12564,6 +12572,10 @@ function LaunchedShell(
           onOpenServerProject={(project) => {
             controller.closeSettings();
             void openDraftInKnownProject(project.id, project.mode ?? "code", project.name);
+          }}
+          onOpenWorkflowHistory={() => {
+            controller.closeSettings();
+            openWorkflowRun("history");
           }}
           {...(openRelayedServerProjectPreview === undefined
             ? {}

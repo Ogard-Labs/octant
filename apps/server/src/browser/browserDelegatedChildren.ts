@@ -31,7 +31,12 @@ import type {
 } from "../context/externalContentIngestionStore";
 import { BrowserAutomationService } from "./browserAutomationService";
 import { createBrowserAppManagedTools } from "./browserAppManagedTools";
-import { BROWSER_TOOL_DEFINITION, BROWSER_TOOL_HELP } from "./browserToolDefinition";
+import {
+  BROWSER_TOOL_DEFINITION,
+  browserToolDefinition,
+  browserToolHelp,
+  isBrowserPageTool,
+} from "./browserToolDefinition";
 import { browserSecretOrigin, parseBrowserToolInput } from "./browserToolOperations";
 import type { BrowserToolApprovalOutcome } from "./browserToolApprovalService";
 import type { BrowserRuntimePort } from "./browserRuntimePort";
@@ -56,6 +61,7 @@ interface BrowserDelegatedChildrenOptions {
   readonly persistentOwnerEnabled?: () => boolean;
   readonly runtime: BrowserRuntimePort;
   readonly agentDownloadsEnabled?: () => boolean;
+  readonly pageToolsEnabled?: () => boolean;
   readonly downloads?: BrowserDownloadRecorder;
   /** The longest one wait may last under Strict, in milliseconds, from Settings; absent is ten minutes. */
   readonly waitLimitMs?: () => number;
@@ -88,15 +94,17 @@ interface BrowserDelegatedChildrenOptions {
 export function delegatedBrowserToolDefinition(offers: {
   readonly uploads: boolean;
   readonly downloads: boolean;
+  readonly pageTools: boolean;
 }): ProviderToolDefinition {
+  const definition = browserToolDefinition(offers.pageTools);
   return {
-    ...BROWSER_TOOL_DEFINITION,
+    ...definition,
     description:
       "Use your own Browser with a granted profile and HTTPS site. If signed out, call sign-in to wait for the owner, then revisit a safe page and verify access. No file-transfer authority.",
     inputSchema: {
-      ...BROWSER_TOOL_DEFINITION.inputSchema,
+      ...definition.inputSchema,
       properties: {
-        ...BROWSER_TOOL_DEFINITION.inputSchema.properties,
+        ...definition.inputSchema.properties,
         ...(offers.uploads
           ? {
               uploadPermissionId: {
@@ -223,6 +231,7 @@ export class BrowserDelegatedChildren {
     const tools: AppManagedToolSet = {
       definitions: [
         delegatedBrowserToolDefinition({
+          pageTools: this.#options.pageToolsEnabled?.() === true,
           uploads: input.uploadPermissions !== undefined,
           downloads: input.downloadPermissions !== undefined,
         }),
@@ -240,6 +249,8 @@ export class BrowserDelegatedChildren {
           allowDownloadPermission: input.downloadPermissions !== undefined,
         });
         if (operation === undefined) return refusal("invalid-browser-input");
+        if (isBrowserPageTool(operation.operation) && this.#options.pageToolsEnabled?.() !== true)
+          return refusal("browser-page-tools-disabled");
         const current = input.current();
         if (current === undefined) {
           await close();
@@ -449,6 +460,7 @@ export class BrowserDelegatedChildren {
                   },
                 }),
             runtime: this.#options.runtime,
+            pageToolsEnabled: this.#options.pageToolsEnabled ?? (() => false),
             sharedRuntime: true,
             authority: {
               resolve: () =>
@@ -549,6 +561,7 @@ export class BrowserDelegatedChildren {
                   },
                 }),
             browser: {
+              pageToolsEnabled: service.pageToolsEnabled,
               inspectThread: (window, thread) => service.inspectThread(window, thread),
               create: (request) => service.create(request),
               act: (request) => service.act(request),
@@ -606,7 +619,7 @@ export class BrowserDelegatedChildren {
           }
         },
       },
-      BROWSER_TOOL_HELP,
+      browserToolHelp(this.#options.pageToolsEnabled),
     );
   }
 

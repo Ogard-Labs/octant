@@ -3404,6 +3404,12 @@ CREATE INDEX validation_evidence_authority_idx
          );
     `,
   },
+  {
+    version: 143,
+    name: "accept_browser_page_tools_and_cloud_provisioning_settings",
+    // Older hosts reject the two new shell settings during replay.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

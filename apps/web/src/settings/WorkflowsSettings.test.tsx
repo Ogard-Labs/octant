@@ -6,7 +6,7 @@ import { HostPlatformContext } from "../platform";
 import { WorkflowsSwitchRow } from "./WorkflowsSettings";
 
 describe("the Workflows switch in Settings", () => {
-  it("is off by default and marked Experimental", () => {
+  it("is off by default", () => {
     render(
       <WorkflowsSwitchRow
         focused={false}
@@ -15,7 +15,6 @@ describe("the Workflows switch in Settings", () => {
       />,
     );
     expect(screen.getByRole("switch", { name: "Workflows" })).not.toBeChecked();
-    expect(screen.getByText("Experimental")).toBeInTheDocument();
   });
 
   it("writes the switch and nothing else when turned on", async () => {

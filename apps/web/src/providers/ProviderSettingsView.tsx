@@ -294,6 +294,8 @@ export interface ProviderSettingsViewProps {
     instanceId: ProviderInstanceId,
     enabled: boolean,
   ) => Promise<boolean>;
+  /** Local Settings owns Experimental. A paired or linked host keeps its own control. */
+  readonly onOpenExperimental?: () => void;
   /** Lets one key provider account run as itself, or turns that off. */
   readonly onSetProviderNativeSetup?: (
     instanceId: ProviderInstanceId,
@@ -557,6 +559,9 @@ export function ProviderSettingsView(props: ProviderSettingsViewProps) {
         {...(props.onSetClaudeCodeMode === undefined
           ? {}
           : { onSetClaudeCodeMode: props.onSetClaudeCodeMode })}
+        {...(props.onOpenExperimental === undefined
+          ? {}
+          : { onOpenExperimental: props.onOpenExperimental })}
         {...(props.onSetProviderNativeSetup === undefined
           ? {}
           : { onSetProviderNativeSetup: props.onSetProviderNativeSetup })}

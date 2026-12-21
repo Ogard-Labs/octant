@@ -1100,11 +1100,12 @@ without rewriting either set.
 
 ### Sidebar thread folders
 
-Sidebar thread folders are an opt-in, experimental way to group open threads
-across Projects (maintainer decisions, 2026-12-12). They start off
-(`threadFoldersEnabled: false`), and when off the host runs no folder rules,
-registers no folder agent tools, serves no sidebar folder fetches, and keeps any
-previously saved folder data intact on disk until the setting is turned back on.
+**Settings › Experimental › Thread folders** lets the person group open threads
+across Projects on this host. It starts off (`threadFoldersEnabled: false`).
+Turning it on reveals **Let agents propose folders** (on by default) and
+**Auto-file new threads** (off by default). While off the host runs no folder
+rules, registers no folder agent tools and serves no sidebar folder fetches.
+Saved folders, memberships, rules and the two choices stay on disk.
 
 - **Scope and cardinality.** Folders span Projects. Storage remains scoped
   to the original kind. A move uses the dragged thread's identity and

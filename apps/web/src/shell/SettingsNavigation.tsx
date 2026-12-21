@@ -9,6 +9,7 @@ import {
   ChartNoAxesColumnIncreasing,
   Code,
   Database,
+  FlaskConical,
   FolderSync,
   Gauge,
   Hexagon,
@@ -104,6 +105,7 @@ const SETTINGS_PAGE_PLACES = {
   host: { group: "Data & devices", icon: HostTower },
   usage: { group: "Data & devices", icon: ChartNoAxesColumnIncreasing },
   diagnostics: { group: "Data & devices", icon: Activity },
+  experimental: { group: "Data & devices", icon: FlaskConical },
 } satisfies Record<keyof typeof octantSettingsNavigation, SettingsPagePlace>;
 
 const placeOf: Readonly<Partial<Record<SettingsSectionId, SettingsPagePlace>>> =

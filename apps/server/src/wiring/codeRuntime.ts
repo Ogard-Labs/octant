@@ -1575,6 +1575,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         browser: {
           resolveAuthority: (threadId, mode) => browserAuthority.resolve(threadId, mode),
           automation: {
+            pageToolsEnabled: browserAutomationService.pageToolsEnabled,
             inspectThread: (windowId, threadId) =>
               browserAutomationService.inspectThread(windowId, threadId),
             create: (input) => browserAutomationService.create(input),
@@ -2815,6 +2816,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             },
           }),
         browserAutomation: {
+          pageToolsEnabled: browserAutomationService.pageToolsEnabled,
           runScript: (input) => browserAutomationService.runScript(input),
           resolveAuthority: (threadId, mode) => browserAuthority.resolve(threadId, mode),
           inspectThread: (windowId, threadId) =>

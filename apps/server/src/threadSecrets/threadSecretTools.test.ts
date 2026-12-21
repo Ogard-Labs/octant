@@ -400,7 +400,7 @@ describe("a command run with a secret", () => {
     });
     expect(answer).toMatchObject({ isError: true, result: { status: "refused" } });
     const message = JSON.stringify(answer);
-    expect(message).toContain("Settings › Public entrance › Webhook endpoints");
+    expect(message).toContain("Settings › Experimental › Public entrance › Webhook endpoints");
     expect(message).not.toContain("delivery file");
     expect(h.service.view("window", THREAD).requests).toEqual([]);
   });

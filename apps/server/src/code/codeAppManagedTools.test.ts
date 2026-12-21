@@ -1815,6 +1815,7 @@ describe("Code app-managed tools", () => {
           caller: () => "person",
         },
         browser: {
+          pageToolsEnabled: () => true,
           resolveAuthority: () => browserAuthority(),
           inspectThread: () => open,
           create,
@@ -2157,7 +2158,10 @@ describe("Code app-managed tools", () => {
   });
 
   describe("calling a tool the page declares", () => {
-    function pageToolTools(executionPolicy: "full-access" | "approval-gated") {
+    function pageToolTools(
+      executionPolicy: "full-access" | "approval-gated",
+      pageToolsEnabled = () => true,
+    ) {
       const current = thread({ executionPolicy });
       const declared = {
         tools: [
@@ -2207,6 +2211,7 @@ describe("Code app-managed tools", () => {
           forgetBinding: vi.fn(),
         },
         browser: {
+          pageToolsEnabled,
           resolveAuthority: () => browserAuthority(),
           inspectThread: () => browserSnapshot(browserAuthority()),
           create: vi.fn(),
@@ -2220,8 +2225,35 @@ describe("Code app-managed tools", () => {
           inputJson: JSON.stringify({ operation: "page-tool-call", name, arguments: {} }),
         });
       const calledKinds = () => act.mock.calls.map(([input]) => input.request.kind);
-      return { call, request, calledKinds };
+      return { tools, call, request, calledKinds };
     }
+
+    it("withholds page tools even at Full access when the host switch is off", async () => {
+      const { tools, call, request, calledKinds } = pageToolTools("full-access", () => false);
+      const browser = tools.definitions.find((tool) => tool.name === CODE_BROWSER_TOOL_NAME);
+      expect(browser).toBeDefined();
+      expect(JSON.stringify(browser)).not.toMatch(/page-tools|page-tool-call/);
+      expect(await call("search")).toMatchObject({
+        result: { error: "browser-page-tools-disabled" },
+        isError: true,
+      });
+      expect(request).not.toHaveBeenCalled();
+      expect(calledKinds()).toEqual([]);
+    });
+
+    it("does not submit a form if page tools were disabled while awaiting approval", async () => {
+      let enabled = true;
+      const { call, request, calledKinds } = pageToolTools("approval-gated", () => enabled);
+      request.mockImplementationOnce(async () => {
+        enabled = false;
+        return "approved" as const;
+      });
+      expect(await call("search")).toMatchObject({
+        result: { error: "browser-page-tools-disabled" },
+        isError: true,
+      });
+      expect(calledKinds()).toEqual(["page-tools"]);
+    });
 
     it("asks the person before an ordinary call below Full access", async () => {
       const { call, request, calledKinds } = pageToolTools("approval-gated");

@@ -259,6 +259,8 @@ describe("shell settings policy", () => {
       shieldDenialsPerThread: 20,
       followUpLatenessLimitHours: 24,
       toolingCommandConfirmMinutes: 10,
+      browserPageToolsEnabled: false,
+      cloudMachineProvisioningEnabled: false,
       workflowsEnabled: false,
       workflowRunsActiveLimit: 8,
       workflowStepsPerRunLimit: 200,

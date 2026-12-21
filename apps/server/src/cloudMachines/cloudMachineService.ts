@@ -51,9 +51,9 @@ import type { ServerSshKeys } from "../shield/sshKeyBrokerClient";
  * server Project. Canonical: docs/design/server-projects.md § Machines in the
  * person's cloud account.
  *
- * Every create, suspend, resume and destroy is a person's act at a local
- * window; an agent, a routine and a paired device are refused before a
- * target or the credential broker is asked anything. The cloud credential is
+ * Only a local window or the person's own paired device may act. The
+ * provisioning switch gates new machines and new credentials. Existing
+ * machines must stay manageable while it is off. The cloud credential is
  * a broker reference resolved to a handle for one act at a time and never
  * held. The journal records each act; a creation is journaled before the
  * provider is asked, because a machine the person pays for must never exist
@@ -158,6 +158,7 @@ export interface CloudMachineServiceOptions {
   readonly uuid: () => string;
   readonly clock: () => string;
   readonly now: () => number;
+  readonly provisioningEnabled: () => boolean;
   /** The targets the plugin host offers now; read on every act. */
   readonly targets: () => ReadonlyArray<OfferedCloudMachineTarget>;
   /** A purpose-scoped handle from the credential broker for one act, or nothing. */
@@ -306,6 +307,7 @@ export class CloudMachineService {
   }): Promise<CloudMachinesChange> {
     const admitted = this.#admit(input.principal);
     if (admitted === undefined) return refused("needs-person");
+    if (!this.#options.provisioningEnabled()) return refused("provisioning-disabled");
     const trimmed = input.credential.trim();
     if (trimmed.length === 0 || this.#options.storeCredential === undefined) {
       return refused("credential-unavailable");
@@ -338,6 +340,7 @@ export class CloudMachineService {
   }): Promise<CloudMachinesChange> {
     const admitted = this.#admit(input.principal);
     if (admitted === undefined) return refused("needs-person");
+    if (!this.#options.provisioningEnabled()) return refused("provisioning-disabled");
     if (this.#liveCount() >= MAX_CLOUD_MACHINES) return refused("too-many-machines");
     const target = this.#target(input.targetId);
     if (target === undefined) return refused("target-not-offered");
@@ -354,7 +357,8 @@ export class CloudMachineService {
       this.#options.releaseCredentialHandle?.(credential);
     };
     try {
-      // Read again: another creation may have filled the limit while the broker answered.
+      // The person may have turned provisioning off while the broker answered.
+      if (!this.#options.provisioningEnabled()) return refused("provisioning-disabled");
       if (this.#liveCount() >= MAX_CLOUD_MACHINES) return refused("too-many-machines");
 
       const requestedRaw = {
@@ -377,6 +381,10 @@ export class CloudMachineService {
         this.#options.sshKeys === undefined
           ? undefined
           : await this.#options.sshKeys.ensure(machineId);
+      if (!this.#options.provisioningEnabled()) {
+        if (sshPublicKey !== undefined) void this.#options.sshKeys?.delete(machineId);
+        return refused("provisioning-disabled");
+      }
       const requestedEvent =
         admitted.version === 2
           ? CLOUD_MACHINES_EVENT_NAMES_V2.creationRequested

@@ -277,6 +277,8 @@ export function defaultShellSettings(): ShellSettings {
     shieldDenialsPerThread: DEFAULT_SHIELD_DENIALS_PER_THREAD,
     followUpLatenessLimitHours: DEFAULT_FOLLOW_UP_LATENESS_LIMIT_HOURS,
     toolingCommandConfirmMinutes: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
+    browserPageToolsEnabled: false,
+    cloudMachineProvisioningEnabled: false,
     workflowsEnabled: false,
     workflowRunsActiveLimit: DEFAULT_WORKFLOW_RUNS_ACTIVE,
     workflowStepsPerRunLimit: DEFAULT_WORKFLOW_STEPS_PER_RUN,

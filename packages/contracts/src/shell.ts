@@ -1740,6 +1740,14 @@ export const ShellSettings = Schema.Struct({
     ),
     Schema.withDecodingDefaultType(Effect.succeed(DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES)),
   ),
+  /** Let an agent list and use tools declared by a page in the Browser. */
+  browserPageToolsEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(false)),
+  ),
+  /** Allow new machines in a cloud account. Existing machines keep their controls. */
+  cloudMachineProvisioningEnabled: Schema.Boolean.pipe(
+    Schema.withDecodingDefaultType(Effect.succeed(false)),
+  ),
   /**
    * Whether scripted workflows may run. Off by default: with it off no
    * workflow file is described, enabled or started, and a run only takes

@@ -484,7 +484,7 @@ export function createRoutineProposalTools(input: {
                 ? "That secret handle is spent or gone. Ask for the secret again with octant_request_secret, delivery handle."
                 : checked === "other-purpose"
                   ? "That secret handle was not asked for as a webhook signing secret. Ask again with octant_request_secret, delivery handle and purpose webhook-signing-secret."
-                  : "That secret handle cannot be used here now. Ask the person to paste the secret in Settings › Public entrance › Webhook endpoints.",
+                  : "That secret handle cannot be used here now. Ask the person to paste the secret in Settings › Experimental › Public entrance › Webhook endpoints.",
             );
           }
         }
@@ -630,13 +630,13 @@ export function createRoutineProposalTools(input: {
               : secret === "set"
                 ? "The signing secret from the secret card is set; the value is never shown to agents."
                 : secret !== undefined
-                  ? `The signing secret was not set (${secret}); the person can paste it in Settings › Public entrance › Webhook endpoints (or \`octant hub webhook secret\`).`
+                  ? `The signing secret was not set (${secret}); the person can paste it in Settings › Experimental › Public entrance › Webhook endpoints (or \`octant hub webhook secret\`).`
                   : outcome.awaitingSecret
-                    ? "Paste Stripe's signing secret in Settings › Public entrance › Webhook endpoints (or `octant hub webhook secret`) before deliveries will be accepted."
+                    ? "Paste Stripe's signing secret in Settings › Experimental › Public entrance › Webhook endpoints (or `octant hub webhook secret`) before deliveries will be accepted."
                     : outcome.endpointCreated && outcome.scheme === "hmac-sha256"
-                      ? "Signing secrets are never disclosed to agents; the person pastes the sender's secret in Settings › Public entrance › Webhook endpoints (or `octant hub webhook secret`), or rotates the endpoint there to copy a new one once for the sender."
+                      ? "Signing secrets are never disclosed to agents; the person pastes the sender's secret in Settings › Experimental › Public entrance › Webhook endpoints (or `octant hub webhook secret`), or rotates the endpoint there to copy a new one once for the sender."
                       : outcome.endpointCreated
-                        ? "Signing secrets are never disclosed to agents; rotate the endpoint in Settings › Public entrance › Webhook endpoints (or bind an existing `webhookEndpointId`) to copy the signing secret once for your sender."
+                        ? "Signing secrets are never disclosed to agents; rotate the endpoint in Settings › Experimental › Public entrance › Webhook endpoints (or bind an existing `webhookEndpointId`) to copy the signing secret once for your sender."
                         : "Bound to the existing webhook endpoint.";
           return {
             result: {
