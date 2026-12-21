@@ -643,7 +643,13 @@ add form, the code field with **Pair** beside it at the row's end, and a code
 the desktop app refuses is said in red under the field until it is edited (a
 red card under the group sat apart from the field it was about); making a code from a terminal (`octant pair`) waits
 behind the row's More, since a command in the row's sentence read as running
-text. After **Pair**, the computer name, key fingerprint and actions use the
+text. **Find computers on Tailscale** is the row under it, with **Find
+computers** at its end reading "Looking…" while it runs; what it found follows
+as rows in the same group, each a name over "Found on Tailscale" and its
+address with **Pair…**, which names that computer over the code field and moves
+there. The field stays above the results so it does not move while someone
+pastes into it, and a look that found nothing says why in the group's one grey
+line. After **Pair**, the computer name, key fingerprint and actions use the
 full width of the row below the instructions. The comparison code appears
 there while approval is pending.
 

@@ -95,6 +95,15 @@ describe("pairedComputersOf", () => {
     expect(pairedComputersOf(withPairedComputers())).not.toBe(pairedComputersOf(injected));
   });
 
+  it("offers the search for computers only where the app has it", () => {
+    const discoverComputers = vi.fn();
+
+    expect(pairedComputersOf({ ...withPairedComputers(), discoverComputers })).toMatchObject({
+      discoverComputers,
+    });
+    expect(pairedComputersOf(withPairedComputers())).not.toHaveProperty("discoverComputers");
+  });
+
   it("offers nothing when a part is missing or there is no bridge", () => {
     expect(pairedComputersOf(undefined)).toBeUndefined();
     expect(pairedComputersOf(bridge())).toBeUndefined();

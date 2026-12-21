@@ -34,6 +34,7 @@ describe("desktop preload bridge", () => {
     expect(Object.keys(client).sort()).toEqual([
       "answerPairedComputerRelaySigning",
       "checkForAppUpdate",
+      "discoverComputers",
       "downloadAppUpdate",
       "forgetPairedComputer",
       "installAppUpdate",
@@ -797,6 +798,38 @@ describe("desktop preload bridge", () => {
     ).rejects.toThrow("Octant could not save the screenshots. Nothing more was written.");
   });
 
+  it("hands over only the names and addresses of the computers main found", async () => {
+    const searched = { status: "searched", asked: 2, alreadyPaired: 1, leftOut: 0 };
+    const invoke = vi.fn().mockResolvedValue({
+      ...searched,
+      computers: [{ origin: "https://100.64.0.2:8443", displayName: "Studio", hostId: "private" }],
+    });
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+
+    await expect(bridge.discoverComputers?.()).resolves.toEqual({
+      ...searched,
+      computers: [{ origin: "https://100.64.0.2:8443", displayName: "Studio" }],
+    });
+    expect(invoke).toHaveBeenCalledWith(IPC_CHANNELS.pairedComputerDiscover);
+    invoke.mockResolvedValue({ status: "unavailable", reason: "no-tailscale" });
+    await expect(bridge.discoverComputers?.()).resolves.toEqual({
+      status: "unavailable",
+      reason: "no-tailscale",
+    });
+    for (const wrong of [
+      undefined,
+      { status: "unavailable", reason: "another" },
+      { ...searched, computers: [{ origin: 1 }] },
+      { status: "searched", computers: [] },
+    ]) {
+      invoke.mockResolvedValue(wrong);
+      await expect(bridge.discoverComputers?.()).rejects.toThrow(/Octant returned an invalid/);
+    }
+  });
+
   it("settles a pairing on its own channel and refuses an answer it does not know", async () => {
     const invoke = vi.fn().mockResolvedValue({ status: "settled" });
     const bridge = createHostBridge(
@@ -1160,6 +1193,7 @@ describe("desktop preload bridge", () => {
       "denyRemotePairingRequest",
       "detachBrowserSurface",
       "disablePrivateListener",
+      "discoverComputers",
       "downloadAppUpdate",
       "downloadThreadVideoArchive",
       "enablePrivateListener",

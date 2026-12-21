@@ -142,6 +142,7 @@
     "./remote-pairing-client": "./src/remotePairingClient.ts",
     "./remote-listener-tls-node": "./src/remoteListenerTlsNode.ts",
     "./remote-listener-trust": "./src/remoteListenerTrust.ts",
+    "./unpaired-host-hello-node": "./src/unpairedHostHelloNode.ts",
     "./host-connection-diagnosis": "./src/hostConnectionDiagnosis.ts",
     "./host-connection-failure": "./src/hostConnectionFailure.ts",
     "./paired-host-relay": "./src/pairedHostRelay.ts",

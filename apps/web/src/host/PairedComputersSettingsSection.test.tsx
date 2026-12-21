@@ -14,7 +14,7 @@ import { createHostFederationTransports } from "@octant/client-runtime/host-fede
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { ALL_ENVIRONMENTS } from "@octant/client-runtime/environment-selection";
 import { decodeHostId } from "@octant/contracts/host";
-import type { PairedComputersBridge } from "../shell/hostBridge";
+import type { DiscoverComputersOutcome, PairedComputersBridge } from "../shell/hostBridge";
 import { EnvironmentFilter } from "../shell/EnvironmentFilter";
 import { MoveLinkReview } from "./MoveLinkReview";
 import { PairedComputersSettingsSection } from "./PairedComputersSettingsSection";
@@ -264,6 +264,117 @@ describe("pairing this desktop app with another computer", () => {
     await userEvent.type(field, "x");
     expect(screen.queryByText(message)).toBeNull();
     expect(field).not.toHaveAttribute("aria-invalid");
+  });
+});
+
+describe("finding computers on Tailscale", () => {
+  const laptop = { origin: "https://100.64.0.7:13774", displayName: "Laptop" };
+  const searched = (
+    overrides: Partial<Extract<DiscoverComputersOutcome, { status: "searched" }>> = {},
+  ): DiscoverComputersOutcome => ({
+    status: "searched",
+    computers: [],
+    asked: 0,
+    alreadyPaired: 0,
+    leftOut: 0,
+    ...overrides,
+  });
+  async function find(
+    outcome: DiscoverComputersOutcome,
+    overrides: Partial<PairedComputersBridge> = {},
+  ) {
+    const { stack } = federationStack();
+    await stack.lifecycle.sync();
+    const bridge = bridgeWith({
+      discoverComputers: vi.fn(async () => outcome),
+      ...overrides,
+    });
+    renderSection(bridge, stack, approvingClient(stack.deviceKeyStore));
+    expect(bridge.discoverComputers).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Find computers" }));
+    return bridge;
+  }
+
+  it("lists what it found, and choosing one asks for that computer's code without pairing", async () => {
+    const bridge = await find(searched({ computers: [laptop, studio], asked: 4 }));
+
+    const row = await screen.findByRole("group", { name: "Studio Mac setting" });
+    expect(row).toHaveTextContent(studio.origin);
+    expect(screen.getByText("Found 2 computers.")).toBeTruthy();
+    await userEvent.click(within(row).getByRole("button", { name: "Pair with Studio Mac…" }));
+
+    expect(screen.getByLabelText("Pairing code")).toHaveFocus();
+    expect(
+      screen.getByText("Paste the pairing code made on Studio Mac in Settings › Remote access.", {
+        exact: false,
+      }),
+    ).toBeTruthy();
+    expect(bridge.pairWithPairingCode).not.toHaveBeenCalled();
+  });
+
+  it("takes a computer off the found list once it is paired, and keeps the others", async () => {
+    // The person chooses the laptop, then pastes the code of the other one:
+    // the one that was paired leaves the list, not the one chosen.
+    await find(searched({ computers: [laptop, studio], asked: 2 }), {
+      listPairedComputers: vi
+        .fn<PairedComputersBridge["listPairedComputers"]>()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([
+          {
+            origin: "https://192.168.1.20:8443",
+            displayName: "Studio Mac",
+            routeOrder: ["https://192.168.1.20:8443", studio.origin],
+          },
+        ]),
+    });
+    await userEvent.click(await screen.findByRole("button", { name: "Pair with Laptop…" }));
+
+    await userEvent.type(screen.getByLabelText("Pairing code"), "octant-pair-1.abc");
+    await userEvent.click(screen.getByRole("button", { name: "Pair" }));
+    const ask = await screen.findByRole("button", { name: "Ask Studio Mac to approve" });
+    expect(screen.getByRole("button", { name: "Pair with Laptop…" })).toBeDisabled();
+    await userEvent.click(ask);
+
+    expect(await screen.findByText("Paired Studio Mac.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Pair with Studio Mac…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Pair with Laptop…" })).toBeEnabled();
+    expect(screen.getByText("Pair with another computer")).toBeTruthy();
+  });
+
+  it.each<[string, DiscoverComputersOutcome, RegExp]>([
+    ["nothing online", searched(), /No other computers of yours are online/],
+    ["no answer", searched({ asked: 5 }), /asked 5 computers and none answered/],
+    ["only paired ones", searched({ alreadyPaired: 1 }), /No new computers\. Already paired: 1/],
+    ["more than one look asks", searched({ asked: 64, leftOut: 3 }), /limit for one look: 3/],
+    ["no Tailscale", { status: "unavailable", reason: "no-tailscale" }, /isn't installed/],
+    ["Tailscale off", { status: "unavailable", reason: "not-connected" }, /isn't connected/],
+    ["an unknown answer", { status: "unavailable", reason: "unreadable" }, /Update Tailscale/],
+  ])("says so in one line when there is %s", async (_case, outcome, line) => {
+    await find(outcome);
+
+    expect(await screen.findByText(line)).toBeTruthy();
+  });
+
+  it("says when the look itself failed, and can look again", async () => {
+    const discoverComputers = vi
+      .fn<NonNullable<PairedComputersBridge["discoverComputers"]>>()
+      .mockRejectedValueOnce(new Error("Octant returned an invalid answer."))
+      .mockResolvedValue(searched({ computers: [studio], asked: 1 }));
+    renderSection(bridgeWith({ discoverComputers }), federationStack().stack);
+
+    await userEvent.click(screen.getByRole("button", { name: "Find computers" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Find computers" }));
+
+    expect(await screen.findByRole("group", { name: "Studio Mac setting" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("offers no search where the app cannot look", () => {
+    renderSection(bridgeWith(), federationStack().stack);
+
+    expect(screen.queryByRole("button", { name: "Find computers" })).toBeNull();
   });
 });
 

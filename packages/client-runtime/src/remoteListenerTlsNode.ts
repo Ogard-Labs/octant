@@ -25,7 +25,6 @@ import {
   listenerPinFromSha256,
   ListenerTrustRefused,
   ListenerUnreachable,
-  type ListenerCertificateJudgement,
   type ListenerOriginTrust,
   type ListenerTrustRefusal,
 } from "./remoteListenerTrust";
@@ -70,11 +69,33 @@ export interface ListenerConnectionOptions {
    * instead of leaving idle connections open on the listener.
    */
   readonly keepAlive?: boolean;
+  /** How long dialling and the handshake may each take, when shorter than the usual limit. */
+  readonly timeoutMs?: number;
   /** Persist before a new key carries a request; reject if the pairing was forgotten or replaced. */
   readonly onTrust?: (
     previous: ListenerOriginTrust,
     next: ListenerOriginTrust,
   ) => Promise<void> | void;
+}
+
+export type ServedListenerPin =
+  | { readonly status: "served"; readonly pin: string }
+  | { readonly status: "refused"; readonly reason: ListenerTrustRefusal }
+  | { readonly status: "failed" };
+
+/**
+ * Reads the pin of the key a listener serves, for a computer nothing is known
+ * about yet, and closes the connection. The address and the connected peer
+ * pass the same rule as any other connection, and no request byte is sent.
+ * The pin is only what answered at that address: it says nothing about who
+ * holds the key, so a caller may hold its next connection to it and may never
+ * store it. Pairing takes its pin from a pairing code instead.
+ */
+export function readServedListenerPin(input: {
+  readonly origin: string;
+  readonly timeoutMs: number;
+}): Promise<ServedListenerPin> {
+  return readServedListenerPinOver(input.origin, systemNetwork(input.timeoutMs));
 }
 
 /**
@@ -92,11 +113,15 @@ interface ListenerNetwork {
   readonly handshakeTimeoutMs: number;
 }
 
-const SYSTEM_NETWORK: ListenerNetwork = {
-  resolve: resolveAll,
-  dial: dialTcp,
-  handshakeTimeoutMs: LISTENER_HANDSHAKE_TIMEOUT_MS,
-};
+function systemNetwork(timeoutMs: number): ListenerNetwork {
+  return {
+    resolve: resolveAll,
+    dial: (address, port) => dialTcp(address, port, timeoutMs),
+    handshakeTimeoutMs: timeoutMs,
+  };
+}
+
+const SYSTEM_NETWORK = systemNetwork(LISTENER_HANDSHAKE_TIMEOUT_MS);
 
 /**
  * Connects to a listener origin under its stored trust. A refusal or a
@@ -129,6 +154,7 @@ export const testOnlyListenerTls = {
   connectListenerOver,
   secureListenerSocket,
   createListenerFetchOver,
+  readServedListenerPinOver,
 } as const;
 
 /**
@@ -147,7 +173,10 @@ export const testOnlyListenerTls = {
 export type ListenerFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 export function createListenerFetch(options: ListenerConnectionOptions): ListenerFetch {
-  return createListenerFetchOver(options, SYSTEM_NETWORK);
+  return createListenerFetchOver(
+    options,
+    options.timeoutMs === undefined ? SYSTEM_NETWORK : systemNetwork(options.timeoutMs),
+  );
 }
 
 /** Responses to these statuses carry no body, and `Response` refuses one. */
@@ -394,8 +423,50 @@ async function connectListenerOver(
   options: ListenerConnectionOptions,
   network: ListenerNetwork,
 ): Promise<ListenerConnection> {
-  const url = new URL(options.origin);
-  if (url.protocol !== "https:" || url.origin !== options.origin) {
+  const dialled = await dialListener(options.origin, network);
+  if (dialled.status !== "dialled") return dialled;
+  return secureListenerSocket({
+    socket: dialled.socket,
+    hostname: dialled.hostname,
+    trust: options.trust,
+    now: options.now ?? Date.now,
+    handshakeTimeoutMs: network.handshakeTimeoutMs,
+    ...(network.platformRoots === undefined ? {} : { platformRoots: network.platformRoots }),
+  });
+}
+
+async function readServedListenerPinOver(
+  origin: string,
+  network: ListenerNetwork,
+): Promise<ServedListenerPin> {
+  const dialled = await dialListener(origin, network);
+  if (dialled.status === "refused") return dialled;
+  if (dialled.status === "failed") return { status: "failed" };
+  const read = await handshakeListener<ServedListenerPin>(
+    {
+      socket: dialled.socket,
+      hostname: dialled.hostname,
+      handshakeTimeoutMs: network.handshakeTimeoutMs,
+    },
+    (tlsSocket) => {
+      const pin = servedPin(tlsSocket.getPeerX509Certificate());
+      tlsSocket.destroy();
+      return pin === undefined ? { status: "failed" } : { status: "served", pin };
+    },
+  );
+  return read.status === "failed" ? { status: "failed" } : read;
+}
+
+/** Opens TCP to a listener origin once its address passed the rule, and judges the peer it reached. */
+async function dialListener(
+  origin: string,
+  network: ListenerNetwork,
+): Promise<
+  | { readonly status: "dialled"; readonly socket: Socket; readonly hostname: string }
+  | Exclude<ListenerConnection, { readonly status: "connected" }>
+> {
+  const url = new URL(origin);
+  if (url.protocol !== "https:" || url.origin !== origin) {
     throw new Error("A listener origin must be exactly an HTTPS origin.");
   }
   const hostname = url.hostname.replace(/^\[(.*)\]$/, "$1");
@@ -421,14 +492,7 @@ async function connectListenerOver(
     socket.destroy();
     return peer;
   }
-  return secureListenerSocket({
-    socket,
-    hostname,
-    trust: options.trust,
-    now: options.now ?? Date.now,
-    handshakeTimeoutMs: network.handshakeTimeoutMs,
-    ...(network.platformRoots === undefined ? {} : { platformRoots: network.platformRoots }),
-  });
+  return { status: "dialled", socket, hostname };
 }
 
 /**
@@ -444,10 +508,11 @@ function secureListenerSocket(input: {
   readonly handshakeTimeoutMs: number;
   readonly platformRoots?: ReadonlyArray<string>;
 }): Promise<ListenerConnection> {
-  return new Promise((resolve) => {
-    const tlsSocket = connectTls({
+  return handshakeListener<ListenerConnection>(
+    {
       socket: input.socket,
-      host: input.hostname,
+      hostname: input.hostname,
+      handshakeTimeoutMs: input.handshakeTimeoutMs,
       // Platform trust checks the certificate against the name, so SNI goes
       // with a name. A pinned origin asks for the listener's own certificate,
       // which a listener that also holds one for its tailnet name serves only
@@ -455,14 +520,54 @@ function secureListenerSocket(input: {
       ...(input.trust.current.kind === "platform" && isIP(input.hostname) === 0
         ? { servername: input.hostname }
         : {}),
+      ...(input.platformRoots === undefined ? {} : { platformRoots: input.platformRoots }),
+    },
+    (tlsSocket) => {
+      // Read once: Node hands out the peer certificate only on the first call.
+      const certificate = tlsSocket.getPeerX509Certificate();
+      const judgement = judgeListenerCertificate({
+        trust: input.trust,
+        servedPin: servedPin(certificate),
+        platformTrusted: platformTrusted(tlsSocket.authorized, certificate, input.hostname),
+        now: input.now(),
+      });
+      if (judgement.status === "refused") {
+        tlsSocket.destroy();
+        return judgement;
+      }
+      return { status: "connected", socket: tlsSocket, trust: judgement.trust };
+    },
+  );
+}
+
+/**
+ * Finishes one TLS handshake and hands the socket to `judge` in the same turn,
+ * before anything is written to it. `judge` reads the served certificate and
+ * destroys the socket unless it accepts; one that throws never accepts.
+ */
+function handshakeListener<Judged>(
+  input: {
+    readonly socket: Duplex;
+    readonly hostname: string;
+    readonly servername?: string;
+    readonly handshakeTimeoutMs: number;
+    readonly platformRoots?: ReadonlyArray<string>;
+  },
+  judge: (tlsSocket: TLSSocket) => Judged,
+): Promise<Judged | { readonly status: "failed"; readonly reason: "handshake-failed" }> {
+  return new Promise((resolve) => {
+    const tlsSocket = connectTls({
+      socket: input.socket,
+      host: input.hostname,
+      ...(input.servername === undefined ? {} : { servername: input.servername }),
       // TLS 1.2 renegotiation would present a second certificate after the
       // one judged below; TLS 1.3 has no renegotiation, and the listener
       // speaks it.
       minVersion: "TLSv1.3",
       ecdhCurve: OCTANT_TLS_KEY_EXCHANGE_GROUPS,
       // Node does not refuse the handshake itself: a pinned origin replaces
-      // chain validation with the pin, so the judgement below decides, and
-      // nothing is written to the socket until it accepts. Platform validation
+      // chain validation with the pin, so `judge` decides, and nothing is
+      // written to the socket until it accepts. Platform validation
       // still runs and reports through `authorized`, which only a platform
       // trust reads.
       rejectUnauthorized: false,
@@ -470,39 +575,24 @@ function secureListenerSocket(input: {
     });
     const fail = (): void => {
       clearTimeout(timer);
-      tlsSocket.off("secureConnect", judge);
+      tlsSocket.off("secureConnect", finish);
       tlsSocket.destroy();
       resolve({ status: "failed", reason: "handshake-failed" });
     };
-    const judge = (): void => {
+    const finish = (): void => {
       clearTimeout(timer);
       tlsSocket.off("error", fail);
-      let judgement: ListenerCertificateJudgement;
       try {
-        // Read once: Node hands out the peer certificate only on the first call.
-        const certificate = tlsSocket.getPeerX509Certificate();
-        judgement = judgeListenerCertificate({
-          trust: input.trust,
-          servedPin: servedPin(certificate),
-          platformTrusted: platformTrusted(tlsSocket.authorized, certificate, input.hostname),
-          now: input.now(),
-        });
+        resolve(judge(tlsSocket));
       } catch {
         // A certificate or clock the client cannot read never accepts.
         tlsSocket.destroy();
         resolve({ status: "failed", reason: "handshake-failed" });
-        return;
       }
-      if (judgement.status === "refused") {
-        tlsSocket.destroy();
-        resolve(judgement);
-        return;
-      }
-      resolve({ status: "connected", socket: tlsSocket, trust: judgement.trust });
     };
     const timer = setTimeout(fail, input.handshakeTimeoutMs);
     tlsSocket.once("error", fail);
-    tlsSocket.once("secureConnect", judge);
+    tlsSocket.once("secureConnect", finish);
   });
 }
 
@@ -534,7 +624,7 @@ async function resolveAll(hostname: string): Promise<ReadonlyArray<string>> {
   return answers.map((answer) => answer.address);
 }
 
-function dialTcp(address: string, port: number): Promise<Socket> {
+function dialTcp(address: string, port: number, timeoutMs: number): Promise<Socket> {
   return new Promise((resolve, reject) => {
     const socket = connectTcp({ host: address, port });
     // Away from the private network a private address often drops the
@@ -543,7 +633,7 @@ function dialTcp(address: string, port: number): Promise<Socket> {
     const timer = setTimeout(() => {
       socket.destroy();
       reject(new Error("The listener did not answer."));
-    }, LISTENER_HANDSHAKE_TIMEOUT_MS);
+    }, timeoutMs);
     socket.once("error", (error) => {
       clearTimeout(timer);
       reject(error);

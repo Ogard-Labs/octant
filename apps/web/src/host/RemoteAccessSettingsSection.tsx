@@ -14,6 +14,7 @@ import {
   PAIRING_CODE_REFUSAL_COPY,
   refusePairingCodeListener,
   remoteListenerOrigin,
+  SETTINGS_LISTENER_PORT,
 } from "@octant/domain";
 import {
   DEFAULT_DEVICE_ACCESS_LEVEL,
@@ -142,7 +143,7 @@ type ListenerDraft = {
 
 const EMPTY_DRAFT: ListenerDraft = {
   hostname: "",
-  port: "13774",
+  port: String(SETTINGS_LISTENER_PORT),
   certificate: undefined,
   certificatePem: "",
   privateKeyPem: "",
@@ -273,6 +274,7 @@ export function RemoteAccessSettingsSection({
   );
   const [paused, setPaused] = useState<boolean>();
   const [pairingPromptName, setPairingPromptName] = useState<string>();
+  const [computerSearches, setComputerSearches] = useState(0);
   const [linkRevision, setLinkRevision] = useState(0);
   const [hubRevision, setHubRevision] = useState(0);
   const bumpHubRevision = useCallback(() => {
@@ -762,7 +764,7 @@ export function RemoteAccessSettingsSection({
               max={65_535}
               min={1}
               onChange={(port) => setDraft({ ...draft, port: String(port) })}
-              value={Number.isSafeInteger(draftPort) ? draftPort : 13_774}
+              value={Number.isSafeInteger(draftPort) ? draftPort : SETTINGS_LISTENER_PORT}
             />
           </SettingRow>
           <SettingRow
@@ -1307,6 +1309,7 @@ export function RemoteAccessSettingsSection({
               ? undefined
               : (node) => {
                   setPairingPromptName(node?.displayName);
+                  if (node === undefined) setComputerSearches((previous) => previous + 1);
                   const target = document.querySelector<HTMLElement>(
                     '[data-setting-id="paired-computers-code"] input',
                   );
@@ -1335,6 +1338,7 @@ export function RemoteAccessSettingsSection({
       {pairedComputers === undefined ? null : (
         <PairedComputersSettingsSection
           bridge={pairedComputers}
+          searchRequests={computerSearches}
           {...(pairingPromptName === undefined ? {} : { pairingTargetName: pairingPromptName })}
         />
       )}
