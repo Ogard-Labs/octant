@@ -215,7 +215,7 @@ const MACHINE_NOT_OCTANT_COMPUTER: ReadonlyArray<{
   { where: /^settings\/CloudMachinesSettings\.tsx:/, text: /\bmachines?\b/i },
   { where: /^settings\/ServerProjectsSettings\.tsx:/, text: /\bmachine\b/i },
   {
-    where: /^canvas\/(blocks\/KindDiagrams\.tsx|canvasBlockLabel\.ts):/,
+    where: /^canvas\/blocks\/KindDiagrams\.tsx:/,
     text: /\bState machine\b/,
   },
 ];

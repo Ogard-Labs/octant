@@ -75,6 +75,7 @@
     "./canvas-chart-checks": "./src/canvasChartChecks.ts",
     "./canvas-chart-drill": "./src/canvasChartDrill.ts",
     "./canvas-sheet-readings": "./src/canvasSheetReadings.ts",
+    "./canvas-block-name": "./src/canvasBlockName.ts",
     "./canvas-chart-small-multiples": "./src/canvasChartSmallMultiples.ts",
     "./canvas-dashboard-filters": "./src/canvasDashboardFilters.ts",
     "./canvas-sankey-layout": "./src/canvasSankeyLayout.ts",
