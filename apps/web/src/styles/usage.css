@@ -1085,10 +1085,23 @@ html[data-octant-increased-contrast="true"] .usage-dashboard__error {
   min-width: 0;
 }
 
-.provider-limits__warning {
+.provider-limits__warning,
+.provider-limits__failed {
   display: grid;
   gap: 2px;
   margin: 0;
+}
+
+/* A failed refresh is a failure, so its word takes the danger ink and the
+   lines after it the secondary ink; amber is the held tone alone (a reached
+   limit, a retry window), and a failure in it read as brown text. */
+.provider-limits__failed > p {
+  margin: 0;
+  color: var(--octant-text-secondary);
+}
+
+.provider-limits__failed > p:first-child {
+  color: var(--oct-danger-fg);
 }
 
 .provider-limits__warning p,
