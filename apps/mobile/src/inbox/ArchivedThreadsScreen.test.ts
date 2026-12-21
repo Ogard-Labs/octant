@@ -39,7 +39,9 @@ vi.mock("./MobileThreadsContext", () => {
       : { actsAsHostPerson: paired.actingAsPerson.has(String(hostId)) };
   const noteStanding = (hostId: string, standing: { readonly actsAsHostPerson: boolean }) =>
     paired.noted.push(`${hostId}:${standing.actsAsHostPerson}`);
-  return { useMobileThreadActions: () => ({ lastStanding, noteStanding }) };
+  const knownToolsOff = (hostId: string, threadId: string) =>
+    hostId === studio && threadId === "older-20";
+  return { useMobileThreadActions: () => ({ lastStanding, noteStanding, knownToolsOff }) };
 });
 // A row's own drawing is covered beside it; here each one is its title.
 vi.mock("./ThreadRow", () => ({
@@ -76,7 +78,8 @@ interface ArchivePage {
 
 /** A row's title is its thread id, and its day of the month orders it. */
 const archivedRow = (title: string) => ({
-  mode: "code",
+  mode: title.startsWith("Private") || title.startsWith("Older") ? "chat" : "code",
+  ...(title.startsWith("Private") ? { toolsOff: true } : {}),
   threadId: title.toLowerCase().replaceAll(" ", "-"),
   title,
   lifecycle: "archived",
@@ -174,6 +177,27 @@ const firstRead = "GET /api/thread-list?shelf=archived";
 const readBefore = (cursor: string) => `${firstRead}&before=${cursor}`;
 
 describe("the Archived screen", () => {
+  it("hides Tools off titles as soon as access narrows, including on an older list", async () => {
+    const reads = computer(studio, { "": { titles: ["Private 21", "Older 20"] } });
+    computer(laptop, { "": { titles: ["Private 19"] } });
+    const host = await openArchived();
+    expect(shownTitles(host)).toEqual(["Private 21", "Older 20", "Private 19"]);
+
+    paired.actingAsPerson.delete(studio);
+    const root = roots.at(-1);
+    await act(async () =>
+      root?.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ArchivedThreadsScreen, { onOpenThread: () => undefined }),
+        ),
+      ),
+    );
+    expect(shownTitles(host)).toEqual(["Private 19"]);
+    expect(reads).toEqual([firstRead]);
+  });
+
   it("shows the archive of each computer that lets this phone act as its person, and reads no other", async () => {
     const studioReads = computer(studio, { "": { titles: ["Studio thread 20"] } });
     const laptopReads = computer(laptop, { "": { titles: ["Laptop thread 21"] } });

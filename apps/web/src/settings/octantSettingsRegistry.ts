@@ -4,24 +4,15 @@ import { createSettingsRegistry, settingId, type SettingsRegistry } from "./regi
 /**
  * Durable Octant Settings registry.
  *
- * Only sections with working content are registered — there is no placeholder
- * scaffolding for future sections, so a mode with nothing of its own to
- * configure (Work) has no page. Section ids match the {@link SettingsSectionId}
- * information architecture in `@octant/contracts`, and the order here is the
- * order the navigation lists them in within each group.
- *
- * Opaque sections (Chat, Code, Providers & Models) carry section-level search
- * keywords but no individual settings, because their content is composed as an
- * opaque view owned by another feature. Deep links to an
- * opaque section open the section; focusing an exact control inside it is not
- * part of this foundation.
+ * Section and setting ids keep existing deep links working. Earlier names
+ * remain searchable as keywords while results use the labels people see now.
  */
 export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
   sections: [
     {
       ...octantSettingsNavigation.general,
       keywords:
-        "general enabled modes startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo",
+        "general available features startup default chat work updates version release threads completed settle settled put away archive snooze profile name email avatar gravatar initials colour color picture identity hide account emails usernames privacy screen share recording demo",
       settings: [
         {
           id: settingId("enable-chat"),
@@ -52,19 +43,19 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("next-message-suggestions-chat"),
           label: "Suggest my next message in text conversations",
           scope: "app",
-          keywords: "next message suggestion tab autocomplete chat mode",
+          keywords: "next message suggestion tab autocomplete chat",
         },
         {
           id: settingId("next-message-suggestions-work"),
           label: "Suggest my next message in older folder threads",
           scope: "app",
-          keywords: "next message suggestion tab autocomplete work mode",
+          keywords: "next message suggestion tab autocomplete work",
         },
         {
           id: settingId("next-message-suggestions-code"),
           label: "Suggest my next message in general threads",
           scope: "app",
-          keywords: "next message suggestion tab autocomplete code mode",
+          keywords: "next message suggestion tab autocomplete code",
         },
         {
           id: settingId("background-host"),
@@ -665,56 +656,56 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("chat-default-model"),
-          label: "Default Chat model",
+          label: "Default model for text conversations",
           scope: "app",
-          keywords: "default provider model new chat thread",
+          keywords: "default provider model new chat thread text conversations",
         },
         {
           id: settingId("chat-fallback-model"),
-          label: "Chat fallback model",
+          label: "Fallback model for text conversations",
           scope: "app",
           keywords: "fallback backup provider model chat",
         },
         {
           id: settingId("chat-personality"),
-          label: "Instructions for new Chat threads",
+          label: "Instructions for text conversations",
           scope: "app",
-          keywords: "instructions personality custom system prompt chat",
+          keywords: "instructions personality custom system prompt new chat threads",
         },
         {
           id: settingId("chat-research-enabled"),
           label: "Research by default",
           scope: "app",
-          keywords: "research web search default chat",
+          keywords: "research web search default chat text conversations",
         },
         {
           id: settingId("chat-research-backend"),
           label: "Default research backend",
           scope: "app",
-          keywords: "research backend web search octant searxng",
+          keywords: "research backend web search octant searxng chat text conversations",
         },
         {
           id: settingId("chat-restart-continuation"),
-          label: "Continue Chat threads after restart",
+          label: "Continue text conversations after restart",
           scope: "mode",
           keywords:
             "continue after restart crash reboot quit resume interrupted answer automatically recovery chat",
         },
         {
           id: settingId("work-default-model"),
-          label: "Default Work model",
+          label: "Default model for older folder threads",
           scope: "host",
           keywords: "work default provider model new threads",
         },
         {
           id: settingId("work-default-access"),
-          label: "Work access",
+          label: "Access for older folder threads",
           scope: "host",
           keywords: "work access ask first auto-accept accept edits approvals files permissions",
         },
         {
           id: settingId("work-auto-reviewer"),
-          label: "Work Auto reviewer",
+          label: "Auto reviewer for older folder threads",
           scope: "mode",
           keywords:
             "work auto reviewer octant shield provider review approvals approve automatic judge",
@@ -724,11 +715,11 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Strict",
           scope: "host",
           keywords:
-            "work strict octant limits environment telemetry secret files outside content provider own rules",
+            "work older folder threads strict octant limits environment telemetry secret files outside content provider own rules",
         },
         {
           id: settingId("work-restart-continuation"),
-          label: "Continue Work threads after restart",
+          label: "Continue older folder threads after restart",
           scope: "mode",
           keywords:
             "continue after restart crash reboot quit resume interrupted turn automatically recovery work",
@@ -744,14 +735,14 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("code-default-model"),
           label: "Default model",
           scope: "host",
-          keywords: "code default provider model new threads terminal",
+          keywords: "code default provider model new general threads terminal",
         },
         {
           id: settingId("code-require-git"),
-          label: "Code needs a Git repository",
+          label: "Require a Git repository",
           scope: "mode",
           keywords:
-            "git repository require plain folder default folder projectless no project threads without a project",
+            "code git repository require plain folder default folder projectless no project threads without a project",
         },
         {
           id: settingId("code-default-diff-layout"),
@@ -2201,7 +2192,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("thread-retention"),
           label: "Thread retention",
           scope: "host",
-          keywords: "thread retention window purge journal erase delete history",
+          keywords: "thread type retention window purge journal erase delete history",
         },
         {
           id: settingId("todo-list-host"),
@@ -2521,7 +2512,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("placement-project"),
-          label: "Link a Code Project",
+          label: "Link a Project",
           scope: "app",
           keywords: "load balancing matching repository computer project",
         },
@@ -2655,9 +2646,9 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("reset-layout"),
-          label: "This mode's layout",
+          label: "Pane layout",
           scope: "app",
-          keywords: "reset active mode layout workspace panes sidebar dock",
+          keywords: "reset restore current active workspace window panes splits start layout",
         },
         {
           id: settingId("reset-window-bounds"),
@@ -2690,7 +2681,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.usage,
       keywords:
-        "usage operational dashboard provider model host mode project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
+        "usage operational dashboard provider model host thread type project thread request shape attribution filters totals daily weekly cumulative top consumers measurement quality exact estimated reconciled stale unavailable export reset retention purge spend ceiling token budget",
       settings: [
         {
           id: settingId("spend-ceiling-shown"),

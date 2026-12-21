@@ -73,7 +73,7 @@ describe("Settings › Agent access", () => {
     const { bridge, commands } = administration(() => ({ kind: "grant", grant: view }));
     render(<AgentAccessSettingsSection administration={bridge} projectNames={projectNames} />);
     expect(
-      await screen.findByText(/Code in repo · up to Ask first · only its own threads/),
+      await screen.findByText(/General threads in repo · up to Ask first · only its own threads/),
     ).toBeTruthy();
     expect(screen.getByText(/2 threads started · 3 turns today/)).toBeTruthy();
     await userEvent.click(screen.getByRole("button", { name: "Confirm key" }));
@@ -117,7 +117,9 @@ describe("Settings › Agent access", () => {
     expect(makeGrant).toBeDisabled();
     expect(makeGrant).toHaveAccessibleDescription("Add a name for this grant.");
     await user.type(screen.getByLabelText("Name"), "Laptop agent");
-    expect(makeGrant).toHaveAccessibleDescription("Choose a Project for Code or Work.");
+    expect(makeGrant).toHaveAccessibleDescription(
+      "Choose a Project for general or older folder threads.",
+    );
     await user.click(screen.getByRole("checkbox", { name: "repo" }));
     expect(makeGrant).toBeEnabled();
 

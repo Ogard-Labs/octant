@@ -131,7 +131,7 @@ function senders(actions: ThreadRestShellActions) {
       // No Chat row offers Mark done, so nothing sends this; it is refused
       // here rather than sent as some other command.
       case "mark-done":
-        return { status: "refused", message: "A Chat thread has no Done mark." };
+        return { status: "refused", message: "Text conversations can’t be marked Done." };
     }
   };
   // Work has no controller of its own for thread metadata: a rest command

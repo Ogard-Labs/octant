@@ -1,8 +1,10 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -96,7 +98,24 @@ export function OutboxProvider(props: {
   readonly store?: OutboxStore;
 }) {
   const { environment, hosts, hostsLoaded, hostsError, health, transports } = useMobileSession();
-  const { refresh } = useMobileThreads();
+  const { refresh, rows, knownToolsOff } = useMobileThreads();
+  // A message can predate the phone learning that this Chat is Tools off.
+  // Check again before delivery without restarting the pump on every list read.
+  const rowsNow = useRef({ rows, knownToolsOff });
+  rowsNow.current = { rows, knownToolsOff };
+  const toolsOff = useCallback(
+    (message: Pick<WaitingMessage, "hostId" | "mode" | "threadId">) =>
+      message.mode === "chat" &&
+      (rowsNow.current.knownToolsOff(message.hostId, message.threadId) ||
+        rowsNow.current.rows.some(
+          (row) =>
+            row.hostId === message.hostId &&
+            row.mode === "chat" &&
+            row.threadId === message.threadId &&
+            row.toolsOff,
+        )),
+    [],
+  );
   const live = environment.kind === "live";
   const [store] = useState(
     () => props.store ?? (live ? (liveStore ??= createLiveStore()) : createDemoStore()),
@@ -126,11 +145,11 @@ export function OutboxProvider(props: {
               health.find((entry) => entry.hostId === transport.hostId)?.kind === "ready";
             return pairing === undefined || !ready
               ? []
-              : [{ hostId: transport.hostId, pairing, transport }];
+              : [{ hostId: transport.hostId, pairing, transport, toolsOff }];
           }),
       () => void refresh(),
     );
-  }, [health, live, pairings, refresh, store, transports]);
+  }, [health, live, pairings, refresh, store, toolsOff, transports]);
   useEffect(() => {
     // A list that could not be read is not a list without computers.
     if (hostsLoaded && hostsError === undefined)
@@ -158,6 +177,7 @@ export function OutboxProvider(props: {
       keep: (message) => {
         const pairing = pairings.get(message.hostId);
         if (pairing === undefined) return MOBILE_COPY.outboxNoComputer;
+        if (toolsOff(message)) return MOBILE_COPY.toolsOffReadOnly;
         const status = store.keep({ ...message, pairing });
         return status === "added" ? undefined : MOBILE_COPY.outboxRefusal[status];
       },
@@ -166,6 +186,7 @@ export function OutboxProvider(props: {
         const pairing = pairings.get(message.hostId);
         if (
           pairing?.hostKeyFingerprint !== message.pairing.hostKeyFingerprint ||
+          toolsOff(message) ||
           message.refused === undefined ||
           !store.read().outbox.messages.includes(message)
         )
@@ -173,7 +194,7 @@ export function OutboxProvider(props: {
         store.tryAgain(message.id, pairing);
       },
     }),
-    [messages, openAt, outbox, pairings, store, unsaved],
+    [messages, openAt, outbox, pairings, store, toolsOff, unsaved],
   );
   return <Context.Provider value={value}>{props.children}</Context.Provider>;
 }

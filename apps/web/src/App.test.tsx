@@ -1510,7 +1510,9 @@ describe("App", () => {
     await user.click(await within(onboarding).findByText("How providers work"));
     await user.click(await within(onboarding).findByRole("button", { name: "Provider settings" }));
     await user.click(await screen.findByRole("button", { name: "Threads & files" }));
-    await user.click(screen.getByRole("button", { name: "Default Code provider and model" }));
+    await user.click(
+      screen.getByRole("button", { name: "Default provider and model for general threads" }),
+    );
     await user.click(await screen.findByRole("option", { name: /Model B/ }));
     await user.click(screen.getByRole("button", { name: "Back to app" }));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Settings" })).toBeNull());

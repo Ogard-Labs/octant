@@ -24,6 +24,7 @@ import { formatCacheHit } from "@octant/domain";
 import { Copy, RefreshCw } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { THREAD_TYPE_FILTER_OPTIONS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
@@ -371,7 +372,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
             </>
           }
           {...(props.onBack === undefined ? {} : { onBack: props.onBack })}
-          detail={filtered ? `Filtered · ${zoneWords}` : `Every provider and mode · ${zoneWords}`}
+          detail={filtered ? `Filtered · ${zoneWords}` : `All providers and threads · ${zoneWords}`}
           title="Turn health"
         />
       )}
@@ -396,18 +397,13 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
           />
         </label>
         <label className="usage-workspace__field">
-          <span className="sr-only">Mode</span>
+          <span className="sr-only">Thread type</span>
           <OctantSelectField
-            aria-label="Filter diagnostics by mode"
+            aria-label="Filter diagnostics by thread type"
             onValueChange={(value) =>
               setFilter((previous) => withField(previous, "mode", value as OctantMode | ""))
             }
-            options={[
-              { id: "", label: "All modes" },
-              { id: "chat", label: "Chat" },
-              { id: "work", label: "Work" },
-              { id: "code", label: "Code" },
-            ]}
+            options={THREAD_TYPE_FILTER_OPTIONS}
             value={filter.mode ?? ""}
           />
         </label>

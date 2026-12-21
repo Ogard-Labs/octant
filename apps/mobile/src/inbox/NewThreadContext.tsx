@@ -364,8 +364,12 @@ export function NewThreadProvider(props: {
   const [pullRequestSource, setPullRequestSource] = useState<
     { readonly number: number; readonly projectId: string } | undefined
   >();
-  const [codeRetry, setCodeRetry] = useState<
-    (MobileCodeCreationRetry & { readonly scratch?: MobileCodeProjectOption }) | undefined
+  const [pendingRetry, setCodeRetry] = useState<
+    | (MobileCodeCreationRetry & {
+        readonly pairing: string;
+        readonly scratch?: MobileCodeProjectOption;
+      })
+    | undefined
   >();
   // The person's choices for the next Code thread; a Project's own habit
   // stands until they choose where it starts.
@@ -433,6 +437,10 @@ export function NewThreadProvider(props: {
   const draftHost = hosts.find((host) => host.hostId === placementTransport?.hostId);
   const newDraftKey =
     draftHost === undefined ? undefined : `${draftHost.hostKeyFingerprint}:${draftHost.hostId}:new`;
+  // A reconnect replaces the transport, but the same pairing must reconcile
+  // the original operation before it can start another turn.
+  const pairing = draftHost === undefined ? undefined : `${newDraftKey}:${draftHost.keyId}`;
+  const codeRetry = pendingRetry?.pairing === pairing ? pendingRetry : undefined;
   const promptNow = useRef(prompt);
   promptNow.current = prompt;
   const restoredDraft = useRef<string | undefined>(undefined);
@@ -518,9 +526,9 @@ export function NewThreadProvider(props: {
     },
     [linkedModel, setModelOptionValue],
   );
-  // A Code thread's first turn starts inside its creation, with no moment to
-  // hand it a file, so only Chat and Work offer one here.
-  const attachmentMode = composerMode === "work" ? "work" : "chat";
+  const usingScratch =
+    composerMode === "work" && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
+  const attachmentMode = usingScratch ? "code" : composerMode;
   const attachmentOffer = useMemo(
     () => mobileAttachmentOffer(attachmentMode, effectiveSelectedModel),
     [attachmentMode, effectiveSelectedModel],
@@ -581,7 +589,6 @@ export function NewThreadProvider(props: {
   );
 
   useEffect(() => {
-    setCodeRetry(undefined);
     setSelectedTerminalSession(undefined);
     setSessionPickerOpen(false);
   }, [placementTransport]);
@@ -630,11 +637,71 @@ export function NewThreadProvider(props: {
     };
   }, [placementTransport, projectRequestGuard]);
 
+  const creatingRef = useRef(creating);
+  creatingRef.current = creating;
+  const promptRef = useRef(prompt);
+  promptRef.current = prompt;
+  const composerModeRef = useRef(composerMode);
+  composerModeRef.current = composerMode;
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
+  const todoSourceRef = useRef(todoSource);
+  todoSourceRef.current = todoSource;
+  const pullRequestSourceRef = useRef(pullRequestSource);
+  pullRequestSourceRef.current = pullRequestSource;
+  const linkedModelOptionIdRef = useRef(linkedModelOptionId);
+  linkedModelOptionIdRef.current = linkedModelOptionId;
+  const linkedModelOptionValuesRef = useRef(linkedModelOptionValues);
+  linkedModelOptionValuesRef.current = linkedModelOptionValues;
+  const linkedBranchRef = useRef(linkedBranch);
+  linkedBranchRef.current = linkedBranch;
+  const heldAttachmentsRef = useRef(firstFiles.held);
+  heldAttachmentsRef.current = firstFiles.held;
+
+  const takeAll = firstFiles.takeAll;
+  const captureCurrentDraft = useCallback((): RetainedNewThreadDraft | undefined => {
+    const currentPrompt = promptRef.current;
+    const currentAttachments = takeAll();
+    if (currentPrompt.trim().length === 0 && currentAttachments.length === 0) return undefined;
+    const mode = composerModeRef.current;
+    const retainedProjectId = projectIdRef.current;
+    return {
+      id: globalThis.crypto.randomUUID(),
+      mode,
+      hostId,
+      prompt: currentPrompt,
+      ...(retainedProjectId === undefined ? {} : { projectId: retainedProjectId }),
+      attachments: currentAttachments,
+      ...(linkedModelOptionIdRef.current === undefined
+        ? {}
+        : {
+            linkedModelOptionId: linkedModelOptionIdRef.current,
+            ...(Object.keys(linkedModelOptionValuesRef.current).length === 0
+              ? {}
+              : { linkedModelOptionValues: { ...linkedModelOptionValuesRef.current } }),
+          }),
+      ...(linkedBranchRef.current === undefined ? {} : { linkedBranch: linkedBranchRef.current }),
+      ...(todoSourceRef.current === undefined ? {} : { todoSource: todoSourceRef.current }),
+      ...(pullRequestSourceRef.current === undefined
+        ? {}
+        : { pullRequestSource: pullRequestSourceRef.current }),
+    };
+  }, [takeAll, hostId]);
+
+  const retainCurrentDraft = useCallback(() => {
+    const saved = captureCurrentDraft();
+    if (saved !== undefined) setRetainedDrafts((current) => [saved, ...current]);
+  }, [captureCurrentDraft]);
+
   useEffect(() => {
     // Without a computer for new threads the page still opens, as a Chat that
     // says why it cannot send; until the paired list is read, the Start waits.
     const ready = projectsRead !== "no" || (placementTransport === undefined && hostsLoaded);
-    if (todoStart === undefined || !ready) return;
+    if (todoStart === undefined || !ready || creatingRef.current) return;
+    retainCurrentDraft();
+    setSelectedTerminalSession(undefined);
+    setStartAsCoordinator(false);
+    setLinkedModelOptionValues({});
     const draft = mobileTodoStartDraft(todoStart, {
       hostId: placementTransport?.hostId ?? "",
       workProjects,
@@ -665,12 +732,12 @@ export function NewThreadProvider(props: {
     openPage,
     placementTransport,
     projectsRead,
+    creating,
+    retainCurrentDraft,
     todoStart,
     workProjects,
   ]);
   const selectedWorkProject = workProjects.find((project) => project.projectId === projectId);
-  const usingScratch =
-    composerMode === "work" && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
   const selectedCodeProject = codeProjects.find((project) => project.projectId === projectId);
   // The link is sent once the host answered with the thread, before the person
   // reads it; a list that refuses or cannot be reached leaves the thread as it is.
@@ -728,15 +795,12 @@ export function NewThreadProvider(props: {
       setComposerError(placementAccessReason);
       return;
     }
-    if ((mode === "code" || codeRetry?.scratch !== undefined) && outgoingAttachments.length > 0) {
-      setComposerError(MOBILE_COPY.newThreadCodeNoFiles);
-      return;
-    }
-    const attach =
+    // Older hosts may return a Work folder. Upload to the thread the host actually created.
+    const attachFor = (destination: MobileCreateMode) =>
       outgoingAttachments.length === 0
         ? undefined
         : (threadId: string) =>
-            firstFiles.upload(placementTransport, threadId, outgoingAttachments);
+            firstFiles.upload(placementTransport, threadId, outgoingAttachments, destination);
     creatingRef.current = true;
     setCreating(true);
     setComposerError(undefined);
@@ -744,15 +808,10 @@ export function NewThreadProvider(props: {
     try {
       let targetWorkProject = selectedWorkProject;
       if (usingScratch) {
-        if (outgoingAttachments.length === 0) {
-          const words = outgoingPrompt.trim();
-          if (
-            !words ||
-            new TextEncoder().encode(words).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
-          ) {
-            setComposerError("Enter a message of up to 64 KiB before starting a thread.");
-            return;
-          }
+        const words = outgoingPrompt.trim();
+        if (!words || new TextEncoder().encode(words).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
+          setComposerError("Enter a message of up to 64 KiB before starting a thread.");
+          return;
         }
         if (outgoingSelectedModel === undefined) {
           setComposerError("Choose a model from your computer before starting a thread.");
@@ -761,14 +820,10 @@ export function NewThreadProvider(props: {
         if (codeRetry?.scratch !== undefined) {
           scratchCode = codeRetry.scratch;
         } else {
-          // A first message with files needs the host's upload-before-turn path.
-          const created =
-            outgoingAttachments.length === 0
-              ? await createMobileScratchProject(placementTransport, {
-                  title: outgoingPrompt,
-                  projectType: "code",
-                })
-              : await createMobileScratchProject(placementTransport, { title: outgoingPrompt });
+          const created = await createMobileScratchProject(placementTransport, {
+            title: outgoingPrompt,
+            projectType: "code",
+          });
           if (created.status === "refused") {
             setComposerError(created.message);
             return;
@@ -791,6 +846,7 @@ export function NewThreadProvider(props: {
           outgoingLinkedBranch === undefined
             ? proposal
             : { ...proposal, proposedBaseBranch: outgoingLinkedBranch };
+        const attach = attachFor("code");
         const row = await createMobileCodeFromPrompt({
           transport: placementTransport,
           prompt: outgoingPrompt,
@@ -824,8 +880,10 @@ export function NewThreadProvider(props: {
               : confirmDeliveryAsShown(target);
           },
           onCreated: started,
+          ...(attach === undefined ? {} : { attach }),
           ...(codeRetry === undefined ? {} : { retry: codeRetry }),
         });
+        firstFiles.sent();
         if (promptRef.current === outgoingPrompt) setPrompt("");
         setLinkedModelOptionId(undefined);
         setLinkedModelOptionValues({});
@@ -847,6 +905,7 @@ export function NewThreadProvider(props: {
           setComposerError(MOBILE_COPY.workNoProject);
           return;
         }
+        const attach = attachFor("work");
         const row = await createMobileWorkFromPrompt({
           transport: placementTransport,
           prompt: outgoingPrompt,
@@ -882,7 +941,7 @@ export function NewThreadProvider(props: {
         outgoingPrompt,
         started,
         typedClaim.typedByPerson,
-        attach,
+        attachFor("chat"),
         outgoingLinkedModel === undefined
           ? undefined
           : {
@@ -901,10 +960,12 @@ export function NewThreadProvider(props: {
       void refresh();
       onOpenThread(row);
     } catch (cause) {
-      if (cause instanceof MobileCodeCreationFailure) {
-        setCodeRetry(
-          scratchCode === undefined ? cause.retry : { ...cause.retry, scratch: scratchCode },
-        );
+      if (cause instanceof MobileCodeCreationFailure && pairing !== undefined) {
+        setCodeRetry({
+          ...cause.retry,
+          pairing,
+          ...(scratchCode === undefined ? {} : { scratch: scratchCode }),
+        });
       }
       setComposerError(
         cause instanceof MobileInboxFailure
@@ -970,6 +1031,10 @@ export function NewThreadProvider(props: {
   }, [firstFiles.held.length, openPage]);
   const startCodeThreadFromPullRequest = useCallback(
     (source: PullRequestCodeThreadSource) => {
+      if (creatingRef.current) return;
+      retainCurrentDraft();
+      setSelectedTerminalSession(undefined);
+      setStartAsCoordinator(false);
       const forgeHost = source.host?.trim();
       const origin = forgeHost && forgeHost.length > 0 ? forgeHost : "github.com";
       const url =
@@ -993,7 +1058,7 @@ export function NewThreadProvider(props: {
       setCodeRetry(undefined);
       openPage();
     },
-    [openPage, setPlacementHostId],
+    [openPage, retainCurrentDraft, setPlacementHostId],
   );
   const handledQuickActionKey = useRef(0);
   useEffect(() => {
@@ -1003,64 +1068,11 @@ export function NewThreadProvider(props: {
     openNewThread();
   }, [openNewThread, props.quickActionNewChatKey]);
 
-  const creatingRef = useRef(creating);
-  creatingRef.current = creating;
-  const promptRef = useRef(prompt);
-  promptRef.current = prompt;
-  const composerModeRef = useRef(composerMode);
-  composerModeRef.current = composerMode;
-  const projectIdRef = useRef(projectId);
-  projectIdRef.current = projectId;
-  const todoSourceRef = useRef(todoSource);
-  todoSourceRef.current = todoSource;
-  const pullRequestSourceRef = useRef(pullRequestSource);
-  pullRequestSourceRef.current = pullRequestSource;
-  const linkedModelOptionIdRef = useRef(linkedModelOptionId);
-  linkedModelOptionIdRef.current = linkedModelOptionId;
-  const linkedModelOptionValuesRef = useRef(linkedModelOptionValues);
-  linkedModelOptionValuesRef.current = linkedModelOptionValues;
-  const linkedBranchRef = useRef(linkedBranch);
-  linkedBranchRef.current = linkedBranch;
-  const heldAttachmentsRef = useRef(firstFiles.held);
-  heldAttachmentsRef.current = firstFiles.held;
-
-  const captureCurrentDraft = useCallback((): RetainedNewThreadDraft | undefined => {
-    const currentPrompt = promptRef.current;
-    const currentAttachments = firstFiles.takeAll();
-    if (currentPrompt.trim().length === 0 && currentAttachments.length === 0) return undefined;
-    const mode = composerModeRef.current;
-    const retainedProjectId = projectIdRef.current;
-    return {
-      id: globalThis.crypto.randomUUID(),
-      mode,
-      hostId,
-      prompt: currentPrompt,
-      ...(retainedProjectId === undefined ? {} : { projectId: retainedProjectId }),
-      attachments: currentAttachments,
-      ...(linkedModelOptionIdRef.current === undefined
-        ? {}
-        : {
-            linkedModelOptionId: linkedModelOptionIdRef.current,
-            ...(Object.keys(linkedModelOptionValuesRef.current).length === 0
-              ? {}
-              : { linkedModelOptionValues: { ...linkedModelOptionValuesRef.current } }),
-          }),
-      ...(linkedBranchRef.current === undefined ? {} : { linkedBranch: linkedBranchRef.current }),
-      ...(todoSourceRef.current === undefined ? {} : { todoSource: todoSourceRef.current }),
-      ...(pullRequestSourceRef.current === undefined
-        ? {}
-        : { pullRequestSource: pullRequestSourceRef.current }),
-    };
-  }, [firstFiles, hostId]);
-
   const applyPromptLink = useCallback(
     (link: MobilePromptLinkTarget, retainCurrent: boolean) => {
       if (creatingRef.current) return;
       if (retainCurrent) {
-        const saved = captureCurrentDraft();
-        if (saved !== undefined) {
-          setRetainedDrafts((current) => [saved, ...current]);
-        }
+        retainCurrentDraft();
       } else {
         // Ensure no lingering attachments carry over into an incoming linked prompt.
         for (const file of firstFiles.takeAll()) {
@@ -1128,7 +1140,7 @@ export function NewThreadProvider(props: {
       );
       setPendingPromptLink(undefined);
     },
-    [captureCurrentDraft, firstFiles, hostId],
+    [retainCurrentDraft, firstFiles, hostId],
   );
 
   const restoreRetainedDraft = useCallback(
@@ -1143,6 +1155,8 @@ export function NewThreadProvider(props: {
       ]);
       setPendingPromptLink(undefined);
       setPendingPromptHints(undefined);
+      if (target.hostId !== undefined && target.hostId !== hostId)
+        setPlacementHostId(target.hostId);
       setSelection({ mode: target.mode, hostId: target.hostId, projectId: target.projectId });
       setStartAsCoordinator(false);
       setPrompt(target.prompt);
@@ -1157,7 +1171,7 @@ export function NewThreadProvider(props: {
       setDraftNotice(undefined);
       setCodeRetry(undefined);
     },
-    [captureCurrentDraft, firstFiles],
+    [captureCurrentDraft, firstFiles, hostId, setPlacementHostId],
   );
 
   const discardRetainedDraft = useCallback((draftId: string) => {
@@ -1338,10 +1352,7 @@ export function NewThreadProvider(props: {
       held: firstFiles.held,
       onRemove: firstFiles.remove,
       onPressAttach:
-        composerMode === "code" ||
-        attachmentOffer.sources.length === 0 ||
-        placementTransport === undefined ||
-        !staleGate.allowProductMutations
+        attachmentOffer.sources.length === 0 || !composerEditable
           ? undefined
           : () => setAttachOpen(true),
     },

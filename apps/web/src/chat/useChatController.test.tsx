@@ -2766,7 +2766,7 @@ describe("useChatController", () => {
 
     await waitFor(() => expect(result.current.bootstrap?.settings).toEqual(updated.settings));
     expect(result.current.settingsMessage).toMatch(
-      /changed elsewhere.*review them and save again/i,
+      /changed elsewhere.*review the updated values and save again/i,
     );
   });
 

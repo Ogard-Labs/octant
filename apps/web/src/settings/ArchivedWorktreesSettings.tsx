@@ -85,7 +85,7 @@ export function ArchivedWorktreesSettings(props: ArchivedWorktreesSettingsProps)
               <SettingRow
                 description={
                   <>
-                    {props.projectNames.get(String(worktree.projectId)) ?? "Code Project"} ·{" "}
+                    {props.projectNames.get(String(worktree.projectId)) ?? "Project"} ·{" "}
                     <span className="archived-worktrees__mono">{worktree.branch}</span>
                     {isSet ? (
                       <>

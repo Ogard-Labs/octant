@@ -84,7 +84,7 @@ export function CleanedUpWorktreesSettings(props: CleanedUpWorktreesSettingsProp
                 <SettingRow
                   description={
                     <>
-                      {props.projectNames.get(String(worktree.projectId)) ?? "Code Project"} ·{" "}
+                      {props.projectNames.get(String(worktree.projectId)) ?? "Project"} ·{" "}
                       <span className="archived-worktrees__mono">{worktree.branch}</span> ·{" "}
                       {STATE_COPY[worktree.state]}
                     </>

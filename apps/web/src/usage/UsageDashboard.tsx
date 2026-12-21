@@ -28,6 +28,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
+import { THREAD_TYPE_FILTER_OPTIONS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
@@ -52,13 +53,6 @@ const VIEWING_TIME_ZONE =
   Intl.DateTimeFormat().resolvedOptions().timeZone.trim() === ""
     ? "UTC"
     : Intl.DateTimeFormat().resolvedOptions().timeZone;
-
-const MODE_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
-  { value: "", label: "All modes" },
-  { value: "chat", label: "Chat" },
-  { value: "work", label: "Work" },
-  { value: "code", label: "Code" },
-];
 
 const QUALITY_OPTIONS: ReadonlyArray<{ readonly value: string; readonly label: string }> = [
   { value: "", label: "All quality" },
@@ -665,17 +659,14 @@ function UsageFilters({ filter, onChange, open }: UsageFiltersProps) {
         />
       </label>
       <label className="usage-dashboard__field">
-        <span>Mode</span>
+        <span>Thread type</span>
         <OctantSelectField
-          aria-label="Filter by mode"
+          aria-label="Filter by thread type"
           className="usage-dashboard__select window-no-drag"
           onValueChange={(value) =>
             update("mode", value === "" ? undefined : (value as UsageQueryFilter["mode"]))
           }
-          options={MODE_OPTIONS.map((option) => ({
-            id: option.value,
-            label: option.label,
-          }))}
+          options={THREAD_TYPE_FILTER_OPTIONS}
           value={filter.mode ?? ""}
         />
       </label>

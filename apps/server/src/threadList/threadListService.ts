@@ -36,6 +36,7 @@ interface ListedThread {
   readonly version: number;
   readonly providerInstanceId?: string | undefined;
   readonly projectId?: string | undefined;
+  readonly toolsOff?: true | undefined;
   readonly completedAt?: UtcTimestamp | undefined;
   readonly snooze?: ThreadSnooze | undefined;
   readonly quietUpdate?: ThreadQuietUpdate | undefined;
@@ -423,6 +424,7 @@ function candidate(
       ? {}
       : { providerInstanceId: String(thread.providerInstanceId) }),
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
+    ...(mode === "chat" && thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.snooze === undefined ? {} : { snooze: thread.snooze }),
     ...(thread.quietUpdate === undefined ? {} : { quietUpdate: thread.quietUpdate }),

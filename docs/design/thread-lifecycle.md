@@ -12,8 +12,9 @@ Project, files and permissions. A saved view cannot convert a thread or
 grant access. Navigator's private conversation stays out of this list.
 
 New general-purpose threads use Code. An existing Project or a restored
-draft can still require its original route. The [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
-also keeps the existing upload path for a first message with files.
+draft can still require its original route. On the [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
+the first message can include files without changing the destination.
+The phone stages them against the confirmed thread before its first turn.
 Code remains available. Desktop Settings calls the Chat and Work switches
 **Text conversations** and **Older folder threads**. The host still enforces
 each switch independently and keeps the data when a switch is off.

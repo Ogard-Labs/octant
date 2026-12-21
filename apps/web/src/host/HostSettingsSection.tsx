@@ -34,6 +34,7 @@ import {
   useHostPrivacyExport,
 } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { THREAD_TYPE_LABELS, THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -848,7 +849,7 @@ function PrivacyTargetSearch({
         {matches.map((target) => (
           <li key={target.id}>
             <OctantButton onClick={() => onSelect(target.id)} type="button" variant="secondary">
-              {target.title} ({target.mode})
+              {target.title} ({THREAD_TYPE_LABELS[target.mode]})
             </OctantButton>
           </li>
         ))}
@@ -1016,9 +1017,9 @@ function ThreadRetentionPanel({
         {scopeKind === "thread" ? (
           <>
             <SettingRow
-              description="The mode the thread is in."
+              description="Choose which threads to search."
               htmlFor="thread-retention-mode"
-              label="Mode"
+              label="Thread type"
               scope="host"
               settingId="thread-retention-mode"
             >
@@ -1035,11 +1036,7 @@ function ThreadRetentionPanel({
                     }
                   }
                 }}
-                options={[
-                  { id: "chat", label: "Chat" },
-                  { id: "work", label: "Work" },
-                  { id: "code", label: "Code" },
-                ]}
+                options={THREAD_TYPE_OPTIONS}
                 value={mode}
               />
             </SettingRow>

@@ -274,7 +274,7 @@ describe("CodeProjectPullRequests", () => {
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
-    await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
+    await user.click(screen.getByRole("combobox", { name: "Repairing thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
     const start = screen.getByRole("button", { name: "Start babysitting" });
     await waitFor(() => expect(start).toBeEnabled());
@@ -293,11 +293,11 @@ describe("CodeProjectPullRequests", () => {
     });
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#13" }));
-    expect(await screen.findByText(/No Code thread is linked to this pull request/)).toBeVisible();
+    expect(await screen.findByText(/No thread is linked to this pull request/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
   });
 
-  it("offers to start a Code thread for a pull request no thread is linked to", async () => {
+  it("offers to start a thread for a pull request no thread is linked to", async () => {
     const user = userEvent.setup();
     const base = view().rows[0]!;
     const unlinked = { ...base, number: 13, linkedThreads: [] };
@@ -315,7 +315,7 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Babysit octant/octant#13" }));
-    await user.click(await screen.findByRole("button", { name: "Start a Code thread for #13" }));
+    await user.click(await screen.findByRole("button", { name: "Start a thread for #13" }));
     expect(onStartThread).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ number: 13, repositoryName: unlinked.repositoryName }),
     );

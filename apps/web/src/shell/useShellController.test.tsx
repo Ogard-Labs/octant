@@ -2749,6 +2749,10 @@ describe("useShellController", () => {
     expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
     expect(server.read().workspace.activeMode).toBe("code");
 
+    await act(async () => result.current.setMode("chat"));
+    expect(result.current.errorMessage).toBe("Text conversations are turned off in Settings.");
+    expect(server.read().workspace.activeMode).toBe("code");
+
     await act(async () => result.current.updateSettings({ chatEnabled: true }));
     expect(result.current.workspace?.activeMode).toBe("code");
     expect(result.current.workspace?.layouts.chat).toEqual(chatLayout);
@@ -3050,6 +3054,18 @@ describe("useShellController", () => {
     expect(result.current.announcement).toBe("Pane closed.");
     expect(result.current.workspace!.layouts.code).toEqual(original);
 
+    await act(async () => result.current.splitPane(original.paneId, "vertical"));
+    const splitLayout = result.current.workspace!.layouts.code;
+    await act(async () => result.current.setMode("chat"));
+    const chat = firstPane(result.current.workspace!.layouts.chat);
+    await act(async () => result.current.splitPane(chat.paneId, "horizontal"));
+    expect(result.current.workspace!.layouts.chat.kind).toBe("split");
+    await act(async () => result.current.resetActiveLayout());
+    expect(result.current.announcement).toBe("Pane layout reset.");
+    expect(result.current.workspace!.layouts.chat).toEqual(chat);
+    expect(result.current.workspace!.layouts.code).toEqual(splitLayout);
+
+    await act(async () => result.current.setMode("code"));
     await act(async () => result.current.resetActiveLayout());
     expect(result.current.workspace!.layouts.code).toEqual(original);
     expect(String(result.current.workspace!.activePaneIds.code)).toBe(String(original.paneId));

@@ -106,6 +106,7 @@ function OutboxMessages(props: { readonly onOpenThread: (row: MobileInboxRow) =>
             : undefined;
         const session = lastStanding(hostId);
         const writable =
+          !row?.toolsOff &&
           session &&
           conversationComposerAccess(listMobileThreadSurfaces({ mode, session })).editable;
         const canRetry = row && state === "ready" && writable;

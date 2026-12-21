@@ -19,7 +19,11 @@ export function useKeptThreadPage(input: {
   readonly live: KeptThreadPage | undefined;
   /** The computer cannot be reached now. */
   readonly unreachable: boolean;
-}): { readonly shown: KeptThreadPage | undefined; readonly savedAt: string | undefined } {
+}): {
+  readonly shown: KeptThreadPage | undefined;
+  readonly savedAt: string | undefined;
+  readonly checking: boolean;
+} {
   const { selected, keptPages, live, unreachable } = input;
   const identity =
     selected === undefined ? undefined : `${selected.hostId}:${selected.mode}:${selected.threadId}`;
@@ -58,14 +62,14 @@ export function useKeptThreadPage(input: {
   }, [identity, keptPages]);
 
   const [kept, setKept] = useState<
-    { identity: string; page: KeptThreadPage; savedAt: string } | undefined
+    { identity: string; page?: KeptThreadPage; savedAt?: string } | undefined
   >();
   useEffect(() => {
     if (identity === undefined || selected === undefined || keptPages === undefined) return;
     if (hasLive || !unreachable) return;
     let gone = false;
     void keptPages.threadPage(selected.hostId, selected.mode, selected.threadId).then((found) => {
-      if (!gone && found !== undefined) setKept({ identity, ...found });
+      if (!gone) setKept({ identity, ...found });
     });
     return () => {
       gone = true;
@@ -75,5 +79,14 @@ export function useKeptThreadPage(input: {
 
   const shown =
     !hasLive && unreachable && kept !== undefined && kept.identity === identity ? kept : undefined;
-  return { shown: shown?.page, savedAt: shown?.savedAt };
+  return {
+    shown: shown?.page,
+    savedAt: shown?.savedAt,
+    checking:
+      !hasLive &&
+      unreachable &&
+      keptPages !== undefined &&
+      identity !== undefined &&
+      shown === undefined,
+  };
 }

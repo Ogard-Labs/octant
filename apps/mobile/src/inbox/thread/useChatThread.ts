@@ -46,6 +46,7 @@ export function useChatThread(
   input: ThreadHookInput & {
     readonly modelOptions: ReadonlyArray<MobileModelOption>;
     readonly modelSession?: string | undefined;
+    readonly toolsOff?: boolean;
     readonly focusTurnId?: string;
   },
 ) {
@@ -54,10 +55,18 @@ export function useChatThread(
   const identity = target?.identity;
   const threadId = target?.threadId;
   const enabled = target?.mode === "chat";
-  const [loaded, setLoaded] = useState<ChatThreadView | undefined>();
-  // A view that belongs to another thread is never exposed: the reset effect
-  // below runs after the first render of a new selection.
-  const view = loaded !== undefined && String(loaded.thread.id) === threadId ? loaded : undefined;
+  const [loaded, setLoaded] = useState<
+    { readonly identity: string; readonly view: ChatThreadView } | undefined
+  >();
+  // The reset effect runs after render. Another computer can have the same
+  // thread ID without sharing either this history or its Tools off choice.
+  const view =
+    loaded !== undefined &&
+    loaded.identity === identity &&
+    String(loaded.view.thread.id) === threadId
+      ? loaded.view
+      : undefined;
+  const toolsOff = input.toolsOff === true || view?.thread.toolsOff === true;
   const viewRef = useRef(view);
   viewRef.current = view;
   // Whether the thread holds turns before the oldest one on the phone, and how
@@ -75,10 +84,14 @@ export function useChatThread(
   const [earlier, setEarlier] = useState<"idle" | "loading" | "failed">("idle");
   // The loop reads the view back through the ref, so a change sets it at once
   // instead of waiting for the next render.
-  const showView = useCallback((next: ChatThreadView) => {
-    viewRef.current = next;
-    setLoaded(next);
-  }, []);
+  const showView = useCallback(
+    (next: ChatThreadView) => {
+      if (identity === undefined) return;
+      viewRef.current = next;
+      setLoaded({ identity, view: next });
+    },
+    [identity],
+  );
   const applyTail = useCallback(
     (tail: MobileChatTail) => {
       showView(tail.view);
@@ -102,7 +115,10 @@ export function useChatThread(
   const [pendingPrompt, setPendingPrompt] = useState<string | undefined>();
   const [pendingFailure, setPendingFailure] = useState<string | undefined>();
   const [toolsChanged, setToolsChanged] = useState(false);
-  const attachments = useThreadAttachments("chat", input);
+  const attachments = useThreadAttachments("chat", {
+    ...input,
+    target: toolsOff || !view ? undefined : target,
+  });
   const pendingAttachments = attachments.pending;
   const [modelOptionId, setModelOptionIdState] = useState<string | undefined>();
   // The person's own choice of the model's settings; absent, the thread's own apply.
@@ -150,6 +166,7 @@ export function useChatThread(
     chosenValues ?? view?.thread.modelOptionValues,
   );
   const setModelOptionId = (id: string) => {
+    if (toolsOff) return;
     setModelOptionIdState(id);
     const next = modelOptions.find((option) => option.id === id);
     setChosenValues((previous) =>
@@ -157,6 +174,7 @@ export function useChatThread(
     );
   };
   const setModelOptionValue = (optionId: string, value: string | undefined) => {
+    if (toolsOff) return;
     const rest = Object.fromEntries(
       Object.entries(modelOptionValues).filter(([id]) => id !== optionId),
     );
@@ -209,7 +227,13 @@ export function useChatThread(
   }, [enabled, guard, hasView, heldNow, identity, setHasEarlier, showView, threadId, transport]);
 
   const mutateView = (failure: string, run: () => Promise<unknown>) => {
-    if (!enabled || transport === undefined || view === undefined || identity === undefined) {
+    if (
+      toolsOff ||
+      !enabled ||
+      transport === undefined ||
+      view === undefined ||
+      identity === undefined
+    ) {
       return Promise.resolve(undefined);
     }
     return runMutation({
@@ -229,7 +253,7 @@ export function useChatThread(
   // The model and settings the person chose that the thread does not run yet:
   // they go with the next message sent, never with one that waits in the queue.
   const chosenChange = (() => {
-    if (view === undefined) return undefined;
+    if (toolsOff || view === undefined) return undefined;
     const decoded =
       modelOptionId === undefined ? undefined : decodeMobileModelOptionId(modelOptionId);
     const needsChange =
@@ -254,6 +278,7 @@ export function useChatThread(
       ? { selectedId: modelOptionId, values: chosenValues }
       : undefined;
   const restoreModelChoice = (choice: ChatModelChoice) => {
+    if (toolsOff) return;
     const model = modelOptions.find((option) => option.id === choice.selectedId);
     if (!model) return;
     setModelOptionIdState(model.id);

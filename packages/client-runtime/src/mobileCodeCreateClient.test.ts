@@ -109,6 +109,7 @@ describe("mobile Code creation", () => {
    */
   it("binds the Project's current checkout instead of creating a managed worktree", async () => {
     const commands: Array<Record<string, unknown>> = [];
+    const fileId = "85000000-0000-4000-8000-000000000001";
     const fetch = vi.fn(async (request: { method: string; path: string; body?: string }) => {
       if (request.method === "GET" && request.path === "/api/code/bootstrap") {
         return Response.json({
@@ -195,6 +196,11 @@ describe("mobile Code creation", () => {
         modelId: "gpt-5.6",
         modelOptionValues: { effort: "high" },
         threadId,
+        attach: async (id) => {
+          expect(id).toBe(threadId);
+          expect(commands.at(-1)?.kind).toBe("create-code-thread");
+          return [fileId];
+        },
         confirmDeliveryTarget: vi.fn(async (proposal) => {
           expect(proposal).toMatchObject({
             workspace: "current-checkout",
@@ -233,6 +239,7 @@ describe("mobile Code creation", () => {
         deliveryTarget: { branchIntent: "development" },
       },
     });
+    expect(commands[3]).toMatchObject({ threadId, attachmentIds: [fileId] });
   });
 
   it("starts a Code thread from the phone without reading the host's Code bootstrap", async () => {
@@ -265,6 +272,61 @@ describe("mobile Code creation", () => {
       }),
     ).rejects.toMatchObject({ category: "rejected" });
     expect(paths).toEqual(["/api/code/settings", "/api/code/commands"]);
+  });
+
+  it("does not send a No project file to a repository or to a different thread", async () => {
+    const folder = { ...checkout, kind: "plain-folder", head: { kind: "none" } };
+    for (const prepared of [checkout, folder]) {
+      const paths: string[] = [];
+      const attach = vi.fn(async () => ["85000000-0000-4000-8000-000000000001"]);
+      const transport: MobileRemoteTransport = {
+        hostId,
+        authenticatedFetch: async (request) => {
+          if (request.path === "/api/code/settings") {
+            return Response.json({
+              defaultExecutionPolicy: "approval-gated",
+              defaultPermissionPersistence: "current-session",
+              version: 1,
+              updatedAt: now,
+            });
+          }
+          const command = JSON.parse(String(request.body)) as {
+            readonly kind: string;
+            readonly thread?: Record<string, unknown>;
+          };
+          paths.push(command.kind);
+          if (command.kind === "prepare-code-project-checkout") {
+            return Response.json({
+              kind: "checkout-prepared",
+              bindingRevisionId,
+              checkout: prepared,
+            });
+          }
+          return Response.json({
+            kind: "thread-created",
+            thread: { ...command.thread, id: "60000000-0000-4000-8000-000000000098" },
+          });
+        },
+      };
+      await expect(
+        createMobileCodeFromPrompt({
+          transport,
+          prompt: "Plan the trip",
+          project: { projectId, name: "Trip", origin: "scratch", root: "/private/trip" },
+          providerInstanceId,
+          modelId: "gpt-5.6",
+          threadId,
+          confirmDeliveryTarget: async () => confirmedDeliveryTarget,
+          attach,
+        }),
+      ).rejects.toMatchObject({ category: "rejected" });
+      expect(paths).toEqual(
+        prepared === checkout
+          ? ["prepare-code-project-checkout"]
+          : ["prepare-code-project-checkout", "create-code-thread"],
+      );
+      expect(attach).not.toHaveBeenCalled();
+    }
   });
 
   it("fails closed when the host refuses the Project checkout", async () => {
@@ -527,7 +589,7 @@ describe("mobile Code creation", () => {
     ]);
   });
 
-  it("reuses the created thread after evidence staging or first-turn startup fails", async () => {
+  it("reuses the created thread after evidence staging, attachment upload or first-turn startup fails", async () => {
     const calls: string[] = [];
     const startRequestIdentities: Array<{
       readonly kind?: string;
@@ -665,6 +727,14 @@ describe("mobile Code creation", () => {
       operationId: "81000000-0000-4000-8000-000000000001",
       sessionId: "82000000-0000-4000-8000-000000000001",
     });
+    for (const ids of [[], ["invalid"]]) {
+      const attach = vi.fn(async () => ids);
+      await expect(
+        createMobileCodeFromPrompt({ ...baseInput, retry: firstRetry, attach }),
+      ).rejects.toMatchObject({ category: "rejected", retry: { threadId } });
+      expect(attach).toHaveBeenCalledWith(threadId);
+      expect(startAttempts).toBe(0);
+    }
     await expect(
       createMobileCodeFromPrompt({
         ...baseInput,
@@ -699,6 +769,8 @@ describe("mobile Code creation", () => {
   });
 
   it("reconciles a recorded provider result instead of retrying the start command", async () => {
+    let refused = false;
+    const attach = vi.fn(async () => ["85000000-0000-4000-8000-000000000002"]);
     const operationId = "81000000-0000-4000-8000-000000000001";
     const createdThread = {
       id: threadId,
@@ -748,7 +820,13 @@ describe("mobile Code creation", () => {
             occurredAt: now,
             event: {
               kind: "operation-result",
-              result: { kind: "provider-turn-state", operationId, state: "running" },
+              result: refused
+                ? {
+                    kind: "operation-failed",
+                    operationId,
+                    failure: { category: "failed", message: "File missing." },
+                  }
+                : { kind: "provider-turn-state", operationId, state: "running" },
             },
           })}\n`,
           { headers: { "content-type": "application/x-ndjson" } },
@@ -801,6 +879,7 @@ describe("mobile Code creation", () => {
     const baseInput = {
       transport,
       prompt: "Start a Code task",
+      attach,
       project: {
         projectId,
         name: "Octant",
@@ -825,7 +904,12 @@ describe("mobile Code creation", () => {
       threadId,
       mode: "code",
     });
+    refused = true;
+    await expect(createMobileCodeFromPrompt({ ...baseInput, retry })).rejects.toMatchObject({
+      retry: { threadId, operationId },
+    });
     expect(startCalls).toBe(1);
+    expect(attach).toHaveBeenCalledExactlyOnceWith(threadId);
     expect(fetch).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "GET",

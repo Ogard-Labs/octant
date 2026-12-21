@@ -35,6 +35,7 @@ interface Seed {
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
   readonly coordinator?: boolean;
+  readonly toolsOff?: true;
 }
 
 /** Indexes 52 to 99 and 100 to 5,899 are settled. */
@@ -97,6 +98,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
     updatedAt: seed.updatedAt,
     version: 4,
     providerInstanceId: "provider-1",
+    ...(seed.toolsOff ? { toolsOff: true as const } : {}),
     ...(seed.completedAt === undefined ? {} : { completedAt: seed.completedAt }),
     ...(seed.snoozeUntil === undefined
       ? {}
@@ -233,6 +235,21 @@ async function read(response: Response | undefined): Promise<ThreadListPage> {
 const keys = (page: ThreadListPage) => page.rows.map((row) => `${row.mode}:${row.threadId}`);
 
 describe("thread list", () => {
+  it("keeps Tools off on the paired phone's current and archived Chat rows", async () => {
+    const chat = { mode: "chat", lifecycle: "active", updatedAt: iso(NOW) } as const;
+    const handler = route([
+      { ...chat, id: "ordinary" },
+      { ...chat, id: "restricted", toolsOff: true },
+      { ...chat, id: "older", lifecycle: "archived", toolsOff: true },
+    ]);
+    const phone = device({ admittedBy: "host-person" });
+    const current = await read(await handler(deviceRequest(phone)));
+    expect(current.rows.find((row) => row.threadId === "ordinary")).not.toHaveProperty("toolsOff");
+    expect(current.rows.find((row) => row.threadId === "restricted")?.toolsOff).toBe(true);
+    const archive = await read(await handler(deviceRequest(phone, "?shelf=archived")));
+    expect(archive.rows).toMatchObject([{ threadId: "older", toolsOff: true }]);
+  });
+
   it("lists every active and snoozed thread, the newest 300 settled, and a cursor for the rest, never an archived thread", async () => {
     const page = await read(await route(seedSixThousand())(localRequest()));
     expect(page.shelf).toBe("current");
