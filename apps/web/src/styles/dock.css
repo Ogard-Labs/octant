@@ -660,17 +660,25 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 /* Every tool's state, the dock's own included, stands on one line: its title
    on the panel's middle, whatever header the tool draws above it (the 40px
    are the mark, its gap and half the title). Centred in what each header
-   left, the titles stood from y=417 to y=506 from one tool to the next. */
+   left, the titles stood from y=417 to y=506 from one tool to the next. A
+   tool under its tile's bar starts a bar lower, so its state rises half a bar:
+   Review's stood 21px under Files'. Only a bar that is drawn counts: the
+   selector is the bar's hiding rule below, turned round. */
 .right-utility-dock__tool
   :is(.surface-empty, .shell-state:not(.shell-state--page, [data-state="loading"])) {
   position: absolute;
-  inset: max(0px, calc(50% - 40px)) 0 auto;
+  inset: max(0px, calc(50% - 40px - var(--dock-bar-lift, 0px))) 0 auto;
   padding-block: 0;
+}
+
+.dock-tile__bar:not(:not([data-has-controls]):has(.dock-tile__lead-slot:only-child:empty))
+  + .right-utility-dock__tool {
+  --dock-bar-lift: calc(var(--oct-pane-header-h) / 2);
 }
 
 /* The shared card state holds its title 24px further down. */
 .right-utility-dock__tool .shell-state:not(.shell-state--page, [data-state="loading"]) {
-  top: max(0px, calc(50% - 64px));
+  top: max(0px, calc(50% - 64px - var(--dock-bar-lift, 0px)));
 }
 
 /* Browser has its own address and page rows below the tool selection. */
