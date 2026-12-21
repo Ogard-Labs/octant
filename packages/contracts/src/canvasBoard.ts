@@ -136,6 +136,65 @@ export const CanvasCommentFrameAnchor = Schema.Struct({
 });
 export type CanvasCommentFrameAnchor = typeof CanvasCommentFrameAnchor.Type;
 
+/** The most parts one comment names at once. */
+export const CANVAS_COMMENT_MAX_PARTS = 8;
+
+/** A named part one comment can name beside others: a block, node, edge, row, or frame. */
+export const CanvasCommentPartAnchor = Schema.Union([
+  CanvasCommentBlockAnchor,
+  CanvasCommentNodeAnchor,
+  CanvasCommentEdgeAnchor,
+  CanvasCommentRowAnchor,
+  CanvasCommentFrameAnchor,
+]);
+export type CanvasCommentPartAnchor = typeof CanvasCommentPartAnchor.Type;
+
+/** What a part names, so two spellings of one part are one part. */
+function canvasCommentPartKey(part: CanvasCommentPartAnchor): string {
+  const block = String(part.blockId);
+  switch (part.kind) {
+    case "block":
+      return `block:${block}`;
+    case "node":
+      return `node:${block}:${String(part.nodeId)}`;
+    case "edge":
+      return `edge:${block}:${String(part.edgeId)}`;
+    case "row":
+      return `row:${block}:${String(part.rowId)}`;
+    case "frame":
+      return `frame:${block}:${String(part.frameId)}:${part.elementId ?? ""}`;
+  }
+}
+
+// A parts anchor names two to eight of the named parts above at once, for a
+// comment about how they stand together: two charts that disagree, a heading
+// and the table it promises, three layers that should line up. Its blockId is
+// its first part's, so a reader that places a comment by its block places
+// this one where its first part is, and a reader that knows the kind lists it
+// on every part it names. A drawn mark is not a part: its area or line is
+// drawn over one block. Comments belong to the Canvas rather than a version,
+// and no share or export carries them, so the kind needs neither a Canvas nor
+// a share version: a build older than it cannot decode a comment that carries
+// one, skips that comment when it replays its journal, and cannot import it
+// from artifact sync, as with the stroke kind.
+export const CanvasCommentPartsAnchor = Schema.Struct({
+  kind: Schema.Literal("parts"),
+  blockId: CanvasBlockId,
+  parts: Schema.Array(CanvasCommentPartAnchor).check(
+    Schema.isMinLength(2),
+    Schema.isMaxLength(CANVAS_COMMENT_MAX_PARTS),
+  ),
+}).check(
+  Schema.makeFilter((anchor) => {
+    if (String(anchor.parts[0]?.blockId) !== String(anchor.blockId)) {
+      return "A comment on several parts is placed on its first part's block.";
+    }
+    const named = new Set(anchor.parts.map(canvasCommentPartKey));
+    return named.size === anchor.parts.length ? true : "A comment names each of its parts once.";
+  }),
+);
+export type CanvasCommentPartsAnchor = typeof CanvasCommentPartsAnchor.Type;
+
 export const CanvasCommentAnchor = Schema.Union([
   CanvasCommentBlockAnchor,
   CanvasCommentNodeAnchor,
@@ -144,8 +203,27 @@ export const CanvasCommentAnchor = Schema.Union([
   CanvasCommentRegionAnchor,
   CanvasCommentStrokeAnchor,
   CanvasCommentFrameAnchor,
+  CanvasCommentPartsAnchor,
 ]);
 export type CanvasCommentAnchor = typeof CanvasCommentAnchor.Type;
+
+/** An anchor on one part or one drawn mark: every kind but a parts anchor. */
+export type CanvasCommentSingleAnchor = Exclude<CanvasCommentAnchor, CanvasCommentPartsAnchor>;
+
+/** What an anchor is on, part by part: a parts anchor's parts, else the anchor itself. */
+export function canvasCommentAnchorParts(
+  anchor: CanvasCommentAnchor,
+): readonly [CanvasCommentSingleAnchor, ...ReadonlyArray<CanvasCommentSingleAnchor>] {
+  if (anchor.kind !== "parts") return [anchor];
+  const [first, ...rest] = anchor.parts;
+  // A decoded parts anchor holds two or more; its block stands in for none.
+  return first === undefined ? [{ kind: "block", blockId: anchor.blockId }] : [first, ...rest];
+}
+
+/** Every block an anchor is on, each once, its first part's first. */
+export function canvasCommentAnchorBlockIds(anchor: CanvasCommentAnchor): ReadonlyArray<string> {
+  return [...new Set(canvasCommentAnchorParts(anchor).map((part) => String(part.blockId)))];
+}
 
 /**
  * The artifact revision, viewport, direction, and prototype state a comment

@@ -50,10 +50,12 @@ import type {
   CanvasReviseRequest,
   CanvasVersionHistoryEntry,
 } from "@octant/contracts/canvas-revision";
-import type {
-  CanvasCommentCommand,
-  CanvasCommentThread,
-  CanvasDiagramNodePosition,
+import {
+  canvasCommentAnchorParts,
+  type CanvasCommentCommand,
+  type CanvasCommentSingleAnchor,
+  type CanvasCommentThread,
+  type CanvasDiagramNodePosition,
 } from "@octant/contracts/canvas-board";
 import {
   decodeCanvasContextSelection,
@@ -93,7 +95,11 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantMenu, type OctantMenuAction } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { CanvasCommentsPanel, canvasCommentAnchorChoices } from "./CanvasCommentsPanel";
+import {
+  CanvasCommentsPanel,
+  canvasCommentAnchorChoices,
+  canvasCommentAnchorLabel,
+} from "./CanvasCommentsPanel";
 import { CanvasToolRail } from "./CanvasToolRail";
 import { CanvasToolSurface } from "./CanvasToolSurface";
 import {
@@ -2150,9 +2156,45 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               anchorLabel,
             }),
             attemptKey: canvasCommentAttemptKey(thread.comment),
-            canvasSelection: (() => {
-              const anchor = thread.comment.anchor;
-              if (anchor.kind === "frame") {
+            ...(() => {
+              // A comment on several parts points the turn at each of them:
+              // the first as its selection, the rest beside it, each under
+              // its own name.
+              const parts = canvasCommentAnchorParts(thread.comment.anchor);
+              const choices = parts.length > 1 ? canvasCommentAnchorChoices(definition) : [];
+              const selectionOf = (anchor: CanvasCommentSingleAnchor) => {
+                const label =
+                  parts.length > 1 ? canvasCommentAnchorLabel(anchor, choices) : anchorLabel;
+                if (anchor.kind === "frame") {
+                  return {
+                    canvasId: props.tab.canvasId,
+                    versionId: selectedVersionId,
+                    sequence: expectedSequence,
+                    displayName: definition.title,
+                    scope: "element" as const,
+                    target: {
+                      kind: "frame" as const,
+                      blockId: anchor.blockId,
+                      frameId: anchor.frameId,
+                      label,
+                    },
+                  };
+                }
+                if (anchor.kind === "node") {
+                  return {
+                    canvasId: props.tab.canvasId,
+                    versionId: selectedVersionId,
+                    sequence: expectedSequence,
+                    displayName: definition.title,
+                    scope: "element" as const,
+                    target: {
+                      kind: "node" as const,
+                      blockId: anchor.blockId,
+                      nodeId: decodeCanvasNodeId(String(anchor.nodeId)),
+                      label,
+                    },
+                  };
+                }
                 return {
                   canvasId: props.tab.canvasId,
                   versionId: selectedVersionId,
@@ -2160,39 +2202,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   displayName: definition.title,
                   scope: "element" as const,
                   target: {
-                    kind: "frame" as const,
+                    kind: "block" as const,
                     blockId: anchor.blockId,
-                    frameId: anchor.frameId,
-                    label: anchorLabel,
+                    label,
                   },
                 };
-              }
-              if (anchor.kind === "node") {
-                return {
-                  canvasId: props.tab.canvasId,
-                  versionId: selectedVersionId,
-                  sequence: expectedSequence,
-                  displayName: definition.title,
-                  scope: "element" as const,
-                  target: {
-                    kind: "node" as const,
-                    blockId: anchor.blockId,
-                    nodeId: decodeCanvasNodeId(String(anchor.nodeId)),
-                    label: anchorLabel,
-                  },
-                };
-              }
+              };
+              const [first, ...more] = parts;
               return {
-                canvasId: props.tab.canvasId,
-                versionId: selectedVersionId,
-                sequence: expectedSequence,
-                displayName: definition.title,
-                scope: "element" as const,
-                target: {
-                  kind: "block" as const,
-                  blockId: anchor.blockId,
-                  label: anchorLabel,
-                },
+                canvasSelection: selectionOf(first),
+                ...(more.length === 0 ? {} : { moreSelections: more.map(selectionOf) }),
               };
             })(),
           });
@@ -2409,19 +2428,28 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const openNodeCounts = new Map<string, Map<string, number>>();
   const marks = new Map<string, ReadonlyArray<CanvasBlockMark>>();
   for (const thread of openThreads) {
+    // A comment on several parts counts once on each block it names, and on
+    // each row and node.
+    const counted = new Set<string>();
+    for (const part of canvasCommentAnchorParts(thread.comment.anchor)) {
+      const partBlockId = String(part.blockId);
+      if (!counted.has(partBlockId)) {
+        counted.add(partBlockId);
+        openCounts.set(partBlockId, (openCounts.get(partBlockId) ?? 0) + 1);
+      }
+      if (part.kind === "row") {
+        const rows = openRowCounts.get(partBlockId) ?? new Map<string, number>();
+        rows.set(String(part.rowId), (rows.get(String(part.rowId)) ?? 0) + 1);
+        openRowCounts.set(partBlockId, rows);
+      }
+      if (part.kind === "node") {
+        const nodes = openNodeCounts.get(partBlockId) ?? new Map<string, number>();
+        nodes.set(String(part.nodeId), (nodes.get(String(part.nodeId)) ?? 0) + 1);
+        openNodeCounts.set(partBlockId, nodes);
+      }
+    }
     const anchor = thread.comment.anchor;
     const blockId = String(anchor.blockId);
-    openCounts.set(blockId, (openCounts.get(blockId) ?? 0) + 1);
-    if (anchor.kind === "row") {
-      const rows = openRowCounts.get(blockId) ?? new Map<string, number>();
-      rows.set(String(anchor.rowId), (rows.get(String(anchor.rowId)) ?? 0) + 1);
-      openRowCounts.set(blockId, rows);
-    }
-    if (anchor.kind === "node") {
-      const nodes = openNodeCounts.get(blockId) ?? new Map<string, number>();
-      nodes.set(String(anchor.nodeId), (nodes.get(String(anchor.nodeId)) ?? 0) + 1);
-      openNodeCounts.set(blockId, nodes);
-    }
     const mark = canvasMarkOfAnchor(anchor);
     if (mark !== undefined) {
       marks.set(blockId, [

@@ -3172,6 +3172,30 @@ drawer a line reads "Pen mark · " and a note "Note · " with the block's name.
 The Send to agent prompt names a note's point and the box a line stays inside;
 the line's points ride in the request's anchor.
 
+One comment can be on several parts at once, for something about how they
+stand together: two charts that disagree, a heading and the table it promises,
+layers that should line up. Its anchor, the `parts` kind, names two to eight
+of the named parts (a block, node, edge, row, or frame), each once; a drawn
+mark is not a part, since its area or line is drawn over one block. The
+anchor's `blockId` is its first part's, so anything that places a comment by
+its block places this one where its first part is. In the drawer, under the
+**On** picker, **Also on** adds further parts one at a time and lists each
+with **Remove**; the picked anchor stays the first part, and a drawn mark
+waiting for its comment offers no further parts. The thread reads every part
+it names ("Revenue, Board · Report, and a part no longer on the canvas"),
+counts once on each block it names in the margin, and is listed when the
+drawer is opened on any of its parts. Send to agent names each part as it
+would alone and asks for those to change together, and the turn points at
+every part, the first as its selection and the rest beside it; the revise
+result's warning about blocks outside the request counts every block a parts
+anchor names. The kind adds no command, route, or authority: the comment rules
+above authorize, journal, sync, and resolve it. Comments belong to the Canvas
+rather than a version, and no share or export carries them, so the kind needs
+neither a Canvas schema version nor a share version. A build older than it
+cannot decode a comment that carries one: it skips that comment when it
+replays its journal and cannot import it from artifact sync, as with the
+`stroke` kind. An agent's own comments stay on one block or frame.
+
 ## Artifact library and tags
 
 The **Artifacts** destination is the host-wide library of everything Canvas

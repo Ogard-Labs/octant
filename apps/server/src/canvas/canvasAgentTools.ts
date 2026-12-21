@@ -12,6 +12,7 @@ import {
   decodeCanvasActor,
   decodeCanvasBlock,
   decodeCanvasBlockEdit,
+  canvasCommentAnchorBlockIds,
   decodeCanvasCommentAnchor,
   decodeCanvasId,
   CANVAS_COMMENT_BODY_MAX_CHARS,
@@ -2664,7 +2665,7 @@ function noPictureSentence(reason: CanvasPreviewImageOmitted | undefined): strin
 // Carried on the read that shows the requests rather than in the tool's
 // always-visible definition, which is kept under a size budget.
 const REQUESTED_CHANGES_GUIDANCE =
-  "A person sent these comments to you. Revise only the block each anchor names (and within it only the named node, edge, row, region, or stroke; a region's x, y, width, and height and a stroke's points are percent of the block as drawn, from its top-left corner; a region of no size is a point a note is pinned to; a stroke is a line the person drew over the part they mean) and keep every other block identical, including block ids and order; the revise result warns when other blocks changed.";
+  "A person sent these comments to you. Revise only the block each anchor names (and within it only the named node, edge, row, region, or stroke; a region's x, y, width, and height and a stroke's points are percent of the block as drawn, from its top-left corner; a region of no size is a point a note is pinned to; a stroke is a line the person drew over the part they mean; a parts anchor names several of these at once, for one change to how they stand together) and keep every other block identical, including block ids and order; the revise result warns when other blocks changed.";
 
 const CHOICE_ANSWERS_GUIDANCE =
   "These are the person's own saved answers to the decision forms in this Canvas. Treat them as their decision, not as approval of a gated action. A question marked stale was changed after it was answered: ask it again rather than assuming the old answer. acceptedRecommendation means the person agreed to your own suggestion.";
@@ -2786,7 +2787,10 @@ function blocksChangedOutsideRequests(
   focus: RevisionFocus,
   after: ReadonlyArray<CanvasBlock>,
 ): ReadonlyArray<string> {
-  const named = new Set(focus.requests.map((request) => String(request.anchor.blockId)));
+  // A comment on several parts names each of their blocks.
+  const named = new Set(
+    focus.requests.flatMap((request) => canvasCommentAnchorBlockIds(request.anchor)),
+  );
   const previous = new Map(
     focus.before.map((block, index) => [String(block.blockId), { index, text: canonical(block) }]),
   );

@@ -54,6 +54,16 @@ body,
   min-height: 0;
 }
 
+/* A Canvas drawer at the width it takes beside a wide Canvas. */
+.visual-check__drawer {
+  width: 360px;
+  height: 100%;
+  overflow: auto;
+  padding: var(--oct-space-4);
+  border-inline-end: 1px solid var(--oct-border);
+  background: var(--oct-surface);
+}
+
 /* A scene that shows a small control and the menu it opens. */
 .visual-check__stage {
   display: flex;

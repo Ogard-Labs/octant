@@ -32,6 +32,8 @@ export const CANVAS_IMAGE_PICKER_SCENE = "canvas-image-picker";
 export const CANVAS_DOCUMENT_REORDER_SCENE = "canvas-document-reorder";
 /** A sheet being worked, some cells in formats of their own, its Format menu open. */
 export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
+/** The comments drawer: a comment on several parts, and a new one gaining a part. */
+export const CANVAS_COMMENT_PARTS_SCENE = "canvas-comment-parts";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -60,4 +62,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
     id: CANVAS_SHEET_FORMAT_SCENE,
     open: ".canvas-spreadsheet__actions button[aria-haspopup='menu']",
   },
+  { id: CANVAS_COMMENT_PARTS_SCENE },
 ];

@@ -313,10 +313,11 @@ any moment.
 - **Address comments (built).** **Ask agent to address comments** sends every
   open comment of an artifact in one turn, as the existing send-to-agent does
   for one. The agent answers in the thread with a line per comment saying what
-  it changed, and the person resolves them. A comment anchored to several
-  blocks, frames, or layers at once remains. It needs an anchor that names
-  several parts at a new Canvas version, and a share version so a share's
-  reader sees every part a comment names.
+  it changed, and the person resolves them. A comment can be on several
+  parts at once (blocks, nodes, edges, rows, frames, or layers), up to eight:
+  **Also on** in the drawer adds them, and the comment is listed on each.
+  Comments belong to the Canvas rather than a version and no share carries
+  them, so this needs neither a Canvas schema version nor a share version.
 - **Imports (built).** **Import document…** opens a Word document, a Markdown
   file, or a PowerPoint file as a new Canvas, beside the HTML and spreadsheet
   imports that exist. Word and Markdown become typed blocks (headings, text,
@@ -911,11 +912,11 @@ that changes what people can do links a user guide PR.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
     Canvas chooser and the Artifacts library header, Word, Markdown, and
     PowerPoint imports into a new Canvas, addressing every open comment in one
-    turn, and Copy data and Copy as PNG for tables, charts, and diagrams are
-    built, with no Canvas schema change. The Markdown import reads with the
-    parser the editor already uses, now a direct dependency of the domain.
-    Composer commands, actions on a selection, suggestions, comments on several
-    parts, and Copy as PNG for frames and slides remain.
+    turn, comments on several parts, and Copy data and Copy as PNG for tables,
+    charts, and diagrams are built, with no Canvas schema change. The Markdown
+    import reads with the parser the editor already uses, now a direct
+    dependency of the domain. Composer commands, actions on a selection,
+    suggestions, and Copy as PNG for frames and slides remain.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,

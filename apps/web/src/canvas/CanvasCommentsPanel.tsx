@@ -1,11 +1,14 @@
 import {
   CANVAS_COMMENT_BODY_MAX_CHARS,
+  CANVAS_COMMENT_MAX_PARTS,
+  canvasCommentAnchorParts,
   decodeCanvasCommentAnchor,
   decodeCanvasCommentId,
   decodeCanvasCommentReplyId,
   type CanvasCommentAnchor,
   type CanvasCommentCommand,
   type CanvasCommentCommandResult,
+  type CanvasCommentPartAnchor,
   type CanvasCommentThread,
   type CanvasCommentsOutcome,
 } from "@octant/contracts/canvas-board";
@@ -314,6 +317,38 @@ export function canvasCommentAnchorChoices(
   return choices;
 }
 
+const PARTS_LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
+/**
+ * What a comment is on, as the drawer and the agent's prompt name it. A
+ * comment on several parts names each it still finds, and says how many left
+ * the Canvas; one whose parts all left reads as no longer on the canvas.
+ */
+export function canvasCommentAnchorLabel(
+  anchor: CanvasCommentAnchor,
+  choices: ReadonlyArray<AnchorChoice>,
+): string {
+  if (anchor.kind === "parts") {
+    const labels = anchor.parts.flatMap((part) => {
+      const match = choices.find((choice) => sameAnchor(choice.anchor, part));
+      return match === undefined ? [] : [match.label];
+    });
+    if (labels.length === 0) return OUTDATED_ANCHOR_LABEL;
+    const gone = anchor.parts.length - labels.length;
+    return PARTS_LIST.format(
+      gone === 0
+        ? labels
+        : [
+            ...labels,
+            gone === 1
+              ? "a part no longer on the canvas"
+              : `${String(gone)} parts no longer on the canvas`,
+          ],
+    );
+  }
+  return anchorLabel(anchor, choices);
+}
+
 function anchorLabel(anchor: CanvasCommentAnchor, choices: ReadonlyArray<AnchorChoice>): string {
   const mark = canvasMarkOfAnchor(anchor);
   if (mark !== undefined) {
@@ -346,6 +381,13 @@ function sameAnchor(left: CanvasCommentAnchor, right: CanvasCommentAnchor): bool
 }
 
 const OUTDATED_ANCHOR_LABEL = "No longer on the canvas";
+
+/** A choice's anchor when it is a named part another comment can stand beside. */
+function partOf(anchor: CanvasCommentAnchor): CanvasCommentPartAnchor | undefined {
+  return anchor.kind === "region" || anchor.kind === "stroke" || anchor.kind === "parts"
+    ? undefined
+    : anchor;
+}
 const DRAFT_MARK_CHOICE_ID = "draft-mark";
 
 function authorLabel(item: Pick<CanvasCommentThread["comment"], "author" | "origin">): string {
@@ -376,6 +418,9 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
   const [deletingThread, setDeletingThread] = useState<CanvasCommentThread>();
   const choices = useMemo(() => canvasCommentAnchorChoices(props.definition), [props.definition]);
   const [anchorId, setAnchorId] = useState<string>();
+  // The further parts a new comment is also on, by choice id, in the order
+  // they were added; the picked anchor stays the first part.
+  const [alsoIds, setAlsoIds] = useState<ReadonlyArray<string>>([]);
   const [filter, setFilter] = useState<CommentFilter>("open");
   const focusedChoiceId =
     props.focusedBlockId === undefined
@@ -422,6 +467,25 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
     (focusLeftCanvas
       ? undefined
       : (choices.find((choice) => choice.id === anchorId) ?? choices[0]));
+  // A drawn mark stands alone: its area or line is drawn over one block.
+  const firstPart = selectedAnchor === undefined ? undefined : partOf(selectedAnchor.anchor);
+  const alsoChoices =
+    firstPart === undefined
+      ? []
+      : alsoIds.flatMap((id) => {
+          const choice = choices.find((candidate) => candidate.id === id);
+          return choice === undefined || choice.id === selectedAnchor?.id ? [] : [choice];
+        });
+  const alsoParts = alsoChoices.flatMap((choice) => {
+    const part = partOf(choice.anchor);
+    return part === undefined ? [] : [part];
+  });
+  const newAnchor: CanvasCommentAnchor | undefined =
+    selectedAnchor === undefined
+      ? undefined
+      : firstPart === undefined || alsoParts.length === 0
+        ? selectedAnchor.anchor
+        : { kind: "parts", blockId: firstPart.blockId, parts: [firstPart, ...alsoParts] };
   const { onThreadsChange } = props;
 
   const reload = useCallback(async () => {
@@ -532,7 +596,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
         sent = await send(
           fresh.map((thread) => ({
             thread,
-            anchorLabel: anchorLabel(thread.comment.anchor, choices),
+            anchorLabel: canvasCommentAnchorLabel(thread.comment.anchor, choices),
           })),
         );
       } catch {
@@ -597,17 +661,19 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
     const resolved = thread.comment.resolvedAt !== undefined;
     if (filter === "open" && resolved) return false;
     if (filter === "resolved" && !resolved) return false;
-    const anchor = thread.comment.anchor;
     if (props.focusedBlockId === undefined) return true;
-    if (String(anchor.blockId) !== props.focusedBlockId) return false;
-    if (props.focusedRowId !== undefined) {
-      return anchor.kind === "row" && String(anchor.rowId) === props.focusedRowId;
-    }
-    const part = props.focusedPart;
-    if (part === undefined) return true;
-    return part.kind === "node"
-      ? anchor.kind === "node" && String(anchor.nodeId) === part.id
-      : anchor.kind === "edge" && String(anchor.edgeId) === part.id;
+    // A comment on several parts is shown on each of them.
+    return canvasCommentAnchorParts(thread.comment.anchor).some((anchor) => {
+      if (String(anchor.blockId) !== props.focusedBlockId) return false;
+      if (props.focusedRowId !== undefined) {
+        return anchor.kind === "row" && String(anchor.rowId) === props.focusedRowId;
+      }
+      const part = props.focusedPart;
+      if (part === undefined) return true;
+      return part.kind === "node"
+        ? anchor.kind === "node" && String(anchor.nodeId) === part.id
+        : anchor.kind === "edge" && String(anchor.edgeId) === part.id;
+    });
   });
 
   return (
@@ -660,7 +726,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           {visible.map((thread) => {
             const commentId = String(thread.comment.commentId);
             const resolved = thread.comment.resolvedAt !== undefined;
-            const onLabel = anchorLabel(thread.comment.anchor, choices);
+            const onLabel = canvasCommentAnchorLabel(thread.comment.anchor, choices);
             const agentState = canvasCommentAgentState(thread.comment, props.history ?? []);
             return (
               <li
@@ -718,7 +784,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 ))}
                 <div className="canvas-comments__actions">
                   <OctantTextarea
-                    aria-label={`Reply to comment on ${anchorLabel(thread.comment.anchor, choices)}`}
+                    aria-label={`Reply to comment on ${onLabel}`}
                     disabled={working}
                     maxLength={CANVAS_COMMENT_BODY_MAX_CHARS}
                     onChange={(event) =>
@@ -823,13 +889,13 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
           onSubmit={(event) => {
             event.preventDefault();
             const trimmed = body.trim();
-            if (trimmed === "") return;
+            if (trimmed === "" || newAnchor === undefined) return;
             void dispatch(
               (expectedSequence) => ({
                 kind: "canvas-comment-add",
                 canvasId: props.canvasId,
                 commentId: decodeCanvasCommentId(globalThis.crypto.randomUUID()),
-                anchor: selectedAnchor.anchor,
+                anchor: newAnchor,
                 author: props.author,
                 body: trimmed,
                 ...(props.currentVersionId !== undefined && props.currentSequence !== undefined
@@ -845,6 +911,7 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               }),
               () => {
                 setBody("");
+                setAlsoIds([]);
                 if (selectedAnchor.id === DRAFT_MARK_CHOICE_ID) props.onDraftMarkDone?.();
               },
             );
@@ -866,6 +933,54 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               value={selectedAnchor.id}
             />
           </label>
+          {firstPart === undefined ? null : (
+            <div className="canvas-comments__parts">
+              {alsoChoices.length === 0 ? null : (
+                <ul aria-label="Also on" className="canvas-comments__part-list">
+                  {alsoChoices.map((choice) => (
+                    <li className="canvas-comments__part" key={choice.id}>
+                      <span>{choice.label}</span>
+                      <OctantButton
+                        aria-label={`Remove ${choice.label}`}
+                        disabled={working}
+                        onClick={() =>
+                          setAlsoIds((current) => current.filter((id) => id !== choice.id))
+                        }
+                        size="sm"
+                        type="button"
+                        variant="ghost"
+                      >
+                        Remove
+                      </OctantButton>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {1 + alsoChoices.length >= CANVAS_COMMENT_MAX_PARTS ? null : (
+                <label className="canvas-comments__field">
+                  <span>Also on</span>
+                  <OctantSelectField
+                    aria-label="Also on another part"
+                    disabled={working}
+                    onValueChange={(id) => {
+                      if (id === "") return;
+                      setAlsoIds((current) => (current.includes(id) ? current : [...current, id]));
+                    }}
+                    options={choices
+                      .filter(
+                        (choice) =>
+                          choice.id !== selectedAnchor?.id &&
+                          !alsoChoices.some((also) => also.id === choice.id) &&
+                          partOf(choice.anchor) !== undefined,
+                      )
+                      .map((choice) => ({ id: choice.id, label: choice.label }))}
+                    placeholder="Add a part…"
+                    value=""
+                  />
+                </label>
+              )}
+            </div>
+          )}
           <OctantTextarea
             aria-label="New comment"
             disabled={working}

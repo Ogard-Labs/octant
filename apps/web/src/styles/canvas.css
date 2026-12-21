@@ -3203,6 +3203,37 @@
   color: var(--oct-muted);
 }
 
+/* The further parts a new comment is also on: a line each, its name in the
+   ordinary ink and Remove at its end, then the picker that adds another. */
+.canvas-comments__parts {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__part-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__part {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  min-width: 0;
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-comments__part > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .canvas-board__message {
   margin: 0;
   font-size: var(--oct-text-xs);

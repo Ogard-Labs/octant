@@ -32,8 +32,10 @@ import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasPaperContext } from "../canvas/canvasPaper";
 import { RichTextEditor } from "../canvas/editor/RichTextEditor";
-import { chatProvenance } from "../canvas/test-fixtures";
+import { CanvasCommentsPanel } from "../canvas/CanvasCommentsPanel";
+import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
 import {
+  CANVAS_COMMENT_PARTS_SCENE,
   CANVAS_DOCUMENT_EDITOR_SCENE,
   CANVAS_FINISHED_DOCUMENT_SCENE,
   CANVAS_LOOK_BOARDS_SCENE,
@@ -823,6 +825,58 @@ async function facesLoaded() {
   await document.fonts.ready;
 }
 
+/**
+ * The comments drawer at its width beside a wide Canvas: a comment on a
+ * heading and a board node together, and a new comment on the node that has
+ * gained the heading as a further part.
+ */
+function CommentPartsScene() {
+  const author = {
+    kind: "local-user" as const,
+    actorId: "88888888-8888-4888-8888-888888888888" as never,
+  };
+  return (
+    <div className="visual-check__drawer">
+      <CanvasCommentsPanel
+        author={author}
+        canvasId={"11111111-1111-4111-8111-111111111111" as never}
+        definition={canvasFixture}
+        focusedBlockId="diagram-1"
+        focusedPart={{ kind: "node", id: "b" }}
+        load={async () => ({
+          kind: "ready",
+          canvasId: "11111111-1111-4111-8111-111111111111" as never,
+          sequence: 1,
+          threads: [
+            {
+              comment: {
+                commentId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1" as never,
+                anchor: {
+                  kind: "parts",
+                  blockId: "heading-1" as never,
+                  parts: [
+                    { kind: "block", blockId: "heading-1" as never },
+                    { kind: "node", blockId: "diagram-1" as never, nodeId: "b" as never },
+                  ],
+                },
+                author,
+                body: "The heading promises a weekly report; the board says monthly.",
+                createdAt: "2026-12-01T09:00:00.000Z" as never,
+              },
+              replies: [],
+            },
+          ],
+        })}
+        send={async () => ({
+          kind: "denied",
+          denialCode: "unavailable",
+          message: "The scene sends nothing.",
+        })}
+      />
+    </div>
+  );
+}
+
 export const CANVAS_LOOK_RENDERERS = [
   ...CANVAS_LOOK_IDS.map((look) => ({
     id: `canvas-look-${look}`,
@@ -955,6 +1009,29 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn(".canvas-spreadsheet__actions button[aria-haspopup='menu']")();
       await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_COMMENT_PARTS_SCENE,
+    render: () => <CommentPartsScene />,
+    settled: async () => {
+      await drawn('[aria-label="Comment threads"]')();
+      // A person adds the heading as a further part, as from the picker.
+      document.querySelector<HTMLElement>('[aria-label="Also on another part"]')?.click();
+      await drawn('[role="option"]')();
+      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+        (candidate) => candidate.textContent?.trim() === "Q3 Overview",
+      );
+      option?.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          buttons: 1,
+          pointerType: "mouse",
+        }),
+      );
+      option?.click();
+      await drawn('[aria-label="Also on"] li')();
     },
   },
   {
