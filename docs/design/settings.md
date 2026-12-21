@@ -1284,11 +1284,15 @@ the view switch (Library, Installed, Marketplace) rides the first section's labe
 line as the segmented control Usage's tabs use, because it changes the view; drawn
 as outline chips it read as the page's **On this page** links. A Library row names
 its item at the row label's 14px medium weight (15px semibold was the heaviest text
-in Settings), names its category only where it differs from the fold it sits in,
-and says **High authority** in words only on an item that has it, the level of the
+in Settings), names its category only where it differs from the fold it sits in
+(under Featured it names its source, as the category folds do, since the picks
+are mostly Popular and the word stood on nearly every row), and says **High authority** in words only on an item that has it, the level of the
 others kept for assistive technology: dots with one "High" read as an unexplained
-rating. Network details' lines are short paragraphs, not an indented list without
-marks.
+rating. A search or filter that leaves nothing is the card's one grey row, **No
+tools match.** with **Clear search** (**Clear filters** while a filter is set),
+as every no-match in Settings says it; a 480px card with an icon, a title, a
+sentence and an outlined button was a look of its own. Network details' lines
+are short paragraphs, not an indented list without marks.
 
 ## Permissions
 
