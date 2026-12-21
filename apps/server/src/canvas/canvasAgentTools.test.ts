@@ -2411,6 +2411,130 @@ describe("createCanvasAgentTools", () => {
     });
   });
 
+  describe("changing a sheet's tools with spreadsheetEdits", () => {
+    const canvasId = "77777777-7777-4777-8777-777777777778";
+    const sheet = {
+      kind: "spreadsheet",
+      blockId: "budget",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "cost", label: "Cost", type: "number", total: "sum" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Rent", 1200] },
+            { id: "r2", cells: ["Food", 400] },
+          ],
+          banded: true,
+        },
+      ],
+    };
+
+    function editable() {
+      const revise = vi.fn((..._args: ReadonlyArray<unknown>) => ({
+        kind: "accepted" as const,
+        receipt: { canvasId, versionId: "version-3", sequence: 3 },
+      }));
+      const get = vi.fn(() => ({
+        kind: "ready" as const,
+        version: {
+          sequence: 2,
+          definition: { title: "Budget", presentation: "sidebar", blocks: [diagram, sheet] },
+        },
+      }));
+      const { set } = tools({
+        canvas: { create: vi.fn(), revise, get },
+        markReader: vi.fn(() => ({ status: "nothing-to-mark" as const })),
+      });
+      const edit = (ops: ReadonlyArray<Record<string, unknown>>) =>
+        set.execute({
+          name: CANVAS_TOOL_NAME,
+          inputJson: JSON.stringify({
+            operation: "revise",
+            canvasId,
+            expectedSequence: 2,
+            spreadsheetEdits: [{ blockId: "budget", ops }],
+          }),
+        });
+      return { edit, revise };
+    }
+
+    it("sets a column's format and rule, formats a range, and names it, without resending a cell", async () => {
+      const { edit, revise } = editable();
+
+      const outcome = await edit([
+        {
+          op: "set-column",
+          sheetId: "plan",
+          columnId: "cost",
+          format: "compact",
+          validation: { kind: "range", minimum: 0 },
+          total: null,
+        },
+        {
+          op: "set-sheet-tools",
+          sheetId: "plan",
+          banded: null,
+          cellFormats: [{ range: "B1", format: "currency", currencyCode: "NOK" }],
+          dataBars: [{ ruleId: "bars", range: "B1:B2" }],
+        },
+        { op: "set-names", names: [{ name: "Costs", sheetId: "plan", range: "B1:B2" }] },
+      ]);
+
+      expect(outcome.isError).toBeUndefined();
+      const blocks = revise.mock.calls[0]?.[3] as ReadonlyArray<Record<string, unknown>>;
+      expect(blocks[0]).toEqual(diagram);
+      const written = blocks[1] as {
+        sheets: ReadonlyArray<Record<string, unknown> & { columns: ReadonlyArray<unknown> }>;
+        names: unknown;
+      };
+      const [plan] = written.sheets;
+      expect(plan?.columns[1]).toEqual({
+        id: "cost",
+        label: "Cost",
+        type: "number",
+        format: "compact",
+        validation: { kind: "range", minimum: 0 },
+      });
+      expect(plan).not.toHaveProperty("banded");
+      expect(plan?.cellFormats).toEqual([{ range: "B1", format: "currency", currencyCode: "NOK" }]);
+      expect(plan?.dataBars).toEqual([{ ruleId: "bars", range: "B1:B2" }]);
+      expect(plan?.rows).toEqual(sheet.sheets[0]?.rows);
+      expect(written.names).toEqual([{ name: "Costs", sheetId: "plan", range: "B1:B2" }]);
+    });
+
+    it("refuses a tool change with a field it does not know, a bad value, or a column the sheet lacks", async () => {
+      for (const op of [
+        { op: "set-sheet-tools", sheetId: "plan", shaded: true },
+        { op: "set-sheet-tools", sheetId: "plan", frozenRows: 40 },
+        { op: "set-column", sheetId: "plan", columnId: "cost", total: "median" },
+        { op: "set-column", sheetId: "plan", columnId: "missing", total: "sum" },
+        { op: "set-sheet-tools", sheetId: "missing", banded: false },
+      ]) {
+        const { edit, revise } = editable();
+        expect((await edit([op])).isError, JSON.stringify(op)).toBe(true);
+        expect(revise).not.toHaveBeenCalled();
+      }
+    });
+
+    it("teaches the ops in describe, not in the tool's definition", async () => {
+      const { set } = tools();
+      const described = await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", blockKinds: ["spreadsheet"] }),
+      });
+      const { guidance } = described.result as { guidance: Record<string, string> };
+      expect(guidance.spreadsheet).toContain("set-sheet-tools");
+      expect(guidance.spreadsheet).toContain("cellFormats");
+      const definition = set.definitions[0]?.inputSchema as { properties: Record<string, unknown> };
+      expect(definition.properties).not.toHaveProperty("spreadsheetEdits");
+    });
+  });
+
   it("teaches an agent to build a desktop app window in steps, with a window to start from", async () => {
     const { set } = tools();
     const described = await set.execute({

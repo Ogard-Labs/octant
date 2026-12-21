@@ -3,6 +3,7 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   decodeCanvasSpreadsheetBlock,
+  decodeCanvasSpreadsheetToolEdit,
 } from "@octant/contracts/canvas";
 import {
   applyCanvasSpreadsheetEdits,
@@ -183,6 +184,73 @@ describe("canvasSpreadsheetFormula", () => {
     expect(edited.ok).toBe(true);
     if (!edited.ok) return;
     expect(spreadsheetCellDisplayValue(edited.block.sheets[0]?.rows[2]?.cells[1])).toBe(450);
+  });
+
+  it("changes a sheet's tools, a column's rules, and the block's names in place, and clears with null", () => {
+    const edited = applyCanvasSpreadsheetEdits(
+      sampleWorkbook(),
+      [
+        {
+          op: "set-sheet-tools",
+          sheetId: "summary",
+          banded: true,
+          cellFormats: [{ range: "C1:C2", format: "percent" }],
+          conditionalFormats: null,
+        },
+        {
+          op: "set-column",
+          sheetId: "summary",
+          columnId: "c2",
+          currencyCode: "NOK",
+          total: "sum",
+          validation: { kind: "range", minimum: 0 },
+        },
+        { op: "set-names", names: [{ name: "Revenue", sheetId: "summary", range: "B1:B2" }] },
+      ].map((op) => decodeCanvasSpreadsheetToolEdit(op)),
+    );
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    const [summary] = edited.block.sheets;
+    expect(summary.banded).toBe(true);
+    expect(summary.cellFormats).toEqual([{ range: "C1:C2", format: "percent" }]);
+    expect(summary).not.toHaveProperty("conditionalFormats");
+    expect(summary.columns[1]).toEqual({
+      id: "c2",
+      label: "Revenue",
+      type: "currency",
+      currencyCode: "NOK",
+      total: "sum",
+      validation: { kind: "range", minimum: 0 },
+    });
+    expect(edited.block.names).toEqual([{ name: "Revenue", sheetId: "summary", range: "B1:B2" }]);
+    expect(spreadsheetCellDisplayValue(summary.rows[2]?.cells[1])).toBe(350);
+
+    const cleared = applyCanvasSpreadsheetEdits(edited.block, [
+      decodeCanvasSpreadsheetToolEdit({ op: "set-names", names: [] }),
+      decodeCanvasSpreadsheetToolEdit({
+        op: "set-column",
+        sheetId: "summary",
+        columnId: "c2",
+        total: null,
+      }),
+    ]);
+    expect(cleared.ok).toBe(true);
+    if (!cleared.ok) return;
+    expect(cleared.block).not.toHaveProperty("names");
+    expect(cleared.block.sheets[0].columns[1]).not.toHaveProperty("total");
+
+    const missing = applyCanvasSpreadsheetEdits(sampleWorkbook(), [
+      decodeCanvasSpreadsheetToolEdit({
+        op: "set-column",
+        sheetId: "summary",
+        columnId: "nope",
+        total: "sum",
+      }),
+    ]);
+    expect(missing).toEqual({
+      ok: false,
+      message: 'Column "nope" does not exist on sheet "Summary".',
+    });
   });
 
   it("rejects out-of-bounds huge ranges like =SUM(A1:ZZZ99999) immediately without allocating", () => {

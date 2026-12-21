@@ -100,7 +100,11 @@ import {
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
-import { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
+import {
+  CanvasDesignSystem,
+  CanvasDocumentSetup,
+  decodeCanvasSpreadsheetToolEdit,
+} from "@octant/contracts/canvas";
 import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
 import {
   canvasLibraryLookFindings,
@@ -650,7 +654,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     spreadsheet: {
       use: "A working sheet: formulas across sheets, totals, and validated columns.",
       detail:
-        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. From Canvas schema version 50 the block may hold names [{ name, sheetId, range }], up to 32, each naming a cell or range of one sheet such as B2:B13 (a letter first, then letters, digits, or underscores, never a word that reads as a cell such as Q4), which a formula on any sheet reads as =SUM(Revenue) and a sourceSheet range reads in place of an address; and a sheet may hold summaries [{ summaryId, title?, groupBy, values }], up to 4, grouping its rows by one or two column ids and reading each value { columnId, total } per group with the same totals as the totals row, recomputed whenever the sheet changes. People sort and filter a sheet in the grid without changing its rows. An XLSX export keeps the formats, totals, validation, banding, bars, and names.",
+        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. From Canvas schema version 50 the block may hold names [{ name, sheetId, range }], up to 32, each naming a cell or range of one sheet such as B2:B13 (a letter first, then letters, digits, or underscores, never a word that reads as a cell such as Q4), which a formula on any sheet reads as =SUM(Revenue) and a sourceSheet range reads in place of an address; and a sheet may hold summaries [{ summaryId, title?, groupBy, values }], up to 4, grouping its rows by one or two column ids and reading each value { columnId, total } per group with the same totals as the totals row, recomputed whenever the sheet changes. A sheet may also hold conditionalFormats [{ ruleId, range, predicate gt, gte, lt, lte, eq, neq, between, contains, or is-empty, value, upperValue for between, tone accent, success, warning, or danger, badge? }], up to 16, which tint the cells a rule holds for. From Canvas schema version 52 a sheet may hold cellFormats [{ range such as B2 or B2:D9 on its own sheet, format number, compact, percent, bytes, duration, or currency, and currencyCode for a currency }], up to 32, a later range winning where two overlap, each changing how a number reads, never what the cell holds. People sort and filter a sheet in the grid without changing its rows. An XLSX export keeps the formats, cell formats, totals, validation, banding, bars, tone rules, and names. To change a spreadsheet already written, revise with spreadsheetEdits [{ blockId, ops }] in place of blocks, so the cells you leave alone are never sent again. Each op is set-cell { sheetId, cell such as B2, value }, add-row { sheetId, rowId, cells }, delete-row { sheetId, rowId }, add-column { sheetId, column, defaultValue? }, add-sheet { sheet }, rename-sheet { sheetId, name }, delete-sheet { sheetId }, set-sheet-tools { sheetId and any of frozenRows, frozenColumns, banded, conditionalFormats, dataBars, summaries, cellFormats }, set-column { sheetId, columnId, and any of label, format, currencyCode, widthPx, validation, total }, or set-names { names } for the whole block. A field you send replaces what is there, null takes it away, and a field you leave out stays; a list such as conditionalFormats is sent whole. The ops apply in order and the host recalculates once.",
     },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
@@ -1048,13 +1052,35 @@ function parseSpreadsheetEdits(raw: unknown):
     ) {
       return { error: `Spreadsheet edit ${String(index + 1)} requires blockId and non-empty ops.` };
     }
-    patches.push({
-      blockId: rec["blockId"],
-      ops: rec["ops"] as ReadonlyArray<CanvasSpreadsheetEditOp>,
-    });
+    const ops: CanvasSpreadsheetEditOp[] = [];
+    for (const [opIndex, op] of rec["ops"].entries()) {
+      const name =
+        typeof op === "object" && op !== null ? (op as Record<string, unknown>)["op"] : undefined;
+      if (typeof name !== "string" || !SPREADSHEET_TOOL_OPS.has(name)) {
+        ops.push(op as CanvasSpreadsheetEditOp);
+        continue;
+      }
+      // A change to a sheet's tools is read whole before anything applies it,
+      // so a field the host does not know, or a value out of its range, is
+      // refused rather than written.
+      try {
+        ops.push(decodeCanvasSpreadsheetToolEdit(op));
+      } catch {
+        return {
+          error: `Spreadsheet edit ${String(index + 1)}, op ${String(opIndex + 1)} is invalid: ${name} takes the fields describe lists for a spreadsheet, each a valid value or null to clear it.`,
+        };
+      }
+    }
+    patches.push({ blockId: rec["blockId"], ops });
   }
   return patches;
 }
+
+const SPREADSHEET_TOOL_OPS: ReadonlySet<string> = new Set([
+  "set-sheet-tools",
+  "set-column",
+  "set-names",
+]);
 
 function parseBlockEdits(raw: unknown): ReadonlyArray<CanvasBlockEdit> | { error: string } {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_BLOCK_EDITS) {

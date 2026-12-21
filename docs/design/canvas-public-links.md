@@ -249,7 +249,12 @@ uses:
   service draws it in the board's SVG from the share's own address for that
   image, fitted whole in its box, and lists it under the board as its alt
   text. A picture the share does not carry draws as its frame with its alt
-  text.
+  text;
+- a sheet's ranges in a format of their own at share version 33, each a
+  range of its sheet, a format, and for a currency its code
+  ([Working a sheet](canvas.md#working-a-sheet)). The share's viewer in
+  Octant reads the sheet's numbers in them; the service writes each cell's
+  value as it is, as it does under a column's format, and runs nothing.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

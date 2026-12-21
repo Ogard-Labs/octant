@@ -1,6 +1,7 @@
 import {
   CANVAS_MAX_CHART_TITLE_LENGTH,
   CANVAS_MAX_SERIES,
+  CANVAS_MAX_SPREADSHEET_CELL_FORMATS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   type CanvasChartBlock,
@@ -9,6 +10,7 @@ import type {
   CanvasBlock,
   CanvasScalar,
   CanvasSpreadsheetBlock,
+  CanvasSpreadsheetCellFormat,
   CanvasSpreadsheetCellValue,
   CanvasSpreadsheetColumn,
   CanvasSpreadsheetErrorCode,
@@ -678,4 +680,100 @@ export function canvasChartableSheets(
     }
   }
   return sheets;
+}
+
+/** The rectangle a sheet's own address names, or undefined for one on another sheet. */
+function sheetRangeOf(address: string): SpreadsheetCellRange | undefined {
+  const parsed = parseRangeRef(address);
+  if (parsed === undefined || parsed.sheetName !== undefined) return undefined;
+  return {
+    top: parsed.startRow,
+    left: parsed.startCol,
+    bottom: parsed.endRow,
+    right: parsed.endCol,
+  };
+}
+
+/**
+ * The format a cell reads in over its column's: that of the last range that
+ * holds it, as a later format laid over an earlier one wins, or none.
+ */
+export function spreadsheetCellFormatAt(
+  sheet: Pick<CanvasSpreadsheetSheet, "cellFormats">,
+  row: number,
+  col: number,
+): CanvasSpreadsheetCellFormat | undefined {
+  const formats = sheet.cellFormats ?? [];
+  for (let index = formats.length - 1; index >= 0; index -= 1) {
+    const entry = formats[index];
+    if (entry === undefined) continue;
+    const range = sheetRangeOf(entry.range);
+    if (range !== undefined && spreadsheetRangeContains(range, row, col)) return entry;
+  }
+  return undefined;
+}
+
+/** What remains of one rectangle with another cut out: up to four rectangles. */
+function rangeWithout(
+  range: SpreadsheetCellRange,
+  cut: SpreadsheetCellRange,
+): ReadonlyArray<SpreadsheetCellRange> {
+  const top = Math.max(range.top, cut.top);
+  const bottom = Math.min(range.bottom, cut.bottom);
+  const left = Math.max(range.left, cut.left);
+  const right = Math.min(range.right, cut.right);
+  if (top > bottom || left > right) return [range];
+  const pieces: SpreadsheetCellRange[] = [];
+  if (range.top < top) pieces.push({ ...range, bottom: top - 1 });
+  if (bottom < range.bottom) pieces.push({ ...range, top: bottom + 1 });
+  if (range.left < left) pieces.push({ top, bottom, left: range.left, right: left - 1 });
+  if (right < range.right) pieces.push({ top, bottom, left: right + 1, right: range.right });
+  return pieces;
+}
+
+/** A format a person or the agent gives a range of cells, without its range. */
+export type SpreadsheetCellFormatChoice = Omit<CanvasSpreadsheetCellFormat, "range">;
+
+/**
+ * The sheet with a range of cells set to a format, or back to its column's
+ * when `choice` is undefined. What the range covers of earlier formats is cut
+ * out of them, so a sheet keeps one format a cell and never piles them up. A
+ * sheet holds at most 32 ranges; a change that would need more is refused.
+ */
+export function withSpreadsheetCellFormat(
+  sheet: CanvasSpreadsheetSheet,
+  range: SpreadsheetCellRange,
+  choice: SpreadsheetCellFormatChoice | undefined,
+):
+  | { readonly kind: "sheet"; readonly sheet: CanvasSpreadsheetSheet }
+  | { readonly kind: "refused"; readonly reason: string } {
+  const kept = (sheet.cellFormats ?? []).flatMap((entry): CanvasSpreadsheetCellFormat[] => {
+    const own = sheetRangeOf(entry.range);
+    if (own === undefined) return [];
+    return rangeWithout(own, range).map((piece) => ({
+      ...entry,
+      range: spreadsheetRangeAddress(piece),
+    }));
+  });
+  const next =
+    choice === undefined
+      ? kept
+      : [
+          ...kept,
+          {
+            range: spreadsheetRangeAddress(range),
+            format: choice.format,
+            ...(choice.format === "currency" && choice.currencyCode !== undefined
+              ? { currencyCode: choice.currencyCode }
+              : {}),
+          },
+        ];
+  if (next.length > CANVAS_MAX_SPREADSHEET_CELL_FORMATS) {
+    return {
+      kind: "refused",
+      reason: `A sheet holds at most ${String(CANVAS_MAX_SPREADSHEET_CELL_FORMATS)} formatted ranges. Format whole columns instead.`,
+    };
+  }
+  const { cellFormats: _previous, ...rest } = sheet;
+  return { kind: "sheet", sheet: next.length === 0 ? rest : { ...rest, cellFormats: next } };
 }

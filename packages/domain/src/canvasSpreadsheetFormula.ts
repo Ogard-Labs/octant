@@ -10,6 +10,7 @@ import type {
   CanvasSpreadsheetFormulaCell,
   CanvasSpreadsheetRow,
   CanvasSpreadsheetSheet,
+  CanvasSpreadsheetToolEdit,
 } from "@octant/contracts/canvas";
 import {
   CANVAS_MAX_SPREADSHEET_COLUMNS,
@@ -2290,7 +2291,41 @@ export type CanvasSpreadsheetEditOp =
   | {
       readonly op: "delete-sheet";
       readonly sheetId: string;
-    };
+    }
+  | CanvasSpreadsheetToolEdit;
+
+/** The value an edit field sets: absent keeps it, null takes it away. */
+function withField<T extends object, K extends keyof T>(
+  target: T,
+  key: K,
+  value: T[K] | null | undefined,
+): T {
+  if (value === undefined) return target;
+  if (value === null) {
+    const { [key]: _removed, ...rest } = target;
+    return rest as T;
+  }
+  return { ...target, [key]: value };
+}
+
+const SHEET_TOOL_FIELDS = [
+  "frozenRows",
+  "frozenColumns",
+  "banded",
+  "conditionalFormats",
+  "dataBars",
+  "summaries",
+  "cellFormats",
+] as const;
+
+const COLUMN_TOOL_FIELDS = [
+  "label",
+  "format",
+  "currencyCode",
+  "widthPx",
+  "validation",
+  "total",
+] as const;
 
 export function applyCanvasSpreadsheetEdits(
   block: CanvasSpreadsheetBlock,
@@ -2306,6 +2341,10 @@ export function applyCanvasSpreadsheetEdits(
   let names = block.names;
 
   for (const op of ops) {
+    if (op.op === "set-names") {
+      names = op.names.length === 0 ? undefined : op.names;
+      continue;
+    }
     if (op.op === "add-sheet") {
       if (sheets.length >= CANVAS_MAX_SPREADSHEET_SHEETS) {
         return {
@@ -2323,6 +2362,30 @@ export function applyCanvasSpreadsheetEdits(
     const sheet = sheets[idx];
     if (sheet === undefined) {
       return { ok: false, message: `Sheet "${op.sheetId}" does not exist.` };
+    }
+    if (op.op === "set-sheet-tools") {
+      let next: CanvasSpreadsheetSheet = sheet;
+      for (const field of SHEET_TOOL_FIELDS) next = withField(next, field, op[field]);
+      sheets[idx] = next;
+      continue;
+    }
+    if (op.op === "set-column") {
+      const columnIdx = sheet.columns.findIndex((column) => String(column.id) === op.columnId);
+      const column = sheet.columns[columnIdx];
+      if (column === undefined) {
+        return {
+          ok: false,
+          message: `Column "${op.columnId}" does not exist on sheet "${sheet.name}".`,
+        };
+      }
+      let nextColumn: CanvasSpreadsheetColumn = column;
+      for (const field of COLUMN_TOOL_FIELDS) {
+        nextColumn = withField(nextColumn, field, op[field]);
+      }
+      const columns = [...sheet.columns] as [CanvasSpreadsheetColumn, ...CanvasSpreadsheetColumn[]];
+      columns[columnIdx] = nextColumn;
+      sheets[idx] = { ...sheet, columns };
+      continue;
     }
     if (op.op === "rename-sheet") {
       const oldName = sheet.name;

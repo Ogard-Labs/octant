@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasSpreadsheetBlock,
@@ -536,5 +537,26 @@ describe("a sheet's view, names, and summaries", () => {
 
     fireEvent.click(getByRole("button", { name: "Remove the summary Cost by Team" }));
     expect(updates.at(-1)?.sheets[0]).not.toHaveProperty("summaries");
+  });
+
+  it("reads a selection in a format of its own, and gives a cell back to its column's", async () => {
+    const { cell, findByRole, getByRole, redraw, updates } = working(seats());
+    fireEvent.click(cell("B1"));
+    fireEvent.click(cell("B2"), { shiftKey: true });
+    await userEvent.click(getByRole("button", { name: "Format" }));
+    await userEvent.click(await findByRole("menuitem", { name: "Percentage" }));
+    const formatted = updates.at(-1);
+    expect(formatted?.sheets[0].cellFormats).toEqual([{ range: "B1:B2", format: "percent" }]);
+    // The cell keeps what it holds; only how it reads changes.
+    expect(formatted?.sheets[0].rows[0]?.cells[1]).toBe(120);
+    if (formatted === undefined) throw new Error("expected the formatted block");
+    redraw(formatted);
+    expect(cell("B1").textContent).toContain("%");
+    expect(cell("B3").textContent).not.toContain("%");
+
+    fireEvent.click(cell("B1"));
+    await userEvent.click(getByRole("button", { name: "Format" }));
+    await userEvent.click(await findByRole("menuitem", { name: /Column/ }));
+    expect(updates.at(-1)?.sheets[0].cellFormats).toEqual([{ range: "B2", format: "percent" }]);
   });
 });

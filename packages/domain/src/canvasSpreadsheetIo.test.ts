@@ -200,6 +200,62 @@ describe("canvasSpreadsheetIo", () => {
     expect(sheet?.dataBars).toEqual(original?.dataBars);
   });
 
+  it("writes tone rules and cells in their own format, and reads both back", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "pipeline",
+      kind: "spreadsheet",
+      title: "Pipeline",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Deals",
+          columns: [
+            { id: "c1", label: "Deal", type: "text" },
+            { id: "c2", label: "Value", type: "currency", currencyCode: "EUR" },
+            { id: "c3", label: "Stage", type: "text" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 1200, "Won"] },
+            { id: "r2", cells: ["South", 0.4, "Lost"] },
+            { id: "r3", cells: ["East", 300, "Open"] },
+          ],
+          conditionalFormats: [
+            { ruleId: "big", range: "B1:B3", predicate: "gt", value: 1000, tone: "success" },
+            { ruleId: "lost", range: "C1:C3", predicate: "eq", value: "lost", tone: "danger" },
+            { ruleId: "say", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
+          ],
+          cellFormats: [{ range: "B2", format: "percent" }],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+    const text = new TextDecoder().decode(xlsx);
+    // The rules come first, each testing the range's first cell as the grid tests every cell.
+    expect(text).toContain(
+      '<conditionalFormatting sqref="B2:B4"><cfRule type="expression" dxfId="1" priority="1"><formula>AND(ISNUMBER(B2),B2&gt;1000)</formula>',
+    );
+    expect(text).toContain("<formula>LOWER(C2&amp;&quot;&quot;)=&quot;lost&quot;</formula>");
+    expect(text).toContain("<formula>ISNUMBER(SEARCH(&quot;~*th&quot;,A2))</formula>");
+    expect(text).toContain('formatCode="0.0%"');
+    expect(text).toContain(
+      '<definedName name="OctantFormat_percent_1" localSheetId="0" hidden="1">',
+    );
+
+    const reopened = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "pipeline", title: "Pipeline" });
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    const sheet = reopened.block.sheets[0];
+    // The percent cell does not make the column anything but currency.
+    expect(sheet?.columns[1]).toMatchObject({ type: "currency", currencyCode: "EUR" });
+    expect(sheet?.cellFormats).toEqual([{ range: "B2", format: "percent" }]);
+    expect(sheet?.conditionalFormats).toEqual([
+      { ruleId: "tone-1", range: "B1:B3", predicate: "gt", value: 1000, tone: "success" },
+      { ruleId: "tone-2", range: "C1:C3", predicate: "eq", value: "lost", tone: "danger" },
+      { ruleId: "tone-3", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
+    ]);
+  });
+
   it("works out a workbook's date arithmetic from its dates", () => {
     const cell = (ref: string, inner: string, style = "") =>
       `<c r="${ref}"${style === "" ? "" : ` s="${style}"`}>${inner}</c>`;

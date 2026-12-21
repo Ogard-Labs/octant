@@ -28,6 +28,8 @@ export const CANVAS_PAGE_SETUP_SCENE = "canvas-page-setup";
 export const CANVAS_IMAGE_PICKER_SCENE = "canvas-image-picker";
 /** A document being edited, one block's grip open on its steps. */
 export const CANVAS_DOCUMENT_REORDER_SCENE = "canvas-document-reorder";
+/** A sheet being worked, some cells in formats of their own, its Format menu open. */
+export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -51,4 +53,8 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_PAGE_SETUP_SCENE },
   { id: CANVAS_IMAGE_PICKER_SCENE },
   { id: CANVAS_DOCUMENT_REORDER_SCENE, open: '[data-grip-for="plan"]' },
+  {
+    id: CANVAS_SHEET_FORMAT_SCENE,
+    open: ".canvas-spreadsheet__actions button[aria-haspopup='menu']",
+  },
 ];

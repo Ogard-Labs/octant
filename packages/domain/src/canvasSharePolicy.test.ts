@@ -1004,8 +1004,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(32);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(51);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(52);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
@@ -1955,6 +1955,38 @@ describe("a public link's payload", () => {
           ],
         },
       ],
+    });
+  });
+
+  it("carries a range of cells in its own format, which the share viewer reads its numbers in", () => {
+    const book = {
+      blockId: "costs",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Costs",
+      sheets: [
+        {
+          sheetId: "costs",
+          name: "Costs",
+          columns: [
+            { id: "item", label: "Item", type: "text" as const },
+            { id: "cost", label: "Cost", type: "number" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["Sketches", 120] },
+            { id: "r2", cells: ["Share", 0.25] },
+          ],
+          cellFormats: [{ range: "B2", format: "percent" as const }],
+        },
+      ],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([book]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.blocks[0]).toMatchObject({
+      sheets: [{ cellFormats: [{ range: "B2", format: "percent" }] }],
     });
   });
 

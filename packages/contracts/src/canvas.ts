@@ -85,6 +85,7 @@ export const CANVAS_MAX_SPREADSHEET_NAME_LENGTH = 40;
 export const CANVAS_MAX_SPREADSHEET_SUMMARIES = 4;
 export const CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS = 2;
 export const CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES = 8;
+export const CANVAS_MAX_SPREADSHEET_CELL_FORMATS = 32;
 export const CANVAS_MAX_FLOW_SCENARIOS = 12;
 export const CANVAS_MAX_DIRECTIONS = 16;
 export const CANVAS_MAX_PAYLOAD_BYTES = 1024 * 1024;
@@ -455,6 +456,10 @@ export const CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION = 50;
 // its one source and its alt text on that block, so it resolves, is checked,
 // and is shared exactly as an image block is; the board only places it.
 export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
+// Version 52 lets a range of cells read in a format of its own over its
+// column's (`cellFormats` on a sheet), in the same vocabulary a column uses:
+// a number, compact, a percentage, bytes, a duration, or a currency.
+export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 52;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -1097,6 +1102,23 @@ export function canvasSpreadsheetUsesSummaries(block: {
         typeof sheet === "object" &&
         sheet !== null &&
         (sheet as { readonly summaries?: unknown }).summaries !== undefined,
+    )
+  );
+}
+
+/** Whether a spreadsheet gives a range of cells its own format, which version 52 introduced. */
+export function canvasSpreadsheetUsesCellFormats(block: {
+  readonly kind?: unknown;
+  readonly sheets?: unknown;
+}): boolean {
+  return (
+    block.kind === "spreadsheet" &&
+    Array.isArray(block.sheets) &&
+    block.sheets.some(
+      (sheet: unknown) =>
+        typeof sheet === "object" &&
+        sheet !== null &&
+        (sheet as { readonly cellFormats?: unknown }).cellFormats !== undefined,
     )
   );
 }
@@ -4665,6 +4687,38 @@ export const CanvasSpreadsheetConditionalFormat = Schema.Struct({
 });
 export type CanvasSpreadsheetConditionalFormat = typeof CanvasSpreadsheetConditionalFormat.Type;
 
+/**
+ * How a range of cells reads over its column's format: a number, compact, a
+ * percentage, bytes, or a duration as a column's `format` draws it, or a
+ * currency in `currencyCode` (USD when none is named). It changes how a number
+ * reads, never what the cell holds.
+ */
+export const CanvasSpreadsheetCellFormat = Schema.Struct({
+  /** The cells, as an address on the sheet such as `B2` or `B2:D9`. */
+  range: boundedNonEmptyText(64),
+  format: Schema.Literals(["number", "compact", "percent", "bytes", "duration", "currency"]),
+  currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
+});
+export type CanvasSpreadsheetCellFormat = typeof CanvasSpreadsheetCellFormat.Type;
+
+/** A cell address or a range of them on the sheet itself, such as `B2` or `B2:D9`. */
+const SHEET_RANGE_ADDRESS = /^[A-Z]{1,3}[1-9]\d{0,6}(?::[A-Z]{1,3}[1-9]\d{0,6})?$/u;
+
+/** Why a sheet's cell formats do not fit it, or undefined when they do. */
+export function canvasSpreadsheetCellFormatsIssue(sheet: {
+  readonly cellFormats?: ReadonlyArray<CanvasSpreadsheetCellFormat> | undefined;
+}): string | undefined {
+  for (const entry of sheet.cellFormats ?? []) {
+    if (!SHEET_RANGE_ADDRESS.test(entry.range)) {
+      return "A cell format names cells of its own sheet, such as B2 or B2:D9.";
+    }
+    if (entry.currencyCode !== undefined && entry.format !== "currency") {
+      return "Only a currency format names a currency.";
+    }
+  }
+  return undefined;
+}
+
 /** In-cell bars over a numeric range of the sheet, such as `C1:C12`, on one scale. */
 export const CanvasSpreadsheetDataBars = Schema.Struct({
   ruleId: CanvasSpreadsheetConditionalFormat.fields.ruleId,
@@ -4823,9 +4877,16 @@ export const CanvasSpreadsheetSheet = Schema.Struct({
       Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES),
     ),
   ),
+  /** Ranges of cells that read in a format of their own; a later one wins where two overlap. */
+  cellFormats: Schema.optional(
+    Schema.Array(CanvasSpreadsheetCellFormat).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS),
+    ),
+  ),
 }).check(
   Schema.makeFilter((sheet) => {
-    const issue = canvasSpreadsheetSummariesIssue(sheet);
+    const issue =
+      canvasSpreadsheetSummariesIssue(sheet) ?? canvasSpreadsheetCellFormatsIssue(sheet);
     return issue === undefined ? true : issue;
   }),
 );
@@ -4855,6 +4916,79 @@ export const decodeCanvasSpreadsheetBlock = Schema.decodeUnknownSync(
 );
 export const decodeCanvasTableRowId = Schema.decodeUnknownSync(
   CanvasTableRowId,
+  STRICT_DECODE_OPTIONS,
+);
+
+/**
+ * The agent's change to a sheet's tools, which leaves the cells where they
+ * are, so banding a sheet or totalling a column never means sending the whole
+ * block again. A field present replaces the sheet's or the column's own, and
+ * `null` takes it away; a field left out keeps what is there. The block that
+ * results is checked whole, as any revision is, before anything is written.
+ */
+export const CanvasSpreadsheetToolEdit = Schema.Union([
+  Schema.Struct({
+    op: Schema.Literal("set-sheet-tools"),
+    sheetId: CanvasSpreadsheetName.fields.sheetId,
+    frozenRows: Schema.optional(
+      Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 10 }))),
+    ),
+    frozenColumns: Schema.optional(
+      Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+    ),
+    banded: Schema.optional(Schema.NullOr(Schema.Boolean)),
+    conditionalFormats: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetConditionalFormat).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS),
+        ),
+      ),
+    ),
+    dataBars: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetDataBars).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_DATA_BARS),
+        ),
+      ),
+    ),
+    summaries: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetSummary).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES),
+        ),
+      ),
+    ),
+    cellFormats: Schema.optional(
+      Schema.NullOr(
+        Schema.Array(CanvasSpreadsheetCellFormat).check(
+          Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS),
+        ),
+      ),
+    ),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("set-column"),
+    sheetId: CanvasSpreadsheetName.fields.sheetId,
+    columnId: CanvasSpreadsheetColumn.fields.id,
+    label: Schema.optional(CanvasLabel),
+    format: Schema.optional(Schema.NullOr(CanvasNumberFormat)),
+    currencyCode: Schema.optional(Schema.NullOr(CanvasSpreadsheetCurrencyCode)),
+    widthPx: Schema.optional(
+      Schema.NullOr(Schema.Int.check(Schema.isBetween({ minimum: 48, maximum: 480 }))),
+    ),
+    validation: Schema.optional(Schema.NullOr(CanvasSpreadsheetValidation)),
+    total: Schema.optional(Schema.NullOr(CanvasSpreadsheetTotal)),
+  }),
+  Schema.Struct({
+    op: Schema.Literal("set-names"),
+    names: Schema.Array(CanvasSpreadsheetName).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_NAMES),
+    ),
+  }),
+]);
+export type CanvasSpreadsheetToolEdit = typeof CanvasSpreadsheetToolEdit.Type;
+export const decodeCanvasSpreadsheetToolEdit = Schema.decodeUnknownSync(
+  CanvasSpreadsheetToolEdit,
   STRICT_DECODE_OPTIONS,
 );
 
@@ -5554,6 +5688,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasWhiteboardPlacesImages),
     requirement: `A picture on a whiteboard requires Canvas schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesCellFormats),
+    requirement: `A format on a range of cells requires Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`,
   },
 ];
 

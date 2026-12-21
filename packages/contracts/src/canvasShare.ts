@@ -63,6 +63,10 @@ import {
   CanvasBarListScale,
   CanvasBlock,
   CanvasSpreadsheetCurrencyCode,
+  CanvasSpreadsheetCellFormat,
+  CANVAS_MAX_SPREADSHEET_CELL_FORMATS,
+  canvasSpreadsheetCellFormatsIssue,
+  canvasSpreadsheetUsesCellFormats,
   CanvasSpreadsheetErrorCode,
   CanvasWhiteboardConnector,
   CanvasWhiteboardItem,
@@ -300,9 +304,14 @@ export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries req
 // draws it in the board's picture instead of in the list.
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION = 32;
 export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteboard requires Canvas share version ${String(CANVAS_SHARE_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 32 as const;
+// Version 33 accompanies Canvas schema version 52: a range of cells in a
+// format of its own, which the share viewer reads its numbers in. A public
+// link writes a sheet's values as the host worked them out, as it always has.
+export const CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION = 33;
+export const CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT = `A format on a range of cells requires Canvas share version ${String(CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 33 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 51 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 52 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -335,6 +344,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   29,
   30,
   31,
+  32,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1587,7 +1597,17 @@ export const CanvasStaticExportBlock = Schema.Union([
             ),
           ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES)),
         ),
-      }),
+        cellFormats: Schema.optional(
+          Schema.Array(CanvasSpreadsheetCellFormat).check(
+            Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CELL_FORMATS),
+          ),
+        ),
+      }).check(
+        Schema.makeFilter((sheet) => {
+          const issue = canvasSpreadsheetCellFormatsIssue(sheet);
+          return issue === undefined ? true : issue;
+        }),
+      ),
     ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS)),
   }),
   Schema.Struct({
@@ -1886,7 +1906,22 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareWhiteboardImagesIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareSheetCellFormatsIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_SHEET_CELL_FORMATS_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a format on a range of cells needs share version 33. */
+export function canvasShareSheetCellFormatsIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_SHEET_CELL_FORMATS_SCHEMA_VERSION ||
+    !blocks.some(canvasSpreadsheetUsesCellFormats)
+  );
+}
 
 /** Whether a share's blocks fit its version: a picture on a board needs share version 32. */
 export function canvasShareWhiteboardImagesIsAdmitted(

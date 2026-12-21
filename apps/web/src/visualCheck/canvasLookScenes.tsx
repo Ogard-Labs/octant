@@ -48,6 +48,7 @@ import {
   CANVAS_PAGE_SETUP_SCENE,
   CANVAS_IMAGE_PICKER_SCENE,
   CANVAS_DOCUMENT_REORDER_SCENE,
+  CANVAS_SHEET_FORMAT_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -690,6 +691,56 @@ function DocumentReorderScene() {
   );
 }
 
+/**
+ * A sheet of plain numbers, some cells read in formats of their own: two
+ * costs in kroner, a share as a percentage, and a size in bytes, each over a
+ * column that reads as numbers.
+ */
+const FORMAT_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "usage",
+    kind: "spreadsheet",
+    title: "Usage",
+    sheets: [
+      {
+        sheetId: "usage",
+        name: "Usage",
+        columns: [
+          { id: "item", label: "Item", type: "text", widthPx: 132 },
+          { id: "value", label: "Value", type: "number" },
+          { id: "note", label: "Note", type: "text" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Licences", 18_400, "Yearly"] },
+          { id: "r2", cells: ["Hosting", 4_250, "Monthly"] },
+          { id: "r3", cells: ["Share of budget", 0.18, ""] },
+          { id: "r4", cells: ["Storage", 52_428_800, "Backups"] },
+          { id: "r5", cells: ["Seats", 42, ""] },
+        ],
+        cellFormats: [
+          { range: "B1:B2", format: "currency", currencyCode: "NOK" },
+          { range: "B3", format: "percent" },
+          { range: "B4", format: "bytes" },
+        ],
+      },
+    ],
+  },
+];
+
+function SheetFormatScene() {
+  return (
+    <div aria-label="Formatting cells" className="visual-check__looks" role="group">
+      <div className="visual-check__look">
+        <CanvasDocument
+          definition={lookDocument("technical", "light", FORMAT_BLOCKS)}
+          documentEditRuntime={{ onUpdateBlock: () => undefined }}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The figures are drawn in a light look beside a dark one with other faces. */
 const FIGURE_PAIR: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]> = [
   ["technical", "light"],
@@ -819,6 +870,14 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_IMAGE_PICKER_SCENE,
     render: () => <ImagePickerScene />,
     settled: drawn(".canvas-image-picker__grid img"),
+  },
+  {
+    id: CANVAS_SHEET_FORMAT_SCENE,
+    render: () => <SheetFormatScene />,
+    settled: async () => {
+      await drawn(".canvas-spreadsheet__actions button[aria-haspopup='menu']")();
+      await facesLoaded();
+    },
   },
   {
     id: CANVAS_DOCUMENT_REORDER_SCENE,

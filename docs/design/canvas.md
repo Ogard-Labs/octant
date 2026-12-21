@@ -372,7 +372,9 @@ types, and at version 49 (share version 30) a chart's data `story` (see
 version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 `summaries` (see [Working a sheet](#working-a-sheet)), and at version 51
 (share version 32) a picture on a whiteboard (see
-[Whiteboard block](#whiteboard-block)), so a
+[Whiteboard block](#whiteboard-block)), and at version 52 (share version 33)
+a sheet's `cellFormats`, ranges of cells in a format of their own (see
+[Working a sheet](#working-a-sheet)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1093,6 +1095,21 @@ and the envelope, refused every sheet with a cell.
   with no two different values draws none. A bar has a faint track of its own
   beside its value, which stays set to the right at full contrast: no bar ever
   covers a number.
+- **Cell formats.** From Canvas schema version 52 a sheet's `cellFormats` (up
+  to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, in a
+  number, compact, percentage, bytes, duration, or currency format over its
+  column's, and only a currency format names a currency. A later range wins
+  where two overlap. **Format** beside **Summarize** sets the selection's
+  format or gives it back to its column's; setting one over cells another
+  range covers cuts them out of it, so the list stays as short as the sheet
+  reads. A format changes how a number reads, never what the cell holds, and
+  text or a formula's error reads as it is. Ranges stay where they are when a
+  row is deleted, as conditional formats and data bars do. A share's viewer
+  reads a sheet's numbers in their formats; the public link writes values as
+  they are, as it does a column's format. Why a range and not a format on
+  each cell: a cell's value stays a plain value, so formulas, the phone, and
+  every export read it unchanged, and a format set on a whole block of cells
+  is one entry rather than one per cell.
 - **XLSX.** An exported workbook carries the sheet as it is drawn: the header
   row in bold over a rule, always frozen with the sheet's frozen rows and
   columns, column widths, each column's number format (a date column's ISO
@@ -1100,11 +1117,18 @@ and the envelope, refused every sheet with a cell.
   compact numbers), the totals row as formulas with their cached values, list
   and range validation (a list whose values hold a comma or quote is left
   out, as Excel cannot write it), banding and data bars as conditional
-  formats, the look's colours, and newer functions under Excel's `_xlfn.`
-  prefix. Reopening the file gives back the same sheet, its totals row and
-  every one of these included, and an Excel file's date, percent, currency,
-  and number formats become column types. A styled cell with no value no
-  longer extends an imported sheet.
+  formats, each tone rule as a conditional format of its own whose formula
+  reads the rule as the grid does (a number compared only when the cell holds
+  one, text compared ignoring case) and whose fill is the tone mixed into the
+  page, a range in its own format as those cells' number format, the look's
+  colours, and newer functions under Excel's `_xlfn.` prefix. A tone rule's
+  badge is drawn by Octant and stays in Octant. Reopening the file gives back
+  the same sheet, its totals row and every one of these included, a tone rule
+  when its formula and fill read as one Octant writes, and a range in its own
+  format through a hidden name of the workbook, as the totals row is; an
+  Excel file's date, percent, currency, and number formats become column
+  types, leaving out the cells in a format of their own. A styled cell with
+  no value no longer extends an imported sheet.
 - **Named ranges.** From Canvas schema version 50 a spreadsheet's `names`
   (up to 32) each name one cell or two corners on one of its sheets, such as
   `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or
@@ -1170,9 +1194,20 @@ and the envelope, refused every sheet with a cell.
   and a column whose name is only its letter or a placeholder such as
   "Column 3" or "Untitled". They are warnings.
 - **The agent.** `describe` with `blockKinds: ["spreadsheet"]` teaches the
-  functions, the totals row, validation, banding, data bars, named ranges,
-  summaries, and the checks; the first prompt does not grow. The agent sets these fields with
-  `blockEdits`.
+  functions, the totals row, validation, banding, data bars, tone rules, cell
+  formats, named ranges, summaries, the checks, and `spreadsheetEdits`; the
+  first prompt does not grow, because `spreadsheetEdits` is not among the
+  tool's listed fields. `spreadsheetEdits` changes a sheet already written
+  without sending it again: besides setting a cell and adding or removing
+  rows, columns, and sheets, `set-sheet-tools` sets or clears a sheet's
+  frozen rows and columns, banding, tone rules, data bars, summaries, and cell
+  formats, `set-column` a column's label, format, currency, width,
+  validation, and total, and `set-names` the block's names. A field sent
+  replaces what is there, `null` clears it, and a field left out stays. The
+  host reads each of these ops whole and refuses a field it does not know or
+  a value out of range before applying any, then checks the resulting block
+  as it checks any revision, before anything is written. The agent may also
+  replace the whole block with `blockEdits`.
 
 ## Preview and placement in the thread
 
@@ -2141,7 +2176,8 @@ and slope charts with share version 29 (Canvas version 48), and a chart's
 data story with share version 30 (Canvas version 49), and a sheet's
 summaries, as the tables the host computed, with share version 31 (Canvas
 version 50), and a picture on a whiteboard with share version 32 (Canvas
-version 51), so a share
+version 51), and a sheet's ranges in a format of their own with share
+version 33 (Canvas version 52), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

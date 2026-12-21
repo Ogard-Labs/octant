@@ -3,7 +3,9 @@ import {
   CANVAS_MAX_SPREADSHEET_VALIDATION_VALUES,
   CanvasSpreadsheetCurrencyCode,
   type CanvasNumberFormat,
+  type CanvasSpreadsheetCellFormat,
   type CanvasSpreadsheetColumn,
+  type CanvasSpreadsheetConditionalFormat,
   type CanvasSpreadsheetSheet,
   type CanvasSpreadsheetTotal,
   type CanvasSpreadsheetValidation,
@@ -22,6 +24,7 @@ import {
   columnLettersToIndex,
   indexToColumnLetters,
   parseRangeRef,
+  spreadsheetCellDisplayValue,
 } from "./canvasSpreadsheetFormula";
 
 /**
@@ -109,6 +112,13 @@ const COMPACT_FORMAT = '[>=1000000]0.0,,"M";[>=1000]0.0,"K";0';
  * draws them; undefined for General. `wholeNumbers` says whether every number
  * in the column is whole, so a grouped format shows no decimals it never needs.
  */
+function xlsxCurrencyFormat(code: CanvasSpreadsheetCurrencyCode | undefined): string {
+  const named = code ?? "USD";
+  const digits = named === "JPY" ? "#,##0" : "#,##0.00";
+  const symbol = CURRENCY_SYMBOLS.find(([each]) => each === named)?.[1];
+  return symbol === undefined ? `"${named} "${digits}` : `"${symbol}"${digits}`;
+}
+
 export function xlsxColumnNumberFormat(
   column: CanvasSpreadsheetColumn,
   wholeNumbers: boolean,
@@ -118,12 +128,8 @@ export function xlsxColumnNumberFormat(
       return DATE_FORMAT;
     case "percent":
       return PERCENT_FORMAT;
-    case "currency": {
-      const code = column.currencyCode ?? "USD";
-      const digits = code === "JPY" ? "#,##0" : "#,##0.00";
-      const symbol = CURRENCY_SYMBOLS.find(([each]) => each === code)?.[1];
-      return symbol === undefined ? `"${code} "${digits}` : `"${symbol}"${digits}`;
-    }
+    case "currency":
+      return xlsxCurrencyFormat(column.currencyCode);
     case "number":
       switch (column.format) {
         case "number":
@@ -135,6 +141,29 @@ export function xlsxColumnNumberFormat(
         default:
           return undefined;
       }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The Excel number format a cell's own format draws it in, as the grid does;
+ * undefined for General. Bytes and durations have no Excel format, so their
+ * numbers are written as they are.
+ */
+export function xlsxCellNumberFormat(
+  format: CanvasSpreadsheetCellFormat,
+  wholeNumber: boolean,
+): string | undefined {
+  switch (format.format) {
+    case "number":
+      return wholeNumber ? "#,##0" : "#,##0.00";
+    case "compact":
+      return COMPACT_FORMAT;
+    case "percent":
+      return PERCENT_FORMAT;
+    case "currency":
+      return xlsxCurrencyFormat(format.currencyCode);
     default:
       return undefined;
   }
@@ -210,29 +239,77 @@ const DEFAULT_TOTAL_RULE = "A6A6A6";
 const DEFAULT_BAR = "638EC6";
 const FIRST_CUSTOM_FORMAT = 164;
 
+type XlsxTone = CanvasSpreadsheetConditionalFormat["tone"];
+
+/**
+ * The inks the grid mixes a tone's fill from, as the app's light theme draws
+ * them; the accent is the look's link colour when it has one.
+ */
+const TONE_INKS: Readonly<Record<Exclude<XlsxTone, "accent">, string>> = {
+  success: "1F8A65",
+  warning: "5C3D00",
+  danger: "CF2D56",
+};
+const DEFAULT_ACCENT = "2563EB";
+
+/** A tone's fill on paper: its ink mixed into white, as the grid mixes it into the ground. */
+export function xlsxToneFill(tone: XlsxTone, look: CanvasPaperLook): string {
+  const ink = tone === "accent" ? (look.link ?? DEFAULT_ACCENT) : TONE_INKS[tone];
+  const share = tone === "accent" ? 0.1 : 0.12;
+  return [0, 2, 4]
+    .map((at) => {
+      const channel = Number.parseInt(ink.slice(at, at + 2), 16);
+      const mixed = Math.round(255 + (channel - 255) * share);
+      return mixed.toString(16).padStart(2, "0").toUpperCase();
+    })
+    .join("");
+}
+
+const TONE_ORDER: ReadonlyArray<XlsxTone> = ["accent", "success", "warning", "danger"];
+
 /** The `s` attributes a workbook's cells wear and the styles part that defines them. */
 export interface XlsxStyleBook {
   /** Undefined when the workbook needs no styles part: values only, as before. */
   readonly stylesXml: string | undefined;
   readonly header: string;
   readonly body: (sheetIndex: number, col: number) => string;
+  /** A cell's style: its own format's when a range gives it one, else its column's. */
+  readonly cell: (sheetIndex: number, row: number, col: number) => string;
   readonly total: (sheetIndex: number, col: number) => string;
   /** The differential style a banded sheet's rows wear, when any sheet is banded. */
   readonly bandStyle: number | undefined;
+  /** The differential style each tone's conditional format fills a cell with. */
+  readonly toneStyle: (tone: XlsxTone) => number | undefined;
   readonly barColor: string;
 }
 
-function wholeNumbersIn(sheet: CanvasSpreadsheetSheet, col: number): boolean {
-  return sheet.rows.every((row) => {
-    const cell = row.cells[col];
-    return typeof cell !== "number" || Number.isInteger(cell);
-  });
+/**
+ * Each cell a range gives its own format, by `row:col`, with the Excel number
+ * format it is drawn in; a later range wins where two overlap, as in the grid.
+ */
+function cellNumberFormats(sheet: CanvasSpreadsheetSheet): ReadonlyMap<string, string | undefined> {
+  const codes = new Map<string, string | undefined>();
+  for (const entry of sheet.cellFormats ?? []) {
+    const range = parseRangeRef(entry.range);
+    if (range === undefined || range.sheetName !== undefined) continue;
+    const lastRow = Math.min(range.endRow, sheet.rows.length - 1);
+    const lastCol = Math.min(range.endCol, sheet.columns.length - 1);
+    for (let row = range.startRow; row <= lastRow; row += 1) {
+      for (let col = range.startCol; col <= lastCol; col += 1) {
+        const value = spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col]);
+        const whole = typeof value !== "number" || Number.isInteger(value);
+        codes.set(`${String(row)}:${String(col)}`, xlsxCellNumberFormat(entry, whole));
+      }
+    }
+  }
+  return codes;
 }
 
 /**
  * Builds the cell styles for a workbook: the look's faces and colours, the
- * header, each column's number format, and the totals row in bold above a
- * rule. A workbook with no look and nothing to format needs none.
+ * header, each column's number format and each formatted cell's, the totals
+ * row in bold above a rule, and the fills banding and tones draw. A workbook
+ * with no look and nothing to format needs none.
  */
 export function xlsxStyleBook(
   look: CanvasPaperLook,
@@ -241,19 +318,27 @@ export function xlsxStyleBook(
   const formats = sheets.map((sheet) =>
     sheet.columns.map((column, col) => xlsxColumnNumberFormat(column, wholeNumbersIn(sheet, col))),
   );
-  const anyFormat = formats.some((sheet) => sheet.some((format) => format !== undefined));
+  const cellFormats = sheets.map(cellNumberFormats);
+  const anyFormat =
+    formats.some((sheet) => sheet.some((format) => format !== undefined)) ||
+    cellFormats.some((sheet) => sheet.size > 0);
   const anyTotal = sheets.some((sheet) =>
     sheet.columns.some((column) => column.total !== undefined),
   );
   const anyBand = sheets.some((sheet) => sheet.banded === true);
+  const tones = TONE_ORDER.filter((tone) =>
+    sheets.some((sheet) => (sheet.conditionalFormats ?? []).some((rule) => rule.tone === tone)),
+  );
   const barColor = look.link ?? DEFAULT_BAR;
-  if (Object.keys(look).length === 0 && !anyFormat && !anyTotal && !anyBand) {
+  if (Object.keys(look).length === 0 && !anyFormat && !anyTotal && !anyBand && tones.length === 0) {
     return {
       stylesXml: undefined,
       header: "",
       body: () => "",
+      cell: () => "",
       total: () => "",
       bandStyle: undefined,
+      toneStyle: () => undefined,
       barColor,
     };
   }
@@ -292,6 +377,9 @@ export function xlsxStyleBook(
   };
   const bodyStyles = formats.map((sheet) => sheet.map((code) => style(formatId(code), false)));
   const totalStyles = formats.map((sheet) => sheet.map((code) => style(formatId(code), true)));
+  const cellStyles = cellFormats.map(
+    (sheet) => new Map([...sheet].map(([key, code]) => [key, style(formatId(code), false)])),
+  );
   const attr = (index: number | undefined) =>
     index === undefined || index === 0 ? "" : ` s="${String(index)}"`;
 
@@ -316,9 +404,18 @@ export function xlsxStyleBook(
   const numFmts = [...customFormats.entries()]
     .map(([code, id]) => `<numFmt numFmtId="${String(id)}" formatCode="${escapeXlsxText(code)}"/>`)
     .join("");
-  const dxfs = anyBand
-    ? `<dxfs count="1"><dxf><fill><patternFill patternType="solid"><bgColor rgb="FF${look.band ?? DEFAULT_BAND}"/></patternFill></fill></dxf></dxfs>`
-    : "";
+  // The band's fill first, then one fill a tone the workbook uses.
+  const dxfFill = (color: string) =>
+    `<dxf><fill><patternFill patternType="solid"><bgColor rgb="FF${color}"/></patternFill></fill></dxf>`;
+  const dxfList = [
+    ...(anyBand ? [dxfFill(look.band ?? DEFAULT_BAND)] : []),
+    ...tones.map((tone) => dxfFill(xlsxToneFill(tone, look))),
+  ];
+  const toneIndex = new Map(tones.map((tone, index) => [tone, (anyBand ? 1 : 0) + index]));
+  const dxfs =
+    dxfList.length === 0
+      ? ""
+      : `<dxfs count="${String(dxfList.length)}">${dxfList.join("")}</dxfs>`;
 
   const stylesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
@@ -336,8 +433,13 @@ export function xlsxStyleBook(
     stylesXml,
     header: ' s="1"',
     body: (sheetIndex, col) => attr(bodyStyles[sheetIndex]?.[col]),
+    cell: (sheetIndex, row, col) => {
+      const own = cellStyles[sheetIndex]?.get(`${String(row)}:${String(col)}`);
+      return attr(own ?? bodyStyles[sheetIndex]?.[col]);
+    },
     total: (sheetIndex, col) => attr(totalStyles[sheetIndex]?.[col]),
     bandStyle: anyBand ? 0 : undefined,
+    toneStyle: (tone) => toneIndex.get(tone),
     barColor,
   };
 }
@@ -373,18 +475,96 @@ export function xlsxColsXml(sheet: CanvasSpreadsheetSheet): string {
 /** Excel's band rule: every other row from the third, as the grid bands them. */
 const BAND_FORMULA = "MOD(ROW(),2)=1";
 
+/** A text as an Excel formula's string literal. */
+function formulaText(text: string): string {
+  return `"${text.replaceAll('"', '""')}"`;
+}
+
+/** SEARCH reads `*`, `?`, and `~` as wildcards; a tilde before each reads it as itself. */
+function searchText(text: string): string {
+  return formulaText(text.replace(/[~*?]/gu, (mark) => `~${mark}`));
+}
+
+/** A cell equal to a value as the grid compares them: as text, ignoring case. */
+function equalsFormula(ref: string, value: number | string): string {
+  if (typeof value === "string") return `LOWER(${ref}&"")=${formulaText(value.toLowerCase())}`;
+  const number = String(value);
+  const blank = value === 0 ? `,ISBLANK(${ref})` : "";
+  return `OR(AND(ISNUMBER(${ref}),${ref}=${number}),LOWER(${ref}&"")=${formulaText(number)}${blank})`;
+}
+
+const COMPARISONS = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
+
 /**
- * Banding and data bars as conditional formats. A sheet's ranges count its
- * first data row as row 1, and the workbook puts the header there, so every
- * range moves down one row.
+ * A tone rule as the formula Excel tests its range's first cell with, which
+ * Excel moves along the range as the grid tests each cell; undefined for a
+ * rule the grid can never match, such as a comparison with a word.
+ */
+export function xlsxToneRuleFormula(
+  rule: CanvasSpreadsheetConditionalFormat,
+  ref: string,
+): string | undefined {
+  const { predicate, value } = rule;
+  switch (predicate) {
+    case "is-empty":
+      return `LEN(${ref})=0`;
+    case "contains":
+      return typeof value === "string"
+        ? `ISNUMBER(SEARCH(${searchText(value)},${ref}))`
+        : undefined;
+    case "between":
+      return typeof value === "number" && typeof rule.upperValue === "number"
+        ? `AND(ISNUMBER(${ref}),${ref}>=${String(value)},${ref}<=${String(rule.upperValue)})`
+        : undefined;
+    case "eq":
+      return value === undefined ? undefined : equalsFormula(ref, value);
+    case "neq":
+      return value === undefined ? undefined : `NOT(${equalsFormula(ref, value)})`;
+    default:
+      return typeof value === "number"
+        ? `AND(ISNUMBER(${ref}),${ref}${COMPARISONS[predicate]}${String(value)})`
+        : undefined;
+  }
+}
+
+/** A range of the sheet's rows as the workbook writes it, one row down for the header. */
+function workbookRange(
+  address: string,
+): { readonly sqref: string; readonly first: string } | undefined {
+  const range = parseRangeRef(address);
+  if (range === undefined || range.sheetName !== undefined) return undefined;
+  const first = `${indexToColumnLetters(range.startCol)}${String(range.startRow + 2)}`;
+  const last = `${indexToColumnLetters(range.endCol)}${String(range.endRow + 2)}`;
+  return { sqref: first === last ? first : `${first}:${last}`, first };
+}
+
+/**
+ * Tone rules, banding, and data bars as conditional formats. A sheet's ranges
+ * count its first data row as row 1, and the workbook puts the header there,
+ * so every range moves down one row. The tone rules come first, in the
+ * sheet's order, because the grid draws the first rule a cell matches and a
+ * tone over a band; Excel lets the rule with the first priority set the fill.
  */
 export function xlsxConditionalFormattingXml(
   sheet: CanvasSpreadsheetSheet,
   bandStyle: number | undefined,
   barColor: string,
+  toneStyle: (tone: CanvasSpreadsheetConditionalFormat["tone"]) => number | undefined = () =>
+    undefined,
 ): string {
   const parts: string[] = [];
   let priority = 1;
+  for (const rule of sheet.conditionalFormats ?? []) {
+    const dxfId = toneStyle(rule.tone);
+    const range = workbookRange(rule.range);
+    if (dxfId === undefined || range === undefined) continue;
+    const formula = xlsxToneRuleFormula(rule, range.first);
+    if (formula === undefined) continue;
+    parts.push(
+      `<conditionalFormatting sqref="${range.sqref}"><cfRule type="expression" dxfId="${String(dxfId)}" priority="${String(priority)}"><formula>${escapeXlsxText(formula)}</formula></cfRule></conditionalFormatting>`,
+    );
+    priority += 1;
+  }
   if (sheet.banded === true && bandStyle !== undefined) {
     const last = indexToColumnLetters(sheet.columns.length - 1);
     parts.push(
@@ -480,6 +660,85 @@ export function xlsxTotalsDefinedName(
   const quoted = `'${sheetName.replaceAll("'", "''")}'`;
   const last = indexToColumnLetters(columnCount - 1);
   return `<definedName name="${XLSX_TOTALS_NAME}" localSheetId="${String(sheetIndex)}" hidden="1">${escapeXlsxText(`${quoted}!$A$${String(row)}:$${last}$${String(row)}`)}</definedName>`;
+}
+
+/**
+ * A range of cells in a format of its own is marked with a hidden name on its
+ * sheet that says the format, as the totals row is, so the importer reads the
+ * cells back as formatted rather than reading their column's type from them.
+ * The number at its end keeps the order, since a later format wins.
+ */
+const XLSX_CELL_FORMAT_NAME =
+  /^OctantFormat_(number|compact|percent|bytes|duration|currency)(?:_([A-Z]{3}))?_(\d{1,2})$/u;
+
+export function xlsxCellFormatDefinedName(
+  sheetIndex: number,
+  sheetName: string,
+  entry: CanvasSpreadsheetCellFormat,
+  order: number,
+): string | undefined {
+  const range = parseRangeRef(entry.range);
+  if (range === undefined || range.sheetName !== undefined) return undefined;
+  const quoted = `'${sheetName.replaceAll("'", "''")}'`;
+  const corner = (col: number, row: number) => `$${indexToColumnLetters(col)}$${String(row + 2)}`;
+  const reference =
+    range.startCol === range.endCol && range.startRow === range.endRow
+      ? corner(range.startCol, range.startRow)
+      : `${corner(range.startCol, range.startRow)}:${corner(range.endCol, range.endRow)}`;
+  const code =
+    entry.format === "currency" && entry.currencyCode !== undefined ? `_${entry.currencyCode}` : "";
+  const name = `OctantFormat_${entry.format}${code}_${String(order + 1)}`;
+  return `<definedName name="${name}" localSheetId="${String(sheetIndex)}" hidden="1">${escapeXlsxText(`${quoted}!${reference}`)}</definedName>`;
+}
+
+/** A cell format read back from its hidden name; rows count from 1, as the workbook's do. */
+export interface XlsxCellFormatName {
+  readonly order: number;
+  readonly format: CanvasSpreadsheetCellFormat["format"];
+  readonly currencyCode?: CanvasSpreadsheetCurrencyCode;
+  readonly startCol: number;
+  readonly startRow: number;
+  readonly endCol: number;
+  readonly endRow: number;
+}
+
+/** Each sheet's cell formats, by the sheet's index, in the order they were written. */
+export function readXlsxCellFormats(
+  workbookXml: string,
+): ReadonlyMap<number, ReadonlyArray<XlsxCellFormatName>> {
+  const bySheet = new Map<number, XlsxCellFormatName[]>();
+  let read = 0;
+  for (const element of ooxmlEachElement(workbookXml, "definedName")) {
+    const name = XLSX_CELL_FORMAT_NAME.exec(ooxmlAttribute(element.startTag, "name") ?? "");
+    if (name === null) continue;
+    read += 1;
+    if (read > MAX_PART_ITEMS) break;
+    const sheetIndex = Number.parseInt(ooxmlAttribute(element.startTag, "localSheetId") ?? "", 10);
+    const ref = /!\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?$/u.exec(
+      ooxmlText(element.inner),
+    );
+    if (!Number.isInteger(sheetIndex) || ref === null) continue;
+    const format = name[1] as CanvasSpreadsheetCellFormat["format"];
+    const currencyCode = CanvasSpreadsheetCurrencyCode.literals.find((code) => code === name[2]);
+    if (name[2] !== undefined && (format !== "currency" || currencyCode === undefined)) continue;
+    const startCol = columnLettersToIndex(ref[1] ?? "A");
+    const endCol = columnLettersToIndex(ref[3] ?? ref[1] ?? "A");
+    const startRow = Number(ref[2]);
+    const endRow = Number(ref[4] ?? ref[2]);
+    const entries = bySheet.get(sheetIndex) ?? [];
+    entries.push({
+      order: Number(name[3]),
+      format,
+      ...(currencyCode === undefined ? {} : { currencyCode }),
+      startCol: Math.min(startCol, endCol),
+      startRow: Math.min(startRow, endRow),
+      endCol: Math.max(startCol, endCol),
+      endRow: Math.max(startRow, endRow),
+    });
+    bySheet.set(sheetIndex, entries);
+  }
+  for (const entries of bySheet.values()) entries.sort((left, right) => left.order - right.order);
+  return bySheet;
 }
 
 /**
@@ -589,6 +848,8 @@ export interface XlsxSheetParts {
   readonly banded: boolean;
   /** Each data bar rule's range as the workbook writes it, such as `C2:C9`. */
   readonly dataBars: ReadonlyArray<string>;
+  /** Each tone rule Octant writes, with its range as the workbook writes it and its fill. */
+  readonly toneRules: ReadonlyArray<XlsxToneRule>;
   readonly validations: ReadonlyArray<{
     readonly col: number;
     readonly firstRow: number;
@@ -644,6 +905,115 @@ function readRangeRule(
   }
 }
 
+/** A tone rule read back: what it tests, where, and the differential style it fills with. */
+export interface XlsxToneRule {
+  readonly sqref: string;
+  readonly dxfId: number;
+  readonly predicate: CanvasSpreadsheetConditionalFormat["predicate"];
+  readonly value?: number | string;
+  readonly upperValue?: number;
+}
+
+const REF = "[A-Z]{1,3}\\d{1,7}";
+const NUM = "-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?";
+const TEXT = '"((?:[^"]|"")*)"';
+const COMPARED = new RegExp(`^AND\\(ISNUMBER\\(${REF}\\),${REF}(>=|<=|>|<)(${NUM})\\)$`, "u");
+const BETWEEN = new RegExp(
+  `^AND\\(ISNUMBER\\(${REF}\\),${REF}>=(${NUM}),${REF}<=(${NUM})\\)$`,
+  "u",
+);
+const CONTAINS = new RegExp(`^ISNUMBER\\(SEARCH\\(${TEXT},${REF}\\)\\)$`, "u");
+const EMPTY = new RegExp(`^LEN\\(${REF}\\)=0$`, "u");
+const EQUALS_TEXT = new RegExp(`^LOWER\\(${REF}&""\\)=${TEXT}$`, "u");
+const EQUALS_NUMBER = new RegExp(
+  `^OR\\(AND\\(ISNUMBER\\(${REF}\\),${REF}=(${NUM})\\),LOWER\\(${REF}&""\\)="[^"]*"(?:,ISBLANK\\(${REF}\\))?\\)$`,
+  "u",
+);
+const NEGATED = /^NOT\((.*)\)$/u;
+const COMPARED_PREDICATES = { ">": "gt", ">=": "gte", "<": "lt", "<=": "lte" } as const;
+
+function unquote(text: string): string {
+  return text.replaceAll('""', '"');
+}
+
+/** Whether a rule's words fit a sheet's rule: some words, and no more than a label holds. */
+function keptText(text: string): boolean {
+  return text.trim().length > 0 && text.length <= 512;
+}
+
+/** What one of the formulas Octant writes for a tone rule tests, or undefined for any other. */
+export function readXlsxToneRuleFormula(
+  formula: string,
+): Omit<XlsxToneRule, "sqref" | "dxfId"> | undefined {
+  const text = formula.trim();
+  const negated = NEGATED.exec(text);
+  if (negated !== null) {
+    const inner = readXlsxToneRuleFormula(negated[1] ?? "");
+    return inner?.predicate === "eq" && inner.value !== undefined
+      ? { predicate: "neq", value: inner.value }
+      : undefined;
+  }
+  const compared = COMPARED.exec(text);
+  if (compared !== null) {
+    const operator = compared[1] as keyof typeof COMPARED_PREDICATES;
+    const value = finite(compared[2]);
+    return value === undefined ? undefined : { predicate: COMPARED_PREDICATES[operator], value };
+  }
+  const between = BETWEEN.exec(text);
+  if (between !== null) {
+    const value = finite(between[1]);
+    const upperValue = finite(between[2]);
+    return value === undefined || upperValue === undefined
+      ? undefined
+      : { predicate: "between", value, upperValue };
+  }
+  const contains = CONTAINS.exec(text);
+  if (contains !== null) {
+    const value = unquote(contains[1] ?? "").replace(/~([~*?])/gu, "$1");
+    return keptText(value) ? { predicate: "contains", value } : undefined;
+  }
+  if (EMPTY.test(text)) return { predicate: "is-empty" };
+  const equalsText = EQUALS_TEXT.exec(text);
+  if (equalsText !== null) {
+    const value = unquote(equalsText[1] ?? "");
+    return keptText(value) ? { predicate: "eq", value } : undefined;
+  }
+  const equalsNumber = EQUALS_NUMBER.exec(text);
+  if (equalsNumber !== null) {
+    const value = finite(equalsNumber[1]);
+    return value === undefined ? undefined : { predicate: "eq", value };
+  }
+  return undefined;
+}
+
+/**
+ * The fill colour (`RRGGBB`) of each differential style in a workbook's
+ * styles part, by the index a conditional format's `dxfId` names.
+ */
+export function readXlsxDifferentialFills(
+  stylesXml: string | undefined,
+): ReadonlyArray<string | undefined> {
+  if (stylesXml === undefined) return [];
+  const dxfs = ooxmlFirstElement(stylesXml, "dxfs")?.inner ?? "";
+  const fills: Array<string | undefined> = [];
+  for (const element of ooxmlEachElement(dxfs, "dxf")) {
+    if (fills.length >= MAX_PART_ITEMS) break;
+    const color =
+      ooxmlStartTag(element.inner, "bgColor") ?? ooxmlStartTag(element.inner, "fgColor");
+    const rgb = color === undefined ? undefined : ooxmlAttribute(color, "rgb");
+    fills.push(rgb === undefined ? undefined : rgb.slice(-6).toUpperCase());
+  }
+  return fills;
+}
+
+/** The tone a fill was written for: one of the three status fills, else the accent. */
+export function xlsxToneOfFill(fill: string | undefined): XlsxTone {
+  for (const tone of ["success", "warning", "danger"] as const) {
+    if (fill === xlsxToneFill(tone, {})) return tone;
+  }
+  return "accent";
+}
+
 /** The rule Octant writes for banded rows: every other row by its parity. */
 const BANDING_FORMULA = /^\s*MOD\(\s*ROW\(\s*\)\s*,\s*2\s*\)\s*=\s*[01]\s*$/iu;
 
@@ -679,6 +1049,7 @@ export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
 
   let banded = false;
   const dataBars: string[] = [];
+  const toneRules: XlsxToneRule[] = [];
   let formats = 0;
   for (const element of ooxmlEachElement(sheetXml, "conditionalFormatting")) {
     formats += 1;
@@ -687,13 +1058,20 @@ export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
     const types = new Set(
       [...startTags(element.inner, "cfRule")].map((rule) => ooxmlAttribute(rule, "type")),
     );
+    const formulas = ooxmlTexts(element.inner, "formula");
     if (types.has("dataBar") && sqref.length > 0) {
       dataBars.push(sqref);
     } else if (
       types.has("expression") &&
-      ooxmlTexts(element.inner, "formula").some((formula) => BANDING_FORMULA.test(formula))
+      formulas.some((formula) => BANDING_FORMULA.test(formula))
     ) {
       banded = true;
+    } else if (types.has("expression") && sqref.length > 0) {
+      const [rule] = [...startTags(element.inner, "cfRule")];
+      const dxfText = rule === undefined ? undefined : ooxmlAttribute(rule, "dxfId");
+      const dxfId = Math.trunc(finite(dxfText) ?? -1);
+      const tested = formulas.length === 1 ? readXlsxToneRuleFormula(formulas[0] ?? "") : undefined;
+      if (tested !== undefined && dxfId >= 0) toneRules.push({ sqref, dxfId, ...tested });
     }
   }
 
@@ -725,7 +1103,7 @@ export function readXlsxSheetParts(sheetXml: string): XlsxSheetParts {
     });
   }
 
-  return { frozenRows, frozenColumns, widths, banded, dataBars, validations };
+  return { frozenRows, frozenColumns, widths, banded, dataBars, toneRules, validations };
 }
 
 // ── Function names ─────────────────────────────────────────────────────────

@@ -70,6 +70,7 @@ import {
   CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+  CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2433,7 +2434,10 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
     expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION);
+    expect(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(
+      CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1,
+    );
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4546,5 +4550,59 @@ describe("a picture on a whiteboard at version 51", () => {
         withPicture({ generatedImageId: "11111111-1111-4111-8111-111111111111" }),
       ),
     ).toThrow();
+  });
+});
+
+describe("a range of cells in a format of its own at version 52", () => {
+  const sheet = {
+    sheetId: "costs",
+    name: "Costs",
+    columns: [
+      { id: "item", label: "Item", type: "text" as const },
+      { id: "cost", label: "Cost", type: "number" as const },
+    ],
+    rows: [
+      { id: "r1", cells: ["Sketches", 120] },
+      { id: "r2", cells: ["Share", 0.25] },
+    ],
+  };
+  const book = (cellFormats: ReadonlyArray<unknown>, schemaVersion: number) => ({
+    blockId: "costs-book",
+    schemaVersion,
+    kind: "spreadsheet" as const,
+    title: "Costs",
+    sheets: [{ ...sheet, cellFormats }],
+  });
+  const document = (schemaVersion: number, cellFormats: ReadonlyArray<unknown>) => ({
+    schemaVersion,
+    title: "Costs",
+    provenance,
+    sourceManifest: [],
+    blocks: [book(cellFormats, schemaVersion)],
+  });
+  const formats = [
+    { range: "B2", format: "percent" },
+    { range: "B1:B1", format: "currency", currencyCode: "NOK" },
+  ];
+
+  it("decodes cell formats at version 52 and refuses them in a document that declares 51", () => {
+    expect(decodeCanvasDefinition(document(52, formats)).blocks[0]).toEqual(book(formats, 52));
+    expect(() => decodeCanvasDefinition(document(51, formats))).toThrow(
+      "A format on a range of cells requires Canvas schema version 52.",
+    );
+  });
+
+  it("holds a cell format to its own sheet's cells, and a currency code to a currency", () => {
+    expect(() =>
+      decodeCanvasDefinition(document(52, [{ range: "Other!B2", format: "number" }])),
+    ).toThrow("A cell format names cells of its own sheet, such as B2 or B2:D9.");
+    expect(() => decodeCanvasDefinition(document(52, [{ range: "B0", format: "number" }]))).toThrow(
+      "A cell format names cells of its own sheet, such as B2 or B2:D9.",
+    );
+    expect(() =>
+      decodeCanvasDefinition(
+        document(52, [{ range: "B2", format: "number", currencyCode: "EUR" }]),
+      ),
+    ).toThrow("Only a currency format names a currency.");
   });
 });
