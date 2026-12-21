@@ -92,6 +92,29 @@ async function loadBundledFaces(): Promise<void> {
   }
 }
 
+/**
+ * The events a mouse press and release at an element's centre send, in
+ * order. A shape inside an SVG has no `click()`, and a board such as the
+ * whiteboard picks what is under the pointer as it is pressed.
+ */
+function press(target: Element): void {
+  const box = target.getBoundingClientRect();
+  const at = {
+    bubbles: true,
+    cancelable: true,
+    composed: true,
+    button: 0,
+    clientX: box.left + box.width / 2,
+    clientY: box.top + box.height / 2,
+  };
+  const pointer = { ...at, pointerId: 1, pointerType: "mouse", isPrimary: true };
+  target.dispatchEvent(new PointerEvent("pointerdown", { ...pointer, buttons: 1 }));
+  target.dispatchEvent(new MouseEvent("mousedown", { ...at, buttons: 1 }));
+  target.dispatchEvent(new PointerEvent("pointerup", pointer));
+  target.dispatchEvent(new MouseEvent("mouseup", at));
+  target.dispatchEvent(new MouseEvent("click", at));
+}
+
 function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }) {
   const scene = sceneById(props.id);
   useEffect(() => {
@@ -112,14 +135,15 @@ function Scene(props: { readonly id: string; readonly scheme: "light" | "dark" }
         target.scrollIntoView({ block: "center" });
       }
       if (scene?.open !== undefined) {
-        const trigger = document.querySelector<HTMLElement>(scene.open);
+        const trigger = document.querySelector(scene.open);
         if (trigger === null) throw new Error(`Scene ${props.id} has no ${scene.open} to open.`);
         // A person opens these with the pointer, whose press records the
         // modality (inputModality.ts). A scripted click presses nothing, so
         // the menu's first row drew the keyboard edge the app never shows
         // a pointer-opened menu (mode-picker, 2026-11-29).
         document.documentElement.dataset.octantInput = "pointer";
-        trigger.click();
+        if (trigger instanceof HTMLElement) trigger.click();
+        else press(trigger);
         for (let frame = 0; frame < 4; frame += 1) {
           await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
         }
