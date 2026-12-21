@@ -609,9 +609,10 @@ jobs:
       # prompt: Record captures this tab, limits it to the player (Element
       # Capture where Chrome has it, the crop otherwise), and saves a video the
       # player's size; when the prompt picks another tab, neither limit takes
-      # and nothing is recorded.
+      # and nothing is recorded. It also runs when the renderer's recording
+      # alone changed.
       - name: Recording a player through tab capture
-        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
+        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
         timeout-minutes: 3
         run: bun run smoke:tab-recording
       - name: Installed example through native export approval
