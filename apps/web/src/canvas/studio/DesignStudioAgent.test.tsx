@@ -265,6 +265,32 @@ describe("Design Studio with the agent", () => {
     );
   });
 
+  it("asks the agent for a design system component after the selected layer", async () => {
+    const add = vi.fn(async () => ({ status: "sent" as const }));
+    render(
+      withHost(
+        {
+          systemComponents: {
+            systemName: "Acme",
+            components: [{ id: "card", name: "Card", states: [], props: [] }],
+            add,
+          },
+        },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    fireEvent.click(screen.getByTestId("design-layer-select-headline"));
+    fireEvent.click(screen.getByTestId("design-studio-assets-toggle"));
+    fireEvent.click(screen.getByRole("button", { name: "Ask the agent to add Card" }));
+    expect(add).toHaveBeenCalledWith({
+      blockId: "site",
+      frameId: "hero",
+      componentId: "card",
+      afterLayerId: "headline",
+    });
+    expect(await screen.findByText(/Asked the agent for Card/)).toBeTruthy();
+  });
+
   it("lists the links that move between frames in Prototype", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));

@@ -24,6 +24,7 @@ import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import type { ProjectId } from "@octant/contracts";
+import type { DesignSystemComponentEntry } from "@octant/contracts/design-systems";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
@@ -1786,6 +1787,37 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const onStartCodeTask = props.onStartPlanTask;
   const editStudio = editSession.edit;
   const flushStudio = editSession.flush;
+  // The Project design system's component catalog, read once a Studio opens
+  // on a Canvas with a Project, so Assets can offer its components.
+  const [systemComponents, setSystemComponents] = useState<
+    | {
+        readonly systemName: string;
+        readonly components: ReadonlyArray<DesignSystemComponentEntry>;
+      }
+    | undefined
+  >(undefined);
+  const listStudioSystems = props.client?.listDesignSystems;
+  const studioOpen = studioPages !== undefined;
+  useEffect(() => {
+    if (!studioOpen || studioProjectId === null || listStudioSystems === undefined) return;
+    let alive = true;
+    listStudioSystems(String(props.tab.canvasId))
+      .then((listed) => {
+        const primary = listed.systems.find((system) => system.primary);
+        if (!alive) return;
+        setSystemComponents(
+          primary?.components === undefined || primary.components.length === 0
+            ? undefined
+            : { systemName: primary.name, components: primary.components },
+        );
+      })
+      .catch(() => {
+        if (alive) setSystemComponents(undefined);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [listStudioSystems, props.tab.canvasId, studioOpen, studioProjectId]);
   const studioHost = useMemo(() => {
     if (shownDefinition === undefined) return undefined;
     if (studioPages === undefined || activeStudioPage === undefined) return undefined;
@@ -1811,6 +1843,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       mode: reviseBase?.mode ?? props.tab.mode,
       activeBlockId: String(activeStudioPage.blockId),
       onSelectPage: setStudioPageId,
+      ...(systemComponents === undefined ? {} : { systemComponents }),
       ...(studioEditable
         ? {
             settle,
@@ -1898,6 +1931,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     studioEditable,
     studioPages,
     studioProjectId,
+    systemComponents,
   ]);
 
   if (definition === undefined) {

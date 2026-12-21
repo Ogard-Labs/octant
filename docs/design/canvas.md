@@ -3765,7 +3765,11 @@ agent co-editing cues without widening frame isolation.
   first instance), and detaches the selected instance into ordinary markup. An
   edit inside an instance that is not its own, such as a padding or a layer
   added, becomes its component's, so every instance takes it and Studio says
-  so; without that, the next write would draw it away. The `describe` guide
+  so; without that, the next write would draw it away. When the Canvas's
+  Project has a design system whose front matter lists components, Assets
+  lists them as well; the catalog holds no markup, so choosing one asks the
+  owning thread's agent to define it in the design and place one instance
+  after the selected layer ([Design systems](design-systems.md)). The `describe` guide
   teaches agents to define components, place instances, and change a
   component to change every instance.
 - **Working with the agent from Studio.** Where the Canvas can reach its owning

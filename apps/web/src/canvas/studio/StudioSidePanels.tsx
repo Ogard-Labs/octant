@@ -74,6 +74,8 @@ export function StudioAssetsPanel({
   onPlaceComponent,
   onMakeComponent,
   onDetachInstance,
+  systemComponents,
+  onAddSystemComponent,
   onGenerateImage,
 }: {
   readonly block: CanvasDesignBlock;
@@ -83,10 +85,38 @@ export function StudioAssetsPanel({
   readonly onPlaceComponent: (componentId: string) => void;
   readonly onMakeComponent: (layerId: string, name: string) => void;
   readonly onDetachInstance: (instanceId: string) => void;
+  /** The Project design system's components, which the agent builds on request. */
+  readonly systemComponents?: {
+    readonly systemName: string;
+    readonly components: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  };
+  readonly onAddSystemComponent?: (componentId: string) => Promise<DesignStudioAgentOutcome>;
   readonly onGenerateImage?: (layerId: string, prompt: string) => Promise<DesignStudioAgentOutcome>;
 }) {
   const promptId = useId();
   const [componentName, setComponentName] = useState("");
+  const [systemBusy, setSystemBusy] = useState(false);
+  const [systemStatus, setSystemStatus] = useState<string | undefined>(undefined);
+  const askForSystemComponent = (id: string, name: string) => {
+    if (onAddSystemComponent === undefined) return;
+    setSystemBusy(true);
+    setSystemStatus(undefined);
+    void onAddSystemComponent(id)
+      .catch(
+        (): DesignStudioAgentOutcome => ({
+          status: "refused",
+          message: "The thread did not take the request. Try again.",
+        }),
+      )
+      .then((outcome) => {
+        setSystemBusy(false);
+        setSystemStatus(
+          outcome.status === "sent"
+            ? `Asked the agent for ${name}. It appears in Components when it is made.`
+            : outcome.message,
+        );
+      });
+  };
   const components = block.components ?? [];
   const instanceOf =
     selectedInstance === undefined
@@ -134,6 +164,37 @@ export function StudioAssetsPanel({
               </OctantButton>
             ))}
           </div>
+        )}
+        {systemComponents === undefined || onAddSystemComponent === undefined ? null : (
+          <>
+            <p className="design-studio__panel-note">
+              {`From ${systemComponents.systemName}, built by the agent in this design's look:`}
+            </p>
+            <div
+              className="design-studio__asset-grid"
+              data-testid="design-studio-system-components"
+            >
+              {systemComponents.components.map((component) => (
+                <OctantButton
+                  aria-label={`Ask the agent to add ${component.name}`}
+                  data-testid={`design-studio-system-component-${component.id}`}
+                  disabled={systemBusy}
+                  key={component.id}
+                  onClick={() => askForSystemComponent(component.id, component.name)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {component.name}
+                </OctantButton>
+              ))}
+            </div>
+            {systemStatus === undefined ? null : (
+              <p className="design-studio__panel-note" role="status">
+                {systemStatus}
+              </p>
+            )}
+          </>
         )}
         {selectedInstance !== undefined && instanceOf !== undefined ? (
           <>

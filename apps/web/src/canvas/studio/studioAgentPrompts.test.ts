@@ -9,6 +9,7 @@ import {
   studioGenerateImagePrompt,
   studioPickedLayers,
   studioStartFromPrompt,
+  studioSystemComponentPrompt,
   type StudioPromptCanvas,
 } from "./studioAgentPrompts";
 import type { StudioMark, StudioPick } from "./studioTypes";
@@ -153,6 +154,36 @@ describe("Design Studio agent prompts", () => {
     expect(prompt).toContain('layer #hero-image in frame "Desktop"');
     expect(prompt).toContain("Image: A calm harbour at dawn");
     expect(prompt).toContain("octant-asset:");
+  });
+
+  it("asks for a design system component as a component of the design, placed once", () => {
+    const prompt = studioSystemComponentPrompt({
+      canvas,
+      systemName: "Acme",
+      component: {
+        id: "primary-button",
+        name: "Primary button",
+        description: "The main action on a screen",
+        states: ["default", "hover"],
+        props: ["label"],
+      },
+      frameId: "pricing",
+      afterLayerId: "plans",
+    });
+    expect(prompt).toContain(
+      'Add the Primary button component from the Project\'s design system "Acme"',
+    );
+    expect(prompt).toContain("Its props: label; make each that holds text a slot.");
+    expect(prompt).toContain('with the id "primary-button"');
+    expect(prompt).toContain("after layer #plans in");
+    expect(
+      studioSystemComponentPrompt({
+        canvas,
+        systemName: "Acme",
+        component: { id: "card", name: "Card", states: [], props: [] },
+        frameId: "pricing",
+      }),
+    ).not.toContain("Its props");
   });
 
   it("hands chosen frames to Code to build in the Project's own stack", () => {

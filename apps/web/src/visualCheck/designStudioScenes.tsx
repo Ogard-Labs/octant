@@ -184,8 +184,17 @@ function ComponentsScene() {
             onInsert={noop}
             onMakeComponent={noop}
             onPlaceComponent={noop}
+            onAddSystemComponent={sent}
             selectedInstance={{ instanceId: "f2", componentId: "feature" }}
             selectedLayerId="f2.1"
+            systemComponents={{
+              systemName: "Trip planner",
+              components: [
+                { id: "nav-bar", name: "Nav bar" },
+                { id: "trip-card", name: "Trip card" },
+                { id: "avatar-stack", name: "Avatar stack" },
+              ],
+            }}
           />
         </div>
       </div>

@@ -280,6 +280,47 @@ describe("Design Studio host", () => {
     expect(group?.length).toBeLessThanOrEqual(64);
   });
 
+  it("asks the thread to build a design system component, and offers none without a catalog", async () => {
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const systemComponents = {
+      systemName: "Acme",
+      components: [{ id: "card", name: "Card", states: [], props: ["title"] }],
+    };
+    const host = buildDesignStudioHost(
+      hostInput(canvas([design("a")]), { send, systemComponents }),
+    );
+    expect(host.systemComponents?.components).toEqual(systemComponents.components);
+    expect(
+      await host.systemComponents?.add?.({
+        blockId: "a",
+        frameId: "home",
+        componentId: "card",
+        afterLayerId: "title",
+      }),
+    ).toEqual({ status: "sent" });
+    const turn = send.mock.calls[0]?.[0];
+    expect(turn?.prompt).toContain(
+      'Add the Card component from the Project\'s design system "Acme"',
+    );
+    expect(turn?.selections[1]).toMatchObject({ target: { elementId: "title" } });
+    expect(
+      await host.systemComponents?.add?.({ blockId: "a", frameId: "home", componentId: "gone" }),
+    ).toMatchObject({ status: "refused" });
+    // Without a thread to ask, the catalog is listed but nothing offers to build it.
+    expect(
+      buildDesignStudioHost(hostInput(canvas([design("a")]), { systemComponents })).systemComponents
+        ?.add,
+    ).toBeUndefined();
+    expect(
+      buildDesignStudioHost(
+        hostInput(canvas([design("a")]), {
+          send,
+          systemComponents: { systemName: "Acme", components: [] },
+        }),
+      ).systemComponents,
+    ).toBeUndefined();
+  });
+
   it("hands the design to a Code thread draft, sending nothing itself", () => {
     const startCodeThread = vi.fn();
     const host = buildDesignStudioHost(hostInput(canvas([design("a")]), { startCodeThread }));

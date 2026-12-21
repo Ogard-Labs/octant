@@ -605,8 +605,8 @@ clickable app and a handoff to code.
   updates every instance, an instance may override slot text and the styles its
   component exposes, and an instance can be detached. The design's own
   components appear in the **Assets** panel, which also makes a layer a
-  component, and `describe` teaches agents to use them (built). Components
-  from the Project's design system remain.
+  component, and lists the Project design system's components for the
+  agent to build, and `describe` teaches agents to use them (built).
 - **Page sections in the kit.** The frame kit gains token-only section patterns
   for pages: hero, feature grid, testimonial, pricing, FAQ, and footer, so a
   landing page starts from the same rhythm a deck does.
@@ -782,7 +782,7 @@ that changes what people can do links a user guide PR.
     schema 43, and React prototypes with their pinned transform at Canvas
     schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the
     library kit, with `react-dom` and `scheduler`, and Sucrase 3.35.1 (MIT) in
-    the server. Components from the Project's design system remain.
+    the server.
 13. **Whiteboards, more charts, data stories, and sheet tools.** The
     `whiteboard` block, waterfall, bullet, and slope charts, data stories, the
     formula bar, named ranges, summaries, and chart from a selection.

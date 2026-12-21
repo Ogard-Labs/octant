@@ -2029,6 +2029,24 @@ export function DesignStudio({
             onPlaceComponent={handlePlaceComponent}
             {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
             {...(selectedInstance === undefined ? {} : { selectedInstance })}
+            {...(host?.systemComponents?.add === undefined
+              ? {}
+              : {
+                  systemComponents: host.systemComponents,
+                  onAddSystemComponent: (componentId: string) =>
+                    host.systemComponents?.add?.({
+                      blockId: String(block.blockId),
+                      frameId: activeFrameId,
+                      componentId,
+                      ...(selection.layerId === undefined
+                        ? {}
+                        : { afterLayerId: selection.layerId }),
+                    }) ??
+                    Promise.resolve<DesignStudioAgentOutcome>({
+                      status: "refused",
+                      message: "This Canvas has no thread to ask.",
+                    }),
+                })}
             {...(host?.generateImage === undefined
               ? {}
               : {

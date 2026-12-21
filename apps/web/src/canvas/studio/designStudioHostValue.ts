@@ -22,7 +22,9 @@ import {
   studioGenerateImagePrompt,
   studioPickedLayers,
   studioStartFromPrompt,
+  studioSystemComponentPrompt,
   type StudioPromptCanvas,
+  type StudioSystemComponent,
 } from "./studioAgentPrompts";
 
 /** One turn Studio hands the owning thread, with the parts of the Canvas it points at. */
@@ -259,6 +261,11 @@ export interface DesignStudioHostInput {
   readonly startCodeThread?: (prompt: string) => void;
   readonly phoneLink?: string;
   readonly lookName?: string;
+  /** The Project design system's component catalog, when it declares one. */
+  readonly systemComponents?: {
+    readonly systemName: string;
+    readonly components: ReadonlyArray<StudioSystemComponent>;
+  };
 }
 
 /** What Studio is given to reach its pages, the owning thread, and hand-off. */
@@ -285,6 +292,9 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
       ...(input.onAddPage === undefined ? {} : { onAdd: input.onAddPage }),
     },
     ...(input.phoneLink === undefined ? {} : { phoneLink: input.phoneLink }),
+    ...(input.systemComponents === undefined || input.systemComponents.components.length === 0
+      ? {}
+      : { systemComponents: input.systemComponents }),
   };
   if (send !== undefined) {
     // Each turn is made against the version the agent will read: what the
@@ -338,6 +348,34 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
         prompt: studioCritiquePrompt({ canvas, frameIds: request.frameIds }),
         targets: request.frameIds.map((frameId) => ({ frameId })),
       }));
+    const system = host.systemComponents;
+    if (system !== undefined) {
+      host.systemComponents = {
+        ...system,
+        add: (request) => {
+          const component = system.components.find((entry) => entry.id === request.componentId);
+          if (component === undefined) {
+            return Promise.resolve({
+              status: "refused",
+              message: "The design system no longer lists that component.",
+            });
+          }
+          return sendAbout("studio-system-component", request.blockId, (canvas) => ({
+            prompt: studioSystemComponentPrompt({
+              canvas,
+              systemName: system.systemName,
+              component,
+              frameId: request.frameId,
+              ...(request.afterLayerId === undefined ? {} : { afterLayerId: request.afterLayerId }),
+            }),
+            targets:
+              request.afterLayerId === undefined
+                ? [{ frameId: request.frameId }]
+                : [{ frameId: request.frameId, layerId: request.afterLayerId }],
+          }));
+        },
+      };
+    }
     host.generateImage = (request) =>
       sendAbout("studio-image", request.blockId, (canvas) => ({
         prompt: studioGenerateImagePrompt({

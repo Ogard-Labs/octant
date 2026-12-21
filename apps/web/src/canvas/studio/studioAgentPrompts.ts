@@ -221,6 +221,42 @@ export function studioGenerateImagePrompt(input: {
   ].join("\n");
 }
 
+/** One component from the Project's design system, as Studio offers it. */
+export interface StudioSystemComponent {
+  readonly id: string;
+  readonly name: string;
+  readonly description?: string;
+  readonly states: ReadonlyArray<string>;
+  readonly props: ReadonlyArray<string>;
+}
+
+export function studioSystemComponentPrompt(input: {
+  readonly canvas: StudioPromptCanvas;
+  readonly systemName: string;
+  readonly component: StudioSystemComponent;
+  readonly frameId: string;
+  readonly afterLayerId?: string;
+}): string {
+  const { canvas, component } = input;
+  const place =
+    input.afterLayerId === undefined
+      ? `place one instance of it at the end of ${frameName(canvas, input.frameId)}`
+      : `place one instance of it after layer #${input.afterLayerId} in ${frameName(canvas, input.frameId)}`;
+  return [
+    `Add the ${component.name} component from the Project's design system "${input.systemName}" to ${designLine(canvas)}.`,
+    ...(component.description === undefined ? [] : [`It is: ${component.description}`]),
+    ...(component.props.length === 0
+      ? []
+      : [`Its props: ${component.props.join(", ")}; make each that holds text a slot.`]),
+    ...(component.states.length === 0
+      ? []
+      : [
+          `Its states: ${component.states.join(", ")}; draw the first, and name the others in the component's name only if they need their own.`,
+        ]),
+    `Follow the design system's rules and tokens, define it in the design's "components" with the id "${component.id}" if that id is free, and ${place}. Change nothing else.`,
+  ].join("\n");
+}
+
 export function studioBuildInCodePrompt(input: {
   readonly canvas: StudioPromptCanvas;
   readonly frameIds: ReadonlyArray<string>;

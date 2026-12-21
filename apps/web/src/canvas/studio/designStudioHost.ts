@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
+import type { StudioSystemComponent } from "./studioAgentPrompts";
 import type { StudioMark, StudioPick } from "./studioTypes";
 
 /**
@@ -85,6 +86,20 @@ export interface DesignStudioHost {
   }) => void;
   /** The address the phone app opens the owning thread at. */
   readonly phoneLink?: string;
+  /**
+   * The Project design system's component catalog, which the agent builds
+   * into the design on request: the catalog names components, not markup.
+   */
+  readonly systemComponents?: {
+    readonly systemName: string;
+    readonly components: ReadonlyArray<StudioSystemComponent>;
+    readonly add?: (request: {
+      readonly blockId: string;
+      readonly frameId: string;
+      readonly componentId: string;
+      readonly afterLayerId?: string;
+    }) => Promise<DesignStudioAgentOutcome>;
+  };
 }
 
 export const DesignStudioHostContext = createContext<DesignStudioHost | undefined>(undefined);
