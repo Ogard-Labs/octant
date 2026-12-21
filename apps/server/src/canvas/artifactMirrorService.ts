@@ -409,14 +409,17 @@ export class ArtifactMirrorService {
     const destination = resolveArtifactDestination(this.settings(), projectId);
     const project = this.#dependencies.projects.read(projectId);
 
-    const root = await this.#resolveDestinationRoot(destination, project?.checkoutRoot);
-    const decision = decideMirrorWrite({
-      destination,
-      destinationRootResolved: root !== undefined,
-      projectBindsRepository: project?.checkoutRoot !== undefined,
-      outsideRootApproved: this.#dependencies.outsideRootApproved(destination),
-      planMode: this.#dependencies.planMode(version),
-    });
+    // Folder creation is itself a write. Check permission independently of
+    // availability, then recheck after each asynchronous lookup.
+    const decide = (destinationRootResolved: boolean) =>
+      decideMirrorWrite({
+        destination,
+        destinationRootResolved,
+        projectBindsRepository: project?.checkoutRoot !== undefined,
+        outsideRootApproved: this.#dependencies.outsideRootApproved(destination),
+        planMode: this.#dependencies.planMode(version),
+      });
+    const decision = decide(true);
     if (decision.decision === "skip") {
       return this.#receipt(
         version,
@@ -430,6 +433,15 @@ export class ArtifactMirrorService {
       return this.#refusedReceipt(version, destination, decision.reason);
     }
 
+    const root = await this.#resolveDestinationRoot(
+      destination,
+      project?.checkoutRoot,
+      () => decide(true).decision === "write",
+    );
+    const current = decide(root !== undefined);
+    if (current.decision === "refuse") {
+      return this.#refusedReceipt(version, destination, current.reason);
+    }
     const paths = artifactBundlePaths(
       {
         canvasId: String(version.canvasId),
@@ -577,6 +589,7 @@ export class ArtifactMirrorService {
   async #resolveDestinationRoot(
     destination: ArtifactMirrorDestination,
     checkoutRoot: string | undefined,
+    canCreate: () => boolean,
   ): Promise<string | undefined> {
     if (destination.kind === "internal-only") return undefined;
     if (destination.kind === "global-folder") {
@@ -590,7 +603,7 @@ export class ArtifactMirrorService {
       const files = this.#dependencies.files;
       const stored = destination.canonicalRoot;
       let resolved = await files.resolveRoot(stored);
-      if (resolved === undefined) {
+      if (resolved === undefined && canCreate()) {
         await files.ensureRoot?.(stored).catch(() => undefined);
         resolved = await files.resolveRoot(stored);
       }

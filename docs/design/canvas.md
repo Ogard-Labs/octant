@@ -5169,7 +5169,9 @@ third party and makes a core capability depend on one vendor.
   rewrites that artifact's mirrored files in place (removing old names on
   rename) and journals every outcome as a receipt, including skipped and
   refused, with the refusal reason; a write failure never unwinds the
-  version. The mirror settings read (`GET /api/artifacts/mirror`) returns the
+  version. Creating a missing mirror folder counts as a write. Check Plan
+  mode and folder approval before creating it and again before writing
+  the bundle. The mirror settings read (`GET /api/artifacts/mirror`) returns the
   settings with each Project's latest outcome for the destination it uses
   now, rebuilt from the receipts at startup. A Plan-mode refusal, which says
   nothing about the destination, and a receipt for a destination the Project

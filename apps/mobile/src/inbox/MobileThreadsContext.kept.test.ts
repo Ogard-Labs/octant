@@ -548,6 +548,119 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     later.quit();
   });
 
+  it("remembers Tools off from the list through a flagless refresh and restart without opening the Chat", async () => {
+    pairedWith("key-1", true);
+    const chat = { ...row, mode: "chat" as const };
+    const other = { ...chat, hostId: laptop };
+    phone.standing = { answered: true, standing: { actsAsHostPerson: true } };
+    phone.inbox = { rows: [{ ...chat, toolsOff: true }, row, other], reachable: true, offline: [] };
+    const first = await launchRestored();
+    expect(first.threads().knownToolsOff(studio, chat.threadId)).toBe(true);
+
+    phone.inbox.rows = [chat, row, other];
+    await act(async () => first.threads().refreshComputer(studio));
+    expect(first.threads().rows.filter((entry) => entry.toolsOff)).toMatchObject([
+      { hostId: studio, mode: "chat", threadId: chat.threadId },
+    ]);
+    expect(first.threads().knownToolsOff(laptop, chat.threadId)).toBe(false);
+    await listKept();
+    await first.quit();
+
+    // The computer answers at launch with a newer title but still omits the flag.
+    phone.inbox.rows = [{ ...chat, title: "New title" }, row, other];
+    const later = await launchRestored();
+    expect(later.threads().knownToolsOff(studio, chat.threadId)).toBe(true);
+    expect(later.threads().rows.filter((entry) => entry.toolsOff)).toMatchObject([
+      { hostId: studio, mode: "chat", title: "New title" },
+    ]);
+    await act(async () => later.threads().noteStanding(studio, { actsAsHostPerson: false }));
+    expect(later.threads().rows.map((entry) => entry.title)).not.toContain("New title");
+    expect(later.threads().rows).toHaveLength(2);
+    await later.quit();
+  });
+
+  it("seals a transcript-confirmed restriction on a flagless list and forgets it on rejection", async () => {
+    pairedWith("key-1");
+    const chat = { ...row, mode: "chat" as const };
+    phone.standing = { answered: true, standing: { actsAsHostPerson: true } };
+    phone.inbox = { rows: [chat], reachable: true, offline: [] };
+    const first = await launchRestored();
+    await listKept();
+    await act(async () => first.threads().noteToolsOff(studio, chat.threadId));
+    await listKept();
+    await first.quit();
+
+    phone.inbox = { rows: [], reachable: false, offline: [] };
+    phone.standing = { answered: false, standing: { actsAsHostPerson: false } };
+    const later = await launchRestored();
+    expect(later.threads().rows).toMatchObject([{ threadId: chat.threadId, toolsOff: true }]);
+    expect(later.threads().knownToolsOff(studio, chat.threadId)).toBe(true);
+    phone.session = {
+      ...(phone.session as object),
+      health: [{ hostId: studio, kind: "unauthorized" }],
+      transports: [],
+    };
+    await later.again();
+    expect(later.threads().rows).toEqual([]);
+    expect(later.threads().knownToolsOff(studio, chat.threadId)).toBe(false);
+    await settled(() => expect(phone.files.has("threads.v1.sealed")).toBe(false));
+    expect(phone.secure.has("octant.threads.key.v1")).toBe(false);
+    await later.quit();
+  });
+
+  it("ignores a Tools off list that arrives after the phone key changes", async () => {
+    pairedWith("key-1");
+    const chat = { ...row, mode: "chat" as const };
+    phone.standing = { answered: true, standing: { actsAsHostPerson: true } };
+    phone.inbox = { rows: [{ ...chat, toolsOff: true }], reachable: true, offline: [] };
+    const gate = Promise.withResolvers<void>();
+    phone.gates.set(studio, gate.promise);
+    const app = await launchRestored();
+    expect(app.threads().loading).toBe(true);
+
+    phone.session = {
+      ...(phone.session as object),
+      hosts: [{ hostId: studio, hostKeyFingerprint: "key-1", keyId: "another-device-key" }],
+    };
+    // Let the replacement key finish its own unflagged read first.
+    phone.gates.delete(studio);
+    phone.inbox.rows = [chat];
+    await app.again();
+    await vi.waitFor(() => expect(app.threads().rows).toMatchObject([{ threadId: chat.threadId }]));
+    expect(app.threads().knownToolsOff(studio, chat.threadId)).toBe(false);
+    phone.inbox.rows = [{ ...chat, toolsOff: true }];
+    await act(async () => gate.resolve());
+    expect(app.threads().loading).toBe(false);
+    expect(app.threads().knownToolsOff(studio, chat.threadId)).toBe(false);
+    phone.inbox.rows = [chat];
+    await act(async () => app.threads().refresh());
+    expect(app.threads().rows).toMatchObject([{ threadId: chat.threadId }]);
+    expect(app.threads().rows[0]?.toolsOff).toBeUndefined();
+    await app.quit();
+  });
+
+  it("ignores a late host-person answer after replacing the phone key", async () => {
+    pairedWith("key-1");
+    const gate = Promise.withResolvers<void>();
+    phone.standingGate = gate.promise;
+    const app = await launchRestored();
+    expect(phone.asked).toContain(studio);
+    phone.session = {
+      ...(phone.session as object),
+      hosts: [{ hostId: studio, hostKeyFingerprint: "key-1", keyId: "another-device-key" }],
+    };
+    phone.standingGate = undefined;
+    phone.standing = { answered: true, standing: { actsAsHostPerson: false } };
+    await app.again();
+    await vi.waitFor(() =>
+      expect(app.threads().lastStanding(studio)?.actsAsHostPerson).toBe(false),
+    );
+    phone.standing = { answered: true, standing: { actsAsHostPerson: true } };
+    await act(async () => gate.resolve());
+    expect(app.threads().lastStanding(studio)?.actsAsHostPerson).toBe(false);
+    await app.quit();
+  });
+
   it("retains Tools off across older list reads only for the pairing that reported it", async () => {
     pairedWith("key-1", true);
     const chat = { ...row, mode: "chat" as const };
