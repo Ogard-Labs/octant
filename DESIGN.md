@@ -2991,7 +2991,8 @@ The kit is `settings/primitives.tsx`; contents are in
   is 288px on every page, since a model's name does not fit 180 and sized to
   its text each ended at its own x. A slider's track is 180px with its
   readout in a fixed slot after it, so tracks end on one edge (a readout with
-  its unit as a word, "16 shades", widens every slot of its group). A select's
+  its unit as a word, "16 shades", widens every slot of its group, whose
+  readouts then start at their tracks). A select's
   list is as wide as the select; a model chooser opens the model picker, whose
   frame starts at the chooser's left edge. Every button in a row stands at
   28px, whatever size it asks for. A field's problem is said under that field

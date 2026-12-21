@@ -2367,9 +2367,12 @@ textarea.settings-view__text-input {
 }
 
 /* A readout with its unit as a word ("16 shades") widens every slot in its
-   group, so the tracks there still end on one edge. */
+   group, so the tracks there still end on one edge, and the readouts there
+   start at their tracks: ending at the edge, Background's "3 px" stood 60px
+   from its track. */
 .setgroup:has(.settings-view__slider-value[data-readout="wide"]) .settings-view__slider-value {
   min-width: 9ch;
+  text-align: start;
 }
 
 /* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
