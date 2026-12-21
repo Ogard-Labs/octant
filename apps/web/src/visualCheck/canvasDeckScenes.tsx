@@ -14,7 +14,9 @@ import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_DECK_COPY_SCENE,
+  CANVAS_DECK_PRESENT_BUTTON,
   CANVAS_DECK_PRESENT_SCENE,
+  CANVAS_DECK_RUN_BUTTON,
   CANVAS_DECK_RUNNING_SCENE,
   CANVAS_DECK_SLIDES_SCENE,
 } from "./canvasDeckSceneList";
@@ -212,16 +214,25 @@ function runningDeckDocument(): CanvasDefinition {
   });
 }
 
-/** Clicks the first control `selector` names once it is drawn. */
 /** A host that draws slides: the scene shows the copy it offers, and copies nothing. */
 const slidesDrawnByTheHost: DesignAssetRuntime = {
   resolve: async () => undefined,
   slidePicture: async () => new Blob([], { type: "image/png" }),
 };
 
-async function press(selector: string): Promise<void> {
-  await drawn(selector)();
-  document.querySelector<HTMLElement>(selector)?.click();
+/**
+ * Opens Present on the deck, once: StrictMode runs a scene's `settled` twice,
+ * and a second press of Present while the player loads asks for the same
+ * player again. Run is pressed by the scene's `open`, which only the live run
+ * clicks, so the first run's press cannot turn it into Stop before the second
+ * run looks for it.
+ */
+async function presentOpened(): Promise<void> {
+  await drawn(CANVAS_DECK_PRESENT_BUTTON)();
+  if (document.querySelector(".canvas-deck-player") === null) {
+    document.querySelector<HTMLElement>(CANVAS_DECK_PRESENT_BUTTON)?.click();
+  }
+  await drawn(CANVAS_DECK_RUN_BUTTON)();
 }
 
 /** The look's faces load on first use; a picture waits for them. */
@@ -277,8 +288,7 @@ export const CANVAS_DECK_RENDERERS = [
       </div>
     ),
     settled: async () => {
-      await press('[data-block-kind="deck"] .canvas-deck__header > button');
-      await press('.canvas-deck-player__actions button[title^="Run each slide"]');
+      await presentOpened();
       await facesLoaded();
     },
   },
