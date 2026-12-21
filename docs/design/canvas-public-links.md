@@ -196,8 +196,8 @@ uses:
   presenter's notes never leave;
 - a running design's brand and the names of the kit libraries it uses, at
   share version 24, and `react` among those names at share version 26. The
-  libraries themselves never leave; the names only tell the viewer what it
-  cannot run;
+  libraries themselves never leave; the names tell the service which of its
+  own pinned copies to write into the page;
 - a finished document's header (its subtitle, byline, date, and status),
   whether it begins with contents, each numbered block's label and caption,
   and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
@@ -518,9 +518,16 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   version 24 a running design carries its brand too, and its running frame
   writes the same tokens under the running policy, which loads no font, so
   its faces fall back to their generic families. A design that names
-  [kit libraries](canvas.md#the-library-kit) cannot run here, because the
-  service holds no kit: the viewer shows its title and a note to open it in
-  Octant, offers no **Run**, and serves no running frame for it. A
+  [kit libraries](canvas.md#the-library-kit) runs here too: the service
+  installs the kit's pinned packages, reads each library from its own
+  install, matches its files and licence notices to the same pins the app
+  does, and writes each into the running frame's page as one inline classic
+  script ahead of the author's markup, under the running frame policy
+  unchanged, so a library reaches nothing. A library the service lacks, or
+  whose bytes differ, is never written: the viewer shows the design's title
+  and a note that says why, offers no **Run**, and serves no running frame
+  for it. A script written as JSX is not run either, because only Octant's
+  host turns JSX into script; the viewer says so. A
   design drawn in the workspace theme is drawn in the share's look when it
   carries one, as it is in the app; a running one keeps its policy, which
   loads no font, so its text falls back to the look's generic families.
@@ -634,7 +641,9 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   look answers only with its grant, and themed and brand frames draw in their
   look or brand. A running slide is its still until Run slide, and then only
   that slide runs, in a frame sandboxed to scripts; an address naming another
-  slide runs nothing. An image request reads
+  slide runs nothing. A running page that names kit libraries carries the
+  service's pinned copies ahead of its markup, and a library the service
+  lacks or that differs, or a script written as JSX, keeps it from running. An image request reads
   only its image and the share's head, measured in bytes, and shares the
   earlier version stored keep opening.
 - The service's local end-to-end smoke (`bun apps/share/src/shareService.smoke.ts`)

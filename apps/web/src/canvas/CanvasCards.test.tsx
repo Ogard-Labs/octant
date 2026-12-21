@@ -684,6 +684,7 @@ describe("Import HTML on the Create Canvas panel", () => {
         examples: ["https://images.test/a.png", "https://images.test/b.png"],
       },
     ],
+    kitLibraries: ["D3"],
   };
 
   it("sends a chosen file to the host in the thread's scope and says what was taken out", async () => {
@@ -724,6 +725,10 @@ describe("Import HTML on the Create Canvas panel", () => {
     expect(dropped).toHaveTextContent("https://cdn.tailwindcss.com");
     expect(dropped).toHaveTextContent("4 images, fonts, or media files");
     expect(dropped).toHaveTextContent("https://images.test/a.png, https://images.test/b.png, …");
+    // A file that was a library of the kit is not missing: the page uses the kit's copy.
+    expect(within(result).getByTestId("canvas-import-html-kit")).toHaveTextContent(
+      "It uses D3 from Octant's library kit in place of the file it loaded.",
+    );
   });
 
   it("imports pasted markup and shows the host's refusal without reporting a Canvas", async () => {

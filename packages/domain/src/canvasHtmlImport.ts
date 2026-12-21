@@ -9,14 +9,17 @@ import {
 } from "@octant/contracts/canvas-cards";
 import {
   CANVAS_DESIGN_ASSET_SCHEME,
+  CANVAS_DESIGN_KIT_LIBRARIES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
   CANVAS_MAX_MOCKUP_TEXT_LENGTH,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   type CanvasDesignAsset,
   type CanvasDesignBlock,
+  type CanvasDesignKitLibrary,
 } from "@octant/contracts/canvas";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
+import { CANVAS_LIBRARY_KIT, canvasLibraryKitOrder } from "./canvasLibraryKit";
 
 /**
  * Turns an HTML page a person brought (a file or pasted markup) into one
@@ -34,6 +37,9 @@ import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canv
  * the page, embedded pages, form destinations, `meta`, `base`, and `link`
  * elements, and SVG animation (which can rewrite a link after it is checked).
  * Each is counted with a few examples so the person is told what is missing.
+ * A script file that is a library of Octant's kit, at the very version the
+ * kit pins, is not missing: the design names that library instead, and the
+ * host writes its own pinned copy into the page (`canvasHtmlImportKitLibrary`).
  * Comments are dropped: they draw nothing, and the design policy reads prose
  * for loads.
  *
@@ -49,6 +55,8 @@ export type CanvasHtmlImport =
       readonly block: CanvasDesignBlock;
       readonly frame: CanvasHtmlImportFrame;
       readonly dropped: ReadonlyArray<CanvasHtmlImportDrop>;
+      /** The kit libraries the page now uses in place of the files it loaded. */
+      readonly libraries: ReadonlyArray<CanvasDesignKitLibrary>;
       /** The page's own `<title>`, when it has one. */
       readonly pageTitle?: string;
     }
@@ -192,6 +200,7 @@ export function importCanvasHtmlPage(
     size: "document",
     theme: options.theme ?? "none",
     ...(runsScript ? { runsScript: true } : {}),
+    ...(page.libraries.length === 0 ? {} : { libraries: page.libraries }),
     ...(styles.length === 0 ? {} : { styles }),
     ...(options.assets === undefined || options.assets.length === 0
       ? {}
@@ -204,6 +213,7 @@ export function importCanvasHtmlPage(
     block,
     frame: runsScript ? "running" : "static",
     dropped: page.dropped,
+    libraries: page.libraries,
     ...(page.title === undefined ? {} : { pageTitle: page.title }),
   };
 }
@@ -214,6 +224,7 @@ interface ReadPage {
   readonly runsScript: boolean;
   readonly title: string | undefined;
   readonly dropped: ReadonlyArray<CanvasHtmlImportDrop>;
+  readonly libraries: ReadonlyArray<CanvasDesignKitLibrary>;
 }
 
 /**
@@ -248,6 +259,8 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
   let bodyAttributes: ReadonlyArray<Attribute> = [];
   let foreign = 0;
   let runsScript = false;
+  // Kit libraries the page loads as files, with the addresses it named them by.
+  const pointed = new Map<CanvasDesignKitLibrary, string[]>();
   const emit = (text: string) => {
     if (inHead) {
       if (text.trim().length > 0) head.push(text);
@@ -359,7 +372,14 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
         attributeValue(tag.attributes, "href") ??
         attributeValue(tag.attributes, "xlink:href");
       if (source !== undefined) {
-        drop("script-file", source);
+        // Only an HTML script's own `src` is read for a library of the kit.
+        const src = foreign === 0 ? attributeValue(tag.attributes, "src") : undefined;
+        const library =
+          src === undefined
+            ? undefined
+            : canvasHtmlImportKitLibrary(src, attributeValue(tag.attributes, "type"));
+        if (library === undefined) drop("script-file", source);
+        else pointed.set(library, [...(pointed.get(library) ?? []), source]);
       } else {
         runsScript = true;
         emit(
@@ -448,6 +468,12 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
       ).replace(/<\/script/gi, "<\\/script")} });`,
   );
   if (listeners.length > 0) runsScript = true;
+  // A library runs only beside the page's own script; a page left with none
+  // is static, so the files it loaded are taken out as any other is.
+  if (!runsScript) {
+    for (const sources of pointed.values())
+      for (const source of sources) drop("script-file", source);
+  }
   const wrapped = look.length === 0 ? body.join("") : `<div${look}>${body.join("")}</div>`;
   const markup = [
     head.join(""),
@@ -464,11 +490,59 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
       .join("\n"),
     runsScript,
     title,
+    libraries: runsScript ? canvasLibraryKitOrder([...pointed.keys()]) : [],
     dropped: DROP_ORDER.flatMap((kind) => {
       const entry = drops.get(kind);
       return entry === undefined ? [] : [{ kind, count: entry.count, examples: entry.examples }];
     }),
   };
+}
+
+/** A script `type` a browser runs as a classic script. */
+const CLASSIC_SCRIPT_TYPE =
+  /^(?:|text\/javascript|application\/javascript|text\/ecmascript|application\/ecmascript)\s*(?:;.*)?$/i;
+/** `<package>@<version>` at the start of a registry mirror's path. */
+const PACKAGE_AT_VERSION = /^([a-z0-9][a-z0-9._-]*)@([0-9][0-9A-Za-z.+-]*)(?:\/|$)/;
+
+/**
+ * The kit library a script file's address names, or `undefined`. Only an
+ * address that names the package and the very version the kit pins counts,
+ * on a registry mirror that serves a package's files by those two
+ * (`https://cdn.jsdelivr.net/npm/<package>@<version>/…` or
+ * `https://unpkg.com/<package>@<version>/…`), and only for a classic script,
+ * whose library defines the global the page's own script reads. Any other
+ * version, address, or script type is taken out as any script file is.
+ */
+export function canvasHtmlImportKitLibrary(
+  source: string,
+  type: string | undefined,
+): CanvasDesignKitLibrary | undefined {
+  if (type !== undefined && !CLASSIC_SCRIPT_TYPE.test(type.trim())) return undefined;
+  let url: URL;
+  try {
+    url = new URL(source.trim());
+  } catch {
+    return undefined;
+  }
+  if (url.protocol !== "https:" || url.username !== "" || url.password !== "" || url.port !== "") {
+    return undefined;
+  }
+  const path =
+    url.hostname === "cdn.jsdelivr.net" && url.pathname.startsWith("/npm/")
+      ? url.pathname.slice("/npm/".length)
+      : url.hostname === "unpkg.com"
+        ? url.pathname.slice(1)
+        : undefined;
+  const named = path === undefined ? null : PACKAGE_AT_VERSION.exec(path);
+  if (named === null) return undefined;
+  const [, packageName, version] = named;
+  return CANVAS_DESIGN_KIT_LIBRARIES.find((library) => {
+    const entry = CANVAS_LIBRARY_KIT[library];
+    return (
+      entry.version === version &&
+      (entry.packageName === packageName || (entry.companions ?? []).includes(packageName ?? ""))
+    );
+  });
 }
 
 function isDroppedElement(name: string): boolean {

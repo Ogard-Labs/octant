@@ -150,6 +150,11 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
               ? "It runs its own script, contained like any Canvas prototype: it starts when you open it in the sidebar, or when you press Run in the thread."
               : "It is drawn as a static page and runs no script."}
           </p>
+          {(imported.kitLibraries?.length ?? 0) > 0 ? (
+            <p className="canvas-html-import__line" data-testid="canvas-import-html-kit">
+              {`It uses ${(imported.kitLibraries ?? []).join(", ")} from Octant's library kit in place of the file it loaded.`}
+            </p>
+          ) : null}
         </OctantAlert>
         <DroppedSummary dropped={imported.dropped} />
       </section>

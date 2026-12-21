@@ -72,6 +72,12 @@ export interface CanvasLibraryKitEntry {
   readonly globals?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** Its own licence first, then those of the packages its file bundles. */
   readonly notices: ReadonlyArray<CanvasLibraryKitNotice>;
+  /**
+   * Packages published with the library at its own version, whose files its
+   * script already holds: a page that loads one of them at that version is
+   * given the library, as one that loads the library is.
+   */
+  readonly companions?: ReadonlyArray<string>;
 }
 
 export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasLibraryKitEntry>> = {
@@ -232,6 +238,7 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
       },
     ],
     modules: ["react", "scheduler", "react-dom", "react-dom/client"],
+    companions: ["react-dom"],
     // `ReactDOM` holds the client too, so `ReactDOM.createRoot` is there.
     globals: { React: ["react"], ReactDOM: ["react-dom", "react-dom/client"] },
     notices: [

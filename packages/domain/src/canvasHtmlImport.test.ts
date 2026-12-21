@@ -1,7 +1,11 @@
 import { CANVAS_HTML_IMPORT_MAX_BYTES } from "@octant/contracts/canvas-cards";
 import { CANVAS_MAX_DESIGN_MARKUP_LENGTH } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
-import { importCanvasHtmlPage, type CanvasHtmlImport } from "./canvasHtmlImport";
+import {
+  canvasHtmlImportKitLibrary,
+  importCanvasHtmlPage,
+  type CanvasHtmlImport,
+} from "./canvasHtmlImport";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
 
 function imported(html: string): Extract<CanvasHtmlImport, { status: "imported" }> {
@@ -243,6 +247,68 @@ describe("importing an HTML page into a design", () => {
     expect(result.block.frames[0]?.html).not.toContain("octant-asset:missing");
     expect(result.block.styles).toContain("octant-asset:img-1");
     expect(result.block.styles).not.toContain("octant-asset:missing");
+  });
+});
+
+describe("a page that loads a library of the kit", () => {
+  const chart = (source: string, type = "") =>
+    `<html><head><script${type} src="${source}"></script></head><body><svg id="chart"></svg><script>d3.select("#chart").append("circle");</script></body></html>`;
+
+  it("names the kit's copy in place of the file, at the very version the kit pins", () => {
+    const result = imported(chart("https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js"));
+    expect(result.frame).toBe("running");
+    expect(result.block.libraries).toEqual(["d3"]);
+    expect(result.libraries).toEqual(["d3"]);
+    // The file is not missing, so it is not listed as taken out.
+    expect(result.dropped).toEqual([]);
+    expect(frameHtml(result)).not.toContain("jsdelivr");
+  });
+
+  it("takes out any other version, address, or script type as any script file", () => {
+    for (const page of [
+      chart("https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"),
+      chart("https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"),
+      chart("https://d3js.org/d3.v7.min.js"),
+      chart("http://unpkg.com/d3@7.9.2/dist/d3.min.js"),
+      chart("https://unpkg.com/d3@7.9.2/dist/d3.min.js", ' type="module"'),
+    ]) {
+      const result = imported(page);
+      expect(result.block.libraries).toBeUndefined();
+      expect(result.libraries).toEqual([]);
+      expect(result.dropped.map((drop) => drop.kind)).toEqual(["script-file"]);
+    }
+  });
+
+  it("takes the file out of a page left with no script of its own, which is static", () => {
+    const result = imported(
+      '<html><head><script src="https://unpkg.com/animejs@5.1.0/dist/bundles/anime.umd.min.js"></script></head><body><p>Hi</p></body></html>',
+    );
+    expect(result.frame).toBe("static");
+    expect(result.block.libraries).toBeUndefined();
+    expect(result.dropped).toEqual([
+      {
+        kind: "script-file",
+        count: 1,
+        examples: ["https://unpkg.com/animejs@5.1.0/dist/bundles/anime.umd.min.js"],
+      },
+    ]);
+  });
+
+  it("reads a library's package, a package published with it, and the mirrors that serve them", () => {
+    expect(canvasHtmlImportKitLibrary("https://unpkg.com/three@0.187.0", undefined)).toBe("three");
+    expect(
+      canvasHtmlImportKitLibrary(
+        "https://cdn.jsdelivr.net/npm/react-dom@19.3.1/umd/react-dom.js",
+        "text/javascript",
+      ),
+    ).toBe("react");
+    expect(canvasHtmlImportKitLibrary("https://unpkg.com/scheduler@19.3.1", undefined)).toBe(
+      undefined,
+    );
+    expect(canvasHtmlImportKitLibrary("https://cdn.jsdelivr.net/gh/d3/d3@7.9.2", undefined)).toBe(
+      undefined,
+    );
+    expect(canvasHtmlImportKitLibrary("not an address", undefined)).toBe(undefined);
   });
 });
 

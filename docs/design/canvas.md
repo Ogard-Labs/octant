@@ -3999,9 +3999,15 @@ its 8 MiB: the host counts its markup and libraries first and gives its images
 only what they leave, drawing an image that does not fit as a placeholder, and
 a page whose markup and libraries alone pass the cap is refused whole, with a
 note that says so, rather than served cut short. The public
-share service holds no kit, so a public link draws a design that names a
-library as its title and a note that the link cannot run it, and serves no
-running frame for it.
+share service holds the kit too: it installs the same pinned packages, reads
+each library from its own install, matches it to the same pins, and writes
+it into a running frame's page ahead of the author's markup, so a public link
+runs a design that names libraries after **Run**. A library the service lacks
+or whose bytes differ refuses the page with the reason, and the link says so
+instead of offering Run
+([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
+A script written as JSX does not run there, because only the host turns JSX
+into script, and the link says so.
 
 **JSX.** From version 44 a running design that names `react` may write a
 script as `<script type="text/jsx">`; any other design that does is refused
@@ -4428,6 +4434,18 @@ allow-scripts`, page policy, bridge, prototype host, and Run rules above;
   (`meta` other than charset and viewport, which the host writes itself,
   `base`, and `link` elements other than stylesheets), and SVG `set` and
   `animate`. Nothing is fetched on the page's behalf.
+- **Kit libraries.** A classic `<script src>` that loads a library of the
+  [library kit](#the-library-kit) at the very version the kit pins, from a
+  registry mirror that serves a package's files by name and version
+  (`https://cdn.jsdelivr.net/npm/<package>@<version>/…` or
+  `https://unpkg.com/<package>@<version>/…`), is not taken out as missing:
+  the design names that library in `libraries`, and the host writes its own
+  pinned copy into the page, as it does for an agent's design. `react-dom` at
+  React's version is React. Any other version, address, or script type
+  (a module defines no global the page's own script reads) is taken out and
+  listed as any script file is, and so is a library on a page left with no
+  script of its own, which is static. The window says which libraries the
+  page now uses from the kit (`kitLibraries`).
 - **Outside content.** The page came from outside Octant. The Canvas's first
   version commits together with a `canvas.outside-content-carried@1` record
   naming the writer `imported-page:<versionId>`, which is never a thread, so

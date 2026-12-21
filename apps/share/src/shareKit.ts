@@ -6,6 +6,8 @@ export {
   CANVAS_DESIGN_VIEWPORT,
   CANVAS_MAX_DECK_BUILDS,
   CanvasDesignAssetMediaType,
+  canvasDesignMarkupHasJsx,
+  type CanvasDesignKitLibrary,
 } from "@octant/contracts/canvas";
 export {
   CANVAS_SHARE_SCHEMA_VERSION,
@@ -48,7 +50,12 @@ export {
   canvasDeckShapeRevealTargets,
   type CanvasDeckRevealShape,
 } from "@octant/domain/canvas-deck-kit";
-export { CANVAS_LIBRARY_KIT } from "@octant/domain/canvas-library-kit";
+export {
+  CANVAS_LIBRARY_KIT,
+  canvasLibraryKitOrder,
+  canvasLibraryKitScript,
+  type CanvasLibraryKitFile,
+} from "@octant/domain/canvas-library-kit";
 export { layoutCanvasBarList } from "@octant/domain/canvas-bar-list-layout";
 export {
   COMPARISON_MATRIX_GLYPH_LABEL,

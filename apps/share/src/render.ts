@@ -5,7 +5,6 @@ import {
   canvasSlopeReadings,
   canvasWaterfallSteps,
   CANVAS_DESIGN_VIEWPORT,
-  CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
   canvasDocumentDateLabel,
   canvasDeckShapeRevealTargets,
@@ -39,6 +38,7 @@ import {
   WHITEBOARD_TYPE,
   wrapWhiteboardText,
 } from "./shareKit.ts";
+import { shareRunBlocker } from "./kit.ts";
 import type { FrameMode } from "./tokens.ts";
 
 type Block = CanvasStaticExportBlock;
@@ -703,24 +703,28 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
 
 /**
  * Why a running design cannot run on this link, as escaped markup, or
- * undefined when it can. The share service does not hold the library kit, so
- * a page that names a library says so rather than running without it, and
- * only the host writes a table's or a sheet's values into a running page.
+ * undefined when it can. The service writes the library kit into a running
+ * frame as the app does, pinned and checked, so a page that names a library
+ * runs; one it cannot write says why rather than running without it. Only
+ * the host turns JSX into script and writes a table's or a sheet's values
+ * into a running page.
  */
 function runRefusal(
   block: Extract<Block, { readonly kind: "design" }>,
   noun: "prototype" | "slide",
 ): string | undefined {
-  if ((block.libraries?.length ?? 0) > 0) {
-    const names = (block.libraries ?? []).map((library) => CANVAS_LIBRARY_KIT[library].name);
-    return `This ${noun} uses ${e(
-      names.join(", "),
-    )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.`;
+  const blocker = shareRunBlocker(block);
+  if (blocker === undefined) return undefined;
+  switch (blocker.kind) {
+    case "data":
+      return `This ${noun} reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.`;
+    case "jsx":
+      return `This ${noun} writes its script as JSX, which only Octant turns into script. Open it in Octant to run it.`;
+    case "kit":
+      return `This ${noun} uses ${e(blocker.library)} from Octant's library kit, which this link cannot run: ${e(
+        blocker.reason,
+      )} Open it in Octant to run it.`;
   }
-  if ((block.data?.length ?? 0) > 0) {
-    return `This ${noun} reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.`;
-  }
-  return undefined;
 }
 
 /**

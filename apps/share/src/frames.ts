@@ -13,6 +13,7 @@ import { FRAME_FACE_PREFIX, faceResponse } from "./look.ts";
 import type { ServiceContext } from "./context.ts";
 import { escapeHtml } from "./render.ts";
 import { carriedImageResponse } from "./images.ts";
+import { loadShareKit, shareRunBlocker } from "./kit.ts";
 import {
   frameImageTokenIsValid,
   isFrameTokenStructurallyLive,
@@ -185,6 +186,11 @@ export interface RenderDesignFramePageOptions {
    * app writes them into a slide, so the page still runs nothing.
    */
   readonly builds?: { readonly styles: string; readonly step: number };
+  /**
+   * A running page's kit libraries, each one classic script as the app's
+   * host writes it, ahead of the author's markup. Never on a static page.
+   */
+  readonly kitScripts?: ReadonlyArray<string>;
 }
 
 /**
@@ -263,6 +269,8 @@ export function renderDesignFramePage(
       : `<html data-octant-step="${String(builds.step)}"><head><meta charset="utf-8">`,
     `<meta name="viewport" content="width=${viewport === undefined ? "device-width" : String(viewport.width)}">`,
     '<meta name="robots" content="noindex, nofollow">',
+    // The kit checked each library's text could not end its element.
+    ...(options?.kitScripts ?? []).map((script) => `<script>${script}</script>`),
     `<title>${escapeHtml(block.title)}</title>`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     faces === "" ? "" : `<style>${faces}</style>`,
@@ -378,12 +386,15 @@ export function handleFrame(
   // A token minted for a static frame never opens the script policy, and a
   // running token only opens a design that declared it runs script.
   if (mode === "running" && block.runsScript !== true) return plain(404, "Not found", refused);
-  // Nor one that names a kit library, which this service does not hold, or
-  // one that reads the Canvas's tables and sheets, whose values only the host
-  // writes into a page.
-  if (mode === "running" && ((block.libraries?.length ?? 0) > 0 || (block.data?.length ?? 0) > 0)) {
+  // Nor one this service cannot run as Octant would: a kit library it cannot
+  // write as pinned, a script written as JSX, or the Canvas's tables and
+  // sheets, whose values only the host writes into a page.
+  if (mode === "running" && shareRunBlocker(block) !== undefined) {
     return plain(404, "Not found", refused);
   }
+  // The kit's libraries, written into the page as the app's host writes them.
+  const kit = mode === "running" ? loadShareKit(block.libraries) : undefined;
+  if (kit?.status === "refused") return plain(404, "Not found", refused);
   const requestedFrameId = url.searchParams.get("f") ?? undefined;
   if (
     requestedFrameId !== undefined &&
@@ -410,6 +421,7 @@ export function handleFrame(
       ...(look === undefined ? {} : { look }),
       ...(facePrefix === "" ? {} : { faceAddress: (file: string) => `${facePrefix}${file}` }),
       ...(builds === undefined ? {} : { builds }),
+      ...(kit === undefined || kit.scripts.length === 0 ? {} : { kitScripts: kit.scripts }),
     }),
     {
       status: 200,

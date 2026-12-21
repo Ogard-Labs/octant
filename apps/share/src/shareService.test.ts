@@ -1023,7 +1023,7 @@ describe("share service", () => {
     expect(other).not.toContain("<iframe");
   });
 
-  test("draws a running design's brand and says a design naming a kit library cannot run here", async () => {
+  test("draws a running design's brand, runs one that names kit libraries, and says what cannot run here", async () => {
     start();
     const branded = await create(
       createBody([
@@ -1056,13 +1056,45 @@ describe("share service", () => {
         }),
       ]),
     );
+    // The service holds the kit, so a page that names libraries runs after Run.
     const before = await (await fetch(kitted.url)).text();
-    expect(before).toContain(
-      "This prototype uses three.js, D3 from Octant's library kit, which this link cannot run.",
-    );
-    expect(before).not.toContain("?run=scene");
+    expect(before).toContain(`/s/${kitted.shareId}?run=scene#scene`);
+    expect(before).not.toContain("<iframe");
     const asked = await (await fetch(`${kitted.url}?run=scene`)).text();
-    expect(asked).not.toContain("<iframe");
+    const kitSrc = (/<iframe[^>]*src="([^"]+)"/.exec(asked)?.[1] ?? "").replace(/&amp;/g, "&");
+    const kitFrame = await fetch(kitSrc);
+    expect(kitFrame.status).toBe(200);
+    expect(kitFrame.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    const kitPage = await kitFrame.text();
+    // Each library is one classic script, ahead of the author's markup.
+    const three = kitPage.indexOf('globalThis["THREE"]');
+    expect(three).toBeGreaterThan(0);
+    expect(three).toBeLessThan(kitPage.indexOf("<h1>Hello</h1>"));
+
+    // A script written as JSX cannot run here: only Octant turns it into script.
+    const written = await create(
+      createBody([
+        design({
+          blockId: "app",
+          schemaVersion: 44,
+          runsScript: true,
+          libraries: ["react"],
+          frames: [
+            {
+              frameId: "home",
+              title: "Home",
+              html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<p>Hi</p>);</script>',
+            },
+          ],
+        }),
+      ]),
+    );
+    const jsx = await (await fetch(written.url)).text();
+    expect(jsx).toContain(
+      "This prototype writes its script as JSX, which only Octant turns into script.",
+    );
+    expect(jsx).not.toContain("?run=app");
+    expect(await (await fetch(`${written.url}?run=app`)).text()).not.toContain("<iframe");
 
     const reading = await create(
       createBody([
@@ -2634,8 +2666,15 @@ describe("shared decks", () => {
     expect(unknown).not.toContain('sandbox="allow-scripts"');
   });
 
-  test("names a running slide that has no still by its title, and keeps a kit slide from running", async () => {
+  test("names a running slide that has no still by its title, and keeps a slide that reads tables from running", async () => {
     start();
+    const sales = {
+      blockId: "sales",
+      schemaVersion: 47,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
     const orbit = {
       blockId: "orbit",
       schemaVersion: 52,
@@ -2643,18 +2682,19 @@ describe("shared decks", () => {
       title: "Orbit",
       size: "slide",
       runsScript: true,
-      libraries: ["three"],
+      data: [{ name: "sales", blockId: "sales" }],
       frames: [{ frameId: "scene", title: "Scene", html: "<canvas></canvas>" }],
     };
     const created = await create(
       createBody([
+        sales,
         orbit,
         { ...deck, slides: [{ slideId: "s1", blockId: "orbit", frameId: "scene" }] },
       ]),
     );
     const html = await (await fetch(created.url)).text();
     expect(html).toContain('<h3 class="deck-slide__title">Orbit — Scene</h3>');
-    expect(html).toContain("This slide uses three.js from Octant's library kit");
+    expect(html).toContain("This slide reads this Canvas's own tables and sheets");
     expect(html).not.toContain("Run slide");
     const asked = await (await fetch(`${created.url}?run=orbit&slide=s1`)).text();
     expect(asked).not.toContain("<iframe");
