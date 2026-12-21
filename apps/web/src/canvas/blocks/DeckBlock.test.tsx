@@ -803,7 +803,7 @@ describe("deck interactive slides asked for Present's steps", () => {
     holder.remove();
   });
 
-  it("asks a running slide on the desktop for Present's step through the prototype host", async () => {
+  it("leaves a running slide on the desktop the keys it has focus for, and asks it when it has not", async () => {
     const listeners = new Set<(event: unknown) => void>();
     const inputs: Array<Record<string, unknown>> = [];
     const opened: Array<string> = [];
@@ -858,8 +858,15 @@ describe("deck interactive slides asked for Present's steps", () => {
     await waitFor(() => expect(opened).toHaveLength(1));
     fromHost({ type: "heartbeat" });
 
-    expect(surface).toBeInTheDocument();
-    // The arrow asks the page first, then moves the deck.
+    // Clicked into, the slide keeps the arrows and Space: they go to its page.
+    act(() => surface.focus());
+    fireEvent.keyDown(surface, { key: "ArrowRight" });
+    fireEvent.keyDown(surface, { key: " " });
+    expect(within(player).getByText("1 / 2")).toBeInTheDocument();
+    expect(inputs.filter((input) => input.type === "keyDown")).toHaveLength(2);
+    expect(inputs.some((input) => input.type === "step")).toBe(false);
+
+    // Elsewhere in Present the arrow asks the page first, then moves the deck.
     act(() => within(player).getByRole("button", { name: "Stop" }).focus());
     fireEvent.keyDown(document.activeElement ?? player, { key: "ArrowRight" });
     await waitFor(() => expect(inputs.filter((input) => input.type === "step")).toHaveLength(1));

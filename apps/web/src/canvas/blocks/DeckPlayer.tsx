@@ -130,9 +130,10 @@ export function DeckPlayer(props: {
   );
   // The page's keys move the slides while the player is open, so they still
   // work after the last Next button is disabled and focus falls to the page.
-  // A control that reads arrows itself (a field, a slider, a tab strip) keeps
-  // them. The player listens before the page does: the pane it opened from
-  // also reads arrow keys, and ArrowRight left the count at "1 / 2".
+  // A control that reads arrows itself (a field, a slider, a tab strip, a
+  // running slide the presenter clicked into) keeps them. The player listens
+  // before the page does: the pane it opened from also reads arrow keys, and
+  // ArrowRight left the count at "1 / 2".
   const onKey = useCallback(
     (event: KeyboardEvent) => {
       if (event.defaultPrevented || readsArrows(event.target)) return;
@@ -436,9 +437,13 @@ export function DeckPlayer(props: {
   );
 }
 
-/** The controls that read arrow keys themselves, and keep them while Present is open. */
+/**
+ * The controls that read arrow keys themselves, and keep them while Present
+ * is open. A running slide on the desktop is an application in this document,
+ * and keeps the keys it is given as a frame does in a browser.
+ */
 const ARROW_CONTROLS =
-  "input, textarea, select, [contenteditable='true'], [role='slider'], [role='tablist'], [role='tab'], [role='grid']";
+  "input, textarea, select, [contenteditable='true'], [role='slider'], [role='tablist'], [role='tab'], [role='grid'], [role='application']";
 
 /**
  * Whether a key was pressed in a control that reads arrows itself. Read by
