@@ -1959,7 +1959,7 @@ describe("a public link's payload", () => {
       markupAcknowledged: true,
       jsxTransform: transform,
     });
-    expect(payload.shareSchemaVersion).toBe(36);
+    expect(payload.shareSchemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
     const shared = payload.blocks[0];
     if (shared?.kind !== "design") throw new Error("expected the design");
     const [start, plain, broken] = shared.frames;
