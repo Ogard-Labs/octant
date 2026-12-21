@@ -702,6 +702,42 @@ describe("InboxView", () => {
     expect(within(issue).getByRole("img")).toHaveAttribute("data-forge-state", "open");
   });
 
+  it("draws a Linear issue's state as the Linear page does: its word in a quiet chip, its colour on the glyph", async () => {
+    render(
+      <InboxView
+        attentionItems={[]}
+        loadAssignedLinearIssues={vi.fn(async () => ({
+          ...linearPage,
+          rows: [
+            linearRow,
+            {
+              ...linearRow,
+              id: "22222222-2222-4222-8222-222222222222",
+              identifier: "ENG-13",
+              title: "Drop the old importer",
+              state: { name: "Canceled", type: "canceled" },
+            },
+          ],
+        }))}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+
+    await userEvent.click(screen.getByRole("tab", { name: /Linear/ }));
+    const started = await screen.findByRole("link", { name: /Browse issues in the workspace/ });
+    // Grey words on the meta line read as a second way to say a state the
+    // Linear page says with a chip.
+    expect(within(started).getByText("In Progress")).toHaveAttribute("data-slot", "status-chip");
+    expect(within(started).getByText("In Progress")).toHaveAttribute("data-tone", "neutral");
+    // A cancelled issue is the Linear page's grey, not a closed pull request's red.
+    const canceled = screen.getByRole("link", { name: /Drop the old importer/ });
+    expect(canceled.querySelector(".work-list__state")).toHaveAttribute(
+      "data-forge-state",
+      "not-planned",
+    );
+  });
+
   it("says when assigned Linear issues were truncated and offers to open Linear", async () => {
     document.head.insertAdjacentHTML("beforeend", `<style>${stylesheet}</style>`);
     const onOpenLinearIssues = vi.fn();

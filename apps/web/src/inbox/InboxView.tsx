@@ -4,6 +4,7 @@ import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { ThreadPendingRequest, WaitingAsk } from "@octant/contracts/pending-requests";
 import type { GithubAssignedWorkPage } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
+import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -737,7 +738,9 @@ export function InboxView(props: InboxViewProps) {
                                 {row.workspaceLabel === undefined ? null : (
                                   <span className="work-list__meta-text">{row.workspaceLabel}</span>
                                 )}
-                                <span className="work-list__meta-text">{row.state.name}</span>
+                                {/* The state's word in the Linear page's quiet chip;
+                                    its colour is the glyph's alone. */}
+                                <OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>
                               </span>
                               <span className="work-list__number">{row.identifier}</span>
                             </a>
