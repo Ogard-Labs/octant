@@ -191,10 +191,21 @@ describe("the offline library kit", () => {
     const script = canvasLibraryKitScript(
       reveal,
       ["this.Reveal = 1;"],
-      ["MIT, Hakim El Hattab"],
+      ["MIT, Hakim El Hattab", "MIT, Rik Schennink"],
       [".reveal { color: red; }"],
     );
-    const licences = ["", "reveal.js (MIT):", "", "MIT, Hakim El Hattab", "*/"];
+    // Its own licence, then that of fitty, which its file bundles.
+    const licences = [
+      "",
+      "reveal.js (MIT):",
+      "",
+      "MIT, Hakim El Hattab",
+      "",
+      "fitty (MIT, bundled in reveal.js):",
+      "",
+      "MIT, Rik Schennink",
+      "*/",
+    ];
     expect(script).toEqual({
       kind: "script",
       text: [
@@ -210,12 +221,15 @@ describe("the offline library kit", () => {
       ].join("\n"),
     });
     // A stylesheet or licence that could end its style element is refused, and
-    // so is a library whose stylesheet is missing.
+    // so is a library whose stylesheet, or one of whose licences, is missing.
     for (const css of [".a{}</style><script>go()</script>", "</STYLE"]) {
-      expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"], [css]).kind).toBe("refused");
+      expect(canvasLibraryKitScript(reveal, ["x"], ["MIT", "MIT"], [css]).kind).toBe("refused");
     }
-    expect(canvasLibraryKitScript(reveal, ["x"], ["a </style> b"], [".a{}"]).kind).toBe("refused");
-    expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"]).kind).toBe("refused");
+    expect(canvasLibraryKitScript(reveal, ["x"], ["a </style> b", "MIT"], [".a{}"]).kind).toBe(
+      "refused",
+    );
+    expect(canvasLibraryKitScript(reveal, ["x"], ["MIT", "MIT"]).kind).toBe("refused");
+    expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"], [".a{}"]).kind).toBe("refused");
     // A library with no stylesheet has no style.
     expect(canvasLibraryKitScript(bare, ["self.d3 = {};"], [])).not.toHaveProperty("style");
   });
