@@ -5918,14 +5918,6 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   outline-offset: -1px;
 }
 
-/* A refused value keeps its danger edge while the person types in it, on
-   every Settings page. The pointer's focus edge (octant.css) outweighs the
-   shared invalid edge (components.css), so a backup label with a capital
-   lost its red edge while its red line showed. */
-.settings-view .oct-field[aria-invalid="true"]:focus {
-  border-color: var(--destructive);
-}
-
 /* The error line under a Settings field (`OctantFieldError`, with the field's
    `aria-invalid`): one 12px line in the danger ink, under its own field and
    starting at its edge. It adds nothing to the control column's width, so a

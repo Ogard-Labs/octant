@@ -2995,8 +2995,7 @@ The kit is `settings/primitives.tsx`; contents are in
   frame starts at the chooser's left edge. Every button in a row stands at
   28px, whatever size it asks for. A field's problem is said under that field
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
-  last row, and the field keeps its red edge while the person types in it.
-  A row that matters only while the row above it is on
+  last row. A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
   row is off, a switch of it that is on keeping its place on a faint track
   (only dimmed, it looked like an on switch in a window behind
@@ -3082,7 +3081,8 @@ block and one footer now serve them all:
   search link where the first row would be: a dialog that shrank under the
   pointer moved its answers away from the press.
 - **What is wrong.** A wrong or missing value gets one red line under its own
-  field (`OctantFieldError`, with the field's `aria-invalid`), shown when the
+  field (`OctantFieldError`, with the field's `aria-invalid`, whose red edge
+  holds while the person types in it), shown when the
   person leaves the field or presses the acting answer (at once for a
   character the value can never hold, such as a space in a branch name) and
   gone as soon as the value is valid. A required field the person has not
