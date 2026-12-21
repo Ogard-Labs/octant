@@ -341,7 +341,9 @@ function WorktreeSettingsControls(
     ADVANCED_CLEANUP_SETTINGS.has(String(props.focusedSetting));
 
   async function saveChange(
-    change: { readonly worktrees: CodeWorktreeSettings } | { readonly cloneEnvFilesProjectIds: ReadonlyArray<ProjectId> },
+    change:
+      | { readonly worktrees: CodeWorktreeSettings }
+      | { readonly cloneEnvFilesProjectIds: ReadonlyArray<ProjectId> },
   ): Promise<boolean> {
     let saved = false;
     try {

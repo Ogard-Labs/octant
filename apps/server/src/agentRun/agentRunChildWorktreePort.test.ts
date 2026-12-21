@@ -20,7 +20,10 @@ import {
   observeManagedWorktreeExecutionIdentity,
 } from "../code/managedWorktreeNodePorts";
 import { ManagedWorktreeReceiptStore } from "../code/managedWorktreeReceiptStore";
-import { ManagedWorktreeService, type ManagedWorktreeServiceOptions } from "../code/managedWorktreeService";
+import {
+  ManagedWorktreeService,
+  type ManagedWorktreeServiceOptions,
+} from "../code/managedWorktreeService";
 import {
   createAgentRunChildWorktreePort,
   agentRunChildWorktreeLookup,
@@ -134,16 +137,29 @@ describe("Code child workspace ownership", () => {
         },
       },
       {
-        setupRecipe: () => decodeProjectAction({
-          id: requestId, name: "Prepare", command: "prepare", directory: ".", preparesWorktrees: true,
-        }),
+        setupRecipe: () =>
+          decodeProjectAction({
+            id: requestId,
+            name: "Prepare",
+            command: "prepare",
+            directory: ".",
+            preparesWorktrees: true,
+          }),
         cloneDependencies: async ({ projectFolder, worktreeRoot }) => {
           steps.push(`clone ${projectFolder} into ${worktreeRoot}`);
         },
       },
     );
     const parentCheckoutRoot = join(await realpath(f.root), "parent");
-    await execFileAsync("git", ["-C", f.code.repositoryRoot, "worktree", "add", "-b", "parent", parentCheckoutRoot]);
+    await execFileAsync("git", [
+      "-C",
+      f.code.repositoryRoot,
+      "worktree",
+      "add",
+      "-b",
+      "parent",
+      parentCheckoutRoot,
+    ]);
     const prepared = await f.workspace.prepare({
       requestId,
       windowId,
@@ -155,17 +171,22 @@ describe("Code child workspace ownership", () => {
     const receipt = await f.managedReceipts.load(String(prepared.workspace.worktreeReceiptId));
     if (receipt === undefined) throw new Error("expected receipt");
     const worktreeRoot = receipt.canonicalWorktreePath;
-    expect(await f.port.verifyExecution({
-      requestId,
-      parentThreadId,
-      repositoryId: f.code.repositoryId,
-      repositoryRoot: f.code.repositoryRoot,
-      parentCheckoutRoot,
-      worktreeRoot,
-      executionPolicy: "approval-gated",
-      signal,
-    })).toMatchObject({ status: "verified" });
-    expect(steps).toEqual([`clone ${f.code.repositoryRoot} into ${worktreeRoot}`, `setup ${worktreeRoot}`]);
+    expect(
+      await f.port.verifyExecution({
+        requestId,
+        parentThreadId,
+        repositoryId: f.code.repositoryId,
+        repositoryRoot: f.code.repositoryRoot,
+        parentCheckoutRoot,
+        worktreeRoot,
+        executionPolicy: "approval-gated",
+        signal,
+      }),
+    ).toMatchObject({ status: "verified" });
+    expect(steps).toEqual([
+      `clone ${f.code.repositoryRoot} into ${worktreeRoot}`,
+      `setup ${worktreeRoot}`,
+    ]);
   });
 
   it("admits a selected snapshot only after its child copy is recorded complete", async () => {

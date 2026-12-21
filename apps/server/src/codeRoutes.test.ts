@@ -1280,16 +1280,20 @@ describe("Code routes", () => {
       defaultExecutionPolicy: "approval-gated",
       defaultPermissionPersistence: "current-session",
     };
-    const send = (change: object) => request("/api/code/commands", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...command, ...change }),
-    });
+    const send = (change: object) =>
+      request("/api/code/commands", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...command, ...change }),
+      });
     const paired = { admittedBy: "host-person", origin: "https://octant.invalid" } as const;
-    const from = (change: object, principal: {
-      readonly origin: string;
-      readonly admittedBy: "host-person" | "hub-roster";
-    }) => {
+    const from = (
+      change: object,
+      principal: {
+        readonly origin: string;
+        readonly admittedBy: "host-person" | "hub-roster";
+      },
+    ) => {
       const remote = send(change);
       bindPrincipalRouteContext(remote, {
         principal: createRemoteDevicePrincipal({
@@ -1320,7 +1324,9 @@ describe("Code routes", () => {
     }
     expect(execute).not.toHaveBeenCalled();
     expect((await route(send({ cloneEnvFilesProjectIds: [projectId] })))?.status).toBe(200);
-    expect((await route(from({ worktrees: { cloneDependencies: false } }, paired)))?.status).toBe(200);
+    expect((await route(from({ worktrees: { cloneDependencies: false } }, paired)))?.status).toBe(
+      200,
+    );
     expect(execute).toHaveBeenCalledTimes(2);
   });
 

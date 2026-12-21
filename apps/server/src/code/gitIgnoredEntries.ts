@@ -83,7 +83,11 @@ export async function gitGlobalExcludesArgs(
 }
 
 export type GitIgnoredEntries =
-  | { readonly status: "listed"; readonly directories: ReadonlyArray<string>; readonly files: ReadonlyArray<string> }
+  | {
+      readonly status: "listed";
+      readonly directories: ReadonlyArray<string>;
+      readonly files: ReadonlyArray<string>;
+    }
   | { readonly status: "unavailable" };
 
 export async function listGitIgnoredEntries(

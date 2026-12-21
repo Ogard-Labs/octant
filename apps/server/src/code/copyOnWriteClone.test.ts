@@ -1,4 +1,13 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -39,13 +48,16 @@ it("refuses other platforms and volumes df does not call APFS", async () => {
   ]);
 });
 
-it.skipIf(process.platform === "win32")("refuses a different device even when df succeeds", async () => {
-  const port = createCopyOnWriteClonePort({
-    platform: "darwin",
-    run: async () => ({ exitCode: 0 }),
-  });
-  expect(await port.check("/dev/null", parent, signal)).toBe("other-volume");
-});
+it.skipIf(process.platform === "win32")(
+  "refuses a different device even when df succeeds",
+  async () => {
+    const port = createCopyOnWriteClonePort({
+      platform: "darwin",
+      run: async () => ({ exitCode: 0 }),
+    });
+    expect(await port.check("/dev/null", parent, signal)).toBe("other-volume");
+  },
+);
 
 it.each(["failure", "abort", "present"])("cleans up a partial clone on %s", async (scenario) => {
   const controller = new AbortController();
@@ -79,5 +91,22 @@ it.runIf(process.platform === "darwin")(
     expect(await realpath(join(target, "link"))).toBe(join(parent, "package"));
     await writeFile(join(target, "file"), "changed");
     expect(await readFile(join(source, "file"), "utf8")).toBe("original");
+  },
+);
+
+it.runIf(process.platform === "darwin")(
+  "clones an individual environment file without sharing later writes",
+  async () => {
+    const original = join(root, ".env.local");
+    const copy = join(parent, ".env.local");
+    await writeFile(original, "MODE=project");
+    const port = createCopyOnWriteClonePort();
+    expect(await port.check(original, parent, signal)).toBeUndefined();
+    expect(await port.clone(original, copy, signal)).toBe("cloned");
+    expect(await readFile(copy, "utf8")).toBe("MODE=project");
+    await writeFile(copy, "MODE=worktree");
+    expect(await readFile(original, "utf8")).toBe("MODE=project");
+    expect(await port.clone(original, copy, signal)).toBe("present");
+    expect(await readFile(copy, "utf8")).toBe("MODE=worktree");
   },
 );

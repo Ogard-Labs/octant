@@ -2030,8 +2030,12 @@ export function wireProviders(deps: ProvidersDependencies) {
       choices: (projectId) => {
         const settings = persistence.readCodeSettings()?.settings;
         return {
-          dependencies: resolveWorktreeSettingsForProject(settings?.worktrees, projectId).cloneDependencies !== false,
-          envFiles: settings?.cloneEnvFilesProjectIds?.some((id) => String(id) === String(projectId)) === true,
+          dependencies:
+            resolveWorktreeSettingsForProject(settings?.worktrees, projectId).cloneDependencies !==
+            false,
+          envFiles:
+            settings?.cloneEnvFilesProjectIds?.some((id) => String(id) === String(projectId)) ===
+            true,
         };
       },
     });

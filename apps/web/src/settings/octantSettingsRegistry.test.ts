@@ -694,9 +694,16 @@ describe("octantSettingsRegistry", () => {
   it("finds the Project .env option only in a window that offers it", () => {
     const search = (envFileCloningOffered: boolean) => {
       const caps = { ...capabilities, envFileCloningOffered };
-      return searchSettings(listAvailableSections(octantSettingsRegistry, caps), caps, "clone .env files");
+      return searchSettings(
+        listAvailableSections(octantSettingsRegistry, caps),
+        caps,
+        "clone .env files",
+      );
     };
-    const setting = expect.objectContaining({ settingId: "code-worktree-clone-env-files", scope: "project" });
+    const setting = expect.objectContaining({
+      settingId: "code-worktree-clone-env-files",
+      scope: "project",
+    });
     expect(search(false)).not.toContainEqual(setting);
     expect(search(true)).toContainEqual(setting);
   });

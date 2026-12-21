@@ -5,7 +5,10 @@ import { decodeProjectId } from "@octant/contracts";
 import { afterEach, expect, it, vi } from "vitest";
 import { createFakeCopyOnWriteClonePort } from "./copyOnWriteClone.test-support";
 import { createGitCheckout } from "./gitCheckoutFixture.test-support";
-import { WorktreeDependencyClones, type WorktreeDependencyCloneOptions } from "./worktreeDependencyClones";
+import {
+  WorktreeDependencyClones,
+  type WorktreeDependencyCloneOptions,
+} from "./worktreeDependencyClones";
 
 const projectId = decodeProjectId(randomUUID());
 const cleanup: Array<() => Promise<void>> = [];
@@ -60,7 +63,9 @@ it("clones root and package dependencies and only the cache inside .next", async
   });
   expect(clones.read(input.receiptId)).toEqual(outcome);
   expect(await readFile(join(input.worktreeRoot, "node_modules/pkg"), "utf8")).toBe("root");
-  expect(await readFile(join(input.worktreeRoot, "apps/web/node_modules/pkg"), "utf8")).toBe("package");
+  expect(await readFile(join(input.worktreeRoot, "apps/web/node_modules/pkg"), "utf8")).toBe(
+    "package",
+  );
   expect(await readdir(join(input.worktreeRoot, "apps/web/.next"))).toEqual(["cache"]);
 });
 
@@ -70,24 +75,34 @@ it("leaves tracked dependencies, Python environments, build output and loose fil
     {},
     ["node_modules/pkg"],
   );
-  expect(await clones.cloneInto(input)).toMatchObject({ state: "skipped", reason: "nothing-to-clone" });
+  expect(await clones.cloneInto(input)).toMatchObject({
+    state: "skipped",
+    reason: "nothing-to-clone",
+  });
   expect(port.calls).toEqual([]);
 });
 
-it.each(["not-macos", "not-apfs", "other-volume"] as const)("records %s and clones nothing", async (refusal) => {
-  const port = createFakeCopyOnWriteClonePort({ refusal });
-  const { clones, input } = await fixture({ ".next/cache/data": "" }, { port });
-  expect(await clones.cloneInto(input)).toMatchObject({ state: "skipped", reason: refusal });
-  expect(port.calls).toEqual([]);
-  expect(await readdir(input.worktreeRoot)).not.toContain(".next");
-});
+it.each(["not-macos", "not-apfs", "other-volume"] as const)(
+  "records %s and clones nothing",
+  async (refusal) => {
+    const port = createFakeCopyOnWriteClonePort({ refusal });
+    const { clones, input } = await fixture({ ".next/cache/data": "" }, { port });
+    expect(await clones.cloneInto(input)).toMatchObject({ state: "skipped", reason: refusal });
+    expect(port.calls).toEqual([]);
+    expect(await readdir(input.worktreeRoot)).not.toContain(".next");
+  },
+);
 
 it("skips links, redirected parents and existing targets", async () => {
   const { clones, port, input } = await fixture(
     { "apps/web/node_modules/pkg": "", "Pods/file": "" },
-    { listIgnored: async () => ({
-      status: "listed", directories: ["node_modules/", "apps/web/node_modules/", "Pods/"], files: [],
-    }) },
+    {
+      listIgnored: async () => ({
+        status: "listed",
+        directories: ["node_modules/", "apps/web/node_modules/", "Pods/"],
+        files: [],
+      }),
+    },
   );
   await symlink("Pods", join(input.projectFolder, "node_modules"), "dir");
   await writeFile(join(input.worktreeRoot, "Pods"), "keep");
@@ -119,10 +134,13 @@ it("skips a folder the Secret guard refuses", async () => {
 
 it("does not list the Project when cloning is off and retains only 64 outcomes", async () => {
   const listIgnored = vi.fn(async () => ({ status: "unavailable" as const }));
-  const { clones, input } = await fixture({}, {
-    listIgnored,
-    choices: () => ({ dependencies: false, envFiles: false }),
-  });
+  const { clones, input } = await fixture(
+    {},
+    {
+      listIgnored,
+      choices: () => ({ dependencies: false, envFiles: false }),
+    },
+  );
   expect(await clones.cloneInto(input)).toMatchObject({ state: "skipped", reason: "turned-off" });
   for (let i = 0; i < 64; i++) await clones.cloneInto({ ...input, receiptId: String(i) });
   expect(clones.read(input.receiptId)).toBeUndefined();
@@ -142,7 +160,10 @@ it("removes an interrupted clone before trying again and preserves unrelated sib
 });
 
 it("reports an unavailable listing or cancelled operation as failed", async () => {
-  const { clones, input } = await fixture({}, { listIgnored: async () => ({ status: "unavailable" }) });
+  const { clones, input } = await fixture(
+    {},
+    { listIgnored: async () => ({ status: "unavailable" }) },
+  );
   expect((await clones.cloneInto(input)).state).toBe("failed");
   expect((await clones.cloneInto({ ...input, signal: AbortSignal.abort() })).state).toBe("failed");
 });
@@ -150,7 +171,11 @@ it("reports an unavailable listing or cancelled operation as failed", async () =
 it("records partial success and counts failures without abandoning the next folder", async () => {
   const port = createFakeCopyOnWriteClonePort({ failOn: "Pods" });
   const { clones, input } = await fixture({ "Pods/file": "", "node_modules/pkg": "" }, { port });
-  expect(await clones.cloneInto(input)).toMatchObject({ state: "cloned", folders: ["node_modules"], failed: 1 });
+  expect(await clones.cloneInto(input)).toMatchObject({
+    state: "cloned",
+    folders: ["node_modules"],
+    failed: 1,
+  });
 });
 
 it("clones ignored .env files only for the Project that opted in, independently of dependencies", async () => {
@@ -166,23 +191,32 @@ it("clones ignored .env files only for the Project that opted in, independently 
     { choices: (id) => ({ dependencies: false, envFiles: String(id) === String(projectId) }) },
     [".env.tracked"],
   );
-  expect(await clones.cloneInto({ ...input, projectId: other })).toMatchObject({ state: "skipped", envFiles: [] });
+  expect(await clones.cloneInto({ ...input, projectId: other })).toMatchObject({
+    state: "skipped",
+    envFiles: [],
+  });
   expect(port.calls).toHaveLength(0);
   expect(await clones.cloneInto(input)).toMatchObject({
-    state: "cloned", folders: [], envFiles: [".env", "apps/web/.env.local"],
+    state: "cloned",
+    folders: [],
+    envFiles: [".env", "apps/web/.env.local"],
   });
   expect(port.calls).toHaveLength(2);
   expect(await readFile(join(input.worktreeRoot, "apps/web/.env.local"), "utf8")).toBe("fixture");
 });
 
 it("skips protected .env files, links, absent parents and existing targets", async () => {
-  const guard = vi.fn((source: string) => source.endsWith(".env.local") ? "protected" : undefined);
+  const guard = vi.fn((source: string) =>
+    source.endsWith(".env.local") ? "protected" : undefined,
+  );
   const { clones, input, port } = await fixture(
     { ".env.local": "fixture", "absent/.env": "", ".env": "ignored" },
     {
       choices: () => ({ dependencies: true, envFiles: true }),
       listIgnored: async () => ({
-        status: "listed", directories: [], files: [".env.local", ".env.link", "absent/.env", ".env"],
+        status: "listed",
+        directories: [],
+        files: [".env.local", ".env.link", "absent/.env", ".env"],
       }),
       guard,
     },
@@ -230,15 +264,20 @@ it("honours a Project opt-out while dependency folders are being cloned", async 
 it("caps the folder run at 256 and reports just the first 64 names", async () => {
   const directories = Array.from({ length: 257 }, (_, i) => `app-${i}/node_modules/`);
   const clone = vi.fn(async () => "cloned" as const);
-  const { clones, input } = await fixture({}, {
-    listIgnored: async () => ({ status: "listed", directories, files: [] }),
-    port: { check: async () => undefined, clone },
-    guard: () => undefined,
-  });
-  await Promise.all(directories.map(async (directory) => {
-    await mkdir(join(input.projectFolder, directory), { recursive: true });
-    await mkdir(join(input.worktreeRoot, directory, ".."), { recursive: true });
-  }));
+  const { clones, input } = await fixture(
+    {},
+    {
+      listIgnored: async () => ({ status: "listed", directories, files: [] }),
+      port: { check: async () => undefined, clone },
+      guard: () => undefined,
+    },
+  );
+  await Promise.all(
+    directories.map(async (directory) => {
+      await mkdir(join(input.projectFolder, directory), { recursive: true });
+      await mkdir(join(input.worktreeRoot, directory, ".."), { recursive: true });
+    }),
+  );
   const outcome = await clones.cloneInto(input);
   expect(clone).toHaveBeenCalledTimes(256);
   expect(outcome.folders).toHaveLength(64);

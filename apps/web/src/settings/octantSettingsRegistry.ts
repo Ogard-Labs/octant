@@ -877,7 +877,8 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           id: settingId("code-worktree-clone-dependencies"),
           label: "Clone dependencies into new worktrees",
           scope: "app",
-          keywords: "worktree clone dependencies node_modules Pods .turbo .next cache APFS copy-on-write Mac",
+          keywords:
+            "worktree clone dependencies node_modules Pods .turbo .next cache APFS copy-on-write Mac",
         },
         {
           id: settingId("code-worktree-clone-env-files"),

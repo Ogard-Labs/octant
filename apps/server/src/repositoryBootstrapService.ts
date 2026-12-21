@@ -456,7 +456,12 @@ export class RepositoryBootstrapService {
     const derived = deriveBootstrapCloneRemotes(originUrl);
     const repositoryName = defaultBootstrapFolderName(derived.repositoryName, project.name);
 
-    const excludesArgs = await gitGlobalExcludesArgs(canonicalRoot, signal, this.#env, this.#homeDir);
+    const excludesArgs = await gitGlobalExcludesArgs(
+      canonicalRoot,
+      signal,
+      this.#env,
+      this.#homeDir,
+    );
     const ignoredRead = await listGitIgnoredEntries(canonicalRoot, excludesArgs, signal);
 
     const ignoredFiles: RepositoryBootstrapIgnoredFile[] = [];
@@ -601,7 +606,12 @@ export class RepositoryBootstrapService {
     }
 
     // Confirm Git actually considers this path ignored in this repository.
-    const excludesArgs = await gitGlobalExcludesArgs(canonicalRoot, signal, this.#env, this.#homeDir);
+    const excludesArgs = await gitGlobalExcludesArgs(
+      canonicalRoot,
+      signal,
+      this.#env,
+      this.#homeDir,
+    );
     const ignoreCheck = await runHostGit(
       [...excludesArgs, "-C", canonicalRoot, "check-ignore", "-q", "--", checked.normalized],
       signal,

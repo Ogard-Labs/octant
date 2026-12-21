@@ -4240,7 +4240,8 @@ export class CodeService {
         if (current.version !== command.expectedVersion) {
           throw this.#failure("stale", "Code settings changed; reload and retry.");
         }
-        const cloneEnvFilesProjectIds = command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
+        const cloneEnvFilesProjectIds =
+          command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
         const settings = decodeCodeSettings({
           ...((command.defaultModel === undefined ? current.defaultModel : command.defaultModel) ==
           null

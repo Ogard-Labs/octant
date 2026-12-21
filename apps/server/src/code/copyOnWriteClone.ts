@@ -5,12 +5,24 @@ import { dirname } from "node:path";
 
 export type CopyOnWriteRefusal = "not-macos" | "not-apfs" | "other-volume";
 export interface CopyOnWriteClonePort {
-  readonly check: (source: string, targetParent: string, signal: AbortSignal) => Promise<CopyOnWriteRefusal | undefined>;
+  readonly check: (
+    source: string,
+    targetParent: string,
+    signal: AbortSignal,
+  ) => Promise<CopyOnWriteRefusal | undefined>;
   /** Call only after check accepts this source and destination. */
-  readonly clone: (source: string, target: string, signal: AbortSignal) => Promise<"cloned" | "present" | "failed">;
+  readonly clone: (
+    source: string,
+    target: string,
+    signal: AbortSignal,
+  ) => Promise<"cloned" | "present" | "failed">;
 }
 
-type Run = (file: string, args: ReadonlyArray<string>, signal: AbortSignal) => Promise<{ readonly exitCode: number }>;
+type Run = (
+  file: string,
+  args: ReadonlyArray<string>,
+  signal: AbortSignal,
+) => Promise<{ readonly exitCode: number }>;
 
 const runSystemTool: Run = (file, args, signal) =>
   new Promise((resolve) => {
@@ -21,7 +33,9 @@ const runSystemTool: Run = (file, args, signal) =>
     child.once("error", () => {
       failed = true;
     });
-    child.once("close", (code) => resolve({ exitCode: failed || signal.aborted ? 1 : (code ?? 1) }));
+    child.once("close", (code) =>
+      resolve({ exitCode: failed || signal.aborted ? 1 : (code ?? 1) }),
+    );
   });
 
 /** Includes dangling symlinks. An inconclusive read must never authorize a write. */
@@ -35,11 +49,13 @@ export async function cloneTargetPresent(path: string): Promise<boolean> {
   }
 }
 
-export function createCopyOnWriteClonePort(options: {
-  readonly platform?: NodeJS.Platform;
-  readonly uuid?: () => string;
-  readonly run?: Run;
-} = {}): CopyOnWriteClonePort {
+export function createCopyOnWriteClonePort(
+  options: {
+    readonly platform?: NodeJS.Platform;
+    readonly uuid?: () => string;
+    readonly run?: Run;
+  } = {},
+): CopyOnWriteClonePort {
   const run = options.run ?? runSystemTool;
   const uuid = options.uuid ?? randomUUID;
   const platform = options.platform ?? process.platform;
@@ -62,10 +78,12 @@ export function createCopyOnWriteClonePort(options: {
         if (platform !== "darwin" || signal.aborted) return "failed";
         if (await cloneTargetPresent(target)) return "present";
         if (await cloneTargetPresent(temporary)) return "failed";
-        if ((await realpath(parent)) !== parent || (await realpath(source)) !== source) return "failed";
+        if ((await realpath(parent)) !== parent || (await realpath(source)) !== source)
+          return "failed";
         started = true;
         const result = await run("/bin/cp", ["-c", "-R", source, temporary], signal);
-        if (result.exitCode !== 0 || signal.aborted || (await realpath(parent)) !== parent) return "failed";
+        if (result.exitCode !== 0 || signal.aborted || (await realpath(parent)) !== parent)
+          return "failed";
         if (await cloneTargetPresent(target)) return "present";
         signal.throwIfAborted();
         await rename(temporary, target);

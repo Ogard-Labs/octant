@@ -507,7 +507,8 @@ export function SettingsView(props: SettingsViewProps) {
   const capabilities: SettingsNativeCapabilities = {
     nativeBoundsAvailable: props.nativeBoundsAvailable,
     sidebarVibrancySupported: props.sidebarVibrancySupported,
-    envFileCloningOffered: props.offerEnvFileCloning === true && (props.codeProjects?.length ?? 0) > 0,
+    envFileCloningOffered:
+      props.offerEnvFileCloning === true && (props.codeProjects?.length ?? 0) > 0,
     worktreeListsAvailable: props.archivedWorktreesClient !== undefined,
     diskCleanupAvailable: props.diskCleanupClient !== undefined,
   };

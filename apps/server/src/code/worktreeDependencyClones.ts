@@ -1,10 +1,25 @@
 import { lstat, mkdir, readdir, realpath, rm } from "node:fs/promises";
 import { basename, dirname, join, relative } from "node:path";
-import { decodeUtcTimestamp, type ProjectId, type WorktreeDependencyClone } from "@octant/contracts";
-import { dependencyCloneFolders, envFilesToClone } from "@octant/domain/worktree-dependency-clone-policy";
+import {
+  decodeUtcTimestamp,
+  type ProjectId,
+  type WorktreeDependencyClone,
+} from "@octant/contracts";
+import {
+  dependencyCloneFolders,
+  envFilesToClone,
+} from "@octant/domain/worktree-dependency-clone-policy";
 import { secretGuardRefusal, secretGuardSearchRefusal } from "../process/secretGuard";
-import { cloneTargetPresent, type CopyOnWriteClonePort, type CopyOnWriteRefusal } from "./copyOnWriteClone";
-import { gitGlobalExcludesArgs, listGitIgnoredEntries, type GitIgnoredEntries } from "./gitIgnoredEntries";
+import {
+  cloneTargetPresent,
+  type CopyOnWriteClonePort,
+  type CopyOnWriteRefusal,
+} from "./copyOnWriteClone";
+import {
+  gitGlobalExcludesArgs,
+  listGitIgnoredEntries,
+  type GitIgnoredEntries,
+} from "./gitIgnoredEntries";
 import { runHostGit } from "./hostGitReads";
 
 const DEPENDENCY_CLONE_TIMEOUT_MS = 120_000;
@@ -25,7 +40,10 @@ type EntryKind = "folder" | "env";
 
 export interface WorktreeDependencyCloneOptions {
   readonly port: CopyOnWriteClonePort;
-  readonly choices: (projectId: ProjectId) => { readonly dependencies: boolean; readonly envFiles: boolean };
+  readonly choices: (projectId: ProjectId) => {
+    readonly dependencies: boolean;
+    readonly envFiles: boolean;
+  };
   readonly clock: () => string;
   readonly listIgnored?: (root: string, signal: AbortSignal) => Promise<GitIgnoredEntries>;
   readonly guard?: (source: string, kind: EntryKind) => string | undefined;
@@ -41,7 +59,9 @@ function guardEntry(source: string, kind: EntryKind): string | undefined {
 }
 
 async function plainDirectory(path: string): Promise<boolean> {
-  return (await realpath(path).catch(() => undefined)) === path && (await lstat(path)).isDirectory();
+  return (
+    (await realpath(path).catch(() => undefined)) === path && (await lstat(path)).isDirectory()
+  );
 }
 
 // A crash may have left a partial clone. Never remove a tracked path or
@@ -50,13 +70,18 @@ async function removeInterruptedClones(target: string, root: string, signal: Abo
   const parent = dirname(target);
   const prefix = `${basename(target)}.octant-clone-`;
   for (const name of await readdir(parent)) {
-    if (!name.startsWith(prefix) || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(name.slice(prefix.length))) continue;
+    if (
+      !name.startsWith(prefix) ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(name.slice(prefix.length))
+    )
+      continue;
     const path = join(parent, name);
     const tracked = await runHostGit(
       ["-C", root, "--literal-pathspecs", "ls-files", "-z", "--", relative(root, path)],
       signal,
     );
-    if (tracked.exitCode !== 0 || tracked.stdout !== "" || !(await plainDirectory(parent))) continue;
+    if (tracked.exitCode !== 0 || tracked.stdout !== "" || !(await plainDirectory(parent)))
+      continue;
     signal.throwIfAborted();
     await rm(path, { recursive: true, force: true });
   }
@@ -77,7 +102,10 @@ export class WorktreeDependencyClones {
 
   async cloneInto(input: DependencyCloneInput): Promise<WorktreeDependencyClone> {
     const startedAt = decodeUtcTimestamp(this.#options.clock());
-    const signal = AbortSignal.any([input.signal, AbortSignal.timeout(DEPENDENCY_CLONE_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([
+      input.signal,
+      AbortSignal.timeout(DEPENDENCY_CLONE_TIMEOUT_MS),
+    ]);
     const folders: string[] = [];
     const envFiles: string[] = [];
     let failed = 0;
@@ -113,7 +141,9 @@ export class WorktreeDependencyClones {
       const candidates = [
         {
           kind: "folder",
-          paths: choices.dependencies ? dependencyCloneFolders(entries.directories).slice(0, MAX_FOLDERS) : [],
+          paths: choices.dependencies
+            ? dependencyCloneFolders(entries.directories).slice(0, MAX_FOLDERS)
+            : [],
           cloned: folders,
         },
         {
@@ -125,7 +155,9 @@ export class WorktreeDependencyClones {
       for (const { kind, paths, cloned } of candidates) {
         for (const path of paths) {
           signal.throwIfAborted();
-          const result = await this.#cloneEntry(input, path, kind, signal).catch(() => "failed" as const);
+          const result = await this.#cloneEntry(input, path, kind, signal).catch(
+            () => "failed" as const,
+          );
           if (result === "cloned") cloned.push(path);
           else if (result === "failed") failed++;
           else if (result !== "present" && result !== "skipped") {
@@ -152,7 +184,8 @@ export class WorktreeDependencyClones {
     const source = join(input.projectFolder, path);
     if ((await realpath(source).catch(() => undefined)) !== source) return "skipped";
     const info = await lstat(source);
-    if (kind === "folder" ? !info.isDirectory() : !info.isFile() || info.nlink !== 1) return "skipped";
+    if (kind === "folder" ? !info.isDirectory() : !info.isFile() || info.nlink !== 1)
+      return "skipped";
     if ((this.#options.guard ?? guardEntry)(source, kind) !== undefined) return "skipped";
     const target = join(input.worktreeRoot, path);
     const parent = dirname(target);
@@ -166,7 +199,8 @@ export class WorktreeDependencyClones {
         basename(target) !== "cache" ||
         (await cloneTargetPresent(parent)) ||
         !(await plainDirectory(dirname(parent)))
-      ) return "skipped";
+      )
+        return "skipped";
       const unsupported = await port.check(source, dirname(parent), signal);
       if (unsupported !== undefined) return unsupported;
       signal.throwIfAborted();

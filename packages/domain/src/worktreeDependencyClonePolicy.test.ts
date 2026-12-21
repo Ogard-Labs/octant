@@ -37,9 +37,25 @@ it("picks ignored dependency folders at any depth and only the cache inside .nex
 });
 
 it("picks ignored .env and .env.* files at any depth, excluding keys, certificates and credentials", () => {
-  expect(envFilesToClone([
-    ".env", "apps/web/.env.local", ".env.test.example", ".env.", ".environment", "env",
-    "apps/.env.keys", ".env.KEYS", ".env.private.key", ".env.pem", ".env.crt",
-    ".env.credentials.json", "credentials", "file.p12", ".git/.env", "../.env", "folder/.env/",
-  ])).toEqual([".env", "apps/web/.env.local", ".env.test.example"]);
+  expect(
+    envFilesToClone([
+      ".env",
+      "apps/web/.env.local",
+      ".env.test.example",
+      ".env.",
+      ".environment",
+      "env",
+      "apps/.env.keys",
+      ".env.KEYS",
+      ".env.private.key",
+      ".env.pem",
+      ".env.crt",
+      ".env.credentials.json",
+      "credentials",
+      "file.p12",
+      ".git/.env",
+      "../.env",
+      "folder/.env/",
+    ]),
+  ).toEqual([".env", "apps/web/.env.local", ".env.test.example"]);
 });

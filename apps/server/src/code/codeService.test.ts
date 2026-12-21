@@ -3553,10 +3553,13 @@ describe("CodeService commands", () => {
 
   it("keeps the .env opt-in across other settings and worktree saves until a window clears it", async () => {
     const fixture = serviceFixture();
-    const update = async (expectedVersion: number, change: {
-      readonly cloneEnvFilesProjectIds?: ReadonlyArray<typeof ids.project>;
-      readonly worktrees?: { readonly cloneDependencies: boolean };
-    }) => {
+    const update = async (
+      expectedVersion: number,
+      change: {
+        readonly cloneEnvFilesProjectIds?: ReadonlyArray<typeof ids.project>;
+        readonly worktrees?: { readonly cloneDependencies: boolean };
+      },
+    ) => {
       const result = await fixture.service.execute(ids.window, {
         kind: "update-code-settings",
         defaultExecutionPolicy: "approval-gated",

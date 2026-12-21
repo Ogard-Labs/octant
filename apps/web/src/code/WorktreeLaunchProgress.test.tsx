@@ -100,14 +100,25 @@ it.each([
   ["other-volume", "The worktree is on another volume than the Project folder"],
   ["nothing-to-clone", "Nothing to clone"],
 ])("explains why cloning was skipped for %s", async (reason, detail) => {
-  const { panel, launch } = progressFixture({ ...clone, state: "skipped", reason, folders: [], envFiles: [] });
+  const { panel, launch } = progressFixture({
+    ...clone,
+    state: "skipped",
+    reason,
+    folders: [],
+    envFiles: [],
+  });
   render(panel(launch));
   expect(await screen.findByText(detail)).toBeVisible();
   expect(screen.getByText("Skipped · 100 ms")).toBeVisible();
 });
 
 it("shows failure without stopping setup and keeps checkout time nonnegative", async () => {
-  const { panel, launch } = progressFixture({ ...clone, state: "failed", folders: [], envFiles: [] });
+  const { panel, launch } = progressFixture({
+    ...clone,
+    state: "failed",
+    folders: [],
+    envFiles: [],
+  });
   render(panel({ ...launch, checkoutMs: 50 }));
   expect(await screen.findByText("Could not clone; setup continues without it")).toBeVisible();
   expect(screen.getByText("Failed · 100 ms")).toBeVisible();

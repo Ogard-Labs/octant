@@ -1,6 +1,10 @@
 import "../styles/worktree-launch.css";
 import { useContext, useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import type { WorktreeDependencyClone, WorktreeDependencyCloneSkipReason, WorktreePreparation } from "@octant/contracts/project-terminals";
+import type {
+  WorktreeDependencyClone,
+  WorktreeDependencyCloneSkipReason,
+  WorktreePreparation,
+} from "@octant/contracts/project-terminals";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -215,7 +219,11 @@ export function WorktreeLaunchProgress(props: {
       if (result.kind !== "worktree-preparation" || result.preparation === undefined) {
         setCancelFailure(true);
       } else {
-        setSetup({ kind: "observed", preparation: result.preparation, dependencyClone: result.dependencyClone });
+        setSetup({
+          kind: "observed",
+          preparation: result.preparation,
+          dependencyClone: result.dependencyClone,
+        });
       }
     } catch {
       setCancelFailure(true);
@@ -242,9 +250,10 @@ export function WorktreeLaunchProgress(props: {
         : "Running"
       : "Pending";
   const clone = setup?.kind === "observed" ? setup.dependencyClone : undefined;
-  const cloneMs = clone === undefined
-    ? undefined
-    : Math.max(0, Date.parse(clone.completedAt) - Date.parse(clone.startedAt));
+  const cloneMs =
+    clone === undefined
+      ? undefined
+      : Math.max(0, Date.parse(clone.completedAt) - Date.parse(clone.startedAt));
   const recipe = setup?.kind === "observed" ? setup.preparation : undefined;
   const recipeStatus = setupStatus(setup);
   const recipeMs =
