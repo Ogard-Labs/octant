@@ -59,12 +59,14 @@ export async function canvasProjectFileRoot(
   const root = resolve(base, below);
   // Where both really lead, so a link in the sub-folder's path cannot take
   // the listing past the folder the thread was given. A sub-folder that is
-  // gone, or that leads outside, leaves the folder itself.
+  // gone, or that leads outside, leaves the folder itself. The listing reads
+  // the real path the check approved, never the written one, so a link
+  // swapped in after the check cannot move it.
   const [realBase, realRoot] = await Promise.all([
     realpath(base).catch(() => undefined),
     realpath(root).catch(() => undefined),
   ]);
   if (realBase === undefined || realRoot === undefined) return base;
   const inside = relative(realBase, realRoot);
-  return inside === "" || inside.startsWith("..") || isAbsolute(inside) ? base : root;
+  return inside === "" || inside.startsWith("..") || isAbsolute(inside) ? base : realRoot;
 }

@@ -122,7 +122,7 @@ describe("the folder `@` in a Canvas lists", () => {
         thread: { projectId, workingDirectory },
       }),
     );
-    expect(root).toBe(join(main, "docs"));
+    expect(root).toBe(realpathSync(join(main, "docs")));
     if (root === undefined) throw new Error("Expected a folder");
 
     const opened = await openedFrom(root, "readme", (written) =>
@@ -145,8 +145,19 @@ describe("the folder `@` in a Canvas lists", () => {
         }),
       );
     expect(await rootFor("linked")).toBe(main);
-    // A link that stays inside the folder is followed as the folder it leads to.
-    expect(await rootFor("alias")).toBe(join(main, "alias"));
+    // A link that stays inside the folder is followed: the listing reads the
+    // folder it leads to as the check found it, so swapping the link after
+    // the check cannot move the listing.
+    const aliased = await rootFor("alias");
+    expect(aliased).toBe(realpathSync(join(main, "docs")));
+    rmSync(join(main, "alias"));
+    symlinkSync(outside, join(main, "alias"));
+    if (aliased === undefined) throw new Error("Expected a folder");
+    expect(
+      await openedFrom(aliased, "readme", (written) =>
+        locateWorkCitedFile({ mainRoot: main, workingDirectory: "docs", written }),
+      ),
+    ).toEqual([realpathSync(join(main, "docs", "README.md"))]);
     // A sub-folder that is gone leaves the folder itself.
     expect(await rootFor("gone")).toBe(main);
   });
