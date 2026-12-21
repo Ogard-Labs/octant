@@ -238,8 +238,8 @@ export function CodeDiffPane(props: CodeDiffPaneProps) {
 }
 
 /**
- * The comparison cannot be read: the pane's one state, in the shared pattern,
- * with the host's sentence as its reason and the one way out.
+ * The comparison cannot be read: the checkout tools' one state, with the
+ * host's sentence as its reason and Try again.
  */
 function ChangesUnreadable(props: {
   readonly message: string;
@@ -999,7 +999,7 @@ function AvailableDiff(
               providerReadsAvailable &&
               selected.nonUtf8Path !== true ? (
                 <OctantButton
-                  size="sm"
+                  size="default"
                   variant="outline"
                   type="button"
                   onClick={() => readProviderFile(selected.path)}
@@ -1014,7 +1014,7 @@ function AvailableDiff(
               selected.change === "deleted" ||
               selected.nonUtf8Path === true ? null : (
                 <OctantButton
-                  size="sm"
+                  size="default"
                   variant="outline"
                   onClick={() => props.onOpenFile?.(selected.path)}
                   type="button"
@@ -1024,7 +1024,7 @@ function AvailableDiff(
               )}
               {mayDiscard && trackedPath !== undefined ? (
                 <OctantButton
-                  size="sm"
+                  size="default"
                   variant="destructive"
                   disabled={discarding}
                   onClick={() => setConfirmingDiscard(selected.path)}
@@ -1133,7 +1133,7 @@ function FileActionsMenu(props: {
         aria-label={label}
         {...(onPhone === undefined ? { className: "unified-diff__narrow-only" } : {})}
         ref={trigger}
-        render={<OctantButton size="icon-sm" variant="ghost" />}
+        render={<OctantButton size="icon" variant="ghost" />}
         title={label}
       >
         <Ellipsis aria-hidden="true" size={16} />

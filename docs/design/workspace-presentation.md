@@ -2645,7 +2645,9 @@ with their words; nothing is cut and no mark folds to a bare glyph (in the
 2026-12-18). A file's header ends with its own "…" menu: Continue on phone
 waits there at every width, and below 500px Attribute lines joins it, so the
 change, Open and Discard keep one row under the path (Discard was left alone
-on a second row in the sheet). Hunks use the existing diff
+on a second row in the sheet). The header's buttons (Open, Attribute lines,
+Discard, the "…" menu, Provider checkpoint) are the ordinary 28px row actions,
+as every header's controls are. Hunks use the existing diff
 colours and line numbers in meta ink. An added and a removed line are tinted
 with one strength of their own diff inks (13% in light, 20% in dark), so the
 pair weighs the same in both themes; on the general success and danger washes an
