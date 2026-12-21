@@ -37,6 +37,10 @@ import {
   CanvasInlineReferencesContext,
   type CanvasInlineReferences,
 } from "../canvas/references/canvasInlineReferences";
+import {
+  CanvasSelectionAskContext,
+  type CanvasSelectionAsk,
+} from "../canvas/selectionAsk/canvasSelectionAsk";
 import { canvasFixture, chatProvenance } from "../canvas/test-fixtures";
 import {
   CANVAS_COMMENT_PARTS_SCENE,
@@ -57,6 +61,7 @@ import {
   CANVAS_DOCUMENT_REORDER_SCENE,
   CANVAS_SHEET_FORMAT_SCENE,
   CANVAS_FILE_REFERENCES_SCENE,
+  CANVAS_SELECTION_ASK_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -915,6 +920,110 @@ function CommentPartsScene() {
   );
 }
 
+/**
+ * The bar that asks the agent about a selection, where a person meets it: under
+ * a passage chosen in the document editor, under a range chosen in a sheet
+ * being worked, and under a slide whose ask button is pressed.
+ */
+const ASK_TEXT = [
+  "## Third quarter",
+  "Signups grew twelve percent, most of it from the new plan.",
+  "Churn held steady.",
+].join("\n\n");
+
+const ASK_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "pipeline",
+    kind: "spreadsheet",
+    title: "Pipeline",
+    sheets: [
+      {
+        sheetId: "deals",
+        name: "Deals",
+        columns: [
+          { id: "stage", label: "Stage", type: "text", widthPx: 120 },
+          { id: "count", label: "Deals", type: "number" },
+          { id: "value", label: "Value", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Lead", 42, 310] },
+          { id: "r2", cells: ["Trial", 18, 204] },
+          { id: "r3", cells: ["Won", 9, 151] },
+          { id: "r4", cells: ["Total", { formula: "=SUM(B1:B3)" }, { formula: "=SUM(C1:C3)" }] },
+        ],
+      },
+    ],
+  },
+  { ...base, blockId: "signups", kind: "metric", label: "Signups", value: 12, unit: "%" },
+  {
+    ...base,
+    blockId: "mix",
+    kind: "table",
+    columns: [
+      { id: "plan", label: "Plan", type: "text" },
+      { id: "share", label: "Share", type: "number" },
+    ],
+    rows: [
+      ["New", 64],
+      ["Old", 36],
+    ],
+  },
+  {
+    ...base,
+    blockId: "review",
+    kind: "deck",
+    title: "Quarter review",
+    slides: [
+      {
+        slideId: "signups",
+        blockId: "signups",
+        title: "Signups grew",
+        takeaway: "Twelve percent in a quarter.",
+        layout: "big-number",
+      },
+      {
+        slideId: "mix",
+        blockId: "mix",
+        title: "The new plan carried it",
+        takeaway: "Two signups in three.",
+        layout: "split",
+      },
+    ],
+  },
+];
+
+/** The scene asks nothing of a thread: each action reads as sent. */
+const SCENE_ASKS: CanvasSelectionAsk = async () => ({ status: "sent" });
+
+function SelectionAskScene() {
+  return (
+    <CanvasSelectionAskContext.Provider value={SCENE_ASKS}>
+      <div aria-label="Asking about a selection" className="visual-check__looks" role="group">
+        <div className="visual-check__look" data-scene-part="text">
+          <div className="canvas-view">
+            <div className="canvas-block__rich-text-editor">
+              <RichTextEditor
+                askBlockId="summary"
+                label="Edit text"
+                onChange={() => undefined}
+                onDone={() => undefined}
+                text={ASK_TEXT}
+              />
+            </div>
+          </div>
+        </div>
+        <div className="visual-check__look" data-scene-part="blocks">
+          <CanvasDocument
+            definition={lookDocument("technical", "light", ASK_BLOCKS)}
+            documentEditRuntime={{ onUpdateBlock: () => undefined }}
+          />
+        </div>
+      </div>
+    </CanvasSelectionAskContext.Provider>
+  );
+}
+
 export const CANVAS_LOOK_RENDERERS = [
   ...CANVAS_LOOK_IDS.map((look) => ({
     id: `canvas-look-${look}`,
@@ -1086,6 +1195,39 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] [aria-label="Open file docs/runbook.md"]')();
       await drawn('.canvas-view[data-look="dark"] [aria-label="Open Canvas Q3 plan"]')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_SELECTION_ASK_SCENE,
+    render: () => <SelectionAskScene />,
+    settled: async () => {
+      await drawn('[data-scene-part="text"] [contenteditable="true"] p')();
+      await drawn('[data-scene-part="blocks"] [data-cell="C4"]')();
+      await drawn('[aria-label="Ask the agent about slide 2"]')();
+      // A person opens the second slide's bar, chooses a range of the sheet,
+      // and last selects a passage, so the editor keeps the focus.
+      await actOnce(document.querySelector(".visual-check__looks"), async () => {
+        document
+          .querySelector<HTMLButtonElement>('[aria-label="Ask the agent about slide 2"]')
+          ?.click();
+        document.querySelector<HTMLElement>('[data-scene-part="blocks"] [data-cell="B2"]')?.click();
+        document
+          .querySelector('[data-scene-part="blocks"] [data-cell="C4"]')
+          ?.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: true }));
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        const editor = document.querySelector('[data-scene-part="text"] [contenteditable="true"]');
+        const passage = editor?.querySelector("p")?.firstChild;
+        if (editor instanceof HTMLElement && passage instanceof Text) {
+          editor.focus();
+          document.getSelection()?.setBaseAndExtent(passage, 0, passage, passage.length);
+        }
+        await drawn('[data-scene-part="text"] .canvas-selection-ask')();
+      });
+      await drawn(
+        '[data-scene-part="blocks"] [data-block-kind="spreadsheet"] .canvas-selection-ask',
+      )();
+      await drawn(".canvas-deck__slide > .canvas-selection-ask")();
       await facesLoaded();
     },
   },

@@ -161,6 +161,12 @@ import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import type { RichTextBlockInsert } from "./editor/RichTextEditor";
 import { CanvasInlineReferencesContext } from "./references/canvasInlineReferences";
 import {
+  CanvasSelectionAskContext,
+  canvasSelectionAskPrompt,
+  canvasSelectionLabel,
+  type CanvasSelectionAsk,
+} from "./selectionAsk/canvasSelectionAsk";
+import {
   useCanvasInlineReferences,
   useInlineReferenceSearch,
   type CanvasOpenRequest,
@@ -2310,6 +2316,56 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           },
         };
 
+  // A passage, a range of cells, or a slide the person selected, asked about
+  // as the Canvas's own thread's next turn, the way a comment is sent. What
+  // the person changed is saved first, so the agent reads what they see.
+  const askAboutSelection: CanvasSelectionAsk | undefined =
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined ||
+    !isHeadSelected ||
+    expectedSequence < headSequence
+      ? undefined
+      : async (part, request) => {
+          const saved = await editSession.flush();
+          if (!saved) {
+            return {
+              status: "refused",
+              message: "The Canvas could not save your changes, so the thread was not asked.",
+            };
+          }
+          const committed = lastCommitRef.current;
+          const head =
+            committed !== undefined && committed.sequence > expectedSequence
+              ? committed
+              : { versionId: selectedVersionId, sequence: expectedSequence };
+          return enqueueCanvasCommentTurn(queueClient, {
+            mode: reviseBase.mode,
+            threadId: String(reviseBase.originThreadId),
+            prompt: canvasSelectionAskPrompt({
+              title: definition.title,
+              canvasId: String(props.tab.canvasId),
+              sequence: head.sequence,
+              part,
+              request,
+            }),
+            // Each ask is a send of its own; a retry of one is the bar's.
+            attemptKey: ["selection-ask", globalThis.crypto.randomUUID()].join("\n"),
+            canvasSelection: {
+              canvasId: props.tab.canvasId,
+              versionId: head.versionId,
+              sequence: head.sequence,
+              displayName: definition.title,
+              scope: "element",
+              target: {
+                kind: "block",
+                blockId: decodeCanvasBlockId(part.blockId),
+                label: canvasSelectionLabel(part),
+              },
+            },
+          });
+        };
+
   // Every open comment in one turn, with the whole Canvas as its context.
   const onAddressComments =
     onSendToAgent === undefined ||
@@ -3485,72 +3541,74 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         >
           <DesignStudioHostContext.Provider value={studioHost}>
             <CanvasInlineReferencesContext.Provider value={inlineReferences}>
-              <CanvasView
-                input={canvasViewInput}
-                {...(actionRuntime === undefined ? {} : { actionRuntime })}
-                {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-                {...(planRuntime === undefined ? {} : { planRuntime })}
-                {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-                {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-                {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-                {...(videoRuntime === undefined ? {} : { videoRuntime })}
-                {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-                {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-                agentEditing={isAgentEditing}
-                {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
-                {...(htmlFile === undefined
-                  ? {}
-                  : {
-                      onQuickExport: (format) => {
-                        void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
-                      },
-                    })}
-                previewStress={previewStress}
-                {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
-                  ? {
-                      onAttachElement: ((target) => {
-                        props.onAttachContext?.(
-                          decodeCanvasContextSelection({
-                            id: globalThis.crypto.randomUUID(),
-                            canvasId: props.tab.canvasId,
-                            versionId: selectedVersionId,
-                            sequence: expectedSequence,
-                            displayName: definition.title,
-                            scope: "element",
-                            target:
-                              target.kind === "node"
-                                ? {
-                                    kind: "node",
-                                    blockId: target.blockId,
-                                    nodeId: target.nodeId,
-                                    label: target.label,
-                                  }
-                                : {
-                                    kind: "frame",
-                                    blockId: target.blockId,
-                                    frameId: target.frameId,
-                                    label: target.label,
-                                  },
-                          }),
-                        );
-                      }) satisfies CanvasAttachElementCallback,
-                    }
-                  : {})}
-                choiceRuntime={choiceRuntime}
-                {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
-                {...(pinToHome === undefined ? {} : { pinToHome })}
-                {...(commentsAvailable
-                  ? {
-                      comments: {
-                        openCounts,
-                        openRowCounts,
-                        openNodeCounts,
-                        marks,
-                        onOpen: openCommentsOn,
-                      },
-                    }
-                  : {})}
-              />
+              <CanvasSelectionAskContext.Provider value={askAboutSelection}>
+                <CanvasView
+                  input={canvasViewInput}
+                  {...(actionRuntime === undefined ? {} : { actionRuntime })}
+                  {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+                  {...(planRuntime === undefined ? {} : { planRuntime })}
+                  {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+                  {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+                  {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+                  {...(videoRuntime === undefined ? {} : { videoRuntime })}
+                  {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+                  {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+                  agentEditing={isAgentEditing}
+                  {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+                  {...(htmlFile === undefined
+                    ? {}
+                    : {
+                        onQuickExport: (format) => {
+                          void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
+                        },
+                      })}
+                  previewStress={previewStress}
+                  {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+                    ? {
+                        onAttachElement: ((target) => {
+                          props.onAttachContext?.(
+                            decodeCanvasContextSelection({
+                              id: globalThis.crypto.randomUUID(),
+                              canvasId: props.tab.canvasId,
+                              versionId: selectedVersionId,
+                              sequence: expectedSequence,
+                              displayName: definition.title,
+                              scope: "element",
+                              target:
+                                target.kind === "node"
+                                  ? {
+                                      kind: "node",
+                                      blockId: target.blockId,
+                                      nodeId: target.nodeId,
+                                      label: target.label,
+                                    }
+                                  : {
+                                      kind: "frame",
+                                      blockId: target.blockId,
+                                      frameId: target.frameId,
+                                      label: target.label,
+                                    },
+                            }),
+                          );
+                        }) satisfies CanvasAttachElementCallback,
+                      }
+                    : {})}
+                  choiceRuntime={choiceRuntime}
+                  {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+                  {...(pinToHome === undefined ? {} : { pinToHome })}
+                  {...(commentsAvailable
+                    ? {
+                        comments: {
+                          openCounts,
+                          openRowCounts,
+                          openNodeCounts,
+                          marks,
+                          onOpen: openCommentsOn,
+                        },
+                      }
+                    : {})}
+                />
+              </CanvasSelectionAskContext.Provider>
             </CanvasInlineReferencesContext.Provider>
           </DesignStudioHostContext.Provider>
           {homePinStatus === undefined ? null : (

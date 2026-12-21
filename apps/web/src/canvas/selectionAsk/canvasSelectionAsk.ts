@@ -1,0 +1,153 @@
+import { createContext } from "react";
+import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
+
+/**
+ * What a person selected in a Canvas and asks the agent about: a passage of a
+ * document's text, a range of a sheet's cells, or one of a deck's slides. Each
+ * names the block it is in, which the turn points the agent at.
+ */
+export type CanvasSelectionPart =
+  | { readonly kind: "text"; readonly blockId: string; readonly quote: string }
+  | {
+      readonly kind: "cells";
+      readonly blockId: string;
+      readonly sheet: string;
+      readonly range: string;
+      /** The active cell's formula, when it holds one. */
+      readonly formula?: string;
+    }
+  | {
+      readonly kind: "slide";
+      /** The deck's block. */
+      readonly blockId: string;
+      /** The block the slide shows. */
+      readonly slideBlockId: string;
+      readonly position: number;
+      readonly title: string;
+    };
+
+/**
+ * One quick action on a selection. `request` is sent as it stands; `draft`
+ * starts the free prompt instead, for an action that needs a word more from
+ * the person, such as the language to translate into.
+ */
+export type CanvasSelectionAction =
+  | { readonly id: string; readonly label: string; readonly request: string }
+  | { readonly id: string; readonly label: string; readonly draft: string };
+
+/** The most characters of a selected passage a request quotes. */
+export const CANVAS_SELECTION_QUOTE_MAX = 2_000;
+/** The most characters a person's own request about a selection carries. */
+export const CANVAS_SELECTION_REQUEST_MAX = 2_000;
+
+const TEXT_ACTIONS: ReadonlyArray<CanvasSelectionAction> = [
+  { id: "rewrite", label: "Rewrite", request: "Rewrite this passage, keeping what it says." },
+  { id: "shorten", label: "Shorten", request: "Shorten this passage, keeping what it says." },
+  { id: "expand", label: "Expand", request: "Expand this passage with more detail." },
+  { id: "translate", label: "Translate…", draft: "Translate this passage into " },
+];
+
+/** The quick actions a selection offers, before the free prompt. */
+export function canvasSelectionActions(
+  part: CanvasSelectionPart,
+): ReadonlyArray<CanvasSelectionAction> {
+  switch (part.kind) {
+    case "text":
+      return TEXT_ACTIONS;
+    case "cells":
+      return [
+        ...(part.formula === undefined
+          ? []
+          : [
+              {
+                id: "explain-formula",
+                label: "Explain this formula",
+                request:
+                  "Explain in plain words what the active cell's formula works out. Answer in the thread and change nothing.",
+              },
+            ]),
+        {
+          id: "chart-range",
+          label: "Chart this range",
+          request: "Add a chart of this range right after the sheet, drawn from the sheet.",
+        },
+      ];
+    case "slide":
+      return [
+        {
+          id: "rewrite-slide",
+          label: "Rewrite this slide",
+          request: "Rewrite this slide's text, keeping its point.",
+        },
+        {
+          id: "visualize-point",
+          label: "Visualize this point",
+          request: "Show this slide's point as a chart or a diagram on the same slide.",
+        },
+      ];
+  }
+}
+
+/** How a selection is named on its bar and in the turn. */
+export function canvasSelectionLabel(part: CanvasSelectionPart): string {
+  switch (part.kind) {
+    case "text":
+      return "the selected text";
+    case "cells":
+      return `cells ${part.range}`;
+    case "slide":
+      return `slide ${String(part.position)}`;
+  }
+}
+
+function quoted(text: string): string {
+  const bounded =
+    text.length > CANVAS_SELECTION_QUOTE_MAX
+      ? `${text.slice(0, CANVAS_SELECTION_QUOTE_MAX)}…`
+      : text;
+  return bounded
+    .split("\n")
+    .map((line) => `> ${line}`)
+    .join("\n");
+}
+
+/**
+ * The turn a request about a selection becomes: what the selection is, where
+ * it stands in the Canvas, and the request, with the same rule every comment
+ * sent to the agent carries, so the rest of the Canvas stays as it is.
+ */
+export function canvasSelectionAskPrompt(input: {
+  readonly title: string;
+  readonly canvasId: string;
+  readonly sequence: number;
+  readonly part: CanvasSelectionPart;
+  readonly request: string;
+}): string {
+  const { part } = input;
+  const where =
+    part.kind === "text"
+      ? `this passage of block ${part.blockId}:\n${quoted(part.quote)}`
+      : part.kind === "cells"
+        ? `cells ${part.range} of the sheet "${part.sheet}" in block ${part.blockId}.${
+            part.formula === undefined ? "" : ` The active cell holds ${part.formula}`
+          }`
+        : `slide ${String(part.position)}, "${part.title}", of the deck in block ${part.blockId}, which shows block ${part.slideBlockId}.`;
+  return [
+    `In the Canvas "${input.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}), about ${where}`,
+    `Request: ${input.request.trim().slice(0, CANVAS_SELECTION_REQUEST_MAX)}`,
+    "Read the Canvas with the canvas tool first. If the request asks for a change, change only what it is about and keep every other block identical, including block ids and order. If it asks a question, answer in the thread and change nothing.",
+  ].join("\n");
+}
+
+/**
+ * Sends a request about a selection to the agent of the Canvas's own thread
+ * as its next turn. A Canvas tab that can send one lends it to the editors
+ * inside; anywhere else (an older version, a share, an export) there is none,
+ * and no selection offers to ask.
+ */
+export type CanvasSelectionAsk = (
+  part: CanvasSelectionPart,
+  request: string,
+) => Promise<CanvasCommentAgentSendResult>;
+
+export const CanvasSelectionAskContext = createContext<CanvasSelectionAsk | undefined>(undefined);

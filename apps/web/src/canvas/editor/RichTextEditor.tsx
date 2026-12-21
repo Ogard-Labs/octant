@@ -49,6 +49,7 @@ import { RichTextListItemView } from "./richTextListItemView";
 import { readRichText, writeRichText, type RichTextSource } from "./richTextMarkdown";
 import { richTextSchema as schema } from "./richTextSchema";
 import "./richTextEditor.css";
+import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
 
 /** A typed block the `/` menu adds after the text, never markup inside it. */
 export type RichTextBlockInsert = "callout" | "table";
@@ -84,6 +85,11 @@ export interface RichTextEditorProps {
   readonly onInsertImage?: () => void;
   /** What `@` may mention, as the host lists it for this window. */
   readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+  /**
+   * The block this text is, so a passage selected in it offers to ask the
+   * agent about it, where the Canvas tab can send one.
+   */
+  readonly askBlockId?: string;
 }
 
 const TABLE_TOOLS: ReadonlyArray<{ readonly label: string; readonly command: Command }> = [
@@ -512,6 +518,11 @@ export function RichTextEditor(props: RichTextEditorProps) {
       </OctantButton>
     );
 
+  // The passage selected, as text: the bar under the editor asks about it.
+  const selectedText =
+    state === undefined || state.selection.empty
+      ? ""
+      : state.doc.textBetween(state.selection.from, state.selection.to, "\n", " ").trim();
   const inTable =
     state !== undefined &&
     state.selection.$from.depth > 2 &&
@@ -684,6 +695,9 @@ export function RichTextEditor(props: RichTextEditorProps) {
         </div>
       ) : null}
       <div className="rich-text-editor__surface" ref={mountRef} />
+      {props.askBlockId === undefined || selectedText === "" ? null : (
+        <SelectionAskBar part={{ kind: "text", blockId: props.askBlockId, quote: selectedText }} />
+      )}
       {menu === undefined || visibleItems.length === 0 ? null : (
         <div
           className="thread-mention__typeahead rich-text-editor__menu"

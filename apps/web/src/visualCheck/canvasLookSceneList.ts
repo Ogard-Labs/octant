@@ -36,6 +36,8 @@ export const CANVAS_SHEET_FORMAT_SCENE = "canvas-sheet-format";
 export const CANVAS_COMMENT_PARTS_SCENE = "canvas-comment-parts";
 /** A document naming a file of its Project and a Canvas inline, each a reference that opens it. */
 export const CANVAS_FILE_REFERENCES_SCENE = "canvas-file-references";
+/** The bar that asks the agent about selected text, a range of a sheet, and a slide. */
+export const CANVAS_SELECTION_ASK_SCENE = "canvas-selection-ask";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -66,4 +68,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   },
   { id: CANVAS_COMMENT_PARTS_SCENE },
   { id: CANVAS_FILE_REFERENCES_SCENE },
+  { id: CANVAS_SELECTION_ASK_SCENE },
 ];

@@ -3215,6 +3215,41 @@ cannot decode a comment that carries one: it skips that comment when it
 replays its journal and cannot import it from artifact sync, as with the
 `stroke` kind. An agent's own comments stay on one block or frame.
 
+### Asking about a selection
+
+A Canvas tab that can send a turn to its own thread offers a bar of quick
+actions and a free prompt on what the person has selected. The bar stands
+under what it asks about, never over it, so the text or cells being chosen
+never move:
+
+- **Text.** A passage selected in the document editor offers **Rewrite**,
+  **Shorten**, **Expand**, and **Translate…**, under the editor.
+- **Cells.** A range of two or more cells in a sheet being worked, or a cell
+  holding a formula, offers **Explain this formula** (with a formula only) and
+  **Chart this range**, under the grid. The sheet's own **Chart this** adds a
+  chart at once; this one asks the agent to choose and place it.
+- **A slide.** Each slide in a deck's list has an ask button that opens the bar
+  under it, with **Rewrite this slide** and **Visualize this point**.
+- **Layers.** Layers picked in Design Studio gain the text actions in its ask
+  bar, which already sends what is picked.
+
+**Ask…** opens the free prompt, and **Translate…** opens it with its start
+written; Escape closes it, and the prompt keeps the selection it opened on. A
+press on the bar keeps the editor's caret and selection, and its buttons follow
+what they ask about in the Tab order. Each action sends one short prompt: the Canvas's
+title, id, and version, the part (a passage quoted up to 2,000 characters, a
+range with its sheet and the active cell's formula, or a slide's place and
+title), the request (up to 2,000 characters), and the instruction to read the
+Canvas first, change only what the request is about with every other block
+kept identical, or answer in the thread and change nothing when the request
+is a question. The turn is queued in the Canvas's own thread, the way a
+comment reaches the agent, with the selected block as its context selection,
+and the bar says that it was sent or why the thread refused it. It is offered
+only while the newest version is on screen, and the person's pending edits are
+saved before it sends, against the version they produce; when the save fails,
+nothing is sent. The bar adds no command, route, or field, so it needs no
+Canvas schema version (threat model row T21).
+
 ## Artifact library and tags
 
 The **Artifacts** destination is the host-wide library of everything Canvas

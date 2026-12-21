@@ -299,13 +299,22 @@ for the board`), since a provider would otherwise receive `/deck` as a
   none (threat model row T20). The person's claim to have typed the draft
   carries over to the request. Nothing about them reaches the first prompt,
   and they need no Canvas schema version.
-- **Ask about a selection (remains).** Selected text, cells, a slide, or layers
+- **Ask about a selection (built).** Selected text, cells, a slide, or layers
   offer quick actions (rewrite, shorten, expand, translate, explain this
-  formula, chart this range, visualize this point) and a free prompt. They
-  reuse the element-scoped context selections that already work in Chat, Work,
-  and Code, and they widen from one element to several. They need an action
-  bar on each of those four selections and a prompt per action; the send
-  already exists, as the queued turn that carries a comment to the agent.
+  formula, chart this range, visualize this point) and a free prompt
+  ([Asking about a selection](canvas.md#asking-about-a-selection)). The bar
+  stands under what it asks about, never over it: under a passage selected
+  in the document editor, under a range or a formula cell in a sheet being
+  worked, and under a slide whose ask button is pressed. Layers picked in
+  Design Studio gain the text actions in its ask bar. Each action sends a
+  short prompt naming the Canvas, its version, and the part, as a queued turn
+  of the Canvas's own thread, the way a comment reaches the agent, with the
+  block as the context selection. **Translate…** opens the free prompt with
+  its start written. The send is offered only on the newest version, saves
+  the person's pending edits first, and adds no operation, so it needs no
+  Canvas schema version (threat model row T21). **Chart this range** asks the
+  agent to choose and place a chart, where the sheet's own **Chart this** adds
+  one at once.
 - **Suggestions (remain).** An agent's edit to a document, sheet, or deck can arrive as
   suggestions instead of a new version: each change is marked in place, and the
   person accepts or rejects it change by change or all at once. Accepted
@@ -925,8 +934,8 @@ that changes what people can do links a user guide PR.
     charts, and diagrams are built, with no Canvas schema change. The Markdown
     import reads with the parser the editor already uses, now a direct
     dependency of the domain. Composer commands are
-    built too, with no schema change. Actions on a selection, suggestions,
-    and Copy as PNG for frames and slides remain.
+    built too, with no schema change, and so are actions on a selection.
+    Suggestions, and Copy as PNG for frames and slides, remain.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,

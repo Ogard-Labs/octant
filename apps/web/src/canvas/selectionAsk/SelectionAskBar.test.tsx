@@ -1,0 +1,104 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
+import { describe, expect, it, vi } from "vitest";
+import { DeckBlock } from "../blocks/DeckBlock";
+import { canvasFixture } from "../test-fixtures";
+import { CanvasSelectionAskContext, type CanvasSelectionAsk } from "./canvasSelectionAsk";
+import { SelectionAskBar } from "./SelectionAskBar";
+
+const passage = { kind: "text" as const, blockId: "intro", quote: "We grew fast." };
+
+function renderBar(ask: CanvasSelectionAsk | undefined) {
+  return render(
+    <CanvasSelectionAskContext.Provider value={ask}>
+      <SelectionAskBar part={passage} />
+    </CanvasSelectionAskContext.Provider>,
+  );
+}
+
+describe("the bar on a selection", () => {
+  it("shows nothing where the Canvas tab cannot send a turn", () => {
+    renderBar(undefined);
+    expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+  });
+
+  it("sends a quick action about the selection as it stands", async () => {
+    const user = userEvent.setup();
+    const ask = vi.fn<CanvasSelectionAsk>(async () => ({ status: "sent" }));
+    renderBar(ask);
+    const bar = screen.getByRole("toolbar", { name: "Ask the agent about the selected text" });
+    expect(bar).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Shorten" }));
+    expect(ask).toHaveBeenCalledWith(passage, "Shorten this passage, keeping what it says.");
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Sent to the thread. The agent answers there.",
+    );
+  });
+
+  it("starts the prompt for Translate, sends it with Enter, and closes it with Escape", async () => {
+    const user = userEvent.setup();
+    const ask = vi.fn<CanvasSelectionAsk>(async () => ({ status: "sent" }));
+    renderBar(ask);
+    await user.click(screen.getByRole("button", { name: "Translate…" }));
+    const input = screen.getByRole("textbox", { name: "Ask the agent about the selected text" });
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveValue("Translate this passage into ");
+    await user.keyboard("Norwegian{Enter}");
+    expect(ask).toHaveBeenCalledWith(passage, "Translate this passage into Norwegian");
+
+    await user.click(screen.getByRole("button", { name: "Ask…" }));
+    expect(screen.getByRole("button", { name: "Ask…" })).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("textbox", { name: "Ask the agent about the selected text" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("says why the thread did not take it", async () => {
+    const user = userEvent.setup();
+    renderBar(async () => ({
+      status: "refused",
+      message: "The thread's queue changed. Try again.",
+    }));
+    await user.click(screen.getByRole("button", { name: "Rewrite" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "The thread's queue changed. Try again.",
+    );
+  });
+
+  it("asks about one of a deck's slides from its row", async () => {
+    const user = userEvent.setup();
+    const base = { schemaVersion: canvasFixture.schemaVersion };
+    const chart = decodeCanvasBlock({
+      ...base,
+      blockId: "signups",
+      kind: "chart",
+      chartType: "line",
+      series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+    });
+    const decoded = decodeCanvasBlock({
+      ...base,
+      blockId: "deck",
+      kind: "deck",
+      title: "Launch deck",
+      slides: [{ slideId: "a", blockId: "signups" }],
+    });
+    if (decoded.kind !== "deck") throw new Error("expected a deck");
+    const deck: CanvasDeckBlock = decoded;
+    const ask = vi.fn<CanvasSelectionAsk>(async () => ({ status: "sent" }));
+    render(
+      <CanvasSelectionAskContext.Provider value={ask}>
+        <DeckBlock block={deck} blocks={[chart, deck]} />
+      </CanvasSelectionAskContext.Provider>,
+    );
+    const open = screen.getByRole("button", { name: "Ask the agent about slide 1" });
+    expect(open).toHaveAttribute("aria-expanded", "false");
+    await user.click(open);
+    await user.click(screen.getByRole("button", { name: "Visualize this point" }));
+    expect(ask).toHaveBeenCalledWith(
+      { kind: "slide", blockId: "deck", slideBlockId: "signups", position: 1, title: "Chart" },
+      "Show this slide's point as a chart or a diagram on the same slide.",
+    );
+  });
+});

@@ -1,5 +1,9 @@
 import type { CanvasBlock, CanvasDeckBlock } from "@octant/contracts/canvas";
-import type { CSSProperties } from "react";
+import { useContext, useState, type CSSProperties } from "react";
+import { OctantButton } from "../../ui/base/OctantButton";
+import { MessageSquare } from "../../ui/icons";
+import { CanvasSelectionAskContext } from "../selectionAsk/canvasSelectionAsk";
+import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
 import type { DesignAssetRuntime } from "./designDocument";
 import { DeckPresent, deckSlides } from "./DeckPresent";
 import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
@@ -29,6 +33,9 @@ export function DeckBlock(props: {
   readonly designSystemStyle?: CSSProperties;
 }) {
   const slides = deckSlides(props.block, props.blocks);
+  // A slide offers to ask the agent about it where the Canvas tab can send.
+  const asks = useContext(CanvasSelectionAskContext) !== undefined;
+  const [asking, setAsking] = useState<string | undefined>(undefined);
   return (
     <section
       aria-label={`${props.block.title}, deck`}
@@ -81,6 +88,36 @@ export function DeckBlock(props: {
                 <span className="canvas-deck__notes">{entry.slide.notes}</span>
               )}
             </span>
+            {asks ? (
+              <OctantButton
+                aria-expanded={asking === String(entry.slide.slideId)}
+                aria-label={`Ask the agent about slide ${String(index + 1)}`}
+                className="canvas-deck__ask"
+                onClick={() =>
+                  setAsking((current) =>
+                    current === String(entry.slide.slideId)
+                      ? undefined
+                      : String(entry.slide.slideId),
+                  )
+                }
+                size="icon-sm"
+                type="button"
+                variant="ghost"
+              >
+                <MessageSquare aria-hidden="true" size={16} />
+              </OctantButton>
+            ) : null}
+            {asks && asking === String(entry.slide.slideId) ? (
+              <SelectionAskBar
+                part={{
+                  kind: "slide",
+                  blockId: String(props.block.blockId),
+                  slideBlockId: String(entry.block.blockId),
+                  position: index + 1,
+                  title: slideLabel(entry),
+                }}
+              />
+            ) : null}
           </li>
         ))}
       </ol>

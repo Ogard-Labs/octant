@@ -71,6 +71,7 @@ import {
   type PointerEvent,
 } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
 import { OctantInput } from "../../ui/base/OctantInput";
 import {
   OctantListbox,
@@ -475,6 +476,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const activeCell = activeSheet?.rows[clampedRow]?.cells[clampedCol];
   const selectionAddress = spreadsheetRangeAddress(selection);
   const formulaBarValue = formulaDraft ?? rawCellEditorValue(activeCell);
+  const activeFormula =
+    activeCell !== undefined && activeCell !== null && isFormulaCell(activeCell)
+      ? activeCell.formula
+      : undefined;
   // The bar outlines the cells the formula it shows reads, completes the
   // function name being typed, and names the arguments of the call the caret
   // is in.
@@ -1593,6 +1598,24 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
           )}
         </table>
       </div>
+
+      {/* Under the grid, so the cells being chosen never move: a range, or a
+          formula, offers to ask the agent about it. */}
+      {editable &&
+      drag.kind === "none" &&
+      (selection.bottom > selection.top ||
+        selection.right > selection.left ||
+        activeFormula !== undefined) ? (
+        <SelectionAskBar
+          part={{
+            kind: "cells",
+            blockId: String(block.blockId),
+            sheet: activeSheet.name,
+            range: selectionAddress,
+            ...(activeFormula === undefined ? {} : { formula: activeFormula }),
+          }}
+        />
+      ) : null}
 
       <div className="canvas-spreadsheet__tabs" role="tablist" aria-label="Sheets">
         {evaluated.sheets.map((sheet) => {

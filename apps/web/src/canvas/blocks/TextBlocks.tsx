@@ -244,6 +244,7 @@ export function TextBlocks({
         const editorProps: RichTextEditorProps = {
           text: lastCommittedTextRef.current,
           label: `Edit text block ${blockId}`,
+          askBlockId: blockId,
           onChange: (next) => {
             setDraft(next);
             lastCommittedTextRef.current = next;
