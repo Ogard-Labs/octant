@@ -245,6 +245,12 @@ export function placeTourCard(
   // spans its side (the start screen's suggestions under the composer).
   const inside = (spot: TourCardPlacement) =>
     spot.top >= MARGIN && spot.top + card.height <= viewport.height - MARGIN;
+  // A stepped spot stays on its own side of the control: past a rectangle on
+  // the far side, a card meant for below would land above the control.
+  const onOwnSide = (side: keyof typeof options) => (spot: TourCardPlacement) =>
+    side === "below"
+      ? spot.top >= target.top + target.height
+      : spot.top + card.height <= target.top;
   const slide = (side: keyof typeof options, spot: TourCardPlacement) => {
     if (cleared(spot)) return spot;
     const vertical = side === "right" || side === "left";
@@ -257,11 +263,13 @@ export function placeTourCard(
         : [
             { left: clampX(other.left - GAP - card.width), top: spot.top },
             { left: clampX(other.left + other.width + GAP), top: spot.top },
-            {
-              left: spot.left,
-              top:
-                side === "below" ? other.top + other.height + GAP : other.top - GAP - card.height,
-            },
+            ...[
+              {
+                left: spot.left,
+                top:
+                  side === "below" ? other.top + other.height + GAP : other.top - GAP - card.height,
+              },
+            ].filter(onOwnSide(side)),
           ].filter(inside),
     );
     const distance = (candidate: TourCardPlacement) =>

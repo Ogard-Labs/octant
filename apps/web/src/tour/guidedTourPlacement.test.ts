@@ -56,6 +56,20 @@ describe("placeTourCard", () => {
     expect(spot.top + tall.height).toBeLessThanOrEqual(startScreen.height - 12);
   });
 
+  it("never carries a card meant for below a control to above it", () => {
+    // Below is blocked by a band across the window with no room under it, and
+    // a far strip at the window's head is the only other thing to step past.
+    const window = { width: 1440, height: 860 };
+    const control = { left: 481, top: 400, width: 800, height: 141 };
+    const band = { left: 0, top: 560, width: 1440, height: 200 };
+    const strip = { left: 0, top: 0, width: 1440, height: 8 };
+    const tall = { width: 336, height: 280 };
+    const spot = placeTourCard(control, tall, window, ["below", "above"], "center", [band, strip]);
+    // Above takes it, 16px clear of the ring: stepped past the strip as a
+    // "below" spot it stood at the window's head, 92px from the control.
+    expect(spot.top).toBe(control.top - 4 - 16 - tall.height);
+  });
+
   it("puts the composer's card above a thread's composer at the foot of the pane", () => {
     const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
     const composer = { left: 482, top: 758, width: 800, height: 82 };
