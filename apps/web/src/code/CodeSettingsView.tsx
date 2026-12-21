@@ -539,8 +539,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Auto (recommended) lets a reviewer approve actions: the provider's own or Octant Shield."
-            more="If none can run, threads ask you."
+            description="Auto lets a reviewer approve actions: the provider's own or Octant Shield."
+            more="Auto is the recommended mode. If no reviewer can run, threads ask you."
             label="Default mode"
             scope="mode"
             settingId="code-default-access"
