@@ -8,7 +8,6 @@ import {
   type ClaudeAccountAccent,
   type ClaudeAuthentication,
 } from "@octant/contracts";
-import { ChevronDown } from "../../ui/icons";
 import { useRef, useState } from "react";
 import { hostCredentialStore, useHostPlatform } from "../../platform";
 import { OctantButton } from "../../ui/base/OctantButton";
@@ -184,6 +183,14 @@ export function ProviderCreateForm(
         ? "optional"
         : "none";
   const allowedProviderTypes = props.allowedProviderTypes;
+  // An image or video profile is connected on Voice & images, whose fields
+  // stand as Settings rows: label at the start, control on the content edge.
+  const mediaProfile =
+    providerType === "openai-image" ||
+    providerType === "gemini-native-image" ||
+    providerType === "bfl-image" ||
+    providerType === "ideogram-image" ||
+    isVideoProviderType(providerType);
   const selectedBinaryName = isAcpAgentKind(providerType)
     ? acpAgentProfile(providerType).executable
     : providerType === "oh-my-pi"
@@ -200,12 +207,9 @@ export function ProviderCreateForm(
           type="button"
           variant="secondary"
         >
-          <span>{props.triggerLabel ?? "Add provider manually"}</span>
-          <ChevronDown
-            aria-hidden="true"
-            className="provider-settings__disclosure-icon"
-            size={16}
-          />
+          {/* Words alone, as every Settings button that adds a thing: it opens
+              the form below it, not a menu, so it carries no chevron. */}
+          {props.triggerLabel ?? "Add provider manually"}
         </OctantButton>
       )}
       {manualOpen ? (
@@ -256,7 +260,9 @@ export function ProviderCreateForm(
                                     ? `Add ${acpAgentProfile(providerType).name} provider`
                                     : "Add provider"
             }
-            className={`provider-settings__create provider-settings__create--${providerType}`}
+            className={`provider-settings__create provider-settings__create--${providerType}${
+              mediaProfile ? " provider-settings__create--rows" : ""
+            }`}
             noValidate
             onSubmit={(event) => {
               event.preventDefault();

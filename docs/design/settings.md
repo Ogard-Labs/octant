@@ -446,7 +446,11 @@ sources (a row per source that says what it runs, the group's grey line while
 there is none, then **Add image source** at the group's end), with **Add image
 provider** and **Add video provider** at their groups' end the same way, since
 at the start they were the page's one add action on the other side and a row
-named for the action with an "Add…" button was a fourth look,
+named for the action with an "Add…" button was a fourth look; each is the
+secondary button in words alone (it opens its form below, not a menu, so it
+carries no chevron), and the form's fields stand as Settings rows, label at
+the start and control on the content edge, since labels over fields in two
+columns read as a form of its own among the page's rows,
 and, once two image profiles are ready, **Used without asking** with one
 select, **Image profile used without asking** (First ready profile, then each ready
 profile by name), the profile a thread at Full access, or outside Strict,
