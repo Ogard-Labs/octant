@@ -4776,6 +4776,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           codeActiveWork({
             card,
             updatedAt: thread.updatedAt,
+            quietUpdate: thread.quietUpdate,
             coordinator: readsAsCoordinator(thread, plannerThreadIds),
             ...activeWorkProject(projectById.get(String(thread.projectId))),
             ...(runtime === undefined ? {} : { runtime }),

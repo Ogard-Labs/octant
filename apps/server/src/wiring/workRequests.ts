@@ -695,6 +695,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             workActiveWork({
               card,
               updatedAt: thread.updatedAt,
+              quietUpdate: thread.quietUpdate,
               ...activeWorkProject(projectById.get(String(thread.projectId))),
             }),
           ];

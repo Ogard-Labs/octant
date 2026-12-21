@@ -2568,7 +2568,9 @@ some computers, it reads, lists and names only those (maintainer decision,
   Automations lists.
 - **Facts**: the kind when it is not a plain thread, the computer, the Project,
   the GitHub repository, the branch (marked when the worktree is the thread's
-  own), each linked pull request and issue by identifier, and the age. Each is
+  own), each linked pull request and issue by identifier, and the age. The age
+  and the order read the thread's activity time, as the sidebar does, so a pin,
+  a rename, a snooze or an Undo of a Settle moves no row here either. Each is
   one the computer already holds; nothing is fetched for a row, and an unknown
   one is left out. A linked pull request's or issue's title is never carried.
 - **Who sees what.** Each computer answers for itself, and only with threads the

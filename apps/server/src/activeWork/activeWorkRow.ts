@@ -5,13 +5,19 @@ import {
   type ActiveWorkKind,
   type ActiveWorkRow,
 } from "@octant/contracts/active-work";
-import type { AgentRunLifecycleStatus, CodeBoardCard, WorkBoardCard } from "@octant/contracts";
+import type {
+  AgentRunLifecycleStatus,
+  CodeBoardCard,
+  ThreadQuietUpdate,
+  WorkBoardCard,
+} from "@octant/contracts";
 import type { ChatNavigationThread } from "@octant/contracts/chat";
 import type { CodeNavigationRuntime } from "@octant/contracts/code";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectSummary } from "@octant/contracts/projects";
 import type { ThreadBoardDerivation } from "@octant/contracts/thread-board";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
+import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 
 /** The Project facts a row names: its title, and the one GitHub repository its checkout names. */
 export interface ActiveWorkProject {
@@ -112,6 +118,8 @@ export function codeActiveWork(input: {
     "threadId" | "title" | "status" | "statusReason" | "lastMeaningfulActivityAt"
   >;
   readonly updatedAt: string;
+  /** The thread's quiet-update record: a pin or an Undo of a Settle leaves the age alone. */
+  readonly quietUpdate?: ThreadQuietUpdate | undefined;
   readonly coordinator: boolean;
   readonly project?: ActiveWorkProject;
   readonly runtime?: CodeNavigationRuntime;
@@ -122,7 +130,7 @@ export function codeActiveWork(input: {
     threadId: String(card.threadId),
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
-    updatedAt: later(card.lastMeaningfulActivityAt, input.updatedAt),
+    updatedAt: later(card.lastMeaningfulActivityAt, threadActivityTime(input)),
     coordinator: input.coordinator,
     ...(input.project === undefined ? {} : { project: input.project }),
     ...(runtime?.checkoutChip === undefined
@@ -144,6 +152,8 @@ export function workActiveWork(input: {
     "threadId" | "title" | "status" | "statusReason" | "lastMeaningfulActivityAt"
   >;
   readonly updatedAt: string;
+  /** The thread's quiet-update record: a pin or an Undo of a Settle leaves the age alone. */
+  readonly quietUpdate?: ThreadQuietUpdate | undefined;
   readonly project?: ActiveWorkProject;
 }): ActiveWorkFacts {
   const { card } = input;
@@ -152,7 +162,7 @@ export function workActiveWork(input: {
     threadId: String(card.threadId),
     title: card.title,
     board: { status: card.status, reason: card.statusReason },
-    updatedAt: later(card.lastMeaningfulActivityAt, input.updatedAt),
+    updatedAt: later(card.lastMeaningfulActivityAt, threadActivityTime(input)),
     ...(input.project === undefined ? {} : { project: input.project }),
   };
 }
@@ -165,7 +175,7 @@ export function workActiveWork(input: {
 export function chatActiveWork(
   thread: Pick<
     ChatNavigationThread,
-    "id" | "title" | "executing" | "awaitingInput" | "updatedAt" | "completedAt"
+    "id" | "title" | "executing" | "awaitingInput" | "updatedAt" | "quietUpdate" | "completedAt"
   >,
   project?: ActiveWorkProject,
 ): ActiveWorkFacts | undefined {
@@ -182,7 +192,7 @@ export function chatActiveWork(
       interrupted: false,
       recovering: false,
     }),
-    updatedAt: String(thread.updatedAt),
+    updatedAt: String(threadActivityTime(thread)),
     ...(project === undefined ? {} : { project }),
   };
 }

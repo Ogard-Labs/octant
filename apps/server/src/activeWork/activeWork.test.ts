@@ -8,6 +8,7 @@ import {
 import { MAX_ACTIVE_WORK_ROWS, type ActiveWork } from "@octant/contracts/active-work";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId, type CodeNavigationRuntime } from "@octant/contracts/code";
+import { decodeWorkThreadId } from "@octant/contracts/work-threads";
 import type { DeviceId, RemoteSessionId, StableHostId } from "@octant/contracts/remote-access";
 import { defaultShellSettings } from "@octant/domain";
 import { deriveThreadBoardStatus } from "@octant/domain/thread-board-policy";
@@ -21,6 +22,7 @@ import {
   activeWorkRow,
   chatActiveWork,
   codeActiveWork,
+  workActiveWork,
   type ActiveWorkFacts,
 } from "./activeWorkRow";
 import { ActiveWorkService, type ActiveWorkSources } from "./activeWorkService";
@@ -252,6 +254,43 @@ describe("an active-work row", () => {
       status: "waiting",
       reason: "awaiting-input",
     });
+  });
+  it("keeps a row's age when a pin or an Undo of a Settle stamped the thread", () => {
+    const stamped = decodeUtc("2026-11-25T12:00:00.000Z");
+    const quietUpdate = { at: stamped, activityAt: decodeUtc(at) };
+    const card = {
+      title: "Fix the parser",
+      status: "ready",
+      statusReason: "idle-unmet-delivery",
+      lastMeaningfulActivityAt: null,
+    } as const;
+    const code = codeActiveWork({
+      card: { ...card, threadId: decodeCodeThreadId(id("21")) },
+      updatedAt: stamped,
+      quietUpdate,
+      coordinator: false,
+    });
+    const work = workActiveWork({
+      card: { ...card, threadId: decodeWorkThreadId(id("22")) },
+      updatedAt: stamped,
+      quietUpdate,
+    });
+    const chat = chatActiveWork({
+      id: decodeChatThreadId(id("31")),
+      title: "Plan",
+      executing: false,
+      awaitingInput: true,
+      updatedAt: stamped,
+      quietUpdate,
+    });
+    expect([code.updatedAt, work.updatedAt, chat?.updatedAt]).toEqual([at, at, at]);
+    const moved = codeActiveWork({
+      card: { ...card, threadId: decodeCodeThreadId(id("21")) },
+      updatedAt: decodeUtc("2026-11-25T13:00:00.000Z"),
+      quietUpdate,
+      coordinator: false,
+    });
+    expect(moved.updatedAt).toBe("2026-11-25T13:00:00.000Z");
   });
 });
 
