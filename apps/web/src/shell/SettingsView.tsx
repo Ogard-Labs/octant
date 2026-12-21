@@ -2342,7 +2342,9 @@ function ActiveSectionContent({
               </SettingRow>
             </div>
           </SettingsSection>
-          <SettingsSection title="Background">
+          {/* Named for what it keeps, not "Background": Look & feel has a
+              Background page that sets something else. */}
+          <SettingsSection title="Without windows">
             <div className="setgroup">
               <SettingRow
                 label="Keep Browser available without windows"

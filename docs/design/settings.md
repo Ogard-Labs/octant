@@ -297,7 +297,9 @@ a paired client or Linux, where the app names no file manager, draws no
 button. **Browser** holds what the agent's Browser keeps and may
 fetch or send (extensions, profiles and accounts, automation permissions, the uploads and
 downloads switch and limits,
-captures kept per thread, background ownership and recorded flows), which
+captures kept per thread, keeping the Browser **Without windows** (not
+"Background", the name of a Look & feel page that sets something else) and
+recorded flows), which
 filled Data & storage past 6,000 pixels; uploads, downloads and captures came
 from Permissions once Browser had a page, so Permissions answers what agents
 may do and Browser what it keeps. Its sections are named without the page's
