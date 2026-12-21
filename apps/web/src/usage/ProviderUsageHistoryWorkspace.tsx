@@ -303,16 +303,21 @@ export function ProviderUsageHistoryWorkspace(props: {
           {failedEmpty ? (
             // The notice carries its own way back, so nobody has to find the
             // refresh mark at the toolbar's end.
-            <OctantAlert tone="danger">
+            <OctantAlert
+              action={
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => setRevision((value) => value + 1)}
+                  size="sm"
+                  type="button"
+                  variant="secondary"
+                >
+                  Try again
+                </OctantButton>
+              }
+              tone="danger"
+            >
               <p>History could not be read.</p>
-              <OctantButton
-                disabled={busy}
-                onClick={() => setRevision((value) => value + 1)}
-                size="sm"
-                type="button"
-              >
-                Try again
-              </OctantButton>
             </OctantAlert>
           ) : null}
           {failedEmpty ? null : nothingRecorded && props.embedded === true ? (
