@@ -1758,7 +1758,10 @@ Settings › Usage leads with Spending and places Usage preferences in a
 where the host has no Spending), since they govern what happens when spending
 meets a limit; a search that lands on one opens Spending. Every tab shares one
 toolbar row: the tabs at the start, that tab's own controls and refresh last at
-the end; Turn health names its time zone on the read line under its filters.
+the end, on the rows' control edge (1200 at 1440) as every Settings control is;
+ending on the groups' outer edge, refresh stood 16px past the controls under
+it. Its buttons stand at the 28px of every Settings button. Turn health names
+its time zone on the read line under its filters.
 Spending's period and measure are two selects at the toolbar's end (Last 30
 days, Cost), because a filter is never a second segmented control: under the
 tabs a second row of them read as more tabs. Requests keeps Filters beside the
@@ -1766,9 +1769,11 @@ tabs and ends with when its figures were read (**Updated 4m ago**, the full
 date in the tooltip) and an **Export** menu (CSV, JSON) before refresh: as an
 Export section and a closing **Queried** line they sat loose between the tables
 and the delete group. Turn health's four filters do not fit beside the tabs,
-so they are one row of equal selects right under the toolbar, edge to edge, each named by its
-value (Last 7 days, All modes, All providers, By day) with no label above it;
-labels over full-width selects read as a form. In Top consumers and By provider
+so they are one row of selects right under the toolbar, each the 180px of every
+Settings select and the last ending on the rows' control edge under refresh,
+each named by its value (Last 7 days, All modes, All providers, By day) with no
+label above it; labels over full-width selects read as a form, and four selects
+stretched to 184px stood on edges no other select in Settings has. In Top consumers and By provider
 the subject or model takes the widest column on one line, its whole name in the
 tooltip; in Top consumers the kind, one short word, gives the subject the room it
 left, since a thread title was cut with space beside it. The tabs stay a segmented control, because they switch

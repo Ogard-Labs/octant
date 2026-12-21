@@ -317,14 +317,23 @@
   width: 34%;
 }
 
-/* Top consumers' kind is one short word, so its subject takes the room the
-   kind column left: a thread title was cut with space beside it. */
+/* Top consumers' kind is one short word and its figures are short, so the
+   subject takes what they leave: at 44% a thread title was cut at 320px with
+   room to spare in the figure columns. */
 .usage-dashboard__table--consumers th:first-child {
-  width: 14%;
+  width: 12%;
 }
 
 .usage-dashboard__table--consumers th:nth-child(2) {
-  width: 44%;
+  width: auto;
+}
+
+.usage-dashboard__table--consumers th:nth-child(3) {
+  width: 10%;
+}
+
+.usage-dashboard__table--consumers th:nth-child(n + 4) {
+  width: 13%;
 }
 
 .usage-dashboard__table td.usage-dashboard__subject {
@@ -1172,11 +1181,20 @@ p.provider-limits__warning {
   border-bottom: 0;
 }
 
-/* A Usage section's own actions (Refresh, Import suite) end on the rows'
-   control edge, 16px inside the group's edge, as every Settings control does;
-   they ended on the group's outer edge, 15px past the controls below them. */
-.settings-view .settings-usage-stack .surface-section__head > .surface-section__actions {
+/* A Usage section's own actions (Refresh, Import suite), the tabs' toolbar
+   and Activity's view switch end on the rows' control edge, 16px inside the
+   group's edge, as every Settings control does; they ended on the group's
+   outer edge, 15px past the controls below them. */
+.settings-view .settings-usage-stack .surface-section__head > .surface-section__actions,
+.settings-view
+  .settings-usage-stack
+  .usage-dashboard__section-header
+  > [data-slot="toggle-group"] {
   margin-inline-end: var(--oct-settings-row-inset);
+}
+
+.settings-view .settings-usage-stack .surface-toolbar {
+  padding-inline-end: var(--oct-settings-row-inset);
 }
 
 /* Every Usage section label in Settings is a Settings section head, in the

@@ -16,15 +16,28 @@
   margin: 0;
 }
 
-/* The filters are one row of equal selects, from the Settings select width
-   up to the column's edge, that wraps when narrow. */
+/* The filters are one row of selects at the Settings select width, at the
+   row's end under the toolbar's tools, that wraps when narrow. Stretched to
+   the column they stood 184px wide, on edges no other select has. */
 .usage-workspace__filters.turn-diagnostics__filters {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .turn-diagnostics__filters > .usage-workspace__field {
-  flex: 1 1 160px;
+  flex: 0 1 var(--oct-settings-control, 180px);
+  min-width: 0;
+}
+
+.settings-view .settings-usage-stack .turn-diagnostics__filters {
+  padding-inline-end: var(--oct-settings-row-inset);
+}
+
+/* A table of figures by day, hour or tool reads like Requests' tables: the
+   figures right-aligned under right-aligned headers. */
+.usage-table--figures :is(th, td):not(:first-child) {
+  text-align: right;
 }
 
 .turn-diagnostics__models :is(th, td):not(:first-child) {
@@ -314,16 +327,33 @@
   --oct-ser: var(--oct-danger);
 }
 
+/* The share that failed or stopped is one quiet series: in the palette's
+   first hue it read as an amber warning beside the outcomes it sums. */
+.diagnostics-dashboard__panel--troubled .ser-1 {
+  --oct-ser: var(--oct-meta);
+}
+
 /* In Settings a chart sits on the group ground like every other card there;
-   a white card with a border stood out among the grey groups. */
+   a white card with a border stood out among the grey groups. Its title, its
+   plot and its data table stand on the card's 16px inset, as every Usage
+   table does, and the hairline is drawn inside the box so it takes no room. */
 .diagnostics-dashboard__panel {
   display: grid;
   min-width: 0;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-4);
   background: var(--oct-settings-card-fill, var(--oct-surface));
-  border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-md);
+  outline: 1px solid var(--oct-hairline);
+  outline-offset: -1px;
+}
+
+/* A chart's title is a label inside its card, at the row label's size, under
+   the section heading over the pair: at 18px it stood larger than the 15px
+   heading above it. */
+.diagnostics-dashboard__panel .canvas-chart__title {
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* Day labels and the legend read in the page's face: the canvas draws them in
