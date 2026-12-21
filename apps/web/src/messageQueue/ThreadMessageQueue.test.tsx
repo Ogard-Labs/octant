@@ -691,6 +691,12 @@ describe("message queue controls", () => {
     expect(rule).toContain("max-height: min(17rem, 30vh);");
     expect(rule).toContain("mask-image: linear-gradient(");
     expect(rule).toContain("animation-timeline: scroll(self block), scroll(self block);");
+    // Without scroll timelines the 0s fade would rest on its end frame and
+    // mask the top at rest, so there the list scrolls with no fade.
+    const guard = css.split("@supports not (animation-timeline: scroll())")[1] ?? "";
+    expect(guard).toMatch(
+      /^\s*\{\s*\.ask-card__tail \.thread-message-queue ol \{\s*mask-image: none;/,
+    );
   });
 
   it("Alt+Up with the caret at the start of the prompt edits the last queued message", async () => {

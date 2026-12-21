@@ -71,6 +71,13 @@
     --queue-fade-bottom: 0px;
   }
 }
+/* Without scroll timelines the fade would rest on its end frame and mask the
+   top of a list at its top: such a browser scrolls the list with no fade. */
+@supports not (animation-timeline: scroll()) {
+  .ask-card__tail .thread-message-queue ol {
+    mask-image: none;
+  }
+}
 /* Folded while a card asks above the composer: the state line alone. */
 .thread-message-queue ol:is(:empty, [hidden]) {
   display: none;
