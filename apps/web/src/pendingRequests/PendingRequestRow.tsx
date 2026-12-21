@@ -17,6 +17,7 @@ import {
 } from "../ui/icons";
 import {
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -183,6 +184,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     replyButton.current?.focus();
   }, [selected]);
   const [expanded, setExpanded] = useState(false);
+  const summaryId = useId();
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState("");
   const noteToggle = useRef<HTMLButtonElement>(null);
@@ -310,20 +312,23 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const threadLabel =
     agentName === undefined ? request.threadTitle : `${agentName} · ${request.threadTitle}`;
   const decision = request.kind === "decision" ? request : undefined;
+  const recommendation = decision?.options.find((option) => option.recommended);
   const hasDetails =
     decisions &&
     confirmChoice &&
-    (decision?.why !== undefined ||
+    (decision !== undefined ||
       choices.some((choice) => choice.detail !== undefined || choice.description !== undefined));
   const showDetails = !hasDetails || expanded;
+  const showSummary = decisions && expanded && !deferred && open && recommendation !== undefined;
+  // A tradeoff describes only its own option. Never attribute one to a typed answer.
+  const nextChoice = selection ?? (hasOwnAnswer ? undefined : recommendation);
   const DetailsIcon = expanded ? ChevronUp : ChevronDown;
   const noun = decision === undefined ? "question" : "decision";
   const noteLabel = decisions && noteOpen ? "Hide note" : "Add note";
   const ModeIcon = modeIcons[request.mode];
   const review = decision?.review;
   const reviewed = review?.status === "reviewed" ? review : undefined;
-  const recommendedLabel = decision?.options.find((option) => option.recommended)?.label;
-  const differs = reviewed !== undefined && reviewed.backs !== recommendedLabel;
+  const differs = reviewed !== undefined && reviewed.backs !== recommendation?.label;
   const child = isChildPendingRequest(request) ? request : undefined;
   const lead = isLeadApprovalPendingRequest(request) ? request : undefined;
   const groupLabel =
@@ -403,6 +408,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       >
         <span className="oct-meta">
           {threadLabel}
+          {decisions && decision?.historical ? " · Earlier turn" : ""}
           {decision?.urgent ? " · Urgent" : ""}
         </span>
         <span className="oct-row-label">{request.text}</span>
@@ -580,7 +586,42 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           {questionnaireWords(questionnaire, request.text)}
         </p>
       )}
-      {deferred || collapsed || !showDetails || decision?.why === undefined ? null : (
+      {showSummary ? (
+        <dl
+          className="decision-summary oct-row-detail"
+          aria-label="Decision summary"
+          id={summaryId}
+        >
+          <dt>Suggested</dt>
+          <dd>{recommendation.label}</dd>
+          {decision?.why === undefined ? null : (
+            <>
+              <dt>Why</dt>
+              <dd>{decision.why}</dd>
+            </>
+          )}
+          {selection && !selection.recommended ? (
+            <>
+              <dt>Your choice</dt>
+              <dd>{selection.label}</dd>
+            </>
+          ) : null}
+          {nextChoice?.detail === undefined ? null : (
+            <>
+              <dt>If chosen</dt>
+              <dd id={`${summaryId}-effect`}>{nextChoice.detail}</dd>
+            </>
+          )}
+          <dt>Next step</dt>
+          <dd aria-live="polite">
+            {selection
+              ? "Choose Reply to send your selection."
+              : hasOwnAnswer
+                ? "Choose Reply to send your own answer."
+                : "Pick an option, then press Reply."}
+          </dd>
+        </dl>
+      ) : deferred || collapsed || !showDetails || decision?.why === undefined ? null : (
         <p className="oct-meta pending-request__why" title={decision.why}>
           {decision.why}
         </p>
@@ -685,9 +726,13 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 const backedBy =
                   reviewed !== undefined && reviewed.backs === choice.label ? reviewed : undefined;
                 const selectedChoice = selection?.label === choice.label;
+                // Keep the previewed option's detail accessible without printing it twice.
+                const inSummary =
+                  showSummary && nextChoice?.label === choice.label && choice.detail !== undefined;
                 const ChoiceMark = selectedChoice ? CircleDot : Circle;
                 return (
                   <OctantButton
+                    aria-describedby={inSummary ? `${summaryId}-effect` : undefined}
                     aria-keyshortcuts={confirmChoice && index < 9 ? String(index + 1) : undefined}
                     aria-pressed={confirmChoice ? selectedChoice : undefined}
                     className="pending-request__choice"
@@ -740,6 +785,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                         ) : null}
                       </span>
                       {!showDetails ||
+                      inSummary ||
                       (choice.detail === undefined &&
                         (!confirmChoice || choice.description === undefined)) ? null : (
                         <span className="oct-meta pending-request__choice-detail">
@@ -809,12 +855,13 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               ) : null}
               {hasDetails ? (
                 <OctantButton
+                  aria-controls={showSummary ? summaryId : undefined}
                   aria-expanded={expanded}
                   onClick={() => setExpanded(!expanded)}
                   size="sm"
                   variant="ghost"
                 >
-                  <DetailsIcon aria-hidden="true" size={16} /> Details
+                  <DetailsIcon aria-hidden="true" size={16} /> {decision ? "Summary" : "Details"}
                 </OctantButton>
               ) : null}
               {confirmChoice ? deferral : null}

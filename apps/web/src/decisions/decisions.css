@@ -83,6 +83,25 @@
   margin-block: var(--oct-space-1);
 }
 
+.decision-summary {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--oct-space-1) var(--oct-space-3);
+  margin: 0;
+  padding-block: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline);
+  overflow-wrap: anywhere;
+}
+
+.decision-summary dt {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+.decision-summary dd {
+  margin: 0;
+}
+
 .decision-reply {
   display: flex;
   align-items: center;
@@ -108,10 +127,11 @@
 @container inbox-cards (min-width: 560px) {
   .decisions-view__card [data-four-choices] .pending-request__choice {
     flex-basis: calc(50% - 1px);
+    align-self: flex-start;
   }
 }
 
-/* Keep the primary action and Details named even in a narrow thread panel. */
+/* Keep the primary action and summary named even in a narrow thread panel. */
 @container inbox-cards (max-width: 560px) {
   .decisions-view__card .decision-tool {
     min-width: 28px;

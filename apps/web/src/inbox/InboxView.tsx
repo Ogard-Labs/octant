@@ -9,6 +9,13 @@ import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons
 import { pullRequestStateMark } from "../code/pullRequestState";
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
+import type { DecisionAccess } from "../decisions/decisionAccess";
+import {
+  decisionGroups,
+  DecisionRequestCard,
+  DecisionSections,
+  PairedDecisionCards,
+} from "../decisions/DecisionsView";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
@@ -33,7 +40,7 @@ import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantTabs, OctantTabsList, OctantTabsPanel, OctantTabsTab } from "../ui/base/OctantTabs";
 import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { useMinuteTick } from "../polling/useMinuteTick";
+import { useMinuteNow, useMinuteTick } from "../polling/useMinuteTick";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
   assignedLinearIssueState,
@@ -42,9 +49,12 @@ import {
   INBOX_FILTERS,
   assignedWorkSeenKey,
   groupInboxByProject,
+  inboxAskItem,
   inboxAttentionMeta,
   inboxFilterCounts,
+  inboxRequestItem,
   inboxWaitingItems,
+  inboxThreadKey,
   linearIssueSeenKey,
   matchesInboxFilter,
   unseenAssignedItemCount,
@@ -77,6 +87,8 @@ export interface InboxDecisionSource extends PendingRequestRowsSource {
 export interface InboxViewProps {
   readonly attentionItems: ReadonlyArray<InboxAttentionItem>;
   readonly decisions?: InboxDecisionSource;
+  /** The window-wide read includes earlier turns, suggestions and paired hosts. */
+  readonly decisionAccess?: DecisionAccess;
   readonly onOpenThread: (signal: ThreadAttentionSignal) => void;
   readonly onClose: () => void;
   /** Absent while the GitHub issues read is not connected; hides the section. */
@@ -211,7 +223,19 @@ export function InboxView(props: InboxViewProps) {
   }
 
   const externalSectionsPresent = loadGithub !== undefined || loadLinear !== undefined;
-  const decisions = props.decisions;
+  const now = useMinuteNow(props.decisionAccess?.decisions.now ?? 0);
+  const access =
+    props.decisionAccess === undefined
+      ? undefined
+      : {
+          ...props.decisionAccess,
+          decisions: { ...props.decisionAccess.decisions, now },
+        };
+  const decisions = access?.decisions ?? props.decisions;
+  const read = access?.decisions.shared?.read;
+  const unavailable = read?.status === "ready" && read.unavailable;
+  const truncated = read?.status === "ready" && read.truncated;
+  const rows = usePendingRequestRows(decisions);
   const {
     rows: requestRows,
     answer,
@@ -221,31 +245,38 @@ export function InboxView(props: InboxViewProps) {
     answerAsk,
     offerLostInRestart,
     refresh,
-  } = usePendingRequestRows(decisions);
+  } = rows;
+  const loading = access !== undefined && requestRows === undefined;
   const workflowRuns = useWorkflowRunsAccess();
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
-  const decisionRows = (requestRows ?? []).filter(
+  const decisionRows = (unavailable ? [] : (requestRows ?? [])).filter(
     (entry) =>
+      access !== undefined ||
       entry.request.kind === "question" ||
       entry.request.kind === "decision" ||
       isFindOnlyPendingRequest(entry.request),
   );
   // A thread whose agent waits on its own approval or question is listed once,
   // as that request, rather than again as the thread's attention signal for it.
-  const approving = threadsWith(decisionRows, isLeadApprovalPendingRequest);
+  const approving = threadsWith(
+    decisionRows,
+    (request) => request.kind === "approval" || isLeadApprovalPendingRequest(request),
+  );
   const asking = threadsWith(
     decisionRows,
     (request) => request.kind === "question" || isLeadQuestionPendingRequest(request),
   );
-  // A finished turn that closed with a decision is already listed as that
-  // decision, so it is not listed again under Finished.
-  const deciding = threadsWith(decisionRows, (request) => request.kind === "decision");
+  // Only a current decision accounts for the latest finished turn.
+  const deciding = threadsWith(
+    decisionRows,
+    (request) => request.kind === "decision" && !request.historical,
+  );
   const attentionItems = props.attentionItems.filter(
     (item) =>
-      !(item.signal.reason === "approval-required" && approving.has(item.signal.threadId)) &&
-      !(item.signal.reason === "question-asked" && asking.has(item.signal.threadId)) &&
-      !(item.signal.reason === "turn-finished" && deciding.has(item.signal.threadId)),
+      !(item.signal.reason === "approval-required" && approving.has(inboxThreadKey(item.signal))) &&
+      !(item.signal.reason === "question-asked" && asking.has(inboxThreadKey(item.signal))) &&
+      !(item.signal.reason === "turn-finished" && deciding.has(inboxThreadKey(item.signal))),
   );
 
   const waiting = [
@@ -268,8 +299,41 @@ export function InboxView(props: InboxViewProps) {
       decisions?.now ?? 0,
       decisions === undefined ? [] : asks,
     ),
-  ];
-  const counts = inboxFilterCounts(waiting);
+  ].filter((item) => access === undefined || !item.deferred);
+  // Open requests belong in their Project, next to the threads waiting for
+  // attention. Keep suggestions and snoozed items in their own sections.
+  const sections =
+    access === undefined || unavailable ? [] : decisionGroups(access.decisions, rows);
+  const suggestions = sections.find(({ title }) => title === "Suggested")?.items.length ?? 0;
+  const visibleSections = sections.filter(({ title }) =>
+    title === "Suggested"
+      ? filter === "all" || filter === "decide"
+      : title === "Later" && filter === "all",
+  );
+  const pairedOpen = (access?.paired?.asks ?? [])
+    .filter(({ readOnly }) => !readOnly)
+    .map((ask) => ({
+      ask,
+      item:
+        "askId" in ask.request
+          ? inboxAskItem(ask.request)
+          : inboxRequestItem({ request: ask.request, unlisted: false }, now),
+    }))
+    .filter(({ item }) => !item.deferred);
+  const paired =
+    filter === "all" || access?.paired === undefined
+      ? access?.paired
+      : {
+          ...access.paired,
+          asks: pairedOpen
+            .filter(({ item }) => matchesInboxFilter(item, filter))
+            .map(({ ask }) => ask),
+        };
+  const counts = inboxFilterCounts(
+    [...waiting, ...pairedOpen.map(({ item }) => item)],
+    suggestions,
+  );
+  const showSections = visibleSections.length > 0 || (paired?.asks.length ?? 0) > 0;
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
       item.signal.projectId === undefined || item.projectName === undefined
@@ -320,7 +384,14 @@ export function InboxView(props: InboxViewProps) {
           title="Inbox"
           {...(counts.all === 0
             ? {}
-            : { detail: inboxStateSentence(counts.all, counts.urgent, today.getTime()) })}
+            : {
+                detail: inboxStateSentence(
+                  counts.all,
+                  counts.urgent,
+                  today.getTime(),
+                  access === undefined ? "thread" : "item",
+                ),
+              })}
         />
       }
     >
@@ -369,11 +440,14 @@ export function InboxView(props: InboxViewProps) {
                 <OctantStatusDot small tone="accent" className="work-list__active-dot" />
               )}
             </OctantButton>
-            {externalSectionsPresent ? (
+            {externalSectionsPresent || access !== undefined ? (
               <OctantTooltip label={refreshing ? "Refreshing…" : "Refresh"} side="top">
                 <OctantIconButton
                   label={refreshing ? "Refreshing…" : "Refresh"}
-                  onClick={() => setRefreshNonce((nonce) => nonce + 1)}
+                  onClick={() => {
+                    if (access !== undefined) refresh();
+                    setRefreshNonce((nonce) => nonce + 1);
+                  }}
                   title=""
                   type="button"
                 >
@@ -407,12 +481,25 @@ export function InboxView(props: InboxViewProps) {
           actionsId={filtersBarId("Needs you")}
           label="Needs you"
         >
+          {unavailable ? (
+            <OctantEmpty
+              state="warning"
+              title="Could not load decisions"
+              action={{ label: "Try again", onClick: refresh }}
+            />
+          ) : loading ? (
+            <OctantEmpty state="loading" title="Loading decisions" />
+          ) : truncated ? (
+            <OctantAlert layout="row" tone="warning">
+              More decisions are waiting. Resolve an item to see more.
+            </OctantAlert>
+          ) : null}
           {!offerLostInRestart ? null : (
             <p className="oct-row-detail inbox-card__note" role="status">
               {OFFER_RESTART_NOTICE}
             </p>
           )}
-          {groups.length === 0 ? (
+          {groups.length === 0 && !showSections && !unavailable && !loading && !truncated ? (
             <div className="surface-page-empty">
               <OctantEmpty
                 icon={<Inbox size={20} />}
@@ -479,27 +566,47 @@ export function InboxView(props: InboxViewProps) {
                 <ul className="surface-list">
                   {group.items.map((item) =>
                     item.kind === "request" ? (
-                      <li className="surface-row inbox-row" key={item.key}>
-                        <PendingRequestRow
-                          presentation="inbox"
-                          onShowChoices={
-                            item.key !== current && choices.has(item.key)
-                              ? () => setChosenRequest(item.key)
-                              : undefined
-                          }
-                          coordinatorTitle={decisions?.coordinatorTitles?.get(
-                            String(item.entry.request.threadId),
-                          )}
-                          onDefer={defer}
-                          now={decisions?.now ?? 0}
-                          onAnswer={answer}
-                          onOpenThread={(request) => decisions?.onOpenThread(request)}
-                          projectName={decisions?.projectNames.get(
-                            String(item.entry.request.projectId),
-                          )}
-                          request={item.entry.request}
-                          settled={item.entry.unlisted}
-                        />
+                      <li
+                        className={
+                          access
+                            ? "surface-row inbox-row decisions-view__card"
+                            : "surface-row inbox-row"
+                        }
+                        key={item.key}
+                      >
+                        {access ? (
+                          <DecisionRequestCard
+                            {...access}
+                            entry={item.entry}
+                            rows={rows}
+                            onShowChoices={
+                              item.key !== current && choices.has(item.key)
+                                ? () => setChosenRequest(item.key)
+                                : undefined
+                            }
+                          />
+                        ) : (
+                          <PendingRequestRow
+                            presentation="inbox"
+                            onShowChoices={
+                              item.key !== current && choices.has(item.key)
+                                ? () => setChosenRequest(item.key)
+                                : undefined
+                            }
+                            coordinatorTitle={decisions?.coordinatorTitles?.get(
+                              String(item.entry.request.threadId),
+                            )}
+                            onDefer={defer}
+                            now={decisions?.now ?? 0}
+                            onAnswer={answer}
+                            onOpenThread={(request) => decisions?.onOpenThread(request)}
+                            projectName={decisions?.projectNames.get(
+                              String(item.entry.request.projectId),
+                            )}
+                            request={item.entry.request}
+                            settled={item.entry.unlisted}
+                          />
+                        )}
                       </li>
                     ) : item.kind === "workflow" ? (
                       <li className="surface-row inbox-row" key={item.key}>
@@ -557,6 +664,14 @@ export function InboxView(props: InboxViewProps) {
               </section>
             ))
           )}
+          {access && showSections ? (
+            <div className="decisions-view">
+              <DecisionSections {...access} groups={visibleSections} rows={rows} />
+              {paired && paired.asks.length > 0 ? (
+                <PairedDecisionCards paired={paired} now={now} />
+              ) : null}
+            </div>
+          ) : null}
         </InboxCard>
         <div className="inbox-page__side">
           {loadGithub === undefined ? null : (
@@ -883,14 +998,19 @@ function InboxCard(props: {
  * line: the card below already says nothing is there, so the header would say
  * it twice.
  */
-export function inboxStateSentence(waiting: number, urgent: number, now: number): string {
+export function inboxStateSentence(
+  waiting: number,
+  urgent: number,
+  now: number,
+  noun: "thread" | "item" = "thread",
+): string {
   const date = new Intl.DateTimeFormat(undefined, {
     weekday: "long",
     day: "numeric",
     month: "long",
   }).format(now);
   const state =
-    waiting === 1 ? "1 thread is waiting on you." : `${waiting} threads are waiting on you.`;
+    waiting === 1 ? `1 ${noun} is waiting on you.` : `${waiting} ${noun}s are waiting on you.`;
   return urgent === 0 ? `${date} · ${state}` : `${date} · ${state} ${urgent} urgent.`;
 }
 
@@ -900,6 +1020,6 @@ function threadsWith(
   matches: (request: ThreadPendingRequest) => boolean,
 ): ReadonlySet<string> {
   return new Set(
-    rows.filter((entry) => matches(entry.request)).map((entry) => String(entry.request.threadId)),
+    rows.filter((entry) => matches(entry.request)).map((entry) => inboxThreadKey(entry.request)),
   );
 }

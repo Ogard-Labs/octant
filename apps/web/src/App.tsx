@@ -832,6 +832,7 @@ import {
   currentPendingRead,
   decisionCount,
   decisionWakeTimes,
+  inboxNeedsYouCount,
 } from "./decisions/decisionAccess";
 import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
 import { useDebouncedValue } from "./lib/useDebouncedValue";
@@ -934,9 +935,6 @@ const GitHubIssueBrowser = lazy(() =>
   import("./github/GitHubIssueBrowser").then(({ GitHubIssueBrowser }) => ({
     default: GitHubIssueBrowser,
   })),
-);
-const LazyDecisions = lazy(() =>
-  import("./decisions/DecisionsView").then((m) => ({ default: m.DecisionsView })),
 );
 const ReaderPagesContainer = lazy(() =>
   import("./app/ReaderPagesContainer").then(({ ReaderPagesContainer }) => ({
@@ -1647,7 +1645,6 @@ function LaunchedShell(
   const [codePullRequestsOpen, setCodePullRequestsOpen] = useState(false);
   // Deliberately not cleared on mode switch: what waits on the user spans
   // every mode, so the Inbox survives moving between them.
-  const [decisionsOpen, setDecisionsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   // The person's to-do list spans every mode, as the Inbox does.
   const [todosOpen, setTodosOpen] = useState(false);
@@ -4018,7 +4015,6 @@ function LaunchedShell(
     railPlaceholder !== undefined ||
     threadBoardOpen ||
     codePullRequestsOpen ||
-    decisionsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
@@ -4189,9 +4185,6 @@ function LaunchedShell(
     githubAvailable: githubIssuesReadAvailable,
     linearAvailable: linearIssuesRead,
   });
-  // The rail counts what the Inbox marks new: threads that need the person and
-  // unseen GitHub and Linear rows.
-  const inboxCount = threadsNeedingYouCount + inboxAssignedWork.unseenCount;
   const activeProjectId =
     selectedProjectTabId ??
     (activeMode === "code"
@@ -7644,7 +7637,29 @@ function LaunchedShell(
       workNavigation.navigation,
     ],
   );
-  const snoozeClockNow = useSnoozeClock([...snoozeUntil, ...decisionWakeTimes(decisionRead.read)]);
+  const snoozeClockNow = useSnoozeClock([
+    ...snoozeUntil,
+    ...decisionWakeTimes(decisionRead.read, otherComputerAsks),
+  ]);
+  const inboxCount = useMemo(
+    () =>
+      inboxNeedsYouCount(
+        decisionRead.read,
+        attentionSignals,
+        snoozeClockNow.getTime(),
+        otherComputerAsks,
+        watchedThreadId === undefined ? undefined : { mode: activeMode, threadId: watchedThreadId },
+      ) + inboxAssignedWork.unseenCount,
+    [
+      activeMode,
+      watchedThreadId,
+      attentionSignals,
+      decisionRead.read,
+      inboxAssignedWork.unseenCount,
+      otherComputerAsks,
+      snoozeClockNow,
+    ],
+  );
   const navigationModel = useMemo(() => {
     // A worker names its coordinator by title only while that coordinator is
     // still in the list; an archived one leaves the worker an ordinary row.
@@ -8091,7 +8106,6 @@ function LaunchedShell(
     homeOpen,
     projectsListOpen,
     selectedProjectTabId ?? "",
-    decisionsOpen,
     inboxOpen,
     todosOpen,
     reviewOpen,
@@ -8691,7 +8705,6 @@ function LaunchedShell(
     homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
-    decisionsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
@@ -8711,7 +8724,6 @@ function LaunchedShell(
     homeOpen,
     projectsListOpen,
     railPlaceholder !== undefined,
-    decisionsOpen,
     inboxOpen,
     todosOpen,
     reviewOpen,
@@ -8818,6 +8830,14 @@ function LaunchedShell(
       workTurnClient,
     ],
   );
+  const decisionSubject =
+    decisionAccess !== undefined &&
+    dockThreadKey !== undefined &&
+    dockThreadId !== undefined &&
+    dockThreadHostId !== undefined &&
+    dockToolSurfaces.some((surface) => surface.id === "decisions")
+      ? { mode: activeMode, threadId: String(dockThreadId), hostId: dockThreadHostId }
+      : undefined;
   useEffect(() => {
     if (sidePanelMaximizedFor !== undefined && !sidePanelMaximized) {
       setSidePanelMaximizedFor(undefined);
@@ -9094,29 +9114,27 @@ function LaunchedShell(
   const activeSidebarDestination: SidebarNavigationDescriptorId | undefined =
     projectsDestinationActive
       ? "projects"
-      : decisionsOpen
-        ? "decisions"
-        : inboxOpen
-          ? "inbox"
-          : todosOpen
-            ? "todos"
-            : threadBoardOpen || (reviewOpen && threadBoardAvailable)
-              ? "thread-board"
-              : codePullRequestsOpen
-                ? "pull-requests"
-                : githubIssuesOpen
-                  ? "github-issues"
-                  : linearIssuesOpen
-                    ? "linear-issues"
-                    : automationCenterOpen
-                      ? "automations"
-                      : agentsCenterOpen
-                        ? "agents"
-                        : artifactLibraryOpen
-                          ? "artifact-library"
-                          : imageLibraryOpen
-                            ? "image-library"
-                            : undefined;
+      : inboxOpen
+        ? "inbox"
+        : todosOpen
+          ? "todos"
+          : threadBoardOpen || (reviewOpen && threadBoardAvailable)
+            ? "thread-board"
+            : codePullRequestsOpen
+              ? "pull-requests"
+              : githubIssuesOpen
+                ? "github-issues"
+                : linearIssuesOpen
+                  ? "linear-issues"
+                  : automationCenterOpen
+                    ? "automations"
+                    : agentsCenterOpen
+                      ? "agents"
+                      : artifactLibraryOpen
+                        ? "artifact-library"
+                        : imageLibraryOpen
+                          ? "image-library"
+                          : undefined;
   // Back and forward step through the pages and tabs this window opened.
   // A window still loading or recovering has no workspace yet, so no place.
   const historyPane =
@@ -9549,7 +9567,6 @@ function LaunchedShell(
     railPlaceholder !== undefined ||
     threadBoardOpen ||
     codePullRequestsOpen ||
-    decisionsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
@@ -9923,7 +9940,6 @@ function LaunchedShell(
       review: openReview,
       archive: openArchive,
       inbox: openInbox,
-      decisions: openDecisions,
       todos: openTodos,
       ...(threadBoardAvailable ? { "thread-board": openThreadBoard } : {}),
       "pull-requests": openPullRequests,
@@ -9955,7 +9971,6 @@ function LaunchedShell(
     setThreadBoardOpen(false);
     setCodePullRequestsOpen(false);
     setInboxOpen(false);
-    setDecisionsOpen(false);
     setTodosOpen(false);
     setReviewOpen(false);
     setGithubIssuesOpen(false);
@@ -10733,9 +10748,14 @@ function LaunchedShell(
   }
 
   function openDecisions() {
-    if (pendingRequestClient === undefined) return;
+    if (decisionSubject === undefined) return;
     closeWorkspaceReaders();
-    setDecisionsOpen(true);
+    setSidebarDrawerOpen(false);
+    if (isNarrow && dockSplit.environmentTabId !== undefined) {
+      removeDockTab(dockSplit.environmentTabId);
+    }
+    setEmptyDockDismissed(false);
+    openDockTab("decisions");
   }
 
   function openInbox() {
@@ -12414,7 +12434,7 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
-      ...(pendingRequestClient === undefined
+      ...(decisionSubject === undefined
         ? []
         : [{ id: "decisions", label: "Decisions", onOpen: openDecisions }]),
       ...(threadBoardAvailable
@@ -12837,12 +12857,13 @@ function LaunchedShell(
                   hosts={hosts}
                   imageLibraryAvailable={imageGenerationClient !== undefined}
                   inboxCount={inboxCount}
-                  {...(decisionAccess === undefined
+                  {...(decisionSubject === undefined
                     ? {}
                     : {
                         decisionCount: decisionCount(
                           decisionRead.read,
                           snoozeClockNow.getTime(),
+                          decisionSubject,
                           otherComputerAsks,
                         ),
                       })}
@@ -12965,19 +12986,7 @@ function LaunchedShell(
                       </DockModuleBoundary>
                     </div>
                   ) : null}
-                  {decisionsOpen && decisionAccess !== undefined ? (
-                    <div className="inbox-layer">
-                      <DockModuleBoundary resetKey={readerKey}>
-                        <Suspense fallback={<SurfaceLoading label="Opening decisions" />}>
-                          <LazyDecisions
-                            {...decisionAccess}
-                            onClose={() => setDecisionsOpen(false)}
-                          />
-                        </Suspense>
-                      </DockModuleBoundary>
-                    </div>
-                  ) : null}
-                  {readerOpen && !decisionsOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
+                  {readerOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
                       <Suspense
                         fallback={
@@ -13037,6 +13046,7 @@ function LaunchedShell(
                           imageLibraryOpen={imageLibraryOpen}
                           imageProfiles={imageGenerationProfiles ?? NO_IMAGE_PROFILES}
                           inboxAttentionItems={inboxAttentionItems}
+                          {...(inboxOpen && decisionAccess !== undefined ? { decisionAccess } : {})}
                           inboxOpen={inboxOpen}
                           {...(todosOpen ? { todosPage } : {})}
                           isNarrow={isNarrow}

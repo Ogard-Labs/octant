@@ -10,7 +10,7 @@ import {
   workDecision,
 } from "../palette/pendingRequests.test-fixtures";
 import type { PendingRequestRead } from "../pendingRequests/usePendingRequests";
-import type { DecisionsViewProps } from "./DecisionsView";
+import type { DecisionAccess } from "./decisionAccess";
 
 export const suggestion: DecisionSuggestion = {
   mode: "code",
@@ -37,7 +37,7 @@ export const decision = decodeThreadPendingRequest({
 
 export function decisionsFixture(
   overrides: Partial<Extract<PendingRequestRead, { status: "ready" }>> = {},
-): DecisionsViewProps {
+): DecisionAccess {
   const later = decodeThreadPendingRequest({
     ...workDecision(),
     deferralKey: "b".repeat(64),
@@ -68,7 +68,7 @@ export function decisionsFixture(
           putEvidence: async () => ({ evidenceId: "evidence-1" }),
           executeOperation: async () => ({ kind: "provider-turn-state", state: "running" }),
         },
-      } as unknown as DecisionsViewProps["decisions"]["answerClients"],
+      } as unknown as DecisionAccess["decisions"]["answerClients"],
       feedRevision: 0,
       settings: undefined,
       workspace: undefined,
@@ -79,6 +79,5 @@ export function decisionsFixture(
       onOpenAsk: () => undefined,
     },
     onOpenSource: () => undefined,
-    onClose: () => undefined,
   };
 }

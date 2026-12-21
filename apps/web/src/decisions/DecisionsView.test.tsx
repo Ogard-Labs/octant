@@ -30,6 +30,7 @@ function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
   const refresh = vi.fn();
   const props = {
     ...fixture,
+    threadId: pendingIds.codeThread,
     onOpenSource: vi.fn(),
     decisions: {
       ...fixture.decisions,
@@ -123,20 +124,55 @@ describe("Decisions", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it("keeps explanations optional and the draft intact when comparing choices", async () => {
+  it("summarizes the recommendation and follows the draft without selecting or replying", async () => {
     const { props, user, execute } = setup({ requests: [decision] });
     render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
-    const details = screen.getByRole("button", { name: "Details", expanded: false });
+    const toggle = screen.getByRole("button", { name: "Summary", expanded: false });
     const choice = screen.getByRole("button", { name: /Open it.*Recommended/, pressed: false });
+    const other = screen.getByRole("button", { name: "Wait for review" });
     expect(screen.queryByText("Review can start today.")).not.toBeInTheDocument();
-    await user.click(choice);
-    await user.click(details);
-    expect(details).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText(/All parser tests pass/)).toBeInTheDocument();
+    await user.click(toggle);
+    const summary = screen.getByLabelText("Decision summary");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle).toHaveAttribute("aria-controls", summary.id);
+    expect(within(summary).getByText("Open it")).toBeInTheDocument();
+    expect(within(summary).getByText(/All parser tests pass/)).toBeInTheDocument();
+    expect(within(summary).getByText("Review can start today.")).toBeInTheDocument();
+    expect(choice).toHaveAccessibleDescription("Review can start today.");
+    expect(summary).toHaveTextContent("If chosenReview can start today.");
+    expect(summary).toHaveTextContent("Next stepPick an option, then press Reply.");
+    expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
+    expect(within(other).getByText("Keep the change local for now.")).toBeInTheDocument();
+    await user.click(other);
+    expect(within(summary).getByText("Open it")).toBeInTheDocument();
+    expect(within(summary).getByText("Wait for review")).toBeInTheDocument();
+    expect(within(summary).getByText("Keep the change local for now.")).toBeInTheDocument();
+    expect(other).toHaveAccessibleDescription("Keep the change local for now.");
     expect(within(choice).getByText("Review can start today.")).toBeInTheDocument();
-    expect(screen.getByText("Keep the change local for now.")).toBeInTheDocument();
-    await user.click(details);
-    expect(choice).toHaveAttribute("aria-pressed", "true");
+    await user.click(toggle);
+    expect(summary).not.toBeInTheDocument();
+    expect(other).toHaveAttribute("aria-pressed", "true");
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("does not promise an option's outcome for a custom reply or invent a missing step", async () => {
+    const request = decodeThreadPendingRequest({
+      ...decision,
+      options: [
+        { label: "Open it", recommended: true, detail: "Review can start today." },
+        { label: "Wait", recommended: false },
+      ],
+    });
+    const { props, user, execute } = setup({ requests: [request] });
+    render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    await user.click(screen.getByRole("button", { name: "Summary" }));
+    const summary = screen.getByLabelText("Decision summary");
+    await user.type(screen.getByRole("textbox"), "Ask Alex first.");
+    expect(summary).toHaveTextContent("Choose Reply to send your own answer.");
+    expect(summary).not.toHaveTextContent("Review can start today.");
+    await user.click(screen.getByRole("button", { name: "Wait" }));
+    expect(summary).toHaveTextContent("Choose Reply to send your selection.");
+    expect(summary).not.toHaveTextContent("Review can start today.");
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -276,9 +312,12 @@ describe("Decisions", () => {
       asks: [ask],
       workflowQuestions: [workflowQuestionFixture()],
     });
-    const { rerender } = render(<DecisionsView {...props} />);
+    const { rerender } = render(<DecisionsView {...props} threadId={pendingIds.workThread} />);
     const open = within(screen.getByRole("region", { name: "Open" }));
-    expect(open.getByText(/triage asks/)).toBeInTheDocument();
+    expect(open.queryByText(/triage asks/)).not.toBeInTheDocument();
+    expect(
+      open.getByRole("group", { name: "Quarterly report has an agent waiting for you" }),
+    ).toBeVisible();
     expect(open.getByText(ask.text)).toBeInTheDocument();
     expect(open.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
     await user.click(open.getByRole("button", { name: "Review request" }));
@@ -364,7 +403,9 @@ describe("Decisions", () => {
     expect(screen.queryByText(decision.text)).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(refresh).toHaveBeenCalledTimes(1);
-    rerender(<DecisionsView {...decisionsFixture({ truncated: true })} />);
+    rerender(
+      <DecisionsView {...decisionsFixture({ truncated: true })} threadId={pendingIds.codeThread} />,
+    );
     expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
     rerender(<DecisionsView {...decisionsFixture()} threadId={pendingIds.chatThread} />);
     expect(screen.getByText("No decisions waiting in this thread.")).toBeInTheDocument();

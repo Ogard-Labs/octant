@@ -10,7 +10,9 @@ import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { decision, decisionsFixture, suggestion } from "../decisions/decisions.test-fixtures";
 import {
+  codeApproval,
   codeDecision,
   codeQuestion,
   pendingIds,
@@ -217,7 +219,7 @@ describe("InboxView workflow questions", () => {
       <WorkflowRunsContext.Provider value={{ readTurnOwner: vi.fn(), answerQuestion, openRun }}>
         <InboxView
           attentionItems={[]}
-          decisions={source}
+          decisionAccess={{ decisions: source, onOpenSource: vi.fn() }}
           onClose={vi.fn()}
           onOpenThread={vi.fn()}
         />
@@ -285,6 +287,131 @@ describe("InboxView Project icon", () => {
 });
 
 describe("InboxView triage", () => {
+  it("gathers earlier and current choices alongside threads that need attention", async () => {
+    const earlier = decodeThreadPendingRequest({
+      ...decision,
+      historical: true,
+      deferralKey: "d".repeat(64),
+      requestedAt: "2026-10-06T08:00:00.000Z",
+      text: "Should I open an issue?",
+      answer: {
+        threadId: pendingIds.codeThread,
+        checkoutId: pendingIds.checkout,
+        operationId: pendingIds.attempt,
+      },
+    });
+    const user = userEvent.setup();
+    const onOpenSource = vi.fn();
+    const props = {
+      attentionItems: [
+        {
+          signal: {
+            threadId: pendingIds.codeThread,
+            source: "code",
+            reason: "turn-finished",
+            title: "Finished parsing",
+          },
+        },
+        {
+          signal: {
+            threadId: pendingIds.workThread,
+            source: "work",
+            reason: "question-asked",
+            title: "Update report",
+          },
+        },
+      ],
+      onOpenThread: vi.fn(),
+      onClose: vi.fn(),
+    } as const;
+    const access = { ...decisionsFixture({ requests: [decision, earlier] }), onOpenSource };
+    const { rerender } = render(<InboxView {...props} decisionAccess={access} />);
+    expect(screen.getByText("Update report")).toBeVisible();
+    expect(screen.getByText(suggestion.text)).toBeVisible();
+    expect(screen.getByRole("region", { name: "Suggested" })).toHaveTextContent("From replies");
+    await user.click(screen.getByRole("button", { name: /Should I open the pull request now/ }));
+    expect(screen.getByRole("button", { name: /Earlier turn/ })).toHaveTextContent(earlier.text);
+    await user.click(screen.getByRole("button", { name: /Earlier turn/ }));
+    const card = within(screen.getByRole("group", { name: "Fix the parser asks you to decide" }));
+    await user.click(card.getByRole("button", { name: "Summary" }));
+    expect(card.getByRole("button", { name: "Summary", expanded: true })).toBeVisible();
+    await user.click(card.getByRole("button", { name: "View original" }));
+    expect(onOpenSource).toHaveBeenCalledWith(earlier);
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    expect(screen.getByRole("button", { name: /Finished/ })).toHaveTextContent("0");
+    const decide = screen.getByRole("button", { name: /Decide/ });
+    expect(decide).toHaveTextContent("3");
+    await user.click(decide);
+    expect(screen.queryByText("Update report")).not.toBeInTheDocument();
+    expect(screen.getByText(suggestion.text)).toBeVisible();
+    rerender(<InboxView {...props} decisionAccess={decisionsFixture({ requests: [earlier] })} />);
+    await user.click(screen.getByRole("button", { name: /Finished/ }));
+    expect(screen.getByText("Finished parsing")).toBeVisible();
+  });
+
+  it("shows an approval once, with deferred and offline items outside the active count", async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    const later = decodeThreadPendingRequest({
+      ...workDecision(),
+      deferralKey: "b".repeat(64),
+      deferredUntil: "2026-10-06T12:00:00.000Z",
+    });
+    const paired = {
+      asks: [
+        { hostId: "lab", computer: "Lab", request: decision, readOnly: false },
+        { hostId: "home", computer: "Home", request: decision, readOnly: true },
+      ],
+      onOpen,
+    };
+    render(
+      <InboxView
+        attentionItems={[
+          {
+            signal: {
+              threadId: pendingIds.codeThread,
+              reason: "approval-required",
+              title: "Duplicate approval",
+              source: "code",
+            },
+          },
+        ]}
+        decisionAccess={{
+          ...decisionsFixture({ requests: [codeApproval(), later], suggestions: [] }),
+          paired,
+        }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("2");
+    expect(screen.getByRole("button", { name: "Approve" })).toBeVisible();
+    expect(screen.queryByText("Duplicate approval")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Later" })).toHaveTextContent(later.text);
+    const remote = within(screen.getByRole("region", { name: "Other computers" }));
+    expect(remote.getByText("Not connected")).toBeVisible();
+    await user.click(remote.getByRole("button", { name: "Open thread" }));
+    expect(onOpen).toHaveBeenCalledWith("lab", decision.threadId);
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    await user.click(screen.getByRole("button", { name: /Decide/ }));
+    expect(screen.queryByText("Not connected")).not.toBeInTheDocument();
+    expect(screen.queryByText(later.text)).not.toBeInTheDocument();
+    expect(screen.getByText(decision.text)).toBeVisible();
+  });
+
+  it("distinguishes incomplete decision reads from an empty Inbox", () => {
+    const props = { attentionItems: [], onClose: vi.fn(), onOpenThread: vi.fn() };
+    const { rerender } = render(
+      <InboxView {...props} decisionAccess={decisionsFixture({ unavailable: true })} />,
+    );
+    expect(screen.getByText("Could not load decisions")).toBeVisible();
+    expect(screen.queryByText(decision.text)).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing needs you")).not.toBeInTheDocument();
+    rerender(<InboxView {...props} decisionAccess={decisionsFixture({ truncated: true })} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
+    expect(screen.getByText(decision.text)).toBeVisible();
+  });
+
   it("shows only decisions once Decide is chosen, with the counts on the chips", async () => {
     const user = userEvent.setup();
     const source = decisionSource(decisionClients(), [codeDecision(), workChildApproval()]);

@@ -4,18 +4,16 @@ import type {
   DecisionSuggestion,
   ThreadPendingRequest,
   WaitingAsk,
-  WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
 import { useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
-import type { PairedDecisions } from "./decisionAccess";
+import type { DecisionAccess, PairedDecisions } from "./decisionAccess";
 import type { InboxDecisionSource } from "../inbox/InboxView";
 import { useMinuteNow } from "../polling/useMinuteTick";
 import { elapsedLabel } from "../lib/relativeTime";
 import { DecisionReminder } from "../pendingRequests/DecisionReminder";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
-import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
 import {
   canAnswerWaitingAsk,
   canSendCustomDecision,
@@ -26,39 +24,30 @@ import {
   usePendingRequestRows,
   type PendingRequestRowEntry,
 } from "../pendingRequests/usePendingRequestRows";
-import { workflowQuestionsForModes } from "../pendingRequests/workflowQuestionsForModes";
-import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { ArrowUpRight, Clock, Ellipsis, RefreshCw, X } from "../ui/icons";
+import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
 import "../styles/inbox.css";
 import "./decisions.css";
 
-export interface DecisionsViewProps {
-  readonly decisions: InboxDecisionSource;
-  readonly paired?: PairedDecisions;
-  /** The dock lends a thread-scoped read and supplies its own title and close button. */
-  readonly threadId?: string;
-  readonly onClose?: () => void;
-  readonly onOpenSource: (source: ThreadPendingRequest | DecisionSuggestion) => void;
-}
+type ThreadDecisionsProps = Pick<DecisionAccess, "decisions" | "onOpenSource"> & {
+  readonly threadId: string;
+};
 
 type Rows = ReturnType<typeof usePendingRequestRows>;
 
 type Item = { readonly key: string; readonly at: string } & (
   | { readonly kind: "request"; readonly entry: PendingRequestRowEntry }
   | { readonly kind: "ask"; readonly ask: WaitingAsk }
-  | { readonly kind: "workflow"; readonly question: WorkflowQuestionPendingRequest }
   | { readonly kind: "suggestion"; readonly suggestion: DecisionSuggestion }
 );
 
-/** Each request owns a card, even when several came from a single thread. */
-function groupsFor(props: DecisionsViewProps, rows: Rows) {
-  const { decisions, threadId } = props;
+/** Inbox groups open requests by Project itself. Only a thread panel needs the Open section. */
+export function decisionGroups(decisions: InboxDecisionSource, rows: Rows, threadId?: string) {
   const open: Item[] = [];
   const suggested: Item[] = [];
   const later: Item[] = [];
@@ -67,7 +56,9 @@ function groupsFor(props: DecisionsViewProps, rows: Rows) {
   for (const entry of rows.rows ?? []) {
     const { request } = entry;
     if (!belongs(request.threadId)) continue;
-    const target = deferred(request.deferredUntil) ? later : open;
+    const isDeferred = deferred(request.deferredUntil);
+    if (threadId === undefined && !isDeferred) continue;
+    const target = isDeferred ? later : open;
     target.push({
       kind: "request",
       entry,
@@ -76,19 +67,8 @@ function groupsFor(props: DecisionsViewProps, rows: Rows) {
     });
   }
   for (const ask of rows.asks) {
-    if (belongs(ask.threadId))
+    if (threadId === ask.threadId)
       open.push({ kind: "ask", ask, key: waitingAskKey(ask), at: ask.requestedAt });
-  }
-  // A workflow question belongs to its run, never to a thread.
-  if (threadId === undefined) {
-    for (const question of workflowQuestionsForModes(rows.workflowQuestionRead, decisions.modes)) {
-      open.push({
-        kind: "workflow",
-        question,
-        key: `workflow:${question.runId}:${question.requestId}:${question.attempt}`,
-        at: question.requestedAt,
-      });
-    }
   }
   const read = decisions.shared?.read;
   if (read?.status === "ready") {
@@ -110,88 +90,49 @@ function groupsFor(props: DecisionsViewProps, rows: Rows) {
   ].filter(({ items }) => items.length > 0);
 }
 
-export function DecisionsView(props: DecisionsViewProps) {
+export function DecisionsView(props: ThreadDecisionsProps) {
   const { threadId } = props;
   // The global snooze clock cannot see deferred rows past a truncated window read.
   const decisions = { ...props.decisions, now: useMinuteNow(props.decisions.now) };
   const rows = usePendingRequestRows(decisions);
   const read = decisions.shared?.read;
-  const groups = groupsFor({ ...props, decisions }, rows);
-  const inThread = threadId !== undefined;
-  const paired = !inThread && props.paired?.asks.length ? props.paired : undefined;
+  const groups = decisionGroups(decisions, rows, threadId);
   const unavailable = read?.status === "ready" && read.unavailable;
   const truncated = read?.status === "ready" && read.truncated;
-  const refresh = (
-    <OctantIconButton label="Refresh decisions" onClick={rows.refresh}>
-      <RefreshCw aria-hidden="true" size={16} />
-    </OctantIconButton>
-  );
-  const body = (
-    <div className="decisions-view">
-      {unavailable ? (
-        <OctantEmpty
-          state="warning"
-          title="Could not load decisions"
-          action={{ label: "Try again", onClick: rows.refresh }}
-        />
-      ) : rows.rows === undefined ? (
-        <OctantEmpty state="loading" title="Loading decisions" />
-      ) : (
-        <>
-          {rows.offerLostInRestart ? (
-            <OctantAlert layout="row">{OFFER_RESTART_NOTICE}</OctantAlert>
-          ) : null}
-          {truncated ? (
-            <OctantAlert layout="row" tone="warning">
-              More decisions are waiting. Resolve an item to see more.
-            </OctantAlert>
-          ) : null}
-          {groups.length === 0 && !truncated && !paired ? (
-            <OctantEmpty
-              layout="line"
-              tone={inThread ? "lane" : "page"}
-              title={inThread ? "No decisions waiting in this thread." : "No decisions waiting."}
-            />
-          ) : null}
-          {groups.map(({ title, items }) => (
-            <section aria-label={title} className="decisions-view__group" key={title}>
-              <h2 className="oct-section-label">
-                {title} <span className="oct-meta">{items.length}</span>
-                {title === "Suggested" ? <span className="oct-meta"> · From replies</span> : null}
-              </h2>
-              {items
-                .toSorted((a, b) => a.at.localeCompare(b.at))
-                .map((item) => (
-                  <OctantCard key={item.key} className="inbox-card decisions-view__card">
-                    <DecisionItem
-                      item={item}
-                      rows={rows}
-                      decisions={decisions}
-                      onOpenSource={props.onOpenSource}
-                    />
-                  </OctantCard>
-                ))}
-            </section>
-          ))}
-        </>
-      )}
-      {paired ? <PairedDecisionCards paired={paired} now={decisions.now} /> : null}
-    </div>
-  );
-  if (inThread) return <div className="decisions-view__dock">{body}</div>;
   return (
-    <Surface
-      ariaLabel="Decisions"
-      header={
-        <SurfaceHeader
-          title="Decisions"
-          actions={refresh}
-          {...(props.onClose ? { onBack: props.onClose } : {})}
-        />
-      }
-    >
-      {body}
-    </Surface>
+    <div className="decisions-view__dock">
+      <div className="decisions-view">
+        {unavailable ? (
+          <OctantEmpty
+            state="warning"
+            title="Could not load decisions"
+            action={{ label: "Try again", onClick: rows.refresh }}
+          />
+        ) : rows.rows === undefined ? (
+          <OctantEmpty state="loading" title="Loading decisions" />
+        ) : (
+          <>
+            {rows.offerLostInRestart ? (
+              <OctantAlert layout="row">{OFFER_RESTART_NOTICE}</OctantAlert>
+            ) : null}
+            {truncated ? (
+              <OctantAlert layout="row" tone="warning">
+                More decisions are waiting. Resolve an item to see more.
+              </OctantAlert>
+            ) : null}
+            {groups.length === 0 && !truncated ? (
+              <OctantEmpty layout="line" tone="lane" title="No decisions waiting in this thread." />
+            ) : null}
+            <DecisionSections
+              groups={groups}
+              rows={rows}
+              decisions={decisions}
+              onOpenSource={props.onOpenSource}
+            />
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -240,25 +181,39 @@ export function PairedDecisionCards({
   );
 }
 
-type ItemProps = Pick<DecisionsViewProps, "decisions" | "onOpenSource"> & {
+type ItemProps = Pick<DecisionAccess, "decisions" | "onOpenSource"> & {
   readonly rows: Rows;
 };
+
+/** Inbox groups active requests by Project but shares the panel's other sections. */
+export function DecisionSections({
+  groups,
+  ...props
+}: ItemProps & {
+  readonly groups: ReturnType<typeof decisionGroups>;
+}) {
+  return groups.map(({ title, items }) => (
+    <section aria-label={title} className="decisions-view__group" key={title}>
+      <h2 className="oct-section-label">
+        {title} <span className="oct-meta">{items.length}</span>
+        {title === "Suggested" ? <span className="oct-meta"> · From replies</span> : null}
+      </h2>
+      {items
+        .toSorted((a, b) => a.at.localeCompare(b.at))
+        .map((item) => (
+          <OctantCard key={item.key} className="inbox-card decisions-view__card">
+            <DecisionItem item={item} {...props} />
+          </OctantCard>
+        ))}
+    </section>
+  ));
+}
 
 function DecisionItem(props: ItemProps & { readonly item: Item }) {
   const { item, rows, decisions } = props;
   const projectName = (id?: string) =>
     id === undefined ? undefined : decisions.projectNames.get(id);
   switch (item.kind) {
-    case "workflow":
-      return (
-        <WorkflowQuestionRow
-          now={decisions.now}
-          onAnswered={rows.refresh}
-          presentation="inbox"
-          projectName={projectName(item.question.projectId)}
-          question={item.question}
-        />
-      );
     case "ask":
       return (
         <WaitingAskRow
@@ -272,7 +227,7 @@ function DecisionItem(props: ItemProps & { readonly item: Item }) {
         />
       );
     case "request":
-      return <RequestCard {...props} entry={item.entry} />;
+      return <DecisionRequestCard {...props} entry={item.entry} />;
     case "suggestion":
       return <SuggestionCard {...props} suggestion={item.suggestion} />;
   }
@@ -300,7 +255,12 @@ function useDecisionChange(refresh: () => void) {
   return { busy, change, error };
 }
 
-function RequestCard(props: ItemProps & { readonly entry: PendingRequestRowEntry }) {
+export function DecisionRequestCard(
+  props: ItemProps & {
+    readonly entry: PendingRequestRowEntry;
+    readonly onShowChoices?: (() => void) | undefined;
+  },
+) {
   const { decisions, rows, entry } = props;
   const request = entry.request;
   const { busy, change, error } = useDecisionChange(rows.refresh);
@@ -308,6 +268,7 @@ function RequestCard(props: ItemProps & { readonly entry: PendingRequestRowEntry
     <>
       <PendingRequestRow
         presentation="decisions"
+        onShowChoices={props.onShowChoices}
         request={request}
         settled={entry.unlisted}
         now={decisions.now}

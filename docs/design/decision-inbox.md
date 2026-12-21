@@ -1,20 +1,28 @@
 # Decisions
 
-**Decisions** answers two questions. What needs my input across my agents?
-What choices are still open in this thread? Use the same cards and commands
-for both. Keep [Inbox](workspace-presentation.md) for general attention,
-including assigned work and unread activity.
+Open **Decisions** for the active conversation. Open
+[Inbox](workspace-presentation.md) → **Needs you** for the same decisions
+across all threads, alongside other requests for attention.
 
 ## Finding a decision
 
-- Place Decisions after Inbox by default in Chat, Work and Code. It can move
-  or be hidden like other destinations. Its count is individual Open and
-  Suggested cards due now, including several in one thread. The rail uses a dot
-  with the count in its accessible name and tooltip. Merely opening the page
-  clears nothing. Inbox keeps its own count.
-- Offer Decisions as a core side panel tool on an existing thread. Show only
-  that thread's cards. The panel follows the thread and never opens by itself.
-  A workflow question belongs to its run and appears only on the global page.
+- Offer **Decisions** after Inbox in the sidebar and rail when an existing
+  Chat, Work or Code thread is active. It can move or be hidden. Both the
+  shortcut and the command palette open the thread's Decisions side panel
+  tool. Match the focused pane's computer, mode and thread. The panel never
+  opens by itself. Count individual due Open and Suggested cards here.
+- **Inbox** gathers active requests across accessible Projects and modes.
+  Group requests by Project alongside waiting threads. Show earlier
+  unanswered decisions too. Match a request with its corresponding attention
+  signal once. A workflow question belongs to its run and appears only here.
+  The **Decide** filter includes structured decisions, proposals, workflow
+  questions and suggestions. Keep snoozed cards under **Later** in All.
+- Opening either surface clears nothing. The Inbox badge counts each waiting
+  thread once per computer, plus questions without a thread and unseen assigned
+  work. Keep the usual suppression of ordinary attention for the watched
+  thread. Open decisions and suggestions still count there. Within Inbox the
+  filters count individual items. A paired computer must be connected for
+  its requests to count.
 - Read once for the window, with its enabled modes, Projects and host authority.
   Reuse that read in the panel. If a limit is reached, say so and fetch the
   thread directly with the same checks before applying the limit. Counts then
@@ -28,11 +36,18 @@ including assigned work and unread activity.
 
 ## Cards
 
-**Open** holds structured requests. In both the page and the thread panel,
-show the origin, question and numbered choices together. Mark the
-recommendation without selecting it. **Details** reveals the reason and
-each option’s explanation together, without changing the draft. Keep
-urgency, earlier turns, second opinions and full approval actions visible.
+**Open** holds structured requests in the panel. Inbox groups those requests
+by Project. On the active card show the origin, question and numbered choices
+together. Mark the recommendation without selecting it. **Summary** expands
+in place to show the recommendation, the agent's reason when supplied, and
+what follows from the proposed choice. Ask agents for a concrete next step
+and its effect or tradeoff when known. Selecting another option updates
+**If chosen** and preserves the recommendation for comparison. Show other
+option details beside their choices. **Next step** explains how to send the
+current draft. Never attribute an option's outcome to a custom reply, invent
+a consequence or call a model to fill a gap. Toggling the summary preserves
+drafts and sends nothing. Keep urgency, earlier turns, second opinions and
+full approval actions visible.
 
 For a Work or Code decision show the one to four options the agent supplied.
 Lay out four in reading order in two columns where space allows and stack

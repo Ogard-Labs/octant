@@ -14,7 +14,10 @@ export default function DecisionsModule({ subject, decisionAccess }: Props) {
     subject.hostId !== String(LOCAL_HOST_ID)
   ) {
     const asks = decisionAccess.paired.asks.filter(
-      (item) => item.hostId === subject.hostId && item.request.threadId === subject.threadId,
+      (item) =>
+        item.hostId === subject.hostId &&
+        item.request.mode === subject.mode &&
+        item.request.threadId === subject.threadId,
     );
     if (asks.length > 0)
       return (
@@ -37,7 +40,14 @@ export default function DecisionsModule({ subject, decisionAccess }: Props) {
       />
     );
   }
-  return <ThreadDecisions key={subject.threadId} {...decisionAccess} threadId={subject.threadId} />;
+  return (
+    <ThreadDecisions
+      key={subject.mode + ":" + subject.threadId}
+      {...decisionAccess}
+      decisions={{ ...decisionAccess.decisions, modes: [subject.mode] }}
+      threadId={subject.threadId}
+    />
+  );
 }
 
 function ThreadDecisions({

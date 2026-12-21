@@ -1,3 +1,4 @@
+import { suggestion as otherThreadSuggestion } from "./decisions/decisions.test-fixtures";
 import { noNavigatorProposals } from "./navigator/navigatorConversation.test-fixture";
 import {
   decodeBindingRevisionId,
@@ -2983,27 +2984,59 @@ describe("App", () => {
 
     expect(await screen.findByRole("region", { name: "Thread welcome" })).toBeVisible();
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Decisions/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Inbox/ })).toBeVisible();
   });
 
-  it("opens Decisions from the sidebar and returns to Inbox independently", async () => {
+  function stubInboxRequests(suggestions: readonly (typeof otherThreadSuggestion)[] = []) {
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
+      const url = input.toString();
+      if (url.includes("/api/pending-requests")) {
+        return Response.json({ requests: [], truncated: false, suggestions });
+      }
+      return canvasFetchPassthrough(url) ?? new Response("not found", { status: 404 });
+    });
+  }
+
+  it("opens Decisions in the active thread's side panel and keeps Inbox independent", async () => {
+    const local = {
+      ...otherThreadSuggestion,
+      threadId: String(codeThreadId),
+      threadTitle: "Controller foundation",
+      text: "Should we keep the controller?",
+      deferralKey: "d".repeat(64),
+    };
+    stubInboxRequests([local, otherThreadSuggestion]);
     const user = userEvent.setup();
     render(
       <App
-        chatClient={chats()}
         codeClient={codes()}
+        contextClient={contextClient()}
+        isNarrow={false}
         launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
-        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectClient={projects()}
         projectWindowCapability={projectWindowCapability}
-        shellClient={client(chatShellBootstrap())}
+        providerClient={providersWithToolModel()}
+        shellClient={client(codeShellBootstrap())}
       />,
     );
-    const decisions = await screen.findByRole("button", { name: /^Decisions/ });
-    await user.click(decisions);
-    expect(decisions).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByRole("heading", { name: "Decisions" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /^Inbox/ }));
-    expect(decisions).not.toHaveAttribute("aria-current");
-    expect(screen.queryByRole("heading", { name: "Decisions" })).toBeNull();
+    const pane = await screen.findByRole("region", {
+      name: "Workspace pane: Controller foundation",
+    });
+    await user.click(await screen.findByRole("button", { name: /^Decisions/ }));
+    const tabs = await screen.findByRole("tablist", { name: "Side panel" }, { timeout: 5000 });
+    expect(within(tabs).getByRole("tab", { name: "Decisions" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(await screen.findByText(local.text)).toBeVisible();
+    expect(screen.queryByText(otherThreadSuggestion.text)).toBeNull();
+    expect(pane).toBeVisible();
+    const inbox = screen.getByRole("button", { name: /^Inbox/ });
+    await user.click(inbox);
+    expect(inbox).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
+    expect(screen.getByText(local.text)).toBeVisible();
   });
 
   it("marks Inbox as the active destination until a new thread starts", async () => {
@@ -3031,6 +3064,7 @@ describe("App", () => {
   });
 
   it("offers no Board from an empty Chat Inbox, because Chat has none", async () => {
+    stubInboxRequests();
     const user = userEvent.setup();
     render(
       <App

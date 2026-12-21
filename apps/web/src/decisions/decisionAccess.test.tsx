@@ -15,6 +15,7 @@ import {
   currentPendingRead,
   decisionCount,
   decisionWakeTimes,
+  inboxNeedsYouCount,
 } from "./decisionAccess";
 import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
 
@@ -30,7 +31,7 @@ function setup() {
 }
 
 describe("the window's decisions", () => {
-  it("counts each due request or suggestion and schedules deferred cards without inflating Inbox", () => {
+  it("counts cards in the active thread and distinct waiting threads across Inbox", () => {
     const earlier = decodeThreadPendingRequest({
       ...decision,
       historical: true,
@@ -40,9 +41,30 @@ describe("the window's decisions", () => {
     const shared = decisions.shared;
     if (shared?.read.status !== "ready") throw new Error("Expected a loaded read.");
     const read = { ...shared.read, requests: [...shared.read.requests, earlier] };
-    expect(decisionCount(read, decisions.now)).toBe(4);
+    const code = { mode: "code", threadId: pendingIds.codeThread } as const;
+    const work = { mode: "work", threadId: pendingIds.workThread } as const;
+    expect(decisionCount(read, decisions.now, code)).toBe(3);
+    expect(decisionCount(read, decisions.now, { ...code, mode: "work" })).toBe(0);
+    expect(decisionCount(read, decisions.now, work)).toBe(1);
+    expect(
+      inboxNeedsYouCount(
+        read,
+        [{ ...code, title: "Parser", reason: "question-asked", source: "code" }],
+        decisions.now,
+      ),
+    ).toBe(2);
+    // The watched thread suppresses ordinary attention but its decisions stay in Inbox.
+    expect(inboxNeedsYouCount(read, [], decisions.now, [], work)).toBe(1);
+    expect(inboxNeedsYouCount(read, [], decisions.now, [], code)).toBe(2);
+    expect(
+      inboxNeedsYouCount(
+        read,
+        [{ threadId: code.threadId, title: "Other", reason: "approval-required", source: "work" }],
+        decisions.now,
+      ),
+    ).toBe(3);
     expect(decisionWakeTimes(read)).toEqual(["2026-10-06T12:00:00.000Z"]);
-    expect(decisionCount(read, Date.parse("2026-10-06T12:00:00.000Z"))).toBe(5);
+    expect(decisionCount(read, Date.parse("2026-10-06T12:00:00.000Z"), work)).toBe(2);
     expect(currentPendingRead({ ...shared, read }).read).toEqual(shared.read);
   });
 
@@ -121,7 +143,18 @@ describe("the window's decisions", () => {
     const subject = { threadId: pendingIds.codeThread, mode: "code", hostId: "paired" } as const;
     const shared = access.decisions.shared;
     if (!shared) throw new Error("Expected a shared read.");
-    expect(decisionCount(shared.read, access.decisions.now, paired.asks)).toBe(4);
+    expect(decisionCount(shared.read, access.decisions.now, subject, paired.asks)).toBe(1);
+    expect(
+      decisionCount(
+        shared.read,
+        access.decisions.now,
+        { ...subject, hostId: "offline" },
+        paired.asks,
+      ),
+    ).toBe(0);
+    expect(inboxNeedsYouCount(shared.read, [], access.decisions.now, [...paired.asks, host])).toBe(
+      3,
+    );
     const { rerender } = render(
       <DecisionsModule subject={subject} decisionAccess={{ ...access, paired }} />,
     );

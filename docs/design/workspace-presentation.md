@@ -717,12 +717,13 @@ its own rows: no strip stands under it. The strip that stood there until
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
-The Inbox, [Decisions](decision-inbox.md) and the Board are places like any other: rows under the head, or
-faces on the rail when the rail stands beside the list. The Inbox counts what
-the Inbox marks new: the threads that need the person, that is an approval, a
-question, a follow-up that is due, or a subagent request waiting on them, plus
-the GitHub and Linear rows that still carry the unseen dot; a finished turn is
-not one. The dock badge counts the threads alone. The window reads the assigned
+Inbox and the Board have rows under the head, or faces on the rail when it
+stands beside the list. With an active thread, [Decisions](decision-inbox.md)
+opens that thread's side panel. Inbox gathers all open decisions and threads
+that need the person across Projects and modes. It counts each waiting thread
+once, including due suggestions, follow-ups, approvals, questions and subagent
+requests, plus workflow questions and unseen GitHub and Linear rows. Finished
+turns alone do not count. The dock badge counts the threads alone. The window reads the assigned
 work once when it starts, so the count is right before the Inbox is opened, and
 seeing a row there lowers it at once; the rail's Inbox icon carries the same
 count. Until 2026-11-29 the count held threads only and read "Inbox, 0" over a
@@ -997,7 +998,7 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, Inbox, Decisions, the Board
+The places are Home, Inbox, the active thread’s Decisions shortcut, the Board
 (three look-alike count icons for Running, To review and Done today made the
 rail the busiest column in the window, maintainer request, 2026-11-17), and the
 destination
