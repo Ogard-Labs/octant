@@ -75,11 +75,19 @@ export interface ThreadEnvironmentPanelProps {
 }
 
 /**
+ * How long the panel waits for the next dock host before it renders in place.
+ * Rendered in place between two hosts, its content was mounted twice and
+ * Share with visitor closed; a quarter of a second is past any swap and short
+ * enough that a panel left with no host is not missed.
+ */
+const NEXT_DOCK_HOST_WAIT_MS = 250;
+
+/**
  * Routes the active pane's authoritative Environment into the floating
  * Environment card, laid out in work order: workspace, changes, pull
  * requests and session. Without a dock host the content renders in
  * place, which is how component tests and non-shell hosts see it; when the
- * host it stood in goes away, it waits one frame for the next host first.
+ * host it stood in goes away, it waits a moment for the next host first.
  */
 export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   const [dockHost, setDockHost] = useState<Element | null>(null);
@@ -122,16 +130,17 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       if (knownHost.current === next) return;
       knownHost.current = next;
       setDockHost(next);
-      window.cancelAnimationFrame(undock);
+      window.clearTimeout(undock);
       if (next !== null) {
         setDocked(true);
         return;
       }
-      // A host swapped in two steps leaves none for a moment, so the content
-      // waits a frame for the next one; with still none it renders in place.
-      undock = window.requestAnimationFrame(() => {
+      // A host swapped in two steps leaves none for a moment, and the next one
+      // can be several frames away (its module loads on its own), so the
+      // content waits for it; with still none it renders in place.
+      undock = window.setTimeout(() => {
         if (knownHost.current === null) setDocked(false);
-      });
+      }, NEXT_DOCK_HOST_WAIT_MS);
     };
     sync();
     // Skip pure transcript mutations when the dock host is already connected so
@@ -150,7 +159,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     observer.observe(document.body, { childList: true, subtree: true });
     return () => {
       observer.disconnect();
-      window.cancelAnimationFrame(undock);
+      window.clearTimeout(undock);
     };
   }, [shown]);
 

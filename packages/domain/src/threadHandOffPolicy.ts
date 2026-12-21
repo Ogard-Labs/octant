@@ -299,10 +299,17 @@ function headingOf(line: string): { readonly level: number; readonly text: strin
  * trimmed, since a Canvas text never starts or ends with whitespace.
  */
 function dedented(lines: ReadonlyArray<string>): string {
-  const filled = lines.filter((line) => line.trim().length > 0);
-  const indent = Math.min(...filled.map((line) => (/^\s*/.exec(line)?.[0] ?? "").length));
+  const indents = lines
+    .filter((line) => line.trim().length > 0)
+    .map((line) => /^[ \t]*/.exec(line)?.[0] ?? "");
+  // Shared character for character: a tab and two spaces are not one
+  // indentation, and counted alike a line lost what was not shared.
+  let shared = indents[0] ?? "";
+  for (const indent of indents) {
+    while (!indent.startsWith(shared)) shared = shared.slice(0, -1);
+  }
   return lines
-    .map((line) => (line.trim().length === 0 ? "" : line.slice(indent).trimEnd()))
+    .map((line) => (line.trim().length === 0 ? "" : line.slice(shared.length).trimEnd()))
     .join("\n")
     .trim();
 }

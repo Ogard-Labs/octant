@@ -30,8 +30,8 @@ export interface ZenBarProps {
  * place to go rather than a thing to read: what to put on the wall, what is
  * already on it, how it looks, and the Navigator. They sit in one glass dock;
  * a row of words was the loudest thing on a calm surface, so at most three
- * keys are glyphs alone. Every key keeps its name for assistive technology
- * and in a tooltip.
+ * keys are glyphs alone. Every key keeps its name for assistive technology,
+ * and a key that is a glyph alone says it in a tooltip too.
  */
 export function ZenBar(props: ZenBarProps) {
   if (props.collapsed) {

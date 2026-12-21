@@ -225,6 +225,18 @@ describe("handing off a thread", () => {
     expect(blocks[3]).toMatchObject({ language: "yaml", code: "key: value\nother:\n  - item" });
   });
 
+  it("takes from code only the indentation its lines share character for character", () => {
+    const tabs = threadHandOffDocumentBlocks(
+      ["```go", "\tif ok {", "\t\treturn nil", "\t}", "```"].join("\n"),
+    );
+    expect(tabs[0]).toMatchObject({ language: "go", code: "if ok {\n\treturn nil\n}" });
+    // Two spaces and two tabs share nothing, so the second line keeps its tabs.
+    const mixed = threadHandOffDocumentBlocks(
+      ["```make", "  all: build", "\t\tgo build", "```"].join("\n"),
+    );
+    expect(mixed[0]).toMatchObject({ language: "make", code: "all: build\n\t\tgo build" });
+  });
+
   it("keeps the sections after a fence the provider never closed", () => {
     const blocks = threadHandOffDocumentBlocks(
       ["## Done", "Shipped.", "```ts", "const shipped = true;", "## Left", "Tests."].join("\n"),
