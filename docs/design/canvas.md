@@ -3472,7 +3472,11 @@ written.
 Only the Canvas's person decides: the window or a person-paired Full device,
 checked on the host before anything is written (threat model row T22).
 Accepting needs the head the suggestion was made against, and the person's
-own edit or any other version leaves the suggestion stale. A stale suggestion
+own edit or any other version leaves the suggestion stale. A re-import from
+the artifact mirror's folder is the person's own action, though the journal
+names the host for it, so it stays direct: it is written as a version, never
+held for review change by change, and like their own edit it leaves a waiting
+suggestion stale. A stale suggestion
 can only be rejected: the review says the Canvas changed since and offers
 **Reject all** alone. Changing the setting, either way, is the one version that
 leaves a waiting suggestion open to accept. That version differs from the head
@@ -5513,7 +5517,8 @@ third party and makes a core capability depend on one vendor.
   default, refused without a repository destination) commits only the files
   it just wrote, refuses when other work is staged, and never pushes.
   Settings changes need the current `expectedVersion`. An external edit comes
-  back only through an explicit re-import that appends a version. The
+  back only through an explicit re-import that appends a version, directly
+  even where the agent [suggests its changes](#suggestions-from-the-agent). The
   `/api/artifacts/mirror` route answers a local window or a paired device
   (maintainer decision, 2026-11-12): the server admits a device the host's own
   person paired and refuses a hub-introduced or restricted one; the paired
