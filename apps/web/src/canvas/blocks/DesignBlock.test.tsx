@@ -1073,7 +1073,7 @@ describe("running prototype", () => {
   it("cannot run where the host serves no prototypes, and shows why a refused run stopped", async () => {
     render(<CanvasDocument definition={{ ...canvasFixture, blocks: [prototype()] }} />);
     expect(screen.queryByRole("button", { name: "Run" })).toBeNull();
-    expect(screen.getByText(/runs only in Octant/)).toBeVisible();
+    expect(screen.getByText(/this window does not run prototypes/)).toBeVisible();
     cleanup();
 
     const { runtime } = runRuntime({

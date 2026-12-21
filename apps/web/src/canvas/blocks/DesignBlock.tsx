@@ -1716,9 +1716,12 @@ function RunningDesignBlock({
   );
   const notices = (
     <>
+      {/* A paired browser and a Nightly client window are given no run
+          host, so they say where the prototype does run. */}
       {runtime === undefined ? (
         <p className="canvas-design__notice">
-          This prototype runs its own script, which runs only in Octant.
+          This prototype runs its own script, and this window does not run prototypes. Open it in
+          the Octant app, or in a browser on the computer that holds it.
         </p>
       ) : null}
       {runtime !== undefined && !contained && state.kind !== "running" ? (

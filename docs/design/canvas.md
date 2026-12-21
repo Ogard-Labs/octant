@@ -3525,6 +3525,7 @@ nothing. Not measured: the packaged macOS app.
 desktop app. A browser the host's own person paired offers the switch, which
 changes what pages on the host may reach; its own pages are served without a
 token, and its shell runs no prototype yet. A Nightly client window does not run prototypes.
+In a window that does not run them, a prototype says so and names where it runs.
 
 Rationale: a looser page policy (`connect-src https:`) was rejected because a
 browser would then connect from the person's machine, with its address, to
