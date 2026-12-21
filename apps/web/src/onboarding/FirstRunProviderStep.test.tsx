@@ -314,7 +314,7 @@ describe("FirstRunProviderStep", () => {
     // provider is ready would contradict the status directly above (`BOOT-02`).
     expect(screen.queryByText(/Chat cannot answer yet/)).toBeNull();
     expect(screen.getByRole("note")).toHaveTextContent(
-      /cannot reach its own provider registry, so it cannot say whether Chat can answer/,
+      /cannot reach its provider registry to check which providers are ready/,
     );
   });
 
@@ -333,7 +333,7 @@ describe("FirstRunProviderStep", () => {
     expect(screen.getByRole("note")).toHaveTextContent(/still checking/);
   });
 
-  it("still says Chat cannot answer when no provider is configured", () => {
+  it("says when no provider is configured", () => {
     mount({
       readiness: summarizeFirstRunReadiness({
         providerStatus: "ready",

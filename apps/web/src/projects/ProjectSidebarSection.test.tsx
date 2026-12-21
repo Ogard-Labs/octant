@@ -627,6 +627,8 @@ describe("ProjectSidebarSection chat thread nesting", () => {
   it("keeps an unavailable thread list actionable without hiding Projects", async () => {
     const user = userEvent.setup();
     const onRetryThreads = vi.fn();
+    const onRetryOther = vi.fn();
+    const onRetryLoading = vi.fn();
     render(
       <ProjectSidebarSection
         archivedProjects={[]}
@@ -640,10 +642,19 @@ describe("ProjectSidebarSection chat thread nesting", () => {
         threadsPending
         threadNotices={
           <ProjectThreadStatus
-            errorMessage="Work threads are unavailable."
-            onRetry={onRetryThreads}
-            source="Work"
-            status="unavailable"
+            sources={[
+              {
+                status: "unavailable",
+                errorMessage: "The host refused the list.",
+                onRetry: onRetryThreads,
+              },
+              {
+                status: "unavailable",
+                errorMessage: "The host refused the list.",
+                onRetry: onRetryOther,
+              },
+              { status: "loading", onRetry: onRetryLoading },
+            ]}
           />
         }
       />,
@@ -651,10 +662,12 @@ describe("ProjectSidebarSection chat thread nesting", () => {
 
     expect(screen.getByRole("button", { name: "Collapse Test" })).toBeVisible();
     expect(screen.getByRole("status", { name: "Thread list status" })).toHaveTextContent(
-      "Work threads are unavailable.",
+      /^The host refused the list\.\s*Retry threads$/,
     );
-    await user.click(screen.getByRole("button", { name: "Retry Work threads" }));
+    await user.click(screen.getByRole("button", { name: "Retry threads" }));
     expect(onRetryThreads).toHaveBeenCalledOnce();
+    expect(onRetryOther).toHaveBeenCalledOnce();
+    expect(onRetryLoading).not.toHaveBeenCalled();
   });
 });
 

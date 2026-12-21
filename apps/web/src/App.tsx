@@ -3717,7 +3717,7 @@ function LaunchedShell(
             ) {
               setWindowNotice(
                 couldNotDo(
-                  "That computer is no longer available for Code. Reconnect and try again.",
+                  "That computer is no longer available for this thread. Reconnect and try again.",
                 ),
               );
               return;
@@ -10885,7 +10885,7 @@ function LaunchedShell(
     if (project === undefined) return false;
     const selection = preferredChatSelection;
     if (selection === undefined && chatProviderGroups.length > 0) {
-      setDraftError("No visible Chat model is available. Re-enable a model in Settings first.");
+      setDraftError("No model is visible for this thread. Re-enable a model in Settings first.");
       return false;
     }
     const title = prompt.length > 60 ? `${prompt.slice(0, 57)}…` : prompt;
@@ -10927,7 +10927,7 @@ function LaunchedShell(
         });
         if (changed?.kind !== "thread-updated") {
           chatController.reportError(
-            "The selected Chat provider and model could not be applied. Retry from the open thread.",
+            "The selected provider and model could not be applied. Retry from the open thread.",
           );
           seedOpenedComposerDraft(
             "chat",
@@ -11282,8 +11282,7 @@ function LaunchedShell(
       }
       if (created?.kind !== "managed-thread-created" && created?.kind !== "thread-created") {
         showDraftError(
-          codeController.lastExecuteError.current?.message ??
-            "The Code thread could not be created.",
+          codeController.lastExecuteError.current?.message ?? "The thread could not be created.",
         );
         return false;
       }
@@ -11447,7 +11446,7 @@ function LaunchedShell(
       showDraftError(
         error instanceof Error && error.message !== ""
           ? error.message
-          : "The Code thread could not be created.",
+          : "The thread could not be created.",
       );
       return false;
     } finally {
@@ -11513,7 +11512,7 @@ function LaunchedShell(
         const draftSelection = preferredChatSelection;
         if (draftSelection === undefined && chatProviderGroups.length > 0) {
           showDraftError(
-            "No visible Chat model is available. Re-enable a model in Settings first.",
+            "No model is visible for this thread. Re-enable a model in Settings first.",
           );
           return false;
         }
@@ -11539,7 +11538,7 @@ function LaunchedShell(
           showDraftError(
             chatController.lastExecuteError.current ??
               chatController.errorMessage ??
-              "The chat thread could not be created.",
+              "The thread could not be created.",
           );
           return false;
         }
@@ -11588,7 +11587,7 @@ function LaunchedShell(
                 )
               ) {
                 chatController.reportError(
-                  "The selected Chat provider and model could not be applied. Retry from the open thread.",
+                  "The selected provider and model could not be applied. Retry from the open thread.",
                 );
                 seedOpenedComposerDraft(
                   "chat",
@@ -11609,7 +11608,7 @@ function LaunchedShell(
             );
             showDraftError(
               chatController.lastExecuteError.current ??
-                "The selected Chat provider and model could not be applied. Open the thread to retry.",
+                "The selected provider and model could not be applied. Open the thread to retry.",
             );
             return false;
           }
@@ -11731,7 +11730,7 @@ function LaunchedShell(
         // sent the user hunting for a Project they had already chosen when the
         // real answer was that Code had not finished loading on this host.
         if (project?.type !== "code") {
-          setDraftError("Choose a Code Project before starting a thread.");
+          setDraftError("Choose a Project before starting a thread.");
           return false;
         }
         if (codeController.bootstrap === undefined) {
@@ -11767,7 +11766,7 @@ function LaunchedShell(
           return false;
         }
         if (prepared.checkout.head.kind !== "branch") {
-          setDraftError("Create or select a branch before starting a Code thread.");
+          setDraftError("Create or select a branch before starting a thread.");
           return false;
         }
         const codeDraftSelection = resolveDraftProviderSelection(
@@ -11778,15 +11777,13 @@ function LaunchedShell(
           codeDraftSelection?.providerInstanceId ?? codeProviderChoices[0]?.instanceId;
         const modelId = codeDraftSelection?.modelId ?? codeProviderChoices[0]?.modelId;
         if (providerInstanceId === undefined || modelId === undefined) {
-          setDraftError(
-            "No provider is available. Configure a provider before starting a Code thread.",
-          );
+          setDraftError("No provider is available. Configure a provider before starting a thread.");
           return false;
         }
         // The composer reads the outcome from the prompt and always sends one;
         // a thread never starts without a delivery target to be Done against.
         if (deliveryOutcome === undefined) {
-          setDraftError("Confirm a delivery outcome before starting a Code thread.");
+          setDraftError("Confirm a delivery outcome before starting a thread.");
           return false;
         }
         const timestamp = new Date().toISOString();
@@ -11828,7 +11825,7 @@ function LaunchedShell(
           ...(terminalSession === undefined ? {} : { terminalSession }),
         });
         if (created?.kind !== "thread-created") {
-          setDraftError("The Code thread could not be created.");
+          setDraftError("The thread could not be created.");
           return false;
         }
         await linkStartedTodo(sentFromTodo, "code", String(created.thread.id));
@@ -11940,7 +11937,7 @@ function LaunchedShell(
                   }
                 : undefined;
           if (project === undefined) {
-            showDraftError("No active Work Project is available.");
+            showDraftError("No active Project is available for this thread.");
             return false;
           }
           if (providerInstanceId === undefined || modelId === undefined) {
@@ -13233,7 +13230,7 @@ function LaunchedShell(
               );
             }}
             onAddCodeFolders={async (folders, initializeGit) => {
-              let refusal = "This computer cannot add Code Projects here.";
+              let refusal = "This computer cannot add a folder here.";
               const destinationHostId = refuseUnlessCreatableDestination({
                 action: "create-project",
                 requiredCapability: "code",

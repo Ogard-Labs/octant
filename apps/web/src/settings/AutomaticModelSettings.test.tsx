@@ -94,6 +94,9 @@ describe("Automatic model calls", () => {
     const user = userEvent.setup();
     const source = screen.getByRole("combobox", { name: "Thread title source" });
     expect(source).toHaveTextContent("Use first message");
+    expect(source).toHaveAccessibleDescription(
+      /Choose how Octant names new threads\. .*an excerpt of the first message\./,
+    );
     await chooseSelectFieldOption(user, source, "API endpoint");
     const api = screen.getByRole("combobox", { name: "API endpoint model" });
     await user.click(api);

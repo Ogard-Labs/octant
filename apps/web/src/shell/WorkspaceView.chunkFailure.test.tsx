@@ -28,9 +28,9 @@ describe("WorkspaceView Code chunk failure", () => {
     render(<WorkspaceView {...props()} />);
 
     expect(
-      await screen.findByRole("heading", { name: "Code surface unavailable" }, { timeout: 5_000 }),
+      await screen.findByRole("heading", { name: "View unavailable" }, { timeout: 5_000 }),
     ).toBeVisible();
-    expect(screen.getByText("Reload Octant to retry this Code surface.")).toBeVisible();
+    expect(screen.getByText("Reload Octant to try opening this view again.")).toBeVisible();
     expect(screen.getByRole("button", { name: "Reload Octant" })).toBeVisible();
   });
 });
