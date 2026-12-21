@@ -7,9 +7,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
+  container: rich-text-editor / inline-size;
 }
 
 .rich-text-editor__toolbar,
+.rich-text-editor__more-tools,
 .rich-text-editor__table-tools {
   display: flex;
   flex-wrap: wrap;
@@ -27,8 +29,41 @@
   z-index: var(--oct-z-sticky);
 }
 
+.rich-text-editor__more-tools,
 .rich-text-editor__table-tools {
   align-self: flex-start;
+}
+
+/* The bar wraps a group at a time, so no button stands alone on a line. */
+.rich-text-editor__group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* The whole bar takes about 55rem on one line (770px at the default
+   interface size). Narrower, the less-used tools (strikethrough, quote, code
+   block, table, undo and redo, and Markdown) move to the More formatting row,
+   and the bar keeps one line down to about 37rem: at 590px the whole bar
+   wrapped Redo alone onto a second line. */
+.rich-text-editor__toolbar .rich-text-editor__more,
+.rich-text-editor__more-tools {
+  display: none;
+}
+
+@container rich-text-editor (width < 56rem) {
+  .rich-text-editor__toolbar [data-overflow] {
+    display: none;
+  }
+
+  .rich-text-editor__toolbar .rich-text-editor__more {
+    display: inline-grid;
+  }
+
+  .rich-text-editor__more-tools {
+    display: flex;
+  }
 }
 
 .rich-text-editor__rule {
@@ -77,12 +112,23 @@
   font-weight: var(--oct-weight-strong);
 }
 
+/* A task's box stands where a list's bullet does, on its text's first line,
+   and its text keeps the column every item's text starts at. As a mark
+   before the item's paragraph, the box stood on a line of its own. */
 .rich-text-editor__content li[data-task] {
+  display: grid;
+  grid-template-columns: var(--oct-space-4) minmax(0, 1fr);
+  align-items: baseline;
+  margin-inline-start: calc(var(--oct-space-4) * -1);
   list-style: none;
 }
 
+.rich-text-editor__content li[data-task] > * {
+  grid-column: 2;
+}
+
 .rich-text-editor__content li[data-task]::before {
-  margin-inline-end: var(--oct-space-1);
+  grid-column: 1;
   color: var(--oct-meta);
   content: "☐";
 }

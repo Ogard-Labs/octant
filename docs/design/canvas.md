@@ -879,6 +879,10 @@ and every export are unchanged.
   bold, italic, strikethrough, code, a link (`http` or `https` only), heading
   and subheading, lists, a checklist, a quote, a code block, a table in the
   text with row and column tools, undo, redo, **Markdown**, and **Done**. The
+  bar's tools wrap a group at a time, never a lone button; where the editor is
+  narrower than the whole bar, strikethrough, the quote, the code block, the
+  table, undo, redo, and **Markdown** move to a **More formatting** row the bar
+  opens in place, so the bar stays one line and the editor stays open. The
   common shortcuts and Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `,
   `[ ]`, `**`, `*`, `~~`, and backticks) work as typed. Escape, Mod-Enter,
   Done, or leaving the block finishes. **Markdown** shows the block's Markdown

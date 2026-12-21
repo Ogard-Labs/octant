@@ -28,6 +28,27 @@ describe("RichTextEditor", () => {
     }
   });
 
+  it("holds the less-used tools in a More formatting row, with the editor still open", async () => {
+    const onEditSource = vi.fn();
+    const { onChange, onDone } = setup("Plain line.", { onEditSource });
+    const more = screen.getByRole("button", { name: "More formatting" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("toolbar", { name: "More formatting" })).not.toBeInTheDocument();
+
+    fireEvent.click(more);
+    expect(more).toHaveAttribute("aria-expanded", "true");
+    const row = screen.getByRole("toolbar", { name: "More formatting" });
+    expect(more).toHaveAttribute("aria-controls", row.id);
+    for (const name of ["Strikethrough", "Quote", "Code block", "Table", "Undo", "Redo"]) {
+      expect(within(row).getByRole("button", { name })).toBeInTheDocument();
+    }
+    fireEvent.click(within(row).getByRole("button", { name: "Quote" }));
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("> Plain line."));
+    fireEvent.click(within(row).getByRole("button", { name: "Markdown" }));
+    expect(onEditSource).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   it("turns a line into a heading and writes Markdown, never HTML", async () => {
     const { onChange } = setup("Plain line.");
     fireEvent.click(screen.getByRole("button", { name: "Heading" }));
