@@ -1793,11 +1793,15 @@ second, indented paragraph); a titled empty state with a sentence and an
 outline button was an older look. A dated reading (Provider limits' last update, Octant health's peaks)
 uses the short date, the full date in the tooltip. History leads with the total and provider
 list beside a daily chart. A period with no recorded request says so once, as
-one quiet line (**No usage in this period**) in place of the total, Totals and
+one quiet line (**No usage in this period.**) in place of the total, Totals and
 the breakdown, with Source coverage kept below it; it led with a 36px
-**Unavailable** over a row of zeros. A read that failed with nothing to show says
-so once, in a danger notice (**History could not be read. Refresh to try
-again.**), with no total, tiles or empty breakdown under it: a grey line, an
+**Unavailable** over a row of zeros. In Settings that line is the Overview
+group's one grey row, as every empty Settings group's is, not a title over a
+hint. A read that failed with nothing to show says
+so once, in a danger notice (**History could not be read.**) with its own
+**Try again**, since a notice that said "Refresh to try again" left the person
+to find the refresh mark at the toolbar's end; there is no total, tiles or
+empty breakdown under it: a grey line, an
 **Unavailable** total and six Unavailable tiles said it four times. Totals stand
 three to a row in Settings, so the six tiles' labels wrap alike. Keep the estimate label and info mark together.
 Each row shows the swatch, provider glyph and full name, with the primary
@@ -1817,9 +1821,11 @@ named with its readings.
 
 Totals follow in one horizontal stat strip: processed tokens, cached input, uncached input, output, input cache hit rate, and estimated cache savings above **Tokens by type**, one stacked bar of input, cache read, cache write and output, with a legend of each. Input already includes cache reads and writes, so input no request measured by type is its own part (Input not broken down); a type nobody measured reads Unavailable, and a partly measured one says how many requests measured it. The bar carries no cost split: the history has one cost per request, not one per token type.
 
-Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row leads with its rank by the selected measure, its provider glyph and model name in words (the id in its tooltip), and draws a proportional provider-coloured share bar directly beneath the model name. Individual chart readings also have a disclosed table, at the row label's size,
+Cost and Tokens share the same geometry. Model and Day breakdowns are compact read-only tables; a model row, ordered by the selected measure, leads with its provider glyph and model name in words (the id in its tooltip), and its share is the Share figure alone: a rank before the name and a share bar under it said the share twice, and the bar in a provider's colour could hardly be seen on the dark ground. Individual chart readings also have a disclosed table, at the row label's size,
 its first column left-aligned and its figures right-aligned, and in Settings it
-grows with its rows rather than scroll inside the card. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
+grows with its rows rather than scroll inside the card; opened, it takes the
+card's width under the chart, the total and providers standing above it, since
+in the chart's column it grew the card beside an empty left column. Unknown prices and missing quota measurements are unavailable, never zero. API estimates, provider-recorded costs, pricing revisions, and measured-record coverage remain distinguishable.
 
 Explanations wait behind an info mark that opens on hover or a press: where the
 history comes from, that costs are in USD and are not a subscription invoice,

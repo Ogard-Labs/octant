@@ -367,36 +367,6 @@
   background: var(--octant-palette-orange);
   border: 0;
 }
-.provider-history__model-cell {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: var(--oct-space-3);
-}
-.provider-history__model-main {
-  display: grid;
-  gap: var(--oct-space-1);
-  min-width: 0;
-}
-.provider-history__rank {
-  min-width: 2ch;
-  color: var(--oct-muted);
-  font-variant-numeric: tabular-nums;
-}
-.provider-history__share {
-  display: block;
-  width: min(100%, 240px);
-  height: 3px;
-  overflow: hidden;
-  background: transparent;
-  border-radius: var(--oct-radius-pill);
-}
-.provider-history__share-fill {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--usage-provider-color, var(--oct-accent));
-}
 .provider-history__section-heading {
   display: flex;
   align-items: center;
@@ -541,4 +511,17 @@
 }
 .settings-view .provider-history__totals {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* The toolbar's last control ends on the rows' control edge, 16px inside the
+   groups' edge, as every Settings control does. */
+.settings-view .settings-usage-stack .provider-history__header {
+  padding-inline-end: var(--oct-settings-row-inset);
+}
+
+/* Opened, the chart's readings take the card's width under the chart: in the
+   chart's column they grew the card by their rows' height beside an empty
+   left column. The total and providers then stand above the chart. */
+.settings-view .provider-history__overview:has(.provider-history__chart-data[open]) {
+  grid-template-columns: minmax(0, 1fr);
 }

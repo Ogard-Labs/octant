@@ -150,10 +150,9 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // A pooled window's placeholder for an account with no reading stands in
   // the meter track beside the other accounts' meters, so it keeps their shape.
   ".provider-limits__segment-empty",
-  // Usage's token bar and a model's share bar are meters; the pace mark is a
-  // thin tick standing on a limit's meter, rounded at its ends as the meter is.
+  // Usage's token bar is a meter; the pace mark is a thin tick standing on a
+  // limit's meter, rounded at its ends as the meter is.
   ".provider-history__token-bar",
-  ".provider-history__share",
   ".provider-limits__pace",
   // Vitals' meters, one style for every reading with a maximum.
   ".vitals__meter",
