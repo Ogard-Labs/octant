@@ -2092,7 +2092,8 @@ Allow network switch
   the phone's `slide-png`), and in a share until its viewer runs it. The
   still is the host's picture of the slide's running page: the preview page
   starts it from the frame the slide names and takes it once it has run for
-  800 ms, as every picture of a running design is taken. A design in the
+  800 ms, counted from when its frame has loaded rather than from when the
+  page around it was ready, as every picture of a running design is taken. A design in the
   workspace theme is drawn in the picture's theme, as its page runs: the
   Canvas's look, else the theme of the window or phone that asked, else
   light. Until that arrives, or where the host has no browser, the slide

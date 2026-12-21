@@ -189,10 +189,12 @@ describe("a preview's watch on running designs under Reduce motion", () => {
       getAttribute: async (_selector: string, name: string) =>
         name === "data-canvas-preview" ? "ready" : null,
       waitForTimeout: async () => undefined,
+      // The designs' frames are drawn and loaded already.
+      frames: () => [],
       locator: (selector: string) =>
         selector === ".canvas-preview-page"
           ? { boundingBox: async () => ({ x: 0, y: 0, width: 400, height: 300 }) }
-          : { all: async () => hosts },
+          : { all: async () => hosts, count: async () => 0 },
       screenshot: async () => new Uint8Array([9]),
     };
     let opened = 0;
@@ -495,6 +497,89 @@ describe("picture export of a design", () => {
         await rm(assets, { recursive: true, force: true });
       }
     }
+
+    it("counts a running slide's settle from when its page has loaded, not from when the deck is ready", async () => {
+      const log: string[] = [];
+      let load: () => void = () => undefined;
+      const runningPage = {
+        url: () => `${CANVAS_PREVIEW_ORIGIN}/design-page/0`,
+        // The page loads late, after the deck around it said it was ready.
+        waitForLoadState: async () => {
+          log.push("wait for the running page");
+          await new Promise<void>((resolve) => {
+            load = resolve;
+          });
+          log.push("running page loaded");
+        },
+      };
+      const tab = {
+        goto: async () => undefined,
+        waitForSelector: async () => undefined,
+        getAttribute: async () => "ready",
+        frames: () => [{ url: () => `${CANVAS_PREVIEW_ORIGIN}/canvas-preview.html` }, runningPage],
+        waitForTimeout: async (ms: number) => {
+          log.push(`settle ${String(ms)}`);
+        },
+        waitForFunction: async () => {
+          log.push("frames settled");
+        },
+        locator: (selector: string) => ({
+          count: async () => 1,
+          nth: () => ({
+            screenshot: async () => {
+              log.push(`screenshot ${selector}`);
+              return new Uint8Array([1]);
+            },
+          }),
+        }),
+      };
+      const assets = await mkdtemp(join(tmpdir(), "octant-canvas-export-"));
+      try {
+        await mkdir(join(assets, "canvas-preview"));
+        await writeFile(
+          join(assets, "canvas-preview", "canvas-preview.html"),
+          "<html><head></head><body></body></html>",
+        );
+        const renderer = createPlaywrightCanvasPreviewRenderer({
+          webAssetsPath: assets,
+          executableCandidates: ["/nonexistent/chromium"],
+          executable: async () => true,
+          launch: async () =>
+            ({
+              newContext: async () => ({
+                route: async () => undefined,
+                newPage: async () => tab,
+                close: async () => undefined,
+              }),
+              close: async () => undefined,
+            }) as never,
+        });
+        const drawing = renderer.renderPictures({
+          format: "png",
+          theme: "light",
+          subject: {
+            kind: "slides",
+            definition,
+            deckBlockId: decodeCanvasBlockId("review"),
+            designPages: [{ blockId: "orbit", html: "<p>orbit</p>" }],
+          },
+        });
+        await vi.waitFor(() => expect(log).toContain("wait for the running page"));
+        // Until the page has loaded its settle has not begun, and nothing is cut.
+        expect(log).toEqual(["wait for the running page"]);
+        load();
+        await expect(drawing).resolves.toMatchObject({ kind: "rendered" });
+        expect(log).toEqual([
+          "wait for the running page",
+          "running page loaded",
+          "settle 800",
+          "frames settled",
+          "screenshot .canvas-deck-print__slide",
+        ]);
+      } finally {
+        await rm(assets, { recursive: true, force: true });
+      }
+    });
 
     it("cuts a 1920 by 1080 picture of each slide once the frames have settled", async () => {
       const log: string[] = [];

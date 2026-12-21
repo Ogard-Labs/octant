@@ -259,6 +259,8 @@ const SETTLE_TIMEOUT_MS = 15_000;
  * is not seen by a preview.
  */
 const RUNNING_DESIGN_SETTLE_MS = 800;
+/** How often a tab is asked whether its running pages' frames have begun to load. */
+const RUNNING_PAGE_POLL_MS = 50;
 /**
  * How long a running design's page is watched under Reduce motion, after its
  * settle, for a picture that keeps changing.
@@ -670,8 +672,35 @@ export function createPlaywrightCanvasPreviewRenderer(
       timeout: SETTLE_TIMEOUT_MS,
     });
     if ((await tab.getAttribute("html", "data-canvas-preview")) !== "ready") return undefined;
-    if (runningDesigns) await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+    if (runningDesigns) await settleRunningPages(tab);
     return tab;
+  }
+
+  /**
+   * Gives the running pages a tab drew their settle from when they start,
+   * not from when the page around them said it was ready, which comes before
+   * its frames load: each running page's frame is waited for until it has
+   * loaded and run its first script, within the page's own settle time, and
+   * only then is the settle counted, so a page that loads late is not cut
+   * before it drew.
+   */
+  async function settleRunningPages(tab: Page): Promise<void> {
+    const deadline = Date.now() + SETTLE_TIMEOUT_MS;
+    const drawn = await tab.locator(`iframe[src*="${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}"]`).count();
+    const pages = () =>
+      tab.frames().filter((frame) => canvasPreviewDesignPageIndex(frame.url()) !== undefined);
+    // A frame is named by its page's address once its navigation begins.
+    while (pages().length < drawn && Date.now() < deadline) {
+      await tab.waitForTimeout(RUNNING_PAGE_POLL_MS);
+    }
+    await Promise.all(
+      pages().map((frame) =>
+        frame
+          .waitForLoadState("load", { timeout: Math.max(1, deadline - Date.now()) })
+          .catch(() => undefined),
+      ),
+    );
+    await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
   }
 
   /** Every picture of one request, drawn in a browser of its own. */
