@@ -232,7 +232,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
             disabled={disabled}
             onClick={() => fileInput.current?.click()}
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             {busy === "upload" ? "Reading photo…" : "Upload photo"}
           </OctantButton>
@@ -244,7 +244,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
               )
             }
             type="button"
-            variant="ghost"
+            variant="secondary"
           >
             {busy === "gravatar" ? "Checking Gravatar…" : "Use Gravatar"}
           </OctantButton>
@@ -256,7 +256,7 @@ export function ProfileEditor(props: ProfileEditorProps) {
                 setAvatar({ kind: "initials" });
               }}
               type="button"
-              variant="ghost"
+              variant="secondary"
             >
               Use initials
             </OctantButton>

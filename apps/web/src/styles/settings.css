@@ -2675,6 +2675,21 @@ textarea.settings-view__text-input {
   grid-row: 1;
 }
 
+/* The name grows with what is typed, leftward from the row's end, so a long
+   name shows whole (Octant keeps 64 characters): at a fixed 288px it scrolled
+   inside its field. It never draws narrower than the email field under it. */
+.settings-view .profile-editor__field--name {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.settings-view .profile-editor__field--name > input {
+  justify-self: end;
+  width: auto;
+  min-width: calc(1.6 * var(--oct-settings-control));
+  max-width: 100%;
+  field-sizing: content;
+}
+
 /* A floated legend is an ordinary child, so the colour row lays out as the
    others do: its name on the left, the swatches at the row's end. */
 .settings-view fieldset.profile-editor__field {
@@ -5910,6 +5925,15 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 
 .settings-view .setrow[data-dependent="inactive"] > .setrow-label {
   color: var(--octant-text-secondary);
+}
+
+/* Its switch steps back with it: one that is on keeps its place on a faint
+   track, so it never reads as on while the row above is off. Only dimmed,
+   it looked like an on switch in a window behind another. */
+.settings-view
+  .setrow[data-dependent="inactive"]
+  .octant-switch[data-slot="switch"][data-checked] {
+  --oct-accent: color-mix(in srgb, var(--octant-text-secondary) 36%, var(--octant-control));
 }
 
 /* A switch that is on inverts its focus edge to its thumb's ink. From the

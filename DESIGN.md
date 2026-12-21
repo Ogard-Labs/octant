@@ -3000,7 +3000,9 @@ The kit is `settings/primitives.tsx`; contents are in
   (`OctantFieldError`, the field `aria-invalid`), never under the section's
   last row. A row that matters only while the row above it is on
   (`dependent`) stands one step in and reads in the secondary ink while that
-  row is off. A folded
+  row is off, a switch of it that is on keeping its place on a faint track
+  (only dimmed, it looked like an on switch in a window behind
+  another). A folded
   section's title reads at the row label's size and regular weight, as every
   other fold's does, and its head takes the row hover wash over its whole
   rail, as a row a person presses does. A compact row is
