@@ -530,8 +530,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   cursor: ew-resize;
 }
 
-/* Prototype: the selected layer's link handle sits beyond its right edge at
-   the app's size whatever the zoom. A link being drawn runs from it to the
+/* Prototype: the selected layer's link handle, a control at the control
+   radius, sits beyond its right edge at the app's size whatever the zoom. A link being drawn runs from it to the
    pointer, every frame it may reach is ringed, and the one under the pointer
    takes the accent. */
 .design-studio__connect-handle {
@@ -545,7 +545,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: 0;
   display: grid;
   place-items: center;
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   background: var(--oct-accent);
   color: var(--oct-accent-on);
   pointer-events: auto;
@@ -581,7 +581,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__frame-entrance {
   margin-left: var(--oct-space-2);
   padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   background: var(--oct-accent-soft);
   color: var(--oct-fg);
   font-size: var(--oct-text-xs);
@@ -619,7 +619,7 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   padding: var(--oct-space-1) var(--oct-space-3);
   overflow: hidden;
   border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-pill);
+  border-radius: var(--oct-radius-sm);
   background: var(--oct-surface);
   box-shadow: var(--oct-shadow-float);
   color: var(--oct-fg);
