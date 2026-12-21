@@ -3023,7 +3023,8 @@ describe("App", () => {
     const pane = await screen.findByRole("region", {
       name: "Workspace pane: Controller foundation",
     });
-    await user.click(await screen.findByRole("button", { name: /^Decisions/ }));
+    // The empty side panel also offers the tool. Only the sidebar counts this thread's cards.
+    await user.click(await screen.findByRole("button", { name: "Decisions, 1 waiting" }));
     const tabs = await screen.findByRole("tablist", { name: "Side panel" }, { timeout: 5000 });
     expect(within(tabs).getByRole("tab", { name: "Decisions" })).toHaveAttribute(
       "aria-selected",
