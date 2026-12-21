@@ -16,6 +16,7 @@ import {
   threadRowShortAge,
 } from "./ProjectThreadList";
 import { mergeThreadRowActions } from "./mergeThreadRowActions";
+import { notePointer } from "./pointerRest";
 import { ServerCodeProjectsContext } from "./serverProjectEntries";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { SidebarRowPropertiesContext } from "../shell/sidebarRowProperties";
@@ -701,6 +702,29 @@ describe("ProjectThreadRows", () => {
 
     await user.unhover(row);
     stack.remove();
+    await user.hover(row);
+    expect(await findThreadDetails()).toBeVisible();
+  });
+
+  it("keeps a row's details card closed when the row slides under a pointer that has not moved, and opens it once the pointer moves onto a row", async () => {
+    const user = userEvent.setup();
+    render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    // The pointer moved and stopped; a pin then moved the list, and the row
+    // that arrived under it was reported as entered at the same position.
+    act(() => {
+      notePointer("mousemove", 40, 120);
+      notePointer("mouseover", 40, 120);
+    });
+    await user.hover(row);
+    // Well past the card's 400ms delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(screen.queryByRole("group", { name: "Thread details" })).toBeNull();
+
+    act(() => {
+      notePointer("mousemove", 44, 124);
+    });
+    await user.unhover(row);
     await user.hover(row);
     expect(await findThreadDetails()).toBeVisible();
   });

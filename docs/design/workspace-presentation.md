@@ -345,7 +345,9 @@ lead with a clock and the wake time directly below the title. Put **Last active*
 and the age of the conversation activity recorded at snooze time beneath it
 in quieter ink. Omit that line when the time is unknown. Keep state badges
 separate. Keep the hover card closed while the row's context menu is open
-so it cannot cover the submenu arrows, and while a notice shows, which
+so it cannot cover the submenu arrows; the row keeps the pointer's wash
+meanwhile, so a long list shows which thread the menu acts on. Keep it
+closed too while a notice shows, which
 stands over everything at the window's top and would cover the card. The card
 names the thread's model as the composer does ("Atlas Large"), after its
 provider's glyph, never the provider's name and the rest of the model's
@@ -581,7 +583,11 @@ sidebar the issue key truncates first, so its "+N" and the counts after it stay
 whole; its tooltip and name keep the whole key.
 
 Pointing at a row, or focusing it, opens its details card after a short delay,
-beside the sidebar. At 960px and below, where the side panel is a sheet, it
+beside the sidebar. A row that arrives under a pointer at rest (a pin or a
+settle reorders the list, the list scrolls) is not pointed at: no card opens
+until the pointer moves again, while a row reached with the keys still opens
+its own. A card that opened by itself after a pin covered the list the person
+was still reading. At 960px and below, where the side panel is a sheet, it
 opens under its row instead (over it when the row is near the list's foot), as
 wide as the row: beside the sidebar it lay over the thread's text. A card
 open while the window crosses 960px closes until its row is approached again,
