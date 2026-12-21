@@ -30,6 +30,13 @@
   font-weight: var(--oct-weight-medium);
 }
 
+/* Steps grow with what is typed up to five lines, then scroll inside the
+   field: grown without end, every new line moved the dialog's top. */
+.thread-plan__field > textarea {
+  max-height: calc(5lh + 2 * var(--oct-space-2) + 2px);
+  overflow-y: auto;
+}
+
 /* Actions end the sheet at its trailing edge, Cancel before the default action,
    like any Mac sheet. A full-width button under the fields read as a web form. */
 .thread-plan__actions {

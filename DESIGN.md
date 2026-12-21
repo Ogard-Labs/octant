@@ -2254,7 +2254,9 @@ is costly to render mounts only while open.
 ### OctantTextarea
 
 - **Purpose.** A multi-line field. At least 52px, 8px padding, the field paint
-  and type of `OctantInput`; it grows with its content.
+  and type of `OctantInput`; it grows with its content. New plan's Steps stop
+  at five lines and scroll inside: grown without end, each line moved the
+  centred dialog's top.
 - **Composer.** Given `composer-input` it drops the field recipe; `.composer-input`
   owns its 12px padding, its one-line 44px minimum, its 180px maximum and its
   placeholder in the meta ink.
