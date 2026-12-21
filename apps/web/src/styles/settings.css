@@ -1628,11 +1628,28 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
 }
 
 /* A fold's head is a row a person presses, so it takes the row hover wash
-   over its whole rail, rounding where its group's corner is; pointed at,
-   Compaction's Each account rows changed nothing. A provider's details fold
-   stands on its row's text edge with no rail of its own, so it keeps none. */
+   over its whole rail; pointed at, Compaction's Each account rows changed
+   nothing. Its wash and focus edge take a filled row's corners, and the
+   card's where the head is the card's first or last row. It names the corners
+   itself: a summary inherits through its fold's slot, which has none, so
+   `inherit` left a square focus edge. A provider's details fold stands on its
+   row's text edge with no rail of its own, so it keeps none. */
 .settings-view .setfold:not(.provider-details__fold) > .setfold__head {
-  border-radius: inherit;
+  border-radius: var(--oct-radius-sm);
+}
+
+.settings-view .settings-card-section--open > .setgroup > .setfold:first-child > .setfold__head {
+  border-start-start-radius: var(--oct-radius-md);
+  border-start-end-radius: var(--oct-radius-md);
+}
+
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  > .setfold:last-child:not([open])
+  > .setfold__head {
+  border-end-start-radius: var(--oct-radius-md);
+  border-end-end-radius: var(--oct-radius-md);
 }
 
 .settings-view .setfold[open] > .setfold__head {
