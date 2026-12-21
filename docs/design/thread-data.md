@@ -278,6 +278,15 @@
   removal, and Host settings shows the step's own words: what stopped it,
   naming the file, and what to do. A paired device is told to run the purge
   on that computer to see why, without the path, for the reason above.
+  Navigator owns its private conversation for the lifetime of its host binding.
+  The host leaves it out of automatic settling and archiving, even if an earlier
+  host already marked it complete. If an earlier host archived it, an explicit
+  open restores the same conversation. Polling never restores it, and deleted
+  conversations stay deleted. Ordinary retention settings omit the bound
+  conversation, including earlier windows and tombstones. Host and Project
+  purges skip it. A direct retention change or
+  purge treats it as an unknown thread, so cleanup cannot leave Navigator
+  bound to an erased transcript.
   The effective window is the most specific one set
   (thread, then Project, then host, else forever). A thread-scoped purge
   erases the named thread; a Project- or host-scoped purge erases only threads

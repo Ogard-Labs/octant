@@ -178,8 +178,10 @@ describe("the Diagnostics page", () => {
     const { client } = mount(async () => troubledReport);
     await screen.findByRole("region", { name: "Headline figures" });
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Filter diagnostics by mode" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Work" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: "Older folder threads" }));
 
     // One read for the span and one for the span before it, for each headline's change.
     await waitFor(() => {
@@ -336,8 +338,10 @@ describe("the Diagnostics report copy", () => {
     expect(copy).toBeEnabled();
     hold = true;
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Filter diagnostics by mode" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Work" }));
+    await userEvent.click(
+      screen.getByRole("combobox", { name: "Filter diagnostics by thread type" }),
+    );
+    await userEvent.click(await screen.findByRole("option", { name: "Older folder threads" }));
 
     expect(
       await screen.findByText(/Updating… figures shown are for the previous filters/),

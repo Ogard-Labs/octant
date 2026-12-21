@@ -1691,6 +1691,21 @@ describe("CanvasWorkspaceTab", () => {
     }
   });
 
+  it("draws a Canvas without a look with its section headings under its title", () => {
+    // jsdom has no layout: this holds the rules. Without them a heading block
+    // took the page's bare h2, 44px under the Canvas's 22px title.
+    const title = cssDeclarations(".canvas-view__header h1")["font-size"];
+    expect(title).toBe("var(--oct-text-xl)");
+    const lookless = ".canvas-view:not([data-look])";
+    expect(cssDeclarations(`${lookless} h1.canvas-block__heading`)["font-size"]).toBe(title);
+    expect(cssDeclarations(`${lookless} h2.canvas-block__heading`)["font-size"]).toBe(
+      "var(--oct-text-lg)",
+    );
+    expect(cssDeclarations(`${lookless} .canvas-block__heading`)["font-size"]).toBe(
+      "var(--oct-text-base)",
+    );
+  });
+
   it("says why an older version cannot be refined", async () => {
     const olderVersionId = "45454545-4545-4545-8545-454545454545";
     const client = createCanvasClient(readyVersion, twoVersionHistory(olderVersionId), {

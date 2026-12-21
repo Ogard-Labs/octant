@@ -73,6 +73,21 @@ function dashboard(overrides: Partial<UsageDashboardResponse> = {}): UsageDashbo
         truncated: false,
       },
       {
+        dimension: "mode",
+        rows: [
+          {
+            key: "chat",
+            label: "Chat",
+            availability: "recorded",
+            inputTokens: 1_000,
+            outputTokens: 500,
+            requestCount: 3,
+            unavailableRequestCount: 1,
+          },
+        ],
+        truncated: false,
+      },
+      {
         dimension: "project",
         rows: [
           {
@@ -343,6 +358,8 @@ describe("UsageWorkspace", () => {
     await waitFor(() =>
       expect(screen.getByRole("table", { name: "Usage by provider instance" })).toBeInTheDocument(),
     );
+    const threads = screen.getByRole("table", { name: "Usage by thread type" });
+    expect(within(threads).getByRole("rowheader", { name: "Text conversations" })).toBeVisible();
     const projectTable = screen.getByRole("table", { name: "Usage by project" });
     expect(
       within(projectTable).getByRole("rowheader", { name: "Unavailable" }),
@@ -375,7 +392,7 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("table", { name: "Usage request detail" })).toBeInTheDocument(),
     );
     const detail = screen.getByRole("table", { name: "Usage request detail" });
-    expect(within(detail).getByText("chat")).toBeInTheDocument();
+    expect(within(detail).getByText("Text conversation")).toBeInTheDocument();
     expect(within(detail).getByText("conversation")).toBeInTheDocument();
     expect(within(detail).getByText("Exact")).toBeInTheDocument();
   });
@@ -525,8 +542,8 @@ describe("UsageWorkspace", () => {
       expect(screen.getByRole("region", { name: "Summary" })).toBeInTheDocument(),
     );
 
-    await userEvent.click(screen.getByRole("combobox", { name: "Filter usage by mode" }));
-    await userEvent.click(await screen.findByRole("option", { name: "Work" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Filter usage by thread type" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Older folder threads" }));
 
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("out of scope"));
     // The refused filter must not be sitting above the previous filter's rows.

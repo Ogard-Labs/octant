@@ -34,6 +34,7 @@ import {
   useHostPrivacyExport,
 } from "./HostPrivacyExport";
 import { driverLabel } from "../providers/providerSettingsPresentation";
+import { THREAD_TYPE_LABELS, THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -467,7 +468,10 @@ export function HostSettingsSection({
               <>
                 Stop or restart Octant's background service on the chosen computer.
                 {lifecycleSentences.plain.map((sentence) => (
-                  <Fragment key={sentence}> {sentence}</Fragment>
+                  <Fragment key={sentence}>
+                    {" "}
+                    <UnbrokenWords text={sentence} />
+                  </Fragment>
                 ))}
               </>
             }
@@ -661,10 +665,15 @@ export function HostDataSettingsSection({
                 {...(backupLabelValid
                   ? {}
                   : { "aria-describedby": `${backupLabelId}-error`, "aria-invalid": true })}
+                autoCapitalize="off"
+                autoComplete="off"
                 id={backupLabelId}
                 maxLength={64}
                 onChange={(event) => setBackupLabel(event.target.value)}
-                placeholder="Label (optional)"
+                // The placeholder shows the form a label takes; a word that is
+                // not one is no misspelling to underline.
+                placeholder="before-upgrade"
+                spellCheck={false}
                 value={backupLabel}
               />
               <OctantButton
@@ -840,7 +849,7 @@ function PrivacyTargetSearch({
         {matches.map((target) => (
           <li key={target.id}>
             <OctantButton onClick={() => onSelect(target.id)} type="button" variant="secondary">
-              {target.title} ({target.mode})
+              {target.title} ({THREAD_TYPE_LABELS[target.mode]})
             </OctantButton>
           </li>
         ))}
@@ -1008,9 +1017,9 @@ function ThreadRetentionPanel({
         {scopeKind === "thread" ? (
           <>
             <SettingRow
-              description="The mode the thread is in."
+              description="Choose which threads to search."
               htmlFor="thread-retention-mode"
-              label="Mode"
+              label="Thread type"
               scope="host"
               settingId="thread-retention-mode"
             >
@@ -1027,11 +1036,7 @@ function ThreadRetentionPanel({
                     }
                   }
                 }}
-                options={[
-                  { id: "chat", label: "Chat" },
-                  { id: "work", label: "Work" },
-                  { id: "code", label: "Code" },
-                ]}
+                options={THREAD_TYPE_OPTIONS}
                 value={mode}
               />
             </SettingRow>
@@ -1365,6 +1370,26 @@ function CommandWords({ text }: { readonly text: string }) {
             <Fragment key={index}>{part}</Fragment>
           ),
         )}
+    </>
+  );
+}
+
+/**
+ * A host's sentence with each hyphenated word kept on one line: the row broke
+ * "per-user" after its hyphen, leaving "user" to start the next line.
+ */
+function UnbrokenWords({ text }: { readonly text: string }) {
+  return (
+    <>
+      {text.split(/(\S+-\S+)/).map((part, index) =>
+        index % 2 === 1 ? (
+          <span className="host-settings__word" key={index}>
+            {part}
+          </span>
+        ) : (
+          <Fragment key={index}>{part}</Fragment>
+        ),
+      )}
     </>
   );
 }

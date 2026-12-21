@@ -67,6 +67,12 @@ export function DeviceToolbar(props: {
   readonly currentId?: string;
   readonly onSelectDevice?: (deviceId: string) => void;
   readonly controls: DeviceToolbarControls;
+  /**
+   * Nothing is set up yet. The pane's own state says so under the tab, so the
+   * strip is not drawn: a full row holding a dot and two grey words pushed
+   * nothing useful above that state.
+   */
+  readonly resting?: boolean;
   /** A wide pane has room for Lock beside Home; a narrow one keeps it in More. */
   readonly wide: boolean;
   readonly viewOnly?: { readonly onShowApproval: () => void };
@@ -189,8 +195,10 @@ export function DeviceToolbar(props: {
         if (item !== undefined) props.onMenu(item.value);
       },
     });
-  const hosted = useDockBarControls(items);
-  if (hosted !== undefined) return null;
+  const rests =
+    props.resting === true && !named && props.viewOnly === undefined && menu.length === 0;
+  const hosted = useDockBarControls(rests ? [] : items);
+  if (rests || hosted !== undefined) return null;
   return (
     <PaneBar
       className="device-toolbar"

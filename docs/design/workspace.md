@@ -318,8 +318,8 @@ object URLs; a late answer cannot retain a blob after that lifetime ends.
 A Project's page stands in a pane under that pane's header, as a thread does.
 The header names the Project where a thread's header names it (the mark, then
 the name, at the same inset, size and ink) with no slash or title after it, and
-on a Code Project the **Conversation** and **Overview** switch stands after the
-name, where a thread's title is; with content tabs open it follows the tabs. So
+on a Code Project the **Conversation** and **Overview** switch (a 28px tray of
+24px segments) stands after the name, where a thread's title is; with content tabs open it follows the tabs. So
 the row keeps one shape from a thread to its Project and back. Until 2026-12-07
 a lone Project page had no pane header and drew a 40px bar of its own instead
 (Projects, the name and the view at 12px over a hairline, the switch at its far
@@ -545,30 +545,42 @@ The stored values are `status` for List, `off` for Project tree and `folders`
 for Folders. Treat an older `on` as List. By default
 the list has no status headings. While any thread is pinned or a coordinator
 is listed, they stand first under a **Pinned** heading and the rest follows
-under a **Threads** heading, in the order a person acts on it: the threads
+with no heading of its own, in the order a person acts on it: the threads
 waiting on the person (an approval or an answer) first, then every other
 thread newest first. With nothing pinned the list is one run of rows with no
 heading (maintainer decisions, 2026-12-07 and 2026-12-20; why the pins lead
 under a heading is in
 [Workspace presentation: Sidebar](workspace-presentation.md#sidebar)).
+"Threads" is said once, by the list's toolbar: a second **Threads** heading
+under the pins named the same list twice, a few rows apart (maintainer
+decision, 2026-12-21). The pins end at a gap: 16px, one step of the spacing
+scale past the 12px that stands between any two groups and before any
+heading in the list. Without a heading, 12px between three-line rows set 2px
+apart did not show where the pins end, so the step makes up for the word that
+went. The run under the pins keeps
+the name **Threads** for a screen reader, which is not drawn, so a reader
+still hears where the pins end.
 Settings › Sidebar ›
 Headings in the thread list groups the list under its counted status headings: **Pinned**,
 **Needs you**, **Finished** (a finished turn nobody has looked at),
 **Waiting** (a Code thread waiting on its pull request), and **Idle**
 (everything else), newest first within each. A thread appears once, under the
 first heading that holds it. Newest first counts from when a thread last
-moved, which a pin, a rename and a snooze do not change
+moved, which a pin, a rename, a snooze and the Undo of a Settle do not change
 ([Thread visibility and completion](#thread-visibility-and-completion)).
 
 An archived thread of any mode leaves the sidebar, the shelves and the
 boards and is listed on the Archive page and in the thread search, where it
-opens to be read; archiving keeps the thread and everything in it. A Chat,
+opens to be read. The Archive opens from the account menu, so while it is open
+the rail's account face takes the current look; archiving keeps the thread and everything in it. A Chat,
 Work or Code row offers **Archive** in the same places (see
 [Thread menus](#coordinators)), and the command palette offers it for the
 thread in front, each sending its own
 mode's lifecycle command, so the host decides. **Restore** takes an archived
 thread back (maintainer request, 2026-12-19): each row of the Archive page
-offers it, and an archived thread opens with "This thread is archived." and
+offers it as a 28px secondary button at the row's end, inside the row's one
+hover wash (a page row's rail, edge to edge, its words 12px in), and an
+archived thread opens with "This thread is archived." and
 **Restore** above its composer, which takes no turn until then. That line is a
 composer notice (`OctantAlert`), not a card in the stack that asks. Restore
 sends the same command with `active`, and the host admits it exactly where it
@@ -603,7 +615,9 @@ hairline above it and no ground of its own: the list scrolls above it, never
 under it, because an opaque ground drew a slab on the translucent sidebar (the
 narrow drawer scrolls as one column, so there the foot sticks and paints the
 drawer's opaque ground). Its headings have one form: the label, a trailing
-chevron and the count at the right edge. Its rows are the list's rows: plain at
+chevron and the count at the right edge, in the navigation group role as the
+list's own headings are, since a larger, lighter shelf heading read as a second
+kind of heading in one list. Its rows are the list's rows: plain at
 rest, washed when pointed at, and in the one selected look when open; the
 hairline alone sets the foot off from the list. A running thread is listed only
 there, with its spinner and live time; one waiting on an approval or an answer
@@ -833,13 +847,19 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   A Chat or Work thread's row menu carries the same **Continue after restart**
   checkbox, and a Work thread's the **Wake when a message arrives** checkbox.
   The same items appear in a Code thread pane's header menu (right-click the
-  header), above Close pane, through the same handlers. A Chat thread's own
-  menu (the **…** Thread actions button) stands in the pane's header, before
-  the panel toggles; the receipt line an action leaves stays above the
-  transcript. Where no pane header is drawn around the thread (a side chat,
-  the paired web client) the button keeps a row of its own above the
-  transcript. It had that row everywhere, 36px of every Chat thread held for
-  one button. The board survey coordinator’s role follows its designation,
+  header), above Close pane, through the same handlers. A Chat or Code
+  thread's own menu (the **…** Thread actions button) stands in the pane's
+  header, before the panel toggles; the receipt line an action leaves stays
+  above the transcript. A Code thread's holds **Share as link…**, **Export…**
+  and **Hand off…**, with the dialogs Chat's open, so the three are found in
+  the same place in both modes (a Code header had no menu, and they were
+  reached only from the row's More). Where no pane header is drawn around
+  the thread (a side chat, a Zen card, the paired web client) the button
+  keeps a row of its own above the transcript. It had that row everywhere, 36px of every Chat thread held for
+  one button. Where a thread's only actions are **Copy conversation** and
+  **Save as Markdown** (a side chat, a window with no export), the two stand
+  as icon buttons in the menu button's place: a menu of two rows hid both
+  behind one more press. The board survey coordinator’s role follows its designation,
   so its menu omits the role item.
   A proposed worker's card above the coordinator's composer reads "<role> ·
   <model> · <why>" when the roles chose its model, and offers **Use Builder
@@ -1166,6 +1186,40 @@ Every read that lists a thread carries the record with it
 ([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)),
 and a host that predates it sends none, so its rows count from `updatedAt`.
 
+**An Undo of a Settle is not activity either** (maintainer decision,
+2026-12-21). Settle then Undo leaves the thread where it was before the
+Settle: the same place in every list and the same age on its row, on every
+client. An Undo only takes back a click, so the thread should not look as if
+it moved. The Settle itself still counts, so its row under Settled reads
+"now", and so do a deliberate Un-settle (the row's, the Settled shelf's or the
+thread's own), a wake and a message that brings the thread back: each is the
+person returning to it. The host knows an Undo because the reopen says so
+(`undoesSettle`), never from timing, and decides from its own record. A Settle
+records `settledFrom: { at, activityAt }` beside the `updatedAt` it stamps,
+in the shape of a quiet update, and a marked reopen writes that `activityAt`
+back as its `quietUpdate`, only while the thread is still settled at `at`. A
+message or a turn changes that record (it brings the thread back, or, for a
+usage-limit resume, stamps it), as does every other command, so either makes
+the Undo activity; what the host only records beside a past turn (a terminal
+closing, usage arriving) does not. Otherwise, or without the mark, the reopen
+is activity. One gap is accepted: in Code and Work a usage-limit resume
+dispatches its turn and stamps the thread just after, so an Undo that lands
+in between puts the old age back. It is accepted because it is milliseconds
+wide, needs a resume firing within the Undo's five seconds, and lasts only
+until the resume's own stamp a moment later, which voids the restored time;
+Chat stamps in the same write. The Undo still stamps `updatedAt` and restarts the
+inactivity window, as every reopen does. A client marks its Undo only when the
+thread it holds carries `settledFrom`, since a host that predates the mark
+writes none and would refuse a field it does not know; there the Undo sends the
+plain reopen and brings the thread back as activity. A refused Undo is never
+sent again unmarked, so a stale or lost answer cannot turn it into activity.
+
+**One way to word a thread's age.** The sidebar row and its card, Home's Recent
+work and Pinned threads, Active work, the Board's cards, the dock's running
+threads and Zen word a thread's age with the row's short form (`now`, `5m`,
+`3h`, `2d`, `1w`; a card's longer words add "ago"), so one age never reads
+`10d` in one place and `1w` in the next.
+
 **Choosing a snooze.** Only a thread still on the Snoozed shelf offers
 **Wake**. As soon as the time passes or the thread wakes early, its menus,
 selection actions and palette commands offer **Snooze** again. The host
@@ -1445,7 +1499,8 @@ accepts offers **Undo** in a notice for five seconds: pin, unpin, Settle, Mark
 done, Un-settle or Reopen, snooze and wake, Archive and Restore, whether it
 came from the row menu, a drag, the palette, the Archive page or an archived
 thread's notice. Undo is a new person command, never a rewrite: it sends
-the inverse command (Un-settle for a Settle or Mark done; Mark done again for a
+the inverse command (Un-settle for a Settle or Mark done, the one for a Settle
+marked as its Undo so the row keeps its place and age; Mark done again for a
 reopened thread that was marked Done; Wake for a snooze), and the host may
 refuse it like any other, its sentence then showing. Mark done on a thread that
 was already settled is undone by Reopen, then Settle, and then Pin if the
@@ -1498,7 +1553,9 @@ The shelf's `data-shelf` value stays `completed`, separate from its label.
 
 The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
-them and the page's rows never disagree. A Code thread's
+them and the page's rows never disagree. Empty, it says so in those terms, "No
+unread finished threads": "Nothing waiting for review" read as nothing waiting
+anywhere while Agents listed an opened thread waiting on the Board. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -2245,7 +2302,9 @@ own (a count on one tab and a dot on the next read as two kinds of news).
 Every tab has the same controls: the named **Filter** and Refresh at the end
 of the tabs' row, both 28px. Refresh stood alone on the title's row, and its
 tooltip fell over Filter under it. Needs you filters by what waits; GitHub and Linear
-filter to **All** or **Unseen**. A Linear row's identifier is in the one meta
+filter to **All** or **Unseen**. Filter opens its chips in a row under the
+tabs, starting on the tabs' own left edge, and reads as expanded, naming that
+row, while it is open. A Linear row's identifier is in the one meta
 ink, and its state is its glyph's. The rows are the focus stops, with the shared
 ring, and Up and Down move between them; the tab panel is no stop of its own,
 since it took the first Tab and ringed the whole list. A Linear list cut at
@@ -2280,14 +2339,17 @@ header; it opens a menu of Describe with Octant and Create manually, each with
 one short sentence as the item's description, and the two-card creation section is
 gone. An empty Automations page shows the suggested automations as cards, the
 last of them **Write your own**, which opens the same dialog empty, so the
-grid ends on a full row. It is drawn open, a dashed edge with no fill and a
-plus before its name, because drawn like the others it read as one more
-ready-made suggestion. Describe with Octant opens a dialog, "Describe an automation": one field
+grid ends on a full row. It is drawn open, a dashed edge with no fill,
+because drawn like the others it read as one more ready-made suggestion; its
+name starts where the other cards' names do (a plus before it stood it 20px
+in). The cards stand 8px apart with 12px of padding. Describe with Octant opens a dialog, "Describe an automation": one field
 for what to automate in the person's own words, the suggestion chips under it
 (each as wide as its label, wrapping in a row: in even columns a short chip
 stretched under a long one),
 the draft's schedule and work once Octant has read them (the schedule alone
-when it read none, since the work is then the sentence as typed), and Cancel and the
+when it read none, since the work is then the sentence as typed; until then
+their place says "When and what it runs shows here." in the meta ink, where
+a blank band read as something missing), and Cancel and the
 acting button (**Review this automation**, or **Review and add a schedule**
 when the draft has none) in its footer. A part of the day after a word that says
 when is read as a time the person can change on the next step: "every
@@ -2385,7 +2447,9 @@ item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
 completed and cancelled issues distinct and unknown types neutral. The
-workspace's own state name stays visible.
+workspace's own state name stays visible, in the quiet chip the Linear page
+draws, so a state has one colour, its glyph's: a purple check beside a green
+Done chip gave it two.
 
 **Needs you** carries the waiting count. Its filter control reveals All,
 Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you.
@@ -2508,7 +2572,9 @@ When the person selects computers, it reads, lists and names only those
 
 - **Rows** stand under the Board's own headings, Waiting, In progress and Ready,
   newest first, and say the Board's own state: the same derivation, and for a
-  waiting row the Board's own reason. No other status word exists here. A row
+  waiting row the Board's own reason. No other status word exists here. A
+  heading's count stands 8px after its name, as a Home tile's does: at the far
+  edge of a wide page it stood 1,000px from the word it counts. A row
   is a thread, a coordinator, a subagent under the thread it works for, or a
   thread whose routine run has not ended. A coordinator delivers nothing, so no
   delivery evidence ever files it. A Chat thread, which has no board, is a row
@@ -2517,7 +2583,9 @@ When the person selects computers, it reads, lists and names only those
   Automations lists.
 - **Facts**: the kind when it is not a plain thread, the computer, the Project,
   the GitHub repository, the branch (marked when the worktree is the thread's
-  own), each linked pull request and issue by identifier, and the age. Each is
+  own), each linked pull request and issue by identifier, and the age. The age
+  and the order read the thread's activity time, as the sidebar does, so a pin,
+  a rename, a snooze or an Undo of a Settle moves no row here either. Each is
   one the computer already holds; nothing is fetched for a row, and an unknown
   one is left out. A linked pull request's or issue's title is never carried.
 - **Who sees what.** Each computer answers for itself, and only with threads the

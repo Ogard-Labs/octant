@@ -123,10 +123,28 @@
   background-size: calc(100% - 2 * var(--oct-settings-row-inset)) 1px;
 }
 
+/* The form's answers stand at its end, Cancel first and Save suite last, as
+   every Settings form and dialog orders them; in Settings they end on the
+   rows' control edge. */
 .benchmark-editor__actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
+}
+
+.settings-view .benchmark-editor__actions {
+  padding-inline-end: var(--oct-settings-row-inset);
+}
+
+/* In Settings the judge is a switch row of its group, the switch at the row's
+   end; a 14px checkbox under the heading stood outside every group. */
+.settings-view .benchmark-editor__switch > .octant-switch__frame {
+  justify-self: end;
+}
+
+.settings-view .benchmark-editor__fields > .benchmark-checks {
+  padding: var(--oct-space-2) var(--oct-settings-row-inset);
 }
 
 .benchmark-editor__toggle {
@@ -139,6 +157,8 @@
 .benchmark-case {
   display: grid;
   min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: var(--oct-space-3);
   margin: 0 0 var(--oct-space-3);
   padding: var(--oct-space-3);
@@ -146,11 +166,27 @@
   border-radius: var(--oct-radius-md);
 }
 
-/* In Settings a case is a grey group like the rows above it, its fields on
-   the rows' 16px inset. */
+.benchmark-case > .benchmark-editor__fields {
+  grid-column: 1 / -1;
+}
+
+/* In Settings a case is its name and remove mark over a grey group of the
+   same label and control rows as the suite's own, so its fields no longer
+   stack labels over full-width fields inside a card of their own. */
 .settings-view .benchmark-case {
-  padding: var(--oct-space-3) calc(var(--oct-settings-row-inset) - 1px);
-  background: var(--oct-settings-card-fill);
+  gap: var(--oct-space-1);
+  padding: 0;
+  border: 0;
+}
+
+/* The case's name starts on the section head's edge and its remove mark ends
+   on the rows' control edge, as every Settings control does. */
+.settings-view .benchmark-case > legend {
+  padding: 0;
+}
+
+.settings-view .benchmark-case > [data-slot="button"] {
+  margin-inline-end: var(--oct-settings-row-inset);
 }
 
 .benchmark-case legend {
@@ -160,11 +196,6 @@
   float: left;
 }
 
-.benchmark-case legend + * {
-  clear: both;
-}
-
-.benchmark-case__row,
 .benchmark-builder__row {
   display: grid;
   min-width: 0;

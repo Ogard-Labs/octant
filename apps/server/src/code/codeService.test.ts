@@ -10,6 +10,7 @@ import {
   decodeProjectWorkingFolderId,
   decodeProviderInstanceId,
   decodeProviderModelId,
+  decodeToolActionAuthority,
 } from "@octant/contracts";
 import { threadActivityTime } from "@octant/domain/thread-completion-policy";
 import type { CodeTranscriptSearchRows } from "../persistence/codeTranscriptSearchProjection";
@@ -41,6 +42,7 @@ import {
   type AgentProfileScope,
   type Project,
   type ProjectId,
+  type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type CodeFileReference,
   type CodeThreadId,
@@ -98,6 +100,7 @@ import {
   updateThreadRepositoryIndex,
 } from "./threadRepositoryDiff";
 import { selectedThreadRepositories } from "./threadRepositorySelections";
+import { createThreadRepositoryTools } from "./threadRepositoryTools";
 import { observeThreadRepository } from "./threadRepositoryIdentity";
 import { createManagedWorktreeNodePorts } from "./managedWorktreeNodePorts";
 import { pathIsProjectConfined } from "../wiring/providers";
@@ -2407,6 +2410,121 @@ describe("private thread folders and repository selections", () => {
   });
 
   const helperPath = process.env.OCTANT_CODE_FILE_HELPER_PATH;
+  it.skipIf(process.platform !== "darwin" || !helperPath)(
+    "reopens agent grants for two repositories and a linked worktree, then honors revocation",
+    async () => {
+      if (!helperPath) throw new Error("native helper required");
+      const transport = createFileHelperProcessTransport({ helperPath });
+      const host = await openEditingHost(new FileOperationPort(transport, randomUUID));
+      const turn = thread();
+      const authority = decodeToolActionAuthority({
+        hostId: randomUUID(),
+        mode: "code",
+        projectId: turn.projectId,
+        rootId: turn.bindingRevisionId,
+        worktreeId: turn.checkoutId,
+        providerInstanceId: turn.providerInstanceId,
+        extension: { kind: "core" },
+      });
+      const start = (version: number) => {
+        const tools = createThreadRepositoryTools({
+          ...host.fixture.service.repositoryAgentScope(ids.window, turn, version, () => true),
+          thread: turn,
+          readThread: () => turn,
+          authority: () => authority,
+          uuid: randomUUID,
+          externalContentIngested: () => false,
+          recordExternalContentIngestion: () => ({ kind: "ignored", reason: "not-tainting" }),
+          askPerson: async () => "approved",
+        });
+        if (!tools) throw new Error("Expected repository tools");
+        return {
+          call: (input: unknown) =>
+            tools.execute({ name: "octant_thread_repositories", inputJson: JSON.stringify(input) }),
+          close: tools.close,
+        };
+      };
+      try {
+        const { one, two, roots } = host;
+        const linked = join(roots[0], "..", "linked");
+        await promisify(execFile)("git", [
+          "-C",
+          roots[0],
+          "worktree",
+          "add",
+          "--detach",
+          linked,
+          "HEAD",
+        ]);
+        await host.select(linked, 2);
+        const child = selectedThreadRepositories(turn, host.latest).repositories[2];
+        if (!child || child.worktreeOf !== one.checkoutId) throw new Error("Missing worktree");
+        let version = 3;
+        for (const checkout of [one, two, child]) {
+          await host.grant(checkout, version++, "edit");
+          await host.grantAgent(checkout, version++, "edit");
+        }
+        host.restart();
+        const agent = start(version);
+        const readFile = (checkoutId: CodeCheckoutId) => ({
+          operation: "read",
+          checkoutId,
+          path: "file.txt",
+        });
+        for (const [repo, text] of [
+          [one, "first"],
+          [two, "second"],
+          [child, "linked"],
+        ] as const) {
+          const { checkoutId } = repo;
+          expect(await agent.call(readFile(checkoutId))).toMatchObject({
+            isError: false,
+            result: { checkoutId, text: "original", editable: true },
+          });
+          expect(
+            await agent.call({
+              ...readFile(checkoutId),
+              operation: "edit",
+              oldText: "original",
+              newText: text,
+            }),
+          ).toMatchObject({ isError: false, result: { checkoutId, saved: true } });
+          const diff = await agent.call({ operation: "diff", checkoutId, scope: "unstaged" });
+          if (repo === child) expect(diff).toMatchObject({ result: { error: "tool-refused" } });
+          else
+            expect(diff).toMatchObject({
+              result: { checkoutId, text: expect.stringContaining("+" + text) },
+            });
+        }
+        expect(
+          [...roots, linked].map((root) => readFileSync(join(root, "file.txt"), "utf8")),
+        ).toEqual(["first", "second", "original", "linked"]);
+        await host.grantAgent(one, version++, "off");
+        expect(await agent.call(readFile(one.checkoutId))).toMatchObject({ isError: true });
+        await agent.close?.();
+        host.restart();
+        const resumed = start(version);
+        expect(await resumed.call({ operation: "list" })).toMatchObject({
+          result: {
+            repositories: [
+              { checkoutId: two.checkoutId },
+              { checkoutId: child.checkoutId, worktree: true },
+            ],
+          },
+        });
+        expect(await resumed.call(readFile(one.checkoutId))).toMatchObject({ isError: true });
+        expect(await resumed.call(readFile(two.checkoutId))).toMatchObject({
+          result: { text: "second" },
+        });
+        expect(await host.openFile(one, version)).toMatchObject({ text: "first" });
+        await resumed.close?.();
+      } finally {
+        await transport.close();
+        host.close();
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "darwin" || !helperPath)(
     "edits the same path independently in two Git repositories with the native helper",
     async () => {
@@ -10371,6 +10489,87 @@ describe("completing and snoozing a Code thread", () => {
     const woken = written();
     expect(woken.updatedAt).toBe(wokenAt);
     expect(threadActivityTime(woken)).toBe(wokenAt);
+  });
+
+  describe("an Undo of a Settle", () => {
+    const lastMoved = decodeUtcTimestamp("2026-07-18T08:00:00.000Z");
+    const settledAt = "2026-07-20T23:10:00.000Z";
+    const answeredAt = "2026-07-20T23:15:00.000Z";
+    const undoneAt = "2026-07-20T23:20:00.000Z";
+    async function settledThread() {
+      let clock: string = settledAt;
+      const fixture = serviceFixture({
+        clock: () => clock,
+        threads: [thread({ createdAt: lastMoved, updatedAt: lastMoved })],
+      });
+      // The fixture journals without projecting, so the next command is handed
+      // the thread the last one wrote, as a replay of that event would give it.
+      let latest = thread();
+      const written = () => {
+        const appended = fixture.persistence.journal.append.mock.calls.at(-1)?.[0];
+        const stored: ReturnType<typeof thread> = appended.events[0].payload.thread;
+        fixture.persistence.readCodeThread.mockReturnValue(stored);
+        latest = stored;
+        return stored;
+      };
+      await fixture.service.execute(ids.window, {
+        kind: "complete-code-thread",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      });
+      const settled = written();
+      const reopen = async (undoesSettle: true | undefined) => {
+        clock = undoneAt;
+        await fixture.service.execute(ids.window, {
+          kind: "reopen-code-thread",
+          threadId: ids.thread,
+          expectedVersion: latest.version,
+          ...(undoesSettle === undefined ? {} : { undoesSettle }),
+        });
+        return written();
+      };
+      const answer = () => {
+        clock = answeredAt;
+        fixture.service.noteProviderTurnRequested(ids.thread);
+        written();
+      };
+      const admitReport = () => {
+        clock = answeredAt;
+        fixture.service.noteReportAdmitted(ids.thread);
+        return written();
+      };
+      return { settled, reopen, answer, admitReport };
+    }
+
+    it("puts the thread back where it was, with updatedAt still stamped", async () => {
+      const { settled, reopen } = await settledThread();
+      expect(threadActivityTime(settled)).toBe(settledAt);
+      expect(settled.settledFrom).toEqual({ at: settledAt, activityAt: lastMoved });
+
+      const reopened = await reopen(true);
+      expect(reopened).not.toHaveProperty("completedAt");
+      expect(reopened).not.toHaveProperty("settledFrom");
+      expect(reopened.updatedAt).toBe(undoneAt);
+      expect(reopened.quietUpdate).toEqual({ at: undoneAt, activityAt: lastMoved });
+      expect(threadActivityTime(reopened)).toBe(lastMoved);
+    });
+
+    it("counts a reopen without the marker as activity, as a deliberate Un-settle and an older client send it", async () => {
+      const { reopen } = await settledThread();
+      expect(threadActivityTime(await reopen(undefined))).toBe(undoneAt);
+    });
+
+    it("counts the Undo as activity once a side task's report was admitted after the Settle", async () => {
+      const { reopen, admitReport } = await settledThread();
+      expect(admitReport()).not.toHaveProperty("completedAt");
+      expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
+    });
+
+    it("counts the Undo as activity once a message brought the thread back after the Settle", async () => {
+      const { reopen, answer } = await settledThread();
+      answer();
+      expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
+    });
   });
 
   it("re-reads once when the thread changed under the reset, and gives up after that", () => {

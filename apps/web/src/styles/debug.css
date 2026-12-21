@@ -108,6 +108,15 @@
   font-size: var(--oct-text-xs);
 }
 
+/* "check again" is a word of the sentence, not a button beside it: at the
+   button's 28px and 8px sides it stood apart from "then" and its full stop. */
+.run-debug__body > .shell-state [data-slot="empty-description"] > [data-variant="link"] {
+  height: auto;
+  padding: 0;
+  vertical-align: baseline;
+  font-size: inherit;
+}
+
 .run-debug__line {
   margin: 0;
   color: var(--oct-muted);

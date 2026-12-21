@@ -39,9 +39,12 @@
 }
 
 /* The button's own size recipe gave it 28px, which made a composer chip 30px
-   beside the 24px chips it shares the strip with. */
+   beside the 24px chips it shares the strip with. It shrinks to the chip's
+   240px, so a long name is cut inside the pill: the recipe's no-shrink let
+   the name run on past the pill's end. */
 .attachment-chip__open {
   display: inline-flex;
+  flex: 0 1 auto;
   height: auto;
   min-width: 0;
   min-height: 0;

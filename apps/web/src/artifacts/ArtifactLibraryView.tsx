@@ -12,6 +12,7 @@ import type {
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
 import { CANVAS_QUICK_STARTS, type CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import {
+  Ellipsis,
   FileText,
   Images,
   Layers,
@@ -22,15 +23,8 @@ import {
   SquarePen,
 } from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
-import { OctantButton } from "../ui/base/OctantButton";
-import {
-  OctantMenuItem,
-  OctantMenuPopup,
-  OctantMenuPortal,
-  OctantMenuPositioner,
-  OctantMenuRoot,
-  OctantMenuTrigger,
-} from "../ui/base/OctantMenu";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -156,6 +150,60 @@ export function ArtifactLibraryHeader(
   >,
 ) {
   const onQuickStart = props.onQuickStart;
+  // The ways to start that are not New artifact. In a header too narrow for
+  // all six buttons they fold into one menu beside New artifact; wrapped,
+  // New artifact stood alone on a second line. The quick starts fold in as
+  // their own items, so a narrow header still starts a blank one in one pick.
+  const extras: ReadonlyArray<OctantMenuItem & { readonly onSelect: () => void }> = [
+    ...(props.onNewDesign === undefined
+      ? []
+      : [
+          {
+            value: "design",
+            label: "Design Studio",
+            icon: <SquarePen size={16} />,
+            onSelect: props.onNewDesign,
+          },
+        ]),
+    ...(props.onOpenImageStudio === undefined
+      ? []
+      : [
+          {
+            value: "image",
+            label: "Image generator",
+            icon: <Images size={16} />,
+            onSelect: props.onOpenImageStudio,
+          },
+        ]),
+    ...(props.onNewLook === undefined
+      ? []
+      : [
+          {
+            value: "look",
+            label: "New look…",
+            icon: <Palette size={16} />,
+            onSelect: props.onNewLook,
+          },
+        ]),
+    ...(props.onNewTemplate === undefined
+      ? []
+      : [
+          {
+            value: "template",
+            label: "New template…",
+            icon: <LayoutTemplate size={16} />,
+            onSelect: props.onNewTemplate,
+          },
+        ]),
+    ...(onQuickStart === undefined
+      ? []
+      : CANVAS_QUICK_STARTS.map((start) => ({
+          value: `quick-start:${start.templateId}`,
+          label: start.title,
+          icon: <FileText size={16} />,
+          onSelect: () => onQuickStart(start),
+        }))),
+  ];
   return (
     <SurfaceHeader
       title="Artifacts"
@@ -172,6 +220,7 @@ export function ArtifactLibraryHeader(
               <div className="artifact-library__header-actions">
                 {props.onNewDesign === undefined ? null : (
                   <OctantButton
+                    className="artifact-library__header-extra"
                     data-testid="artifact-library-new-design"
                     onClick={props.onNewDesign}
                     title="Open a blank Design Studio artboard beside a new thread."
@@ -183,13 +232,19 @@ export function ArtifactLibraryHeader(
                   </OctantButton>
                 )}
                 {props.onOpenImageStudio === undefined ? null : (
-                  <OctantButton onClick={props.onOpenImageStudio} type="button" variant="outline">
+                  <OctantButton
+                    className="artifact-library__header-extra"
+                    onClick={props.onOpenImageStudio}
+                    type="button"
+                    variant="outline"
+                  >
                     <Images aria-hidden="true" size={16} />
                     Image generator
                   </OctantButton>
                 )}
                 {props.onNewLook === undefined ? null : (
                   <OctantButton
+                    className="artifact-library__header-extra"
                     onClick={props.onNewLook}
                     title="An agent makes a look in a new thread. You save it when it is right."
                     type="button"
@@ -201,6 +256,7 @@ export function ArtifactLibraryHeader(
                 )}
                 {props.onNewTemplate === undefined ? null : (
                   <OctantButton
+                    className="artifact-library__header-extra"
                     onClick={props.onNewTemplate}
                     title="An agent makes a template in a new thread. You save it when it is right."
                     type="button"
@@ -211,34 +267,49 @@ export function ArtifactLibraryHeader(
                   </OctantButton>
                 )}
                 {onQuickStart === undefined ? null : (
-                  <OctantMenuRoot>
-                    <OctantMenuTrigger
-                      render={
-                        <OctantButton
-                          title="A blank document, sheet, or presentation beside a new thread."
-                          type="button"
-                          variant="outline"
-                        />
+                  <span className="artifact-library__header-extra">
+                    <OctantMenu
+                      align="end"
+                      items={CANVAS_QUICK_STARTS.map((start) => ({
+                        value: start.templateId,
+                        label: start.title,
+                      }))}
+                      onValueChange={(value) => {
+                        const start = CANVAS_QUICK_STARTS.find(
+                          (candidate) => candidate.templateId === value,
+                        );
+                        if (start !== undefined) onQuickStart(start);
+                      }}
+                      selectionMode="action"
+                      trigger={
+                        <>
+                          <FileText aria-hidden="true" size={16} />
+                          Quick start
+                        </>
                       }
-                    >
-                      <FileText aria-hidden="true" size={16} />
-                      Quick start
-                    </OctantMenuTrigger>
-                    <OctantMenuPortal>
-                      <OctantMenuPositioner align="end">
-                        <OctantMenuPopup aria-label="Quick start">
-                          {CANVAS_QUICK_STARTS.map((start) => (
-                            <OctantMenuItem
-                              key={start.templateId}
-                              onClick={() => onQuickStart(start)}
-                            >
-                              {start.title}
-                            </OctantMenuItem>
-                          ))}
-                        </OctantMenuPopup>
-                      </OctantMenuPositioner>
-                    </OctantMenuPortal>
-                  </OctantMenuRoot>
+                      triggerClassName={octantButtonClassName({ variant: "outline" })}
+                      triggerLabel="Quick start"
+                      triggerTitle="A blank document, sheet, or presentation beside a new thread."
+                      value=""
+                    />
+                  </span>
+                )}
+                {extras.length === 0 ? null : (
+                  <span className="artifact-library__header-fold">
+                    <OctantMenu
+                      align="end"
+                      items={extras}
+                      onValueChange={(value) =>
+                        extras.find((extra) => extra.value === value)?.onSelect()
+                      }
+                      selectionMode="action"
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
+                      triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+                      triggerLabel="More ways to start"
+                      triggerTooltip="More ways to start"
+                      value=""
+                    />
+                  </span>
                 )}
                 {props.onCreate === undefined ? null : (
                   <OctantButton

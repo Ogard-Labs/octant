@@ -7,6 +7,7 @@ import {
   NOTICE_CLOSE_URL,
   STARTUP_FAILURE_ALTERNATIVE_URL,
   STARTUP_FAILURE_FIT_URL,
+  STARTUP_FAILURE_MEASURE,
   STARTUP_FAILURE_QUIT_URL,
   createNotices,
   showStartupFailureWindow,
@@ -170,6 +171,16 @@ describe("the window that shows a failed start", () => {
 
     expect(html).toContain("default-src 'none'");
     expect(html).not.toMatch(/<script|<link|<img|<iframe|src=|https?:\/\//);
+  });
+
+  it("holds the focus edge back until a key only where the window hears the keys", () => {
+    const html = startupFailureDocument({ title: "Octant could not start", message: "reason" });
+
+    // The window that moves the data folder shows this page and runs nothing
+    // in it: held back on the page alone, its buttons never drew the edge.
+    expect(html).toContain("html[data-listens]:not([data-keys]) :focus-visible { outline: none; }");
+    expect(STARTUP_FAILURE_MEASURE).toContain('root.dataset.listens = "";');
+    expect(STARTUP_FAILURE_MEASURE).toContain('root.dataset.keys = "";');
   });
 
   it("loads only the built document as a data URL, then shows the window", async () => {

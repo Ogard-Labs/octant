@@ -254,10 +254,18 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               ? // Saying only "no match" here would be a claim about the whole
                 // repository that the host never made.
                 "No match yet. Octant stopped before searching the whole repository."
-              : "No match in this checkout"
+              : "No files match."
             : `${matches.length} match${matches.length === 1 ? "" : "es"}${
                 truncated ? ", and Octant stopped before searching the whole repository." : ""
               }`;
+
+  // With no rows to show, the one line stands where the first row would.
+  const line = matches.length === 0 && !searching;
+  const noMatch = line && trimmed !== "" && errorMessage === undefined;
+  const clearQuery = () => {
+    setQuery("");
+    inputRef.current?.focus();
+  };
 
   const label = scope === "path" ? "Go to file" : "Find in repository";
   return (
@@ -293,16 +301,9 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
               ref={inputRef}
               value={query}
             />
+            {/* Named by its own word: the no-match line's link is Clear search. */}
             {query === "" ? null : (
-              <OctantButton
-                size="sm"
-                variant="ghost"
-                aria-label="Clear search"
-                onClick={() => {
-                  setQuery("");
-                  inputRef.current?.focus();
-                }}
-              >
+              <OctantButton size="sm" variant="ghost" onClick={clearQuery}>
                 Clear
               </OctantButton>
             )}
@@ -320,19 +321,19 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
             />
           )}
           {/* One live line: the count above the results, or, with none, the
-              one line the empty room shows. The note stood against the
-              dialog's left edge and the results left most of it blank. */}
+              one line where the first row would stand, with Clear search
+              after it when nothing matched. */}
           <div className="code-search-dialog__body">
-            <p
-              aria-atomic="true"
-              aria-live="polite"
-              className={
-                matches.length === 0 ? "command-palette__empty" : "code-search-dialog__count"
-              }
-              role="status"
-            >
-              {statusMessage}
-            </p>
+            <div className="code-search-dialog__status" data-line={line ? "true" : undefined}>
+              <p aria-atomic="true" aria-live="polite" role="status">
+                {statusMessage}
+              </p>
+              {noMatch ? (
+                <OctantButton onClick={clearQuery} type="button" variant="link">
+                  Clear search
+                </OctantButton>
+              ) : null}
+            </div>
             <OctantListbox
               activeDescendantId={active >= 0 ? optionId(active) : undefined}
               aria-label="Search results"

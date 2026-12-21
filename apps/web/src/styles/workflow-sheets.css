@@ -8,14 +8,25 @@
 
 /* The sheet is as tall as what it holds, up to the window, and its body
    scrolls past that, so the foot sits under the last section rather than a
-   band of empty sheet lower. A narrow window keeps the sheet filling it. */
-@media (min-width: 961px) {
-  /* A review reads as one column of sentences, so the sheet stays about
-     880px wide instead of the 1280px Settings takes. */
+   band of empty sheet lower. A review reads as one column of sentences, so
+   the sheet stays about 880px wide instead of the 1280px Settings takes. */
+.octant-sheet__popup.workflow-sheet {
+  width: min(880px, 100%);
+  height: auto;
+  max-height: min(1000px, 100%);
+}
+
+/* A narrow window takes the shared sheet's margin away. This sheet keeps a
+   16px one and its corners, so as tall as its content it still reads as a
+   sheet over the window: filling it, it left half the window blank under
+   Details. */
+@media (max-width: 960px) {
+  .octant-sheet__viewport:has(> .workflow-sheet) {
+    padding: var(--oct-space-4);
+  }
+
   .octant-sheet__popup.workflow-sheet {
-    width: min(880px, 100%);
-    height: auto;
-    max-height: min(1000px, 100%);
+    border-radius: var(--oct-radius-xl);
   }
 }
 
@@ -146,6 +157,22 @@
 
 .workflow-sheet__code--added .workflow-sheet__line::before {
   content: "+" / "";
+}
+
+/* The removed and the added lines are one block: one edge round both, the
+   tints meeting with no gap, as the shared diff draws a change. Two boxes 8px
+   apart read as two files. */
+.workflow-sheet__diff-block {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+}
+
+.workflow-sheet__diff-block > .workflow-sheet__code {
+  border: 0;
+  border-radius: 0;
 }
 
 .workflow-sheet__diff,

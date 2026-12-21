@@ -231,7 +231,7 @@ import {
   decideSnoozeThread,
 } from "@octant/domain/thread-completion-policy";
 import { snoozeActivity } from "../inactiveThreadActivity";
-import { quietUpdate } from "../threadQuietUpdate";
+import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import { THREAD_MOVE_REFUSALS, decideThreadMove } from "@octant/domain/thread-project-move-policy";
 import { Schema } from "effect";
@@ -1454,11 +1454,18 @@ function readWaitingSince(
   }
 }
 
-function withoutRest<T extends Pick<CodeThread, "completedAt" | "snooze" | "settledBy">>(
-  thread: T,
-): Omit<T, "completedAt" | "snooze" | "settledBy"> {
-  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
-  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
+function withoutRest<
+  T extends Pick<CodeThread, "completedAt" | "snooze" | "settledBy" | "settledFrom">,
+>(thread: T): Omit<T, "completedAt" | "snooze" | "settledBy" | "settledFrom"> {
+  // The cause and the time an Undo puts back go with the settle they belong
+  // to; Never is a standing choice, so it stays.
+  const {
+    completedAt: _completedAt,
+    snooze: _snooze,
+    settledBy: _settledBy,
+    settledFrom: _settledFrom,
+    ...rest
+  } = thread;
   return rest;
 }
 
@@ -5241,6 +5248,7 @@ export class CodeService {
                     ...withoutPinned(withoutRest(current)),
                     completedAt: updatedAt,
                     settledBy: executionContext?.settledBy ?? "person",
+                    ...settledFrom(current, updatedAt),
                     version: command.expectedVersion + 1,
                     updatedAt,
                   }
@@ -5253,6 +5261,10 @@ export class CodeService {
                       ),
                       // The inactivity window restarts from the person's return.
                       unsettledAt: updatedAt,
+                      // An Undo of the Settle just made leaves the row where it was.
+                      ...(command.kind === "reopen-code-thread"
+                        ? reopenUpdate(current, updatedAt, command.undoesSettle)
+                        : {}),
                       version: command.expectedVersion + 1,
                       updatedAt,
                     }

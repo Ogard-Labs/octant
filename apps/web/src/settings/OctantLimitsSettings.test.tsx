@@ -1,5 +1,5 @@
 import { defaultShellSettings } from "@octant/domain";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { OctantLimitsSettings } from "./OctantLimitsSettings";
@@ -33,7 +33,7 @@ describe("Octant's own limits in Settings", () => {
     expect(screen.getByText(/A recurring wake-up may fire as often as every minute/)).toBeTruthy();
     expect(
       screen.getByText(
-        /An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on\. Outside Strict, one asked for in a Chat that has read outside content waits for your card\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
+        /An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on\. Outside Strict, one requested in a text conversation that has read outside content waits for your card\. Below Full access a suggested one starts paused, or waits for your card under Strict\./,
       ),
     ).toBeInTheDocument();
   });
@@ -70,10 +70,12 @@ describe("Octant's own limits in Settings", () => {
         settings={defaultShellSettings()}
       />,
     );
-    const rate = screen.getByRole("combobox", { name: "Browser recording, frames a second" });
-    expect(rate).toHaveTextContent("30");
-    await user.click(rate);
-    await user.click(await screen.findByRole("option", { name: "60" }));
+    const rate = screen.getByRole("group", { name: "Browser recording, frames a second" });
+    expect(within(rate).getByRole("button", { name: "30 fps" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(rate).getByRole("button", { name: "60 fps" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingFrameRate: 60 });
   });
 
@@ -87,10 +89,12 @@ describe("Octant's own limits in Settings", () => {
         settings={defaultShellSettings()}
       />,
     );
-    const limit = screen.getByRole("combobox", { name: "Browser recording, size limit" });
-    expect(limit).toHaveTextContent("50 MiB");
-    await user.click(limit);
-    await user.click(await screen.findByRole("option", { name: "200 MiB" }));
+    const limit = screen.getByRole("group", { name: "Browser recording, size limit" });
+    expect(within(limit).getByRole("button", { name: "50 MiB" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await user.click(within(limit).getByRole("button", { name: "200 MiB" }));
     expect(onSettingsChange).toHaveBeenLastCalledWith({ browserRecordingSizeLimitMegabytes: 200 });
   });
 

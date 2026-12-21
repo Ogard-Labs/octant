@@ -16,6 +16,7 @@ import {
 } from "react";
 import { threadRowShortAge, threadWakeTitle } from "./threadRowShortAge";
 import { threadRowRestState } from "./threadRowRest";
+import { pointerAtRest, watchPointerRest } from "./pointerRest";
 import { SidebarSelectionContext } from "./sidebarSelection";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
@@ -276,12 +277,14 @@ export function ThreadRowInfoPopup(props: {
   // starts a few pixels past the sidebar, and a card beside the sidebar lay
   // over it: there the card opens under its row, in the sidebar's column.
   const [underRow, setUnderRow] = useState(false);
+  // A row that slid under a pointer at rest was not approached.
+  const resting = useSyncExternalStore(watchPointerRest, pointerAtRest, () => false);
   return (
     <OctantPreviewCard
       align="start"
       besideSidebar={!underRow}
       delay={400}
-      held={props.menuOpen === true || underNotice}
+      held={props.menuOpen === true || underNotice || resting}
       content={
         <Suspense fallback={null}>
           <ThreadRowInfoCard

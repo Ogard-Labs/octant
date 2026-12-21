@@ -1,6 +1,7 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { CodeBoardCard, LinearIssueRow } from "@octant/contracts";
 import { compactRelativeTimeLabel } from "../lib/relativeTime";
+import { threadRowShortAge } from "../projects/threadRowShortAge";
 import type { HomeListIssueState, HomeListRow, HomeListTone } from "./homeListModel";
 import { threadListId } from "./homeListRows";
 import {
@@ -45,7 +46,13 @@ export function continueBadge(card: CodeBoardCard): ContinueBadge {
     case "done":
       return withDetail({ label: "Done", tone: "done" });
     case "waiting":
-      return withDetail({ label: "Waiting", tone: "waiting" });
+      // A turn the agent finished and that waits for the person to confirm
+      // reads Finished, as the board's reason for it does; Waiting stays for
+      // a thread that waits on an answer or a decision.
+      return withDetail({
+        label: card.statusReason === "delivery-waiting" ? "Finished" : "Waiting",
+        tone: "waiting",
+      });
     case "in-progress":
       return withDetail({ label: "In progress", tone: "open" });
     case "ready":
@@ -86,7 +93,7 @@ export function continueListRow(input: {
     meta: [
       input.projectName ?? "",
       branch,
-      at === null ? "" : compactRelativeTimeLabel(at, input.now),
+      at === null ? "" : (threadRowShortAge(at, input.now) ?? ""),
     ],
     ...(at === null ? {} : { at }),
     trailing: input.badge.label,

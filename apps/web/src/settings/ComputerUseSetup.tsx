@@ -105,9 +105,17 @@ export function ComputerUseSetup(
             settingId={id}
             label={label}
             description={
-              permission === "accessibility"
-                ? "Allow interaction with approved apps in System Settings → Privacy & Security → Accessibility."
-                : "Allow window capture in System Settings → Privacy & Security → Screen Recording."
+              // The place in System Settings is one unit of the sentence: beside
+              // the status and the button it broke as "Privacy &" / "Security".
+              <>
+                {permission === "accessibility"
+                  ? "Allow interaction with approved apps in "
+                  : "Allow window capture in "}
+                <span className="computer-use-setup__path">
+                  System Settings → Privacy & Security → {label}
+                </span>
+                .
+              </>
             }
             scope="host"
           >

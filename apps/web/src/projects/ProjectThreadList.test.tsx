@@ -15,6 +15,7 @@ import {
   threadRowAgeFact,
   threadRowShortAge,
 } from "./ProjectThreadList";
+import { notePointer } from "./pointerRest";
 import { ServerCodeProjectsContext } from "./serverProjectEntries";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import { SidebarRowPropertiesContext } from "../shell/sidebarRowProperties";
@@ -704,6 +705,29 @@ describe("ProjectThreadRows", () => {
     expect(await findThreadDetails()).toBeVisible();
   });
 
+  it("keeps a row's details card closed when the row slides under a pointer that has not moved, and opens it once the pointer moves onto a row", async () => {
+    const user = userEvent.setup();
+    render(<ProjectThreadRows onSelectThread={vi.fn()} threads={[thread]} />);
+    const row = screen.getByRole("button", { name: /Controller foundation/ });
+    // The pointer moved and stopped; a pin then moved the list, and the row
+    // that arrived under it was reported as entered at the same position.
+    act(() => {
+      notePointer("mousemove", 40, 120);
+      notePointer("mouseover", 40, 120);
+    });
+    await user.hover(row);
+    // Well past the card's 400ms delay.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(screen.queryByRole("group", { name: "Thread details" })).toBeNull();
+
+    act(() => {
+      notePointer("mousemove", 44, 124);
+    });
+    await user.unhover(row);
+    await user.hover(row);
+    expect(await findThreadDetails()).toBeVisible();
+  });
+
   it("opens the thread and attaches files dropped on a row outside the sidebar, even after a cancelled drag", () => {
     const onSelectThread = vi.fn();
     const drag: SidebarThreadDragTargets = {
@@ -1050,7 +1074,7 @@ describe("ProjectThreadRows", () => {
     await userEvent.hover(await screen.findByRole("menuitem", { name: "More" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Hand off…" }));
 
-    expect(onHandOffThread).toHaveBeenCalledWith("thread-one", "Controller foundation");
+    expect(onHandOffThread).toHaveBeenCalledWith("thread-one", "Controller foundation", undefined);
   });
 
   it("moves a thread to another Project from its own right-click menu, only where the row can move", async () => {

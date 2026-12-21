@@ -149,7 +149,6 @@ function ReadyMerge({
     <>
       <OctantButton
         type="button"
-        size="sm"
         variant="outline"
         aria-label={`Merge ${ref}`}
         disabled={done || busy}
@@ -267,7 +266,6 @@ export function RowWatchHandoff({
     <>
       <OctantButton
         type="button"
-        size="sm"
         variant="outline"
         disabled={busy}
         aria-label={`Resume babysitting ${pullRequestRef(row)}`}

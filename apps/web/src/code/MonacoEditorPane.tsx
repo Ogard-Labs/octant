@@ -1084,9 +1084,13 @@ function AvailableEditor(
           {props.readOnly === true ? "Read only on this device" : "Plan · read-only"}
         </span>
       ) : null}
-      <span className="code-editor-pane__crumb-note">
-        {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
-      </span>
+      {/* The checkout names where the path is: beside no path, its branch
+          stood alone before Preview and Source and named nothing. */}
+      {repeatFileNameSuppressed ? null : (
+        <span className="code-editor-pane__crumb-note">
+          {props.checkoutLabel ?? String(checkoutId).slice(0, 8)}
+        </span>
+      )}
       {previewKind === undefined ? null : (
         <RenderedFileModeToggle mode={viewMode} onChange={setViewMode} />
       )}

@@ -48,6 +48,8 @@ export const ThreadListRow = Schema.Struct({
   version: NonNegativeInt,
   providerInstanceId: Schema.optional(Schema.String),
   projectId: Schema.optional(Schema.String),
+  /** A Chat the phone can only read. Absent on ordinary threads and older hosts. */
+  toolsOff: Schema.optional(Schema.Literal(true)),
   ...ThreadRestFields,
   ...ThreadActivityFields,
   pinned: Schema.optional(Schema.Literal(true)),

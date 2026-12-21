@@ -7,6 +7,8 @@ import {
   type SidebarRowLayouts,
   type SidebarRowProperties,
 } from "@octant/contracts/shell";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef, useState } from "react";
@@ -25,6 +27,8 @@ import { runSidebarRowDrop, sidebarRowDropDestination } from "./sidebarRowDropRu
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import { ProjectSidebarSection } from "./ProjectSidebarSection";
 import { ProjectThreadStatus } from "./ProjectThreadList";
+
+const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 
 // Status is the default arrangement, so tests that read the Project tree choose it first.
 function chooseProjectTree(modes: ReadonlyArray<string> = ["chat", "work", "code"]): void {
@@ -1211,7 +1215,7 @@ describe("ProjectSidebarSection activity view", () => {
 
       // Without status headings Pinned is a group of its own all the same, so
       // the row under it leaves Pinned just as it does with them, and a row
-      // under Threads starts any row's drag.
+      // after the pins starts any row's drag.
       const { container, rerender } = renderCodeStatus(drag, pinnedAndLoose);
       fireEvent.pointerDown(screen.getByRole("button", { name: /Pinned plan/ }), {
         button: 0,
@@ -1741,7 +1745,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("draws no heading over the list while nothing is pinned, and heads it Pinned and Threads, each with its count, once a thread is", () => {
+  it("draws no heading over the list while nothing is pinned, and once a thread is heads only the pins, with their count, and leaves the rest unheaded", () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     const section = (pinned: boolean) => (
@@ -1790,22 +1794,29 @@ describe("ProjectSidebarSection activity view", () => {
       expect(screen.getByRole("button", { name: /Draft release notes/ })).toBeVisible();
 
       rerender(section(true));
-      // A pin heads the list, and the rows under it are headed too, so it is
-      // plain where the pins end.
+      // A pin heads the list. The rows under it take no second "Threads"
+      // heading, since the toolbar already says it; the run keeps that name
+      // for a screen reader without drawing it.
       expect(screen.getByRole("heading", { name: /^Pinned 1/ })).toBeVisible();
-      expect(screen.getByRole("heading", { name: /^Threads 2/ })).toBeVisible();
+      expect(screen.queryByRole("heading", { name: /^Threads/ })).not.toBeInTheDocument();
       const pins = screen.getByRole("region", { name: "Pinned" });
       expect(
         within(pins).getByRole("button", { name: /Estimate app rebrand effort/ }),
       ).toBeVisible();
       expect(within(pins).queryByRole("button", { name: /Draft release notes/ })).toBeNull();
-      // What waits on the person leads the rows under Threads.
+      // What waits on the person leads the rows after the pins.
       const rest = screen.getByRole("region", { name: "Threads" });
       const order = [...rest.querySelectorAll("[data-thread-id]")].map((row) =>
         row.getAttribute("data-thread-id"),
       );
       expect(order).toEqual(["thread-c", "thread-b"]);
+      // With no heading to end the pins, the rows after them stand one step
+      // further off than the list's groups do.
+      document.head.insertAdjacentHTML("beforeend", `<style data-pins-gap>${stylesheet}</style>`);
+      expect(getComputedStyle(rest).marginTop).toBe("var(--oct-space-1)");
+      expect(getComputedStyle(pins).marginTop).not.toBe("var(--oct-space-1)");
     } finally {
+      document.head.querySelector("style[data-pins-gap]")?.remove();
       window.localStorage.clear();
       window.sessionStorage.clear();
     }
@@ -1855,11 +1866,9 @@ describe("ProjectSidebarSection activity view", () => {
       // Folded, the heading still says how many threads it holds.
       expect(pinned).toHaveTextContent("1");
       expect(screen.queryByRole("button", { name: /Pinned plan/ })).not.toBeInTheDocument();
-      // Folding Pinned leaves the rows under Threads where they were.
-      expect(screen.getByRole("button", { name: /^Threads 1/ })).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
+      // Folding Pinned leaves the rows under it where they were, and they
+      // have no fold of their own.
+      expect(screen.queryByRole("button", { name: /^Threads/ })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Loose ends/ })).toBeVisible();
 
       unmount();

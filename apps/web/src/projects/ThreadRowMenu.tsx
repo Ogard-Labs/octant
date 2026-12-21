@@ -65,8 +65,16 @@ export interface ThreadRowActions {
    * test the chat thread-actions menu applies before offering Export.
    */
   readonly onExportThread?: (threadId: string, title: string) => void;
-  /** Absent when no hand-off client resolves for this window. */
-  readonly onHandOffThread?: (threadId: string, title: string) => void;
+  /**
+   * Absent when no hand-off client resolves for this window. The row's Project
+   * id is passed so the dialog can say first that a thread outside a Project
+   * has nowhere to keep the document.
+   */
+  readonly onHandOffThread?: (
+    threadId: string,
+    title: string,
+    projectId: string | undefined,
+  ) => void;
   /**
    * Keeps the thread out of person memory: nothing is learned from it and
    * what was is forgotten. Undone in Settings › Memory. Absent when this

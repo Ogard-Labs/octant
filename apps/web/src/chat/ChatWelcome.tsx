@@ -221,11 +221,11 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   const statusMessage =
     props.errorMessage ??
     (props.status === "loading"
-      ? "Connecting to Chat…"
+      ? "Connecting…"
       : props.status === "conflict-reload"
-        ? "Reloading Chat…"
+        ? "Reloading…"
         : props.status === "disconnected"
-          ? "Chat is disconnected."
+          ? "Connection lost."
           : undefined);
   const visibleStatusMessage = statusMessage ?? attachmentNotice;
 
@@ -356,7 +356,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
   }
 
   return (
-    <section aria-label="Chat welcome" className="draft-thread chat-welcome">
+    <section aria-label="Thread welcome" className="draft-thread chat-welcome">
       <div className="welcome">
         <div className="welcome__heading">
           <WelcomeHeading />
@@ -397,7 +397,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                                 type="button"
                                 variant="ghost"
                               >
-                                Retry Chat
+                                Reconnect
                               </OctantButton>
                             ),
                           }
@@ -556,7 +556,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
               ),
               actions: {
                 kind: "send",
-                send: { ariaLabel: "Start chat", disabled: !canSubmit, onSend: () => submit() },
+                send: { ariaLabel: "Create thread", disabled: !canSubmit, onSend: () => submit() },
               },
             }}
           />

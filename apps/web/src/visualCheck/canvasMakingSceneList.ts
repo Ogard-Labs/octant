@@ -19,6 +19,6 @@ export const CANVAS_MAKING_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "artifacts-header-generator", narrow: true },
   {
     id: "artifacts-header-quick-start",
-    open: ".artifact-library__header-actions button[aria-haspopup='menu']",
+    open: ".artifact-library__header-actions button[aria-label='Quick start']",
   },
 ];

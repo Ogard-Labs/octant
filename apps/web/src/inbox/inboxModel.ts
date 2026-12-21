@@ -128,7 +128,9 @@ export function assignedLinearIssueState(row: LinearIssueRow) {
     case "completed":
       return "completed";
     case "canceled":
-      return "closed";
+      // The Linear page's grey for work that was dropped: the closed red of a
+      // pull request read as a failure.
+      return "not-planned";
     case "started":
     case "unstarted":
     case "backlog":

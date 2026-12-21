@@ -41,7 +41,7 @@ import { SidebarRequestActions } from "./SidebarRequestActions";
 import { threadEngine } from "./threadEngine";
 import { ThreadRowAskContext } from "./threadRowAsk";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
-import { threadWakeTitle } from "./threadRowShortAge";
+import { threadAgeAgo, threadWakeTitle } from "./threadRowShortAge";
 import { THREAD_FINISHED_WORD, threadRowState } from "./threadRowState";
 import type { ThreadRowActions } from "./ThreadRowMenu";
 import {
@@ -65,21 +65,6 @@ function threadRowStates(thread: ChatThreadNavigationItem): ReadonlyArray<string
   if (thread.woke === true) states.push("Snooze ended");
   if (thread.shelf === "completed") states.push("Settled");
   return states;
-}
-
-/** The card's age floors as the row's does, so the two never disagree by an hour beside each other. */
-function threadRowAge(updatedAt: string | undefined): string | undefined {
-  if (updatedAt === undefined) return undefined;
-  const date = new Date(updatedAt);
-  if (Number.isNaN(date.getTime())) return undefined;
-  const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 365) return `${days}d ago`;
-  return date.toLocaleDateString();
 }
 
 /** True once the window crosses the width at which the card opens under its row. */
@@ -514,7 +499,8 @@ export function ThreadRowInfoCard(props: {
   const format = useTimestampFormat();
   const snoozed = props.thread.shelf === "snoozed" && !props.thread.woke;
   const issues = threadCardIssues(props.thread);
-  const age = threadRowAge(snoozed ? props.thread.snooze?.lastActivityAt : props.thread.updatedAt);
+  // The row's own age in the card's words, so the two never disagree beside each other.
+  const age = threadAgeAgo(snoozed ? props.thread.snooze?.lastActivityAt : props.thread.updatedAt);
   const facts = threadRowFacts({
     ...(props.lineageParentTitle === undefined
       ? {}

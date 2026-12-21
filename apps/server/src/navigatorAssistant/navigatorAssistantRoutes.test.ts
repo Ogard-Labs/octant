@@ -67,6 +67,9 @@ function chatPort(): NavigatorAssistantChatPort {
             modelId,
             transcript: [],
           },
+    restore: async () => {
+      throw new Error("The conversation is already active.");
+    },
     selectModel: async (input) => {
       version += 1;
       providerInstanceId = input.providerInstanceId;

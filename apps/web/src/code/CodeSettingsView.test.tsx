@@ -56,7 +56,9 @@ describe("CodeSettingsView", () => {
       />,
     );
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Default Code provider and model" }));
+    await user.click(
+      screen.getByRole("button", { name: "Default provider and model for general threads" }),
+    );
     await user.click(await screen.findByRole("option", { name: "Code account" }));
     await user.click(await screen.findByRole("option", { name: "Model A" }));
     expect(update).toHaveBeenCalledWith(
@@ -164,7 +166,7 @@ describe("CodeSettingsView", () => {
     expect(starting).toHaveTextContent("Propose for approval");
     expect(
       within(screen.getByRole("region", { name: "Coordinators" })).getByText(
-        "Code defaults could not be saved.",
+        "Thread settings could not be saved.",
       ),
     ).toBeVisible();
   });
@@ -180,7 +182,7 @@ describe("CodeSettingsView", () => {
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Default mode" }),
-      "Auto · Recommended",
+      "Auto",
     );
 
     expect(update).toHaveBeenCalledWith({
@@ -250,7 +252,7 @@ describe("CodeSettingsView", () => {
       />,
     );
 
-    const requirement = screen.getByRole("switch", { name: "Code needs a Git repository" });
+    const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
     expect(screen.getByText(/including the default folder/)).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
@@ -440,23 +442,23 @@ describe("CodeSettingsView", () => {
     await user.click(services);
     // The refusal is said beside the switch that asked, not two sections down.
     expect(
-      await within(editorSection).findByText("Code defaults could not be saved."),
+      await within(editorSection).findByText("Thread settings could not be saved."),
     ).toBeVisible();
-    expect(within(externalSection).queryByText("Code defaults could not be saved.")).toBeNull();
+    expect(within(externalSection).queryByText("Thread settings could not be saved.")).toBeNull();
     expect(services).toBeChecked();
 
     await user.click(screen.getByRole("button", { name: "Side by side" }));
     expect(screen.getByRole("button", { name: "Unified" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(threadSection).getByText("Code defaults could not be saved.")).toBeVisible();
-    expect(screen.getAllByText("Code defaults could not be saved.")).toHaveLength(1);
+    expect(within(threadSection).getByText("Thread settings could not be saved.")).toBeVisible();
+    expect(screen.getAllByText("Thread settings could not be saved.")).toHaveLength(1);
 
     const field = screen.getByRole("textbox", { name: "External editor executable" });
     await user.type(field, "/opt/editor");
     fireEvent.blur(field);
     expect(
-      await within(externalSection).findByText("Code defaults could not be saved."),
+      await within(externalSection).findByText("Thread settings could not be saved."),
     ).toBeVisible();
-    expect(screen.getAllByText("Code defaults could not be saved.")).toHaveLength(1);
+    expect(screen.getAllByText("Thread settings could not be saved.")).toHaveLength(1);
     expect(field).toHaveValue("/opt/editor");
   });
 
@@ -486,7 +488,7 @@ describe("CodeSettingsView", () => {
     await act(async () => saveFirst(true));
     await act(async () => refuseSecond(false));
 
-    expect(await screen.findByText("Code defaults could not be saved.")).toBeVisible();
+    expect(await screen.findByText("Thread settings could not be saved.")).toBeVisible();
     expect(services).not.toBeChecked();
   });
 

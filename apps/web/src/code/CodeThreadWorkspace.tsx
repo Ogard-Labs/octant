@@ -1,5 +1,8 @@
 import { ContinuedMessageContext } from "../continuity/PhoneContinuation";
 import { openNextWaitingThread } from "../shell/nextWaitingNavigation";
+import { ThreadHeaderActionsContext } from "../shell/draftHeaderTools";
+import { ThreadHeaderActionsMenu } from "../thread/ThreadHeaderActionsMenu";
+import type { ThreadHandOffOutcome } from "@octant/contracts/thread-hand-off";
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import {
   ComposerDesktopDestination,
@@ -417,6 +420,8 @@ export interface CodeThreadWorkspaceProps {
   readonly onOpenGit?: () => void;
   readonly hostId?: HostId;
   readonly onOpenCanvas?: (card: CanvasThreadReferenceCard) => void;
+  /** Told what a hand-off wrote, so the shell can open it beside the transcript. */
+  readonly onThreadHandedOff?: (threadId: string, outcome: ThreadHandOffOutcome) => void;
   /** Opens the dock's Canvas tool on this Canvas; a Canvas drawn in the thread offers it. */
   readonly onOpenCanvasInSidebar?: (card: CanvasThreadReferenceCard) => void;
   /** The remote reader opens the same Canvas without a local sidebar. */
@@ -542,6 +547,8 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const archiveRestore = useArchivedThreadRestore();
   const turnSendPreference = useTurnSendPreference();
   const worktreeLaunch = useContext(WorktreeLaunchContext)?.launches.get(props.threadId);
+  // The pane header's place for the thread's own menu, as a Chat thread has.
+  const headerActionsPlace = useContext(ThreadHeaderActionsContext);
   const continuation = useContinuationInputPolicy("code", String(props.threadId), props.serverUrl);
   const view =
     props.controller.activeView?.thread.id === props.threadId
@@ -2596,6 +2603,30 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
             connected={!connectionLost}
             onRetry={props.controller.retry}
           />
+          {/* In the pane's header where one is drawn; where none is (a Zen
+              card), the button keeps this row above the transcript, as a
+              Chat thread's does. */}
+          {readOnly ? null : (
+            <div className="chat-workspace__thread-actions thread-column">
+              <ThreadHeaderActionsMenu
+                mode="code"
+                threadId={String(props.threadId)}
+                title={view.thread.title}
+                {...(headerActionsPlace === undefined ? {} : { triggerPlace: headerActionsPlace })}
+                {...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl })}
+                {...(props.windowCapability === undefined
+                  ? {}
+                  : { windowCapability: props.windowCapability })}
+                {...(props.onOpenCanvas === undefined ? {} : { onOpenCanvas: props.onOpenCanvas })}
+                {...(props.onThreadHandedOff === undefined
+                  ? {}
+                  : {
+                      onHandedOff: (outcome: ThreadHandOffOutcome) =>
+                        props.onThreadHandedOff?.(String(props.threadId), outcome),
+                    })}
+              />
+            </div>
+          )}
           {/* No identity header. The title repeated the pane's own grip, the
             lifecycle badge said "Active" on nearly every thread, the branch is
             the Environment summary's fact, and follow-up is the thread row's

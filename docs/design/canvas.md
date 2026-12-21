@@ -1854,15 +1854,18 @@ edges, routed from the layout's boxes, join it at every zoom: a phone frame
 the full device height stood four fifths empty under a search field. A board's zoom row is named icon buttons (Zoom out,
 Zoom in) either side of the zoom it reads, then Fit. The reading is the
 scale the picture draws at, a board pixel to a screen pixel ("56%" when a
-fitted flow's screens draw at about half their size), so it changes as the
+fitted diagram draws at about half its size), so it changes as the
 board's box does; counted from Fit, it read "100%" whatever size the screens
 were drawn at. The row is the toolbar's 28px: its segments are 28px buttons
-under one hairline edge, 4px stand between the reading and the buttons beside
-it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
+under one hairline edge, 8px stand between the reading and the buttons beside
+it, so their focus edges never touch it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
 is as tall as its drawn screens, edges and labels with a 24px margin, at the
 scale a 16:9 box draws the whole layout: a phone screen's layout box is a
 whole phone tall while its mockup is as tall as its content, which left about
-200px empty above and below the cards.
+200px empty above and below the cards. Fit never draws a flow's screens below their
+declared size: in a narrower column the board keeps their height, narrows to
+the screens' own width and then scrolls sideways (at 900 wide they drew at
+64%, their words about 8px).
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
@@ -3088,7 +3091,8 @@ narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
 over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
-segmented control. Its one action, Comment, is a solid 28px button of its own
+segmented control, and its groups (the filter, the list or its empty line, the
+comment form) stand 12px apart, one rhythm with Comment under the box. Its one action, Comment, is a solid 28px button of its own
 width at the end of the comment box's row, 12px under the box, held back while
 the box is empty. A thread reads what it is on, its
 author and its state in the meta ink of the interface face, then its words and
@@ -3178,7 +3182,18 @@ The server decides its
 scope; a renderer never assembles it from Project reads of its own. A paired
 device is admitted to read it clamped to the Projects the remote catalog
 allows, and an artifact it may not see is absent rather than shown
-unavailable. A Canvas a Chat thread owns outside every Project is listed for
+unavailable.
+
+A Code thread started with **No project** keeps its Canvas under the
+thread's private [scratch Project](workspace.md#scratch-folders). The library
+omits the Project name and filter entry but keeps the Project ID. Opening
+the thread after a restart restores the same document and its version
+history from the journal. The thread card and document read use the same
+host-resolved checkout when available, including a plain folder without
+a Git head. A document edit adds a Canvas version. It creates no Work
+artifact and needs no Project promotion.
+
+A Canvas a Chat thread owns outside every Project is listed for
 a window on this host only, under **No Project**, while its thread still
 holds it, and opens in a Chat tab; a paired device has no Project to be
 clamped to, so it sees none of them. Creation stays thread-scoped: an
@@ -3191,7 +3206,11 @@ Artifacts. The header's **New look…** and **New template…** open the
 [look and template generator](#making-a-look-or-a-template-with-an-agent) in a
 window that offers it; a paired device shows neither. The header's **Quick
 start** lists **New document**, **New sheet**, and **New presentation**; each
-starts a thread too, and opens the blank artifact beside it. The listing carries no filesystem path; an artifact's kind
+starts a thread too, and opens the blank artifact beside it. In a header too
+narrow for all six buttons, the five beside New artifact fold into one **…**
+menu (More ways to start) before it, the three quick starts as items of their
+own, so the header keeps one row: wrapped, New artifact stood alone on a
+second line. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is
@@ -3205,10 +3224,12 @@ second bar of tools above or below it. Comments and Share show their words and
 carry no tooltip (a "Comments" chip under the word "Comments" said it twice);
 a held Share says why in its title. The bar has one layout at every
 width: the name, its version right after it on the first row, and the tools
-at the row's end where they fit, else whole on a second row inside the same
-bar. The name leaves the version its room, so it is shortened only where it is
-longer than the rest of the row (the bar once drew the version beside the name
-at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
+at the row's end where they fit beside the name's first six characters, else
+whole on a second row inside the same bar. The name is shortened before the
+tools leave its row, and only where it is longer than the rest of the row: kept
+whole, a long name sent the tools to a 36px row of their own, mostly empty at
+1440 and a lone "…" in the narrow sheet (the bar once drew the version beside
+the name at 550px, under it at 480px, and left the name out at 360px). An artifact with nothing in it shows
 the shared empty card inside the panel. Its list is the library's List table
 (not a second row design). In the dock it keeps the name and the sync mark at
 every width, without the tags, share and edited columns, so a dock resized past

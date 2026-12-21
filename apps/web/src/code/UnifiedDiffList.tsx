@@ -698,7 +698,7 @@ function renderFileSection(input: {
         {input.onReadProviderFile === undefined || file.nonUtf8Path === true ? null : (
           <OctantButton
             type="button"
-            size="sm"
+            size="default"
             variant="ghost"
             onClick={() => input.onReadProviderFile?.(file.path)}
           >
@@ -725,7 +725,7 @@ function renderFileSection(input: {
         file.nonUtf8Path === true ? null : (
           <OctantButton
             onClick={() => input.onOpenFile?.(file.path)}
-            size="sm"
+            size="default"
             type="button"
             variant="ghost"
           >
@@ -738,7 +738,7 @@ function renderFileSection(input: {
             aria-label={`Discard changes to ${file.path}`}
             disabled={input.discarding === true}
             onClick={() => input.onDiscardFile?.(file.path)}
-            size="sm"
+            size="default"
             type="button"
             variant="ghost"
           >

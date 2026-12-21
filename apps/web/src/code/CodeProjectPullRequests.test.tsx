@@ -274,7 +274,7 @@ describe("CodeProjectPullRequests", () => {
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(screen.getByLabelText("Required label (optional)")).toBeVisible();
-    await user.click(screen.getByRole("combobox", { name: "Repairing Code thread" }));
+    await user.click(screen.getByRole("combobox", { name: "Repairing thread" }));
     await user.click(await screen.findByRole("option", { name: "Repair thread" }));
     const start = screen.getByRole("button", { name: "Start babysitting" });
     await waitFor(() => expect(start).toBeEnabled());
@@ -293,11 +293,11 @@ describe("CodeProjectPullRequests", () => {
     });
     await user.click(screen.getByRole("button", { name: "Close" }));
     await user.click(screen.getByRole("button", { name: "Babysit octant/octant#13" }));
-    expect(await screen.findByText(/No Code thread is linked to this pull request/)).toBeVisible();
+    expect(await screen.findByText(/No thread is linked to this pull request/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Start babysitting" })).toBeNull();
   });
 
-  it("offers to start a Code thread for a pull request no thread is linked to", async () => {
+  it("offers to start a thread for a pull request no thread is linked to", async () => {
     const user = userEvent.setup();
     const base = view().rows[0]!;
     const unlinked = { ...base, number: 13, linkedThreads: [] };
@@ -315,7 +315,7 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Babysit octant/octant#13" }));
-    await user.click(await screen.findByRole("button", { name: "Start a Code thread for #13" }));
+    await user.click(await screen.findByRole("button", { name: "Start a thread for #13" }));
     expect(onStartThread).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ number: 13, repositoryName: unlinked.repositoryName }),
     );
@@ -464,6 +464,32 @@ describe("CodeProjectPullRequests", () => {
     );
     expect(screen.getByText(/Merged octant\/octant#14/)).toBeVisible();
     expect(screen.queryByText(/octant\/octant#14 ready to merge/)).toBeNull();
+  });
+
+  it("counts the pull requests the bulk dialog cannot list in its one line under the title", async () => {
+    const user = userEvent.setup();
+    const base = view().rows[0];
+    if (base === undefined) throw new Error("fixture has a row");
+    // Babysit pull requests is offered from two pull requests with a thread.
+    const snapshot = view({
+      rows: [base, { ...base, number: 13 }, { ...base, number: 20, linkedThreads: [] }],
+    });
+    render(
+      <CodeProjectPullRequests
+        load={async () => snapshot}
+        refresh={async () => snapshot}
+        babysitClient={{
+          queryProjectPullRequestSwitches: vi.fn(),
+          setProjectPullRequestAutoFix: vi.fn(),
+        }}
+      />,
+    );
+    await user.click(await screen.findByRole("button", { name: "Babysit pull requests" }));
+    // Two lines under the title were two detail lines; the count joins the one.
+    expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
+      "Each thread repairs its pull request until it is ready to merge. " +
+        "1 pull request has no linked Code thread and is not listed.",
+    );
   });
 
   it("bulk-starts only chosen PRs with shared rules, preserves active watches and retries just the failure", async () => {
@@ -677,6 +703,41 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.getByRole("button", { name: /Awaiting review/ }).closest("li")).toContainElement(
       screen.getByText("Review pending", { selector: "[data-status]" }),
     );
+  });
+
+  it("gives every open row a chip line, so a draft or a row without checks is as tall as the rest", async () => {
+    const base = view().rows[0];
+    if (base === undefined) throw new Error("fixture has a row");
+    const rows = [
+      {
+        ...base,
+        number: 1,
+        title: "A draft without checks",
+        draft: true,
+        checks: "unknown" as const,
+      },
+      { ...base, number: 2, title: "A draft that passes", draft: true },
+      {
+        ...base,
+        number: 3,
+        title: "Nothing to report",
+        checks: "unknown" as const,
+        mergeability: "unknown" as const,
+      },
+    ];
+    renderWorkspace({ load: async () => ({ ...view(), rows }) });
+
+    const chipOf = async (title: RegExp) =>
+      (await screen.findByRole("button", { name: title }))
+        .closest("li")
+        ?.querySelector(".pr-page__row-controls [data-slot='status-chip']");
+    // A row with no chip ended on its meta line, 28px shorter than its
+    // neighbours. Its checks are the quiet fact it shows; a draft is still said
+    // by its glyph, never by a pill that blocks it.
+    expect(await chipOf(/A draft without checks/)).toHaveTextContent("No checks");
+    expect(await chipOf(/A draft that passes/)).toHaveTextContent("Checks passing");
+    expect(await chipOf(/Nothing to report/)).toHaveTextContent("No checks");
+    expect(document.querySelector("li [data-status]")).toBeNull();
   });
 
   it("keeps the entire title above a single checks action beside the pin", async () => {
@@ -2150,9 +2211,15 @@ describe("CodeProjectPullRequests", () => {
       />,
     );
     await screen.findByText("List active pull requests");
+    const count = container.querySelector(".code-project-pull-requests__count");
+    const total = count?.textContent ?? "";
+    expect(total).toMatch(/^\d+ pull requests?$/);
     const search = screen.getByRole("searchbox", { name: "Search pull requests" });
     await user.type(search, "zzzz");
     const line = screen.getByText(/No pull requests match\./);
+    // The count keeps the list's total while a search narrows it: "0 pull
+    // requests" read as though the Project had none.
+    expect(count).toHaveTextContent(`${total} · none match`);
     // The line follows the search in the list's place; a centred empty state
     // stood over the field in the side panel.
     expect(search.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -2205,8 +2272,10 @@ describe("CodeProjectPullRequests", () => {
     expect(ruleBody(page, ".pr-page__list")).toMatch(/overflow:\s*hidden\s+auto/);
     expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
     const selection = ruleBody(page, '.pr-page__watch-row[data-selected="true"]');
-    expect(selection).toContain("background-image: var(--octant-depth-sheen");
-    expect(selection).toContain("box-shadow: var(--octant-depth-shadow");
+    // The shown row is the flat wash Issues and Linear use, never a raised card.
+    expect(selection).toContain("background-color: var(--oct-wash-selected)");
+    expect(selection).not.toContain("box-shadow");
+    expect(selection).not.toContain("background-image");
   });
 
   it("keeps merge status beside the description and stacks it under the title at 760px", () => {

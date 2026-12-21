@@ -30,8 +30,8 @@ export interface ZenBarProps {
  * place to go rather than a thing to read: what to put on the wall, what is
  * already on it, how it looks, and the Navigator. They sit in one glass dock;
  * a row of words was the loudest thing on a calm surface, so at most three
- * keys are glyphs alone. Every key keeps its name for assistive technology
- * and in a tooltip.
+ * keys are glyphs alone. Every key keeps its name for assistive technology,
+ * and a key that is a glyph alone says it in a tooltip too.
  */
 export function ZenBar(props: ZenBarProps) {
   if (props.collapsed) {
@@ -80,29 +80,36 @@ function BarControl(props: {
   const Icon = props.icon;
   const named = props.showLabel === true;
   const deferred = props.deferrable === true && props.onClick === undefined;
-  return (
+  const button = (
+    <OctantButton
+      {...(deferred ? { "aria-disabled": true } : {})}
+      aria-label={props.label}
+      className={[
+        "zen-bar__button",
+        deferred ? "zen-bar__button--deferred" : "",
+        named ? "zen-bar__button--named" : "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      onClick={(event) => {
+        event.preventDefault();
+        props.onClick?.();
+      }}
+      size={named ? "sm" : "icon"}
+      type="button"
+      variant="ghost"
+    >
+      <Icon aria-hidden="true" size={16} />
+      {named ? <span aria-hidden="true">{props.label}</span> : null}
+    </OctantButton>
+  );
+  // A key that shows its name has no tooltip saying it again: Threads named
+  // itself twice, once on the key and once above it.
+  return named ? (
+    button
+  ) : (
     <OctantTooltip label={props.label} side="top">
-      <OctantButton
-        {...(deferred ? { "aria-disabled": true } : {})}
-        aria-label={props.label}
-        className={[
-          "zen-bar__button",
-          deferred ? "zen-bar__button--deferred" : "",
-          named ? "zen-bar__button--named" : "",
-        ]
-          .filter(Boolean)
-          .join(" ")}
-        onClick={(event) => {
-          event.preventDefault();
-          props.onClick?.();
-        }}
-        size={named ? "sm" : "icon"}
-        type="button"
-        variant="ghost"
-      >
-        <Icon aria-hidden="true" size={16} />
-        {named ? <span aria-hidden="true">{props.label}</span> : null}
-      </OctantButton>
+      {button}
     </OctantTooltip>
   );
 }

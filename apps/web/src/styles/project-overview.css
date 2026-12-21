@@ -866,6 +866,12 @@
   overflow-wrap: anywhere;
 }
 
+/* A row with a switch names itself as a row that opens a panel does (14px/500):
+   at the shared 15px its title read as a second row style in one list. */
+.project-overview[data-project-type] .project-overview-inspector__row h3 {
+  font-size: var(--oct-text-detail);
+}
+
 /* A row that opens a panel is one button across the column: its label and
    one-line summary, and a chevron at the end. Under the pointer it takes the
    hover wash, which reaches 12px past the text on both sides so the label
@@ -987,6 +993,12 @@
   .project-overview__memory
   :is(.project-memory-inspector__toolbar, .project-memory-scroll) {
   padding-inline: 0;
+}
+
+/* The panel's own end margin closes it, as every open row's does: the list's
+   20px foot added to it stood Instructions about 100px under Audit history. */
+.project-overview[data-project-type] .project-overview__memory .project-memory-scroll {
+  padding-block-end: 0;
 }
 
 .project-overview[data-project-type]

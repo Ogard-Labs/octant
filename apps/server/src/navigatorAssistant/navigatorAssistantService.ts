@@ -53,6 +53,10 @@ export interface NavigatorAssistantChatPort {
    */
   create(input: { readonly threadId: ChatThreadId; readonly title: string }): Promise<void>;
   read(threadId: ChatThreadId): NavigatorAssistantThreadFacts | undefined;
+  restore(input: {
+    readonly threadId: ChatThreadId;
+    readonly expectedVersion: AggregateVersion;
+  }): Promise<void>;
   selectModel(input: {
     readonly threadId: ChatThreadId;
     readonly expectedVersion: AggregateVersion;
@@ -272,17 +276,31 @@ export class NavigatorAssistantService {
     // A binding whose thread is missing is a claim that was never finished, so
     // it falls through to the opening path rather than being served as ready.
     const open = bound === undefined ? undefined : this.#deps.chat.read(bound);
-    if (open !== undefined) return this.#requireActive(open);
+    if (open !== undefined && open.lifecycle !== "archived") return this.#requireActive(open);
     const key = String(this.#deps.localHostId);
     const joined = this.#creating.get(key);
     if (joined !== undefined) return this.#readActiveThread(await joined);
-    const opening = this.#openConversation();
+    const opening = open === undefined ? this.#openConversation() : this.#restoreConversation(open);
     this.#creating.set(key, opening);
     try {
       return this.#readActiveThread(await opening);
     } finally {
       if (this.#creating.get(key) === opening) this.#creating.delete(key);
     }
+  }
+
+  // Earlier hosts could auto-archive the bound conversation. Only an explicit
+  // open restores it, through Chat's versioned command, never a snapshot poll.
+  async #restoreConversation(thread: NavigatorAssistantThreadFacts): Promise<ChatThreadId> {
+    try {
+      await this.#deps.chat.restore({ threadId: thread.threadId, expectedVersion: thread.version });
+    } catch {
+      throw new NavigatorAssistantServiceError(
+        "unavailable",
+        "The Navigator conversation could not be restored.",
+      );
+    }
+    return thread.threadId;
   }
 
   /**

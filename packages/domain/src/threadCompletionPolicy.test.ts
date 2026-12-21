@@ -23,6 +23,9 @@ import {
   withThreadPin,
   withoutThreadPin,
   threadActivityTime,
+  threadSettledFrom,
+  settleUndoActivityTime,
+  reopenMayMarkSettleUndo,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -299,6 +302,13 @@ describe("restAfterReport", () => {
   it("brings a settled thread back and leaves a person's snooze holding", () => {
     const never: ThreadRestLike & { readonly id: string } = { id: "t" };
     expect(restAfterReport({ id: "t", completedAt: now, snooze })).toEqual({ id: "t", snooze });
+    expect(
+      restAfterReport({
+        id: "t",
+        completedAt: now,
+        settledFrom: { at: now, activityAt: earlier },
+      }),
+    ).toEqual({ id: "t" });
     expect(restAfterReport(never)).toEqual({ id: "t" });
   });
 
@@ -532,5 +542,50 @@ describe("threadActivityTime", () => {
       quietUpdate: { at: later, activityAt: threadActivityTime(pinned) },
     };
     expect(threadActivityTime(renamed)).toBe(earlier);
+  });
+});
+
+describe("an Undo of a Settle", () => {
+  const before = { updatedAt: earlier, quietUpdate: undefined };
+  const settled = {
+    updatedAt: now,
+    completedAt: now,
+    settledFrom: threadSettledFrom(before, now),
+  };
+
+  it("keeps the activity time from before the Settle, through a pin before it", () => {
+    expect(settled.settledFrom).toEqual({ at: now, activityAt: earlier });
+    const pinned = { updatedAt: now, quietUpdate: { at: now, activityAt: earlier } };
+    expect(threadSettledFrom(pinned, later)).toEqual({ at: later, activityAt: earlier });
+  });
+
+  it("puts the row back where it was when nothing happened since the Settle", () => {
+    expect(settleUndoActivityTime(settled, { undoesSettle: true })).toBe(earlier);
+  });
+
+  it("lets a client mark its Undo only for a thread whose host recorded the Settle for it", () => {
+    expect(reopenMayMarkSettleUndo(settled)).toBe(true);
+    // A host that predates the mark records nothing, and refuses a field it does not know.
+    const unrecorded = { updatedAt: now, completedAt: now, settledFrom: undefined };
+    expect(reopenMayMarkSettleUndo(unrecorded)).toBe(false);
+  });
+
+  it("counts a deliberate Un-settle and a reopen without the marker as activity", () => {
+    expect(settleUndoActivityTime(settled, { undoesSettle: false })).toBeUndefined();
+  });
+
+  it("counts the Undo as activity once a message, a turn or another command changed the thread", () => {
+    expect(
+      settleUndoActivityTime({ ...settled, updatedAt: later }, { undoesSettle: true }),
+    ).toBeUndefined();
+    expect(
+      settleUndoActivityTime(
+        { updatedAt: now, settledFrom: settled.settledFrom },
+        { undoesSettle: true },
+      ),
+    ).toBeUndefined();
+    expect(
+      settleUndoActivityTime({ updatedAt: now, completedAt: now }, { undoesSettle: true }),
+    ).toBeUndefined();
   });
 });

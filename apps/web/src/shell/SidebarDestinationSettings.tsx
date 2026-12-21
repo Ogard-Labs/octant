@@ -26,10 +26,6 @@ const visibilityOptions: Record<SidebarDestinationPlacement, ReadonlyArray<Octan
   ],
 };
 
-const ALWAYS_SHOWN_OPTION: ReadonlyArray<OctantSelectOption> = [
-  { id: "shown", label: "Always show" },
-];
-
 export interface SidebarDestinationSettingsProps {
   readonly customization: SidebarDestinationCustomization;
   readonly onChange: (next: SidebarDestinationCustomization) => void;
@@ -137,15 +133,10 @@ export function SidebarDestinationSettings(props: SidebarDestinationSettingsProp
                 edge like the width slider and Reset: after it, the arrows'
                 hidden room held every select 68px short of that edge. */}
             {sidebarDestinationAlwaysShown(destination.id) ? (
-              // Inbox cannot be hidden: the same select, held, so its row
-              // reads like the others.
-              <OctantSelectField
-                aria-label={`${destination.label} visibility`}
-                disabled
-                options={ALWAYS_SHOWN_OPTION}
-                triggerClassName="w-(--oct-settings-control) shrink-0"
-                value="shown"
-              />
+              // Inbox cannot be hidden, so its row says so in the select's
+              // place, starting where the selects' values do. A held select
+              // in its place read as a choice that was switched off.
+              <span className="sidebar-destinations__fixed">Always shown</span>
             ) : (
               <OctantSelectField
                 aria-label={`${destination.label} visibility`}

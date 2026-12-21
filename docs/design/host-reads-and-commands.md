@@ -200,6 +200,38 @@ bootstrap carry the thread, and a Chat navigation row and a row of the
 `quietUpdate` only when the thread holds one. A host that predates it sends
 none, and a client then orders and ages the row by `updatedAt`.
 
+An Undo of a Settle is not activity either. The mode's Settle command
+(`complete-chat-thread`, `complete-work-thread`, `complete-code-thread`) writes
+`settledFrom: { at, activityAt }` beside the `updatedAt` it stamps, in the
+same shape, and every command that drops `completedAt` drops it too. The
+mode's reopen command (`reopen-chat-thread`, `reopen-work-thread`,
+`reopen-code-thread`) takes an optional `undoesSettle: true`, which a client
+sends only from the Undo of a Settle. The host's domain rule
+(`settleUndoActivityTime`) then writes `quietUpdate: { at, activityAt }` with
+the stamp it makes and `settledFrom.activityAt`, only while `completedAt` and
+`updatedAt` both still equal `settledFrom.at`. The rule reads the thread
+record alone: every message and turn on a settled thread rewrites it (a
+person's or an agent's turn and an admitted report clear `completedAt`, a
+usage-limit resume and Chat's limit recovery stamp `updatedAt`), and an event
+the host only records beside a past turn does not count. In Code and Work the
+resume stamps the thread just after it dispatches the turn, so an Undo landing
+in that gap restores the old age; that is accepted, since the gap is
+milliseconds wide and the resume's own stamp voids the restored time a moment
+later ([Workspace](workspace.md#thread-visibility-and-completion)). Chat's
+resume stamps in the same write. Otherwise, and for a
+reopen without the field, it writes nothing and the reopen is activity. Both records are part of the
+whole-thread event, so a replay gives the same ages. The reads that list a
+thread carry `settledFrom` as they carry `quietUpdate`, the
+[thread list for paired devices](#thread-list-for-paired-devices) included.
+Commands are decoded strictly, and a host that predates the field answers one
+that carries it as it answers any malformed command (Chat and Code with
+`invalid`, Work with `unavailable`), so no refusal tells it apart. A client
+therefore sends the field only when the thread it holds carries `settledFrom`
+(`reopenMayMarkSettleUndo`), which only a host that understands the field
+writes; elsewhere it sends the plain reopen, and it never resends a refused
+one. A client that predates the field sends none and gets a reopen that counts
+as activity.
+
 Restore is Archive's own command with `active`, so the host admits it exactly
 where it admits Archive, before anything is written: a window on this computer,
 a device the host's person paired, and an agent whose grant includes

@@ -16,6 +16,7 @@ import { ListRow } from "../ui/NativeChrome";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { ThreadGroup } from "./ThreadGroup";
+import { visibleThreadRows } from "./threadRowReuse";
 
 /** Whether a computer's archive is this phone's to read, as far as it has said. */
 type ArchiveReach =
@@ -31,14 +32,21 @@ export function ArchivedThreadsScreen(props: {
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { transports } = useMobileSession();
-  const { lastStanding, noteStanding } = useMobileThreadActions();
+  const { lastStanding, noteStanding, knownToolsOff } = useMobileThreadActions();
   // Only a computer whose session acts as the person lists its archive; a
   // ref so a standing noted later does not read the screen again.
   const standing = useRef(lastStanding);
   useEffect(() => {
     standing.current = lastStanding;
   }, [lastStanding]);
-  const [rows, setRows] = useState<ReadonlyArray<MobileInboxRow>>([]);
+  const [loadedRows, setRows] = useState<ReadonlyArray<MobileInboxRow>>([]);
+  // A narrower session must stop showing a private title even if the same
+  // archive stays on screen with no further request to the computer.
+  const rows = visibleThreadRows(
+    loadedRows,
+    knownToolsOff,
+    (hostId) => lastStanding(hostId)?.actsAsHostPerson === true,
+  );
   // The next page's cursor for each computer that still has one.
   const [cursors, setCursors] = useState<ReadonlyMap<string, string>>(new Map());
   const [loading, setLoading] = useState(true);

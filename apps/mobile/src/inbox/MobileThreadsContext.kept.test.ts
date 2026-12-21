@@ -548,6 +548,33 @@ describe("the thread list after a restart", { timeout: 60_000 }, () => {
     later.quit();
   });
 
+  it("retains Tools off across older list reads only for the pairing that reported it", async () => {
+    pairedWith("key-1", true);
+    const chat = { ...row, mode: "chat" as const };
+    phone.inbox = { rows: [chat, { ...chat, hostId: laptop }], reachable: true, offline: [] };
+    phone.standing = { answered: true, standing: { actsAsHostPerson: true } };
+    const app = await launch();
+    const listed = (id: string) => app.threads().rows.find((entry) => entry.hostId === id);
+    await settled(() => expect(app.threads().rows).toHaveLength(2));
+    await act(async () => app.threads().noteToolsOff(studio, chat.threadId));
+    await act(async () => app.threads().refresh());
+    expect(listed(studio)?.toolsOff).toBe(true);
+    expect(listed(laptop)?.toolsOff).toBeUndefined();
+
+    await act(async () => app.threads().noteStanding(studio, { actsAsHostPerson: false }));
+    expect(listed(studio)).toBeUndefined();
+    expect(app.threads().knownToolsOff(studio, chat.threadId)).toBe(true);
+    expect(listed(laptop)?.threadId).toBe(chat.threadId);
+
+    pairedWith("key-2", true);
+    await app.again();
+    await act(async () => app.threads().refresh());
+    expect(app.threads().knownToolsOff(studio, chat.threadId)).toBe(false);
+    expect(listed(studio)?.threadId).toBe(chat.threadId);
+    expect(listed(studio)?.toolsOff).toBeUndefined();
+    app.quit();
+  });
+
   it("still lets a message wait for a computer that said this phone may write there", async () => {
     pairedWith("key-1");
     phone.inbox = { rows: [row], reachable: true, offline: [] };

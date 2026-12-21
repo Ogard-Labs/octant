@@ -77,6 +77,55 @@ describe("changing a thread's place in the list from the phone", () => {
     });
   });
 
+  it("marks the Undo of a Settle only where the computer recorded that Settle", async () => {
+    const { transport, sent } = recordingTransport(
+      () => new Response(JSON.stringify({ message: "This thread is archived." }), { status: 400 }),
+    );
+    const settledFrom = { at: "2026-12-21T10:00:00.000Z", activityAt: "2026-12-18T09:00:00.000Z" };
+    const marked = await setMobileThreadRest({
+      transport,
+      row: { mode: "code", threadId, version: 3, settledFrom },
+      action: { kind: "reopen", undoesSettle: true },
+    });
+    // A computer that predates the mark records no Settle, and refuses a field it does not know.
+    await setMobileThreadRest({
+      transport,
+      row: { mode: "work", threadId, version: 4 },
+      action: { kind: "reopen", undoesSettle: true },
+    });
+    await setMobileThreadRest({
+      transport,
+      row: { mode: "chat", threadId, version: 1, settledFrom },
+      action: { kind: "reopen" },
+    });
+    expect(sent.map((entry) => entry.body)).toEqual([
+      { kind: "reopen-code-thread", undoesSettle: true, threadId, expectedVersion: 3 },
+      { kind: "reopen-work-thread", threadId, expectedVersion: 4 },
+      { kind: "reopen-chat-thread", threadId, expectedVersion: 1 },
+    ]);
+    // A refused Undo shows the computer's own words and is not sent again.
+    expect(marked).toEqual({ status: "refused", message: "This thread is archived." });
+  });
+
+  it.each([
+    [409, "The thread changed on the host. Refresh and try again."],
+    [403, "This host does not let this device change that."],
+  ])("sends a refused Undo once and shows its own sentence (%s)", async (status, message) => {
+    const { transport, sent } = recordingTransport(() => new Response("{}", { status }));
+    const result = await setMobileThreadRest({
+      transport,
+      row: {
+        mode: "work",
+        threadId,
+        version: 2,
+        settledFrom: { at: "2026-12-21T10:00:00.000Z", activityAt: "2026-12-18T09:00:00.000Z" },
+      },
+      action: { kind: "reopen", undoesSettle: true },
+    });
+    expect(sent).toHaveLength(1);
+    expect(result).toEqual({ status: "refused", message });
+  });
+
   it("says the thread changed when the host answers that the version is stale", async () => {
     const { transport } = recordingTransport(() => new Response("{}", { status: 409 }));
     const result = await setMobileThreadRest({

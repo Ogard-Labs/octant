@@ -12,7 +12,9 @@ import {
   decodeCanvasId,
   decodeCanvasActor,
   decodeCanvasVersion,
+  decodeCanvasWorkspaceScope,
   type CanvasVersion,
+  type CanvasWorkspaceScope,
 } from "@octant/contracts";
 import { EventActor } from "@octant/contracts/events";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
@@ -2091,6 +2093,29 @@ describe("CanvasService actions", () => {
 });
 
 describe("CanvasService published workspace scope", () => {
+  it("keeps a Code card readable without borrowing a different Project's checkout", () => {
+    const original = version({
+      definition: { ...definition, provenance: { ...provenance, mode: "code" } },
+    });
+    let workspace: CanvasWorkspaceScope | undefined;
+    const { service } = createService(undefined, undefined, original, () => workspace);
+    const cards = () =>
+      service.threadReferenceCards({ mode: "code", projectId: ids.project, threadId: ids.thread });
+    const history = cards();
+    expect(history).toMatchObject([
+      { canvasId, originThreadId: ids.thread, scope: { workspace: { projectId: ids.project } } },
+    ]);
+    workspace = decodeCanvasWorkspaceScope({
+      kind: "code-worktree",
+      projectId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      repositoryId: `repo_${"b".repeat(64)}`,
+      bindingRevisionId: ids.request,
+      checkoutId: ids.source,
+      verified: true,
+    });
+    expect(cards()).toEqual(history);
+  });
+
   it("publishes the host-resolved workspace on a ready read", () => {
     const workspace = {
       kind: "work-root",

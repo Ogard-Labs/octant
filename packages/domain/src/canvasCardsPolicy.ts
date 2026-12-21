@@ -355,14 +355,15 @@ export function projectThreadReferenceCardFromVersion(input: {
   readonly version: CanvasVersion;
   readonly cardId: unknown;
   readonly authority: AgentRunAuthority;
-  readonly request?: CanvasCreateRequest;
+  /** The admitted workspace on creation or the host's verified scope on reopen. */
+  readonly workspace?: CanvasWorkspaceScope;
   /** When the Canvas's first version was written, when the caller holds its history. */
   readonly canvasCreatedAt?: UtcTimestamp;
 }): CanvasThreadReferenceCard {
   const version = decodeCanvasVersion(input.version);
   const provenance = version.definition.provenance;
   const workspace =
-    input.request?.workspace ??
+    input.workspace ??
     (provenance.mode === "chat"
       ? { kind: "chat-virtual" as const, projectId: provenance.projectId }
       : provenance.mode === "work"

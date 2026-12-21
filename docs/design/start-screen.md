@@ -234,6 +234,10 @@ a host whose setting is off has memory on.
 ## New thread
 
 On desktop, **New thread**, Cmd+N and the palette open one start screen.
+Windows without a saved layout open directly on the general-purpose Code
+composer with no Project selected. Restored windows keep their saved layout
+and permissions. Built-in welcome pane titles read **New thread**, including
+for assistive technology. A custom pane title stays as written.
 If there is an unfinished draft, the action returns to it with its original
 kind. Otherwise a searchable list offers the current Project first when
 present, then **No project**, then the other enabled local folders. The last
@@ -511,7 +515,11 @@ what it holds: it is the same while it loads, when it is empty, partly filled
 and full (maintainer decision, 2026-12-03, accepting blank space in a sparse
 tile). Every placed widget has its box from the first frame, in the stored
 order, and a read changes only what its slots say. No tile is added or removed
-while the page is open except by the person arranging the board.
+while the page is open except by the person arranging the board. Scrolled, the
+grid comes to rest on its top or on a row of tiles 16px under the header
+(proximity snapping, off while arranging): the header keeps no fill
+([DESIGN.md: Page shell](../../DESIGN.md#page-shell)), and a tile stopped at
+the scroller's edge was cut through its name.
 
 **Initial grid.** Customize starts with Needs you (Wide), Working now (Small),
 Usage (Small), Your pull requests (Wide), Today (Wide), Recent work (Small),
@@ -537,7 +545,9 @@ the desktop app."), so nothing moves when the cause clears.
 
 A saved grid uses the shared [in-page card](../../DESIGN.md#octantcard) with a
 hairline that takes no room, the large radius, no frost and no shadow.
-Its 36px head holds the widget's glyph, name and measured list count. A
+Its 36px head holds the widget's glyph, name and measured list count, one
+neutral chip; a list with no rows shows no count, since its sentence already
+says so, and a bare "0" beside another tile's chip read as two kinds of count. A
 plugin's widget adds " · {plugin}" after its name so its controls never pass
 as Octant's. The heading opens the place that owns the list when it has
 rows. A reason and a useful next step can wrap into
@@ -558,7 +568,10 @@ of three host-drawn pieces:
   ([DESIGN.md: OctantStatusChip](../../DESIGN.md#octantstatuschip)) or the
   row's controls at its end; only a pass or a failure inks the chip, and a
   running or waiting word stays neutral; a row that answers where it stands draws itself in
-  its slot. A pinned thread's line keeps its age whole and cuts the facts
+  its slot. A Code thread the agent finished that waits for the person to
+  confirm reads **Finished**, as its Board reason ("Finished, waiting for you
+  to confirm") does; **Waiting** is kept for one that waits on an answer or a decision. A pinned
+  thread's line keeps its age whole and cuts the facts
   before it, so the chip beside a narrow row cuts a branch rather than
   reading "22m" as "2…".
 - **Figures** show up to four facts, two to a row in a narrow tile. At 44rem
@@ -1142,8 +1155,8 @@ controls read as a toolbar rather than a board. The head holds:
   menu makes the same moves from the keyboard (**Move earlier**, **Move
   later**), and This week's menu also holds where its figures come from
   (**History from**: Your GitHub account or Recorded by Octant);
-- the **size**, as one quiet menu on the head's line that names the current
-  size ("Small") and offers the sizes the widget has, each with its grid span
+- the **size**, as one quiet 24px menu on the head's line, as tall as the grip
+  and Remove beside it, that names the current size ("Small") and offers the sizes the widget has, each with its grid span
   ("Wide · 2 × 1"), shown only where it offers more than one. It stands on the
   head's line on every tile, whatever its width: a tray of the words fitted a
   Wide tile's head and took a second line on a Small one, which cut that
@@ -1168,11 +1181,12 @@ later Octant widgets reach it.
 The gallery floats at the top-right of Home below the Customize header.
 Reset and Done stay clear of the gallery even when the header wraps. The
 gallery is up to 308px wide and follows Done in keyboard order.
-Its header names it ("Widgets", a side sheet's 15px/600 title in the strong
-ink, so it reads above its section labels) with **Close widgets**, a search
-field ("Search widgets", focused when the gallery opens), and a body that
-scrolls under them and fades its last 16px, so a row cut by the gallery's
-foot reads as more to scroll. Its edge is the strong hairline, which holds in
+Its header names it ("Widgets", 16px/600 in the strong ink, the size of the
+tile names beside it, so it reads above its section labels) with **Close
+widgets**, a search field ("Search widgets", focused when the gallery opens),
+and a body that scrolls under them and fades its last 32px, so a row cut by
+the gallery's foot reads as more to scroll (over 16px the cut row read as a
+sliver). Its edge is the strong hairline, which holds in
 a dark theme where the plain one faded into the page, and its buttons are
 28px, as the header's are. Escape closes it and focus returns to Add. Its sections are
 **Yours**, the person's own widgets and pinned Canvas blocks with **Make a
@@ -1183,7 +1197,8 @@ same width for every widget, the name, the source or plugin's name, and
 widget from Yours and from the board. Make a widget previews the chosen
 size as it changes.
 Search matches a widget's name, read label, source or plugin's
-name; with no match it says "No widget matches “{text}”." Until the host has
+name; with no match it says "No widgets match." with **Clear search**, which
+empties the field and keeps focus in it. Until the host has
 said which plugins are on, From plugins says "Looking for plugins' widgets…";
 with none, "No plugin you have on offers a widget." An empty section is the
 shared quiet line where its rows would be (`OctantEmpty`, `layout="line"`,
@@ -1563,7 +1578,8 @@ body scrolling, so the title, the rail and the footer never move: as tall as
 each step, the dialog grew at every Continue and the footer jumped down under
 the pointer. A step opens at the top. While the body is scrolled short of its
 end, its last 16px fade into a hairline above the footer; the hairline alone
-cut through a half-shown row as if the list ended there. Opening a choice reveals its controls and
+cut through a half-shown row as if the list ended there. Scrolled down, its
+first 16px fade under the card's top edge the same way, with no line. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
 scroll position alone. A recessed rail pairs the Octant

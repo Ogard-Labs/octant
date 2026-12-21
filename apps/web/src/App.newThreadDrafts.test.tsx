@@ -346,7 +346,7 @@ describe("New thread's drafts", () => {
     );
     await backFromLaunchHome(user);
     await act(() => vi.dynamicImportSettled());
-    const welcome = within(await screen.findByRole("region", { name: "Chat welcome" }));
+    const welcome = within(await screen.findByRole("region", { name: "Thread welcome" }));
     const prompt = welcome.getByRole("textbox", { name: "First message" });
     const text = "Plan the launch. ".repeat(9) + "Book Oslo";
     await user.click(prompt);
@@ -1206,7 +1206,7 @@ describe("New thread's drafts", () => {
     );
     // Closing the draft's pane keeps the draft; the window shows Chat's welcome.
     await user.keyboard("{Escape}");
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Hello");
 
     const drafts = await screen.findByRole("region", { name: "Saved drafts" });
@@ -1223,7 +1223,7 @@ describe("New thread's drafts", () => {
 
     await waitFor(() => expect(draftsSection()).toBeNull());
     expect(
-      within(screen.getByRole("region", { name: "Chat welcome" })).getByRole("textbox", {
+      within(screen.getByRole("region", { name: "Thread welcome" })).getByRole("textbox", {
         name: "First message",
       }),
     ).toHaveValue("Hello");
@@ -1255,7 +1255,7 @@ describe("New thread's drafts", () => {
     );
     // Closing the draft's pane keeps the draft; the window shows Chat's welcome.
     await user.keyboard("{Escape}");
-    const welcome = await screen.findByRole("region", { name: "Chat welcome" });
+    const welcome = await screen.findByRole("region", { name: "Thread welcome" });
     await user.type(within(welcome).getByRole("textbox", { name: "First message" }), "Hello");
     await user.keyboard("{Enter}");
     await waitFor(() =>

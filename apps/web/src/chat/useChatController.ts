@@ -60,7 +60,10 @@ import {
   type ReadCursorStore,
 } from "../threads/readCursorStore";
 import { hostReadStates, readStateOf, type ThreadReadSync } from "../threads/threadReadSync";
-import { threadActivityTime } from "@octant/domain/thread-completion-policy";
+import {
+  reopenMayMarkSettleUndo,
+  threadActivityTime,
+} from "@octant/domain/thread-completion-policy";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 
 export type ChatControllerStatus = "loading" | "ready" | "disconnected" | "conflict-reload";
@@ -1455,8 +1458,8 @@ export function useChatController(options: ChatControllerOptions) {
           if (command.kind === "update-chat-settings") {
             setSettingsMessage(
               reloaded
-                ? "Chat defaults changed elsewhere. The current values were loaded; review them and save again."
-                : "Chat defaults changed elsewhere but could not be reloaded. Reconnect, reload the current values, and try again.",
+                ? "Text conversation settings changed elsewhere. Review the updated values and save again."
+                : "Text conversation settings changed elsewhere but could not be reloaded. Reconnect and try again.",
             );
           }
           const currentThreadId = activeThreadIdRef.current;
@@ -1908,7 +1911,7 @@ export function useChatController(options: ChatControllerOptions) {
   const restCommand = useCallback(
     async (
       threadId: ChatThreadId,
-      command: (expectedVersion: ChatThread["version"]) => ChatCommand,
+      command: (expectedVersion: ChatThread["version"], thread: ChatThread) => ChatCommand,
     ): Promise<ChatThreadRestOutcome> => {
       const listed = bootstrap?.threads.find(
         (candidate) => String(candidate.id) === String(threadId),
@@ -1933,7 +1936,8 @@ export function useChatController(options: ChatControllerOptions) {
         heard !== undefined &&
         current.lastSequence <= heard &&
         navigationRef.current.find((item) => item.threadId === String(threadId))?.unread === false;
-      const result = await execute(command(current?.thread.version ?? listed.version));
+      const thread = current?.thread ?? listed;
+      const result = await execute(command(thread.version, thread));
       if (result !== undefined) {
         if (result.kind === "thread-updated") {
           foldThread(result.thread);
@@ -1960,11 +1964,15 @@ export function useChatController(options: ChatControllerOptions) {
     [restCommand],
   );
   const reopenThread = useCallback(
-    (threadId: ChatThreadId) =>
-      restCommand(threadId, (expectedVersion) => ({
+    (threadId: ChatThreadId, options?: { readonly undoesSettle?: true }) =>
+      restCommand(threadId, (expectedVersion, thread) => ({
         kind: "reopen-chat-thread",
         threadId,
         expectedVersion,
+        // Marked only where the host recorded the Settle; see reopenMayMarkSettleUndo.
+        ...(options?.undoesSettle === true && reopenMayMarkSettleUndo(thread)
+          ? { undoesSettle: true as const }
+          : {}),
       })),
     [restCommand],
   );

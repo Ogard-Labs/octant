@@ -106,6 +106,11 @@ export function startupFailureDocument(input: {
     outline: 2px solid color-mix(in srgb, CanvasText 62%, transparent); outline-offset: -2px; }
   a.action.primary:focus-visible { outline-color: Canvas; }
   summary:focus-visible { outline-offset: 2px; border-radius: 4px; }
+  /* As in the app, the edge shows once focus moves by keyboard: on the
+     window's first focus Quit drew it before any key was pressed. Only a
+     window that hears the keys waits for one; a window that runs nothing in
+     this page keeps the edge from the start. */
+  html[data-listens]:not([data-keys]) :focus-visible { outline: none; }
   details { margin: 0 0 12px; }
   summary { display: flex; align-items: center; gap: 4px; width: max-content; list-style: none; }
   summary::-webkit-details-marker { display: none; }
@@ -134,10 +139,16 @@ export const STARTUP_FAILURE_WINDOW_HEIGHT = 260;
 
 /**
  * What the window runs in an isolated world of its page (the page's own
- * script stays off): the page's height, and once per fold a listener that
- * asks for another fit when the fold opens or closes.
+ * script stays off): the page's height, once per fold a listener that asks
+ * for another fit when the fold opens or closes, and once a listener that
+ * marks the page when a key is pressed, so the focus edge waits for the keys.
  */
 export const STARTUP_FAILURE_MEASURE = `(() => {
+  const root = document.documentElement;
+  if (root.dataset.listens !== "") {
+    root.dataset.listens = "";
+    document.addEventListener("keydown", () => { root.dataset.keys = ""; }, true);
+  }
   for (const fold of document.querySelectorAll("details")) {
     if (fold.dataset.fits === "") continue;
     fold.dataset.fits = "";

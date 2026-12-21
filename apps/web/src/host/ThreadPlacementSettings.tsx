@@ -78,7 +78,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
                 <SettingRow
                   settingId="placement-project"
                   scope="app"
-                  label="Link a Code Project"
+                  label="Link a Project"
                   description="Choose a Project on this computer, then match it to a Project on each other computer."
                 >
                   <OctantSelectField
@@ -139,7 +139,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
               </>
             ) : (
               <SettingsState kind="empty">
-                Pair a computer and add a Code Project to link Projects.
+                Pair a computer and add a Project for general threads to link Projects.
               </SettingsState>
             )}
             {obsolete.length > 0 ? (

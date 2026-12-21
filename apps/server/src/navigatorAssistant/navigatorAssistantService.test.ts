@@ -99,6 +99,17 @@ function chatRecorder(options?: {
         recorder.thread !== undefined && String(recorder.thread.threadId) === String(threadId)
           ? recorder.thread
           : undefined,
+      restore: async ({ threadId, expectedVersion }) => {
+        const current = recorder.thread;
+        if (current?.threadId !== threadId || current.version !== expectedVersion) {
+          throw new Error("Stale conversation.");
+        }
+        recorder.thread = {
+          ...current,
+          lifecycle: "active",
+          version: (current.version + 1) as NavigatorAssistantThreadFacts["version"],
+        };
+      },
       selectModel: async ({ expectedVersion, providerInstanceId, modelId }) => {
         if (options?.beforeSelectModel !== undefined) {
           await options.beforeSelectModel();
@@ -179,6 +190,53 @@ describe("NavigatorAssistantService", () => {
     expect(navigatorAssistant.snapshot(windowId).transcript).toEqual([
       { role: "user", text: "Hello", createdAt: TRANSCRIPT_TIME },
     ]);
+  });
+
+  it("restores a previously archived binding only on open and keeps the same transcript", async () => {
+    const chat = chatRecorder();
+    const transcript = [
+      { role: "user", text: "Remember this", createdAt: TRANSCRIPT_TIME },
+    ] as const;
+    chat.thread = {
+      threadId: createdThreadId,
+      version: 7 as NavigatorAssistantThreadFacts["version"],
+      lifecycle: "archived",
+      ...configured,
+      transcript,
+    };
+    const navigator = service({
+      settings: { defaultProvider: configured },
+      chat: chat.port,
+      bindings: bindingStore(createdThreadId),
+    });
+    expect(navigator.snapshot(windowId).transcript).toEqual(transcript);
+    expect(chat.thread.lifecycle).toBe("archived");
+    await Promise.all([
+      navigator.ensureConversation(),
+      navigator.execute(windowId, { kind: "open-conversation" }),
+    ]);
+    expect(await navigator.ensureConversation()).toBe(createdThreadId);
+    expect(chat.thread).toMatchObject({ lifecycle: "active", version: 8, transcript });
+    expect(chat.created).toHaveLength(0);
+  });
+
+  it("refuses a deleted binding without replacing or restoring it", async () => {
+    const chat = chatRecorder();
+    chat.thread = {
+      threadId: createdThreadId,
+      version: 7 as NavigatorAssistantThreadFacts["version"],
+      lifecycle: "deleted",
+      ...configured,
+      transcript: [],
+    };
+    const navigator = service({
+      settings: { defaultProvider: configured },
+      chat: chat.port,
+      bindings: bindingStore(createdThreadId),
+    });
+    await expect(navigator.ensureConversation()).rejects.toMatchObject({ category: "unavailable" });
+    expect(chat.thread.lifecycle).toBe("deleted");
+    expect(chat.created).toHaveLength(0);
   });
 
   it("names one conversation for every front, so Zen's assistant binds it instead of minting another", async () => {

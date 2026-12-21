@@ -252,12 +252,11 @@ function SyncStoreSections(
 
   return (
     <>
+      {/* One sentence for the section whatever is chosen: what the store is
+          for. A heading sentence that changed with the choice moved the page
+          under it; that Octant runs no store of its own is the row's More. */}
       <SettingsSection
-        description={
-          nothingSetUp && !showRest
-            ? "Keep artifact versions and comments the same on your computers."
-            : "Octant runs no store of its own."
-        }
+        description="Keep artifact versions and comments the same on your computers."
         title="Store"
       >
         <div className="setgroup">
@@ -268,6 +267,7 @@ function SyncStoreSections(
                 : "A folder your sync client watches, or an S3-compatible bucket you own. Changing it turns sync off."
             }
             focused={props.focusedSetting === "sync-store"}
+            more="Octant runs no store of its own."
             label="Where synced files go"
             scope="host"
             settingId="sync-store"

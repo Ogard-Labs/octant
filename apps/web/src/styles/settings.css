@@ -369,9 +369,10 @@
 
 /* Buttons on a Settings page are never plain text. An action with words is a
    button with a fill at rest (the ghost recipe's fill is a hover fill, so on
-   this surface it rests on the chip fill); only an inline link in a sentence is
-   text, in the accent ink with an underline when pointed at. A section's own
-   collapse toggle is its heading and keeps no fill. */
+   this surface it rests on the chip fill); only an action standing in a
+   sentence is text, in the foreground ink with an underline when pointed at,
+   never the accent. A section's own collapse toggle is its heading and keeps
+   no fill. */
 /* Use background-color rather than the background shorthand so ghost buttons
    keep the shared button recipe's background-clip: padding-box and paint at the
    same height as adjacent default, secondary, and outline buttons. */
@@ -396,7 +397,7 @@
 }
 
 .settings-view [data-slot="button"][data-variant="link"] {
-  color: var(--oct-accent-fg);
+  color: var(--foreground);
 }
 
 /* The Saved mark has a slot of its own width, so it arriving and leaving moves
@@ -1627,6 +1628,40 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   color: var(--octant-text-primary);
 }
 
+/* A fold's head is a row a person presses, so it takes the row hover wash
+   over its whole rail; pointed at, Compaction's Each account rows changed
+   nothing. Its wash and focus edge take a filled row's corners, and the
+   card's where the head is the card's first or last row. It names the corners
+   itself: a summary inherits through its fold's slot, which has none, so
+   `inherit` left a square focus edge. A provider's details fold stands on its
+   row's text edge with no rail of its own, so it keeps none. */
+.settings-view .setfold:not(.provider-details__fold) > .setfold__head {
+  border-radius: var(--oct-radius-sm);
+}
+
+.settings-view .settings-card-section--open > .setgroup > .setfold:first-child > .setfold__head {
+  border-start-start-radius: var(--oct-radius-md);
+  border-start-end-radius: var(--oct-radius-md);
+}
+
+.settings-view
+  .settings-card-section--open
+  > .setgroup
+  > .setfold:last-child:not([open])
+  > .setfold__head {
+  border-end-start-radius: var(--oct-radius-md);
+  border-end-end-radius: var(--oct-radius-md);
+}
+
+.settings-view .setfold[open] > .setfold__head {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.settings-view .setfold:not(.provider-details__fold) > .setfold__head:hover {
+  background-color: var(--oct-wash-hover);
+}
+
 /* An h3 title keeps its level for screen readers and takes the fold's type. */
 .setfold__title {
   min-width: 0;
@@ -2308,16 +2343,15 @@ textarea.settings-view__text-input {
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* Theme is the shared 28px tray of 24px segments, as every tray on the page
+   is; with a hairline frame, 4px of padding and 32px segments it stood 42px
+   tall beside the 28px trays of the preview and Density. */
 .settings-scheme {
   max-width: 100%;
-  padding: var(--oct-space-1);
-  border: 1px solid var(--oct-hairline);
-  background: transparent;
 }
 
 .settings-scheme [role="radio"] {
   padding-inline: clamp(4px, 2cqi, 12px);
-  min-height: var(--oct-nav-row-h);
 }
 
 .settings-view__slider-field {
@@ -2350,9 +2384,12 @@ textarea.settings-view__text-input {
 }
 
 /* A readout with its unit as a word ("16 shades") widens every slot in its
-   group, so the tracks there still end on one edge. */
+   group, so the tracks there still end on one edge, and the readouts there
+   start at their tracks: ending at the edge, Background's "3 px" stood 60px
+   from its track. */
 .setgroup:has(.settings-view__slider-value[data-readout="wide"]) .settings-view__slider-value {
   min-width: 9ch;
+  text-align: start;
 }
 
 /* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
@@ -2656,6 +2693,21 @@ textarea.settings-view__text-input {
 /* Without a hint the label and the field share one line. */
 .settings-view .profile-editor__field:not(:has(> .profile-editor__hint)) > input {
   grid-row: 1;
+}
+
+/* The name grows with what is typed, leftward from the row's end, so a long
+   name shows whole (Octant keeps 64 characters): at a fixed 288px it scrolled
+   inside its field. It never draws narrower than the email field under it. */
+.settings-view .profile-editor__field--name {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.settings-view .profile-editor__field--name > input {
+  justify-self: end;
+  width: auto;
+  min-width: calc(1.6 * var(--oct-settings-control));
+  max-width: 100%;
+  field-sizing: content;
 }
 
 /* A floated legend is an ordinary child, so the colour row lays out as the
@@ -3038,7 +3090,6 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
-.github-settings__note,
 .gitlab-settings__note,
 .linear-settings__note {
   margin: 0;
@@ -3054,34 +3105,9 @@ html[data-octant-increased-contrast="true"]
   gap: 8px;
 }
 
-/* Each GitHub capability is a row: what it is on the left, whether it is
-   available at the control edge, and the remediation under the label. */
-.github-settings__capabilities {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.github-settings__capabilities > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: auto auto;
-  align-items: center;
-  column-gap: var(--oct-space-6);
-  min-height: 44px;
-  padding: var(--oct-space-3) 0;
-  border-top: 1px solid var(--oct-hairline);
-}
-
-.github-settings__capabilities > li > .github-settings__note {
-  grid-column: 1;
-  margin-top: 2px;
-}
-
+/* Whether a GitHub capability or profile is usable, said at its row's control
+   edge. */
 .github-settings__capability-state {
-  grid-column: 2;
-  grid-row: 1 / -1;
   font-size: var(--oct-text-detail);
 }
 
@@ -3091,17 +3117,6 @@ html[data-octant-increased-contrast="true"]
 
 .github-settings__capability-state--unavailable {
   color: var(--oct-meta);
-}
-
-@media (max-width: 720px) {
-  .github-settings__capabilities > li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .github-settings__capability-state {
-    grid-column: 1;
-    grid-row: auto;
-  }
 }
 
 /* One GitLab host per row: host and state, then the server's sentence and the
@@ -3148,13 +3163,6 @@ html[data-octant-increased-contrast="true"]
   color: var(--oct-fg);
 }
 
-.github-settings__device-flow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
 /* A code the user retypes elsewhere, so it reads in the mono face. */
 .github-settings__device-code {
   font-family: var(--oct-font-mono);
@@ -3171,20 +3179,6 @@ html[data-octant-increased-contrast="true"]
   padding: 0;
   list-style: none;
   text-align: end;
-}
-
-/* The disclosure is the section's label row: one name for the group and
-   the control that opens it, not a heading repeated by a button. */
-.github-settings__diagnostics-trigger {
-  padding-inline: 0;
-}
-
-.github-settings__diagnostics-trigger > svg {
-  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
-}
-
-.github-settings__diagnostics-trigger[aria-expanded="true"] > svg {
-  transform: rotate(180deg);
 }
 
 .host-data-map {
@@ -3235,8 +3229,7 @@ html[data-octant-increased-contrast="true"]
   }
 }
 
-.host-settings__note,
-.github-settings__note {
+.host-settings__note {
   max-width: 68ch;
 }
 
@@ -3642,8 +3635,11 @@ html[data-octant-increased-contrast="true"]
   padding-block-end: var(--oct-space-4);
 }
 
+/* A group takes the fold's width, so its stills fill the row: shrunk to
+   three tiles, a group left the right half of the card empty at 1440. */
 .settings-app-background__group {
   display: grid;
+  width: 100%;
   min-width: 0;
   gap: var(--oct-space-2);
 }
@@ -4593,13 +4589,6 @@ html[data-octant-increased-contrast="true"]
 
 /* Lists of reported items inside a card: the hairline comes from the card
    rather than from each item. */
-.settings-view .github-settings__capabilities > li {
-  min-height: 52px;
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-top: 0;
-  border-bottom: 0;
-}
-
 .settings-view .federated-hosts-lifecycle__list > .setrow {
   padding-inline: var(--oct-space-4);
   border-top: 0;
@@ -5038,6 +5027,14 @@ html[data-octant-increased-contrast="true"]
   min-height: 0;
   padding: 0;
   place-items: center;
+}
+
+/* Pointing at a swatch washes its 28px behind the dot, as pointing at an icon
+   button does. The wash keeps the control's own corners: a full round is kept
+   for the dot. The rule is here, with Settings, so the start-up stylesheet
+   carries no class for one page's hover. */
+.settings-accent__swatch:hover {
+  background-color: var(--oct-fill-3);
 }
 
 .settings-accent__dot {
@@ -5575,41 +5572,56 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Seconds between fetches is a number like the others: the number field's
-   88px and right-aligned figure, not a 174px text box read from the left. */
+   width and right-aligned figure, not a 174px text box read from the left. */
 .settings-view .setrow[data-setting-id="code-background-fetch"] input {
-  width: 88px;
   min-width: 0;
   text-align: end;
 }
 
-/* A number in a Settings row is the shared field (`oct-field`) at the width
-   of a number, right-aligned, with its unit as text after it. Painted as one
-   grey block with the unit inside, every limit read heavier than its label;
-   the arrow keys step it. */
+/* A number is the shared field (`oct-field`) at the width of a number,
+   right-aligned, with its unit as text after it and no buttons; the arrow
+   keys step it. In a Settings row the unit moves inside the field (below). */
 .octant-number-field {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
-/* A number field with a unit keeps a 32px slot for it, so those fields end on
-   one edge and their units read down one column: sized to its unit, a field
-   ended 15 to 37px short ("s", "min", "hr", "days"). A field without a unit
-   has no slot and ends on the row's edge with the selects and switches; an
-   empty slot left a 40px hole there. */
-.settings-view .octant-number-field:has(> .octant-number-field__suffix) {
+/* In a Settings row the unit stands inside the field, in a slot at its
+   trailing end that every number field keeps, unit or not: the field ends on
+   the content edge with the selects and switches, every number on a page ends
+   on one x and the units read down one column. With the slot after the field,
+   the fields ended at 1160 beside controls ending at 1200, two right edges on
+   one page. The slot holds the longest unit ("lines", "USD") with 4px on each
+   side and grows with the text size: a fixed 32px left "lines" 0.1px from the
+   field's edge at the default size. The number's room grows with it too: at
+   the largest size a fixed 88px cut "10000" under its unit. The slot takes no pointer, so a click on
+   the unit lands in the field. */
+.settings-view .octant-number-field {
+  --oct-number-unit-slot: calc(2 * var(--oct-space-1) + 2.25 * var(--oct-text-xs));
+  position: relative;
   display: inline-grid;
-  grid-template-columns: auto 32px;
+  grid-template-columns: auto;
 }
 
-/* In a group where any number has a unit, every number keeps the slot, so all
-   its fields end on one x: Workflows ended three fields at the content edge
-   and the fourth, in seconds, 40px short of it. */
-.settings-view
-  :is(.setgroup, .settings-card-section):has(.octant-number-field__suffix)
-  .octant-number-field {
-  display: inline-grid;
-  grid-template-columns: auto 32px;
+.settings-view .octant-number-field > input {
+  width: calc(max(88px, 4em) + var(--oct-number-unit-slot));
+  padding-inline-end: var(--oct-number-unit-slot);
+}
+
+/* The slot is as tall as the field, not as its box: a number outside the range
+   puts the range's note under the field in the same box, and a slot that ran
+   to the box's foot centred the unit between the field and the note. */
+.settings-view .octant-number-field > .octant-number-field__suffix {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  width: var(--oct-number-unit-slot);
+  height: var(--oct-settings-control-height, 28px);
+  padding-inline: var(--oct-space-1);
+  pointer-events: none;
 }
 
 /* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
@@ -5631,9 +5643,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Worktrees' fetch interval saves when it loses focus, so it is a Settings
-   text field drawn at a number field's width, with its unit in the slot. */
+   text field drawn as a number field, with its unit in the slot. */
 .settings-view .worktree-fetch-seconds {
-  width: 88px;
   text-align: right;
 }
 
@@ -5888,6 +5899,25 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   color: var(--octant-text-secondary);
 }
 
+/* Its switch steps back with it: one that is on is the off switch, track and
+   knob, with the knob kept at the on side, so it never reads as on while the
+   row above is off. Only dimmed, it looked like an on switch in a window
+   behind another; with a white knob on a faint track the knob measured 1.8:1
+   in light and 2.2:1 in dark, and in the secondary ink, under the disabled
+   opacity, 2.7:1. */
+.settings-view .setrow[data-dependent="inactive"] .octant-switch[data-slot="switch"][data-checked] {
+  --oct-accent: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
+  --oct-accent-on: var(--octant-text-strong);
+  border-color: var(--octant-divider-strong);
+}
+
+/* A switch that is on inverts its focus edge to its thumb's ink. From the
+   primary's foreground it was white on the light grey an on switch takes
+   behind another window in dark, about 1.8:1 against the track. */
+.settings-view .octant-switch[data-slot="switch"][data-checked] {
+  --oct-focus-edge-on-accent: color-mix(in srgb, var(--oct-accent-on) 62%, transparent);
+}
+
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
    grey line as the group's first row, at the row's inset, in the row label's
    size. On its own in a section it is a one-row group. A grey box under an
@@ -5938,15 +5968,6 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 
 .settings-view .setrow-control [data-slot="field-error"] {
   contain: inline-size;
-}
-
-/* The unit column: every number field in Settings keeps a 32px slot after it,
-   unit or not, so every number on every page ends on one x and the units read
-   down one column. Only groups with a unit kept it, so the field column
-   jumped by 40px from one group to the next as a page scrolled. */
-.settings-view .octant-number-field {
-  display: inline-grid;
-  grid-template-columns: auto 32px;
 }
 
 /* The range the field takes, under it while a typed number is outside it. */

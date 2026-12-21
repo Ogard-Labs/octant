@@ -8,12 +8,11 @@ import type {
   GithubConnectedProfile,
 } from "@octant/contracts";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
-import { ChevronDown } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { IntegrationServiceCard } from "./IntegrationServiceCard";
-import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./primitives";
+import { SettingRow, SettingsFold, SettingsState } from "./primitives";
 
 /**
  * The compact Settings connection card for one host's
@@ -21,7 +20,7 @@ import { SettingRow, SettingsFactList, SettingsSection, SettingsState } from "./
  * returned — account, honest per-capability state, setup/refresh/logout
  * commands, and clearly separated GitHub-side revocation guidance. No token,
  * credential path, or raw CLI output ever reaches this component; advanced
- * scope and storage diagnostics stay behind an explicit disclosure.
+ * scope and protocol diagnostics stay in a fold until asked for.
  */
 
 export interface GitHubConnectionSettingsProps {
@@ -64,7 +63,6 @@ export function GitHubConnectionSettings({
   const [commandBusy, setCommandBusy] = useState(false);
   const [commandError, setCommandError] = useState<string>();
   const [logoutArmed, setLogoutArmed] = useState(false);
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const requestGenRef = useRef(0);
 
   const loadProfiles = useCallback(
@@ -192,6 +190,230 @@ export function GitHubConnectionSettings({
       </OctantButton>
     ) : undefined;
 
+  const capabilitiesAvailable = snapshot.capabilities.filter((entry) => entry.available).length;
+  const profilesShown =
+    connectedProfiles.length > 1 ||
+    connectedProfiles.some((profile) => profile.host !== "github.com");
+
+  // Manage opens the account's own rows, in the card's group under it: what
+  // Octant can read and the signed-in profiles as folds, Connection as a row,
+  // Diagnostics as a fold, and Log out last in a group of its own.
+  const rows = (
+    <>
+      {snapshot.interaction === undefined ? null : (
+        <SettingRow
+          description={
+            <>
+              Enter it at{" "}
+              <a href={snapshot.interaction.verificationUri} rel="noreferrer" target="_blank">
+                github.com/login/device
+              </a>
+              , then refresh the status.
+            </>
+          }
+          label="One-time code"
+          scope="host"
+          settingId="github-device-code"
+        >
+          <code aria-live="polite" className="github-settings__device-code">
+            {snapshot.interaction.userCode}
+          </code>
+        </SettingRow>
+      )}
+
+      {snapshot.capabilities.length === 0 ? null : (
+        <SettingsFold
+          // A read that is not available says why inside, so it opens.
+          defaultOpen={capabilitiesAvailable < snapshot.capabilities.length}
+          state={
+            capabilitiesAvailable === snapshot.capabilities.length
+              ? "All available"
+              : `${capabilitiesAvailable} of ${snapshot.capabilities.length} available`
+          }
+          title="What Octant can read"
+        >
+          {snapshot.capabilities.map((capability) => (
+            <SettingRow
+              description={capability.remediation}
+              key={capability.kind}
+              label={CAPABILITY_LABELS[capability.kind]}
+              scope="host"
+              settingId={`github-read-${capability.kind}`}
+            >
+              <span
+                className={
+                  capability.available
+                    ? "github-settings__capability-state github-settings__capability-state--available"
+                    : "github-settings__capability-state github-settings__capability-state--unavailable"
+                }
+              >
+                {capability.available ? "Available" : "Unavailable"}
+              </span>
+            </SettingRow>
+          ))}
+        </SettingsFold>
+      )}
+
+      {profilesShown ? (
+        <SettingsFold state={`${connectedProfiles.length} profiles`} title="Signed-in profiles">
+          <p>Signed-in GitHub CLI profiles on this computer, for multi-repository cloning.</p>
+          {connectedProfiles.map((profile, index) => (
+            <SettingRow
+              // The login stays out of the spoken name and the id, so a
+              // masked identity never reaches the page.
+              accessibleLabel={
+                profile.host === "github.com" ? "Profile" : `Profile on ${profile.host}`
+              }
+              description={profile.remediation}
+              key={`${profile.host}:${profile.login}`}
+              label={
+                <span className="oct-meta--mono">
+                  <MaskedIdentity kind="username" value={profile.login} />
+                  {profile.host === "github.com" ? null : ` · ${profile.host}`}
+                </span>
+              }
+              scope="host"
+              settingId={`github-profile-${index + 1}`}
+            >
+              <span
+                className={
+                  profile.state === "ready"
+                    ? "github-settings__capability-state github-settings__capability-state--available"
+                    : "github-settings__capability-state github-settings__capability-state--unavailable"
+                }
+              >
+                {profile.state === "ready"
+                  ? profile.active
+                    ? "Ready (active)"
+                    : "Ready"
+                  : profile.state === "non-https"
+                    ? "Needs HTTPS"
+                    : profile.state === "insecure-storage"
+                      ? "Insecure storage"
+                      : "Unavailable"}
+              </span>
+            </SettingRow>
+          ))}
+        </SettingsFold>
+      ) : null}
+
+      <SettingRow
+        description={
+          snapshot.state === "insecure-storage"
+            ? "This computer's GitHub token is stored in gh's plaintext config file, so Octant blocks GitHub until it moves."
+            : "Read the account again, or let Octant read GitHub Projects."
+        }
+        focused={focusedSetting === "github-connection"}
+        label="Connection"
+        {...(snapshot.state === "insecure-storage"
+          ? {
+              more: "Moving it keeps the same token and account; Octant writes it to this computer's secure credential store and only then lets gh drop the plaintext copy. If the secure store is unavailable the credential is left untouched.",
+            }
+          : {})}
+        scope="host"
+        settingId="github-connection"
+      >
+        <div className="github-settings__controls">
+          <OctantButton
+            disabled={commandBusy}
+            onClick={() => void refresh()}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            Refresh status
+          </OctantButton>
+          {connected ? (
+            <OctantButton
+              disabled={commandBusy}
+              onClick={() =>
+                void runCommand({
+                  kind: "refresh",
+                  confirmation: "confirm-github-refresh",
+                  scopes: ["read:project"],
+                })
+              }
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Enable Projects metadata
+            </OctantButton>
+          ) : null}
+        </div>
+      </SettingRow>
+
+      {/* Advanced facts stay folded until asked for. */}
+      <SettingsFold state="Git protocol and granted scopes" title="Diagnostics">
+        <SettingRow label="Git protocol" scope="host" settingId="github-git-protocol">
+          <span className="oct-meta--mono">{account?.gitProtocol ?? "Unknown"}</span>
+        </SettingRow>
+        <SettingRow label="Granted scopes" scope="host" settingId="github-granted-scopes">
+          {account === undefined || account.scopes.length === 0 ? (
+            "None reported"
+          ) : (
+            <ul className="github-settings__scopes oct-meta--mono">
+              {account.scopes.map((scope) => (
+                <li key={scope}>{scope}</li>
+              ))}
+            </ul>
+          )}
+        </SettingRow>
+      </SettingsFold>
+    </>
+  );
+
+  // Logging out and GitHub-side revocation are the destructive group, last.
+  const revoke = (
+    <a href={GITHUB_APPLICATIONS_URL} rel="noreferrer" target="_blank">
+      GitHub application settings
+    </a>
+  );
+  const danger = credentialRemovable ? (
+    <SettingRow
+      description={
+        <>
+          Removes the sign-in from this computer only; it does not revoke Octant's GitHub
+          authorization, which you remove in your {revoke}.
+        </>
+      }
+      focused={focusedSetting === "github-logout"}
+      label="Log out"
+      more="On GitHub it is listed as the GitHub CLI authorization."
+      scope="host"
+      settingId="github-logout"
+    >
+      <OctantButton
+        aria-expanded={logoutArmed}
+        aria-haspopup="dialog"
+        disabled={commandBusy}
+        onClick={() => setLogoutArmed(true)}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        {snapshot.state === "insecure-storage"
+          ? "Remove insecure credential"
+          : "Log out on this computer"}
+      </OctantButton>
+    </SettingRow>
+  ) : (
+    <SettingRow
+      description={
+        <>
+          Logging out of this computer does not revoke Octant's GitHub authorization, which you
+          remove in your {revoke}.
+        </>
+      }
+      label="GitHub authorization"
+      more="On GitHub it is listed as the GitHub CLI authorization."
+      scope="host"
+      settingId="github-revoke"
+    >
+      {null}
+    </SettingRow>
+  );
+
   return (
     <IntegrationServiceCard
       account={
@@ -207,6 +429,7 @@ export function GitHubConnectionSettings({
         commandError !== undefined ||
         (focusedSetting !== undefined && focusedSetting.startsWith("github"))
       }
+      danger={danger}
       detail={
         snapshot.remediation ??
         (connected
@@ -215,257 +438,42 @@ export function GitHubConnectionSettings({
       }
       id="settings-github"
       name="GitHub"
-    >
-      {snapshot.interaction === undefined ? null : (
-        <div aria-live="polite" className="github-settings__device-flow settings-section-line">
-          <p className="github-settings__note">
-            Enter this one-time code at{" "}
-            <a href={snapshot.interaction.verificationUri} rel="noreferrer" target="_blank">
-              github.com/login/device
-            </a>
-            , then refresh the status.
-          </p>
-          <code className="github-settings__device-code">{snapshot.interaction.userCode}</code>
-        </div>
-      )}
-
-      {connectedProfiles.length > 1 ||
-      connectedProfiles.some((profile) => profile.host !== "github.com") ? (
-        <SettingsSection
-          description="Signed-in GitHub CLI profiles on this computer available for multi-repository cloning."
-          title="Signed-in profiles"
-        >
-          <ul className="setgroup github-settings__capabilities">
-            {connectedProfiles.map((profile) => (
-              <li key={`${profile.host}:${profile.login}`}>
-                <span className="oct-row-label oct-meta--mono">
-                  <MaskedIdentity kind="username" value={profile.login} />
-                  {profile.host === "github.com" ? null : ` · ${profile.host}`}
-                </span>
-                <span
-                  className={
-                    profile.state === "ready"
-                      ? "github-settings__capability-state github-settings__capability-state--available"
-                      : "github-settings__capability-state github-settings__capability-state--unavailable"
-                  }
-                >
-                  {profile.state === "ready"
-                    ? profile.active
-                      ? "Ready (active)"
-                      : "Ready"
-                    : profile.state === "non-https"
-                      ? "Needs HTTPS"
-                      : profile.state === "insecure-storage"
-                        ? "Insecure storage"
-                        : "Unavailable"}
-                </span>
-                {profile.remediation === undefined ? null : (
-                  <span className="github-settings__note">{profile.remediation}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </SettingsSection>
-      ) : null}
-
-      {snapshot.capabilities.length === 0 ? null : (
-        <SettingsSection
-          description="What Octant can read from GitHub."
-          title="What Octant can read"
-        >
-          <ul className="setgroup github-settings__capabilities">
-            {snapshot.capabilities.map((capability) => (
-              <li key={capability.kind}>
-                <span className="oct-row-label">{CAPABILITY_LABELS[capability.kind]}</span>
-                <span
-                  className={
-                    capability.available
-                      ? "github-settings__capability-state github-settings__capability-state--available"
-                      : "github-settings__capability-state github-settings__capability-state--unavailable"
-                  }
-                >
-                  {capability.available ? "Available" : "Unavailable"}
-                </span>
-                {capability.remediation === undefined ? null : (
-                  <span className="github-settings__note">{capability.remediation}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </SettingsSection>
-      )}
-
-      <SettingsSection
-        {...(snapshot.state === "insecure-storage"
-          ? {
-              description:
-                "This computer's GitHub token is stored in gh's plaintext config file, so Octant blocks GitHub until it moves. Moving it keeps the same token and account; Octant writes it to this computer's secure credential store and only then lets gh drop the plaintext copy. If the secure store is unavailable the credential is left untouched.",
-            }
-          : {})}
-        title="Connection"
-      >
-        <div className="setgroup">
-          <SettingRow
-            description="Read the account again, or let Octant read GitHub Projects."
-            focused={focusedSetting === "github-connection"}
-            label="Connection"
-            labelledBySection
-            scope="host"
-            settingId="github-connection"
-          >
-            <div className="github-settings__controls">
-              <OctantButton
-                disabled={commandBusy}
-                onClick={() => void refresh()}
-                size="sm"
-                type="button"
-                variant="secondary"
+      notice={
+        <>
+          <OctantDialogPresence>
+            {credentialRemovable && logoutArmed ? (
+              <OctantConfirmDialog
+                confirmLabel={
+                  snapshot.state === "insecure-storage"
+                    ? "Confirm credential removal"
+                    : "Confirm local logout"
+                }
+                destructive
+                onCancel={() => setLogoutArmed(false)}
+                onConfirm={() => {
+                  setLogoutArmed(false);
+                  void runCommand({
+                    kind: "logout",
+                    confirmation: "confirm-github-local-logout",
+                  });
+                }}
+                title={
+                  snapshot.state === "insecure-storage"
+                    ? "Remove GitHub credential?"
+                    : "Log out of GitHub?"
+                }
               >
-                Refresh status
-              </OctantButton>
-              {connected ? (
-                <OctantButton
-                  disabled={commandBusy}
-                  onClick={() =>
-                    void runCommand({
-                      kind: "refresh",
-                      confirmation: "confirm-github-refresh",
-                      scopes: ["read:project"],
-                    })
-                  }
-                  size="sm"
-                  type="button"
-                  variant="secondary"
-                >
-                  Enable Projects metadata
-                </OctantButton>
-              ) : null}
-            </div>
-          </SettingRow>
-        </div>
-        <OctantDialogPresence>
-          {credentialRemovable && logoutArmed ? (
-            <OctantConfirmDialog
-              confirmLabel={
-                snapshot.state === "insecure-storage"
-                  ? "Confirm credential removal"
-                  : "Confirm local logout"
-              }
-              destructive
-              onCancel={() => setLogoutArmed(false)}
-              onConfirm={() => {
-                setLogoutArmed(false);
-                void runCommand({
-                  kind: "logout",
-                  confirmation: "confirm-github-local-logout",
-                });
-              }}
-              title={
-                snapshot.state === "insecure-storage"
-                  ? "Remove GitHub credential?"
-                  : "Log out of GitHub?"
-              }
-            >
-              Logging out removes the sign-in from this computer only. It does not revoke
-              Octant&apos;s GitHub authorization.
-            </OctantConfirmDialog>
-          ) : null}
-        </OctantDialogPresence>
-        {commandError === undefined ? null : (
-          <SettingsState kind="error">{commandError}</SettingsState>
-        )}
-      </SettingsSection>
-
-      {/* The disclosure sits on the section's label line: the label names the
-          group and the control opens it. */}
-      <SettingsSection
-        actions={
-          <OctantButton
-            aria-expanded={diagnosticsOpen}
-            className="github-settings__diagnostics-trigger"
-            onClick={() => setDiagnosticsOpen((open) => !open)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Advanced diagnostics
-            <ChevronDown aria-hidden="true" size={16} />
-          </OctantButton>
-        }
-        title="Diagnostics"
-      >
-        {diagnosticsOpen ? (
-          <SettingsFactList
-            facts={[
-              {
-                label: "Git protocol",
-                value: <span className="oct-meta--mono">{account?.gitProtocol ?? "Unknown"}</span>,
-              },
-              {
-                label: "Granted scopes",
-                value:
-                  account === undefined || account.scopes.length === 0 ? (
-                    "None reported"
-                  ) : (
-                    <ul className="github-settings__scopes oct-meta--mono">
-                      {account.scopes.map((scope) => (
-                        <li key={scope}>{scope}</li>
-                      ))}
-                    </ul>
-                  ),
-              },
-            ]}
-          />
-        ) : null}
-      </SettingsSection>
-
-      {/* Logging out and GitHub-side revocation are the page's destructive
-          group, so they sit last, after the connection and diagnostics. */}
-      <SettingsSection
-        description={
-          <>
-            Logging out removes the credential from this computer only; it does not revoke Octant's
-            GitHub authorization. To revoke it, open your{" "}
-            <a href={GITHUB_APPLICATIONS_URL} rel="noreferrer" target="_blank">
-              GitHub application settings
-            </a>{" "}
-            and remove the GitHub CLI authorization.
-          </>
-        }
-        tone="danger"
-        title="Log out"
-      >
-        {credentialRemovable ? (
-          <div className="setgroup">
-            <SettingRow
-              description="Removes the sign-in from this computer, which stays authorized on GitHub until you revoke it there."
-              focused={focusedSetting === "github-logout"}
-              label="Log out"
-              labelledBySection
-              scope="host"
-              settingId="github-logout"
-            >
-              <div className="github-settings__controls">
-                {credentialRemovable ? (
-                  <OctantButton
-                    aria-expanded={logoutArmed}
-                    aria-haspopup="dialog"
-                    disabled={commandBusy}
-                    onClick={() => setLogoutArmed(true)}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    {snapshot.state === "insecure-storage"
-                      ? "Remove insecure credential"
-                      : "Log out on this computer"}
-                  </OctantButton>
-                ) : null}
-              </div>
-            </SettingRow>
-          </div>
-        ) : null}
-      </SettingsSection>
-    </IntegrationServiceCard>
+                Logging out removes the sign-in from this computer only. It does not revoke
+                Octant&apos;s GitHub authorization.
+              </OctantConfirmDialog>
+            ) : null}
+          </OctantDialogPresence>
+          {commandError === undefined ? null : (
+            <SettingsState kind="error">{commandError}</SettingsState>
+          )}
+        </>
+      }
+      rows={rows}
+    />
   );
 }

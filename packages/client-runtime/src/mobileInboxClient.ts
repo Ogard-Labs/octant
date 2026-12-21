@@ -131,6 +131,8 @@ export interface MobileInboxRow {
   readonly branch?: string;
   /** The thread's Project; a Chat with no folder has none. */
   readonly projectId?: string;
+  /** Only the host's local window can send in this Chat. */
+  readonly toolsOff?: true;
   /** The provider that answers here; a row known only from an ask has none. */
   readonly providerInstanceId?: string;
   readonly pinned?: boolean;
@@ -160,6 +162,12 @@ export interface MobileInboxRow {
   readonly completedAt?: string;
   /** What settled the thread, as the host recorded it; absent for an older settle. */
   readonly settledBy?: ThreadSettledBy;
+  /**
+   * What the Settle recorded for its Undo; absent from a computer that
+   * predates the record, whose Undo then reopens without asking to keep the
+   * row's age.
+   */
+  readonly settledFrom?: { readonly at: string; readonly activityAt: string };
   /** The person's choice that the host never settles this thread on its own. */
   readonly autoSettle?: "never";
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
@@ -173,15 +181,20 @@ function restFields(thread: {
   readonly version: number;
   readonly completedAt?: string | undefined;
   readonly settledBy?: ThreadSettledBy | undefined;
+  readonly settledFrom?: { readonly at: string; readonly activityAt: string } | undefined;
   readonly autoSettle?: "never" | undefined;
   readonly snooze?:
     | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
     | undefined;
-}): Pick<MobileInboxRow, "version" | "completedAt" | "settledBy" | "autoSettle" | "snooze"> {
+}): Pick<
+  MobileInboxRow,
+  "version" | "completedAt" | "settledBy" | "settledFrom" | "autoSettle" | "snooze"
+> {
   return {
     version: thread.version,
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
+    ...(thread.settledFrom === undefined ? {} : { settledFrom: thread.settledFrom }),
     ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
     ...(thread.snooze === undefined
       ? {}
@@ -326,6 +339,7 @@ function chatRow(
     status: thread.lifecycle,
     freshness: threadActivityTime(thread),
     providerInstanceId: String(thread.providerInstanceId),
+    ...(thread.toolsOff === true ? { toolsOff: true as const } : {}),
     ...restFields(thread),
     ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
     ...(live === undefined ? {} : { live }),
@@ -789,6 +803,7 @@ export function mobileRowsFromThreadList(
         ? {}
         : { providerInstanceId: row.providerInstanceId }),
       ...(row.projectId === undefined ? {} : { projectId: row.projectId }),
+      ...(row.mode === "chat" && row.toolsOff === true ? { toolsOff: true as const } : {}),
       ...(row.pinned === true ? { pinned: true } : {}),
       ...(row.awaitingInput === true
         ? { live: "needs-input" as const }

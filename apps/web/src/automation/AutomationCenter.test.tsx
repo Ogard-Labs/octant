@@ -1197,8 +1197,11 @@ describe("AutomationCenter arranging", () => {
       await screen.findByText("No workflows yet", undefined, { timeout: 5_000 }),
     ).toBeVisible();
     expect(screen.queryByRole("button", { name: "New automation" })).not.toBeInTheDocument();
+    // The page title names the page the switch shows.
+    expect(screen.getByRole("heading", { level: 1, name: "Workflows" })).toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "Automations" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Automations" })).toBeVisible();
     const rows = await screen.findByRole("list", { name: "Automations" });
     expect(within(rows).getByRole("listitem", { name: "Weekly summary" })).toBeVisible();
     expect(screen.getAllByRole("button", { name: "New automation" })).toHaveLength(1);

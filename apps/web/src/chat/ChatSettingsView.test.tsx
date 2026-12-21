@@ -24,11 +24,11 @@ describe("ChatSettingsView", () => {
       />,
     );
 
-    expect(screen.getByRole("form", { name: "Chat defaults" })).toHaveAttribute("novalidate");
+    expect(screen.getByRole("form", { name: "Text conversations" })).toHaveAttribute("novalidate");
     // Every default is a setting row in the open Settings grammar, with the
     // research default as a switch rather than a checkbox.
-    expect(screen.getByRole("form", { name: "Chat defaults" })).toHaveClass("setgroup");
-    expect(screen.getByRole("form", { name: "Chat defaults" }).closest("section")).toHaveClass(
+    expect(screen.getByRole("form", { name: "Text conversations" })).toHaveClass("setgroup");
+    expect(screen.getByRole("form", { name: "Text conversations" }).closest("section")).toHaveClass(
       "settings-card-section--open",
     );
     expect(screen.getByRole("switch", { name: "Enable research by default" })).toBeVisible();
@@ -39,12 +39,12 @@ describe("ChatSettingsView", () => {
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
       "Automatic",
     );
-    expect(
-      screen.getByText("These apply to new threads. Existing threads keep theirs."),
-    ).toBeVisible();
+    expect(screen.getByText("New text conversations start with these defaults.")).toBeVisible();
 
     expect(screen.queryByRole("option", { name: /Model B Plus/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Default Chat provider and model" }));
+    await user.click(
+      screen.getByRole("button", { name: "Default provider and model for text conversations" }),
+    );
     await user.type(screen.getByRole("searchbox"), "Model B Plus");
     await user.click(screen.getByRole("option", { name: "Model B Plus" }));
     await user.click(screen.getByLabelText("Enable research by default"));
@@ -53,9 +53,9 @@ describe("ChatSettingsView", () => {
       screen.getByRole("combobox", { name: "Default research backend" }),
       "Octant web search",
     );
-    await user.clear(screen.getByLabelText("Instructions for new Chat threads"));
+    await user.clear(screen.getByLabelText("Instructions for text conversations"));
     await user.type(
-      screen.getByLabelText("Instructions for new Chat threads"),
+      screen.getByLabelText("Instructions for text conversations"),
       "Be calm and precise.",
     );
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -89,13 +89,15 @@ describe("ChatSettingsView", () => {
     );
 
     expect(
-      screen.getByRole("switch", { name: "Continue Chat threads after restart" }),
+      screen.getByRole("switch", { name: "Continue text conversations after restart" }),
     ).toBeChecked();
     await user.click(screen.getByLabelText("Enable research by default"));
     expect(onUpdate).toHaveBeenLastCalledWith(
       expect.not.objectContaining({ restartContinuation: expect.anything() }),
     );
-    await user.click(screen.getByRole("switch", { name: "Continue Chat threads after restart" }));
+    await user.click(
+      screen.getByRole("switch", { name: "Continue text conversations after restart" }),
+    );
     expect(onUpdate).toHaveBeenLastCalledWith(
       expect.objectContaining({ kind: "update-chat-settings", restartContinuation: false }),
     );

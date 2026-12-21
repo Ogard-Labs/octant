@@ -453,7 +453,9 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
               value={choice}
             />
           </SettingRow>
-          {field ? (
+          {/* Scene belongs to the pixel ground: once another source is
+              chosen it goes, even before a picture is picked for it. */}
+          {field && choice === "pixels" ? (
             <SettingRow
               description="Ridges with a sun, rays, drifting streaks, or your photo, in the same two tones."
               label="Scene"

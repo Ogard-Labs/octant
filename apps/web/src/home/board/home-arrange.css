@@ -175,12 +175,13 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
 }
 
-/* The panel's title is a side sheet's: 15px/600 in the strong ink. At 13px
-   in the meta ink it was lighter than the section labels under it. */
+/* The panel's title is 16px/600 in the strong ink, the size of the tile names
+   beside it. At 13px in the meta ink it was lighter than the section labels
+   under it, and at 15px it read as a third heading size on the page. */
 .home-gallery__title {
   margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
 }
 
@@ -204,15 +205,16 @@ html[data-octant-increased-contrast="true"] .home-tile[data-drop-target="true"] 
   padding-inline-start: var(--oct-space-8);
 }
 
-/* The list fades out over its last 16px, so a row cut by the panel's foot
+/* The list fades out over its last 32px, so a row cut by the panel's foot
    reads as more below rather than as a row drawn in half; the same room at
-   the list's end lets the last row clear the fade. */
+   the list's end lets the last row clear the fade. Over 16px the fade took
+   only the cut row's top and it read as a sliver. */
 .home-gallery__body {
   min-height: 0;
   flex: 1 1 auto;
   overflow: hidden auto;
-  padding-bottom: var(--oct-space-4);
-  mask-image: linear-gradient(to bottom, black calc(100% - var(--oct-space-4)), transparent);
+  padding-bottom: var(--oct-space-8);
+  mask-image: linear-gradient(to bottom, black calc(100% - var(--oct-space-8)), transparent);
 }
 
 .home-gallery__section-title {

@@ -525,10 +525,10 @@ export function ReviewPage(props: ReviewPageProps) {
         {selected === undefined ? (
           <div className="surface-page-empty">
             <OctantEmpty
-              detail="A thread that finishes its work waits here until you look it over."
+              detail="A thread lists here when a turn finishes, until you open it."
               icon={<ClipboardCheck size={16} />}
               layout="line"
-              title="Nothing waiting for review"
+              title="No unread finished threads"
             />
           </div>
         ) : (

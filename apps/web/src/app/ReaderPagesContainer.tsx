@@ -711,8 +711,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               }
               return Promise.resolve({
                 status: "refused",
-                message:
-                  "A Work thread takes its follow-up from its own composer. Open it to continue.",
+                message: "Open this thread to send a follow-up from its composer.",
               });
             },
             onMarkSeen: (entry: ReviewEntry) => {
