@@ -1344,6 +1344,18 @@ export function DesignStudio({
     });
     return items;
   }, [host, pickedFrameIds.length, running]);
+  // The tooltip names only what the menu offers here.
+  const handoffTooltip = useMemo(() => {
+    const offered = new Set(handoffItems.map((item) => item.value));
+    const words = [
+      offered.has("build") ? "build" : undefined,
+      offered.has("phone") || offered.has("send-phone") ? "phone" : undefined,
+      offered.has("copy-png") ? "copy" : undefined,
+      offered.has("export") ? "export" : undefined,
+      "print",
+    ].filter((word) => word !== undefined);
+    return `Hand off: ${words.join(", ")}`;
+  }, [handoffItems]);
 
   const draftCommittersRef = useRef(new Set<() => void>());
   const registerDraftCommitter = useCallback((commit: () => void) => {
@@ -1686,7 +1698,7 @@ export function DesignStudio({
               trigger={<Code aria-hidden="true" size={16} />}
               triggerLabel="Hand off"
               triggerRef={handoffMenuRef}
-              triggerTooltip="Hand off: build, phone, copy, export, print"
+              triggerTooltip={handoffTooltip}
               value=""
             />
           )}
