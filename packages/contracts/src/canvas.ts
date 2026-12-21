@@ -1887,6 +1887,17 @@ export const CanvasChartBlock = Schema.Struct({
       if (block.sourceSheet !== undefined && block.story !== undefined) {
         return "A chart that tells a data story holds its own readings rather than reading a sheet.";
       }
+      if (
+        block.sourceSheet !== undefined &&
+        block.series.some((series) =>
+          series.points.some(
+            (point) =>
+              point.total !== undefined || point.target !== undefined || point.bands !== undefined,
+          ),
+        )
+      ) {
+        return "A chart that reads a sheet marks no point with total, target, or bands; those belong to a waterfall or bullet chart that holds its own readings.";
+      }
       if (block.sourceSheet !== undefined) return true;
       const issue = canvasChartSeriesIssue(block);
       if (issue !== undefined) return `Chart series do not match the chart type. ${issue}`;

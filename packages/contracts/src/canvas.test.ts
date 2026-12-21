@@ -3924,6 +3924,30 @@ describe("waterfall, bullet, and slope charts at version 48", () => {
         },
       }),
     ).toThrow(/holds its own readings rather than reading a sheet/);
+    // Nor does a point of any other chart that reads a sheet carry them.
+    const sheetBound = {
+      blockId: "sheet-bars",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "bar",
+      sourceSheet: {
+        blockId: "sheet",
+        sheetId: "main",
+        categoryRange: "A2:A5",
+        series: [{ label: "Profit", valueRange: "B2:B5" }],
+      },
+    };
+    for (const field of [{ total: true }, { target: 120 }, { bands: [80, 100] }]) {
+      expect(() =>
+        decodeCanvasBlock({
+          ...sheetBound,
+          series: [
+            { seriesId: "profit", label: "Profit", points: [{ x: "Q1", y: 100, ...field }] },
+          ],
+        }),
+      ).toThrow(/A chart that reads a sheet marks no point with total, target, or bands/);
+    }
+    expect(decodeCanvasBlock({ ...sheetBound, series: [] })).toMatchObject({ chartType: "bar" });
     // A unit follows every reading on these charts, as on a bar chart.
     expect(decodeCanvasBlock({ ...bullet, unit: "k" })).toMatchObject({ unit: "k" });
   });
