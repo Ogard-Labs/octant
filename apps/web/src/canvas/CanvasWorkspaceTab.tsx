@@ -2085,8 +2085,16 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                       threadId: String(reviseBase.originThreadId),
                     };
                     const ink = studioMarksInk();
+                    const groups = props.providerGroups;
                     return stageStudioMarksPictures(
                       {
+                        // A model that cannot read the picture, with nothing
+                        // to describe it, gets the marks as text alone.
+                        ...(groups === undefined
+                          ? {}
+                          : {
+                              takesPictures: () => turnPictures.takesPictures({ ...where, groups }),
+                            }),
                         framePicture: (frameId) => {
                           const frame = frameOf(frameId);
                           return frame === undefined

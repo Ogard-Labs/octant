@@ -257,6 +257,12 @@ export function studioMarksInk(): StudioMarksInk {
 }
 
 export interface StudioMarksPicturePort {
+  /**
+   * Whether the owning thread takes a picture: its model reads one, or Sees
+   * images describes one for it. Answering false leaves the marks as text
+   * alone, and nothing is drawn or staged.
+   */
+  readonly takesPictures?: () => Promise<boolean>;
   /** The frame's picture at the version the message names, or undefined. */
   readonly framePicture: (frameId: string) => Promise<Blob | undefined>;
   /** The frame's own width, which the marks' points are measured in. */
@@ -286,8 +292,9 @@ export interface StudioMarksPictures {
 /**
  * One picture per marked frame, up to `STUDIO_MARKS_MAX_PICTURES`, staged on
  * the owning thread. A frame whose picture cannot be drawn is left out and
- * its marks travel as text alone; when nothing can be staged, or a stage
- * fails part way, nothing is kept and the answer is undefined.
+ * its marks travel as text alone; when the thread takes no picture, nothing
+ * can be staged, or a stage fails part way, nothing is kept and the answer
+ * is undefined.
  */
 export async function stageStudioMarksPictures(
   port: StudioMarksPicturePort,
@@ -296,6 +303,9 @@ export async function stageStudioMarksPictures(
     readonly marks: ReadonlyArray<StudioMark>;
   },
 ): Promise<StudioMarksPictures | undefined> {
+  if (port.takesPictures !== undefined && !(await port.takesPictures().catch(() => false))) {
+    return undefined;
+  }
   const frameIds = [...new Set(input.marks.map((mark) => mark.frameId))].slice(
     0,
     STUDIO_MARKS_MAX_PICTURES,

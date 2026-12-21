@@ -168,6 +168,37 @@ describe("staging the pictures of the marks", () => {
     expect(none.uploads).toEqual([]);
   });
 
+  it("leaves the marks as text alone for a thread that takes no picture", async () => {
+    const framePicture = vi.fn(async () => new Blob(["frame"], { type: "image/png" }));
+    const refusing = port({ takesPictures: async () => false, framePicture });
+    expect(
+      await stageStudioMarksPictures(refusing.value, {
+        frameTitle: () => "Frame",
+        marks: [mark("arrow")],
+      }),
+    ).toBeUndefined();
+    expect(framePicture).not.toHaveBeenCalled();
+    expect(refusing.uploads).toEqual([]);
+    // A question that cannot be answered is a no.
+    const unknown = port({
+      takesPictures: async () => {
+        throw new Error("offline");
+      },
+    });
+    expect(
+      await stageStudioMarksPictures(unknown.value, {
+        frameTitle: () => "Frame",
+        marks: [mark("arrow")],
+      }),
+    ).toBeUndefined();
+    const taking = port({ takesPictures: async () => true });
+    const staged = await stageStudioMarksPictures(taking.value, {
+      frameTitle: () => "Frame",
+      marks: [mark("arrow", { frameId: "home" })],
+    });
+    expect(staged?.frameIds).toEqual(["home"]);
+  });
+
   it("keeps none of a set that could not be staged whole", async () => {
     let calls = 0;
     const { value, discarded } = port({

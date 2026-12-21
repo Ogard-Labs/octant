@@ -4787,9 +4787,11 @@ agent co-editing cues without widening frame isolation.
   draws the marks on it, and the picture is staged on the owning thread the
   way that thread's composer stages one and named by the message's
   `attachmentIds`, so the host checks it against the thread exactly as a
-  composer's picture. A frame the host cannot draw, or a window that cannot
-  stage a picture, leaves its marks as text alone, and a message that is not
-  sent drops the pictures it staged. The picture is a copy of what the person
+  composer's picture. A frame the host cannot draw, a window that cannot
+  stage a picture, or a thread whose model cannot read one while Sees images
+  cannot describe it (decided as that thread's composer decides) leaves its
+  marks as text alone, and a message that is not sent drops the pictures it
+  staged. The picture is a copy of what the person
   saw for that one message, never part of the design. Critique asks for
   findings against a fixed rubric (hierarchy, spacing, alignment, contrast,
   consistency with the look,
