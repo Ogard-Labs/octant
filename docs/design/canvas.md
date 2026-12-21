@@ -2125,9 +2125,12 @@ Allow network switch
   so before Run; with Allow network on it says the slide can fetch public
   addresses. With the presenter view open the page runs in the audience's
   window and the presenter's bar holds Running and Stop.
-- **Present's steps.** A running page the presenter clicked into keeps the
-  arrow keys and Space, in a browser's frame and on the desktop's surface
-  alike, and the desktop's reserved shortcut leaves it for Stop. Elsewhere in
+- **Present's steps.** A running page the presenter clicked into keeps every
+  key while focus is inside it, the arrow and Page keys and Space included,
+  in a browser's frame and on the desktop's surface alike: a browser's frame
+  never passes its keys to Present, and the desktop's surface is an
+  application in the app's page, which Present leaves any key pressed in, as
+  it does a field's. The desktop's reserved shortcut leaves it for Stop. Elsewhere in
   Present, the arrow and Page keys, Space, and Next and Previous offer the
   step to the page first: the bridge raises a cancelable `octant-step` event
   in the page whose `detail.step` is `next` or `previous`, and answers whether
