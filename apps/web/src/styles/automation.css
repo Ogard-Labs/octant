@@ -408,26 +408,25 @@
   margin-top: var(--oct-space-1);
 }
 
-.routine-composer__label {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--oct-muted);
-  font-size: var(--oct-text-sm);
-}
-
-/* The presets hug their labels and wrap in a row. Laid in even columns, a
-   short one stretched to the width of the long one above it, so the pills
-   came in two sizes. The row is held to three presets, so five wrap three
-   and two: at the dialog's width four fitted and the fifth stood alone. */
+/* The presets hug their labels on one row that scrolls sideways when they
+   run past the field's width. Wrapped, they stood three over two (or four
+   over one), a second row of chips under the first. The row reaches the
+   popup's edges so a cut chip says there are more, and the first starts on
+   the field's edge. */
 .routine-composer__suggestions {
   display: flex;
-  flex-wrap: wrap;
-  max-width: 30rem;
+  flex-wrap: nowrap;
   gap: var(--oct-space-1);
-  margin: 0;
-  padding: 0;
+  margin: 0 calc(-1 * var(--oct-space-4));
+  padding: 0 var(--oct-space-4);
+  overflow-x: auto;
+  scroll-padding-inline: var(--oct-space-4);
+  scrollbar-width: none;
   list-style: none;
+}
+
+.routine-composer__suggestions > li {
+  flex: none;
 }
 
 .routine-composer__chip {
@@ -437,11 +436,22 @@
 /* The room for what Octant read: the well's two lines, kept while it is
    empty, so the dialog does not grow when the reading appears. */
 .routine-composer__reading {
+  display: grid;
   min-height: calc(2 * 1.5 * var(--oct-text-sm) + var(--oct-space-1) + 2 * var(--oct-space-3));
 }
 
 /* What Octant understood, read back in a quiet well with the dialog's inset,
-   one line each. */
+   one line each. Before there is anything to read, the well stands with one
+   line in the meta ink saying what will appear in it, not a blank band. */
+.routine-composer__waiting {
+  margin: 0;
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-sm);
+}
+
 .routine-composer__draft {
   display: flex;
   flex-direction: column;
