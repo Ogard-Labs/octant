@@ -25,6 +25,7 @@ import { extraFolderRefusal, projectExtraFolderRoots } from "@octant/domain";
 import { BindingReceiptError, type BindingReceiptStorePort } from "../bindingReceiptStore";
 import type { Journal } from "../persistence/journal";
 import {
+  observeThreadFolder,
   selectedRootCurrent,
   threadRepositoryIdentityMatches,
   type ThreadRepositoryIdentity,
@@ -38,6 +39,7 @@ export function isThreadRepositoryCommand(
 ): command is CodeThreadRepositoryCommand {
   return (
     command.kind === "read-code-thread-repositories" ||
+    command.kind === "select-code-thread-folder" ||
     command.kind === "select-code-thread-repository" ||
     command.kind === "remove-code-thread-repository" ||
     command.kind === "set-code-thread-repository-access" ||
@@ -89,9 +91,11 @@ export function selectedThreadRepositories(
     stored.repositories.some(
       (entry) =>
         !grantAllowed(entry.fileAccess, entry.agentAccess) ||
+        (entry.plainFolder && entry.worktreeOf !== undefined) ||
         (entry.worktreeOf !== undefined &&
           !stored.repositories.some(
             (parent) =>
+              !parent.plainFolder &&
               parent.checkoutId === entry.worktreeOf &&
               parent.repositoryId === entry.repositoryId &&
               parent.worktreeOf === undefined,
@@ -146,6 +150,14 @@ export async function executeThreadRepositoryCommand(input: {
   const { version, repositories } = selectedThreadRepositories(thread, ports.latest);
   const agent = input.agentRevision !== undefined;
   if (
+    !input.localOwner &&
+    !agent &&
+    (command.kind === "select-code-thread-folder" ||
+      ("checkoutId" in command &&
+        repositories.some((entry) => entry.checkoutId === command.checkoutId && entry.plainFolder)))
+  )
+    throw failure("unauthorized", "Only the desktop owner can manage attached folders.");
+  if (
     agent &&
     (input.agentRevision !== version ||
       (command.kind !== "save-code-thread-repository-file" &&
@@ -183,22 +195,26 @@ export async function executeThreadRepositoryCommand(input: {
     const parent = repositories.find((other) => other.checkoutId === entry.worktreeOf);
     return refused(entry) ?? (parent && refused(parent));
   };
+  const observe = async (selected: CodeSelectedRepository, active: AbortSignal) => {
+    active.throwIfAborted();
+    return selected.plainFolder
+      ? observeThreadFolder(thread, selected.canonicalRoot)
+      : ports.observe(thread, selected.canonicalRoot, active, selected, repositories);
+  };
   if (command.kind === "read-code-thread-repositories") {
     const entries = [];
     for (const selected of repositories) {
+      if (selected.plainFolder && !input.localOwner) continue;
       const { canonicalRoot, checkoutId, repositoryId } = selected;
       const permitted = refusalFor(selected) === undefined;
       const observed =
-        permitted && !stopping()
-          ? await run((active) =>
-              ports.observe(thread, canonicalRoot, active, selected, repositories),
-            )
-          : undefined;
+        permitted && !stopping() ? await run((active) => observe(selected, active)) : undefined;
       assertCurrent();
       entries.push({
         canonicalRoot,
         checkoutId,
         repositoryId,
+        ...(selected.plainFolder ? { plainFolder: true } : {}),
         fileAccess: selected.fileAccess ?? "inspect",
         ...(selected.agentAccess === undefined ? {} : { agentAccess: selected.agentAccess }),
         ...(selected.worktreeOf === undefined ? {} : { worktreeOf: selected.worktreeOf }),
@@ -225,7 +241,10 @@ export async function executeThreadRepositoryCommand(input: {
     );
     if (next.length === repositories.length)
       throw failure("invalid", "This repository is not selected on the thread.");
-  } else if (command.kind !== "select-code-thread-repository") {
+  } else if (
+    command.kind !== "select-code-thread-repository" &&
+    command.kind !== "select-code-thread-folder"
+  ) {
     const selected = repositories.find((repo) => repo.checkoutId === command.checkoutId);
     if (selected === undefined)
       throw failure("invalid", "This repository is not selected on the thread.");
@@ -234,6 +253,11 @@ export async function executeThreadRepositoryCommand(input: {
     const change = command.kind === "set-code-thread-repository-access";
     const changeAgent = command.kind === "set-code-thread-repository-agent-access";
     const updateIndex = command.kind === "update-code-thread-repository-index";
+    if (
+      selected.plainFolder &&
+      (command.kind === "read-code-thread-repository-diff" || updateIndex)
+    )
+      throw failure("unavailable", "Git actions require a repository.");
     if (
       changeAgent &&
       (!grantAllowed(access, command.agentAccess) || grant === command.agentAccess)
@@ -277,13 +301,7 @@ export async function executeThreadRepositoryCommand(input: {
       const reason = refusalFor(selected);
       if (reason !== undefined) throw failure("unauthorized", reason);
       const result = await run(async (active) => {
-        const observed = await ports.observe(
-          thread,
-          selected.canonicalRoot,
-          active,
-          selected,
-          repositories,
-        );
+        const observed = await observe(selected, active);
         assertCurrent();
         if (active.aborted || !threadRepositoryIdentityMatches(selected, observed))
           throw failure("stale", "The selected checkout changed. Select it again.");
@@ -397,7 +415,7 @@ export async function executeThreadRepositoryCommand(input: {
     if (stopping()) throw failure("waiting", "Previous repository access is still stopping.");
     const linked = thread.linkedCheckouts ?? [];
     if (repositories.length + linked.length >= MAX_CODE_THREAD_LINKED_CHECKOUTS)
-      throw failure("invalid", "This thread has reached its repository limit.");
+      throw failure("invalid", "This thread has reached its folder and repository limit.");
     let canonicalRoot: string;
     try {
       canonicalRoot = ports.receipts.consume({
@@ -415,14 +433,28 @@ export async function executeThreadRepositoryCommand(input: {
     // A linked registration may read its main root during observation. Apply
     // today's folder policy to each possible parent before that first read.
     const candidates = repositories.filter(
-      (entry) => entry.worktreeOf === undefined && refused(entry) === undefined,
+      (entry) =>
+        !entry.plainFolder && entry.worktreeOf === undefined && refused(entry) === undefined,
     );
-    const observed = await run((active) =>
-      ports.observe(thread, canonicalRoot, active, undefined, candidates),
-    );
+    const plainFolder = command.kind === "select-code-thread-folder";
+    const observed = await run(async (active) => {
+      active.throwIfAborted();
+      return plainFolder
+        ? observeThreadFolder(thread, canonicalRoot)
+        : ports.observe(thread, canonicalRoot, active, undefined, candidates);
+    });
     assertCurrent();
-    if (observed === undefined || observed.canonicalRoot !== canonicalRoot)
-      throw failure("unavailable", "Choose the root of an available Git repository.");
+    if (
+      observed === undefined ||
+      observed.canonicalRoot !== canonicalRoot ||
+      !!observed.plainFolder !== plainFolder
+    )
+      throw failure(
+        "unavailable",
+        plainFolder
+          ? "Choose an available folder outside a Git repository."
+          : "Choose the root of an available Git repository.",
+      );
     const { checkoutId, repositoryId, device, inode, worktreeOf } = observed;
     if (
       worktreeOf !== undefined &&
@@ -445,7 +477,7 @@ export async function executeThreadRepositoryCommand(input: {
       ) ||
       repositories.some((entry) => entry.device === device && entry.inode === inode)
     )
-      throw failure("invalid", "This repository is already on the thread.");
+      throw failure("invalid", "This folder or repository is already on the thread.");
     next = [
       ...repositories,
       {
@@ -454,6 +486,7 @@ export async function executeThreadRepositoryCommand(input: {
         repositoryId,
         device,
         inode,
+        ...(plainFolder ? { plainFolder: true as const } : {}),
         ...(worktreeOf === undefined ? {} : { worktreeOf }),
       },
     ];

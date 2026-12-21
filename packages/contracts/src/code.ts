@@ -1236,6 +1236,8 @@ export type CodeProjectReportCursor = typeof CodeProjectReportCursor.Type;
 const RepositoryFileAccess = Schema.Literals(["inspect", "read", "edit"]);
 const RepositoryAgentAccess = Schema.Literals(["off", "read", "edit"]);
 const SelectedRepositoryFields = {
+  /** Omitted for Git checkouts, including selections from older hosts. */
+  plainFolder: Schema.optional(Schema.Literal(true)),
   agentAccess: Schema.optional(RepositoryAgentAccess),
   worktreeOf: Schema.optional(CodeCheckoutId),
   /** Older selections permit only identity and HEAD inspection. */
@@ -1297,6 +1299,12 @@ export const CodeThreadRepositoryCommand = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("select-code-thread-repository"),
+    ...CodeThreadCommandFields,
+    expectedSelectionVersion: AggregateVersion,
+    receiptId: BindingReceiptId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("select-code-thread-folder"),
     ...CodeThreadCommandFields,
     expectedSelectionVersion: AggregateVersion,
     receiptId: BindingReceiptId,

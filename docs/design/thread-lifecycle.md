@@ -25,12 +25,14 @@ each switch independently and keeps the data when a switch is off.
 | **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                          |
 | **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
-A plain-folder thread can also have [separate repository grants](code-worktrees.md#repository-identity).
+A Code thread with a plain-folder checkout can also have
+[separate folder and repository grants](code-worktrees.md#repository-identity).
 Each selection stays with the thread, its Project binding and primary
-checkout. Attaching a repository leaves the conversation in place and
-agent access off. On a direct desktop turn with a grant, the host isolates
-the provider session and checks the grant again throughout the turn.
-Revocation stops further access without erasing earlier messages.
+checkout. Agent access starts off for each root and requires an explicit
+owner grant within that root's file access. On a direct desktop turn with
+a grant, the host isolates the provider session and checks the grant again
+throughout the turn. Revocation stops further access without erasing
+earlier messages.
 
 An ordinary Chat without a Project can be filed into a Chat Project from its thread menu
 (**Move to Project…**), picking one or creating it there. The move is the
@@ -903,9 +905,10 @@ step's run, and only the run continues it:
   Work and Code is a person's choice
   ([Modes](../architecture.md#modes-chat-work-and-code)).
 - **A private working folder belongs to one thread.** New tool-enabled
-  threads without a Project request a private Code checkout. The phone
-  uses the Work upload path for a first message with attachments. Older
-  Work requests keep their original binding
+  threads without a Project request a private Code checkout, including
+  when the first phone message has attachments. The phone retries as Work
+  only if an older host rejects the Code scratch command at decode time.
+  Existing Work threads keep their original binding
   ([Scratch folders](workspace.md#scratch-folders)). Access follows
   the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling

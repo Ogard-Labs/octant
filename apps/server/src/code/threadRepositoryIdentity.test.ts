@@ -24,6 +24,7 @@ import {
   type RepositoryIdentityObservation,
 } from "./repositoryIdentity";
 import {
+  observeThreadFolder,
   observeThreadRepository,
   selectedRootCurrent,
   threadRepositoryIdentityMatches,
@@ -89,6 +90,49 @@ async function linkedWorkspace() {
 }
 
 describe("thread repository identity", () => {
+  it("recognizes only the same physical folder outside Git", async () => {
+    const parent = await workspace();
+    const root = join(parent, "drafts");
+    const alias = join(parent, "alias");
+    await mkdir(root);
+    const selected = observeThreadFolder(binding, root);
+    assert.ok(selected);
+    expect(selected).toMatchObject({ plainFolder: true, head: { kind: "none" } });
+    expect(selectedRootCurrent(selected)).toBe(true);
+    expect(threadRepositoryIdentityMatches(selected, observeThreadFolder(binding, root))).toBe(
+      true,
+    );
+    await symlink(root, alias, "junction");
+    expect(observeThreadFolder(binding, alias)).toBeUndefined();
+    await rename(root, join(parent, "previous"));
+    await mkdir(root);
+    expect(selectedRootCurrent(selected)).toBe(false);
+    expect(threadRepositoryIdentityMatches(selected, observeThreadFolder(binding, root))).toBe(
+      false,
+    );
+  });
+
+  it.each(["checkout", "linked", "bare"])(
+    "stops at a %s repository in an ancestor",
+    async (kind) => {
+      const parent = await workspace();
+      const root = join(parent, "nested");
+      await mkdir(root);
+      const selected = observeThreadFolder(binding, root);
+      assert.ok(selected);
+      if (kind === "bare") {
+        await writeFile(join(parent, "HEAD"), "ref: refs/heads/main");
+        await mkdir(join(parent, "objects"));
+      } else if (kind === "linked") {
+        await writeFile(join(parent, ".git"), "gitdir: /elsewhere");
+      } else {
+        await mkdir(join(parent, ".git"));
+      }
+      expect(selectedRootCurrent(selected)).toBe(false);
+      expect(observeThreadFolder(binding, root)).toBeUndefined();
+    },
+  );
+
   it("observes only selected A and B and leaves C outside the thread", async () => {
     const parent = await workspace();
     const a = await createRepository(parent, "A");
