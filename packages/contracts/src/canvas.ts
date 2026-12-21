@@ -1077,7 +1077,6 @@ export function canvasChartUsesChangeTypes(block: {
   );
 }
 
-/** Whether a block is a chart that tells a data story, which schema version 49 introduced. */
 /** Whether a spreadsheet names a range or summarises a sheet, which version 50 introduced. */
 export function canvasSpreadsheetUsesSummaries(block: {
   readonly kind?: unknown;
@@ -1097,6 +1096,7 @@ export function canvasSpreadsheetUsesSummaries(block: {
   );
 }
 
+/** Whether a block is a chart that tells a data story, which schema version 49 introduced. */
 export function canvasChartTellsStory(block: {
   readonly kind?: unknown;
   readonly story?: unknown;
