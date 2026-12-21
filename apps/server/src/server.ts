@@ -111,6 +111,7 @@ import { assertReadableChatThread } from "./chat/chatService";
 import { readFullDirectDevices } from "./persistence/remoteAccessProjection";
 import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
 import { continuationResolver } from "./continuationDesign";
+import { activeProjectOfMode } from "./canvasRoutes";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
 import {
@@ -3865,11 +3866,15 @@ export function startOctantServer(
       phones: () => readFullDirectDevices(persistence.connection),
       windowAuthorityStore,
       changed: () => machineChangeFeed.publish(["change-notices"]),
-      // A design is offered and opened only where it is: on a Canvas this
-      // thread made, while the thread is still filed in the Canvas's Project.
+      // A design is offered and opened only where the phone can read it: on
+      // a Canvas this thread made, while the thread is still filed in the
+      // Canvas's Project and that Project is active and of the Canvas's mode.
       resolve: continuationResolver({
         currentVersion: (canvasId) =>
           persistence.canvasProjection.getById(decodeCanvasId(canvasId))?.currentVersion,
+        projectOfMode: async (scope, projectId, mode) =>
+          (await activeProjectOfMode({ projects: projectService }, scope, projectId, mode)) !==
+          undefined,
         thread: async (scope, target) => {
           const { mode, threadId, turnId, diff, message } = target;
           if (mode === "chat") {

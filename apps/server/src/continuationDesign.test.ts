@@ -88,45 +88,78 @@ describe("a design sent to a phone", () => {
 describe("the host's check of a place offered to or opened from a phone", () => {
   const target = { mode: "work", threadId, canvas: { canvasId, blockId: "site" } } as const;
   const scope = "44444444-4444-4444-8444-444444444444" as never;
+  // The caller's active Projects and their modes, as the phone's read sees them.
+  const projectsOfMode =
+    (active: Readonly<Record<string, "chat" | "work" | "code">> = { [projectId]: "work" }) =>
+    async (_scope: unknown, id: string, mode: string) =>
+      active[id] === mode;
 
   it("offers a design on a Canvas this thread made while the thread is filed in its Project", async () => {
     const current = version([note, design]);
     const thread = vi.fn(async () => ({ title: "Launch", projectId }));
+    const projectOfMode = vi.fn(projectsOfMode());
     const resolve = continuationResolver({
       currentVersion: (id) => (id === canvasId ? current : undefined),
       thread,
+      projectOfMode,
     });
     expect(await resolve(scope, target)).toEqual({ title: "Launch", projectId });
     expect(thread).toHaveBeenCalledWith(scope, target);
+    expect(projectOfMode).toHaveBeenCalledWith(scope, projectId, "work");
+  });
+
+  it("refuses a design whose Project was archived or is of another mode, as the phone's Canvas read does", async () => {
+    const thread = async () => ({ title: "Launch", projectId });
+    const archivedOrOtherMode: ReadonlyArray<Readonly<Record<string, "chat" | "work" | "code">>> = [
+      {},
+      { [projectId]: "code" },
+    ];
+    for (const active of archivedOrOtherMode) {
+      const resolve = continuationResolver({
+        currentVersion: () => version([design]),
+        thread,
+        projectOfMode: projectsOfMode(active),
+      });
+      expect(await resolve(scope, target)).toBeUndefined();
+    }
   });
 
   it("refuses a design whose thread has moved to another Project, as the phone's Canvas read does", async () => {
     const resolve = continuationResolver({
       currentVersion: () => version([design]),
       thread: async () => ({ title: "Launch", projectId: "55555555-5555-4555-8555-555555555555" }),
+      projectOfMode: projectsOfMode({ "55555555-5555-4555-8555-555555555555": "work" }),
     });
     expect(await resolve(scope, target)).toBeUndefined();
     const unfiled = continuationResolver({
       currentVersion: () => version([design]),
       thread: async () => ({ title: "Launch" }),
+      projectOfMode: projectsOfMode(),
     });
     expect(await unfiled(scope, target)).toBeUndefined();
   });
 
   it("keeps a Chat Canvas made outside every Project its thread's wherever the thread is filed", async () => {
+    const projectOfMode = vi.fn(projectsOfMode({}));
     const resolve = continuationResolver({
       currentVersion: () => version([design], null, "chat"),
       thread: async () => ({ title: "Launch", projectId }),
+      projectOfMode,
     });
     expect(await resolve(scope, { ...target, mode: "chat" })).toEqual({
       title: "Launch",
       projectId,
     });
+    expect(projectOfMode).not.toHaveBeenCalled();
   });
 
   it("reads no thread for a design that is not there, and leaves other places to the thread's read", async () => {
     const thread = vi.fn(async () => ({ title: "Launch", projectId }));
-    const missing = continuationResolver({ currentVersion: () => undefined, thread });
+    const missing = continuationResolver({
+      currentVersion: () => undefined,
+      thread,
+      projectOfMode: projectsOfMode(),
+    });
     expect(await missing(scope, target)).toBeUndefined();
     expect(thread).not.toHaveBeenCalled();
     const plain = { mode: "work", threadId } as const;
@@ -134,6 +167,7 @@ describe("the host's check of a place offered to or opened from a phone", () => 
     const refused = continuationResolver({
       currentVersion: () => version([design]),
       thread: async () => undefined,
+      projectOfMode: projectsOfMode(),
     });
     expect(await refused(scope, target)).toBeUndefined();
   });

@@ -129,7 +129,8 @@
     Open the host checks that the Canvas came from that exact thread, that
     its current version holds a design with that block, and, as the phone's
     own Canvas read requires, that the thread is still filed in the Canvas's
-    Project (a Chat Canvas made outside every Project stays its thread's). The offer carries no
+    Project and that Project is active and of the Canvas's mode (a Chat
+    Canvas made outside every Project stays its thread's). The offer carries no
     page, picture or draft, and one that names a draft is refused when
     decoded. The phone opens the Canvas at that design in its Canvases sheet
     through its own Canvas read, and runs a running design only through its

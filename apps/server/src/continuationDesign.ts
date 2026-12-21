@@ -1,4 +1,4 @@
-import type { CanvasVersion, WindowId } from "@octant/contracts";
+import type { CanvasVersion, ProjectId, WindowId } from "@octant/contracts";
 import type {
   DesktopContinuation,
   DesktopContinuationTarget,
@@ -26,13 +26,15 @@ export function continuationDesignOnThread(
 }
 
 type ContinuationThread = Pick<DesktopContinuation, "title" | "projectId">;
+type CanvasMode = CanvasVersion["definition"]["provenance"]["mode"];
 
 /**
  * The host's check of a place offered between a window and a phone, at offer
  * and again at Open. A design must be on a Canvas this thread made
- * (`continuationDesignOnThread`), the thread's own read must admit the place,
- * and, as the phone's own Canvas read requires, the thread must still be
- * filed in the Canvas's Project. A Canvas from a Chat thread filed nowhere
+ * (`continuationDesignOnThread`), and the thread's own read must admit the
+ * place. Then it takes what the phone's own Canvas read takes: the thread is
+ * still filed in the Canvas's Project, and that Project is active and of the
+ * Canvas's mode for the caller. A Canvas from a Chat thread filed nowhere
  * stays that thread's wherever it is filed now.
  */
 export function continuationResolver(input: {
@@ -41,6 +43,12 @@ export function continuationResolver(input: {
     scope: WindowId,
     target: DesktopContinuationTarget,
   ) => Promise<ContinuationThread | undefined>;
+  /** Whether the Project is active and of the mode for the caller, as the phone's read asks. */
+  readonly projectOfMode: (
+    scope: WindowId,
+    projectId: ProjectId,
+    mode: CanvasMode,
+  ) => Promise<boolean>;
 }): (
   scope: WindowId,
   target: DesktopContinuationTarget,
@@ -51,9 +59,9 @@ export function continuationResolver(input: {
     if (!continuationDesignOnThread(target, current)) return undefined;
     const thread = await input.thread(scope, target);
     if (thread === undefined || current === undefined) return thread;
-    const canvasProjectId = current.definition.provenance.projectId;
-    return canvasProjectId === null || String(thread.projectId) === String(canvasProjectId)
-      ? thread
-      : undefined;
+    const { projectId: canvasProjectId, mode } = current.definition.provenance;
+    if (canvasProjectId === null) return thread;
+    if (String(thread.projectId) !== String(canvasProjectId)) return undefined;
+    return (await input.projectOfMode(scope, canvasProjectId, mode)) ? thread : undefined;
   };
 }

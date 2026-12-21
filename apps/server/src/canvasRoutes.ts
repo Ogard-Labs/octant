@@ -3453,8 +3453,13 @@ async function resolvePairedThreadReferenceCards(
   });
 }
 
-async function activeProjectOfMode(
-  dependencies: CanvasRouteDependencies,
+/**
+ * The Project a paired device reads a Canvas under: active, and of the
+ * Canvas's mode. Continue on phone applies the same check before it offers or
+ * opens a design, so it never names a place the phone's read would refuse.
+ */
+export async function activeProjectOfMode(
+  dependencies: Pick<CanvasRouteDependencies, "projects">,
   scopeId: WindowId,
   projectId: ProjectId,
   mode: CanvasActiveContext["mode"],

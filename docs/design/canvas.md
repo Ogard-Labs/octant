@@ -4825,10 +4825,12 @@ agent co-editing cues without widening frame isolation.
   and offers the design to a phone already paired with this computer, as
   Continue on phone offers a thread
   ([remote client authority](remote-client-authority.md)).
-  The offer names only the thread, the Canvas, and the design block. The host
-  checks at offer and at Open that the Canvas came from that thread, still
-  holds that design, and belongs to the Project the thread is filed in, and
-  the phone opens the Canvas at that design, under the Canvas's title,
+  The offer names only the thread, the Canvas, and the design block. At offer
+  and at Open the host checks what the phone's own Canvas read checks: the
+  Canvas came from that thread and still holds that design, the thread is
+  still filed in the Canvas's Project, and that Project is active and of the
+  Canvas's mode, so an archived Project or one of another mode refuses both.
+  The phone opens the Canvas at that design, under the Canvas's title,
   through its own Canvas read, running a running design through its own
   single-use ticket. A phone
   never sends a design back, and Studio offers it only for a Canvas on this
