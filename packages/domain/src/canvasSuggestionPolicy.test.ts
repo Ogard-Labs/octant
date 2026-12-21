@@ -429,7 +429,7 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     expect(metricAlone).toEqual({
       kind: "rejected",
       code: "sheet-left-out",
-      message: "Design cost reads the sheet Spend, which you rejected. Accept both or reject both.",
+      message: "Design cost reads Budget, which you rejected. Accept both or reject both.",
     });
     const chartAlone = decideEach(pending, from, [
       ["block:book", "rejected"],
@@ -439,8 +439,7 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     expect(chartAlone).toEqual({
       kind: "rejected",
       code: "sheet-left-out",
-      message:
-        "Spend by team reads the sheet Spend, which you rejected. Accept both or reject both.",
+      message: "Spend by team reads Budget, which you rejected. Accept both or reject both.",
     });
     for (const refused of [metricAlone, chartAlone]) {
       expect(refused.kind === "rejected" ? refused.message : "").not.toMatch(notPlain);
@@ -479,8 +478,7 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     expect(refused).toEqual({
       kind: "rejected",
       code: "sheet-left-out",
-      message:
-        "Design cost reads the sheet Spend, which you accepted removing. Accept both or reject both.",
+      message: "Design cost reads Budget, which you accepted removing. Accept both or reject both.",
     });
     expect(refused.kind === "rejected" ? refused.message : "").not.toMatch(notPlain);
     // The agent removes the sheet and leaves the metric reading it: that
@@ -492,6 +490,42 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     expect(
       decide(pendingState(sheetOnly, from), { kind: "all" }, "accepted", head(from)),
     ).toMatchObject({ kind: "accepted", closed: true });
+  });
+
+  it("names the sheet inside a spreadsheet that holds more than one", () => {
+    const from = validateCanvasDefinition(definition([text("a", "Alpha"), book(100)]));
+    // The agent adds a second sheet to the spreadsheet and a metric that reads it.
+    const withTrips = {
+      ...book(100),
+      sheets: [
+        ...book(100).sheets,
+        {
+          sheetId: "trips",
+          name: "Travel",
+          columns: [{ id: "cost", label: "Cost", type: "number" }],
+          rows: [{ id: "berlin", cells: [1_200] }],
+        },
+      ],
+    };
+    const tripTotal = {
+      ...total("Travel total"),
+      blockId: "trips-total",
+      sourceSheet: { blockId: "book", sheetId: "trips", range: "A1" },
+    };
+    const to = validateCanvasDefinition(
+      definition([text("a", "Alpha"), withTrips, tripTotal], {}, agent),
+    );
+    const refused = decideEach(pendingState(to, from), from, [
+      ["block:book", "rejected"],
+      ["block:trips-total", "accepted"],
+    ]);
+    expect(refused).toEqual({
+      kind: "rejected",
+      code: "sheet-left-out",
+      message:
+        "Travel total reads the sheet Travel in Budget, which you rejected. Accept both or reject both.",
+    });
+    expect(refused.kind === "rejected" ? refused.message : "").not.toMatch(notPlain);
   });
 
   const acme = { name: "Acme", source: "DESIGN.md", brand: { "color-primary": "#1a73e8" } };

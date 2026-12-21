@@ -937,7 +937,7 @@ function SuggestionReviewScene(props: {
         message={
           props.refused === undefined
             ? undefined
-            : "Travel total reads the sheet Travel, which you rejected. Accept both or reject both."
+            : "Travel total reads Travel costs, which you rejected. Accept both or reject both."
         }
         onDecide={() => undefined}
         suggestion={

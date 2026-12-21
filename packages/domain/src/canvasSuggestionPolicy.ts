@@ -23,6 +23,7 @@ import {
 } from "@octant/contracts/canvas-suggestion";
 import type { UtcTimestamp } from "@octant/contracts/events";
 import type { CanvasDiagramLayoutRevisionAdmitResult } from "./canvasBoardPolicy";
+import { canvasBlockName } from "./canvasBlockName";
 import { designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasDesignWearingLook } from "./canvasDesignSystemPolicy";
 import { assertCanvasVersionAppend } from "./canvasLifecyclePolicy";
@@ -472,23 +473,23 @@ function sheetReadBy(block: CanvasBlock): SheetReference | undefined {
     : { blockId: String(source.blockId), sheetId: String(source.sheetId) };
 }
 
+/**
+ * The sheet a reference names, as the review would name it: by its
+ * spreadsheet's name, and by the sheet's own name too when that spreadsheet
+ * holds more than one. Undefined when the blocks hold no such sheet.
+ */
 function sheetNamed(
   blocks: ReadonlyArray<CanvasBlock>,
   reference: SheetReference,
 ): string | undefined {
   for (const block of blocks) {
     if (block.kind !== "spreadsheet" || String(block.blockId) !== reference.blockId) continue;
-    return block.sheets.find((sheet) => String(sheet.sheetId) === reference.sheetId)?.name;
+    const sheet = block.sheets.find((candidate) => String(candidate.sheetId) === reference.sheetId);
+    if (sheet === undefined) return undefined;
+    const book = canvasBlockName(block);
+    return block.sheets.length > 1 ? `the sheet ${sheet.name} in ${book}` : book;
   }
   return undefined;
-}
-
-/** What the review calls a block that reads a sheet. */
-function readerName(block: CanvasBlock): string {
-  if (block.kind === "metric") return String(block.label);
-  if (block.kind === "chart") return block.title ?? block.figure?.caption ?? "A chart";
-  if (block.kind === "table") return block.figure?.caption ?? "A table";
-  return "A block";
 }
 
 /**
@@ -529,7 +530,7 @@ function sheetLeftOut(
       }
     }
     const decided = from === "proposed" ? "you rejected" : "you accepted removing";
-    return `${readerName(block)} reads the sheet ${sheet}, which ${decided}. Accept both or reject both.`;
+    return `${canvasBlockName(block)} reads ${sheet}, which ${decided}. Accept both or reject both.`;
   }
   return undefined;
 }
@@ -542,7 +543,8 @@ function sheetLeftOut(
  * no change undecided and at least one accepted, the accepted set becomes one
  * `agent-turn` version of the head, the agent's own, checked whole as any
  * revision is. A chart, metric, or table the set keeps without the sheet it
- * reads is refused first, naming both, so the person decides them together.
+ * reads is refused first, naming both as the review names them, so the
+ * person decides them together.
  */
 export function admitCanvasSuggestionDecision(input: {
   readonly command: unknown;

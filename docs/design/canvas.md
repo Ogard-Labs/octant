@@ -3542,6 +3542,12 @@ and **Accept** and **Reject**:
   changed. The order reads as the blocks before and after, and the Canvas's
   own fields as the fields changed, with the title before and after.
 
+A block is named as everywhere else (`canvasBlockName` in the domain, which
+comments, the document's markers, version compare, and pinning share): by the
+name it carries, such as a heading's text, a metric's label, a chart's title,
+a table's caption, or a spreadsheet's title, and otherwise by a word for its
+kind, such as "Board", or its kind in sentence case, such as "Rich text".
+
 Marks pair the success or danger colour with a line and a word, so they read
 without colour. **Accept all** and **Reject all** decide every change at once,
 and a decision can be changed until the last one is made. Each decision is
@@ -3554,15 +3560,18 @@ when the agent replaces one the person had begun deciding, the review says
 until the person decides on the new one, however often the agent replaces it
 first. When no change is left undecided, the accepted ones are composed onto
 the head and written as one version stamped `agent-turn` with the agent as its
-author, checked whole as any version is;
-the rejected ones are never written. If every change is rejected, nothing is
-written. A chart, metric, or table accepted without the sheet it reads,
-because the person rejected the sheet or accepted its removal, would keep old
-values and a reference to nothing, so the decision that leaves it so is
-refused before anything is written, naming both: "Revenue reads the sheet
-Pipeline, which you rejected. Accept both or reject both." A reference the
-agent itself left without its sheet is the agent's, and Accept all keeps it
-as written.
+author, checked whole as any version is; the rejected ones are never written.
+If every change is rejected, nothing is written. A chart, metric, or table
+accepted without the sheet it reads, because the person rejected the sheet or
+accepted its removal, would keep old values and a reference to nothing, so the
+decision that leaves it so is refused before anything is written, naming both
+as the review's rows do: "Revenue reads Pipeline, which you rejected. Accept
+both or reject both." When the spreadsheet holds more than one sheet, the
+sheet is named too: "Revenue reads the sheet Q3 in Pipeline, which you
+accepted removing. Accept both or reject both." The refused decision is not
+recorded, so the review still counts it undecided. A reference the agent
+itself left without its sheet is the agent's, and Accept all keeps it as
+written.
 
 Only the Canvas's person decides: the window or a person-paired Full device,
 checked on the host before anything is written (threat model row T23).
