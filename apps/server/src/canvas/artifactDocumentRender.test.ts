@@ -382,6 +382,46 @@ describe("rendering a canvas as a document", () => {
     expect(html.body).toContain("Fall");
   });
 
+  it("writes a sheet's summaries under it, each a table of its groups and the row over them", () => {
+    const book = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "seats",
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "hours", label: "Hours", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 4] },
+            { id: "r2", cells: ["South", 2] },
+            { id: "r3", cells: ["North", 3] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              groupBy: ["team"],
+              values: [{ columnId: "hours", total: "average" }],
+            },
+          ],
+        },
+      ],
+    });
+    const markdown = renderArtifactMarkdown(definition([book]));
+    if (markdown.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(markdown.body).toContain("#### Hours by Team");
+    expect(markdown.body).toContain("| Team | Average of Hours |");
+    expect(markdown.body).toContain(`| North | ${formatCanvasNumber(3.5)} |`);
+    expect(markdown.body).toContain("| All rows | 3 |");
+    expect(markdown.body.indexOf("| North | 4 |")).toBeLessThan(
+      markdown.body.indexOf("#### Hours by Team"),
+    );
+  });
+
   it("draws a data story step by step, each with the chart in its state, and the readings once", () => {
     const story = chartExampleBlocks().find((block) => String(block.blockId) === "plan-mix-story");
     if (story === undefined) throw new Error("Story example is missing.");

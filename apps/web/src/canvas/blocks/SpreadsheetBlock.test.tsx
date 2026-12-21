@@ -283,7 +283,7 @@ describe("SpreadsheetBlock", () => {
       fireEvent.keyDown(cell("A1"), { key: "ArrowDown", shiftKey: true });
       expect(document.activeElement).toBe(cell("A2"));
       fireEvent.keyDown(cell("A2"), { key: "ArrowRight", shiftKey: true });
-      expect(getByLabelText("Selected cells").textContent).toBe("A1:B2");
+      expect(getByLabelText("Selected cells")).toHaveValue("A1:B2");
       expect(cell("B1").getAttribute("aria-selected")).toBe("true");
 
       fireEvent.keyDown(cell("B2"), { key: "Delete" });
@@ -391,5 +391,136 @@ describe("SpreadsheetBlock", () => {
       fireEvent.keyDown(separator, { key: "ArrowRight", shiftKey: true });
       expect(lastSheet().columns[1]?.widthPx).toBe(152);
     });
+  });
+});
+
+describe("a sheet's view, names, and summaries", () => {
+  function seats(extra: Readonly<Record<string, unknown>> = {}) {
+    return decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "seats",
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+            { id: "r3", cells: ["North", 60] },
+          ],
+        },
+      ],
+      ...extra,
+    });
+  }
+
+  function working(block: CanvasSpreadsheetBlock) {
+    const updates: CanvasSpreadsheetBlock[] = [];
+    const runtime = {
+      onUpdateBlock: (next: CanvasBlock) => {
+        if (next.kind === "spreadsheet") updates.push(next);
+      },
+    };
+    const view = render(<SpreadsheetBlock block={block} editRuntime={runtime} />);
+    const cell = (address: string) => {
+      const found = view.container.querySelector<HTMLTableCellElement>(`[data-cell="${address}"]`);
+      if (found === null) throw new Error(`expected ${address}`);
+      return found;
+    };
+    const rowNumbers = () =>
+      [...view.container.querySelectorAll(".canvas-spreadsheet__grid tbody th")].map(
+        (header) => header.textContent,
+      );
+    const redraw = (next: CanvasSpreadsheetBlock) =>
+      view.rerender(<SpreadsheetBlock block={next} editRuntime={runtime} />);
+    return { ...view, updates, cell, rowNumbers, redraw };
+  }
+
+  it("sorts and filters as a view of the stored rows and edits nothing while it is on", () => {
+    const { getByLabelText, getByRole, rowNumbers, updates } = working(seats());
+    fireEvent.click(getByRole("button", { name: "Cost" }));
+    expect(getByRole("columnheader", { name: /Cost/ })).toHaveAttribute("aria-sort", "ascending");
+    // Each row keeps its own number, so the view never hides where a row lives.
+    expect(rowNumbers()).toEqual(["3", "2", "1"]);
+    expect(getByRole("status")).toHaveTextContent(
+      "Showing 3 of 3 rows, sorted by Cost, ascending. Clear the view to edit the sheet.",
+    );
+    expect(getByRole("combobox", { name: "Formula bar" })).toBeDisabled();
+
+    fireEvent.change(getByLabelText("Filter rows"), { target: { value: "north" } });
+    expect(rowNumbers()).toEqual(["3", "1"]);
+    fireEvent.click(getByRole("button", { name: "Cost" }));
+    expect(rowNumbers()).toEqual(["1", "3"]);
+
+    fireEvent.click(getByRole("button", { name: "Clear view" }));
+    expect(rowNumbers()).toEqual(["1", "2", "3"]);
+    expect(getByRole("combobox", { name: "Formula bar" })).not.toBeDisabled();
+    expect(updates).toEqual([]);
+  });
+
+  it("names the selected cells from the box beside the formula bar, goes to a name, and removes it", () => {
+    const { cell, getByLabelText, getByRole, getByText, redraw, updates } = working(seats());
+    fireEvent.click(cell("B1"));
+    fireEvent.click(cell("B3"), { shiftKey: true });
+    const box = getByLabelText("Selected cells");
+    expect(box).toHaveValue("B1:B3");
+
+    // An address goes to its cells; a word that is neither an address nor a
+    // name a formula could read is refused with the rule.
+    fireEvent.change(box, { target: { value: "Net cost" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(getByText(/does not read as a cell such as Q4/)).toBeTruthy();
+    expect(updates).toEqual([]);
+
+    fireEvent.change(box, { target: { value: "Costs" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(updates.at(-1)?.names).toEqual([{ name: "Costs", sheetId: "seats", range: "B1:B3" }]);
+    const named = updates.at(-1);
+    if (named === undefined) throw new Error("expected the named block");
+    redraw(named);
+    expect(getByLabelText("Selected cells")).toHaveValue("Costs");
+
+    fireEvent.click(cell("A1"));
+    expect(getByLabelText("Selected cells")).toHaveValue("A1");
+    fireEvent.change(getByLabelText("Selected cells"), { target: { value: "costs" } });
+    fireEvent.keyDown(getByLabelText("Selected cells"), { key: "Enter" });
+    expect(getByLabelText("Selected cells")).toHaveValue("Costs");
+
+    fireEvent.click(getByRole("button", { name: "Remove the name Costs" }));
+    expect(updates.at(-1)).not.toHaveProperty("names");
+  });
+
+  it("summarizes a selection under the sheet and removes the summary", () => {
+    const { cell, getByRole, redraw, updates } = working(seats());
+    fireEvent.click(cell("A1"));
+    fireEvent.click(cell("B1"), { shiftKey: true });
+    fireEvent.click(getByRole("button", { name: "Summarize" }));
+    const summarized = updates.at(-1);
+    expect(summarized?.sheets[0].summaries).toMatchObject([
+      { groupBy: ["team"], values: [{ columnId: "cost", total: "sum" }] },
+    ]);
+    if (summarized === undefined) throw new Error("expected the summarized block");
+    redraw(summarized);
+
+    const summary = getByRole("region", { name: "Cost by Team" });
+    expect(
+      [...summary.querySelectorAll("tr")].map((row) =>
+        [...row.querySelectorAll("th, td")].map((each) => each.textContent),
+      ),
+    ).toEqual([
+      ["Team", "Total of Cost"],
+      ["North", "180"],
+      ["South", "80"],
+      ["All rows", "260"],
+    ]);
+
+    fireEvent.click(getByRole("button", { name: "Remove the summary Cost by Team" }));
+    expect(updates.at(-1)?.sheets[0]).not.toHaveProperty("summaries");
   });
 });

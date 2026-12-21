@@ -948,8 +948,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(30);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(49);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(31);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(50);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
@@ -1834,6 +1834,72 @@ describe("a public link's payload", () => {
         ],
       },
     ]);
+  });
+
+  it("carries a sheet's summaries as the tables the host computed and leaves its names behind", () => {
+    const book = {
+      blockId: "seats",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" as const },
+            { id: "cost", label: "Cost", type: "number" as const, total: "sum" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+            // As the host stores it: computed, reading the name.
+            { id: "r3", cells: ["North", { formula: "=SUM(Costs)/10", cached: 20 }] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              groupBy: ["team"],
+              values: [{ columnId: "cost", total: "sum" as const }],
+            },
+          ],
+        },
+      ],
+      names: [{ name: "Costs", sheetId: "seats", range: "B1:B2" }],
+    };
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([book]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    expect(payload.shareSchemaVersion).toBe(31);
+    const [shared] = payload.blocks;
+    expect(shared).not.toHaveProperty("names");
+    expect(shared).toMatchObject({
+      sheets: [
+        {
+          // The totals row joins the rows; the summary was computed before it.
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+            { id: "r3", cells: ["North", { formula: "=SUM(Costs)/10", cached: 20 }] },
+            { id: "totals", cells: ["Total", 220] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              title: "Cost by Team",
+              columns: ["Team", "Total of Cost"],
+              rows: [
+                ["North", 140],
+                ["South", 80],
+              ],
+              total: ["All rows", 220],
+            },
+          ],
+        },
+      ],
+    });
   });
 
   it("starts a dashboard unfiltered and draws a chart's series together", () => {

@@ -1,9 +1,12 @@
 import {
   CANVAS_MAX_SPREADSHEET_COLUMNS,
   CANVAS_MAX_SPREADSHEET_DATA_BARS,
+  CANVAS_MAX_SPREADSHEET_NAMES,
   CANVAS_MAX_SPREADSHEET_ROWS,
   CANVAS_MAX_SPREADSHEET_SHEETS,
   CANVAS_SCHEMA_VERSION,
+  canvasSpreadsheetNameIsValid,
+  canvasSpreadsheetNamedRangeIsValid,
   decodeCanvasBlockId,
   decodeCanvasSpreadsheetBlock,
   type CanvasScalar,
@@ -32,6 +35,7 @@ import {
   isoDateToExcelSerial,
   readXlsxSheetParts,
   readXlsxStyleClasses,
+  readXlsxRangeNames,
   readXlsxTotalsRows,
   xlsxColsXml,
   xlsxConditionalFormattingXml,
@@ -42,6 +46,7 @@ import {
   xlsxStyleBook,
   xlsxTotalFormula,
   xlsxTotalOfFormula,
+  xlsxRangeDefinedName,
   xlsxTotalsDefinedName,
   type XlsxFormatClass,
 } from "./canvasSpreadsheetXlsxParts";
@@ -52,10 +57,12 @@ import {
   indexToColumnLetters,
   isFormulaCell,
   isValidSpreadsheetFormulaSyntax,
+  parseRangeRef,
   rewriteFormulaSheetNames,
   shiftFormulaRowRefs,
   spreadsheetCellDisplayValue,
   SUPPORTED_SPREADSHEET_FUNCTIONS,
+  type SpreadsheetNamedRanges,
 } from "./canvasSpreadsheetFormula";
 
 export const SPREADSHEET_IMPORT_MAX_BYTES = 5 * 1024 * 1024;
@@ -374,10 +381,28 @@ export function buildCanvasSpreadsheetXlsx(
       : [],
   );
 
+  // The block's named ranges become the workbook's own names, so a formula
+  // that reads one by name reads the same range in the file.
+  const rangeNames = (evaluated.names ?? []).flatMap((entry) => {
+    const sheetIdx = evaluated.sheets.findIndex(
+      (sheet) => String(sheet.sheetId) === String(entry.sheetId),
+    );
+    const range = parseRangeRef(entry.range);
+    if (sheetIdx < 0 || range === undefined) return [];
+    return [
+      xlsxRangeDefinedName(
+        entry.name,
+        exportedSheetNames[sheetIdx] ?? `Sheet ${String(sheetIdx + 1)}`,
+        range,
+      ),
+    ];
+  });
+  const definedNames = [...rangeNames, ...totalsNames];
+
   const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
   <bookViews><workbookView/></bookViews>
-  <sheets>${workbookSheetsXml}</sheets>${totalsNames.length === 0 ? "" : `\n  <definedNames>${totalsNames.join("")}</definedNames>`}
+  <sheets>${workbookSheetsXml}</sheets>${definedNames.length === 0 ? "" : `\n  <definedNames>${definedNames.join("")}</definedNames>`}
 </workbook>`;
 
   const workbookRelsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -728,6 +753,14 @@ export function parseCanvasSpreadsheetXlsx(
   const sharedStrings = sharedStringsXml === undefined ? [] : parseSharedStrings(sharedStringsXml);
   const styleClasses = readXlsxStyleClasses(xmlFiles.get("xl/styles.xml"));
   const totalsRows = readXlsxTotalsRows(workbookXml);
+  // The workbook's names for ranges come back as the block's names when they
+  // are names Octant can hold; a formula may read only those by name.
+  const workbookNames = readXlsxRangeNames(workbookXml).filter((entry) =>
+    canvasSpreadsheetNameIsValid(entry.name),
+  );
+  const nameKeys: SpreadsheetNamedRanges = new Map(
+    workbookNames.map((entry) => [entry.name.toLowerCase(), undefined]),
+  );
 
   const warnings: string[] = [];
   const sheetSpecs: Array<{ readonly name: string; readonly path: string }> = [];
@@ -843,7 +876,7 @@ export function parseCanvasSpreadsheetXlsx(
       let hasFormula = false;
       if (formulaText !== undefined && formulaText.trim().length > 0) {
         const rawFormula = `=${xlsxFormulaWithoutPrefixes(ooxmlText(formulaText).trim())}`;
-        if (!isValidSpreadsheetFormulaSyntax(rawFormula)) {
+        if (!isValidSpreadsheetFormulaSyntax(rawFormula, nameKeys)) {
           warnings.push(
             `Sheet "${spec.name}" cell ${refAttr}: unsupported formula syntax replaced with its cached value.`,
           );
@@ -913,6 +946,10 @@ export function parseCanvasSpreadsheetXlsx(
   }
 
   const importedSheets: CanvasSpreadsheetSheet[] = [];
+  const importedSheetsByName = new Map<
+    string,
+    { readonly sheetId: CanvasSpreadsheetSheet["sheetId"]; readonly headerRows: number }
+  >();
   for (const rawSheet of parsedRawSheets) {
     const row0 = rawSheet.grid.get(0);
     const dataStartRow = rawSheet.hasHeaderRow ? 1 : 0;
@@ -988,8 +1025,12 @@ export function parseCanvasSpreadsheetXlsx(
         ruleId: `bars-${String(index + 1)}` as CanvasSpreadsheetDataBars["ruleId"],
         range,
       }));
+    const sheetId = `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"];
+    const workbookName = sheetSpecs[rawSheet.sIdx]?.name.trim().toLowerCase();
+    if (workbookName !== undefined) importedSheetsByName.set(workbookName, { sheetId, headerRows });
+    importedSheetsByName.set(rawSheet.name.toLowerCase(), { sheetId, headerRows });
     importedSheets.push({
-      sheetId: `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"],
+      sheetId,
       name: rawSheet.name,
       columns: [firstCol, ...columns.slice(1)],
       rows,
@@ -1004,6 +1045,24 @@ export function parseCanvasSpreadsheetXlsx(
   if (firstSheet === undefined) {
     return { ok: false, message: "XLSX workbook contained no readable cells." };
   }
+  const seenNames = new Set<string>();
+  const names = workbookNames
+    .flatMap((entry) => {
+      const sheet = importedSheetsByName.get(entry.sheetName.trim().toLowerCase());
+      const key = entry.name.toLowerCase();
+      if (sheet === undefined || seenNames.has(key)) return [];
+      // The workbook counts its header row; the sheet starts after it.
+      const startRow = entry.startRow - sheet.headerRows;
+      const endRow = entry.endRow - sheet.headerRows;
+      if (startRow < 1) return [];
+      const start = `${indexToColumnLetters(entry.startCol)}${String(startRow)}`;
+      const end = `${indexToColumnLetters(entry.endCol)}${String(endRow)}`;
+      const range = start === end ? start : `${start}:${end}`;
+      if (!canvasSpreadsheetNamedRangeIsValid(range)) return [];
+      seenNames.add(key);
+      return [{ name: entry.name, sheetId: sheet.sheetId, range }];
+    })
+    .slice(0, CANVAS_MAX_SPREADSHEET_NAMES);
   try {
     const block = decodeCanvasSpreadsheetBlock({
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -1011,6 +1070,7 @@ export function parseCanvasSpreadsheetXlsx(
       kind: "spreadsheet",
       title: options.title.trim().slice(0, 120) || "Imported workbook",
       sheets: [firstSheet, ...importedSheets.slice(1)],
+      ...(names.length === 0 ? {} : { names }),
     });
     return { ok: true, block: evaluateCanvasSpreadsheet(block), warnings };
   } catch {

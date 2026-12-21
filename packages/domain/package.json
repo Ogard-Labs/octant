@@ -84,6 +84,7 @@
     "./canvas-document-policy": "./src/canvasDocumentPolicy.ts",
     "./canvas-spreadsheet-sheet-tools": "./src/canvasSpreadsheetSheetTools.ts",
     "./canvas-spreadsheet-formula-help": "./src/canvasSpreadsheetFormulaHelp.ts",
+    "./canvas-spreadsheet-summary": "./src/canvasSpreadsheetSummary.ts",
     "./canvas-flow-layout": "./src/canvasFlowLayout.ts",
     "./canvas-flow-site": "./src/canvasFlowSite.ts",
     "./canvas-mockup-html": "./src/canvasMockupHtml.ts",

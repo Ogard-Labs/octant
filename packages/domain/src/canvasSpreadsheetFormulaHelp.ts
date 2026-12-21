@@ -147,17 +147,32 @@ export function spreadsheetFunctionArguments(name: string): string | undefined {
 const REFERENCE =
   /(^|[^A-Za-z0-9_!$.'"])(\$?[A-Za-z]{1,3}\$?\d+(?::\$?[A-Za-z]{1,3}\$?\d+)?)(?![A-Za-z0-9_(!])/g;
 
+const NAME = /(^|[^A-Za-z0-9_!$.'"])([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_(!.])/g;
+
 /**
  * The cells a formula reads on its own sheet, as rectangles counted from 0.
  * A reference to another sheet, or inside a quoted string, is left out.
+ * `names` maps each name of a range on the same sheet, in lower case, to its
+ * range, so a name the formula reads is outlined as its range is.
  */
-export function spreadsheetFormulaReads(formula: string): ReadonlyArray<SpreadsheetCellRange> {
+export function spreadsheetFormulaReads(
+  formula: string,
+  names: ReadonlyMap<string, string> = new Map(),
+): ReadonlyArray<SpreadsheetCellRange> {
   if (!formula.startsWith("=")) return [];
   const text = formula.replace(/"[^"]*"?/g, (quoted) => " ".repeat(quoted.length));
+  const references = [...text.matchAll(REFERENCE)].flatMap((match) =>
+    match[2] === undefined ? [] : [match[2]],
+  );
+  const named =
+    names.size === 0
+      ? []
+      : [...text.matchAll(NAME)].flatMap((match) => {
+          const range = match[2] === undefined ? undefined : names.get(match[2].toLowerCase());
+          return range === undefined ? [] : [range];
+        });
   const reads: SpreadsheetCellRange[] = [];
-  for (const match of text.matchAll(REFERENCE)) {
-    const reference = match[2];
-    if (reference === undefined) continue;
+  for (const reference of [...references, ...named]) {
     const parsed = parseRangeRef(reference);
     if (parsed === undefined) continue;
     reads.push({

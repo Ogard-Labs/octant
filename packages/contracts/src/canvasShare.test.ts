@@ -16,6 +16,7 @@ import {
   CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION,
   CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION,
   CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION,
+  CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -1028,6 +1029,73 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
+  it("carries a sheet's summaries as computed tables from share version 31", () => {
+    const book = {
+      blockId: "seats",
+      schemaVersion: 50,
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 120] },
+            { id: "r2", cells: ["South", 80] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              title: "Cost by Team",
+              columns: ["Team", "Total of Cost"],
+              rows: [
+                ["North", 120],
+                ["South", 80],
+              ],
+              total: ["All rows", 200],
+            },
+          ],
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(31);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+      blocks: [book],
+    });
+    expect(shared.blocks).toEqual([book]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 30, blocks: [book] }),
+    ).toThrow("A sheet's summaries require Canvas share version 31.");
+    const [sheet] = book.sheets;
+    const [summary] = sheet?.summaries ?? [];
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+        blocks: [
+          {
+            ...book,
+            sheets: [{ ...sheet, summaries: [{ ...summary, total: ["All rows"] }] }],
+          },
+        ],
+      }),
+    ).toThrow("A shared summary's rows each hold one value a column.");
+    // A block's names never leave: a share evaluates no formula.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION,
+        blocks: [{ ...book, names: [{ name: "Costs", sheetId: "seats", range: "B1:B2" }] }],
+      }),
+    ).toThrow();
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1455,7 +1523,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(30);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(31);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

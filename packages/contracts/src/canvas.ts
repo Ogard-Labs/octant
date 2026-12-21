@@ -80,6 +80,11 @@ export const CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH = 512;
 export const CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS = 16;
 export const CANVAS_MAX_SPREADSHEET_VALIDATION_VALUES = 64;
 export const CANVAS_MAX_SPREADSHEET_DATA_BARS = 8;
+export const CANVAS_MAX_SPREADSHEET_NAMES = 32;
+export const CANVAS_MAX_SPREADSHEET_NAME_LENGTH = 40;
+export const CANVAS_MAX_SPREADSHEET_SUMMARIES = 4;
+export const CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS = 2;
+export const CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES = 8;
 export const CANVAS_MAX_FLOW_SCENARIOS = 12;
 export const CANVAS_MAX_DIRECTIONS = 16;
 export const CANVAS_MAX_PAYLOAD_BYTES = 1024 * 1024;
@@ -439,6 +444,12 @@ export const CANVAS_CHANGE_CHARTS_SCHEMA_VERSION = 48;
 // the reader reaches it (series it highlights, a range it zooms to, a note on
 // one reading). The host draws each state from those fields; nothing runs.
 export const CANVAS_CHART_STORY_SCHEMA_VERSION = 49;
+// Version 50 gives a sheet its working tools: named ranges (`names` on the
+// block), which formulas and sheet-bound charts read by name, and summaries
+// (`summaries` on a sheet), each grouping the sheet's rows by one or two
+// columns and totalling others, recomputed by a pure function whenever the
+// sheet changes. Sorting and filtering are the grid's view, never stored.
+export const CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION = 50;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -1067,6 +1078,25 @@ export function canvasChartUsesChangeTypes(block: {
 }
 
 /** Whether a block is a chart that tells a data story, which schema version 49 introduced. */
+/** Whether a spreadsheet names a range or summarises a sheet, which version 50 introduced. */
+export function canvasSpreadsheetUsesSummaries(block: {
+  readonly kind?: unknown;
+  readonly names?: unknown;
+  readonly sheets?: unknown;
+}): boolean {
+  if (block.kind !== "spreadsheet") return false;
+  if (block.names !== undefined) return true;
+  return (
+    Array.isArray(block.sheets) &&
+    block.sheets.some(
+      (sheet: unknown) =>
+        typeof sheet === "object" &&
+        sheet !== null &&
+        (sheet as { readonly summaries?: unknown }).summaries !== undefined,
+    )
+  );
+}
+
 export function canvasChartTellsStory(block: {
   readonly kind?: unknown;
   readonly story?: unknown;
@@ -4600,6 +4630,127 @@ export const CanvasSpreadsheetDataBars = Schema.Struct({
 });
 export type CanvasSpreadsheetDataBars = typeof CanvasSpreadsheetDataBars.Type;
 
+/**
+ * Whether a name can name a range: a letter or underscore first, then
+ * letters, digits, or underscores, up to 40 characters, and never a word a
+ * formula already reads as something else (a cell such as `Q4` or `FY2026`,
+ * `TRUE` and `FALSE`, or a row-and-column address such as `R2C3`, `R`, or
+ * `C`, which a workbook refuses as a name). A dot is left out, because
+ * `Q4.Sales` would start with a cell that moves when rows are copied or
+ * deleted.
+ */
+export function canvasSpreadsheetNameIsValid(name: string): boolean {
+  return (
+    name.length <= CANVAS_MAX_SPREADSHEET_NAME_LENGTH &&
+    /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name) &&
+    !/^[A-Za-z]{1,3}[0-9]{1,5}$/u.test(name) &&
+    !/^r[0-9]*c?[0-9]*$/iu.test(name) &&
+    !/^c[0-9]*$/iu.test(name) &&
+    !/^(true|false)$/iu.test(name)
+  );
+}
+
+/**
+ * A range written as one cell or two corners on its own sheet, such as `B2`
+ * or `B2:B13`, in capitals and without `$`: a name is fixed, so it has no
+ * relative form to mark.
+ */
+export function canvasSpreadsheetNamedRangeIsValid(range: string): boolean {
+  return /^[A-Z]{1,3}[1-9][0-9]{0,4}(?::[A-Z]{1,3}[1-9][0-9]{0,4})?$/u.test(range);
+}
+
+/**
+ * A name for a range of one sheet, which a formula on any sheet reads as that
+ * range (`=SUM(Revenue)`) and a sheet-bound chart reads in place of an
+ * address. Names belong to the block, so each is unique in it, ignoring case.
+ */
+export const CanvasSpreadsheetName = Schema.Struct({
+  name: Schema.String.check(
+    Schema.makeFilter(canvasSpreadsheetNameIsValid, {
+      message:
+        "A range's name starts with a letter or underscore, holds letters, digits, or underscores, runs to 40 characters, and does not read as a cell such as Q4 or R2C3, or as TRUE or FALSE.",
+    }),
+  ),
+  sheetId: boundedToken("CanvasSpreadsheetSheetId"),
+  range: Schema.String.check(
+    Schema.makeFilter(canvasSpreadsheetNamedRangeIsValid, {
+      message: "A named range is written as one cell or two corners, such as B2 or B2:B13.",
+    }),
+  ),
+});
+export type CanvasSpreadsheetName = typeof CanvasSpreadsheetName.Type;
+
+/** One value a summary reads for each group: a column and how it is totalled. */
+export const CanvasSpreadsheetSummaryValue = Schema.Struct({
+  columnId: CanvasSpreadsheetColumn.fields.id,
+  total: CanvasSpreadsheetTotal,
+});
+export type CanvasSpreadsheetSummaryValue = typeof CanvasSpreadsheetSummaryValue.Type;
+
+/**
+ * A summary of a sheet: its rows grouped by one or two columns, with each
+ * value totalled per group as a column's total is, and a last row over every
+ * row. It is a definition: the table is recomputed from the rows, so it never
+ * goes stale and is never stored.
+ */
+export const CanvasSpreadsheetSummary = Schema.Struct({
+  summaryId: boundedToken("CanvasSpreadsheetSummaryId"),
+  title: Schema.optional(CanvasLabel),
+  groupBy: Schema.Array(CanvasSpreadsheetColumn.fields.id).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS),
+  ),
+  values: Schema.Array(CanvasSpreadsheetSummaryValue).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES),
+  ),
+});
+export type CanvasSpreadsheetSummary = typeof CanvasSpreadsheetSummary.Type;
+
+/** Why a sheet's summaries do not fit its columns, or undefined when they do. */
+export function canvasSpreadsheetSummariesIssue(sheet: {
+  readonly columns: ReadonlyArray<{ readonly id: string }>;
+  readonly summaries?: ReadonlyArray<CanvasSpreadsheetSummary>;
+}): string | undefined {
+  const columns = new Set(sheet.columns.map((column) => String(column.id)));
+  const ids = new Set<string>();
+  for (const summary of sheet.summaries ?? []) {
+    if (ids.has(String(summary.summaryId))) return "A sheet lists each summary once.";
+    ids.add(String(summary.summaryId));
+    const groups = summary.groupBy.map(String);
+    if (new Set(groups).size !== groups.length) {
+      return "A summary groups by each column once.";
+    }
+    const values = summary.values.map((value) => `${String(value.columnId)}:${value.total}`);
+    if (new Set(values).size !== values.length) {
+      return "A summary reads each total of a column once.";
+    }
+    const read = [...groups, ...summary.values.map((value) => String(value.columnId))];
+    if (read.some((column) => !columns.has(column))) {
+      return "A summary reads only columns its sheet holds.";
+    }
+  }
+  return undefined;
+}
+
+/** Why a block's names do not fit it, or undefined when they do. */
+export function canvasSpreadsheetNamesIssue(block: {
+  readonly sheets: ReadonlyArray<{ readonly sheetId: string }>;
+  readonly names?: ReadonlyArray<CanvasSpreadsheetName>;
+}): string | undefined {
+  const sheets = new Set(block.sheets.map((sheet) => String(sheet.sheetId)));
+  const seen = new Set<string>();
+  for (const entry of block.names ?? []) {
+    const key = entry.name.toLowerCase();
+    if (seen.has(key)) return "A spreadsheet names each range once, ignoring case.";
+    seen.add(key);
+    if (!sheets.has(String(entry.sheetId))) {
+      return "A named range sits on a sheet the spreadsheet holds.";
+    }
+  }
+  return undefined;
+}
+
 export const CanvasSpreadsheetSheet = Schema.Struct({
   sheetId: boundedToken("CanvasSpreadsheetSheetId"),
   name: boundedNonEmptyText(40),
@@ -4621,7 +4772,18 @@ export const CanvasSpreadsheetSheet = Schema.Struct({
       Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_DATA_BARS),
     ),
   ),
-});
+  /** Summary tables drawn under the sheet, each recomputed from its rows. */
+  summaries: Schema.optional(
+    Schema.Array(CanvasSpreadsheetSummary).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES),
+    ),
+  ),
+}).check(
+  Schema.makeFilter((sheet) => {
+    const issue = canvasSpreadsheetSummariesIssue(sheet);
+    return issue === undefined ? true : issue;
+  }),
+);
 export type CanvasSpreadsheetSheet = typeof CanvasSpreadsheetSheet.Type;
 
 export const CanvasSpreadsheetBlock = Schema.Struct({
@@ -4631,7 +4793,16 @@ export const CanvasSpreadsheetBlock = Schema.Struct({
   sheets: Schema.NonEmptyArray(CanvasSpreadsheetSheet).check(
     Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS),
   ),
-});
+  /** Ranges named for the whole block, which formulas and charts read by name. */
+  names: Schema.optional(
+    Schema.Array(CanvasSpreadsheetName).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_NAMES)),
+  ),
+}).check(
+  Schema.makeFilter((block) => {
+    const issue = canvasSpreadsheetNamesIssue(block);
+    return issue === undefined ? true : issue;
+  }),
+);
 export type CanvasSpreadsheetBlock = typeof CanvasSpreadsheetBlock.Type;
 export const decodeCanvasSpreadsheetBlock = Schema.decodeUnknownSync(
   CanvasSpreadsheetBlock,
@@ -5310,6 +5481,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_CHART_STORY_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasChartTellsStory),
     requirement: `A chart's data story requires Canvas schema version ${String(CANVAS_CHART_STORY_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesSummaries),
+    requirement: `Named ranges and sheet summaries require Canvas schema version ${String(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION)}.`,
   },
 ];
 

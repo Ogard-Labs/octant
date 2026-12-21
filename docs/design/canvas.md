@@ -368,7 +368,9 @@ running design reads, its `data` (see
 [Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)),
 and at version 48 (share version 29) the waterfall, bullet, and slope chart
 types, and at version 49 (share version 30) a chart's data `story` (see
-[Charts and dashboards](#charts-and-dashboards)), so a
+[Charts and dashboards](#charts-and-dashboards)), and at version 50 (share
+version 31) a spreadsheet's named ranges, its `names`, and a sheet's
+`summaries` (see [Working a sheet](#working-a-sheet)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1082,12 +1084,58 @@ and the envelope, refused every sheet with a cell.
   every one of these included, and an Excel file's date, percent, currency,
   and number formats become column types. A styled cell with no value no
   longer extends an imported sheet.
+- **Named ranges.** From Canvas schema version 50 a spreadsheet's `names`
+  (up to 32) each name one cell or two corners on one of its sheets, such as
+  `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or
+  an underscore, and holds only letters, digits, and underscores; it must not
+  read as a cell, such as `Q4` or `R2C3`, or as `TRUE` or `FALSE`, and the
+  spreadsheet holds each once, ignoring case. A formula on any sheet reads a
+  name as its range, ignoring case, and a name no longer defined reads
+  `#NAME?`. A chart's `categoryRange` and `valueRange` read a name on the
+  chart's own sheet. Deleting a row moves each range below it up and shrinks
+  one that spans it; a name whose range was only that row is removed, as is
+  every name on a deleted sheet. The box beside the formula bar shows the
+  selection's name when one names exactly those cells, and its address
+  otherwise: typing a name or an address there goes to it, and a new name
+  names the selection. An XLSX file writes each name as a defined name of the
+  workbook and reads one back when it names a range on one sheet; a share
+  drops names, because nothing in a share evaluates a formula. Why no dots:
+  a name such as `Q4.Sales` holds a cell's address, which moving a formula's
+  references would rewrite.
+- **Sort and filter.** A column's header sorts the sheet by that column, first
+  ascending and then descending, and **Filter rows** keeps the rows any of
+  whose cells holds the words typed, ignoring case. Both are a view: nothing
+  is stored, every person sees the stored order, and switching sheets clears
+  it. Blanks sort last both ways, numbers before text, text in natural order
+  (`Q2` before `Q10`), and equal rows keep their order; frozen rows stay on
+  top. While a view is on the grid reads and copies but does not edit, and a
+  line over it says how many rows it shows, the sort, and that clearing the
+  view edits the sheet again. Each row keeps its own number, colours, and
+  bars, and the totals row totals the rows shown. Why read-only: an edit, a
+  fill, or a paste in a sorted or filtered grid lands on rows the person does
+  not see next to each other, and storing the order would rewrite every
+  formula that reads the rows.
+- **Summaries.** From Canvas schema version 50 a sheet's `summaries` (up to 4) group its rows by one or two columns and total up to 8 columns for each
+  group with the totals row's `sum`, `average`, `count`, `min`, and `max`.
+  **Summarize** groups by the selection's first column and sums each column
+  after it that holds numbers, or counts it otherwise; a selection of one
+  column counts its rows. A summary is drawn under its sheet as a table: the
+  groups in the order they first appear, a blank as `(blank)`, each value
+  headed as its total ("Total of Cost", "Average of Hours") in its column's
+  format, and an **All rows** row that totals every row. A summary with no
+  title is named for what it measures ("Cost by Team"). It is computed from
+  the stored rows, so a view does not change it. A share, a PDF, a Word
+  file, HTML, and Markdown write each summary as its table; an XLSX file
+  leaves summaries out, as it would need a pivot table, and reopening the
+  file gives the sheet back without them. Why first appearance, not sorted:
+  the person's own order of the rows is usually the order that matters, such
+  as months or a pipeline's stages.
 - **Checks.** `preview` reports a sheet's formula errors, by count and cell,
   and a column whose name is only its letter or a placeholder such as
   "Column 3" or "Untitled". They are warnings.
 - **The agent.** `describe` with `blockKinds: ["spreadsheet"]` teaches the
-  functions, the totals row, validation, banding, data bars, and the checks;
-  the first prompt does not grow. The agent sets these fields with
+  functions, the totals row, validation, banding, data bars, named ranges,
+  summaries, and the checks; the first prompt does not grow. The agent sets these fields with
   `blockEdits`.
 
 ## Preview and placement in the thread
@@ -2050,7 +2098,9 @@ and a [look](#looks) and a brand's look fields with share version 22
 (Canvas version 35), and a finished document's header, figure numbers, and
 notes with share version 25 (Canvas version 39), and the waterfall, bullet,
 and slope charts with share version 29 (Canvas version 48), and a chart's
-data story with share version 30 (Canvas version 49), so a share
+data story with share version 30 (Canvas version 49), and a sheet's
+summaries, as the tables the host computed, with share version 31 (Canvas
+version 50), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

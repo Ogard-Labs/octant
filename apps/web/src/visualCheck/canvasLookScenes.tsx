@@ -32,6 +32,7 @@ import {
   CANVAS_CREATE_STARTS_SCENE,
   CANVAS_DOCUMENT_IMPORT_SCENE,
   CANVAS_SHEET_PAPER_SCENE,
+  CANVAS_SHEET_SUMMARIES_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
@@ -372,6 +373,56 @@ const SHEET_BLOCKS: ReadonlyArray<unknown> = [
 ];
 
 /**
+ * A sheet of seats with a named range and two summaries under it: cost and
+ * hours by team, with a blank team as its own group, and seats counted by
+ * team and plan. The scene sorts it by cost, as a view, before the picture.
+ */
+const SUMMARY_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "seats",
+    kind: "spreadsheet",
+    title: "Seats by team",
+    names: [{ name: "Costs", sheetId: "seats", range: "C1:C5" }],
+    sheets: [
+      {
+        sheetId: "seats",
+        name: "Seats",
+        columns: [
+          { id: "team", label: "Team", type: "text" },
+          { id: "plan", label: "Plan", type: "text" },
+          { id: "cost", label: "Cost", type: "currency", currencyCode: "EUR" },
+          { id: "hours", label: "Hours", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["North", "Pro", 120, 4] },
+          { id: "r2", cells: ["South", "Team", 80, 2] },
+          { id: "r3", cells: ["North", "Team", 60, 3] },
+          { id: "r4", cells: [null, "Pro", 40, null] },
+          { id: "r5", cells: ["South", "Pro", 110, 6] },
+        ],
+        summaries: [
+          {
+            summaryId: "by-team",
+            groupBy: ["team"],
+            values: [
+              { columnId: "cost", total: "sum" },
+              { columnId: "hours", total: "average" },
+            ],
+          },
+          {
+            summaryId: "by-plan",
+            title: "Seats by team and plan",
+            groupBy: ["team", "plan"],
+            values: [{ columnId: "plan", total: "count" }],
+          },
+        ],
+      },
+    ],
+  },
+];
+
+/**
  * A dashboard over one sheet: its filters at All under the title, a bar chart
  * drawn from the sheet, a metric the filters do not reach, and a line chart
  * of three regions drawn as small multiples on one axis.
@@ -613,6 +664,24 @@ export const CANVAS_LOOK_RENDERERS = [
     ),
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__grid--paper')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_SHEET_SUMMARIES_SCENE,
+    render: () => <CanvasLookPair blocks={SUMMARY_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__summary-table')();
+      // Each look's sheet is sorted by cost, highest first, as a person would.
+      for (const sort of document.querySelectorAll<HTMLButtonElement>(
+        ".canvas-spreadsheet__sort",
+      )) {
+        if (sort.textContent === "Cost") {
+          sort.click();
+          sort.click();
+        }
+      }
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__view')();
       await facesLoaded();
     },
   },

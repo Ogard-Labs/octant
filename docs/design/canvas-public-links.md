@@ -234,7 +234,14 @@ uses:
 - a chart's data story at share version 30. The service writes the steps in
   order under the chart's readings table, each with its label, its text, and
   a line that says what the step shows (the series it highlights, the range
-  it zooms to, and its note), since the link draws the chart as data.
+  it zooms to, and its note), since the link draws the chart as data;
+- a sheet's summaries at share version 31, as the tables the host computed
+  from the sheet's rows when the share was made: a title, the headings, one
+  row a group, and the row over every group, each value a plain scalar
+  ([Working a sheet](canvas.md#working-a-sheet)). The service writes each
+  table under its sheet and computes nothing. A spreadsheet's named ranges
+  stay on the host, because the service evaluates no formula and a formula
+  cell leaves as its computed value.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

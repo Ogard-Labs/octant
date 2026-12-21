@@ -106,6 +106,9 @@ import {
   canvasChartStoryIssue,
   CanvasChartStoryStep,
   CANVAS_MAX_CHART_STORY_STEPS,
+  CANVAS_MAX_SPREADSHEET_SUMMARIES,
+  CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS,
+  CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES,
   CANVAS_MIN_CHART_STORY_STEPS,
   canvasChartUsesFlowTypes,
   CANVAS_MAX_BULLET_BANDS,
@@ -283,9 +286,16 @@ export const CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT = `Waterfall, bullet, and sl
 // under the chart's readings.
 export const CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION = 30;
 export const CANVAS_SHARE_CHART_STORY_REQUIREMENT = `A chart's data story requires Canvas share version ${String(CANVAS_SHARE_CHART_STORY_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 30 as const;
+// Version 31 accompanies Canvas schema version 50: a sheet's summaries, as
+// the tables the host computed from its rows (a share never computes), which
+// a public link writes under the sheet. A block's named ranges stay behind:
+// a share carries formulas with the values the host worked out, and nothing
+// in a share evaluates a formula again.
+export const CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION = 31;
+export const CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT = `A sheet's summaries require Canvas share version ${String(CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 31 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 49 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 50 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -316,6 +326,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   27,
   28,
   29,
+  30,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1534,6 +1545,40 @@ export const CanvasStaticExportBlock = Schema.Union([
             }),
           ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS)),
         ),
+        // A summary leaves as the table the host computed: its title, its
+        // column headings, one row a group, and the row over every group.
+        summaries: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              summaryId: boundedToken("CanvasSpreadsheetSummaryId"),
+              title: ExportLabel,
+              columns: Schema.NonEmptyArray(ExportLabel).check(
+                Schema.isMaxLength(
+                  CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS + CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES,
+                ),
+              ),
+              rows: Schema.Array(
+                Schema.Array(ExportScalar).check(
+                  Schema.isMaxLength(
+                    CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS + CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES,
+                  ),
+                ),
+              ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_ROWS)),
+              total: Schema.Array(ExportScalar).check(
+                Schema.isMaxLength(
+                  CANVAS_MAX_SPREADSHEET_SUMMARY_GROUPS + CANVAS_MAX_SPREADSHEET_SUMMARY_VALUES,
+                ),
+              ),
+            }).check(
+              Schema.makeFilter(
+                (summary) =>
+                  summary.total.length === summary.columns.length &&
+                  summary.rows.every((row) => row.length === summary.columns.length),
+                { message: "A shared summary's rows each hold one value a column." },
+              ),
+            ),
+          ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SUMMARIES)),
+        ),
       }),
     ).check(Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_SHEETS)),
   }),
@@ -1825,7 +1870,25 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareChartStoriesIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_CHART_STORY_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareSheetSummariesIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_SHEET_SUMMARIES_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a sheet's summaries need share version 31. */
+export function canvasShareSheetSummariesIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_SHEET_SUMMARIES_SCHEMA_VERSION ||
+    !blocks.some(
+      (block) =>
+        block.kind === "spreadsheet" && block.sheets.some((sheet) => sheet.summaries !== undefined),
+    )
+  );
+}
 
 /** Whether a share's blocks fit its version: a chart's data story needs share version 30. */
 export function canvasShareChartStoriesIsAdmitted(

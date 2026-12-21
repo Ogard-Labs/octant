@@ -88,6 +88,42 @@ describe("a public share document", () => {
     ).toThrow("A chart's data story requires Canvas share version 30.");
   });
 
+  it("carries a sheet's summaries only from share version 31", () => {
+    const book = {
+      blockId: "seats",
+      schemaVersion: 50,
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [{ id: "r1", cells: ["North", 120] }],
+          summaries: [
+            {
+              summaryId: "by-team",
+              title: "Cost by Team",
+              columns: ["Team", "Total of Cost"],
+              rows: [["North", 120]],
+              total: ["All rows", 120],
+            },
+          ],
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 31, blocks: [book] })
+        .blocks,
+    ).toEqual([book]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 30, blocks: [book] }),
+    ).toThrow("A sheet's summaries require Canvas share version 31.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

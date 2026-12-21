@@ -68,6 +68,8 @@ import {
   CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
   CANVAS_CHART_STORY_SCHEMA_VERSION,
   CANVAS_MAX_CHART_STORY_STEPS,
+  CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+  canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
   CANVAS_MAX_WATERFALL_STEPS,
@@ -88,6 +90,7 @@ import {
   decodeCanvasBlock,
   decodeCanvasCreated,
   decodeCanvasDefinition,
+  decodeCanvasSpreadsheetBlock,
   decodeCanvasDesignAssetMarks,
   decodeCanvasDesignAssetsOutcome,
   decodeCanvasVersionImagesRecorded,
@@ -2427,7 +2430,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_DESIGN_DATA_SCHEMA_VERSION).toBe(CANVAS_DESIGN_MOTION_SCHEMA_VERSION + 1);
     expect(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION + 1);
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION);
+    expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4333,5 +4337,120 @@ describe("the deck kit at version 37", () => {
       ),
     ).toBe(true);
     expect(canvasBlockUsesDeckKit(arr(37) as never, blocks)).toBe(false);
+  });
+});
+
+describe("a sheet's named ranges and summaries at version 50", () => {
+  const sheet = {
+    sheetId: "seats",
+    name: "Seats",
+    columns: [
+      { id: "team", label: "Team", type: "text" as const },
+      { id: "cost", label: "Cost", type: "number" as const },
+    ],
+    rows: [
+      { id: "r1", cells: ["North", 120] },
+      { id: "r2", cells: ["South", 80] },
+    ],
+  };
+  const summary = {
+    summaryId: "by-team",
+    groupBy: ["team"],
+    values: [{ columnId: "cost", total: "sum" as const }],
+  };
+  const book = {
+    blockId: "seats-book",
+    schemaVersion: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+    kind: "spreadsheet" as const,
+    title: "Seats",
+    sheets: [{ ...sheet, summaries: [summary] }],
+    names: [{ name: "Costs", sheetId: "seats", range: "B1:B2" }],
+  };
+  const document = {
+    schemaVersion: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+    title: "Seats",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes names and summaries at version 50 and refuses either in a document that declares 49", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [book] }).blocks).toEqual([book]);
+    const { names: _names, ...summariesOnly } = book;
+    const namesOnly = { ...book, sheets: [sheet] };
+    for (const older of [summariesOnly, namesOnly]) {
+      expect(() =>
+        decodeCanvasDefinition({
+          ...document,
+          schemaVersion: 49,
+          blocks: [{ ...older, schemaVersion: 49 }],
+        }),
+      ).toThrow("Named ranges and sheet summaries require Canvas schema version 50.");
+    }
+  });
+
+  it("names a range with a word no formula reads as anything else", () => {
+    for (const name of ["Costs", "_total", "Q4_sales", "Rate2"]) {
+      expect(canvasSpreadsheetNameIsValid(name)).toBe(true);
+    }
+    for (const name of ["Q4", "FY2026", "true", "R2C3", "R", "c", "Q4.Sales", "2026", "Net cost"]) {
+      expect(canvasSpreadsheetNameIsValid(name)).toBe(false);
+    }
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [{ name: "Q4", sheetId: "seats", range: "B1" }],
+      }),
+    ).toThrow("does not read as a cell");
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [{ name: "Costs", sheetId: "seats", range: "$B$1:$B$2" }],
+      }),
+    ).toThrow("A named range is written as one cell or two corners");
+  });
+
+  it("refuses a name used twice or on a sheet the block does not hold", () => {
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [...book.names, { name: "COSTS", sheetId: "seats", range: "B1" }],
+      }),
+    ).toThrow("A spreadsheet names each range once, ignoring case.");
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [{ name: "Costs", sheetId: "gone", range: "B1" }],
+      }),
+    ).toThrow("A named range sits on a sheet the spreadsheet holds.");
+  });
+
+  it("holds a summary to the sheet's columns", () => {
+    const withSummary = (next: Record<string, unknown>) => ({
+      ...book,
+      sheets: [{ ...sheet, summaries: [{ ...summary, ...next }] }],
+    });
+    expect(() => decodeCanvasSpreadsheetBlock(withSummary({ groupBy: ["region"] }))).toThrow(
+      "A summary reads only columns its sheet holds.",
+    );
+    expect(() => decodeCanvasSpreadsheetBlock(withSummary({ groupBy: ["team", "team"] }))).toThrow(
+      "A summary groups by each column once.",
+    );
+    expect(() =>
+      decodeCanvasSpreadsheetBlock(
+        withSummary({
+          values: [
+            { columnId: "cost", total: "sum" },
+            { columnId: "cost", total: "sum" },
+          ],
+        }),
+      ),
+    ).toThrow("A summary reads each total of a column once.");
+    expect(() => decodeCanvasSpreadsheetBlock(withSummary({ groupBy: [] }))).toThrow();
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        sheets: [{ ...sheet, summaries: [summary, summary] }],
+      }),
+    ).toThrow("A sheet lists each summary once.");
   });
 });

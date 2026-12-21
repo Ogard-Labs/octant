@@ -10,6 +10,7 @@ import {
   type CanvasDesignFontFaceResolution,
   type CanvasMockupNode,
   type CanvasNumberFormat,
+  type CanvasScalar,
   type CanvasStatusTone,
 } from "@octant/contracts/canvas";
 import {
@@ -48,6 +49,7 @@ import {
 } from "@octant/domain/canvas-comparison-matrix";
 import { canvasMathRenderOptions } from "@octant/domain/canvas-math-policy";
 import { spreadsheetTotalsRowValues } from "@octant/domain/canvas-spreadsheet-sheet-tools";
+import { spreadsheetSummaryTables } from "@octant/domain/canvas-spreadsheet-summary";
 import {
   canvasDocumentDateLabel,
   canvasDocumentOutline,
@@ -1527,6 +1529,23 @@ function piecesFor(
               : [totals.map((value) => (value === null ? "" : reading(String(value))))]),
           ],
         });
+        // Each summary as the grid draws it under the sheet: its groups, then
+        // the row over every group, recomputed from the rows as they stand.
+        for (const summary of spreadsheetSummaryTables(sheet)) {
+          const cell = (value: CanvasScalar, index: number) => {
+            if (value === null) return "";
+            if (typeof value === "number") {
+              return formatCanvasNumber(value, summary.formats[index]?.format);
+            }
+            return reading(String(value));
+          };
+          pieces.push({ kind: "heading", level: 4, text: reading(summary.title) });
+          pieces.push({
+            kind: "table",
+            headers: summary.columns.map((column) => reading(column)),
+            rows: [...summary.rows, summary.total].map((row) => row.map(cell)),
+          });
+        }
       }
       return pieces;
     }

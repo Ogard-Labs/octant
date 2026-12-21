@@ -11,6 +11,7 @@ import {
 } from "@octant/domain";
 import { useMemo } from "react";
 import { formatSpreadsheetCell } from "../spreadsheetCellFormat";
+import { SpreadsheetSummaries } from "./SpreadsheetSummaries";
 import {
   SPREADSHEET_BAR_FILL,
   SPREADSHEET_DEFAULT_COLUMN_PX,
@@ -23,7 +24,8 @@ import {
  * sheet at a time, so a PDF draws this instead: every sheet in full, one
  * after another, its columns fitted across the page in the widths the grid
  * gives them, its header row repeated on each page, and each cell keeping
- * its format, tone, data bar, and the totals under it.
+ * its format, tone, data bar, and the totals under it, with its summaries
+ * after it.
  */
 export function SpreadsheetPaper({ block }: { readonly block: CanvasSpreadsheetBlock }) {
   const evaluated = useMemo(() => evaluateCanvasSpreadsheet(block), [block]);
@@ -180,6 +182,7 @@ function SheetOnPaper(props: {
           )}
         </tbody>
       </table>
+      <SpreadsheetSummaries sheet={sheet} />
     </section>
   );
 }

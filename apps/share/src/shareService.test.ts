@@ -819,6 +819,47 @@ describe("share service", () => {
     expect(page.indexOf("Where it began")).toBeLessThan(page.indexOf("Where it turned"));
   });
 
+  test("writes a sheet's summaries under it as the tables the host computed", async () => {
+    start();
+    const created = await create(
+      createBody([
+        {
+          blockId: "seats",
+          schemaVersion: 50,
+          kind: "spreadsheet",
+          title: "Seats",
+          sheets: [
+            {
+              sheetId: "seats",
+              name: "Seats",
+              columns: [
+                { id: "team", label: "Team", type: "text" },
+                { id: "cost", label: "Cost", type: "number" },
+              ],
+              rows: [{ id: "r1", cells: ["North", 120] }],
+              summaries: [
+                {
+                  summaryId: "by-team",
+                  title: "Cost by <Team>",
+                  columns: ["Team", "Total of Cost"],
+                  rows: [["North", 120]],
+                  total: ["All rows", 120],
+                },
+              ],
+            },
+          ],
+        },
+      ]),
+    );
+    const page = await (await fetch(created.url)).text();
+    expect(page).toContain(
+      '<h4>Cost by &lt;Team&gt;</h4><div class="table-scroll"><table class="summary"><thead><tr><th scope="col">Team</th><th scope="col">Total of Cost</th></tr></thead><tbody><tr><td>North</td><td>120</td></tr></tbody><tfoot><tr><td>All rows</td><td>120</td></tr></tfoot></table></div>',
+    );
+    expect(page.indexOf("<td>North</td><td>120</td></tr></tbody></table>")).toBeLessThan(
+      page.indexOf("<h4>Cost by"),
+    );
+  });
+
   test("draws a static design as an empty-sandbox frame on the user-content origin", async () => {
     start();
     const created = await create(createBody([heading, design()]));

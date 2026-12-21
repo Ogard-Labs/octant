@@ -1206,7 +1206,23 @@ function blockBody(block: Block, ctx: RenderContext): string {
                   .join("")}</tr>`,
             )
             .join("");
-          return `${heading(3, sheet.name)}<div class="table-scroll"><table>${head}<tbody>${rows}</tbody></table></div>`;
+          // A summary is the table the host computed when the link was made:
+          // its groups, then the row over every group.
+          const summaries = (sheet.summaries ?? [])
+            .map(
+              (summary) =>
+                `${heading(4, summary.title)}<div class="table-scroll"><table class="summary"><thead><tr>${summary.columns
+                  .map((column) => `<th scope="col">${e(column)}</th>`)
+                  .join("")}</tr></thead><tbody>${summary.rows
+                  .map(
+                    (row) => `<tr>${row.map((cell) => `<td>${scalar(cell)}</td>`).join("")}</tr>`,
+                  )
+                  .join("")}</tbody><tfoot><tr>${summary.total
+                  .map((cell) => `<td>${scalar(cell)}</td>`)
+                  .join("")}</tr></tfoot></table></div>`,
+            )
+            .join("");
+          return `${heading(3, sheet.name)}<div class="table-scroll"><table>${head}<tbody>${rows}</tbody></table></div>${summaries}`;
         })
         .join("");
       return `${block.title === undefined ? "" : heading(2, block.title)}${sheets}`;

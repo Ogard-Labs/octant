@@ -20,6 +20,8 @@ export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
 export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
 /** A sheet drawn for paper, as a PDF prints it: every row, the header, the totals. */
 export const CANVAS_SHEET_PAPER_SCENE = "canvas-sheet-paper";
+/** A sheet sorted as a view, with a named range and two summaries under it. */
+export const CANVAS_SHEET_SUMMARIES_SCENE = "canvas-sheet-summaries";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -39,4 +41,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_CREATE_STARTS_SCENE },
   { id: CANVAS_DOCUMENT_IMPORT_SCENE },
   { id: CANVAS_SHEET_PAPER_SCENE },
+  { id: CANVAS_SHEET_SUMMARIES_SCENE },
 ];

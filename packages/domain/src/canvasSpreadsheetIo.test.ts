@@ -489,6 +489,49 @@ describe("canvasSpreadsheetIo", () => {
     expect(spreadsheetCellDisplayValue(reimported.block.sheets[2]?.rows[0]?.cells[0])).toBe(42);
   });
 
+  it("writes the block's named ranges as the workbook's names and reads them back", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "named",
+      kind: "spreadsheet",
+      title: "Named",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Plan",
+          columns: [
+            { id: "c1", label: "Item", type: "text" },
+            { id: "c2", label: "Amount", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Hosting", 120] },
+            { id: "r2", cells: ["Domains", 30] },
+            { id: "r3", cells: ["Total", { formula: "=SUM(Costs)" }] },
+          ],
+        },
+      ],
+      names: [
+        { name: "Costs", sheetId: "s1", range: "B1:B2" },
+        { name: "Grand", sheetId: "s1", range: "B3" },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+    // The workbook counts its header row, so the sheet's first row is its second.
+    expect(new TextDecoder().decode(xlsx)).toContain(
+      '<definedName name="Costs">&apos;Plan&apos;!$B$2:$B$3</definedName><definedName name="Grand">&apos;Plan&apos;!$B$4</definedName>',
+    );
+    const reopened = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "named", title: "Named" });
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.block.names).toEqual([
+      { name: "Costs", sheetId: "sheet-1", range: "B1:B2" },
+      { name: "Grand", sheetId: "sheet-1", range: "B3" },
+    ]);
+    const total = reopened.block.sheets[0]?.rows[2]?.cells[1];
+    expect(total).toMatchObject({ formula: "=SUM(Costs)" });
+    expect(spreadsheetCellDisplayValue(total)).toBe(150);
+  });
+
   it("reads XLSX parts that open elements they never close in time that grows with their length", () => {
     const workbook = buildSupportBundleZip(
       [

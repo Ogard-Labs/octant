@@ -482,6 +482,79 @@ export function xlsxTotalsDefinedName(
   return `<definedName name="${XLSX_TOTALS_NAME}" localSheetId="${String(sheetIndex)}" hidden="1">${escapeXlsxText(`${quoted}!$A$${String(row)}:$${last}$${String(row)}`)}</definedName>`;
 }
 
+/**
+ * A workbook name for one of the block's named ranges, scoped to the whole
+ * workbook as the block's names are. A sheet's first row is the header, so
+ * the range's rows sit one further down than the sheet counts them.
+ */
+export function xlsxRangeDefinedName(
+  name: string,
+  sheetName: string,
+  range: {
+    readonly startCol: number;
+    readonly startRow: number;
+    readonly endCol: number;
+    readonly endRow: number;
+  },
+): string {
+  const quoted = `'${sheetName.replaceAll("'", "''")}'`;
+  const corner = (col: number, row: number) => `$${indexToColumnLetters(col)}$${String(row + 2)}`;
+  const reference =
+    range.startCol === range.endCol && range.startRow === range.endRow
+      ? corner(range.startCol, range.startRow)
+      : `${corner(range.startCol, range.startRow)}:${corner(range.endCol, range.endRow)}`;
+  return `<definedName name="${escapeXlsxText(name)}">${escapeXlsxText(`${quoted}!${reference}`)}</definedName>`;
+}
+
+/** A workbook-wide name for a range of one sheet, as the workbook writes it; rows count from 1. */
+export interface XlsxRangeName {
+  readonly name: string;
+  readonly sheetName: string;
+  readonly startCol: number;
+  readonly startRow: number;
+  readonly endCol: number;
+  readonly endRow: number;
+}
+
+/**
+ * The workbook's own names for ranges: workbook-wide, shown, and naming a
+ * cell or a rectangle on one sheet. A name scoped to a sheet, a hidden one
+ * (such as a print area or Octant's totals marker), or one that names a
+ * formula or a constant is left out.
+ */
+export function readXlsxRangeNames(workbookXml: string): ReadonlyArray<XlsxRangeName> {
+  const names: XlsxRangeName[] = [];
+  for (const element of ooxmlEachElement(workbookXml, "definedName")) {
+    const name = ooxmlAttribute(element.startTag, "name");
+    if (
+      name === undefined ||
+      name.startsWith("_xlnm.") ||
+      ooxmlAttribute(element.startTag, "localSheetId") !== undefined ||
+      ooxmlAttribute(element.startTag, "hidden") === "1"
+    ) {
+      continue;
+    }
+    const reference = ooxmlText(element.inner).trim();
+    const bang = reference.lastIndexOf("!");
+    if (bang <= 0) continue;
+    let sheetName = reference.slice(0, bang);
+    if (sheetName.startsWith("'") && sheetName.endsWith("'") && sheetName.length >= 2) {
+      sheetName = sheetName.slice(1, -1).replaceAll("''", "'");
+    }
+    const range = parseRangeRef(reference.slice(bang + 1));
+    if (range === undefined) continue;
+    names.push({
+      name,
+      sheetName,
+      startCol: range.startCol,
+      startRow: range.startRow + 1,
+      endCol: range.endCol,
+      endRow: range.endRow + 1,
+    });
+  }
+  return names;
+}
+
 // ── Reading a worksheet's parts back ────────────────────────────────────────
 
 /** The rows each sheet's totals name marks, by sheet index, counted from 1. */

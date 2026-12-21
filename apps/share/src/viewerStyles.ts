@@ -65,6 +65,7 @@ a { color: var(--accent); }
 .story { margin: 1rem 0; padding-left: 1.25rem; }
 .story > li + li { margin-top: 1rem; }
 .story p { margin: 0.25rem 0; }
+.summary tfoot td { font-weight: 600; border-top: 1px solid var(--line); }
 .subtitle { margin: -0.25rem 0 0.5rem; font-size: 1.125rem; color: var(--muted); }
 .byline { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0 0 0.25rem; color: var(--muted); font-size: 0.875rem; }
 .caption { margin: 0.4rem 0 0; color: var(--muted); font-size: 0.875rem; }

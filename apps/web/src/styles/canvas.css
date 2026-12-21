@@ -7932,6 +7932,115 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   color: var(--oct-meta);
 }
 
+/* The name box takes a name or an address, so it is as wide as a short name. */
+input.canvas-spreadsheet__cell-ref {
+  width: 14ch;
+}
+
+.canvas-spreadsheet__filter {
+  flex: 0 1 200px;
+  min-width: 0;
+  font-size: var(--oct-text-sm);
+}
+
+/* A sorted or filtered view says what it shows and how to leave it. */
+.canvas-spreadsheet__view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-spreadsheet__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+
+.canvas-spreadsheet__grid th[aria-sort] {
+  color: var(--oct-fg);
+}
+
+.canvas-spreadsheet__sortmark {
+  display: inline-block;
+}
+
+/* Summaries sit under the sheet: small tables of their groups, each closed
+   by the row over every group. */
+.canvas-spreadsheet__summaries {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--oct-space-4);
+}
+
+.canvas-spreadsheet__summary {
+  display: grid;
+  gap: var(--oct-space-1);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.canvas-spreadsheet__summary-head {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.canvas-spreadsheet__summary-title {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+}
+
+.canvas-spreadsheet__summary-table {
+  border-collapse: collapse;
+  font-size: var(--oct-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.canvas-spreadsheet__summary-table th,
+.canvas-spreadsheet__summary-table td {
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-border-soft);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.canvas-spreadsheet__summary-table thead th {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-strong);
+  border-bottom-color: var(--oct-border);
+}
+
+.canvas-spreadsheet__summary-table tbody th {
+  font-weight: var(--oct-weight-regular);
+}
+
+.canvas-spreadsheet__summary-table tfoot th,
+.canvas-spreadsheet__summary-table tfoot td {
+  font-weight: var(--oct-weight-strong);
+  border-top: 1px solid var(--oct-border);
+  border-bottom: 0;
+}
+
+.canvas-spreadsheet__summary-table .canvas-spreadsheet__cell--number {
+  text-align: right;
+}
+
 .canvas-spreadsheet__formula-input {
   flex: 1 1 auto;
   min-width: 0;
