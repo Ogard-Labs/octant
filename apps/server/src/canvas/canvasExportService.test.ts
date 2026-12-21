@@ -25,6 +25,7 @@ import {
   CanvasExportApprovalId,
   decodeCanvasExportContribution,
   decodeCanvasExportPrepareRequest,
+  type CanvasExportFrameTheme,
   type CanvasExportRenderedOutput,
 } from "@octant/contracts/canvas-export";
 import {
@@ -818,6 +819,74 @@ describe("canvas export service", () => {
     const html = subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
     expect(html).toContain('<div class="octant-frame" id="detail" data-start>');
     expect(html).toContain(".octant-frame:not([data-start]) { display: none; }");
+    connection.close();
+  });
+
+  it("draws a workspace-themed running slide in the theme its picture is drawn in", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "report",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Report",
+        size: "document",
+        theme: "workspace",
+        runsScript: true,
+        frames: [
+          {
+            frameId: "summary",
+            title: "Summary",
+            html: '<h1>Summary</h1><script>document.body.dataset.ready = "yes";</script>',
+          },
+        ],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "report", frameId: "summary" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: fakeRenderer(requests),
+    });
+    const ask = (frameTheme: CanvasExportFrameTheme | undefined) =>
+      service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme,
+      });
+    const pageOf = (index: number) => {
+      const subject = requests[index]?.subject;
+      return subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
+    };
+    // A dark window's copy draws the page dark, as Present runs it there.
+    expect(await ask({ scheme: "dark", tokens: [["--oct-bg", "#101010"]] })).toMatchObject({
+      kind: "drawn",
+    });
+    expect(requests[0]?.theme).toBe("dark");
+    expect(pageOf(0)).toContain(":root { color-scheme: dark;");
+    expect(pageOf(0)).toContain("--oct-bg: #101010;");
+    // A light window's, or one that named no theme, draws it light, as the
+    // picture around it is drawn, never the dark a page with no theme takes.
+    await ask({ scheme: "light", tokens: [] });
+    expect(pageOf(1)).toContain(":root { color-scheme: light;");
+    await ask(undefined);
+    expect(requests[2]?.theme).toBe("light");
+    expect(pageOf(2)).toContain(":root { color-scheme: light;");
     connection.close();
   });
 

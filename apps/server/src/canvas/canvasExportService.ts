@@ -72,7 +72,9 @@ import {
   canvasDeckSlideBlocks,
   canvasDeckSlideTitle,
   canvasExportPictureFileNames,
+  defaultWorkspaceFrameTheme,
   referencedBundledDesignFonts,
+  type DesignFrameThemeValues,
 } from "@octant/domain";
 import { canvasLookFrameTheme } from "@octant/domain/canvas-design-system-policy";
 import { Schema } from "effect";
@@ -886,6 +888,7 @@ export class CanvasExportService {
     >,
     document: Pick<CanvasExportDocument, "canvasId" | "versionId">,
     designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
+    frameTheme: CanvasExportFrameTheme | undefined,
   ): Promise<CanvasExportPictureRequest["subject"]> {
     const resolve = this.#resolveDesignAssets;
     if (resolve === undefined && (designFonts === undefined || designFonts.size === 0)) {
@@ -929,6 +932,7 @@ export class CanvasExportService {
         subject.definition,
         subject.deckBlockId,
         designFonts,
+        frameTheme,
         (blockId) => designAssets.find((entry) => entry.blockId === blockId)?.assets ?? [],
       );
       return {
@@ -953,7 +957,7 @@ export class CanvasExportService {
             designAssets.find((entry) => entry.blockId === id)?.assets ?? [],
             undefined,
             designFonts?.get(id),
-            undefined,
+            pictureFrameTheme(frameTheme),
             canvasDesignPageData(block, subject.definition.blocks),
           ),
         };
@@ -1105,7 +1109,7 @@ export class CanvasExportService {
     try {
       await loadCanvasJsxTransform(document.blocks);
       const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
-      const designPages = deckRunningPages(definition, deckBlockId, designFonts);
+      const designPages = deckRunningPages(definition, deckBlockId, designFonts, frameTheme);
       const imaged = await this.#withDocumentImages(
         {
           kind: "slides",
@@ -1115,6 +1119,7 @@ export class CanvasExportService {
         },
         document,
         designFonts,
+        frameTheme,
       );
       const lookFonts = await this.#resolveLookFonts(document);
       const drawn = await renderer.renderPictures({
@@ -1169,7 +1174,7 @@ export class CanvasExportService {
         : chosen;
     const imaged =
       picked.kind === "document" || picked.kind === "slides"
-        ? await this.#withDocumentImages(picked, document, designFonts)
+        ? await this.#withDocumentImages(picked, document, designFonts, frameTheme)
         : picked;
     const lookFonts = await this.#resolveLookFonts(document);
     const subject =
@@ -1443,7 +1448,7 @@ function pictureSubject(
           });
         }
       }
-      const designPages = deckRunningPages(definition, deck.blockId, designFonts);
+      const designPages = deckRunningPages(definition, deck.blockId, designFonts, frameTheme);
       return {
         kind: "slides",
         definition,
@@ -1506,16 +1511,29 @@ function pictureSubject(
 }
 
 /**
+ * The theme a picture's running page is drawn in: the one the picture is
+ * drawn in, which is light when neither a look nor the reader named one, so
+ * a design in the workspace theme matches the picture around it rather than
+ * falling back to the dark a page drawn with no theme takes.
+ */
+function pictureFrameTheme(frameTheme: CanvasExportFrameTheme | undefined): DesignFrameThemeValues {
+  return frameTheme ?? defaultWorkspaceFrameTheme("light");
+}
+
+/**
  * The running page of each slide that shows a design that runs script, one
  * for each frame the deck shows, built as the agent's preview builds a
  * running design's page, so a deck's pictures draw the running page's still
  * rather than its markup. A slide's page starts at the frame it shows, and a
- * document design's page shows that frame alone, as Present runs it.
+ * document design's page shows that frame alone, as Present runs it. A design
+ * in the workspace theme is drawn in `frameTheme`, the look's or the reader's,
+ * as the slide's own page runs in it, or else in light, as the picture is.
  */
 function deckRunningPages(
   definition: CanvasDefinition,
   deckBlockId: CanvasBlockId,
   designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
+  frameTheme: CanvasExportFrameTheme | undefined,
   assetsFor: (blockId: string) => ReadonlyArray<CanvasDesignAssetResolution> = () => [],
 ): ReadonlyArray<CanvasPreviewDesignPage> {
   const deck = definition.blocks.find(
@@ -1541,7 +1559,7 @@ function deckRunningPages(
         assetsFor(id),
         undefined,
         designFonts?.get(id),
-        undefined,
+        pictureFrameTheme(frameTheme),
         canvasDesignPageData(block, definition.blocks),
         true,
       ),
