@@ -47,7 +47,7 @@ import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import type { DesignAssetRuntime } from "./designDocument";
 import { DesignFrameView, FullscreenButton, useFullscreen, useSize } from "./DesignBlock";
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
-import { MockupFrame, type MockupHotspots } from "./MockupBlock";
+import { MockupFrame, type MockupFields, type MockupHotspots } from "./MockupBlock";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { useReducedMotion } from "./reducedMotion";
 import { DESIGN_RECORDING_MAX_SECONDS } from "../designRecording";
@@ -1208,6 +1208,29 @@ function FlowPlayer(props: {
             node.validation !== undefined,
         );
   const validationList = Object.entries(runtime.validationErrors);
+  // A field or a select is filled in on the screen itself. Any other node a
+  // rule checks, and a field that is also a control, keeps an input below the
+  // bar, since the screen draws no box to type in there.
+  const typedOnScreen = (field: (typeof validatedFields)[number]) =>
+    (field.component === "form-field" || field.component === "select") &&
+    !hotspots.has(String(field.nodeId));
+  const fieldValue = (field: (typeof validatedFields)[number]) => {
+    const value = runtime.formValues[String(field.nodeId)] ?? field.value ?? "";
+    return typeof value === "string" ? value : String(value);
+  };
+  const fields: MockupFields = new Map(
+    validatedFields.filter(typedOnScreen).map((field) => {
+      const key = String(field.nodeId);
+      return [
+        key,
+        {
+          value: fieldValue(field),
+          onChange: (value: string) => setRuntime((prev) => setFlowFormValue(prev, key, value)),
+        },
+      ] as const;
+    }),
+  );
+  const fieldsBelowBar = validatedFields.filter((field) => !typedOnScreen(field));
 
   return (
     <OctantDialog
@@ -1348,11 +1371,10 @@ function FlowPlayer(props: {
             ))}
           </OctantAlert>
         ) : null}
-        {validatedFields.length > 0 ? (
+        {fieldsBelowBar.length > 0 ? (
           <div className="canvas-flow-player__inputs" data-testid="canvas-flow-form-inputs">
-            {validatedFields.map((field) => {
+            {fieldsBelowBar.map((field) => {
               const key = String(field.nodeId);
-              const val = runtime.formValues[key] ?? field.value ?? "";
               return (
                 <label key={key}>
                   {field.label}
@@ -1361,7 +1383,7 @@ function FlowPlayer(props: {
                     onChange={(event) =>
                       setRuntime((prev) => setFlowFormValue(prev, key, event.target.value))
                     }
-                    value={typeof val === "string" ? val : String(val)}
+                    value={fieldValue(field)}
                   />
                 </label>
               );
@@ -1424,6 +1446,7 @@ function FlowPlayer(props: {
                           (screen?.variantId === undefined ? "screen" : String(screen.variantId)),
                       ) ?? EMPTY_MOCKUP_FRAME
                     }
+                    fields={fields}
                     hotspots={hotspots}
                   />
                 </div>
