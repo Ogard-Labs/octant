@@ -1621,7 +1621,11 @@ a missing tool) appears in the card's feedback slot, in the host's own words.
 unreachable; it never shows what an item holds. On a host with no keychain
 Octant can use the card says so and offers no button. **AWS command line**
 lists its two item fields first and then the **Key pair** row with **Use these
-items**, since above the fields it acted on items not yet named.
+items**, since above the fields it acted on items not yet named. The page's
+item and address fields take the wide 288px column, since an item's address
+("op://Vault/Google/service account JSON") was cut at 240px, and the Google
+OAuth scopes field keeps one scope URL per line, scrolling sideways rather
+than breaking a URL mid-word.
 
 **Active secrets** lists every thread's
 [active secrets](credentials.md#thread-secrets), a row each: its title, then
