@@ -336,10 +336,11 @@ reason code, and a limit with a unit ends at the field column's edge with its
 unit after it, so the limits stand in one column. Its buttons say only their
 action (**Save**, **Pause**, **Refresh**, **Disable**, **Stop**, **Restart**,
 **Reset**), the row's label naming what they act on and the spoken name
-keeping the whole phrase ("Save limits"), since "Reset active mode layout" on
-a row and again on its button said it twice; Maintenance's rows are **This
-mode's layout** and **Window size and position** (not "native window
-bounds"), and **Automatic startup** reads "On since Aug 11.", the app's short
+keeping the whole phrase ("Save limits"). Maintenance's rows are **Pane
+layout** and **Window size and position**. Resetting the pane layout
+replaces the current workspace's panes with one start pane and preserves
+threads, other layouts, sidebar and dock preferences.
+**Automatic startup** reads "On since Aug 11.", the app's short
 date, not a long date with the year and the minute. The
 data map names things for what they hold: **History**
 is the record of everything that happened on this computer, and **Current
