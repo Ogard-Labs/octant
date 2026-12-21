@@ -224,8 +224,10 @@ describe("thread rest from the sidebar", () => {
     });
     await user.click(within(worker).getByRole("textbox", { name: "Follow-up message" }));
     await user.keyboard("{Control>}k{/Control}");
-    const pin = await screen.findByRole("option", { name: /^Pin.*Fix updater retries/ });
-    expect(screen.getByRole("option", { name: /^Settle.*Fix updater retries/ })).toBeVisible();
+    // The rows name no thread: they act on the one in front, which the pin
+    // below proves by the thread it reaches.
+    const pin = await screen.findByRole("option", { name: /^Pin$/ });
+    expect(screen.getByRole("option", { name: /^Settle$/ })).toBeVisible();
     expect(screen.getByRole("option", { name: /^Snooze · In 1 hour/ })).toBeVisible();
     await user.click(pin);
     await waitFor(() =>

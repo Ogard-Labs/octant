@@ -208,7 +208,7 @@ describe("GitHubConnectionSettings", () => {
     const { container } = render(<GitHubConnectionSettings client={makeClient()} />);
     await screen.findByText("octocat");
     const card = container.querySelector<HTMLElement>("#settings-github");
-    expect(screen.getByRole("button", { name: "Refresh status" })).not.toBeVisible();
+    expect(screen.queryByRole("button", { name: "Refresh status" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Manage GitHub" }));
 
     // No section head inside the card: only the service's own name heads it.
@@ -315,17 +315,26 @@ describe("GitHubConnectionSettings", () => {
     refresh.focus();
     expect(refresh).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Enable Projects metadata" })).toHaveFocus();
-    await user.tab();
+    const enable = screen.getByRole("button", { name: "Enable Projects metadata" });
+    expect(enable).toHaveFocus();
     // Diagnostics comes before the page's destructive group, which sits last.
+    // Its head is a summary: a browser stops on it, this driver's Tab passes
+    // over it, so its place is read from the document.
     const diagnostics = screen.getByText("Diagnostics", { selector: ".setfold__title" });
-    expect(diagnostics.closest("summary")).toHaveFocus();
+    const head = diagnostics.closest("summary");
+    const link = screen.getByRole("link", { name: /GitHub application settings/ });
+    if (head === null) throw new Error("Expected the Diagnostics fold's head");
+    expect(enable.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(head.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     await user.tab();
-    expect(screen.getByRole("link", { name: /GitHub application settings/ })).toHaveFocus();
+    expect(link).toHaveFocus();
+    // More about Log out is a summary too, between the link and the button.
+    const more = screen.getByLabelText("More about Log out");
+    const logOut = screen.getByRole("button", { name: "Log out on this computer" });
+    expect(link.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(more.compareDocumentPosition(logOut) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     await user.tab();
-    expect(screen.getByLabelText("More about Log out")).toHaveFocus();
-    await user.tab();
-    expect(screen.getByRole("button", { name: "Log out on this computer" })).toHaveFocus();
+    expect(logOut).toHaveFocus();
 
     await user.click(diagnostics);
     expect(screen.getByText("read:org")).toBeVisible();

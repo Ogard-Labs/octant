@@ -983,7 +983,8 @@ describe("CodeThreadBoard", () => {
     expect(meta.querySelector(".provider-glyph")).toHaveAttribute("data-driver-kind", "codex");
     expect(meta.querySelector(".board-card-meta__branch")).toHaveTextContent("feature/board");
     expect(meta.querySelector(".board-card-meta__diff")).toHaveTextContent("+12\u22123");
-    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/\d+d/);
+    // One age scale for every thread: days up to a week, then weeks, then years.
+    expect(article.querySelector(".board-card-eyebrow time")).toHaveTextContent(/^\d+[dwy]$/);
     expect(article.querySelector(".board-card-blocked")).toBeNull();
     expect(article.querySelector("details")).toBeNull();
     expect(meta.querySelector('[data-diff-kind="addition"]')).toHaveTextContent("+12");

@@ -225,7 +225,10 @@ describe("CodeWorkspaceTab checkout reason", () => {
         tab={testTab()}
       />,
     );
-    await screen.findByRole("button", { name: "Run Web tests" });
+    // Tests says an unreadable checkout as every checkout tool does, and the
+    // reason under the title is the Project service's.
+    const state = await screen.findByRole("alert");
+    expect(state).toHaveTextContent("This checkout can't be read");
     await waitFor(() =>
       expect(projectClient.environmentForThread).toHaveBeenCalledExactlyOnceWith(
         "70000000-0000-4000-8000-000000000099",
@@ -233,6 +236,10 @@ describe("CodeWorkspaceTab checkout reason", () => {
         expect.any(AbortSignal),
       ),
     );
+    await waitFor(() =>
+      expect(state).toHaveTextContent("The checkout's repository could not be opened."),
+    );
+    expect(screen.queryByRole("button", { name: "Run Web tests" })).toBeNull();
     // The Project-level read is never the pane's: the thread-scoped one is.
     expect(projectClient.environment).not.toHaveBeenCalled();
   });

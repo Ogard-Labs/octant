@@ -327,7 +327,7 @@ describe("the artifact gallery", () => {
     view({ onNewLook, onNewTemplate });
 
     await user.click(screen.getByRole("button", { name: "More ways to start" }));
-    expect(screen.getByRole("menuitem", { name: "New look…" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "New look…" })).toBeVisible();
     await user.click(screen.getByRole("menuitem", { name: "New template…" }));
     expect(onNewTemplate).toHaveBeenCalledOnce();
     expect(onNewLook).not.toHaveBeenCalled();

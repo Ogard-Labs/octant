@@ -5063,7 +5063,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const section = screen.getByRole("region", { name: "Other providers" });
-    const said = within(section).getAllByText(/not found where the latest scan looked/i);
+    const said = within(section).getAllByText(/found where the latest scan looked/i);
     expect(said).toHaveLength(1);
     expect(section).toHaveTextContent(
       "None of these was found where the latest scan looked. You can still enable one; Octant checks its binary first.",

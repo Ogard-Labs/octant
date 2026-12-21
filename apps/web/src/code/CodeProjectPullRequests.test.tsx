@@ -470,7 +470,10 @@ describe("CodeProjectPullRequests", () => {
     const user = userEvent.setup();
     const base = view().rows[0];
     if (base === undefined) throw new Error("fixture has a row");
-    const snapshot = view({ rows: [base, { ...base, number: 20, linkedThreads: [] }] });
+    // Babysit pull requests is offered from two pull requests with a thread.
+    const snapshot = view({
+      rows: [base, { ...base, number: 13 }, { ...base, number: 20, linkedThreads: [] }],
+    });
     render(
       <CodeProjectPullRequests
         load={async () => snapshot}
