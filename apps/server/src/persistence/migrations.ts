@@ -3352,6 +3352,12 @@ CREATE INDEX validation_evidence_authority_idx
     // Older hosts reject the two new shell settings during replay.
     sql: "SELECT 1;",
   },
+  {
+    version: 143,
+    name: "accept_experimental_bot_identity_and_assignments",
+    // Older readers reject the host switch and cannot replay bot records.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

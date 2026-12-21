@@ -15,6 +15,20 @@ export function ExperimentalSettings(props: {
     <>
       <SettingsSection title="Workspace">
         <div className="setgroup">
+          <SettingRow
+            description="Reserve a private identity for Navigator on this computer."
+            focused={focusedSetting === settingId("bots")}
+            label="Bots"
+            more="This early experiment keeps the same identity when you turn it off and back on. It doesn't move your conversation or run jobs."
+            scope="host"
+            settingId="bots"
+          >
+            <OctantSwitch
+              checked={props.settings.botsEnabled}
+              label="Bots"
+              onCheckedChange={(botsEnabled) => props.onSettingsChange({ botsEnabled })}
+            />
+          </SettingRow>
           <WorkflowsSwitchRow
             focused={focusedSetting === settingId("workflows")}
             onOpenWorkflowHistory={props.onOpenWorkflowHistory}

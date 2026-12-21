@@ -279,6 +279,7 @@ export function defaultShellSettings(): ShellSettings {
     toolingCommandConfirmMinutes: DEFAULT_TOOLING_COMMAND_CONFIRM_MINUTES,
     browserPageToolsEnabled: false,
     cloudMachineProvisioningEnabled: false,
+    botsEnabled: false,
     workflowsEnabled: false,
     workflowRunsActiveLimit: DEFAULT_WORKFLOW_RUNS_ACTIVE,
     workflowStepsPerRunLimit: DEFAULT_WORKFLOW_STEPS_PER_RUN,

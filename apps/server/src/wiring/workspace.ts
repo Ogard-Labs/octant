@@ -1,3 +1,4 @@
+import { wireBotFoundation } from "../bots/botFoundation";
 import { serverWorkProjectOf } from "../serverProjects/serverWorkThreads";
 import { projectAgentsMayWriteMemory } from "@octant/domain/project-policy";
 import { randomUUID } from "node:crypto";
@@ -260,6 +261,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       uuid: randomUUID,
       clock: () => new Date().toISOString(),
     });
+    const bots = wireBotFoundation(persistence, shellService);
     onWindowRevoked((windowId) => shellService.revokeWindow(windowId));
     const allowedRendererHttpOrigin = options.allowedRendererHttpOrigin;
     const windowShellRoutes = createShellRouteHandler(shellService, {
@@ -648,6 +650,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       projectRootPort,
       projectService,
       replyDetailRoutes,
+      bots,
       shellRoutes,
       shellService,
       spendCeilingService,

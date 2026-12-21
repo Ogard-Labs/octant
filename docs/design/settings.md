@@ -806,8 +806,10 @@ over. Older settings decode both `browserPageToolsEnabled` and
 `cloudMachineProvisioningEnabled` as false. The store version advances so
 older hosts cannot replay settings they do not understand.
 
-- **Workspace** holds [Workflows](workflows.md#settings) and
-  [Thread folders](workspace.md#sidebar-thread-folders), both off by default.
+- **Workspace** holds [Bots](bots.md#experimental-host-switch), [Workflows](workflows.md#settings)
+  and [Thread folders](workspace.md#sidebar-thread-folders), all off by default.
+  Only a local window can change Bots. Paired replacements preserve the host's
+  choice and Navigator cannot change it.
   Turning on Thread folders reveals **Let agents propose folders** (on by
   default) and **Auto-file new threads** (off by default). Turning it off
   keeps saved folders and rules. Links from This computer and Sidebar follow
