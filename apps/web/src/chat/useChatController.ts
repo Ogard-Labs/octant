@@ -1892,11 +1892,12 @@ export function useChatController(options: ChatControllerOptions) {
     [restCommand],
   );
   const reopenThread = useCallback(
-    (threadId: ChatThreadId) =>
+    (threadId: ChatThreadId, options?: { readonly undoesSettle?: true }) =>
       restCommand(threadId, (expectedVersion) => ({
         kind: "reopen-chat-thread",
         threadId,
         expectedVersion,
+        ...(options?.undoesSettle === true ? { undoesSettle: true as const } : {}),
       })),
     [restCommand],
   );

@@ -68,11 +68,16 @@ export function completeCodeThread(thread: CodeThread): CodeCommand {
   };
 }
 
-export function reopenCodeThread(thread: CodeThread): CodeCommand {
+/** `undoesSettle` marks the Undo of a Settle, which leaves the row's age as it was. */
+export function reopenCodeThread(
+  thread: CodeThread,
+  options: { readonly undoesSettle?: true } = {},
+): CodeCommand {
   return {
     kind: "reopen-code-thread",
     threadId: thread.id,
     expectedVersion: thread.version,
+    ...(options.undoesSettle === true ? { undoesSettle: true } : {}),
   };
 }
 
