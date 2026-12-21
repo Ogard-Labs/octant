@@ -204,6 +204,8 @@ export interface SidebarContainerProps {
   readonly activeSidebarDestination?: SidebarNavigationDescriptorId;
   /** Whether Home's page is open over the workspace. */
   readonly homeActive: boolean;
+  /** Whether the Archive, opened from the account menu, is open. */
+  readonly archiveActive?: boolean;
   readonly activeWorkThreadId?: string;
   readonly allProjects: ProjectController["allProjects"];
   readonly archivedProjects: ProjectController["archivedProjects"];
@@ -919,6 +921,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         }}
       />
       <ShellSidebar
+        accountCurrent={props.archiveActive === true}
         drafts={props.drafts}
         onSelectMode={actions.handleSelectVisibleMode}
         onNewCoordinator={actions.startNewCoordinator}

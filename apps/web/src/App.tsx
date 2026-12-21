@@ -12684,6 +12684,7 @@ function LaunchedShell(
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
                   homeActive={homeOpen || (reviewOpen && activeMode === "chat")}
+                  archiveActive={archiveOpen}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   archivedProjects={projectController.archivedProjects}

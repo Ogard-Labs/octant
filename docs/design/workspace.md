@@ -561,13 +561,16 @@ moved, which a pin, a rename and a snooze do not change
 
 An archived thread of any mode leaves the sidebar, the shelves and the
 boards and is listed on the Archive page and in the thread search, where it
-opens to be read; archiving keeps the thread and everything in it. A Chat,
+opens to be read. The Archive opens from the account menu, so while it is open
+the rail's account face takes the current look; archiving keeps the thread and everything in it. A Chat,
 Work or Code row offers **Archive** in the same places (see
 [Thread menus](#coordinators)), and the command palette offers it for the
 thread in front, each sending its own
 mode's lifecycle command, so the host decides. **Restore** takes an archived
 thread back (maintainer request, 2026-12-19): each row of the Archive page
-offers it, and an archived thread opens with "This thread is archived." and
+offers it as a 28px secondary button at the row's end, inside the row's one
+hover wash (a page row's rail, edge to edge, its words 12px in), and an
+archived thread opens with "This thread is archived." and
 **Restore** above its composer, which takes no turn until then. That line is a
 composer notice (`OctantAlert`), not a card in the stack that asks. Restore
 sends the same command with `active`, and the host admits it exactly where it

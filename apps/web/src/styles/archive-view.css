@@ -1,0 +1,41 @@
+/* The Archive loads with its page, not with the window, so its rows' styles
+   stay off the window's first stylesheet. */
+
+/* An archived thread is a hairline rail like a page table's row: its words
+   stand 12px in from the rail's edges, and the pointer's wash covers the
+   whole rail, Restore included. A wash on the row's button alone stopped
+   short of Restore and drew the title against its left edge. */
+.archive-view__item {
+  padding-inline: var(--oct-space-3);
+}
+
+.archive-view__item:hover {
+  --oct-meta: color-mix(in srgb, var(--octant-text-secondary) 80%, var(--octant-text-primary));
+  background: var(--oct-wash-hover);
+}
+
+/* The row's button opens the thread: its words and the mode at the edge. It
+   paints nothing of its own, so the rail's wash is the one answer to the
+   pointer, and a title is never underlined like a link in a page. */
+.archive-view__row {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-4);
+  text-align: left;
+}
+
+.archive-view__row .oct-row-label,
+.archive-view__row .surface-row__copy > .oct-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Show older sits under the list it extends, clear of the last row's hairline. */
+.archive-view__more {
+  display: flex;
+  justify-content: center;
+  padding-block: var(--oct-space-4);
+}

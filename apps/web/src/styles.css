@@ -4160,39 +4160,6 @@ html[data-octant-increased-contrast="true"] .environment-checkout {
   background: var(--octant-workspace);
 }
 
-/* Archive rows are the surface language's hairline rows; this only turns
-   the row's button into a full-width target with the mode at the edge. */
-.archive-view__row {
-  display: grid;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--oct-space-4);
-  padding: 0;
-  text-align: left;
-}
-
-/* Show older sits under the list it extends, clear of the last row's hairline. */
-.archive-view__more {
-  display: flex;
-  justify-content: center;
-  padding-block: var(--oct-space-4);
-}
-
-.archive-view__row:hover .oct-row-label,
-.archive-view__row:focus-visible .oct-row-label {
-  text-decoration: underline;
-}
-
-.archive-view__row .oct-row-label,
-.archive-view__row .surface-row__copy > .oct-meta {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .environment-filter {
   position: relative;
   padding: 0 8px var(--oct-space-2);
