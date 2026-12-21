@@ -1627,6 +1627,23 @@ html[data-octant-native-host="true"] .octant-dialog__popup.settings-view__drawer
   color: var(--octant-text-primary);
 }
 
+/* A fold's head is a row a person presses, so it takes the row hover wash
+   over its whole rail, rounding where its group's corner is; pointed at,
+   Compaction's Each account rows changed nothing. A provider's details fold
+   stands on its row's text edge with no rail of its own, so it keeps none. */
+.settings-view .setfold:not(.provider-details__fold) > .setfold__head {
+  border-radius: inherit;
+}
+
+.settings-view .setfold[open] > .setfold__head {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.settings-view .setfold:not(.provider-details__fold) > .setfold__head:hover {
+  background-color: var(--oct-wash-hover);
+}
+
 /* An h3 title keeps its level for screen readers and takes the fold's type. */
 .setfold__title {
   min-width: 0;

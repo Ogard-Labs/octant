@@ -3001,7 +3001,8 @@ The kit is `settings/primitives.tsx`; contents are in
   (`dependent`) stands one step in and reads in the secondary ink while that
   row is off. A folded
   section's title reads at the row label's size and regular weight, as every
-  other fold's does. A compact row is
+  other fold's does, and its head takes the row hover wash over its whole
+  rail, as a row a person presses does. A compact row is
   36px, one line. The detail is one sentence, wrapped so no word stands alone
   on its last line (with More beside it the sentence is inline and the page's
   paragraph rule did not reach it); what the row has to say beyond it
