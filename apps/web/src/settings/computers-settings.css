@@ -7,13 +7,14 @@
 }
 
 /* Remote access: the listener's fields are rows. A hostname or a PEM block
-   takes twice a select's width at the row's end; the port is the shared
-   number field and the certificate the shared select. */
+   does not fit the 180px column, so it takes the wide one, 288px, as Sync's
+   addresses do (at twice a select's width it was a third field width); the
+   port is the shared number field and the certificate the shared select. */
 .settings-view
   .setrow[data-setting-id^="remote-listener-"]
   > .setrow-control
   > .settings-view__text-input {
-  width: calc(2 * var(--oct-settings-control));
+  width: calc(1.6 * var(--oct-settings-control));
   max-width: 100%;
 }
 

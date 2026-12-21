@@ -628,8 +628,10 @@ and for **Enable listener…** while the listener is off, so the page never show
 two. The listener's Hostname, Port and Certificate (and the two PEM fields for
 your own certificate) are rows of one group with their fields at the trailing
 edge, and the last row, Enable the listener, holds its buttons: labels over
-full-width fields read as a second form style. Port is the shared 88px number
-field and Certificate the shared 180px select (**Made by Octant** or **My own
+full-width fields read as a second form style. Hostname and the PEM fields are
+the wide 288px field, as Sync's addresses are, since an address does not fit
+180 and at twice a select's width they were a third field width. Port is the
+shared number field and Certificate the shared 180px select (**Made by Octant** or **My own
 certificate**); a text field a select's width and a select grown past it left
 two ragged edges. An address Octant will not listen on (loopback, public, or
 not an address) is said in red under Hostname, with the field
