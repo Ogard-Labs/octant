@@ -1993,7 +1993,8 @@ narrower Canvas, the 900-wide window's and the dock's, keeps the drawer laid
 over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
-segmented control. Its one action, Comment, is a solid 28px button of its own
+segmented control, and its groups (the filter, the list or its empty line, the
+comment form) stand 12px apart, one rhythm with Comment under the box. Its one action, Comment, is a solid 28px button of its own
 width at the end of the comment box's row, 12px under the box, held back while
 the box is empty. A thread reads what it is on, its
 author and its state in the meta ink of the interface face, then its words and

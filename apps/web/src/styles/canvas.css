@@ -2688,10 +2688,12 @@
    anchor picker names a block by its heading, and an unbreakable heading
    pushed the picker, the composer and its Comment button past the drawer. */
 
+/* One rhythm: 12px between the drawer's groups (the filter, the list or its
+   empty line, the comment form), as between the form's box and Comment. */
 .canvas-comments {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
 }
 
 .canvas-comments__title {
