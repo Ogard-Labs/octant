@@ -1841,9 +1841,18 @@ export function appendArtifactMirrorBundleVersion(input: {
     undefined,
     input.actor,
   );
-  return result.kind === "accepted"
-    ? { kind: "accepted", versionId: String(result.receipt.versionId) }
-    : { kind: "denied", message: result.message };
+  if (result.kind === "accepted") {
+    return { kind: "accepted", versionId: String(result.receipt.versionId) };
+  }
+  // The host's own re-import is never an agent's, so it is never held as a
+  // suggestion; were it held, nothing was written.
+  return {
+    kind: "denied",
+    message:
+      result.kind === "denied"
+        ? result.message
+        : "The Canvas held the re-import as a suggestion and wrote nothing.",
+  };
 }
 
 /**
