@@ -1342,7 +1342,11 @@ computes the value axis (linear, or log by decades with the 2 and 5 between
 them when it spans two decades or fewer), the flag a bar takes, a reading with
 its unit, and a horizontal chart's rows, so the screen and the static export
 draw the same picture. A vertical grouped bar draws at the figure's measured
-width on the same value axis as a bar chart, with labelled gridlines.
+width on the same value axis as a bar chart, with labelled gridlines, and so
+do stacked bars and bars with a line: a stack's axis runs from zero to its
+tallest total, and bars with a line share one axis with the line, with the
+categories along the bottom in the label face at the interface size, in a
+look as in the app.
 A `dashboard` block is a KPI layout: a title that names its region, an
 optional `columns` of 1 to 4 (four when absent), and 1 to 24 `cells`, each
 naming the `blockId` of a metric, progress, status, chart, or table block in the

@@ -12,16 +12,7 @@ import type {
 import { OctantButton } from "../../ui/base/OctantButton";
 import { CHART_BAR_GAP, CHART_BAR_RADIUS, CHART_DOT_RADIUS } from "@octant/theme";
 import { ChartTooltip, type ChartTooltipAnchor } from "../ChartTooltip";
-import { gridValues } from "../chartStyle";
-import {
-  categoryCenter,
-  formatTick,
-  pieWedges,
-  smoothPath,
-  ringPath,
-  scaleY,
-  type YDomain,
-} from "../chartGeometry";
+import { formatTick, pieWedges, smoothPath, ringPath, type YDomain } from "../chartGeometry";
 import { formatCanvasValue } from "../canvasRuntime";
 import {
   canvasChartAxisShare,
@@ -54,8 +45,6 @@ import { useCanvasStill } from "./canvasStill";
 
 const PLOT_WIDTH = 320;
 const PLOT_HEIGHT = 168;
-const INSET = 12;
-const AXIS_Y = 148;
 const MAX_INTERACTIVE_LEGEND_ITEMS = 24;
 /** Above this many marks a chart is read through its disclosed data table, so
  * the keyboard does not walk a thousand tab stops. Matches the legend cap. */
@@ -246,6 +235,13 @@ function ChartFigure({
         <CartesianChart
           block={block}
           dimmed={dimmed}
+          hidden={hidden}
+          width={width}
+          {...(onDrill === undefined ? {} : { onDrill })}
+        />
+      ) : block.chartType === "stacked-bar" || block.chartType === "bar-line" ? (
+        <StackedChart
+          block={block}
           hidden={hidden}
           width={width}
           {...(onDrill === undefined ? {} : { onDrill })}
@@ -1178,9 +1174,7 @@ function ChartMarks({
     case "donut":
       return <PieMarks block={block} hidden={hidden} hole interaction={interaction} />;
     case "stacked-bar":
-      return <StackedMarks block={block} hidden={hidden} interaction={interaction} />;
     case "bar-line":
-      return <ComboMarks block={block} hidden={hidden} interaction={interaction} />;
     case "line":
     case "area":
     case "scatter":
@@ -1193,49 +1187,14 @@ function ChartMarks({
     case "waterfall":
     case "bullet":
     case "slope":
-      // Drawn at the figure's measured width by CartesianChart, FlowChart, or ChangeChart.
+      // Drawn at the figure's measured width by CartesianChart, StackedChart,
+      // FlowChart, or ChangeChart.
       return null;
     default: {
       const exhaustive: never = block.chartType;
       return exhaustive;
     }
   }
-}
-
-function ChartGrid({
-  domain,
-  zero,
-}: {
-  readonly domain: YDomain;
-  readonly zero: number | undefined;
-}) {
-  return (
-    <g className="canvas-block__chart-grid" aria-hidden="true">
-      {gridValues(domain).map((value) => {
-        const y = plotY(value, domain);
-        if (y <= INSET) return null;
-        return (
-          <line
-            key={value}
-            className="canvas-block__chart-gridline"
-            x1={INSET}
-            x2={PLOT_WIDTH - INSET}
-            y1={y}
-            y2={y}
-          />
-        );
-      })}
-      {zero === undefined ? null : (
-        <line
-          className="canvas-block__chart-axis"
-          x1={INSET}
-          x2={PLOT_WIDTH - INSET}
-          y1={zero}
-          y2={zero}
-        />
-      )}
-    </g>
-  );
 }
 
 function PieMarks({
@@ -1299,158 +1258,215 @@ function PieMarks({
   );
 }
 
-function StackedMarks({
+/**
+ * Stacked bars, and bars with a line, drawn at the figure's measured width as
+ * the other bar charts are: one value axis from zero with round gridlines
+ * labelled in a left gutter, the categories along the bottom in the label
+ * face at the interface size, and one tooltip per mark. A stack's axis runs
+ * to its tallest total; bars with a line share one axis with the line.
+ */
+function StackedChart({
   block,
   hidden,
-  interaction,
+  width,
+  onDrill,
 }: {
   readonly block: CanvasChartBlock;
   readonly hidden: ReadonlySet<string>;
-  readonly interaction: MarkInteraction;
+  readonly width: number;
+  readonly onDrill?: (categoryIndex: number) => void;
 }) {
-  const categories = categoryLabels(block.series, interaction.format);
+  const still = useCanvasStill();
+  const [anchor, setAnchor] = useState<ChartTooltipAnchor | undefined>(undefined);
+  const stacked = block.chartType === "stacked-bar";
   const visible = visibleSeries(block, hidden);
-  const bands = stackOffsets(visible.map((item) => item.series.points.map((point) => point.y)));
-  const totals = categories.map((_, category) =>
-    visible.reduce((sum, item) => sum + (item.series.points[category]?.y ?? 0), 0),
+  const categories = categoryLabels(block.series, block.format);
+  const bars: typeof visible = stacked
+    ? visible
+    : visible.filter((item) => item.series.mark !== "line");
+  const lines: typeof visible = stacked
+    ? []
+    : visible.filter((item) => item.series.mark === "line");
+  const offsets: ReadonlyArray<ReadonlyArray<number>> = stacked
+    ? stackOffsets(visible.map((item) => item.series.points.map((point) => point.y)))
+    : [];
+  const axis = canvasChartValueAxis({
+    values: stacked
+      ? categories.map((_, category) =>
+          visible.reduce((sum, item) => sum + (item.series.points[category]?.y ?? 0), 0),
+        )
+      : visible.flatMap((item) => item.series.points.map((point) => point.y)),
+    includeZero: true,
+  });
+  const tickLabels = axisTickLabels(axis, block);
+  const gutter = Math.min(
+    64,
+    Math.max(28, Math.max(...tickLabels.map((label) => label.length)) * 7 + 12),
   );
-  const domain = { min: 0, max: Math.max(1, ...totals) };
-  const slot = categories.length > 0 ? (PLOT_WIDTH - INSET * 2) / categories.length : 0;
-  const barWidth = Math.max(4, slot * 0.62);
-  return (
-    <g>
-      <ChartGrid domain={domain} zero={undefined} />
-      <AxisLine />
-      <Axis categories={categories} />
-      {visible.map((item, visibleIndex) =>
-        item.series.points.map((point, category) => {
-          // An empty segment draws nothing: held to the 1px floor a band of
-          // zero failed turns topped the bar with a red hairline.
-          if (point.y === 0) return null;
-          const y0 = bands[visibleIndex]?.[category] ?? 0;
-          const x = INSET + slot * category + (slot - barWidth) / 2;
-          const top = Math.min(plotY(y0, domain), plotY(y0 + point.y, domain));
-          const value = formatCanvasValue(point.y, interaction.format);
-          return (
-            <rect
-              key={`${item.series.seriesId}-${String(category)}`}
-              className={`canvas-block__chart-mark ${seriesClass(item.index)}`}
-              data-series={String(item.index % 6)}
-              height={barSpan(y0, y0 + point.y, domain)}
-              width={barWidth}
-              x={x}
-              y={top}
-              rx={CHART_BAR_RADIUS}
-              {...markInteraction(
-                interaction,
-                () =>
-                  anchorFor(
-                    x + barWidth / 2,
-                    top,
-                    item.series.label,
-                    point.y,
-                    interaction.format,
-                    item.index,
-                  ),
-                `${item.series.label}: ${value}`,
-              )}
-            />
-          );
-        }),
-      )}
-    </g>
+  const frame = {
+    left: gutter,
+    right: Math.max(gutter + 40, width - CARTESIAN_PAD.right),
+    top: CARTESIAN_PAD.top,
+    bottom: CARTESIAN_HEIGHT - CARTESIAN_PAD.bottom,
+  };
+  const yAt = (value: number) =>
+    frame.bottom - canvasChartAxisShare(axis, value) * (frame.bottom - frame.top);
+  const count = categories.length;
+  const slot = count > 0 ? (frame.right - frame.left) / count : 0;
+  const xAt = (index: number) => frame.left + slot * (index + 0.5);
+  const labelEvery = Math.max(
+    1,
+    Math.ceil(count / Math.max(1, Math.floor((frame.right - frame.left) / 56))),
   );
-}
+  // A stack is one bar a category; bars beside a line stand side by side
+  // with the shared gap, as a grouped bar chart's do.
+  const groupWidth = stacked
+    ? Math.min(slot * 0.64, 48)
+    : Math.min(slot * 0.78, 24 * bars.length + CHART_BAR_GAP * Math.max(0, bars.length - 1));
+  const barWidth = stacked
+    ? groupWidth
+    : Math.max(
+        2,
+        (groupWidth - CHART_BAR_GAP * Math.max(0, bars.length - 1)) / Math.max(1, bars.length),
+      );
+  const base = yAt(0);
+  const interaction: MarkInteraction = {
+    enabled: !still && markCount(block) <= MAX_INTERACTIVE_MARKS,
+    format: block.format,
+    onAnchor: setAnchor,
+    onLeave: () => setAnchor(undefined),
+  };
+  const anchorAt = (
+    x: number,
+    y: number,
+    seriesLabel: string,
+    value: number,
+    seriesIndex: number,
+  ): ChartTooltipAnchor => ({
+    readings: [{ seriesIndex, seriesLabel, valueLabel: tooltipReading(value, block) }],
+    // Clamped: a mark at the edge of the plot still keeps its tip on the surface.
+    x: width > 0 ? Math.min(1, Math.max(0, x / width)) : 0,
+    y: Math.min(1, Math.max(0, y / CARTESIAN_HEIGHT)),
+  });
 
-function ComboMarks({
-  block,
-  hidden,
-  interaction,
-}: {
-  readonly block: CanvasChartBlock;
-  readonly hidden: ReadonlySet<string>;
-  readonly interaction: MarkInteraction;
-}) {
-  const categories = categoryLabels(block.series, interaction.format);
-  const visible = visibleSeries(block, hidden);
-  const bars = visible.filter((item) => item.series.mark !== "line");
-  const lines = visible.filter((item) => item.series.mark === "line");
-  const values = visible.flatMap((item) => item.series.points.map((point) => point.y));
-  const domain = zeroDomain(values);
-  const slot = categories.length > 0 ? (PLOT_WIDTH - INSET * 2) / categories.length : 0;
-  const gap = 2;
-  const inner = Math.max(4, slot * 0.62);
-  const barWidth =
-    bars.length > 0 ? Math.max(2, (inner - gap * (bars.length - 1)) / bars.length) : 2;
   return (
-    <g>
-      <ChartGrid domain={domain} zero={domain.min < 0 ? plotY(0, domain) : undefined} />
-      <AxisLine />
-      <Axis categories={categories} />
-      {categories.map((_, category) =>
-        bars.map((item, barIndex) => {
-          const value = item.series.points[category]?.y ?? 0;
-          const used = barWidth * bars.length + gap * Math.max(0, bars.length - 1);
-          const x = INSET + slot * category + (slot - used) / 2 + barIndex * (barWidth + gap);
-          const yValue = plotY(value, domain);
-          const yBase = plotY(0, domain);
-          const top = Math.min(yBase, yValue);
-          const reading = formatCanvasValue(value, interaction.format);
-          return (
-            <rect
-              key={`${item.series.seriesId}-${String(category)}`}
-              className={`canvas-block__chart-mark ${seriesClass(item.index)}`}
-              data-series={String(item.index % 6)}
-              height={Math.max(1, Math.abs(yBase - yValue))}
-              width={barWidth}
-              x={x}
-              y={top}
-              rx={CHART_BAR_RADIUS}
-              {...markInteraction(
-                interaction,
-                () =>
-                  anchorFor(
-                    x + barWidth / 2,
-                    top,
-                    item.series.label,
-                    value,
-                    interaction.format,
-                    item.index,
-                  ),
-                `${item.series.label}: ${reading}`,
-              )}
+    <div className="canvas-chart">
+      <div className="canvas-chart__plot">
+        <svg
+          aria-label={chartLabel(block, still)}
+          className="canvas-chart__svg"
+          height={CARTESIAN_HEIGHT}
+          role="img"
+          viewBox={`0 0 ${String(width)} ${String(CARTESIAN_HEIGHT)}`}
+          width={width}
+        >
+          <g aria-hidden="true">
+            {axis.ticks.map((tick, index) => (
+              <g key={tick}>
+                <line
+                  className={tick === 0 ? "canvas-chart__baseline" : "canvas-chart__grid"}
+                  x1={frame.left}
+                  x2={frame.right}
+                  y1={yAt(tick)}
+                  y2={yAt(tick)}
+                />
+                <text
+                  className="canvas-chart__tick"
+                  dominantBaseline="middle"
+                  textAnchor="end"
+                  x={frame.left - 8}
+                  y={yAt(tick)}
+                >
+                  {tickLabels[index]}
+                </text>
+              </g>
+            ))}
+            {categories.map((category, index) =>
+              index % labelEvery === 0 ? (
+                <text
+                  className="canvas-block__chart-label"
+                  key={category.key}
+                  textAnchor="middle"
+                  x={xAt(index)}
+                  y={CARTESIAN_HEIGHT - 8}
+                >
+                  {shortLabel(category.label)}
+                </text>
+              ) : null,
+            )}
+          </g>
+          {bars.map((item, order) =>
+            categories.map((category, index) => {
+              const point = item.series.points[index];
+              const value = point?.y ?? 0;
+              // An empty segment of a stack draws nothing: held to the 1px
+              // floor, a band of zero would top the bar with a hairline.
+              if (stacked && value === 0) return null;
+              const from = stacked ? (offsets[order]?.[index] ?? 0) : 0;
+              const start = stacked ? yAt(from) : base;
+              const end = yAt(from + value);
+              const top = Math.min(start, end);
+              const used = barWidth * bars.length + CHART_BAR_GAP * Math.max(0, bars.length - 1);
+              const x = stacked
+                ? xAt(index) - barWidth / 2
+                : xAt(index) - used / 2 + order * (barWidth + CHART_BAR_GAP);
+              return (
+                <rect
+                  className={`canvas-block__chart-mark canvas-chart__bar ${seriesClass(item.index)}`}
+                  data-series={String(item.index % 6)}
+                  height={Math.max(1, Math.abs(start - end))}
+                  key={`${item.series.seriesId}-${category.key}`}
+                  rx={CHART_BAR_RADIUS}
+                  width={barWidth}
+                  x={x}
+                  y={top}
+                  {...markInteraction(
+                    interaction,
+                    () => anchorAt(x + barWidth / 2, top, item.series.label, value, item.index),
+                    `${item.series.label}: ${formatCanvasValue(value, block.format)}`,
+                  )}
+                  {...drillProps(onDrill, index)}
+                />
+              );
+            }),
+          )}
+          {lines.map((item) => (
+            <LineMark
+              anchorAt={anchorAt}
+              coords={item.series.points.map((point, index) => ({
+                x: xAt(index),
+                y: yAt(point.y),
+                value: point.y,
+              }))}
+              interaction={interaction}
+              key={item.series.seriesId}
+              label={item.series.label}
+              seriesAttr={String(item.index % 6)}
+              seriesIndex={item.index}
             />
-          );
-        }),
-      )}
-      {lines.map((item) => {
-        const coords = item.series.points.map((point, index) => ({
-          x: categoryCenter(index, categories.length, PLOT_WIDTH, INSET),
-          y: plotY(point.y, domain),
-          value: point.y,
-        }));
-        return (
-          <LineMark
-            key={item.series.seriesId}
-            coords={coords}
-            interaction={interaction}
-            label={item.series.label}
-            seriesAttr={String(item.index % 6)}
-            seriesIndex={item.index}
-          />
-        );
-      })}
-    </g>
+          ))}
+        </svg>
+        <ChartTooltip anchor={anchor} />
+      </div>
+    </div>
   );
 }
 
 function LineMark({
+  anchorAt,
   coords,
   interaction,
   label,
   seriesAttr,
   seriesIndex,
 }: {
+  readonly anchorAt: (
+    x: number,
+    y: number,
+    seriesLabel: string,
+    value: number,
+    seriesIndex: number,
+  ) => ChartTooltipAnchor;
   readonly coords: ReadonlyArray<{
     readonly x: number;
     readonly y: number;
@@ -1480,43 +1496,11 @@ function LineMark({
           r={CHART_DOT_RADIUS}
           {...markInteraction(
             interaction,
-            () => anchorFor(coord.x, coord.y, label, coord.value, interaction.format, seriesIndex),
+            () => anchorAt(coord.x, coord.y, label, coord.value, seriesIndex),
             `${label}: ${formatCanvasValue(coord.value, interaction.format)}`,
           )}
         />
       ))}
-    </g>
-  );
-}
-
-function AxisLine() {
-  return (
-    <line
-      className="canvas-block__chart-axis"
-      x1={INSET}
-      x2={PLOT_WIDTH - INSET}
-      y1={AXIS_Y}
-      y2={AXIS_Y}
-    />
-  );
-}
-
-function Axis({ categories }: { readonly categories: ReadonlyArray<ChartCategory> }) {
-  return (
-    <g>
-      {categories.length <= 6
-        ? categories.map((category, index) => (
-            <text
-              key={category.key}
-              className="canvas-block__chart-label"
-              textAnchor="middle"
-              x={categoryCenter(index, categories.length, PLOT_WIDTH, INSET)}
-              y={164}
-            >
-              {shortLabel(category.label)}
-            </text>
-          ))
-        : null}
     </g>
   );
 }
@@ -1877,14 +1861,6 @@ function sliceId(label: string): string {
   return `slice:${label}`;
 }
 
-function plotY(value: number, domain: YDomain): number {
-  return scaleY(value, domain, AXIS_Y + INSET, INSET);
-}
-
-function barSpan(y0: number, y1: number, domain: YDomain): number {
-  return Math.max(1, Math.abs(plotY(y0, domain) - plotY(y1, domain)));
-}
-
 function stackOffsets(
   columns: ReadonlyArray<ReadonlyArray<number>>,
 ): ReadonlyArray<ReadonlyArray<number>> {
@@ -1897,17 +1873,6 @@ function stackOffsets(
       return y0;
     }),
   );
-}
-
-function zeroDomain(values: ReadonlyArray<number>): YDomain {
-  let min = 0;
-  let max = 0;
-  for (const value of values) {
-    if (value < min) min = value;
-    if (value > max) max = value;
-  }
-  if (min === max) return { min: min - 1, max: max + 1 };
-  return { min, max };
 }
 
 function shortLabel(label: string): string {

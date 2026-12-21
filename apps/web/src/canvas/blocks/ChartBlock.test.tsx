@@ -98,6 +98,23 @@ describe("chart marks", () => {
     ).toHaveTextContent("Product");
   });
 
+  it.each(["stacked-bar", "bar-line"])(
+    "draws a %s chart at the figure's width, with its values on the axis in the label face",
+    (chartType) => {
+      const block = chartExampleBlocks().find((candidate) => candidate.chartType === chartType);
+      if (block === undefined) throw new Error(`${chartType} example is missing.`);
+      render(<CanvasDocument definition={{ ...canvasFixture, blocks: [block] }} />);
+      const figure = document.querySelector(`.canvas-block__chart--${chartType}`);
+      if (figure === null) throw new Error(`${chartType} chart was not drawn.`);
+      // Drawn in real pixels, as the other bar charts are, so its labels stay
+      // at the interface size rather than growing with a stretched picture.
+      const svg = figure.querySelector("svg.canvas-chart__svg");
+      expect(svg?.getAttribute("viewBox")).toBe(`0 0 ${svg?.getAttribute("width") ?? ""} 200`);
+      expect(figure.querySelectorAll(".canvas-chart__tick").length).toBeGreaterThan(1);
+      expect(figure.querySelector(".canvas-chart .canvas-block__chart-label")).not.toBeNull();
+    },
+  );
+
   it("hides a stacked series from the legend", async () => {
     const user = userEvent.setup();
     const stacked = chartExampleBlocks().find((block) => block.chartType === "stacked-bar");

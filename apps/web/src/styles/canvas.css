@@ -735,11 +735,6 @@
   position: relative;
 }
 
-.canvas-block__chart-gridline {
-  stroke: var(--oct-chart-grid);
-  stroke-width: 1;
-}
-
 /* A mark transitions only when a legend toggle or a zoom changes what is drawn.
    That is a state change, not an entrance; it stays under 200ms and is off when
    the person asked for reduced motion. */
@@ -1291,11 +1286,6 @@
   stroke-width: 1;
 }
 
-.canvas-block__chart-axis {
-  stroke: var(--oct-chart-axis);
-  stroke-width: 1;
-}
-
 .canvas-block__chart-label {
   fill: var(--oct-meta);
   font-family: var(--oct-font-mono);
@@ -1442,7 +1432,6 @@
     fill: none;
   }
 
-  .canvas-block__chart-axis,
   .canvas-block__chart-label {
     stroke: CanvasText;
     fill: CanvasText;
