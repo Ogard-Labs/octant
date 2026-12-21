@@ -209,11 +209,11 @@ export async function drawCanvasFrame(
   try {
     result = await load(request);
   } catch {
-    return { kind: "refused", message: "The host could not draw the frame." };
+    return { kind: "refused", message: "This computer could not draw the frame." };
   }
   if (result.kind === "refused") return { kind: "refused", message: result.message };
   if (result.kind !== "ready-binary" || result.mimeType !== "image/png") {
-    return { kind: "refused", message: "The host drew no picture of the frame." };
+    return { kind: "refused", message: "This computer drew no picture of the frame." };
   }
   return {
     kind: "ready",
