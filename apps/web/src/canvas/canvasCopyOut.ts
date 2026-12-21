@@ -90,9 +90,14 @@ const PICTURE_PROPERTIES = [
 /**
  * An SVG picture as standalone markup: every element's drawn colours, strokes,
  * and type written onto it from the page's computed style, since the copy no
- * longer has the Canvas's stylesheet, and its size made explicit.
+ * longer has the Canvas's stylesheet, and its size made explicit. A `viewBox`
+ * draws the copy at that view instead of the one on screen, so a board the
+ * reader has zoomed into still copies whole.
  */
-export function standaloneSvgMarkup(svg: SVGSVGElement): {
+export function standaloneSvgMarkup(
+  svg: SVGSVGElement,
+  viewBox?: string,
+): {
   readonly markup: string;
   readonly width: number;
   readonly height: number;
@@ -116,6 +121,7 @@ export function standaloneSvgMarkup(svg: SVGSVGElement): {
     if (inline !== "") target.setAttribute("style", inline);
   });
   copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  if (viewBox !== undefined) copy.setAttribute("viewBox", viewBox);
   copy.setAttribute("width", String(width));
   copy.setAttribute("height", String(height));
   return { markup: new XMLSerializer().serializeToString(copy), width, height };
@@ -123,13 +129,18 @@ export function standaloneSvgMarkup(svg: SVGSVGElement): {
 
 /**
  * Copies an SVG picture to the clipboard as a PNG at twice its drawn size, on
- * the surface colour it was drawn on, so a dark chart stays legible. False
- * when the host offers no image clipboard or refuses.
+ * the surface colour it was drawn on, so a dark chart stays legible, and at
+ * `viewBox` when one is given. False when the host offers no image clipboard
+ * or refuses.
  */
-export async function copySvgAsPng(svg: SVGSVGElement, ground: string): Promise<boolean> {
+export async function copySvgAsPng(
+  svg: SVGSVGElement,
+  ground: string,
+  viewBox?: string,
+): Promise<boolean> {
   const clipboard = globalThis.navigator?.clipboard;
   if (typeof clipboard?.write !== "function" || typeof ClipboardItem === "undefined") return false;
-  const { markup, width, height } = standaloneSvgMarkup(svg);
+  const { markup, width, height } = standaloneSvgMarkup(svg, viewBox);
   if (markup === "") return false;
   const scale = 2;
   const png = new Promise<Blob>((resolve, reject) => {

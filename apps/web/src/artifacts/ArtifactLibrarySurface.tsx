@@ -1,3 +1,4 @@
+import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
 import type {
@@ -47,6 +48,8 @@ export interface ArtifactLibrarySurfaceProps {
   readonly onOpenImageStudio?: () => void;
   /** Opens a blank Design Studio artboard beside a new thread. */
   readonly onNewDesign?: () => void;
+  /** Opens a blank document, sheet, or presentation beside a new thread. */
+  readonly onQuickStart?: (start: CanvasQuickStart) => void;
   /** Injected in tests; the host's synced-artifact commands otherwise. */
   readonly execute?: typeof executeSyncedArtifactCommand;
   /** Injected in tests; the host's Claude page snapshot read otherwise. */
@@ -178,6 +181,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
             ? {}
             : { onOpenImageStudio: props.onOpenImageStudio })}
           {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+          {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
           {...(generator === undefined
             ? {}
             : {
@@ -214,6 +218,7 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
           ? {}
           : { onOpenImageStudio: props.onOpenImageStudio })}
         {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+        {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
         {...(exportClient?.exportOffers === undefined
           ? {}
           : { onExport: (entry) => void openExport(entry) })}

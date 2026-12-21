@@ -106,6 +106,7 @@ export interface ReaderPagesContainerProps {
     | "openChatThread"
     | "openCodeThread"
     | "openDesignStudio"
+    | "openQuickStart"
     | "openDraftInActiveProject"
     | "openDraftThread"
     | "openInbox"
@@ -1190,6 +1191,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         }}
         onNewDesign={() => {
           void actions.openDesignStudio();
+        }}
+        onQuickStart={(start) => {
+          void actions.openQuickStart(start);
         }}
         onOpenArtifact={(entry) => {
           actions.setArtifactLibraryOpen(false);

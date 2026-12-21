@@ -10,9 +10,27 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Images, Layers, LayoutTemplate, Palette, Plus, Search, SquarePen } from "../ui/icons";
+import { CANVAS_QUICK_STARTS, type CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
+import {
+  FileText,
+  Images,
+  Layers,
+  LayoutTemplate,
+  Palette,
+  Plus,
+  Search,
+  SquarePen,
+} from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
 import { OctantButton } from "../ui/base/OctantButton";
+import {
+  OctantMenuItem,
+  OctantMenuPopup,
+  OctantMenuPortal,
+  OctantMenuPositioner,
+  OctantMenuRoot,
+  OctantMenuTrigger,
+} from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -63,6 +81,8 @@ export interface ArtifactLibraryViewProps {
   readonly onOpenImageStudio?: () => void;
   /** Opens a blank Design Studio artboard beside a new thread. */
   readonly onNewDesign?: () => void;
+  /** Opens a blank document, sheet, or presentation beside a new thread. */
+  readonly onQuickStart?: (start: CanvasQuickStart) => void;
   /** Asks an agent to make a look; absent where the window offers no generator. */
   readonly onNewLook?: () => void;
   /** Asks an agent to make a template; absent where the window offers no generator. */
@@ -126,9 +146,16 @@ const NO_TAG = "No tags";
 export function ArtifactLibraryHeader(
   props: Pick<
     ArtifactLibraryViewProps,
-    "onClose" | "onCreate" | "onOpenImageStudio" | "onNewDesign" | "onNewLook" | "onNewTemplate"
+    | "onClose"
+    | "onCreate"
+    | "onOpenImageStudio"
+    | "onNewDesign"
+    | "onNewLook"
+    | "onNewTemplate"
+    | "onQuickStart"
   >,
 ) {
+  const onQuickStart = props.onQuickStart;
   return (
     <SurfaceHeader
       title="Artifacts"
@@ -136,6 +163,7 @@ export function ArtifactLibraryHeader(
       {...(props.onCreate === undefined &&
       props.onOpenImageStudio === undefined &&
       props.onNewDesign === undefined &&
+      onQuickStart === undefined &&
       props.onNewLook === undefined &&
       props.onNewTemplate === undefined
         ? {}
@@ -181,6 +209,36 @@ export function ArtifactLibraryHeader(
                     <LayoutTemplate aria-hidden="true" size={16} />
                     New template…
                   </OctantButton>
+                )}
+                {onQuickStart === undefined ? null : (
+                  <OctantMenuRoot>
+                    <OctantMenuTrigger
+                      render={
+                        <OctantButton
+                          title="A blank document, sheet, or presentation beside a new thread."
+                          type="button"
+                          variant="outline"
+                        />
+                      }
+                    >
+                      <FileText aria-hidden="true" size={16} />
+                      Quick start
+                    </OctantMenuTrigger>
+                    <OctantMenuPortal>
+                      <OctantMenuPositioner align="end">
+                        <OctantMenuPopup aria-label="Quick start">
+                          {CANVAS_QUICK_STARTS.map((start) => (
+                            <OctantMenuItem
+                              key={start.templateId}
+                              onClick={() => onQuickStart(start)}
+                            >
+                              {start.title}
+                            </OctantMenuItem>
+                          ))}
+                        </OctantMenuPopup>
+                      </OctantMenuPositioner>
+                    </OctantMenuPortal>
+                  </OctantMenuRoot>
                 )}
                 {props.onCreate === undefined ? null : (
                   <OctantButton

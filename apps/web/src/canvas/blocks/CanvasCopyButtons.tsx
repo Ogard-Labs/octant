@@ -73,13 +73,23 @@ function groundOf(element: Element): string {
   return token === "" ? "transparent" : token;
 }
 
-/** Copy as PNG: the block's one picture, on the surface it was drawn on. */
-export function CopyPictureButton({ picture }: { readonly picture: () => SVGSVGElement | null }) {
+/**
+ * Copy as PNG: the block's one picture, on the surface it was drawn on. A
+ * board passes `viewBox`, its fitted view, so the copy holds the whole
+ * drawing whatever the reader has zoomed into.
+ */
+export function CopyPictureButton({
+  picture,
+  viewBox,
+}: {
+  readonly picture: () => SVGSVGElement | null;
+  readonly viewBox?: string;
+}) {
   return (
     <CopyButton
       copy={async () => {
         const svg = picture();
-        return svg === null ? false : copySvgAsPng(svg, groundOf(svg));
+        return svg === null ? false : copySvgAsPng(svg, groundOf(svg), viewBox);
       }}
       label="Copy as PNG"
     />

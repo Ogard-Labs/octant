@@ -276,34 +276,47 @@ A person should be able to start a document, sheet, or presentation as quickly
 as in an office suite, edit it by hand, and hand any part of it to an agent at
 any moment.
 
-- **Quick starts (built in the Create Canvas chooser).** **New document**,
-  **New sheet**, and **New presentation** open a blank, editable artifact at
-  once, in the workspace theme, and a look chosen afterwards restyles it. The
-  Create Canvas chooser offers them beside the recipes and your templates; the
-  Artifacts library header does not yet.
-- **Composer commands.** Octant's own `/` list gains `/doc`, `/sheet`, `/deck`,
-  and `/design`. Each opens the thread's newest artifact of that kind beside
-  the conversation, or, with words after it
+- **Quick starts (built).** **New document**, **New sheet**, and **New
+  presentation** open a blank, editable artifact at once, in the workspace
+  theme, and a look chosen afterwards restyles it. The Create Canvas chooser
+  offers them beside the recipes and your templates. The Artifacts library
+  header offers them under **Quick start**, each beside a new Chat thread, as
+  **Design Studio** opens there.
+- **Composer commands (remain).** Octant's own `/` list gains `/doc`, `/sheet`,
+  `/deck`, and `/design`. Each opens the thread's newest artifact of that kind
+  beside the conversation, or, with words after it
   (`/deck launch review for the board`), asks the thread's agent to make one.
-  These are ordinary turns under the thread's authority.
-- **Ask about a selection.** Selected text, cells, a slide, or layers offer
-  quick actions (rewrite, shorten, expand, translate, explain this formula,
-  chart this range, visualize this point) and a free prompt. They reuse the
-  element-scoped context selections that already work in Chat, Work, and Code,
-  and they widen from one element to several.
-- **Suggestions.** An agent's edit to a document, sheet, or deck can arrive as
+  These are ordinary turns under the thread's authority. They need one step
+  that every composer (Chat, Work, Code, and a first-turn draft) takes before
+  it sends, which reads a leading command and either opens the artifact or
+  sends the words as a plain request, since a provider would otherwise receive
+  `/deck` as a command of its own; and a read of the thread's artifacts by
+  kind. Nothing about them reaches the first prompt.
+- **Ask about a selection (remains).** Selected text, cells, a slide, or layers
+  offer quick actions (rewrite, shorten, expand, translate, explain this
+  formula, chart this range, visualize this point) and a free prompt. They
+  reuse the element-scoped context selections that already work in Chat, Work,
+  and Code, and they widen from one element to several. They need an action
+  bar on each of those four selections and a prompt per action; the send
+  already exists, as the queued turn that carries a comment to the agent.
+- **Suggestions (remain).** An agent's edit to a document, sheet, or deck can arrive as
   suggestions instead of a new version: each change is marked in place, and the
   person accepts or rejects it change by change or all at once. Accepted
   changes are journaled as one version with the `agent-turn` stamp, and
   rejected ones are never written. Suggestions are view state on the host until
   accepted. No share or export carries them. A setting on the Canvas chooses
   between suggestions and direct edits. Direct edits stay the default, so
-  today's behaviour is unchanged.
+  today's behaviour is unchanged. They need the agent's revision held on the
+  host as a pending proposal rather than journaled, a change-by-change
+  comparison each editor (document, sheet, and deck) marks in place, and the
+  setting on the Canvas.
 - **Address comments (built).** **Ask agent to address comments** sends every
   open comment of an artifact in one turn, as the existing send-to-agent does
   for one. The agent answers in the thread with a line per comment saying what
   it changed, and the person resolves them. A comment anchored to several
-  blocks, frames, or layers at once remains.
+  blocks, frames, or layers at once remains. It needs an anchor that names
+  several parts at a new Canvas version, and a share version so a share's
+  reader sees every part a comment names.
 - **Imports (built).** **Import document…** opens a Word document, a Markdown
   file, or a PowerPoint file as a new Canvas, beside the HTML and spreadsheet
   imports that exist. Word and Markdown become typed blocks (headings, text,
@@ -313,10 +326,10 @@ any moment.
   references and XML declarations, and keeps the imports' text only; they carry
   the outside-content mark and fetch nothing. Pictures are counted and left
   out, so a picture per slide and imported images remain.
-- **Copy out (built for tables and charts).** **Copy as PNG** puts a chart on
-  the clipboard, and **Copy data** puts a chart's or table's readings on the
-  clipboard as a Markdown table. Copy as PNG for a frame, slide, or diagram
-  remains.
+- **Copy out (built for tables, charts, and diagrams).** **Copy as PNG** puts
+  a chart or a whole diagram on the clipboard, and **Copy data** puts a chart's
+  or table's readings on the clipboard as a Markdown table. Copy as PNG for a
+  frame or slide remains.
 
 ## Documents
 
@@ -893,13 +906,13 @@ that changes what people can do links a user guide PR.
    pointing an imported page at the kit's copy, and running a kit page on a
    public link.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
-    Canvas chooser, Word, Markdown, and PowerPoint imports into a new Canvas,
-    addressing every open comment in one turn, and Copy data and Copy as PNG
-    for tables and charts are built, with no Canvas schema change. The Markdown
-    import reads with the parser the editor already uses, now a direct
-    dependency of the domain. Quick starts in the Artifacts library header,
-    composer commands, actions on a selection, suggestions, comments on several
-    parts, and Copy as PNG for frames, slides, and diagrams remain.
+    Canvas chooser and the Artifacts library header, Word, Markdown, and
+    PowerPoint imports into a new Canvas, addressing every open comment in one
+    turn, and Copy data and Copy as PNG for tables, charts, and diagrams are
+    built, with no Canvas schema change. The Markdown import reads with the
+    parser the editor already uses, now a direct dependency of the domain.
+    Composer commands, actions on a selection, suggestions, comments on several
+    parts, and Copy as PNG for frames and slides remain.
 11. **Design Studio, first part (built).** Design and Run, pages, responsive
     views, point and prompt with marks, parallel directions, critique, starting
     from a picture or page, page sections, icons and generated images in place,

@@ -85,6 +85,15 @@ describe("DiagramBoard", () => {
     expect(svg?.getAttribute("viewBox")).toBe(initial);
   });
 
+  it("offers the whole board as a picture, and says so when the window cannot copy one", async () => {
+    const user = userEvent.setup();
+    render(<DiagramBoard block={diagram()} />);
+    await user.click(screen.getByRole("button", { name: "Zoom in" }));
+    const copy = screen.getByRole("button", { name: "Copy as PNG" });
+    await user.click(copy);
+    expect(await screen.findByRole("button", { name: "Not copied" })).toBe(copy);
+  });
+
   it("keeps a board read-only when the host offers no layout runtime", () => {
     render(<DiagramBoard block={diagram()} />);
     expect(screen.queryByRole("button", { name: "Database" })).not.toBeInTheDocument();

@@ -145,7 +145,11 @@ with the same air above and under it, so a summary that wraps never touches
 the next name. Blank is
 the first row of Documents and the default, and **New document** follows it;
 Slides and data opens with **New presentation** and **New sheet**. These quick
-starts are offered on every host, recipes or none. The window names one by a
+starts are offered on every host, recipes or none. The Artifacts page's header
+offers them too, under **Quick start**: each starts a Chat thread, in the Chat
+Project on screen when one is active, and opens the blank artifact beside it,
+as **Design Studio** does there, because an artifact carries the thread it was
+made in. The window names one by a
 template id the host keeps for itself and the host builds its blocks, so it
 opens at once, ready to edit by hand: a document is its title over a line to
 write over, a sheet an empty grid of six columns and twenty rows named for the
@@ -2806,7 +2810,10 @@ A table's toolbar and a chart's **View chart data** offer **Copy data**,
 which puts the readings on the clipboard as a Markdown table. A chart drawn as
 one picture also offers **Copy as PNG**, which draws it at twice its size on
 the Canvas's ground and puts the picture on the clipboard; small multiples
-copy as data only.
+copy as data only. A diagram's board offers **Copy as PNG** beside its zoom
+controls. It copies the whole board as **Fit** draws it, whatever the reader
+has zoomed into, at the size the board stands on screen; a still board, as on
+a slide, offers none.
 Each reads "Copied" for a moment, or "Not copied" where the window offers no
 clipboard, as the app's other copy buttons do; neither keeps a live region,
 which would stay exposed beside an open dialog.
@@ -3139,7 +3146,9 @@ command palette's **Go to Image generator**, not as a place of its own (the
 sidebar, More and the account menu leave it out): its page has the same frame, and leaving it returns to
 Artifacts. The header's **New look…** and **New template…** open the
 [look and template generator](#making-a-look-or-a-template-with-an-agent) in a
-window that offers it; a paired device shows neither. The listing carries no filesystem path; an artifact's kind
+window that offers it; a paired device shows neither. The header's **Quick
+start** lists **New document**, **New sheet**, and **New presentation**; each
+starts a thread too, and opens the blank artifact beside it. The listing carries no filesystem path; an artifact's kind
 is read from its blocks rather than declared; a preview is drawn once by the
 host as a self-contained SVG and is absent when it could not be drawn;
 opening an entry opens the same document by `canvasId`; and the listing is

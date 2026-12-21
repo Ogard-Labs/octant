@@ -1,3 +1,4 @@
+import type { CanvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { AutomationCenterProps } from "../automation/AutomationCenter";
 import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
@@ -154,6 +155,8 @@ export interface WorkspaceRailLayersProps {
   readonly onOpenImageSettings?: () => void;
   readonly onCreateArtifact: () => void;
   readonly onNewDesign?: () => void;
+  /** Opens a blank document, sheet, or presentation beside a new thread. */
+  readonly onQuickStart?: (start: CanvasQuickStart) => void;
   /** Opens the Image generator from the Artifacts header; absent without an image client. */
   readonly onOpenImageLibrary?: () => void;
   readonly onOpenArtifact: (entry: ArtifactLibraryEntry) => void;
@@ -417,6 +420,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               onClose={props.onCloseArtifactLibrary}
               onCreate={props.onCreateArtifact}
               {...(props.onNewDesign === undefined ? {} : { onNewDesign: props.onNewDesign })}
+              {...(props.onQuickStart === undefined ? {} : { onQuickStart: props.onQuickStart })}
               {...(props.onOpenImageLibrary === undefined ||
               props.imageGenerationClient === undefined
                 ? {}

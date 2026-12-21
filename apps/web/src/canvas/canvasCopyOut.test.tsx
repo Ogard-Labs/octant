@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { canvasReadingsMarkdown, canvasTableMarkdown, copyCanvasText } from "./canvasCopyOut";
+import {
+  canvasReadingsMarkdown,
+  canvasTableMarkdown,
+  copyCanvasText,
+  standaloneSvgMarkup,
+} from "./canvasCopyOut";
 
 function table(markup: string): HTMLTableElement {
   const host = document.createElement("div");
@@ -46,6 +51,18 @@ describe("copying readings out of the Canvas", () => {
     expect(canvasReadingsMarkdown(host)).toBe(
       "| Slice | Value |\n| --- | --- |\n| A | 3 |\n\n| Reference line |\n| --- |\n| Budget |",
     );
+  });
+
+  it("draws a copied picture at the view it is given, at the size the page draws it", () => {
+    const host = document.createElement("div");
+    host.innerHTML = `<svg viewBox="40 40 100 50" width="200" height="100"><rect width="10" height="10"/></svg>`;
+    const svg = host.querySelector("svg");
+    if (!(svg instanceof SVGSVGElement)) throw new Error("expected a picture");
+    expect(standaloneSvgMarkup(svg).markup).toContain('viewBox="40 40 100 50"');
+    const whole = standaloneSvgMarkup(svg, "-24 -24 248 148");
+    expect(whole.markup).toContain('viewBox="-24 -24 248 148"');
+    expect([whole.width, whole.height]).toEqual([200, 100]);
+    expect(svg.getAttribute("viewBox")).toBe("40 40 100 50");
   });
 
   it("claims no copy when the window offers no clipboard, and copies when it does", async () => {

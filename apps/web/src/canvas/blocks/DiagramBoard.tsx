@@ -18,6 +18,7 @@ import {
   type PointerEvent,
 } from "react";
 import { BoardZoomControls, useBoardFitScale } from "./BoardZoomControls";
+import { CopyPictureButton } from "./CanvasCopyButtons";
 import { useCanvasStill } from "./canvasStill";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 
@@ -373,6 +374,10 @@ export function DiagramBoard(props: DiagramBoardProps) {
             onZoomIn={() => zoomBy(ZOOM_STEP)}
             onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
             zoom={viewport.zoom * fitScale}
+          />
+          <CopyPictureButton
+            picture={() => svgRef.current}
+            viewBox={`${-FIT_MARGIN} ${-FIT_MARGIN} ${viewWidth} ${viewHeight}`}
           />
         </div>
       )}
