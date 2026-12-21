@@ -44,6 +44,8 @@ export const CANVAS_SUGGESTION_REVIEW_SCENE = "canvas-suggestion-review";
 export const CANVAS_SUGGESTION_NOTICES_SCENE = "canvas-suggestion-notices";
 /** The review of a suggestion that replaced one the person had begun deciding. */
 export const CANVAS_SUGGESTION_REPLACED_SCENE = "canvas-suggestion-replaced";
+/** The review refusing a decision that would keep a reader without the sheet it reads. */
+export const CANVAS_SUGGESTION_REFUSED_SCENE = "canvas-suggestion-refused";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -78,4 +80,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_SUGGESTION_REVIEW_SCENE },
   { id: CANVAS_SUGGESTION_NOTICES_SCENE },
   { id: CANVAS_SUGGESTION_REPLACED_SCENE },
+  { id: CANVAS_SUGGESTION_REFUSED_SCENE },
 ];

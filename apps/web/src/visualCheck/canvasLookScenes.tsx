@@ -74,6 +74,7 @@ import {
   CANVAS_FILE_REFERENCES_SCENE,
   CANVAS_SELECTION_ASK_SCENE,
   CANVAS_SUGGESTION_NOTICES_SCENE,
+  CANVAS_SUGGESTION_REFUSED_SCENE,
   CANVAS_SUGGESTION_REPLACED_SCENE,
   CANVAS_SUGGESTION_REVIEW_SCENE,
 } from "./canvasLookSceneList";
@@ -855,7 +856,10 @@ function suggestionView(
   });
 }
 
-function SuggestionReviewScene(props: { readonly replaced?: "replaced-after-decisions" }) {
+function SuggestionReviewScene(props: {
+  readonly replaced?: "replaced-after-decisions";
+  readonly message?: string;
+}) {
   return (
     <OctantDialog
       className="canvas-suggestion-dialog"
@@ -869,6 +873,7 @@ function SuggestionReviewScene(props: { readonly replaced?: "replaced-after-deci
         base={SUGGESTION_BASE}
         busy={false}
         onClose={() => undefined}
+        message={props.message}
         onDecide={() => undefined}
         suggestion={suggestionView(false, props.replaced)}
       />
@@ -1367,6 +1372,13 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_SUGGESTION_REPLACED_SCENE,
     render: () => <SuggestionReviewScene replaced="replaced-after-decisions" />,
     settled: drawn(".canvas-suggestion-review__cells"),
+  },
+  {
+    id: CANVAS_SUGGESTION_REFUSED_SCENE,
+    render: () => (
+      <SuggestionReviewScene message="Travel total reads the sheet Costs, which you rejected. Accept both or reject both." />
+    ),
+    settled: drawn(".canvas-suggestion-review__message"),
   },
   {
     id: CANVAS_IMAGE_PICKER_SCENE,

@@ -5188,8 +5188,10 @@ keeps an import from adding an unmarked channel to an agent's context.
   comparisons and the review in
   `apps/web/src/canvas/CanvasSuggestionReview.test.tsx`; the notice, the
   review, and the setting in the tab in `CanvasWorkspaceTab.test.tsx`; and the
-  review and the notices in both schemes in the visual check's
-  `canvas-suggestion-review` and `canvas-suggestion-notices` scenes.
+  review, the notices, a replaced suggestion, and a refused decision in both
+  schemes in the visual check's `canvas-suggestion-review`,
+  `canvas-suggestion-notices`, `canvas-suggestion-replaced`, and
+  `canvas-suggestion-refused` scenes.
 
 ## Renderer loading
 
