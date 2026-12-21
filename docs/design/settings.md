@@ -1891,9 +1891,10 @@ whose name opens its address, the two statements (a statement the vendor's
 terms do not offer is shown disabled with the terms), where the terms were
 read from, its key field for a kind that takes one, and Move up, Move down,
 and Remove; the row's meta is its state as the host reports it (Ready, Needs
-key, Not eligible under this policy with the reason, or Not saved). The page
-keeps a draft and saves the policy and the list in one change with Save, and
-shows the host's refusal as it arrived. A key is asked for only once the list
+key, Not eligible under this policy with the reason, or Not saved). Each change
+is saved as it is made, and a refusal puts the saved list back with the host's
+reason. A wrong address in Add backend is said under its own field and keeps
+what was typed. A key is asked for only once the list
 holding its entry is saved; it goes to the host's credential store and the
 field empties. Settings › Chat & Work no longer shows the SearXNG address: a link to
 its old row opens this page, and a Chat save carries the stored address

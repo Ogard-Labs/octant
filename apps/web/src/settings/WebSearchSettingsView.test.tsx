@@ -191,6 +191,57 @@ describe("Web search on Settings › Integrations", () => {
     expect(screen.queryByText(/A SearXNG instance passes each query/u)).not.toBeInTheDocument();
   });
 
+  it("keeps a wrong backend address in its field and says what is wrong under it until it is valid", async () => {
+    const user = userEvent.setup();
+    const host = client();
+    render(<WebSearchSettingsView client={host} newId={() => newId} />);
+    const address = await screen.findByRole("textbox", { name: "Backend address" });
+    await user.type(address, "not a url");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    // Leaving the field says it, under the field, and marks the field.
+    await user.tab();
+    const problem = await screen.findByRole("alert");
+    expect(problem).toHaveTextContent("Use an HTTPS address, or HTTP on this computer");
+    expect(address).toHaveAttribute("aria-invalid", "true");
+    expect(address).toHaveAccessibleDescription(problem.textContent ?? "");
+
+    // Add sends nothing and keeps what was typed.
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(host.setWebSearch).not.toHaveBeenCalled();
+    expect(address).toHaveValue("not a url");
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    // The line goes as soon as the address is one the host takes.
+    await user.clear(address);
+    await user.type(address, "https://s.example/");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(address).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("keeps the address and says the host's refusal under the add line when the host refuses it", async () => {
+    const user = userEvent.setup();
+    const host = client();
+    host.setWebSearch.mockResolvedValueOnce({
+      kind: "refused",
+      code: "invalid-address",
+      message: "A backend address must use HTTPS, or HTTP on a loopback address.",
+    } as never);
+    render(<WebSearchSettingsView client={host} newId={() => newId} />);
+    const address = await screen.findByRole("textbox", { name: "Backend address" });
+    await user.type(address, "https://s.example/");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(host.setWebSearch).toHaveBeenCalledOnce());
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "A backend address must use HTTPS, or HTTP on a loopback address.",
+    );
+    expect(address).toHaveValue("https://s.example/");
+    expect(address).toHaveAttribute("aria-invalid", "true");
+    // The saved list stands as it was.
+    expect(screen.queryByRole("group", { name: "3. SearXNG setting" })).not.toBeInTheDocument();
+  });
+
   it("names each entry's controls by position when two entries share a kind", async () => {
     const user = userEvent.setup();
     const host = client();
