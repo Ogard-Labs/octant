@@ -2408,7 +2408,7 @@ describe("tabs and columns layout groups", () => {
   it("gates a running design's brand and kit libraries at version 38", () => {
     const running = {
       blockId: "scene",
-      schemaVersion: CANVAS_SCHEMA_VERSION,
+      schemaVersion: 38,
       kind: "design",
       title: "Scene",
       size: "desktop",
@@ -2445,7 +2445,7 @@ describe("tabs and columns layout groups", () => {
   it("gates design components at version 43 and React prototypes at version 44", () => {
     const site = {
       blockId: "site",
-      schemaVersion: CANVAS_SCHEMA_VERSION,
+      schemaVersion: 43,
       kind: "design",
       title: "Site",
       size: "desktop",
@@ -2489,7 +2489,10 @@ describe("tabs and columns layout groups", () => {
         ],
       },
     ]) {
-      expect(decodeCanvasDefinition(document(block, 44)).blocks[0]).toMatchObject(block);
+      expect(decodeCanvasDefinition(document(block, 44)).blocks[0]).toMatchObject({
+        ...block,
+        schemaVersion: 44,
+      });
       expect(() => decodeCanvasDefinition(document(block, 43))).toThrow(
         "React in the kit and scripts written as JSX require Canvas schema version 44.",
       );

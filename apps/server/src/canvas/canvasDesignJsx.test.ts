@@ -52,7 +52,8 @@ describe("React prototypes", () => {
       'const view = <p className="x">Hi {name}</p>; let a = b ?? c;',
     );
     if (!outcome.ok) throw new Error(outcome.message);
-    expect(outcome.code).toContain('React.createElement("p"');
+    // The transform picks its own quotes for a tag name.
+    expect(outcome.code).toMatch(/React\.createElement\(["']p["']/);
     expect(outcome.code).toContain("b ?? c");
     expect(outcome.code).not.toContain("<p");
   });
