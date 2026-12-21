@@ -13,7 +13,7 @@ import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
 import type { ImageGenerationScopeId, ImageJob } from "@octant/contracts";
 import type { ThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { HostId } from "@octant/contracts/host";
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
 import {
   CANVAS_IMAGE_PICKER_DESCRIPTION_ID,
@@ -691,15 +691,18 @@ function DocumentImportScene() {
 
 /** Page setup as the Canvas tab opens it, on a letter page with a footer and numbers. */
 function PageSetupScene() {
+  const chosenPaperRef = useRef<HTMLButtonElement>(null);
   return (
     <OctantDialog
       describedBy={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
+      initialFocus={chosenPaperRef}
       label="Page setup"
       labelledBy={CANVAS_PAGE_SETUP_TITLE_ID}
       onClose={() => undefined}
       open
     >
       <CanvasPageSetupPanel
+        chosenPaperRef={chosenPaperRef}
         onApply={() => undefined}
         onClose={() => undefined}
         page={{ size: "letter", margins: "narrow", footer: "Draft", pageNumbers: true }}

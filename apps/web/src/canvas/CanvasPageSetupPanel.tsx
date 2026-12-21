@@ -6,7 +6,7 @@ import {
   type CanvasPageSetup,
   type CanvasPageSize,
 } from "@octant/contracts/canvas";
-import { useId, useState } from "react";
+import { useId, useState, type RefObject } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -86,6 +86,11 @@ export interface CanvasPageSetupPanelProps {
   readonly page: CanvasPageSetup | undefined;
   readonly onApply: (page: CanvasPageSetup | undefined) => void;
   readonly onClose: () => void;
+  /**
+   * Holds the paper the page is set to, so the dialog opens on the choice
+   * that is made, as a group of radio buttons does, never on one that is not.
+   */
+  readonly chosenPaperRef?: RefObject<HTMLButtonElement | null>;
 }
 
 /**
@@ -132,7 +137,11 @@ export function CanvasPageSetupPanel(props: CanvasPageSetupPanelProps) {
         value={[form.size]}
       >
         {SIZES.map((option) => (
-          <OctantToggleGroupItem key={option.id} value={option.id}>
+          <OctantToggleGroupItem
+            key={option.id}
+            ref={option.id === form.size ? props.chosenPaperRef : undefined}
+            value={option.id}
+          >
             {option.label}
           </OctantToggleGroupItem>
         ))}

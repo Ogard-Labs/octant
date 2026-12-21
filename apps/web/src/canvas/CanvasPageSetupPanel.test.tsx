@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
   CanvasPageSetupPanel,
@@ -57,6 +58,23 @@ describe("the page setup a person sets in the tab", () => {
       pageNumbers: true,
     });
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("holds the paper the page is set to, for the dialog to open on", async () => {
+    const chosen = createRef<HTMLButtonElement>();
+    render(
+      <CanvasPageSetupPanel
+        chosenPaperRef={chosen}
+        onApply={vi.fn()}
+        onClose={vi.fn()}
+        page={{ size: "letter" }}
+      />,
+    );
+    const letter = screen.getByRole("button", { name: "Letter" });
+    expect(chosen.current).toBe(letter);
+    expect(letter).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "A4" }));
+    expect(chosen.current).toBe(screen.getByRole("button", { name: "A4" }));
   });
 
   it("takes a setup away", async () => {

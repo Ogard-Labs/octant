@@ -417,6 +417,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     | undefined
   >(undefined);
   const [dialog, setDialog] = useState<CanvasToolDialog | undefined>(undefined);
+  // Page setup opens on the paper the page is set to.
+  const chosenPaperRef = useRef<HTMLButtonElement>(null);
   const canvasGenerator = useCanvasGenerator();
   // Update on a public link opens Export on that destination; the menu opens it
   // on whichever destination is first ready. The revision re-reads the links
@@ -3795,12 +3797,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         {dialog === "page-setup" && definition !== undefined ? (
           <OctantDialog
             describedBy={CANVAS_PAGE_SETUP_DESCRIPTION_ID}
+            initialFocus={chosenPaperRef}
             label="Page setup"
             labelledBy={CANVAS_PAGE_SETUP_TITLE_ID}
             onClose={() => setDialog(undefined)}
             open
           >
             <CanvasPageSetupPanel
+              chosenPaperRef={chosenPaperRef}
               onApply={(page) => {
                 editSession.edit((current) => {
                   if (current === undefined) return current;
