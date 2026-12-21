@@ -1175,10 +1175,7 @@ function ActiveSectionContent({
       // covers every mode's transcript, so it follows both sets of defaults.
       return (
         <div className="settings-section-stack" id="settings-chat-work">
-          <SettingsSection
-            description="What agents read before starting a task."
-            title="Instructions"
-          >
+          <SettingsSection description="Guidance for agents across threads." title="Instructions">
             <div className="setgroup">
               <OctantInstructionsSettings
                 client={props.octantInstructionsClient}

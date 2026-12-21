@@ -97,16 +97,23 @@ describe("ProjectOverview renderer flows", () => {
     expect(styles).not.toContain(".project-memory-summary");
     expect(styles).not.toMatch(/\.project-(?:binding|memory-summary|empty-state)(?:\W|$)/);
 
-    expect(within(overview!).getByText("Code Project")).toBeVisible();
-    expect(within(overview!).getAllByText(project.binding.canonicalRoot)[0]).toBeVisible();
-    expect(within(overview!).getByText("Relink required")).toBeVisible();
-    expect(within(overview!).getByText("Repository moved.")).toBeVisible();
-    expect(within(overview!).getByRole("button", { name: "Choose new root" })).toBeVisible();
-    expect(within(overview!).getByRole("button", { name: "More Project actions" })).toBeVisible();
-    for (const heading of within(overview!).getAllByRole("heading")) {
-      expect(Number(heading.tagName.slice(1))).toBeLessThanOrEqual(2);
+    const page = within(overview!);
+    expect(page.queryByText("Code Project")).not.toBeInTheDocument();
+    expect(page.getByRole("heading", { name: "Repository", level: 2 })).toBeVisible();
+    expect(page.getAllByText(project.binding.canonicalRoot)[0]).toBeVisible();
+    expect(page.getByText("Relink required")).toBeVisible();
+    expect(page.getByText("Repository moved.")).toBeVisible();
+    expect(page.getByRole("button", { name: "Choose new root" })).toBeVisible();
+    expect(page.getByRole("button", { name: "More Project actions" })).toBeVisible();
+    const tools = page.getByRole("heading", { name: "Developer tools", level: 3 });
+    expect(page.getByRole("switch", { name: "Show developer tools" })).toBeChecked();
+    for (const heading of page.getAllByRole("heading")) {
+      if (heading !== tools) expect(Number(heading.tagName.slice(1))).toBeLessThanOrEqual(2);
     }
-    expect(overview).not.toHaveTextContent(/\b(?:threads?|runtimes?)\b/i);
+    expect(
+      page.getByText("Each thread’s access setting controls file changes and commands."),
+    ).toBeVisible();
+    expect(overview).not.toHaveTextContent(/\b(?:threads|runtimes?)\b/i);
   });
 
   it("keeps Project rename in a compact labeled control on submit and blur", async () => {
