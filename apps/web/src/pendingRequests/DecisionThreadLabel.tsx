@@ -28,7 +28,7 @@ export function DecisionThreadLabel({
           ref={ref}
           onClick={onOpen}
           type="button"
-          variant="bare"
+          variant="ghost"
         >
           {name}
         </OctantButton>

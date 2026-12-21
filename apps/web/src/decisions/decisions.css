@@ -49,16 +49,10 @@
   height: auto;
   flex-shrink: 1;
   gap: var(--oct-space-1);
-  padding: 0;
-  border: 0;
-  color: inherit;
+  /* Keep the inset focus ring clear of the icon and text without shifting the row. */
+  margin: -2px calc(-1 * var(--oct-space-1));
+  padding: 2px var(--oct-space-1);
   font: inherit;
-  cursor: pointer;
-}
-
-.decision-thread__name:is(:hover, :focus-visible) > span {
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .decision-thread svg {
