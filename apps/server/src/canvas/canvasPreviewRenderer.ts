@@ -269,6 +269,11 @@ const REDUCED_MOTION_WATCH_MS = 600;
 /** The running designs a preview watches under Reduce motion, at most, side by side. */
 const REDUCED_MOTION_MAX_DESIGNS = 4;
 /**
+ * How long a watched page has to say which animations still run. A page
+ * busy in its own script never answers, and is left out of the warning.
+ */
+const REDUCED_MOTION_ANSWER_MS = 2_000;
+/**
  * Picture drawings (exports, a deck's slide pictures, a share's stills) run
  * one at a time, since each starts a browser of its own; this many more may
  * wait for it, in the order they came, and one past them is refused as busy.
@@ -613,7 +618,7 @@ export function createPlaywrightCanvasPreviewRenderer(
    * context, so it is served and contained as the preview's frames are, with
    * the preference emulated; after the same settle it is pictured twice, a
    * short wait apart, and asked which animations still run. A design that
-   * keeps neither is left out, and so is one that did not load or answer.
+   * keeps neither is left out, and so is one that did not load or answer in time.
    */
   async function watchReducedMotion(
     context: BrowserContext,
@@ -638,7 +643,12 @@ export function createPlaywrightCanvasPreviewRenderer(
           const before = await probe.screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS });
           await probe.waitForTimeout(REDUCED_MOTION_WATCH_MS);
           const after = await probe.screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS });
-          const animations = boundedAnimationNames(await probe.evaluate(readRunningAnimations));
+          const running = await answerWithin(
+            probe.evaluate(readRunningAnimations),
+            REDUCED_MOTION_ANSWER_MS,
+          );
+          if (running === NO_ANSWER) return undefined;
+          const animations = boundedAnimationNames(running);
           const repaints = !Buffer.from(before).equals(Buffer.from(after));
           return animations.length > 0 || repaints
             ? ([blockId, { animations, repaints }] as const)
@@ -1090,6 +1100,26 @@ export function createPlaywrightCanvasPreviewRenderer(
 }
 
 const NO_MARGIN = { top: "0", right: "0", bottom: "0", left: "0" } as const;
+
+/** What a page gave no answer to in time, or threw on. */
+const NO_ANSWER: unique symbol = Symbol("no answer");
+
+/** What `asking` settles to within `waitMs`, or `NO_ANSWER`. */
+async function answerWithin<T>(asking: Promise<T>, waitMs: number): Promise<T | typeof NO_ANSWER> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      asking,
+      new Promise<typeof NO_ANSWER>((resolvePromise) => {
+        timer = setTimeout(() => resolvePromise(NO_ANSWER), waitMs);
+      }),
+    ]);
+  } catch {
+    return NO_ANSWER;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 /**
  * The page that holds a design's frames one to a sheet, each a frame of the

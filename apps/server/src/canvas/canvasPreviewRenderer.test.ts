@@ -177,8 +177,9 @@ describe("a preview's watch on running designs under Reduce motion", () => {
    * A preview page that says it is ready and drew three running designs,
    * and a page of each design's own that moves as its name says: `orbit`
    * keeps a CSS animation, `clock` repaints by script, `calm` holds still.
+   * The page at `silent`, if named, never answers what still runs.
    */
-  function watchedBrowser(log: string[]) {
+  function watchedBrowser(log: string[], silent?: number) {
     const hosts = ["orbit", "clock", "calm"].map((blockId) => ({
       getAttribute: async () => blockId,
       locator: () => ({ elementHandles: async () => [] }),
@@ -214,8 +215,15 @@ describe("a preview's watch on running designs under Reduce motion", () => {
           pictures += 1;
           return Buffer.from([position === 2 ? pictures : 1]);
         },
-        evaluate: async () => (position === 0 ? ["spin", 42, "", "  "] : []),
-        close: async () => undefined,
+        evaluate: () => {
+          log.push(`ask page ${String(position)}`);
+          return position === silent
+            ? new Promise<never>(() => undefined)
+            : Promise.resolve(position === 0 ? ["spin", 42, "", "  "] : []);
+        },
+        close: async () => {
+          log.push(`close page ${String(position)}`);
+        },
       };
     };
     return {
@@ -225,9 +233,13 @@ describe("a preview's watch on running designs under Reduce motion", () => {
           opened += 1;
           return opened === 1 ? preview : probe();
         },
-        close: async () => undefined,
+        close: async () => {
+          log.push("close context");
+        },
       }),
-      close: async () => undefined,
+      close: async () => {
+        log.push("close browser");
+      },
     };
   }
 
@@ -279,6 +291,55 @@ describe("a preview's watch on running designs under Reduce motion", () => {
         "emulate reduce",
       ]);
     } finally {
+      await rm(assets, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves out a design whose page never answers, and still closes the browser", async () => {
+    const assets = await mkdtemp(join(tmpdir(), "octant-canvas-preview-"));
+    const log: string[] = [];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await mkdir(join(assets, "canvas-preview"));
+      await writeFile(
+        join(assets, "canvas-preview", "canvas-preview.html"),
+        "<html><head></head><body></body></html>",
+      );
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: assets,
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        // `orbit`'s page is busy in its own script and never answers.
+        launch: async () => watchedBrowser(log, 0) as never,
+      });
+      const rendering = renderer.render({
+        definition,
+        width: 400,
+        theme: "light",
+        placement: "document",
+        designPages: [
+          { blockId: "orbit", html: "<p>orbit</p>" },
+          { blockId: "orbit", frameId: "second", html: "<p>orbit again</p>" },
+          { blockId: "clock", html: "<p>clock</p>" },
+          { blockId: "calm", html: "<p>calm</p>" },
+        ],
+      });
+      await vi.waitFor(() => expect(log).toContain("ask page 0"));
+      await vi.advanceTimersByTimeAsync(2_000);
+      const outcome = await rendering;
+      if (outcome.kind !== "rendered") throw new Error("expected a picture");
+      const motion = Object.fromEntries(
+        outcome.designs.map((design) => [design.blockId, design.reducedMotion]),
+      );
+      expect(motion).toEqual({
+        orbit: undefined,
+        clock: { animations: [], repaints: true },
+        calm: undefined,
+      });
+      expect(log).toContain("close page 0");
+      expect(log.slice(-2)).toEqual(["close context", "close browser"]);
+    } finally {
+      vi.useRealTimers();
       await rm(assets, { recursive: true, force: true });
     }
   });

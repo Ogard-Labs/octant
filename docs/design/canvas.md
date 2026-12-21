@@ -1211,7 +1211,8 @@ which animations and transitions still run, and a page that keeps one (a
 CSS animation by name, a transition by property, at most eight, each cut
 to 80 characters) or whose picture changed gets a
 `design-moves-under-reduced-motion` warning, so the agent honours
-`prefers-reduced-motion`. A page that did not load or answer is left out.
+`prefers-reduced-motion`. A page that did not load, or did not answer within
+2 seconds (a page busy in its own script never does), is left out.
 The warning is in `preview`'s result alone. Every design the page drew is read; if reading them
 passes its time budget, each remaining design gets a `design-not-measured`
 warning rather than being left out as if it were clean. A design with a frame
