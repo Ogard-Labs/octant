@@ -408,6 +408,48 @@ describe("the person's setting", () => {
     });
     expect(revise(service, { expectedSequence: 2 }).kind).toBe("suggested");
   });
+
+  it("keeps a waiting suggestion open to accept when the person changes it, either way", () => {
+    const { service, head, suggestionFrames } = harness();
+    const suggestionId = suggestionIdOf(revise(service));
+    const set = (agentEdits: "direct" | "suggest", expectedSequence: number, versionId: string) =>
+      service.setAgentEdits(
+        {
+          kind: "canvas-agent-edits",
+          canvasId: ids.canvas,
+          versionId,
+          actor: person,
+          expectedSequence,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          issuedAt: later,
+          agentEdits,
+        },
+        context,
+        undefined,
+      );
+    expect(set("direct", 1, "dddddddd-dddd-4ddd-8ddd-dddddddddddd")).toMatchObject({
+      kind: "accepted",
+      sequence: 2,
+    });
+    expect(set("suggest", 2, "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee")).toMatchObject({
+      kind: "accepted",
+      sequence: 3,
+    });
+    expect(service.suggestions(canvasId, context, undefined)).toMatchObject({
+      suggestion: { stale: false, baseSequence: 3 },
+    });
+    expect(suggestionFrames().map((frame) => frame.eventName)).toEqual([
+      "canvas.suggestion-proposed@1",
+      "canvas.suggestion-rebased@1",
+      "canvas.suggestion-rebased@1",
+    ]);
+    expect(decide(service, suggestionId, { kind: "all" }, "accepted", 3)).toMatchObject({
+      kind: "accepted",
+      applied: { sequence: 4 },
+    });
+    expect(head()?.definition).toMatchObject({ agentEdits: "suggest" });
+    expect(head()?.definition.blocks[1]).toMatchObject({ text: "A tighter draft." });
+  });
 });
 
 /** The Canvas tool as the Canvas's own thread runs it. */

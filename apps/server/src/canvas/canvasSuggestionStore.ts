@@ -9,14 +9,18 @@ import {
 import {
   CANVAS_SUGGESTION_DECIDED,
   CANVAS_SUGGESTION_PROPOSED,
+  CANVAS_SUGGESTION_REBASED,
   CanvasSuggestionDecided,
   CanvasSuggestionProposed,
+  CanvasSuggestionRebased,
   decodeCanvasSuggestionEvent,
   type CanvasSuggestion,
   type CanvasSuggestionDecided as CanvasSuggestionDecidedPayload,
   type CanvasSuggestionEvent,
   type CanvasSuggestionId,
+  type CanvasSuggestionRebased as CanvasSuggestionRebasedPayload,
 } from "@octant/contracts/canvas-suggestion";
+import type { UtcTimestamp } from "@octant/contracts/events";
 import {
   EMPTY_CANVAS_SUGGESTION_STATE,
   applyCanvasSuggestionEvent,
@@ -39,11 +43,29 @@ const decodeAggregateId = Schema.decodeUnknownSync(AggregateId);
 const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 
+const EVENT_NAMES = {
+  proposed: CANVAS_SUGGESTION_PROPOSED,
+  decided: CANVAS_SUGGESTION_DECIDED,
+  rebased: CANVAS_SUGGESTION_REBASED,
+} as const satisfies Record<CanvasSuggestionEvent["kind"], string>;
+
+function occurredAtOf(event: CanvasSuggestionEvent): UtcTimestamp {
+  switch (event.kind) {
+    case "proposed":
+      return event.event.suggestion.proposedAt;
+    case "decided":
+      return event.event.decidedAt;
+    case "rebased":
+      return event.event.rebasedAt;
+  }
+}
+
 /** Register the suggestion journal frames so they can be appended and replayed. */
 export function registerCanvasSuggestionEvents(registry: EventRegistry): EventRegistry {
   return registry
     .register(CANVAS_SUGGESTION_PROPOSED, 1, CanvasSuggestionProposed)
-    .register(CANVAS_SUGGESTION_DECIDED, 1, CanvasSuggestionDecided);
+    .register(CANVAS_SUGGESTION_DECIDED, 1, CanvasSuggestionDecided)
+    .register(CANVAS_SUGGESTION_REBASED, 1, CanvasSuggestionRebased);
 }
 
 type JournalPort = Pick<Journal, "append" | "replayAggregateType"> &
@@ -62,12 +84,9 @@ export class CanvasSuggestionStoreUnavailable extends Error {
 }
 
 function eventFromEnvelope(envelope: EventEnvelope): CanvasSuggestionEvent | undefined {
-  const kind =
-    envelope.eventName === CANVAS_SUGGESTION_PROPOSED
-      ? "proposed"
-      : envelope.eventName === CANVAS_SUGGESTION_DECIDED
-        ? "decided"
-        : undefined;
+  const kind = (Object.keys(EVENT_NAMES) as Array<CanvasSuggestionEvent["kind"]>).find(
+    (candidate) => EVENT_NAMES[candidate] === envelope.eventName,
+  );
   if (kind === undefined) return undefined;
   try {
     return decodeCanvasSuggestionEvent({ kind, event: envelope.payload });
@@ -160,6 +179,35 @@ export class CanvasSuggestionStore {
     return this.#settle(input.canvasId, input.state, event);
   }
 
+  /**
+   * Move the waiting suggestion onto the version the person's change of the
+   * setting makes, journaled with that version by `alongside`. Without a
+   * journal that writes both together, the version is written alone and the
+   * suggestion is left stale, as any other version leaves it.
+   */
+  rebase(input: {
+    readonly canvasId: CanvasId;
+    readonly state: CanvasSuggestionState;
+    readonly rebased: Omit<CanvasSuggestionRebasedPayload, "sequence">;
+    readonly actor?: typeof EventActor.Type;
+    readonly alongside: () => void;
+  }): CanvasSuggestionState {
+    const transaction = this.#journal.transaction?.bind(this.#journal);
+    if (transaction === undefined) {
+      input.alongside();
+      return input.state;
+    }
+    const event = decodeCanvasSuggestionEvent({
+      kind: "rebased",
+      event: { ...input.rebased, sequence: input.state.sequence + 1 },
+    });
+    transaction(() => {
+      input.alongside();
+      this.#append(input.canvasId, input.state, event, input.actor);
+    });
+    return this.#settle(input.canvasId, input.state, event);
+  }
+
   #settle(
     canvasId: CanvasId,
     state: CanvasSuggestionState,
@@ -185,13 +233,11 @@ export class CanvasSuggestionStore {
       events: [
         {
           eventId: decodeEventId(this.#uuid()),
-          eventName:
-            event.kind === "proposed" ? CANVAS_SUGGESTION_PROPOSED : CANVAS_SUGGESTION_DECIDED,
+          eventName: EVENT_NAMES[event.kind],
           eventVersion: 1,
           correlationId: decodeCorrelationId(this.#uuid()),
           actor: actor ?? this.#actor,
-          occurredAt:
-            event.kind === "proposed" ? event.event.suggestion.proposedAt : event.event.decidedAt,
+          occurredAt: occurredAtOf(event),
           payload: event.event,
         },
       ],

@@ -3464,8 +3464,11 @@ checked on the host before anything is written (threat model row T22).
 Accepting needs the head the suggestion was made against, and the person's
 own edit or any other version leaves the suggestion stale. A stale suggestion
 can only be rejected: the review says the Canvas changed since and offers
-**Reject all** alone. Letting the agent edit directly again leaves a waiting
-suggestion for the person to decide. Read-only and approve-and-steer devices,
+**Reject all** alone. Changing the setting, either way, is the one version that
+leaves a waiting suggestion open to accept. That version differs from the head
+only in `agentEdits`, which a suggestion never changes, so the host moves the
+suggestion onto it, with the decisions made so far, in the same transaction
+(`canvas.suggestion-rebased@1`). Read-only and approve-and-steer devices,
 shares, public links, exports, the mirror, and artifact sync never read the
 suggestion aggregate, so they carry only what was accepted (threat model row
 A18). A replay rebuilds the pending suggestion from the journal, and each

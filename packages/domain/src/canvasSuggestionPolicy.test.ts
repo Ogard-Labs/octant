@@ -388,6 +388,53 @@ describe("the pending suggestion, rebuilt from the journal", () => {
     expect(canvasSuggestionView(state, head(base))?.stale).toBe(false);
     expect(canvasSuggestionView(state, head(base, 2, ids.later))?.stale).toBe(true);
   });
+
+  it("moves onto the version the person's setting makes, keeping its decisions", () => {
+    const twoChanges = definition([
+      text("a", "Alpha, sharper"),
+      text("b", "Beta, sharper"),
+      text("c", "Gamma"),
+    ]);
+    let state = pendingState(twoChanges);
+    state = applied(state, decide(state, { kind: "change", changeId: "block:a" }, "accepted"));
+    const setting = head(base, 2, ids.later);
+    expect(canvasSuggestionView(state, setting)?.stale).toBe(true);
+    const rebased = applyCanvasSuggestionEvent(
+      state,
+      decodeCanvasSuggestionEvent({
+        kind: "rebased",
+        event: {
+          canvasId: ids.canvas,
+          sequence: state.sequence + 1,
+          suggestionId: ids.suggestion,
+          baseVersionId: ids.later,
+          baseSequence: 2,
+          rebasedAt: now,
+        },
+      }),
+    );
+    expect(canvasSuggestionView(rebased, setting)).toMatchObject({
+      stale: false,
+      baseSequence: 2,
+      decisions: [{ changeId: "block:a", decision: "accepted" }],
+    });
+    // A rebase that names another suggestion moves nothing.
+    const other = applyCanvasSuggestionEvent(
+      state,
+      decodeCanvasSuggestionEvent({
+        kind: "rebased",
+        event: {
+          canvasId: ids.canvas,
+          sequence: state.sequence + 1,
+          suggestionId: ids.nextVersion,
+          baseVersionId: ids.later,
+          baseSequence: 2,
+          rebasedAt: now,
+        },
+      }),
+    );
+    expect(other.pending?.baseSequence).toBe(1);
+  });
 });
 
 describe("the person's decisions", () => {

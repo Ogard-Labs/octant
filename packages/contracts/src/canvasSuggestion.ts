@@ -99,6 +99,7 @@ export type CanvasSuggestionDecisionEntry = typeof CanvasSuggestionDecisionEntry
 
 export const CANVAS_SUGGESTION_PROPOSED = "canvas.suggestion-proposed@1";
 export const CANVAS_SUGGESTION_DECIDED = "canvas.suggestion-decided@1";
+export const CANVAS_SUGGESTION_REBASED = "canvas.suggestion-rebased@1";
 
 /**
  * The agent suggested changes. A suggestion with no changes takes back the
@@ -130,9 +131,26 @@ export const CanvasSuggestionDecided = Schema.Struct({
 });
 export type CanvasSuggestionDecided = typeof CanvasSuggestionDecided.Type;
 
+/**
+ * The person changed the Canvas's setting while a suggestion waited on the
+ * head it was made against. That version differs from the head only in the
+ * setting, which a suggestion never changes, so the suggestion moves onto it
+ * and stays open to accept. Journaled with the setting's version.
+ */
+export const CanvasSuggestionRebased = Schema.Struct({
+  canvasId: CanvasId,
+  sequence: PositiveInt,
+  suggestionId: CanvasSuggestionId,
+  baseVersionId: CanvasVersionId,
+  baseSequence: PositiveInt,
+  rebasedAt: UtcTimestamp,
+});
+export type CanvasSuggestionRebased = typeof CanvasSuggestionRebased.Type;
+
 export const CanvasSuggestionEvent = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("proposed"), event: CanvasSuggestionProposed }),
   Schema.Struct({ kind: Schema.Literal("decided"), event: CanvasSuggestionDecided }),
+  Schema.Struct({ kind: Schema.Literal("rebased"), event: CanvasSuggestionRebased }),
 ]);
 export type CanvasSuggestionEvent = typeof CanvasSuggestionEvent.Type;
 

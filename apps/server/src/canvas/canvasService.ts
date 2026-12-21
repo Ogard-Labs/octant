@@ -972,7 +972,39 @@ export class CanvasService {
       "Changing how the agent edits this Canvas is not authorized in this workspace.",
       (current) =>
         admitCanvasAgentEditsSetting({ ...command, actor: this.#actor }, current, this.#clock()),
-      deviceActor === undefined ? undefined : { actor: deviceActor },
+      {
+        ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+        // The setting's version differs from the head only in the setting,
+        // which a suggestion never changes, so a suggestion waiting on the
+        // head moves onto it and stays open to accept.
+        withVersion: (current, next, append) => {
+          const store = this.#suggestions;
+          const state = store?.state(command.canvasId);
+          const pending = state?.pending;
+          if (
+            store === undefined ||
+            state === undefined ||
+            pending === undefined ||
+            canvasSuggestionIsStale(pending, current)
+          ) {
+            append();
+            return;
+          }
+          store.rebase({
+            canvasId: command.canvasId,
+            state,
+            rebased: {
+              canvasId: command.canvasId,
+              suggestionId: pending.suggestionId,
+              baseVersionId: next.versionId,
+              baseSequence: next.sequence,
+              rebasedAt: next.createdAt,
+            },
+            alongside: append,
+            ...(deviceActor === undefined ? {} : { actor: deviceActor }),
+          });
+        },
+      },
     );
   }
 
@@ -1239,7 +1271,16 @@ export class CanvasService {
     project: CanvasProjectRecord | undefined,
     unauthorizedMessage: string,
     admit: (current: CanvasVersion) => ReturnType<typeof admitCanvasPlanTaskRevision>,
-    options?: { readonly importedPage?: true; readonly actor?: EventActor },
+    options?: {
+      readonly importedPage?: true;
+      readonly actor?: EventActor;
+      /** Journal the version, given as `append`, with whatever must commit beside it. */
+      readonly withVersion?: (
+        current: CanvasVersion,
+        next: CanvasVersion,
+        append: () => void,
+      ) => void;
+    },
   ): CanvasDiagramLayoutReviseResult {
     const canvasId = decodeCanvasId(command.canvasId);
     const entry = this.#projection.getById(canvasId);
@@ -1286,17 +1327,27 @@ export class CanvasService {
       },
     });
     try {
-      this.#eventStore.appendVersion({
-        canvasId,
-        current: entry.currentVersion,
-        next: nextVersion,
-        occurredAt: nextVersion.createdAt,
-        ...(options?.importedPage === true ? { importedPage: true } : {}),
-        ...(options?.actor === undefined ? {} : { actor: options.actor }),
-      });
+      const append = () =>
+        this.#eventStore.appendVersion({
+          canvasId,
+          current: entry.currentVersion,
+          next: nextVersion,
+          occurredAt: nextVersion.createdAt,
+          ...(options?.importedPage === true ? { importedPage: true } : {}),
+          ...(options?.actor === undefined ? {} : { actor: options.actor }),
+        });
+      if (options?.withVersion === undefined) append();
+      else options.withVersion(entry.currentVersion, nextVersion, append);
     } catch (error) {
       if (isUnreadableMark(error)) {
         return { kind: "denied", denialCode: "unavailable", message: UNREADABLE_MARK_MESSAGE };
+      }
+      if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
+        return {
+          kind: "denied",
+          denialCode: "stale-version",
+          message: "The Canvas changed on this computer. Reload and try again.",
+        };
       }
       throw error;
     }

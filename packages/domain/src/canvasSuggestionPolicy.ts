@@ -313,7 +313,9 @@ function everyChangeDecided(
  * The pure reducer replay and the live path share. A frame at or below the
  * aggregate's version was applied already, so applying the journal twice
  * leaves the same state. A suggestion with no changes takes back the one it
- * replaces; a decision that leaves no change undecided closes the suggestion.
+ * replaces; a decision that leaves no change undecided closes the suggestion;
+ * a rebase moves the waiting suggestion onto the setting's version, keeping
+ * its decisions.
  */
 export function applyCanvasSuggestionEvent(
   state: CanvasSuggestionState,
@@ -330,6 +332,16 @@ export function applyCanvasSuggestionEvent(
   const pending = state.pending;
   if (pending === undefined || String(pending.suggestionId) !== String(event.event.suggestionId)) {
     return pending === undefined ? { sequence } : { sequence, pending };
+  }
+  if (event.kind === "rebased") {
+    return {
+      sequence,
+      pending: {
+        ...pending,
+        baseVersionId: event.event.baseVersionId,
+        baseSequence: event.event.baseSequence,
+      },
+    };
   }
   const decisions = withDecision(pending, event.event.scope, event.event.decision);
   return everyChangeDecided(pending, decisions)
