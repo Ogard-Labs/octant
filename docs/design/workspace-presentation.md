@@ -717,7 +717,7 @@ its own rows: no strip stands under it. The strip that stood there until
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
-The Inbox, [Decisions](decisions.md) and the Board are places like any other: rows under the head, or
+The Inbox, [Decisions](decision-inbox.md) and the Board are places like any other: rows under the head, or
 faces on the rail when the rail stands beside the list. The Inbox counts what
 the Inbox marks new: the threads that need the person, that is an approval, a
 question, a follow-up that is due, or a subagent request waiting on them, plus
@@ -2840,7 +2840,7 @@ and records nothing else.
 
 ## Mode-specific utility chrome
 
-An existing Chat thread offers [Decisions](decisions.md) from the tool menu.
+An existing Chat thread offers [Decisions](decision-inbox.md) from the tool menu.
 Chat admits the Agents dock when helpers exist, it was explicitly requested,
 or its tab is retained; see the [workspace rule](workspace-tool-lifecycles.md#subagents). It also admits
 the Tasks dock tool while the thread shows a task list, or while its tab is

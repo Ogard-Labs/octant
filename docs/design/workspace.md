@@ -215,7 +215,7 @@ whose tooltip names the `new-thread` key. The list holds no row for it: a row un
 the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
 (`command-palette`, Mod+K by default; thread search keeps its own key,
 `thread-search`, Mod+Shift+K) lists, besides threads, the pages the rail and sidebar open (Home,
-Inbox, [Decisions](decisions.md), Agents, Artifacts, Projects, Board and, for Work and Code, Automations),
+Inbox, [Decisions](decision-inbox.md), Agents, Artifacts, Projects, Board and, for Work and Code, Automations),
 every Settings page that needs no native capability, New thread, Show or hide
 the sidebar, and the dock tools the thread can open. The palette also lists
 the focused pane's named bar controls — every button, menu row and view

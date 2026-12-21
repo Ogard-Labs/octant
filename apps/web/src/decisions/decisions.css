@@ -9,12 +9,12 @@
 .decisions-view__group {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-2);
 }
 
 .decisions-view {
   container: inbox-cards / inline-size;
-  gap: var(--oct-space-5);
+  gap: var(--oct-space-4);
   --octant-outline-rest: var(--octant-card-surface);
 }
 
@@ -23,15 +23,18 @@
 }
 
 .decisions-view__card {
-  padding-inline: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  gap: var(--oct-space-1);
 }
 
 .decisions-view__card :is(p, h3, .pending-request__text) {
   overflow-wrap: anywhere;
 }
 
-.decisions-view__card .pending-request {
+.decisions-view__card .pending-request,
+.decisions-view__card .pending-request[data-confirm-choice] {
   padding: 0;
+  gap: var(--oct-space-1);
 }
 
 /* The full action, including the end of a long command, matters before replying. */
@@ -39,6 +42,73 @@
   display: block;
   overflow: visible;
   -webkit-line-clamp: unset;
+}
+
+.decisions-view__card [data-confirm-choice] .pending-request__text,
+.decisions-view__card h3.oct-row-label {
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-meta);
+  color: var(--oct-fg-strong);
+}
+
+.decisions-view__card [data-confirm-choice] .pending-request__actions {
+  padding: 0;
+  gap: 2px;
+}
+
+/* The keycap doubles as the selection mark. Workflow confirmations keep
+   their own radio buttons, command preview and permission handling. */
+.decisions-view__card
+  .pending-request:is([data-kind="decision"], [data-kind="question"])[data-confirm-choice]
+  .pending-request__choice {
+  grid-template-columns: 20px minmax(0, 1fr);
+  padding: var(--oct-space-1);
+  min-height: var(--decision-choice-height, 32px);
+}
+
+.decisions-view__card :is([data-kind="decision"], [data-kind="question"]) .pending-request__number {
+  --oct-border: var(--oct-hairline-strong);
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  min-height: 20px;
+}
+
+.decisions-view__card [aria-pressed="true"] .pending-request__number {
+  color: var(--oct-fg-strong);
+}
+
+.decisions-view__card .pending-request__rule {
+  margin-block: var(--oct-space-1);
+}
+
+/* Keep the primary action and Details named even in a narrow thread panel. */
+@container inbox-cards (max-width: 560px) {
+  .decisions-view__card .decision-tool {
+    min-width: 28px;
+    padding-inline: var(--oct-space-1);
+  }
+
+  .decisions-view__card .decision-tool > span {
+    display: none;
+  }
+}
+
+.decisions-view__card .pending-request__reply .octant-kbd {
+  color: inherit;
+}
+
+@media (pointer: coarse) {
+  .decisions-view__card {
+    --decision-choice-height: 44px;
+  }
+
+  .decisions-view__card .pending-request__actions button,
+  .decisions-view__card .decisions-view__actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 .decisions-view__origin,

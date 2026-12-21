@@ -6,13 +6,13 @@ import type {
   WaitingAsk,
   WorkflowQuestionPendingRequest,
 } from "@octant/contracts/pending-requests";
-import { resolveSnoozePresets } from "@octant/domain";
 import { useState, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import type { PairedDecisions } from "./decisionAccess";
 import type { InboxDecisionSource } from "../inbox/InboxView";
 import { useMinuteNow } from "../polling/useMinuteTick";
 import { elapsedLabel } from "../lib/relativeTime";
+import { DecisionReminder } from "../pendingRequests/DecisionReminder";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
@@ -32,7 +32,7 @@ import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/bas
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { Clock, Ellipsis, RefreshCw } from "../ui/icons";
+import { ArrowUpRight, Clock, Ellipsis, RefreshCw } from "../ui/icons";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -155,12 +155,8 @@ export function DecisionsView(props: DecisionsViewProps) {
             <section aria-label={title} className="decisions-view__group" key={title}>
               <h2 className="oct-section-label">
                 {title} <span className="oct-meta">{items.length}</span>
+                {title === "Suggested" ? <span className="oct-meta"> · From replies</span> : null}
               </h2>
-              {title === "Suggested" ? (
-                <p className="oct-meta">
-                  Possible questions from replies. Check the original before responding.
-                </p>
-              ) : null}
               {items
                 .toSorted((a, b) => a.at.localeCompare(b.at))
                 .map((item) => (
@@ -368,12 +364,16 @@ function SourceActions(
   return (
     <>
       <OctantButton
+        aria-label="View original"
+        title="View original"
+        className={"sourceTurnId" in source ? undefined : "decision-tool"}
         disabled={busy}
         size="sm"
         variant="ghost"
         onClick={() => props.onOpenSource(source)}
       >
-        View original
+        <ArrowUpRight aria-hidden="true" size={16} />
+        <span>View original</span>
       </OctantButton>
       {props.children}
       {key === undefined || client?.resolveDecision === undefined ? null : (
@@ -391,6 +391,7 @@ function SourceActions(
           trigger={<Ellipsis aria-hidden="true" size={16} />}
           triggerClassName={octantButtonClassName({ size: "icon", variant: "ghost" })}
           triggerLabel="More actions"
+          triggerTitle="More actions"
         />
       )}
     </>
@@ -451,21 +452,11 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
               Bring back now
             </OctantButton>
           ) : (
-            <OctantMenu
-              trigger="Remind me…"
-              triggerLabel="Remind me about this suggestion"
-              triggerDisabled={busy}
-              triggerClassName={octantButtonClassName({ size: "sm", variant: "ghost" })}
-              selectionMode="action"
-              value=""
-              items={resolveSnoozePresets(new Date(decisions.now)).map((preset) => ({
-                label: preset.label,
-                value: preset.id,
-              }))}
-              onValueChange={(id) => {
-                const preset = resolveSnoozePresets(new Date()).find((item) => item.id === id);
-                if (preset !== undefined) defer(preset.until);
-              }}
+            <DecisionReminder
+              label="Remind me about this suggestion"
+              disabled={busy}
+              now={decisions.now}
+              onDefer={defer}
             />
           )}
         </SourceActions>

@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
 import {
+  codeApproval,
   codeQuestion,
   pendingIds,
   workChildApproval,
@@ -43,6 +44,82 @@ function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
 }
 
 describe("Decisions", () => {
+  it("keeps explanations optional and the draft intact when comparing choices", async () => {
+    const { props, user, execute } = setup({ requests: [decision] });
+    render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    const details = screen.getByRole("button", { name: "Details", expanded: false });
+    const choice = screen.getByRole("button", { name: /Open it.*Recommended/, pressed: false });
+    expect(screen.queryByText("Review can start today.")).not.toBeInTheDocument();
+    await user.click(choice);
+    await user.click(details);
+    expect(details).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/All parser tests pass/)).toBeInTheDocument();
+    expect(within(choice).getByText("Review can start today.")).toBeInTheDocument();
+    expect(screen.getByText("Keep the change local for now.")).toBeInTheDocument();
+    await user.click(details);
+    expect(choice).toHaveAttribute("aria-pressed", "true");
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("a digit focuses Reply for explicit confirmation and leaves note typing alone", async () => {
+    const { props, user, execute, putEvidence } = setup({ requests: [decision] });
+    render(<DecisionsView {...props} />);
+    const choice = screen.getByRole("button", { name: "Wait for review" });
+    const reply = screen.getByRole("button", { name: "Reply" });
+    choice.focus();
+    await user.keyboard("{Control>}1{/Control}9");
+    expect(reply).toBeDisabled();
+    await user.keyboard("12");
+    expect(choice).toHaveAttribute("aria-pressed", "true");
+    expect(reply).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Add note" }));
+    await user.keyboard("1{Enter}more test");
+    expect(screen.getByRole("textbox")).toHaveValue("1\nmore test");
+    expect(choice).toHaveAttribute("aria-pressed", "true");
+    expect(putEvidence).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}2");
+    expect(reply).toHaveFocus();
+    expect(execute).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(putEvidence).toHaveBeenCalledWith(
+      pendingIds.codeThread,
+      expect.stringContaining("Wait for review"),
+    );
+  });
+
+  it("defers a decision directly from a preset without sending the draft", async () => {
+    const { props, user, client, execute } = setup({ requests: [decision] });
+    render(<DecisionsView {...props} />);
+    await user.click(screen.getByRole("button", { name: /Open it.*Recommended/ }));
+    await user.click(screen.getByRole("button", { name: "Remind me about this decision" }));
+    await user.click(await screen.findByRole("menuitem", { name: "In 1 hour" }));
+    expect(client.defer).toHaveBeenCalledWith({
+      key: decision.deferralKey,
+      until: expect.any(String),
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps the shortcut on the focused card and never uses Enter for permission", async () => {
+    const { props, user, execute } = setup({
+      requests: [codeApproval(), codeQuestion(), decision],
+    });
+    render(<DecisionsView {...props} />);
+    const branch = screen.getByRole("button", { name: "main" });
+    branch.focus();
+    await user.keyboard("2");
+    expect(screen.getByRole("button", { name: "release", pressed: true })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Wait for review", pressed: false }),
+    ).toBeInTheDocument();
+    const approve = screen.getByRole("button", { name: "Approve" });
+    approve.focus();
+    await user.keyboard("1{Enter}");
+    expect(approve).toHaveFocus();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("keeps a separate choice and source for each turn in a thread, sending only on Reply", async () => {
     const earlier = decodeThreadPendingRequest({
       ...decision,

@@ -28,12 +28,19 @@ including assigned work and unread activity.
 
 ## Cards
 
-**Open** holds structured requests. Present the question and its origin
-first. Show the reason, agent recommendation and other choices when provided.
-Keep the full action available for review. A choice is a draft until **Reply**.
+**Open** holds structured requests. In both the page and the thread panel,
+show the origin, question and numbered choices together. Mark the
+recommendation without selecting it. **Details** reveals the reason and
+each option’s explanation together, without changing the draft. Keep
+urgency, earlier turns, second opinions and full approval actions visible.
+
+For a thread question or decision with choices, clicking a choice drafts
+it. With focus on a card button, pressing **1** through **9** drafts the
+corresponding choice and focuses **Reply**. Press **Enter** there to send.
+Typing in a note or menu cannot select or send a choice. Approvals and
+workflow confirmations keep their own controls and keyboard rules.
 An older decision identifies the question in the reply so a short answer
-cannot be mistaken for an answer to the latest turn. Approval, proposal and
-workflow actions keep their own permission checks and commands.
+cannot be mistaken for an answer to the latest turn.
 
 **Suggested** is for possible questions found in completed assistant replies.
 Octant looks locally for direct English or Norwegian questions and quotes a
@@ -43,8 +50,9 @@ question or include one already answered. A suggestion carries no answer
 handle, approval, fabricated recommendation or execution authority. It
 never pauses work. Use the source thread to reply.
 
-**Later** holds deferred questions, decisions and suggestions. A reminder
-returns the item to its section at the chosen time. The clock advances even
+**Later** holds deferred questions, decisions and suggestions. Choosing a
+time from **Remind me** moves the card there immediately without sending
+an answer. It returns at the chosen time. The clock advances even
 when the thread has no new activity.
 
 Each item has its own identity. A later turn on another topic leaves an
