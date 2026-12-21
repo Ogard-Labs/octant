@@ -607,7 +607,8 @@ jobs:
         run: bun run --cwd apps/server canvas:export:frame:browser:smoke
       # In the runner's own Chrome, with its test switches answering the share
       # prompt: Record captures this tab, crops it to the player, and saves a
-      # video the player's size; refusing the prompt records nothing.
+      # video the player's size; when the prompt picks another tab, the crop
+      # does not take and nothing is recorded.
       - name: Recording a player through tab capture
         if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3

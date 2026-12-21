@@ -4,12 +4,22 @@
 // Builds the renderer's tab recording for the browser, serves it on this
 // computer's loopback with a page that holds a moving player beside other
 // content, and presses Record there. Chrome's test switches stand in for the
-// person at the share prompt: one run accepts this tab, the other refuses it.
+// person at the share prompt, and pick one of two answers:
 //
-// The accepting run must find recording offered, record the player, and save
-// a video whose picture is the player's size, not the page's, which proves the
-// crop took. The refusing run must record nothing and say the prompt was
-// closed.
+// - This tab. Chrome's fake media UI grants the tab that asks, without the
+//   prompt. Recording must be offered, and the saved video's picture must be
+//   the player's size, not the page's, which proves the crop took.
+// - Another tab. A second tab is open in the same browser, and the prompt's
+//   automatic choice by title picks it. The capture is a browser tab, so only
+//   the crop can tell it is not this one: the crop must not take, and nothing
+//   may be recorded.
+//
+// The fake media UI is left off the second run: it answers before the prompt
+// does, with the tab that asks, so no choice the prompt makes would count.
+//
+// Closing the prompt, a window, a screen, and sound are covered by the unit
+// tests; picking a window or a screen here would need the runner's screen
+// recording consent.
 //
 // Run: bun scripts/smoke-tab-recording.ts
 // Exits 2 with an explanation if no Chrome executable is found.
@@ -32,6 +42,9 @@ const CHROME_CANDIDATES = [
   "/usr/bin/chromium",
   "/usr/bin/chromium-browser",
 ];
+
+/** The other tab's title, which the prompt's automatic choice matches. */
+const OTHER_TITLE = "octant-smoke-other-tab";
 
 /** The player's size on the page, which a cropped video keeps. */
 const PLAYER = { width: 320, height: 200 };
@@ -64,8 +77,36 @@ const PAGE = `<!doctype html>
     requestAnimationFrame(move);
   };
   requestAnimationFrame(move);
-  const port = browserTabCapture();
-  window.smokeSupport = tabRecordingSupport(port);
+  const real = browserTabCapture();
+  window.smokeSupport = tabRecordingSupport(real);
+  // What the prompt handed over, and how the crop answered, for the log.
+  const seen = {};
+  window.smokeSeen = seen;
+  const port = {
+    ...real,
+    getDisplayMedia: async (options) => {
+      const stream = await real.getDisplayMedia(options);
+      const [track] = stream.getVideoTracks();
+      seen.surface = track === undefined ? null : track.getSettings().displaySurface;
+      seen.label = track === undefined ? null : track.label;
+      // The other tab names itself, so the log says which tab was captured.
+      seen.handle =
+        track === undefined || typeof track.getCaptureHandle !== "function"
+          ? null
+          : track.getCaptureHandle();
+      seen.audioTracks = stream.getAudioTracks().length;
+      return stream;
+    },
+    cropTo: async (track, element) => {
+      try {
+        await real.cropTo(track, element);
+        seen.crop = "took";
+      } catch (error) {
+        seen.crop = String(error && error.name) + ": " + String(error && error.message);
+        throw error;
+      }
+    },
+  };
   const dimensions = (video) =>
     new Promise((resolve, reject) => {
       const element = document.createElement("video");
@@ -106,6 +147,17 @@ const PAGE = `<!doctype html>
 </body>
 </html>`;
 
+const OTHER_PAGE = `<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>${OTHER_TITLE}</title></head>
+<body style="margin: 0; height: 100vh; background: #b22; color: #fff; font: 32px system-ui">
+<p>Another tab</p>
+<script>
+  navigator.mediaDevices.setCaptureHandleConfig?.({ handle: "other-tab", permittedOrigins: ["*"] });
+</script>
+</body>
+</html>`;
+
 async function findChrome(): Promise<string | undefined> {
   for (const candidate of CHROME_CANDIDATES) {
     try {
@@ -121,6 +173,7 @@ async function findChrome(): Promise<string | undefined> {
 type Result =
   | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "failed" }
+  | { readonly kind: "timeout" }
   | { readonly kind: "threw"; readonly message: string }
   | {
       readonly kind: "recorded";
@@ -129,26 +182,50 @@ type Result =
       readonly picture: { readonly width: number; readonly height: number };
     };
 
+interface Seen {
+  readonly surface?: string | null;
+  readonly label?: string | null;
+  readonly handle?: unknown;
+  readonly audioTracks?: number;
+  readonly crop?: string;
+}
+
 async function pressRecord(
   executablePath: string,
   origin: string,
-  answer: "accept" | "reject",
-): Promise<{ readonly support: unknown; readonly result: Result }> {
+  picks: "this-tab" | "other-tab",
+): Promise<{ readonly support: unknown; readonly seen: Seen; readonly result: Result }> {
   const browser = await chromium.launch({
     executablePath,
     headless: true,
-    args: [`--auto-${answer}-this-tab-capture`, "--use-fake-ui-for-media-stream"],
+    args:
+      picks === "this-tab"
+        ? ["--use-fake-ui-for-media-stream"]
+        : [`--auto-select-tab-capture-source-by-title=${OTHER_TITLE}`],
   });
   try {
-    const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+    const context = await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 });
+    if (picks === "other-tab") {
+      const other = await context.newPage();
+      await other.goto(`${origin}/other`);
+    }
+    const page = await context.newPage();
     await page.goto(`${origin}/`);
     await page.waitForFunction(() => "smokeSupport" in window, undefined, { timeout: 10_000 });
     const support = await page.evaluate(() => Reflect.get(window, "smokeSupport"));
     // A real press, so the page holds the activation the share prompt needs.
     await page.click("#record");
-    await page.waitForFunction(() => "smokeResult" in window, undefined, { timeout: 30_000 });
-    const result: Result = await page.evaluate(() => Reflect.get(window, "smokeResult"));
-    return { support, result };
+    const answered = await page
+      .waitForFunction(() => "smokeResult" in window, undefined, { timeout: 30_000 })
+      .then(
+        () => true,
+        () => false,
+      );
+    const seen: Seen = await page.evaluate(() => Reflect.get(window, "smokeSeen"));
+    const result: Result = answered
+      ? await page.evaluate(() => Reflect.get(window, "smokeResult"))
+      : { kind: "timeout" };
+    return { support, seen, result };
   } finally {
     await browser.close();
   }
@@ -180,6 +257,9 @@ async function main(): Promise<number> {
           return new Response(script, { headers: { "content-type": "text/javascript" } });
         }
         if (path === "/") return new Response(PAGE, { headers: { "content-type": "text/html" } });
+        if (path === "/other") {
+          return new Response(OTHER_PAGE, { headers: { "content-type": "text/html" } });
+        }
         return new Response("Not found", { status: 404 });
       },
     });
@@ -187,13 +267,13 @@ async function main(): Promise<number> {
   const failures: string[] = [];
   try {
     const origin = `http://127.0.0.1:${server.port}`;
-    const accepted = await pressRecord(executablePath, origin, "accept");
+    const accepted = await pressRecord(executablePath, origin, "this-tab");
     if (JSON.stringify(accepted.support) !== JSON.stringify({ kind: "available" })) {
       failures.push(`Recording was not offered: ${JSON.stringify(accepted.support)}`);
     }
     const recorded = accepted.result;
     if (recorded.kind !== "recorded") {
-      failures.push(`Accepting this tab recorded nothing: ${JSON.stringify(recorded)}`);
+      failures.push(`Picking this tab recorded nothing: ${JSON.stringify(recorded)}`);
     } else {
       if (recorded.bytes <= 0) failures.push("The saved video is empty.");
       // The crop keeps the player alone: a picture the page's size means it did not take.
@@ -204,19 +284,30 @@ async function main(): Promise<number> {
         );
       }
     }
-    const rejected = await pressRecord(executablePath, origin, "reject");
+    if (accepted.seen.crop !== "took") {
+      failures.push(`The crop did not take on this tab: ${JSON.stringify(accepted.seen)}`);
+    }
+    const elsewhere = await pressRecord(executablePath, origin, "other-tab");
+    // The prompt must have handed over a tab, or the run proves nothing about the crop.
+    if (elsewhere.seen.surface !== "browser") {
+      failures.push(`The prompt did not pick the other tab: ${JSON.stringify(elsewhere.seen)}`);
+    }
+    if (elsewhere.seen.crop === "took") {
+      failures.push(`The crop took on another tab: ${JSON.stringify(elsewhere.seen)}`);
+    }
     if (
-      rejected.result.kind !== "refused" ||
-      rejected.result.message !== "Nothing was recorded: the browser's prompt was closed."
+      elsewhere.result.kind !== "refused" ||
+      elsewhere.result.message !==
+        "Nothing was recorded: that was not this tab. To record, choose this tab when the browser asks."
     ) {
-      failures.push(`Refusing the prompt did not refuse: ${JSON.stringify(rejected.result)}`);
+      failures.push(`Picking another tab was not refused: ${JSON.stringify(elsewhere.result)}`);
     }
     console.log(
       JSON.stringify({
         status: failures.length === 0 ? "passed" : "failed",
         executable: executablePath,
-        accepted: accepted.result,
-        rejected: rejected.result,
+        thisTab: { seen: accepted.seen, result: accepted.result },
+        otherTab: { seen: elsewhere.seen, result: elsewhere.result },
         failures,
       }),
     );
