@@ -25,7 +25,10 @@ import {
   type CanvasStaticExportSourceEntry,
 } from "@octant/contracts/canvas-share";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
-import { spreadsheetSummaryTables } from "./canvasSpreadsheetSummary";
+import {
+  spreadsheetSummaryTables,
+  type SpreadsheetComputedSummary,
+} from "./canvasSpreadsheetSummary";
 import {
   CANVAS_MAX_SPREADSHEET_ROWS,
   canvasBrandScheme,
@@ -38,7 +41,6 @@ import {
   type CanvasDefinition,
   type CanvasRichTextBlock,
   type CanvasDesignAsset,
-  type CanvasScalar,
   type CanvasSpreadsheetColumn,
   type CanvasSpreadsheetRow,
   type CanvasSpreadsheetSheet,
@@ -390,13 +392,7 @@ function sharedSheet(sheet: CanvasSpreadsheetSheet, withTotals: boolean): Shared
 
 /** A sheet as a share carries it, with its summaries as computed tables. */
 type SharedSheet = Omit<CanvasSpreadsheetSheet, "summaries"> & {
-  readonly summaries?: ReadonlyArray<{
-    readonly summaryId: string;
-    readonly title: string;
-    readonly columns: ReadonlyArray<string>;
-    readonly rows: ReadonlyArray<ReadonlyArray<CanvasScalar>>;
-    readonly total: ReadonlyArray<CanvasScalar>;
-  }>;
+  readonly summaries?: ReadonlyArray<SpreadsheetComputedSummary>;
 };
 
 /**

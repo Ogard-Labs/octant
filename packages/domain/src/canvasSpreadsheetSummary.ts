@@ -39,6 +39,28 @@ export interface SpreadsheetSummaryTable {
   readonly total: ReadonlyArray<CanvasScalar>;
 }
 
+/**
+ * A summary as a share carries it: the table the host computed when the link
+ * was made. A reader draws it as it stands and never computes it again.
+ */
+export interface SpreadsheetComputedSummary {
+  readonly summaryId: string;
+  readonly title: string;
+  readonly columns: ReadonlyArray<string>;
+  readonly rows: ReadonlyArray<ReadonlyArray<CanvasScalar>>;
+  readonly total: ReadonlyArray<CanvasScalar>;
+}
+
+/**
+ * A sheet whose summaries are definitions, as the Canvas holds them, or
+ * computed tables, as a share carries them.
+ */
+export type SpreadsheetSummarySheet = Omit<CanvasSpreadsheetSheet, "summaries"> & {
+  readonly summaries?:
+    | ReadonlyArray<CanvasSpreadsheetSummary | SpreadsheetComputedSummary>
+    | undefined;
+};
+
 /** A value heading: the total's word and the column it reads ("Total of Cost"). */
 export function spreadsheetSummaryValueHeading(
   total: CanvasSpreadsheetTotal,
@@ -78,7 +100,7 @@ function groupValue(value: CanvasScalar): CanvasScalar {
  * what they read, so `1` and `"1"` are one group.
  */
 export function spreadsheetSummaryTable(
-  sheet: CanvasSpreadsheetSheet,
+  sheet: Omit<CanvasSpreadsheetSheet, "summaries">,
   summary: CanvasSpreadsheetSummary,
 ): SpreadsheetSummaryTable | undefined {
   const indexOf = (columnId: string) =>
@@ -155,14 +177,49 @@ export function spreadsheetSummaryTable(
   };
 }
 
-/** Every summary of a sheet as a table, in the order the sheet lists them. */
+/**
+ * Every summary of a sheet as a table, in the order the sheet lists them. A
+ * summary a share carries is already its table: its group headings lead,
+ * its "All rows" row names the groups' extent, and a column whose readings
+ * are all numbers reads as a number.
+ */
 export function spreadsheetSummaryTables(
-  sheet: CanvasSpreadsheetSheet,
+  sheet: SpreadsheetSummarySheet,
 ): ReadonlyArray<SpreadsheetSummaryTable> {
   return (sheet.summaries ?? []).flatMap((summary) => {
+    if (!("groupBy" in summary)) return [computedSummaryTable(summary)];
     const table = spreadsheetSummaryTable(sheet, summary);
     return table === undefined ? [] : [table];
   });
+}
+
+function computedSummaryTable(summary: SpreadsheetComputedSummary): SpreadsheetSummaryTable {
+  // The row over every group reads "All rows" first and nothing under the
+  // other group headings, so the groups end where its first reading is.
+  const firstReading = summary.total.findIndex((value, index) => index > 0 && value !== null);
+  const groupColumns = Math.max(1, firstReading < 0 ? summary.columns.length : firstReading);
+  return {
+    summaryId: summary.summaryId,
+    title: summary.title,
+    columns: summary.columns,
+    groupColumns,
+    formats: summary.columns.map((_heading, index): CanvasSpreadsheetColumn => {
+      const readings = [...summary.rows.map((row) => row[index]), summary.total[index]].filter(
+        (value) => value !== null && value !== undefined,
+      );
+      const numeric =
+        index >= groupColumns &&
+        readings.length > 0 &&
+        readings.every((value) => typeof value === "number");
+      return {
+        id: `shared-${String(index)}`,
+        label: "",
+        type: numeric ? "number" : "text",
+      } as CanvasSpreadsheetColumn;
+    }),
+    rows: summary.rows,
+    total: summary.total,
+  };
 }
 
 function joinWords(words: ReadonlyArray<string>): string {

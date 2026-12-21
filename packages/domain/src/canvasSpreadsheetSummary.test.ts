@@ -117,6 +117,36 @@ describe("a sheet's summaries", () => {
     expect(spreadsheetSummaryTable(plans(), gone)).toBeUndefined();
   });
 
+  it("reads a summary a share carries as the table the host computed, without computing it again", () => {
+    const shared = {
+      ...plans(),
+      summaries: [
+        {
+          summaryId: "by-team-plan",
+          title: "Seats by team and plan",
+          columns: ["Team", "Plan", "Total of Cost"],
+          rows: [
+            ["North", "Pro", 120],
+            ["South", "Team", 80],
+          ],
+          total: [SPREADSHEET_SUMMARY_ALL_ROWS, null, 200],
+        },
+      ],
+    };
+    const [table] = spreadsheetSummaryTables(shared);
+    expect(table).toMatchObject({
+      summaryId: "by-team-plan",
+      title: "Seats by team and plan",
+      groupColumns: 2,
+      rows: [
+        ["North", "Pro", 120],
+        ["South", "Team", 80],
+      ],
+      total: [SPREADSHEET_SUMMARY_ALL_ROWS, null, 200],
+    });
+    expect(table?.formats.map((format) => format.type)).toEqual(["text", "text", "number"]);
+  });
+
   it("summarizes a selection by its first column, totalling numbers and counting the rest", () => {
     const sheet = plans();
     expect(
