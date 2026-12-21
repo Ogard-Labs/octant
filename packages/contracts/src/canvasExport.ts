@@ -577,6 +577,12 @@ export const CanvasExportApprovalCard = Schema.Struct({
   /** How many pages a PDF holds. */
   pages: Schema.optional(PositiveInt),
   /**
+   * How many declared images that resolved were drawn as their placeholders
+   * to keep each picture, and the export as a whole, within its image budget.
+   * Absent when every image fit.
+   */
+  imagesLeftOut: Schema.optional(PositiveInt),
+  /**
    * Present when the destination publishes a link: its default expiry, whether
    * it takes a password, and the link this export would update.
    */

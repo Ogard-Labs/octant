@@ -17,6 +17,7 @@ import {
   decodeCanvasVersionId,
   type CanvasBlock,
   type CanvasDefinition,
+  type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import {
   CANVAS_EXPORT_APPROVAL_TTL_MS,
@@ -814,6 +815,143 @@ describe("canvas export service", () => {
     await vi.waitFor(() => expect(releases).toHaveLength(5));
     releases[4]?.();
     expect(await next).toMatchObject({ kind: "picture" });
+    connection.close();
+  });
+
+  it("gives each page of a multi-frame export its own image budget, resolving only the images drawn", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    // Three images, each too large to share one picture's budget with
+    // another, but each well within a page's own.
+    const big = "A".repeat(3_000_000);
+    const screens = ["one", "two", "three"];
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      assets: screens.map((id) => ({
+        assetId: id,
+        source: { kind: "project-file", path: `screens/${id}.png` },
+      })),
+      frames: screens.map((id) => ({
+        frameId: id,
+        title: id,
+        html: `<img src="octant-asset:${id}" alt="${id}">`,
+      })),
+    };
+    // A second design the chosen frames leave out, whose image nothing draws.
+    const other = {
+      blockId: "other",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Other",
+      size: "phone",
+      theme: "none",
+      assets: [{ assetId: "unused", source: { kind: "project-file", path: "screens/unused.png" } }],
+      frames: [{ frameId: "x", title: "X", html: '<img src="octant-asset:unused" alt="X">' }],
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site, other]),
+      blocks: [site, other] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const resolveDesignAssets = vi.fn(
+      async (block: Pick<CanvasDesignBlock, "blockId" | "assets">) =>
+        (block.assets ?? []).map((asset) => ({
+          assetId: asset.assetId,
+          status: "resolved" as const,
+          mediaType: "image/png" as const,
+          data: big,
+        })),
+    );
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests), resolveDesignAssets },
+    );
+    const chosen = decodeCanvasExportPrepareRequest({
+      ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+      format: "pdf",
+      frames: { blockId: "site", frameIds: screens },
+    });
+    const prepared = await service.prepare(chosen, true);
+    expect(prepared).toMatchObject({ kind: "approval" });
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    expect(prepared.card.imagesLeftOut).toBeUndefined();
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    expect(subject.frames).toHaveLength(3);
+    for (const frame of subject.frames) {
+      expect(frame.page).toContain(`data:image/png;base64,${big.slice(0, 64)}`);
+      expect(frame.page).not.toContain("data:image/svg+xml;base64,");
+    }
+    // Only the drawn design's named images are resolved.
+    expect(resolveDesignAssets).toHaveBeenCalledTimes(1);
+    expect(resolveDesignAssets.mock.calls[0]?.[0].blockId).toBe("site");
+
+    // One chosen frame resolves the one image it names.
+    resolveDesignAssets.mockClear();
+    const one = decodeCanvasExportPrepareRequest({
+      ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+      format: "png",
+      frames: { blockId: "site", frameIds: ["two"] },
+    });
+    expect(await service.prepare(one, true)).toMatchObject({ kind: "approval" });
+    expect(resolveDesignAssets.mock.calls.map(([block]) => block.assets)).toEqual([
+      [site.assets[1]],
+    ]);
+    connection.close();
+  });
+
+  it("says how many images an export left out once its pages pass the export's own bound", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    // Five pages of one image each fit a page apiece; together they pass
+    // the four pages' worth an export may carry, so the last is left out.
+    const big = "A".repeat(5_000_000);
+    const screens = ["a", "b", "c", "d", "e"];
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      assets: [{ assetId: "shot", source: { kind: "project-file", path: "screens/shot.png" } }],
+      frames: screens.map((id) => ({
+        frameId: id,
+        title: id,
+        html: '<img src="octant-asset:shot" alt="Shot">',
+      })),
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site]),
+      blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const resolveDesignAssets = vi.fn(async () => [
+      {
+        assetId: "shot" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: big,
+      },
+    ]);
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests), resolveDesignAssets },
+    );
+    const prepared = await service.prepare(pictureRequest("pdf"), true);
+    if (prepared.kind !== "approval") throw new Error("expected an approval");
+    expect(prepared.card.imagesLeftOut).toBe(1);
+    const subject = requests[0]?.subject;
+    if (subject?.kind !== "frames") throw new Error("expected a frames subject");
+    const drawn = subject.frames.map((frame) =>
+      frame.page.includes(`data:image/png;base64,${big.slice(0, 64)}`),
+    );
+    expect(drawn).toEqual([true, true, true, true, false]);
     connection.close();
   });
 

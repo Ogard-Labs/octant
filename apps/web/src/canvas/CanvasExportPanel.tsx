@@ -511,6 +511,13 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
                 secrets.
               </p>
             ) : null}
+            {card.imagesLeftOut === undefined ? null : (
+              <p className="canvas-export__note" data-testid="canvas-export-images-left-out">
+                {card.imagesLeftOut === 1
+                  ? "1 image was left out to keep the pictures within their image budget; its place shows a placeholder."
+                  : `${String(card.imagesLeftOut)} images were left out to keep the pictures within their image budget; their places show a placeholder.`}
+              </p>
+            )}
             {card.files === undefined ? null : (
               <ul className="canvas-export__files" data-testid="canvas-export-files">
                 {card.pages === undefined ? null : (

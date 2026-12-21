@@ -80,6 +80,7 @@ import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogServic
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import {
   CanvasExportImages,
+  designAssetsReferencedBy,
   renderCanvasDesignExportFrames,
   renderCanvasDesignPage,
 } from "./canvasDesignPage";
@@ -870,11 +871,9 @@ export class CanvasExportService {
     const document: CanvasExportDocument = { ...loaded, blocks: [still] };
     const frameTheme = canvasLookFrameTheme(loaded.definition?.designSystem) ?? input.frameTheme;
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
-    const images = await this.#resolveFrameImages(document);
-    const subject = chosenFramesSubject(document, frameTheme, designFonts, images, {
-      blockId: input.blockId,
-      frameIds: [input.frameId],
-    });
+    const pick = { blockId: input.blockId, frameIds: [input.frameId] };
+    const images = await this.#resolveFrameImages(document, designsDrawnAsFrames(document, pick));
+    const subject = chosenFramesSubject(document, frameTheme, designFonts, images, pick);
     if (subject.kind === "refused") return subject;
     const drawn = await renderer.renderPictures({
       format: "png",
@@ -928,22 +927,31 @@ export class CanvasExportService {
   }
 
   /**
-   * The images each design's frames show, resolved under the version's own
+   * The images the drawn frames show, resolved under the version's own
    * provenance as the window resolves them when it draws the design, so a
    * picture of a frame draws its images rather than their placeholders.
+   * Only the images those frames, or their design's styles, name are
+   * resolved. Each page drawn gets the frame picture's budget, within a
+   * bound for the whole export.
    */
   async #resolveFrameImages(
     document: CanvasExportDocument,
+    drawn: ReadonlyArray<CanvasDesignBlock>,
   ): Promise<CanvasExportImages | undefined> {
     const resolve = this.#resolveDesignAssets;
     const provenance = document.definition?.provenance;
     if (resolve === undefined || provenance === undefined) return undefined;
     const resolved = new Map<string, ReadonlyArray<CanvasDesignAssetResolution>>();
-    for (const block of document.blocks) {
-      if (block.kind !== "design" || (block.assets ?? []).length === 0) continue;
+    for (const block of drawn) {
+      const named = designAssetsReferencedBy([
+        ...block.frames.map((frame) => frame.html),
+        block.styles ?? "",
+      ]);
+      const assets = (block.assets ?? []).filter((asset) => named.has(String(asset.assetId)));
+      if (assets.length === 0) continue;
       resolved.set(
         String(block.blockId),
-        await resolve(block, provenance, {
+        await resolve({ blockId: block.blockId, assets }, provenance, {
           canvasId: document.canvasId,
           versionId: document.versionId,
           marks: "labelled",
@@ -952,7 +960,11 @@ export class CanvasExportService {
     }
     return resolved.size === 0
       ? undefined
-      : new CanvasExportImages(resolved, FRAME_PICTURE_IMAGES_BUDGET_CHARACTERS);
+      : new CanvasExportImages(
+          resolved,
+          PICTURE_EXPORT_IMAGES_BUDGET_CHARACTERS,
+          FRAME_PICTURE_IMAGES_BUDGET_CHARACTERS,
+        );
   }
 
   /** The faces the version's look declares, resolved under its provenance. */
@@ -1056,17 +1068,21 @@ export class CanvasExportService {
       );
     }
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
-    const images = await this.#resolveFrameImages(document);
+    const pick =
+      frames === undefined
+        ? undefined
+        : { blockId: String(frames.blockId), frameIds: frames.frameIds.map(String) };
+    const images = await this.#resolveFrameImages(document, designsDrawnAsFrames(document, pick));
     // Chosen frames are the subject on their own: no deck, and no other
     // design, is drawn beside them.
     const chosen =
-      frames === undefined
+      pick === undefined
         ? pictureSubject(document, frameTheme, designFonts, images)
-        : chosenFramesSubject(document, frameTheme, designFonts, images, {
-            blockId: String(frames.blockId),
-            frameIds: frames.frameIds.map(String),
-          });
+        : chosenFramesSubject(document, frameTheme, designFonts, images, pick);
     if (chosen.kind === "refused") return chosen;
+    // Images that resolved but did not fit their page, or the export's
+    // bound, are drawn as placeholders, and the card says how many.
+    const imagesLeftOut = images?.leftOut ?? 0;
     // A PowerPoint file is a deck's slides alone; the designs it does not
     // place stay in the PNG and PDF forms.
     if (format === "pptx" && chosen.kind !== "slides") {
@@ -1152,6 +1168,7 @@ export class CanvasExportService {
           ? { drawsDesignFrames: true as const }
           : {}),
         ...(frames === undefined ? {} : { frames }),
+        ...(imagesLeftOut === 0 ? {} : { imagesLeftOut }),
       },
     };
   }
@@ -1183,6 +1200,7 @@ type Rendered =
         readonly files: ReadonlyArray<{ readonly name: string; readonly byteLength: number }>;
         readonly pages?: number;
         readonly drawsDesignFrames?: true;
+        readonly imagesLeftOut?: number;
         readonly frames?: CanvasExportChosenFrames;
       };
     };
@@ -1279,6 +1297,44 @@ const NO_DECK_FOR_POWERPOINT = "Only a deck exports to PowerPoint. This Canvas h
  * it draws as its placeholder.
  */
 const FRAME_PICTURE_IMAGES_BUDGET_CHARACTERS = Math.ceil(CANVAS_HTML_FILE_IMAGES_MAX_BYTES / 3) * 4;
+
+/**
+ * How much image data every page of one picture export may carry together:
+ * four pages' worth, so a long export hands the browser a bounded set of
+ * pages while each page still has its own budget.
+ */
+const PICTURE_EXPORT_IMAGES_BUDGET_CHARACTERS = 4 * FRAME_PICTURE_IMAGES_BUDGET_CHARACTERS;
+
+/**
+ * The designs a picture export draws as pages of their own, each holding
+ * the frames it draws: the chosen frames of one design, or else every
+ * device-size design (beside a deck, the ones the deck does not place).
+ */
+function designsDrawnAsFrames(
+  document: CanvasExportDocument,
+  chosen: { readonly blockId: string; readonly frameIds: ReadonlyArray<string> } | undefined,
+): ReadonlyArray<CanvasDesignBlock> {
+  if (chosen !== undefined) {
+    const block = document.blocks.find((entry) => String(entry.blockId) === chosen.blockId);
+    if (block?.kind !== "design") return [];
+    const wanted = new Set(chosen.frameIds);
+    return [
+      { ...block, frames: block.frames.filter((frame) => wanted.has(String(frame.frameId))) },
+    ];
+  }
+  const deck = document.blocks.find(
+    (block): block is Extract<CanvasBlock, { kind: "deck" }> => block.kind === "deck",
+  );
+  const placed =
+    deck === undefined || document.definition === undefined
+      ? []
+      : canvasDeckSlideBlocks(deck, document.definition.blocks);
+  const named = new Set(placed.map((entry) => String(entry.block.blockId)));
+  return document.blocks.filter(
+    (block): block is CanvasDesignBlock =>
+      block.kind === "design" && block.size !== "document" && !named.has(String(block.blockId)),
+  );
+}
 
 /** Whether a picture export of this Canvas draws a deck's slides (`pictureSubject`). */
 function presentsDeck(document: CanvasExportDocument): boolean {
@@ -1471,8 +1527,10 @@ function chosenFramesSubject(
   ) {
     return refused("malformed", "A chosen frame is not in that design.");
   }
+  // Only the chosen frames are drawn, so a frame left out spends none of
+  // the images' budget.
   const pages = renderCanvasDesignExportFrames(
-    block,
+    { ...block, frames: block.frames.filter((frame) => wanted.has(String(frame.frameId))) },
     frameTheme,
     images,
     designFonts?.get(String(block.blockId)),
@@ -1485,11 +1543,10 @@ function chosenFramesSubject(
     );
   }
   const frames: CanvasExportPictureFrame[] = [];
-  block.frames.forEach((frame, index) => {
-    const page = pages[index];
-    if (!wanted.has(String(frame.frameId)) || page?.width === undefined) return;
+  for (const page of pages) {
+    if (page.width === undefined) continue;
     frames.push({ page: page.page, sandbox: page.sandbox, width: page.width, height: page.height });
-  });
+  }
   return { kind: "frames", frames };
 }
 

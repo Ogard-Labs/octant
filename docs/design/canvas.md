@@ -3559,6 +3559,11 @@ synced folder (Google Drive, Dropbox, any client that watches a local folder)
 are the file-share path: Octant adds no cloud of its own. Pictures of design frames are as unreadable to the share filter as the
 markup, so their card sets `drawsDesignFrames` for the person to acknowledge,
 and a themed design needs the window's `frameTheme` as in HTML export.
+A picture of a design frame draws the declared images its frame names,
+resolved under the version's provenance, and the host resolves only those.
+Each page drawn has the HTML file's image budget of its own, and every page
+of one export together at most four pages' worth; an image past either draws
+the labelled placeholder, and the card says how many did (`imagesLeftOut`).
 The export approval card says when the document writes design markup
 (`writesDesignMarkup`), so approving it is the person's acknowledgement that
 markup leaves as written. In a destination's Markdown or HTML export a

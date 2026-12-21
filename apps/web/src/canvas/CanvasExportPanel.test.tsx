@@ -559,6 +559,39 @@ describe("CanvasExportPanel", () => {
     );
   });
 
+  it("says how many images the pictures draw as placeholders to stay within their budget", async () => {
+    const user = userEvent.setup();
+    const onPrepare = vi.fn(async () => ({
+      kind: "approval" as const,
+      card: {
+        schemaVersion: 1 as const,
+        kind: "canvas-export-approval" as const,
+        approvalId,
+        canvasId,
+        versionId,
+        sequence: 1,
+        targetId: "folder-on-this-mac",
+        destinationLabel: "A folder on this computer",
+        format: "pdf" as const,
+        title: "Launch review",
+        files: [{ name: "Launch review.pdf", byteLength: 204_800 }],
+        pages: 3,
+        drawsDesignFrames: true as const,
+        imagesLeftOut: 2,
+        payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        byteLength: 204_800,
+      },
+    }));
+    render(
+      <CanvasExportPanel offers={offers()} onDecide={vi.fn()} onPrepare={onPrepare as never} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(await screen.findByTestId("canvas-export-images-left-out")).toHaveTextContent(
+      "2 images were left out to keep the pictures within their image budget; their places show a placeholder.",
+    );
+  });
+
   it("shows the chosen folder and sends back the candidate the host listed", async () => {
     const user = userEvent.setup();
     const candidateId = "88888888-8888-4888-8888-888888888888";

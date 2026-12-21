@@ -907,6 +907,22 @@ const ASSET_REFERENCE = new RegExp(
 );
 
 /**
+ * The declared images the markup names where the browser loads one, read as
+ * the page writes them in, so a caller resolves only the images it draws.
+ */
+export function designAssetsReferencedBy(markup: ReadonlyArray<string>): ReadonlySet<string> {
+  const named = new Set<string>();
+  for (const text of markup) {
+    if (!text.includes(CANVAS_DESIGN_ASSET_SCHEME)) continue;
+    for (const match of text.matchAll(ASSET_REFERENCE)) {
+      const id = match[1];
+      if (id !== undefined) named.add(id);
+    }
+  }
+  return named;
+}
+
+/**
  * How much image data one page may carry: every declared image once, at the
  * host's per-design budget written as base64, and room for placeholders. A
  * reference is written in as a whole `data:` image, so a design that names a
@@ -966,24 +982,30 @@ interface AssetAddresses {
 const EMPTY_IMAGES: AssetAddresses = { address: () => "data:," };
 
 /**
- * The declared images one exported file writes in, across every design it
- * holds. Each reference is charged against one budget for the whole file, so
- * an image named on several screens counts each time it is written; a
+ * The declared images an export writes in, across every design it holds.
+ * Each reference is charged against one budget for the whole export, so an
+ * image named on several screens counts each time it is written; a
  * reference past the budget, or to an image the host could not resolve,
- * draws the labelled placeholder instead. `leftOut` counts the images that
- * resolved but did not fit, which the file and the person are told about.
+ * draws the labelled placeholder instead. An export whose pages are drawn
+ * one by one, as pictures are, also gives each page (each `forDesign` call)
+ * a budget of its own within the whole, so the first pages cannot spend
+ * what the later ones show. `leftOut` counts the images that resolved but
+ * did not fit, which the file and the person are told about.
  */
 export class CanvasExportImages {
   readonly #resolved: ReadonlyMap<string, ReadonlyArray<CanvasDesignAssetResolution>>;
   readonly #leftOut = new Set<string>();
+  readonly #pageBudget: number | undefined;
   #remaining: number;
 
   constructor(
     resolved: ReadonlyMap<string, ReadonlyArray<CanvasDesignAssetResolution>>,
     budgetCharacters: number,
+    pageBudgetCharacters?: number,
   ) {
     this.#resolved = resolved;
     this.#remaining = budgetCharacters;
+    this.#pageBudget = pageBudgetCharacters;
   }
 
   get leftOut(): number {
@@ -996,10 +1018,12 @@ export class CanvasExportImages {
     return [...this.#leftOut].filter((key) => key.startsWith(prefix)).length;
   }
 
+  /** Where one page of the design draws its images from. */
   forDesign(block: Pick<CanvasDesignBlock, "blockId" | "assets">): AssetAddresses {
     const blockId = String(block.blockId);
     const outcomes = this.#resolved.get(blockId) ?? [];
     const declared = new Set((block.assets ?? []).map((asset) => String(asset.assetId)));
+    let page = this.#pageBudget ?? Number.POSITIVE_INFINITY;
     return {
       address: (id: string): string => {
         const outcome = declared.has(id)
@@ -1012,11 +1036,12 @@ export class CanvasExportImages {
           );
         }
         const url = `data:${outcome.mediaType};base64,${outcome.data}`;
-        if (url.length > this.#remaining) {
+        if (url.length > this.#remaining || url.length > page) {
           this.#leftOut.add(`${blockId}\u0000${id}`);
           return assetPlaceholder(id);
         }
         this.#remaining -= url.length;
+        page -= url.length;
         return url;
       },
     };
