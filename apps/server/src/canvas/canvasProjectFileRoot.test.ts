@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -129,6 +129,26 @@ describe("the folder `@` in a Canvas lists", () => {
       locateWorkCitedFile({ mainRoot: main, workingDirectory: String(workingDirectory), written }),
     );
     expect(opened).toEqual([realpathSync(join(main, "docs", "README.md"))]);
+  });
+
+  it("stays in the Work thread's folder when a link in its sub-folder leads outside it", async () => {
+    const outside = folderWith({ "secrets.md": "elsewhere" });
+    const main = folderWith({ "README.md": "main", "docs/README.md": "docs" });
+    symlinkSync(outside, join(main, "linked"));
+    symlinkSync(join(main, "docs"), join(main, "alias"));
+    const rootFor = (workingDirectory: string) =>
+      canvasProjectFileRoot(
+        { projectId, mode: "work", threadId },
+        sources({
+          project: project({ type: "work", root: main }),
+          thread: { projectId, workingDirectory: decodeThreadWorkingDirectory(workingDirectory) },
+        }),
+      );
+    expect(await rootFor("linked")).toBe(main);
+    // A link that stays inside the folder is followed as the folder it leads to.
+    expect(await rootFor("alias")).toBe(join(main, "alias"));
+    // A sub-folder that is gone leaves the folder itself.
+    expect(await rootFor("gone")).toBe(main);
   });
 
   it("is the extra folder a Work thread works in, and the main folder once that one is removed", async () => {

@@ -996,9 +996,11 @@ and every export are unchanged.
   Canvas's own thread opens a cited file from, so a path it offers opens that
   same file: a Code thread's own checkout, a managed worktree included, and a
   Work thread's working folder (its approved extra folder, or the Project's
-  own once that one is removed) and the sub-folder it works in. A thread of
-  another Project, one put away, or a checkout no longer the thread's has
-  none, and the search answers unavailable. The search reads names, never
+  own once that one is removed) and the sub-folder it works in, compared by
+  where each really leads, so a sub-folder that a link takes outside the
+  working folder, or one that is gone, leaves the working folder itself. A
+  thread of another Project, one put away, or a checkout no longer the
+  thread's has none, and the search answers unavailable. The search reads names, never
   a file's bytes, runs the confinement a Code search runs, skips `.git` and
   `node_modules`, offers no protected file, and stops at 12 files, 5,000
   entries, or 8 folders deep, saying so. The editor asks once typing pauses

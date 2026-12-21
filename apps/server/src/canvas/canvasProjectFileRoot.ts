@@ -1,3 +1,4 @@
+import { realpath } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import type {
   Project,
@@ -56,6 +57,14 @@ export async function canvasProjectFileRoot(
   const below = thread.workingDirectory;
   if (below === undefined || below === ".") return base;
   const root = resolve(base, below);
-  const inside = relative(base, root);
+  // Where both really lead, so a link in the sub-folder's path cannot take
+  // the listing past the folder the thread was given. A sub-folder that is
+  // gone, or that leads outside, leaves the folder itself.
+  const [realBase, realRoot] = await Promise.all([
+    realpath(base).catch(() => undefined),
+    realpath(root).catch(() => undefined),
+  ]);
+  if (realBase === undefined || realRoot === undefined) return base;
+  const inside = relative(realBase, realRoot);
   return inside === "" || inside.startsWith("..") || isAbsolute(inside) ? base : root;
 }
