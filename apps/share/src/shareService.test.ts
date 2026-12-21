@@ -117,8 +117,11 @@ async function create(body: unknown = createBody()): Promise<Created> {
     method: "POST",
     body: JSON.stringify(body),
   });
-  expect(response.status).toBe(201);
-  return (await response.json()) as Created;
+  const answer: unknown = await response.json();
+  // A refused share fails with its refusal beside the status, so a fixture
+  // the service turns away says how.
+  expect({ status: response.status, answer }).toMatchObject({ status: 201 });
+  return answer as Created;
 }
 
 const owner = (secret: string) => ({ authorization: `Bearer ${secret}` });
@@ -2681,13 +2684,28 @@ describe("shared decks", () => {
       ],
     };
     // The page around the deck links within itself too: a contents list, and
-    // another deck.
+    // another deck, of two slides as every deck is, showing a design of its
+    // own, since a block is placed once.
+    const extra = {
+      blockId: "extra",
+      schemaVersion: 37,
+      kind: "design",
+      title: "Extra",
+      size: "slide",
+      frames: [
+        { frameId: "one", title: "One", html: '<section class="oct-slide"><h1>One</h1></section>' },
+        { frameId: "two", title: "Two", html: '<section class="oct-slide"><h1>Two</h1></section>' },
+      ],
+    };
     const aside = {
       blockId: "aside",
       schemaVersion: 37,
       kind: "deck",
       title: "Aside",
-      slides: [{ slideId: "s9", blockId: "slides", frameId: "close" }],
+      slides: [
+        { slideId: "s8", blockId: "extra", frameId: "one" },
+        { slideId: "s9", blockId: "extra", frameId: "two" },
+      ],
     };
     const body = createBody([
       { blockId: "opening", schemaVersion: 1, kind: "heading", level: 2, text: "Opening" },
@@ -2695,6 +2713,7 @@ describe("shared decks", () => {
       orbit,
       talk,
       { blockId: "closing", schemaVersion: 1, kind: "heading", level: 2, text: "Closing" },
+      extra,
       aside,
     ]);
     const created = await create({
@@ -2731,13 +2750,13 @@ describe("shared decks", () => {
     // So does every other link within the page: its contents, and another deck.
     expect(ran).toContain(`<a href="/s/${created.shareId}#opening">Opening</a>`);
     expect(ran).toContain(`<a href="/s/${created.shareId}#closing">Closing</a>`);
-    expect(ran).toContain(`<li><a href="/s/${created.shareId}#aside--s9">Close</a></li>`);
+    expect(ran).toContain(`<li><a href="/s/${created.shareId}#aside--s9">Two</a></li>`);
     expect(ran).not.toMatch(/href="#(opening|closing|aside[^"]*)"/);
     // Before Run the links stay on the page.
     expect(html).toContain('<a rel="prev" href="#review--s1">Previous</a>');
     expect(html).toContain('<li><a href="#review--s1">Intro</a></li>');
     expect(html).toContain('<a href="#opening">Opening</a>');
-    expect(html).toContain('<li><a href="#aside--s9">Close</a></li>');
+    expect(html).toContain('<li><a href="#aside--s9">Two</a></li>');
     const src = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
     const page = await fetch(src);
     expect(page.status).toBe(200);
