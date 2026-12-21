@@ -528,7 +528,7 @@ describe("recording Play", () => {
     expect(capture.restricted[0]).toHaveAttribute(TAB_RECORDING_TARGET);
     expect(capture.cropped).toEqual([]);
     // Nothing drawn over the stage reaches the video, so nothing is hidden.
-    expect(document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+    expect(window.document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
     await user.click(stopRecording);
     await within(player).findByText("Saved Search flow recording.mp4.");
     expect(capture.restricted[0]).not.toHaveAttribute(TAB_RECORDING_TARGET);
@@ -540,10 +540,10 @@ describe("recording Play", () => {
     await user.click(within(player).getByRole("button", { name: "Record" }));
     const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
     expect(capture.cropped).toHaveLength(1);
-    expect(document.documentElement).toHaveAttribute(TAB_RECORDING_CROPPED);
+    expect(window.document.documentElement).toHaveAttribute(TAB_RECORDING_CROPPED);
     await user.click(stopRecording);
     await within(player).findByText("Saved Search flow recording.mp4.");
-    expect(document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+    expect(window.document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
   });
 
   it("records nothing, and lets the capture go, when Play closes while the capture is being limited", async () => {
@@ -568,7 +568,7 @@ describe("recording Play", () => {
     cropping?.();
     await waitFor(() => expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]));
     expect(FakeMediaRecorder.made).toEqual([]);
-    expect(document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+    expect(window.document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
   });
 
   it("records nothing when the person closes the browser's prompt", async () => {
