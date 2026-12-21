@@ -85,7 +85,10 @@ export interface RichTextEditorProps {
   /** Opens the picture picker; `/` offers Image only when it is present. */
   readonly onInsertImage?: () => void;
   /** What `@` may mention, as the host lists it for this window. */
-  readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+  readonly searchReferences?: (
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<RichTextReferenceOption>>;
   /**
    * The block this text is, so a passage selected in it offers to ask the
    * agent about it, where the Canvas tab can send one.
@@ -378,8 +381,11 @@ export function RichTextEditor(props: RichTextEditorProps) {
       return undefined;
     }
     let current = true;
+    // Words typed within the pause make one search, and each search the words
+    // move past is dropped, on the host too.
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      void search(mentionQuery).then(
+      void search(mentionQuery, controller.signal).then(
         (options) => {
           if (!current) return;
           setMentionItems(
@@ -411,6 +417,7 @@ export function RichTextEditor(props: RichTextEditorProps) {
     return () => {
       current = false;
       clearTimeout(timer);
+      controller.abort();
     };
   }, [mentionQuery]);
 

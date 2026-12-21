@@ -20,7 +20,7 @@ describe("what @ offers in a Canvas document", () => {
       useInlineReferenceSearch(client as never, PROJECT, CANVAS, true),
     );
     const options = await result.current?.("Report");
-    expect(client.projectFiles).toHaveBeenCalledWith(expect.anything(), "report");
+    expect(client.projectFiles).toHaveBeenCalledWith(expect.anything(), "report", undefined);
     expect(options).toEqual([
       {
         href: "octant:file/finance/Q3%20report.xlsx",
@@ -29,6 +29,22 @@ describe("what @ offers in a Canvas document", () => {
       },
       { href: "octant:file/README.md", title: "README.md", meta: "README.md" },
     ]);
+  });
+
+  it("hands the file search the editor's signal, and asks nothing once the words moved on", async () => {
+    const client = clientWith(["README.md"]);
+    const { result } = renderHook(() =>
+      useInlineReferenceSearch(client as never, PROJECT, CANVAS, true),
+    );
+    const live = new AbortController();
+    await result.current?.("read", live.signal);
+    expect(client.projectFiles).toHaveBeenCalledWith(expect.anything(), "read", live.signal);
+
+    const passed = new AbortController();
+    passed.abort();
+    const options = await result.current?.("readm", passed.signal);
+    expect(client.projectFiles).toHaveBeenCalledTimes(1);
+    expect(options).toEqual([]);
   });
 
   it("asks for no files in a Canvas with no folder, or before a word is typed", async () => {

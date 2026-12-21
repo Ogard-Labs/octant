@@ -96,13 +96,17 @@ async function askHost(
  * `files` says the Canvas has a Project folder and the host checks the reader
  * before it lists one, and the threads this window lists. Nothing else is
  * asked of the host, and a name the reader may not open is drawn as text anyway.
+ * The editor's signal drops the file search once the words move on, so a walk
+ * of the folder never outlives the query that asked for it.
  */
 export function useInlineReferenceSearch(
   client: CanvasClient | undefined,
   projectId: ProjectId | null,
   ownCanvasId: string,
   files = false,
-): ((query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>) | undefined {
+):
+  | ((query: string, signal?: AbortSignal) => Promise<ReadonlyArray<RichTextReferenceOption>>)
+  | undefined {
   const threads = useContext(ThreadReferencesContext);
   return useMemo(() => {
     if (client === undefined && threads === undefined) return undefined;
@@ -112,7 +116,7 @@ export function useInlineReferenceSearch(
     } catch {
       ownId = undefined;
     }
-    return async (query: string) => {
+    return async (query: string, signal?: AbortSignal) => {
       const needle = query.trim().toLowerCase();
       const listed =
         client === undefined || projectId === null
@@ -134,10 +138,11 @@ export function useInlineReferenceSearch(
         client?.projectFiles === undefined ||
         ownId === undefined ||
         projectId === null ||
-        needle === ""
+        needle === "" ||
+        signal?.aborted === true
           ? []
           : await client
-              .projectFiles(ownId, needle)
+              .projectFiles(ownId, needle, signal)
               .then((answer) => (answer.kind === "listed" ? answer.paths : []))
               .catch(() => []);
       const fileOptions = found.slice(0, MATCHES_PER_KIND).map((path) => ({

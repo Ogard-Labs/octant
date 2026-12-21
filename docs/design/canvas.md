@@ -995,7 +995,9 @@ and every export are unchanged.
   none, and the search answers unavailable. The search reads names, never
   a file's bytes, runs the confinement a Code search runs, skips `.git` and
   `node_modules`, offers no protected file, and stops at 12 files, 5,000
-  entries, or 8 folders deep, saying so. A reader opens a named file through
+  entries, or 8 folders deep, saying so. The editor asks once typing pauses
+  for 120 ms and drops a search the words have moved past, so the host stops
+  walking the folder for it. A reader opens a named file through
   the file surface of the thread the Canvas belongs to, the same surface that
   opens a file a reply cites, which checks the reader again before it reads;
   a window without that surface, a Chat Canvas, a share, a public link, the

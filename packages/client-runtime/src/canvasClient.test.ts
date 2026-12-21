@@ -131,6 +131,11 @@ describe("createCanvasClient", () => {
       method: "GET",
       headers: { "x-octant-window-capability": "capability" },
     });
+
+    // A search the words moved past is dropped on the wire, not only ignored.
+    const controller = new AbortController();
+    await client.projectFiles?.(canvasId, "notes/q", controller.signal);
+    expect(fetchImpl.mock.calls[1]?.[1]?.signal).toBe(controller.signal);
   });
 
   it("asks the host for a design's images with the window capability and no cache", async () => {

@@ -139,9 +139,14 @@ export interface CanvasClient {
   /**
    * The files of a Canvas's own Project whose path holds the words, for `@`
    * in its editor. The host checks the reader and the Canvas's Project before
-   * it reads a single name. A host without the route omits it.
+   * it reads a single name. A host without the route omits it. The signal
+   * drops a search the words have moved past, on the host too.
    */
-  projectFiles?(canvasId: CanvasId, query: string): Promise<CanvasProjectFileList>;
+  projectFiles?(
+    canvasId: CanvasId,
+    query: string,
+    signal?: AbortSignal,
+  ): Promise<CanvasProjectFileList>;
   get(canvasId: CanvasId, versionId?: string): Promise<CanvasGetOutcome>;
   history(canvasId: CanvasId): Promise<CanvasHistoryOutcome>;
   /**
@@ -423,14 +428,14 @@ export function createCanvasClient(
         decodeHostAnswer(CanvasInventoryList),
       );
     },
-    projectFiles(canvasId, query) {
+    projectFiles(canvasId, query, signal) {
       const url = new URL("/api/canvas/project-files", options.baseUrl);
       url.searchParams.set("canvasId", String(canvasId));
       url.searchParams.set("query", query);
       return request(
         options.fetch,
         url.toString(),
-        { method: "GET", headers },
+        { method: "GET", headers, ...(signal === undefined ? {} : { signal }) },
         decodeHostAnswer(CanvasProjectFileList),
       );
     },

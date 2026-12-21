@@ -50,7 +50,10 @@ export interface CanvasDocumentEditRuntime {
   /** Adds a block a block made after it, such as the chart **Chart this** binds to a sheet. */
   readonly onAddBlockAfter?: (blockId: string, block: CanvasBlock) => void;
   /** What `@` in the text editor may name, as the host lists it for this window. */
-  readonly searchReferences?: (query: string) => Promise<ReadonlyArray<RichTextReferenceOption>>;
+  readonly searchReferences?: (
+    query: string,
+    signal?: AbortSignal,
+  ) => Promise<ReadonlyArray<RichTextReferenceOption>>;
 }
 
 /**
