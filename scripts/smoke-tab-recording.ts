@@ -16,6 +16,10 @@
 //
 // The fake media UI is left off the second run: it answers before the prompt
 // does, with the tab that asks, so no choice the prompt makes would count.
+// Chrome's prompt for the current tab ignores the automatic choice by title
+// and waits for a person, so the second run asks without `preferCurrentTab`:
+// the check under test reads what the prompt handed over, whichever prompt
+// that was, and every other option is the one the renderer asks with.
 //
 // Closing the prompt, a window, a screen, and sound are covered by the unit
 // tests; picking a window or a screen here would need the runner's screen
@@ -82,10 +86,14 @@ const PAGE = `<!doctype html>
   // What the prompt handed over, and how the crop answered, for the log.
   const seen = {};
   window.smokeSeen = seen;
+  // The run that picks another tab asks the prompt that lists every tab.
+  const anyTab = new URLSearchParams(location.search).has("any-tab");
   const port = {
     ...real,
     getDisplayMedia: async (options) => {
-      const stream = await real.getDisplayMedia(options);
+      const { preferCurrentTab, ...listed } = options;
+      seen.preferCurrentTab = anyTab ? false : preferCurrentTab;
+      const stream = await real.getDisplayMedia(anyTab ? listed : options);
       const [track] = stream.getVideoTracks();
       seen.surface = track === undefined ? null : track.getSettings().displaySurface;
       seen.label = track === undefined ? null : track.label;
@@ -183,6 +191,7 @@ type Result =
     };
 
 interface Seen {
+  readonly preferCurrentTab?: boolean;
   readonly surface?: string | null;
   readonly label?: string | null;
   readonly handle?: unknown;
@@ -208,15 +217,19 @@ async function pressRecord(
     if (picks === "other-tab") {
       const other = await context.newPage();
       await other.goto(`${origin}/other`);
+      // The prompt matches the tab's title, so it must be in place before anyone asks.
+      const title = await other.title();
+      if (title !== OTHER_TITLE) throw new Error(`The other tab reads "${title}".`);
     }
     const page = await context.newPage();
-    await page.goto(`${origin}/`);
+    await page.goto(picks === "other-tab" ? `${origin}/?any-tab` : `${origin}/`);
+    await page.bringToFront();
     await page.waitForFunction(() => "smokeSupport" in window, undefined, { timeout: 10_000 });
     const support = await page.evaluate(() => Reflect.get(window, "smokeSupport"));
     // A real press, so the page holds the activation the share prompt needs.
     await page.click("#record");
     const answered = await page
-      .waitForFunction(() => "smokeResult" in window, undefined, { timeout: 30_000 })
+      .waitForFunction(() => "smokeResult" in window, undefined, { timeout: 20_000 })
       .then(
         () => true,
         () => false,
