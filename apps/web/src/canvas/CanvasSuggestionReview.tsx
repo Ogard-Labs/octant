@@ -279,6 +279,15 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
         titleId={CANVAS_SUGGESTION_REVIEW_TITLE_ID}
       />
       <div className="canvas-suggestion-review__body">
+        {suggestion.earlierDecisionsCleared === true ? (
+          <OctantAlert
+            className="canvas-suggestion-review__replaced"
+            layout="row"
+            testId="canvas-suggestion-replaced"
+          >
+            The agent replaced its suggestion, so your earlier decisions were cleared.
+          </OctantAlert>
+        ) : null}
         {views === undefined ? (
           <p className="canvas-suggestion-review__note" role="status">
             {props.baseError ?? "Loading the Canvas the agent started from…"}

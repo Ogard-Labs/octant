@@ -167,6 +167,11 @@ export const CanvasSuggestionView = Schema.Struct({
    * can only be dismissed: no change of it can be accepted any more.
    */
   stale: Schema.Boolean,
+  /**
+   * This suggestion replaced one the person had begun deciding, so those
+   * decisions were cleared. Set until the person decides on this one.
+   */
+  earlierDecisionsCleared: Schema.optional(Schema.Literal(true)),
 });
 export type CanvasSuggestionView = typeof CanvasSuggestionView.Type;
 

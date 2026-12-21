@@ -3460,7 +3460,10 @@ and a decision can be changed until the last one is made. Each decision is
 journaled as `canvas.suggestion-decided@1`. A decision names the suggestions
 as the review read them, so one made on a suggestion the agent has since
 replaced, or decided elsewhere since, is refused and the review reads the
-suggestion again. When no change is left undecided,
+suggestion again. Decisions belong to the suggestion they were made on, so
+when the agent replaces one the person had begun deciding, the review says
+"The agent replaced its suggestion, so your earlier decisions were cleared."
+until the person decides on the new one. When no change is left undecided,
 the accepted ones are composed onto the head and written as one version stamped
 `agent-turn` with the agent as its author, checked whole as any version is;
 the rejected ones are never written. If every change is rejected, nothing is

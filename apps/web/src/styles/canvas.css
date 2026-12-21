@@ -5774,6 +5774,10 @@
   margin: var(--oct-space-2) 0 0;
 }
 
+.canvas-suggestion-review__replaced {
+  margin: 0 0 var(--oct-space-2);
+}
+
 .canvas-suggestion-review__count {
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);

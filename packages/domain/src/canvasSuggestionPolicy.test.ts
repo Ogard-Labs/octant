@@ -384,6 +384,38 @@ describe("the pending suggestion, rebuilt from the journal", () => {
     expect(cleared).toEqual({ sequence: 2 });
   });
 
+  it("says the person's earlier decisions were cleared when the agent replaces a suggestion they began deciding", () => {
+    const twoChanges = definition([text("a", "Alpha, sharper"), text("b", "Beta, sharper")]);
+    const decideA = (sequence: number) =>
+      decodeCanvasSuggestionEvent({
+        kind: "decided",
+        event: {
+          canvasId: ids.canvas,
+          sequence,
+          suggestionId: ids.suggestion,
+          scope: { kind: "change", changeId: "block:a" },
+          decision: "accepted",
+          decidedAt: now,
+        },
+      });
+    // Replacing an undecided suggestion clears nothing.
+    const untouched = applyCanvasSuggestionEvent(
+      pendingState(twoChanges),
+      proposedEvent(twoChanges, 2),
+    );
+    expect(canvasSuggestionView(untouched, head(base))).not.toHaveProperty(
+      "earlierDecisionsCleared",
+    );
+    const begun = applyCanvasSuggestionEvent(pendingState(twoChanges), decideA(2));
+    const replaced = applyCanvasSuggestionEvent(begun, proposedEvent(twoChanges, 3));
+    expect(replaced.pending?.decisions).toEqual([]);
+    expect(canvasSuggestionView(replaced, head(base))?.earlierDecisionsCleared).toBe(true);
+    // The person's first decision on the replacement retires the note.
+    const decidedAgain = applyCanvasSuggestionEvent(replaced, decideA(4));
+    expect(decidedAgain.pending).toBeDefined();
+    expect(decidedAgain.pending).not.toHaveProperty("earlierDecisionsCleared");
+  });
+
   it("reads as stale once the head moves on", () => {
     const state = pendingState(proposed);
     expect(canvasSuggestionView(state, head(base))?.stale).toBe(false);

@@ -74,6 +74,7 @@ import {
   CANVAS_FILE_REFERENCES_SCENE,
   CANVAS_SELECTION_ASK_SCENE,
   CANVAS_SUGGESTION_NOTICES_SCENE,
+  CANVAS_SUGGESTION_REPLACED_SCENE,
   CANVAS_SUGGESTION_REVIEW_SCENE,
 } from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
@@ -809,7 +810,10 @@ const SUGGESTION_BASE = suggestionDefinition(
   ],
 );
 
-function suggestionView(stale: boolean): CanvasSuggestionView {
+function suggestionView(
+  stale: boolean,
+  replaced: "replaced-after-decisions" | undefined = undefined,
+): CanvasSuggestionView {
   return decodeCanvasSuggestionView({
     suggestionId: "a5000000-0000-4000-8000-000000000001",
     baseVersionId: "a5000000-0000-4000-8000-000000000002",
@@ -839,17 +843,19 @@ function suggestionView(stale: boolean): CanvasSuggestionView {
       { changeId: "block:talk", kind: "changed", blockId: "talk" },
       { changeId: "block:closing", kind: "added", blockId: "closing" },
     ],
-    decisions: stale
-      ? []
-      : [
-          { changeId: "canvas", decision: "rejected" },
-          { changeId: "block:intro", decision: "accepted" },
-        ],
+    decisions:
+      stale || replaced !== undefined
+        ? []
+        : [
+            { changeId: "canvas", decision: "rejected" },
+            { changeId: "block:intro", decision: "accepted" },
+          ],
     stale,
+    ...(replaced === undefined ? {} : { earlierDecisionsCleared: true }),
   });
 }
 
-function SuggestionReviewScene() {
+function SuggestionReviewScene(props: { readonly replaced?: "replaced-after-decisions" }) {
   return (
     <OctantDialog
       className="canvas-suggestion-dialog"
@@ -864,7 +870,7 @@ function SuggestionReviewScene() {
         busy={false}
         onClose={() => undefined}
         onDecide={() => undefined}
-        suggestion={suggestionView(false)}
+        suggestion={suggestionView(false, props.replaced)}
       />
     </OctantDialog>
   );
@@ -1356,6 +1362,11 @@ export const CANVAS_LOOK_RENDERERS = [
     id: CANVAS_SUGGESTION_NOTICES_SCENE,
     render: () => <SuggestionNoticesScene />,
     settled: drawn('[data-scene-part="stale"] .canvas-suggestion-notice'),
+  },
+  {
+    id: CANVAS_SUGGESTION_REPLACED_SCENE,
+    render: () => <SuggestionReviewScene replaced="replaced-after-decisions" />,
+    settled: drawn(".canvas-suggestion-review__cells"),
   },
   {
     id: CANVAS_IMAGE_PICKER_SCENE,

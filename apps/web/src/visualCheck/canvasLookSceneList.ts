@@ -42,6 +42,8 @@ export const CANVAS_SELECTION_ASK_SCENE = "canvas-selection-ask";
 export const CANVAS_SUGGESTION_REVIEW_SCENE = "canvas-suggestion-review";
 /** The line above a Canvas while a suggestion waits, and once the Canvas moved on from it. */
 export const CANVAS_SUGGESTION_NOTICES_SCENE = "canvas-suggestion-notices";
+/** The review of a suggestion that replaced one the person had begun deciding. */
+export const CANVAS_SUGGESTION_REPLACED_SCENE = "canvas-suggestion-replaced";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -75,4 +77,5 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   { id: CANVAS_SELECTION_ASK_SCENE },
   { id: CANVAS_SUGGESTION_REVIEW_SCENE },
   { id: CANVAS_SUGGESTION_NOTICES_SCENE },
+  { id: CANVAS_SUGGESTION_REPLACED_SCENE },
 ];

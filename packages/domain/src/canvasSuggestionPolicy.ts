@@ -272,6 +272,11 @@ export function composeCanvasSuggestion(
 
 export interface CanvasPendingSuggestion extends CanvasSuggestion {
   readonly decisions: ReadonlyArray<CanvasSuggestionDecisionEntry>;
+  /**
+   * It replaced a suggestion the person had begun deciding, whose decisions
+   * went with it, until the person decides on this one.
+   */
+  readonly earlierDecisionsCleared?: true;
 }
 
 /**
@@ -325,9 +330,18 @@ export function applyCanvasSuggestionEvent(
   if (sequence <= state.sequence) return state;
   if (event.kind === "proposed") {
     const { suggestion } = event.event;
-    return suggestion.changes.length === 0
-      ? { sequence }
-      : { sequence, pending: { ...suggestion, decisions: [] } };
+    if (suggestion.changes.length === 0) return { sequence };
+    // Decisions belong to the suggestion they were made on, so a replacement
+    // starts undecided and says the person's earlier decisions were cleared.
+    const cleared = (state.pending?.decisions.length ?? 0) > 0;
+    return {
+      sequence,
+      pending: {
+        ...suggestion,
+        decisions: [],
+        ...(cleared ? { earlierDecisionsCleared: true as const } : {}),
+      },
+    };
   }
   const pending = state.pending;
   if (pending === undefined || String(pending.suggestionId) !== String(event.event.suggestionId)) {
@@ -344,9 +358,9 @@ export function applyCanvasSuggestionEvent(
     };
   }
   const decisions = withDecision(pending, event.event.scope, event.event.decision);
-  return everyChangeDecided(pending, decisions)
-    ? { sequence }
-    : { sequence, pending: { ...pending, decisions } };
+  if (everyChangeDecided(pending, decisions)) return { sequence };
+  const { earlierDecisionsCleared: _shown, ...decidedOn } = pending;
+  return { sequence, pending: { ...decidedOn, decisions } };
 }
 
 /** Whether the head has moved on from the version a suggestion was made against. */

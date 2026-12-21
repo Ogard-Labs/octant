@@ -280,6 +280,31 @@ describe("canvas suggestion review", () => {
     expect(onDecide).toHaveBeenCalledWith({ kind: "all" }, "rejected");
   });
 
+  it("says when the agent replaced a suggestion the person had begun deciding", () => {
+    const { rerender } = render(
+      <CanvasSuggestionReview
+        base={base}
+        busy={false}
+        onClose={() => undefined}
+        onDecide={() => undefined}
+        suggestion={view({ earlierDecisionsCleared: true })}
+      />,
+    );
+    expect(screen.getByTestId("canvas-suggestion-replaced")).toHaveTextContent(
+      "The agent replaced its suggestion, so your earlier decisions were cleared.",
+    );
+    rerender(
+      <CanvasSuggestionReview
+        base={base}
+        busy={false}
+        onClose={() => undefined}
+        onDecide={() => undefined}
+        suggestion={view()}
+      />,
+    );
+    expect(screen.queryByTestId("canvas-suggestion-replaced")).toBeNull();
+  });
+
   it("waits for the version the agent started from before it compares", () => {
     render(
       <CanvasSuggestionReview
