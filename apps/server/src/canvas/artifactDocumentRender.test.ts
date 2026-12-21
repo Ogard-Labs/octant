@@ -14,7 +14,10 @@ import {
   opsDashboardExampleBlocks,
   settingsScreenExampleBlock,
 } from "@octant/domain";
-import { CANVAS_EXPORT_BODY_MAX_BYTES } from "@octant/contracts/canvas-export";
+import {
+  CANVAS_EXPORT_BODY_MAX_BYTES,
+  CANVAS_HTML_FILE_IMAGES_MAX_BYTES,
+} from "@octant/contracts/canvas-export";
 import { contrastRatio } from "@octant/theme/color";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
@@ -1783,6 +1786,57 @@ describe("a Canvas as one HTML file", () => {
     expect(destination.body).toMatch(
       /<text[^>]*text-anchor="middle">A sketch of the sign-up screen<\/text>/,
     );
+  });
+
+  it("charges a board's picture to the file's image budget once, so a large one is drawn", () => {
+    // Larger than a third of the budget: three charges would leave it out.
+    const large = "A".repeat(Math.ceil((CANVAS_HTML_FILE_IMAGES_MAX_BYTES / 3) * 0.45) * 4);
+    const sketch = decodeCanvasBlock({
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "66666666-6666-4666-8666-666666666666",
+      alt: "A sketch of the sign-up screen",
+    });
+    const board = decodeCanvasBlock({
+      blockId: "flow",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [
+        { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+        {
+          itemId: "screen",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 300,
+          y: 20,
+          width: 320,
+          height: 200,
+        },
+      ],
+    });
+    const drawn = renderCanvasHtmlFile(
+      { title: "Sign-up", blocks: [sketch, board] },
+      {
+        designAssets: new Map([
+          [
+            "sketch",
+            [
+              {
+                assetId: "image" as never,
+                status: "resolved" as const,
+                mediaType: "image/png" as const,
+                data: large,
+              },
+            ],
+          ],
+        ]),
+      },
+    );
+    if (drawn.kind !== "rendered") throw new Error("expected a file");
+    expect(drawn.imagesLeftOut).toBe(0);
+    expect(drawn.body.split('<image href="data:image/png;base64,').length - 1).toBe(1);
+    expect(drawn.body).toContain("<li>Image: A sketch of the sign-up screen</li>");
   });
 
   it("carries no host path, file path, or image identity", () => {

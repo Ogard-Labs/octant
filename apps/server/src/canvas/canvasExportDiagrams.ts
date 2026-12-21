@@ -672,18 +672,16 @@ function tint(ink: string, amount: number): string {
 const WHITEBOARD_EXPORT_WIDTH = 760;
 
 /**
- * A picture a board places, as the export can draw it: the image block's alt
- * text, and its picture as an inline image when the export carries one.
+ * The pictures a board places, as the export can draw them, by the image
+ * block each names: its alt text, which every reading of the board uses, and
+ * its picture's address, which only the drawing asks for, once a picture, so
+ * a picture is charged to the export's image budget once.
  */
-export interface CanvasExportBoardPicture {
-  readonly alt: string;
-  /** A `data:` address the export already holds, or undefined to draw the alt text. */
-  readonly address?: string | undefined;
+export interface CanvasExportBoardPictures {
+  readonly alt: (imageBlockId: string) => string | undefined;
+  /** A `data:` address for the picture, or undefined to draw the alt text. */
+  readonly address: (imageBlockId: string) => string | undefined;
 }
-
-export type CanvasExportBoardPictures = (
-  imageBlockId: string,
-) => CanvasExportBoardPicture | undefined;
 
 function whiteboardItemMarkup(
   placed: WhiteboardPlacedItem,
@@ -694,18 +692,19 @@ function whiteboardItemMarkup(
   const type = WHITEBOARD_TYPE[role];
   const parts: string[] = [];
   if (item.type === "image") {
-    const picture = pictures?.(String(item.imageBlockId));
+    const imageBlockId = String(item.imageBlockId);
+    const address = pictures?.address(imageBlockId);
     parts.push(box(area.x, area.y, area.width, area.height, { radius: 4, fill: FILL }));
     // Only an inline picture is drawn: the export names nothing outside itself.
-    if (picture?.address?.startsWith("data:") === true) {
+    if (address?.startsWith("data:") === true) {
       parts.push(
-        `<image href="${escapeXml(picture.address)}" x="${round(area.x)}" y="${round(area.y)}" width="${round(area.width)}" height="${round(area.height)}" preserveAspectRatio="xMidYMid meet"/>`,
+        `<image href="${escapeXml(address)}" x="${round(area.x)}" y="${round(area.y)}" width="${round(area.width)}" height="${round(area.height)}" preserveAspectRatio="xMidYMid meet"/>`,
       );
       return parts.join("");
     }
     const labelType = WHITEBOARD_TYPE.label;
     const words = wrapWhiteboardText(
-      label(picture?.alt ?? "Image"),
+      label(pictures?.alt(imageBlockId) ?? "Image"),
       area.width - WHITEBOARD_PADDING * 2,
       "label",
       Math.max(1, Math.floor((area.height - WHITEBOARD_PADDING * 2) / labelType.lineHeight)),

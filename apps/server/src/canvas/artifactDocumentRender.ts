@@ -513,22 +513,29 @@ function renderDocument(
     captioned(block, drawn(documentProseBlock(block, prose)), prose);
   // A whiteboard's pictures are the image blocks it places, which read in the
   // board and nowhere else: each reads as its alt text, and the HTML form
-  // draws the picture from the export's own images when it has one.
+  // draws the picture from the export's own images when it has one. Only the
+  // drawing asks for the address, once a picture, so the picture is charged
+  // to the file's image budget once.
   const boardImages = new Map(
     definition.blocks
       .filter((block) => block.kind === "image")
       .map((block) => [String(block.blockId), block] as const),
   );
-  const boardPictures: CanvasExportBoardPictures = (imageBlockId) => {
-    const image = boardImages.get(imageBlockId);
-    if (image === undefined) return undefined;
-    const alt = reading(image.alt);
-    if (format !== "html" || options.images === undefined) return { alt };
-    if (!canvasImageBlockDrawsPicture(image)) return { alt };
-    const address = options.images
-      .forDesign({ blockId: image.blockId, assets: canvasImageBlockAssets(image) })
-      .address(String(CANVAS_IMAGE_BLOCK_ASSET_ID));
-    return { alt, address };
+  const boardPictures: CanvasExportBoardPictures = {
+    alt: (imageBlockId) => {
+      const image = boardImages.get(imageBlockId);
+      return image === undefined ? undefined : reading(image.alt);
+    },
+    address: (imageBlockId) => {
+      const image = boardImages.get(imageBlockId);
+      if (image === undefined || format !== "html" || options.images === undefined) {
+        return undefined;
+      }
+      if (!canvasImageBlockDrawsPicture(image)) return undefined;
+      return options.images
+        .forDesign({ blockId: image.blockId, assets: canvasImageBlockAssets(image) })
+        .address(String(CANVAS_IMAGE_BLOCK_ASSET_ID));
+    },
   };
   // A design's frames are drawn only in the HTML form and only as written by
   // acknowledgement; a design the export cannot draw reads as its titles.
@@ -1796,7 +1803,7 @@ function whiteboardPieces(
   block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>,
   pictures: CanvasExportBoardPictures | undefined,
 ): ReadonlyArray<Piece> {
-  const outline = whiteboardOutline(block, (imageBlockId) => pictures?.(imageBlockId)?.alt);
+  const outline = whiteboardOutline(block, pictures?.alt);
   const pieces: Piece[] = [];
   for (const group of outline.groups) {
     pieces.push({
