@@ -110,8 +110,9 @@ These rules hold for every phase and are not reopened by any slice:
   a Tools off conversation, the phone shows the history read-only and
   directs the person to the desktop to reply. The bounded list carries
   the same optional `toolsOff` flag as the thread. An older host may omit
-  it from the list. Once the live or saved page confirms Tools off, keep
-  that restriction for this pairing across list refreshes. Exclude the
+  it from the list. Once a list, live page or saved page confirms Tools
+  off, keep that restriction for the pairing across list refreshes.
+  Ignore responses from a previous pairing key. Exclude the
   conversation from sharing and queued sends. Hide its title and history
   when the pairing loses access. The host remains authoritative.
 - **Search and resume.** Go to anything keeps the query across layout

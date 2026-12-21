@@ -421,7 +421,10 @@ against the thread even if the reply is withheld. Rebuilding the usage
 ledger never resends a message. Queue recovery, routines, child admission,
 external tools, context transfers and background work check the saved choice
 before using a thread. A paired browser acting as the host's person shows these
-threads read-only. It omits the sharing action. A phone or browser cannot
+threads read-only. Either the list or the matching thread can confirm Tools
+off. Later lists that omit the flag cannot restore write access. The paired
+browser waits for the matching thread before offering Share and omits it for
+Tools off. A phone or browser cannot
 turn an ordinary draft into a Tools off conversation by choosing a model
 or leaving out a folder.
 
