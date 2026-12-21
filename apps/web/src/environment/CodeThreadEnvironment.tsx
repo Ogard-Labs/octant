@@ -870,8 +870,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             props.repositoryControls.unavailable ? null : (
               <EnvironmentRow
                 icon={FolderOpen}
-                label="Thread repositories"
-                detail="Manage"
+                label="Thread folders and repositories"
                 onClick={() => setRepositoryThread(props.tab.threadId)}
               />
             )}

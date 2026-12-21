@@ -129,6 +129,18 @@ function fixture(
 }
 
 describe("thread repository agent tools", () => {
+  it("identifies plain folder grants and keeps Git operations out of them", async () => {
+    const f = fixture({}, [{ ...grant, plainFolder: true }]);
+    expect(await f.call({ operation: "list" })).toMatchObject({
+      result: { repositories: [{ ...grant, plainFolder: true }] },
+      isError: false,
+    });
+    expect(await f.call(diff)).toMatchObject({ isError: true });
+    expect(f.execute).not.toHaveBeenCalled();
+    expect(await f.call(read)).toMatchObject({ isError: false });
+    expect(f.execute).toHaveBeenCalledOnce();
+  });
+
   it("blocks worktree diffs and cancels pending approvals when the turn closes", async () => {
     const f = fixture({}, [second]);
     expect(await f.call({ ...diff, checkoutId: other })).toMatchObject({ isError: true });
