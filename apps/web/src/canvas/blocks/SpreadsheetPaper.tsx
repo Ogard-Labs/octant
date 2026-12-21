@@ -120,23 +120,29 @@ function SheetOnPaper(props: {
                     data-tone={tone?.tone}
                     key={column.id}
                   >
-                    {bar === undefined ? null : (
-                      <span aria-hidden="true" className="canvas-spreadsheet__bar">
-                        <span
-                          className="canvas-spreadsheet__bar-fill"
-                          style={{
-                            background: bar.negative
-                              ? SPREADSHEET_NEGATIVE_BAR_FILL
-                              : SPREADSHEET_BAR_FILL,
-                            left: `${String(bar.start * 100)}%`,
-                            width: `${String((bar.end - bar.start) * 100)}%`,
-                          }}
-                        />
+                    {bar === undefined ? (
+                      <span className="canvas-spreadsheet__value">
+                        {formatSpreadsheetCell(display, column)}
+                      </span>
+                    ) : (
+                      <span className="canvas-spreadsheet__barred">
+                        <span aria-hidden="true" className="canvas-spreadsheet__bar">
+                          <span
+                            className="canvas-spreadsheet__bar-fill"
+                            style={{
+                              background: bar.negative
+                                ? SPREADSHEET_NEGATIVE_BAR_FILL
+                                : SPREADSHEET_BAR_FILL,
+                              left: `${String(bar.start * 100)}%`,
+                              width: `${String((bar.end - bar.start) * 100)}%`,
+                            }}
+                          />
+                        </span>
+                        <span className="canvas-spreadsheet__value">
+                          {formatSpreadsheetCell(display, column)}
+                        </span>
                       </span>
                     )}
-                    <span className="canvas-spreadsheet__value">
-                      {formatSpreadsheetCell(display, column)}
-                    </span>
                     {tone?.badge === undefined ? null : (
                       <span className="canvas-spreadsheet__badge">{tone.badge}</span>
                     )}

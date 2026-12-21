@@ -1033,7 +1033,9 @@ and the envelope, refused every sheet with a cell.
   `dataBars` (up to 8) draws in-cell bars over a numeric range of the same
   sheet, on one scale from the least value or zero to the greatest, so a
   negative value runs back from the zero line in the diverging colour; a range
-  with no two different values draws none.
+  with no two different values draws none. A bar has a faint track of its own
+  beside its value, which stays set to the right at full contrast: no bar ever
+  covers a number.
 - **XLSX.** An exported workbook carries the sheet as it is drawn: the header
   row in bold over a rule, always frozen with the sheet's frozen rows and
   columns, column widths, each column's number format (a date column's ISO

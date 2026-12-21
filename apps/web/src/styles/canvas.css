@@ -7569,7 +7569,12 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font-family: var(--oct-font-mono);
 }
 
+/* The frame fits the columns, so no bordered room stands empty past the last
+   one; a sheet wider than its block scrolls inside the frame. */
 .canvas-spreadsheet__scroll {
+  justify-self: start;
+  width: fit-content;
+  max-width: 100%;
   max-height: 480px;
   overflow: auto;
   border-radius: var(--oct-radius-md);
@@ -7638,8 +7643,10 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   font-weight: var(--oct-weight-medium);
 }
 
-.canvas-spreadsheet__column--number,
-.canvas-spreadsheet__cell--number {
+/* Figures are set to the right, past the grid's own left setting for its
+   cells, which outranked a class alone and set them to the left. */
+.canvas-spreadsheet__grid .canvas-spreadsheet__column--number,
+.canvas-spreadsheet__grid .canvas-spreadsheet__cell--number {
   text-align: right;
 }
 
@@ -7755,11 +7762,25 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   color: var(--oct-meta);
 }
 
-/* A data bar sits behind the value it measures, so the number is still the
-   reading; the bar's colour comes inline from the shared scale roles. */
+/* A data bar has a track of its own beside the value it measures, and the
+   value stays set to the right at full contrast. Drawn behind the value, a
+   bar's tint ran under the digits ("-8.0%" read through it) and a long value
+   ran into its bar. The track is faint, so a short bar still reads against
+   the room it could fill, and a bar below zero runs left of zero's place in
+   it; the bar's colour comes inline from the shared scale roles. */
+.canvas-spreadsheet__barred {
+  display: grid;
+  grid-template-columns: minmax(var(--oct-space-4), 1fr) auto;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
 .canvas-spreadsheet__bar {
-  position: absolute;
-  inset: var(--oct-space-1);
+  position: relative;
+  height: var(--oct-space-2);
+  overflow: hidden;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
   pointer-events: none;
 }
 
@@ -7769,11 +7790,17 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   bottom: 0;
   min-width: 2px;
   border-radius: 2px;
-  opacity: 0.35;
 }
 
 .canvas-spreadsheet__value {
   position: relative;
+}
+
+.canvas-spreadsheet__barred .canvas-spreadsheet__value {
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
 }
 
 .canvas-spreadsheet__fill-handle {

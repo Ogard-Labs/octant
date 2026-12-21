@@ -266,24 +266,32 @@ const SpreadsheetRowView = memo(function SpreadsheetRowView(props: {
               )
             ) : (
               <>
-                {bar === undefined ? null : (
-                  <span aria-hidden="true" className="canvas-spreadsheet__bar">
-                    <span
-                      className="canvas-spreadsheet__bar-fill"
-                      data-negative={bar.negative ? "true" : undefined}
-                      style={{
-                        background: bar.negative
-                          ? SPREADSHEET_NEGATIVE_BAR_FILL
-                          : SPREADSHEET_BAR_FILL,
-                        left: `${String(bar.start * 100)}%`,
-                        width: `${String((bar.end - bar.start) * 100)}%`,
-                      }}
-                    />
+                {bar === undefined ? (
+                  <span className="canvas-spreadsheet__value">
+                    {formatSpreadsheetCell(display, col)}
+                  </span>
+                ) : (
+                  // The bar has its own track beside the value, which no
+                  // part of the bar ever covers.
+                  <span className="canvas-spreadsheet__barred">
+                    <span aria-hidden="true" className="canvas-spreadsheet__bar">
+                      <span
+                        className="canvas-spreadsheet__bar-fill"
+                        data-negative={bar.negative ? "true" : undefined}
+                        style={{
+                          background: bar.negative
+                            ? SPREADSHEET_NEGATIVE_BAR_FILL
+                            : SPREADSHEET_BAR_FILL,
+                          left: `${String(bar.start * 100)}%`,
+                          width: `${String((bar.end - bar.start) * 100)}%`,
+                        }}
+                      />
+                    </span>
+                    <span className="canvas-spreadsheet__value">
+                      {formatSpreadsheetCell(display, col)}
+                    </span>
                   </span>
                 )}
-                <span className="canvas-spreadsheet__value">
-                  {formatSpreadsheetCell(display, col)}
-                </span>
                 {cond?.badge === undefined ? null : (
                   <span className="canvas-spreadsheet__badge">{cond.badge}</span>
                 )}
