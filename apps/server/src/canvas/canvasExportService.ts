@@ -201,7 +201,6 @@ type PendingExport =
 const decodeApprovalId = Schema.decodeUnknownSync(CanvasExportApprovalId);
 const decodeRecordId = Schema.decodeUnknownSync(CanvasExportRecordId);
 
-/** A deck's slides drawn once for every reader who steps through them, or why not. */
 /**
  * The version a share's images are resolved for, so the stills of its
  * slides that run script are drawn from that version's own pages.
@@ -211,6 +210,7 @@ export interface CanvasShareImagesVersion {
   readonly versionId: CanvasVersionId;
 }
 
+/** A deck's slides drawn once for every reader who steps through them, or why not. */
 type DrawnSlides =
   | { readonly kind: "drawn"; readonly pictures: ReadonlyArray<Uint8Array> }
   | { readonly kind: "unavailable"; readonly message: string };
@@ -219,6 +219,7 @@ type DrawnSlides =
 const SLIDE_PICTURE_DECKS_KEPT = 3;
 
 const NO_SLIDE_BROWSER = "This computer has no browser to draw slides with.";
+const BUSY_DRAWING_SLIDES = "This computer is drawing other pictures. Try again in a moment.";
 
 function refused(code: CanvasExportRefusal["code"], message: string): CanvasExportRefusal {
   return { kind: "refused", code, message };
@@ -243,7 +244,13 @@ export class CanvasExportService {
    * version, deck, and frame theme: one drawing serves every slide a reader
    * steps to, and a version never changes, so a drawing never goes stale.
    */
-  readonly #slidePictures = new Map<string, Promise<DrawnSlides>>();
+  readonly #slidePictures = new Map<string, DrawnSlides>();
+  /**
+   * The decks being drawn, by the same key: a reader who asks for one meets
+   * its drawing rather than starting another, and a drawing stays here, not
+   * among those kept, until it ends, so none is ever dropped while it runs.
+   */
+  readonly #drawingSlides = new Map<string, Promise<DrawnSlides>>();
 
   constructor(options: CanvasExportServiceOptions) {
     this.#load = options.load;
@@ -1072,28 +1079,36 @@ export class CanvasExportService {
     if (renderer === undefined || !(await renderer.available())) {
       return { kind: "unavailable", message: NO_SLIDE_BROWSER };
     }
+    // The deck is drawn in the theme it resolves to, which also names it,
+    // so a reader who named no theme and one who named the same theme in
+    // another order meet one drawing.
+    const theme = resolvedPictureTheme(frameTheme);
     const key = JSON.stringify([
       String(document.canvasId),
       String(document.versionId),
       String(deckBlockId),
-      frameTheme ?? null,
+      theme,
     ]);
-    let drawing = this.#slidePictures.get(key);
-    if (drawing === undefined) {
-      drawing = this.#drawDeckSlides(renderer, document, definition, deckBlockId, frameTheme);
+    const kept = this.#slidePictures.get(key);
+    if (kept !== undefined) {
+      this.#slidePictures.delete(key);
+      this.#slidePictures.set(key, kept);
+      return kept;
+    }
+    const running = this.#drawingSlides.get(key);
+    if (running !== undefined) return running;
+    const drawing = this.#drawDeckSlides(renderer, document, definition, deckBlockId, theme);
+    this.#drawingSlides.set(key, drawing);
+    const drawn = await drawing;
+    this.#drawingSlides.delete(key);
+    // A drawing that failed is tried again by the next reader who asks.
+    if (drawn.kind === "drawn") {
       while (this.#slidePictures.size >= SLIDE_PICTURE_DECKS_KEPT) {
         const oldest = this.#slidePictures.keys().next().value;
         if (oldest === undefined) break;
         this.#slidePictures.delete(oldest);
       }
-    } else {
-      this.#slidePictures.delete(key);
-    }
-    this.#slidePictures.set(key, drawing);
-    const drawn = await drawing;
-    // A drawing that failed is tried again by the next reader who asks.
-    if (drawn.kind !== "drawn" && this.#slidePictures.get(key) === drawing) {
-      this.#slidePictures.delete(key);
+      this.#slidePictures.set(key, drawn);
     }
     return drawn;
   }
@@ -1136,7 +1151,9 @@ export class CanvasExportService {
             ? NO_SLIDE_BROWSER
             : drawn.reason === "no-renderer"
               ? "This build carries no Canvas renderer to draw slides with."
-              : "The browser could not draw this deck.",
+              : drawn.reason === "busy"
+                ? BUSY_DRAWING_SLIDES
+                : "The browser could not draw this deck.",
       };
     } catch {
       return { kind: "unavailable", message: "The browser could not draw this deck." };
@@ -1191,7 +1208,9 @@ export class CanvasExportService {
           ? "This host has no browser to draw pictures with. Export as HTML or Markdown instead."
           : drawn.reason === "no-renderer"
             ? "This build carries no Canvas renderer to draw pictures with."
-            : "The browser could not draw this Canvas.",
+            : drawn.reason === "busy"
+              ? "This computer is drawing other pictures. Try exporting again in a moment."
+              : "The browser could not draw this Canvas.",
       );
     }
     const slides = subject.kind === "slides" ? deckSlides(subject) : [];
@@ -1518,6 +1537,22 @@ function pictureSubject(
  */
 function pictureFrameTheme(frameTheme: CanvasExportFrameTheme | undefined): DesignFrameThemeValues {
   return frameTheme ?? defaultWorkspaceFrameTheme("light");
+}
+
+/**
+ * The theme a deck's pictures are drawn in, written one way: the look's or
+ * the reader's, or light when neither names one, as `pictureFrameTheme`
+ * draws it, with each token once, its last value, in name order, as a page
+ * reads them.
+ */
+function resolvedPictureTheme(
+  frameTheme: CanvasExportFrameTheme | undefined,
+): CanvasExportFrameTheme {
+  const theme = pictureFrameTheme(frameTheme);
+  const tokens = [...new Map(theme.tokens.map(([name, value]) => [name, value] as const))].sort(
+    ([a], [b]) => (a < b ? -1 : a > b ? 1 : 0),
+  );
+  return { scheme: theme.scheme, tokens };
 }
 
 /**

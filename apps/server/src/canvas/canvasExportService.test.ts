@@ -34,7 +34,11 @@ import {
   decodeUtcTimestamp,
   type EventEnvelope,
 } from "@octant/contracts";
-import { canvasDeckSlideBlocks, canvasLookDesignSystem } from "@octant/domain";
+import {
+  canvasDeckSlideBlocks,
+  canvasLookDesignSystem,
+  defaultWorkspaceFrameTheme,
+} from "@octant/domain";
 import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { ExtensionEffectiveState } from "@octant/contracts/extensions";
@@ -930,6 +934,81 @@ describe("canvas export service", () => {
       kind: "unavailable",
       message: "This computer has no browser to draw slides with.",
     });
+    connection.close();
+  });
+
+  it("draws a deck once for every reader who asks while it is drawn, in the theme it resolves to", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const drawn = fakeRenderer(requests);
+    const held: Array<() => void> = [];
+    let busy = false;
+    const blocks = [
+      { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: {
+        available: async () => true,
+        // Each drawing waits until the test lets it go, or answers busy.
+        renderPictures: async (request) => {
+          if (busy) return { kind: "unavailable", reason: "busy" };
+          await new Promise<void>((resolve) => held.push(resolve));
+          return drawn.renderPictures(request);
+        },
+      },
+    });
+    const ask = (slideId: string, frameTheme: CanvasExportFrameTheme | undefined) =>
+      service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId,
+        frameTheme,
+      });
+    // Two readers ask while the deck is drawn: they meet one drawing.
+    const first = ask("a", undefined);
+    const second = ask("b", undefined);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    held[0]?.();
+    expect(await first).toMatchObject({ kind: "drawn", position: 1 });
+    expect(await second).toMatchObject({ kind: "drawn", position: 2 });
+    expect(requests).toHaveLength(1);
+    // No theme draws light, so light named with its tokens in another order is the same drawing.
+    const light = defaultWorkspaceFrameTheme("light");
+    expect(await ask("a", { scheme: "light", tokens: [...light.tokens].reverse() })).toMatchObject({
+      kind: "drawn",
+    });
+    expect(requests).toHaveLength(1);
+    expect(held).toHaveLength(1);
+    // A computer already drawing as many as may wait says so, and keeps nothing.
+    busy = true;
+    const dark = { scheme: "dark" as const, tokens: [["--oct-bg", "#101010"] as const] };
+    expect(await ask("a", dark)).toEqual({
+      kind: "unavailable",
+      message: "This computer is drawing other pictures. Try again in a moment.",
+    });
+    busy = false;
+    const again = ask("a", dark);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held[1]?.();
+    expect(await again).toMatchObject({ kind: "drawn" });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.theme).toBe("dark");
     connection.close();
   });
 

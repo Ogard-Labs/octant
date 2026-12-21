@@ -1951,8 +1951,13 @@ reader's `frameTheme`. The form is a read under the same window
 authorization as the HTML file (a paired device's read grant included): it
 names no destination, holds no approval card, journals nothing, and goes
 back only to the reader. The host draws the deck whole once per version and
-frame theme and keeps the three decks drawn most recently, so stepping
-through a deck draws it once. A host with no browser, or one that cannot
+the frame theme it resolves to (light when none is named) and keeps the
+three decks drawn most recently, so stepping through a deck draws it once,
+and a reader who asks while it is drawn waits for that drawing. The host
+draws pictures one at a time, exports and shares' stills included, since
+each starts a browser of its own; four more may wait their turn, and one
+past those answers `unavailable`, "This computer is drawing other pictures.
+Try again in a moment." A host with no browser, or one that cannot
 draw the deck, answers `unavailable` with the reason, and the phone then
 shows the slide's title, its block as the phone draws blocks, its takeaway,
 the deck's header and footer, and the reason. The presenter's notes stay on

@@ -1,13 +1,14 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
   decodeCanvasDefinition,
 } from "@octant/contracts/canvas";
 import {
+  CANVAS_PICTURE_DRAWINGS_WAITING,
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
   canvasExportSheetsPage,
@@ -278,6 +279,53 @@ describe("a preview's watch on running designs under Reduce motion", () => {
     } finally {
       await rm(assets, { recursive: true, force: true });
     }
+  });
+});
+
+describe("picture drawings", () => {
+  it("draws one request at a time, lets a few wait in turn, and refuses one past them as busy", async () => {
+    const waiting: Array<() => void> = [];
+    let drawing = 0;
+    let mostAtOnce = 0;
+    const renderer = createPlaywrightCanvasPreviewRenderer({
+      webAssetsPath: "/nonexistent/web/dist",
+      executableCandidates: ["/nonexistent/chromium"],
+      executable: async () => true,
+      // Each drawing holds its browser until the test lets it go, then fails.
+      launch: async () => {
+        drawing += 1;
+        mostAtOnce = Math.max(mostAtOnce, drawing);
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        drawing -= 1;
+        throw new Error("Let go by the test.");
+      },
+    });
+    const ask = () =>
+      renderer.renderPictures({
+        format: "png",
+        theme: "light",
+        subject: {
+          kind: "frames",
+          frames: [{ page: "<p>a</p>", sandbox: "", width: 10, height: 10 }],
+        },
+      });
+    const asked = Array.from({ length: CANVAS_PICTURE_DRAWINGS_WAITING + 1 }, ask);
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    // One drawing runs and the rest wait for it, so one more is refused at once.
+    await expect(ask()).resolves.toEqual({ kind: "unavailable", reason: "busy" });
+    for (let turn = 1; turn <= asked.length; turn += 1) {
+      await vi.waitFor(() => expect(waiting).toHaveLength(turn));
+      waiting[turn - 1]?.();
+    }
+    for (const outcome of await Promise.all(asked)) {
+      expect(outcome).toEqual({ kind: "unavailable", reason: "failed" });
+    }
+    expect(mostAtOnce).toBe(1);
+    // With none waiting, the next is drawn rather than refused.
+    const next = ask();
+    await vi.waitFor(() => expect(waiting).toHaveLength(asked.length + 1));
+    waiting.at(-1)?.();
+    await expect(next).resolves.toEqual({ kind: "unavailable", reason: "failed" });
   });
 });
 
