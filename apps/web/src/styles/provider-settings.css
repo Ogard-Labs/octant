@@ -616,6 +616,13 @@
   font-size: var(--oct-text-xs);
 }
 
+/* While a field says what is wrong, its red line stands in its hint's place,
+   so the fields under it do not step down a line and back as the line comes
+   and goes. The field's description still names the hint. */
+.endpoint-flow__field:has(> [data-slot="field-error"]) > .endpoint-flow__hint {
+  display: none;
+}
+
 .endpoint-flow__check {
   display: flex;
   flex-wrap: wrap;
