@@ -2706,6 +2706,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
       keywords: "experimental features early access opt in",
       settings: [
         {
+          id: settingId("bots"),
+          label: "Bots",
+          scope: "host",
+          keywords: "bots octo navigator identity experimental",
+        },
+        {
           id: settingId("workflows"),
           label: "Workflows",
           scope: "host",

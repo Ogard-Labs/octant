@@ -3559,6 +3559,7 @@ describe("SettingsView", () => {
     });
     expect(screen.getByRole("heading", { level: 1, name: "Experimental" })).toBeVisible();
     const rows = [
+      ["Bots", "botsEnabled"],
       ["Workflows", "workflowsEnabled"],
       ["Browser page tools", "browserPageToolsEnabled"],
       ["Cloud machine provisioning", "cloudMachineProvisioningEnabled"],

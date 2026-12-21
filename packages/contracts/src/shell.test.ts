@@ -141,6 +141,7 @@ const settings = {
   toolingCommandConfirmMinutes: 10,
   browserPageToolsEnabled: false,
   cloudMachineProvisioningEnabled: false,
+  botsEnabled: false,
   workflowsEnabled: false,
   workflowRunsActiveLimit: 8,
   workflowStepsPerRunLimit: 200,
@@ -712,6 +713,7 @@ describe("shell bootstrap contracts", () => {
     const {
       browserPageToolsEnabled: _pageTools,
       cloudMachineProvisioningEnabled: _cloud,
+      botsEnabled: _bots,
       workflowsEnabled: _switch,
       workflowRunsActiveLimit: _runs,
       workflowStepsPerRunLimit: _steps,
@@ -723,6 +725,7 @@ describe("shell bootstrap contracts", () => {
     expect(decoded).toMatchObject({
       browserPageToolsEnabled: false,
       cloudMachineProvisioningEnabled: false,
+      botsEnabled: false,
       workflowsEnabled: false,
       workflowRunsActiveLimit: 8,
       workflowStepsPerRunLimit: 200,

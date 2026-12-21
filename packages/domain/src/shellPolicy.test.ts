@@ -261,6 +261,7 @@ describe("shell settings policy", () => {
       toolingCommandConfirmMinutes: 10,
       browserPageToolsEnabled: false,
       cloudMachineProvisioningEnabled: false,
+      botsEnabled: false,
       workflowsEnabled: false,
       workflowRunsActiveLimit: 8,
       workflowStepsPerRunLimit: 200,
