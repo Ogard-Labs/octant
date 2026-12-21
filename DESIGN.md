@@ -1915,7 +1915,10 @@ is costly to render mounts only while open.
   `OctantDialogFooter` (`reason`, `reasonId`, `leading`, the answers as
   children), in `OctantDialogParts.tsx`; see [Dialogs and sheets](#dialogs-and-sheets).
 - **Do** use `--octant-dialog-width` for wider dialogs (560px for a form with a
-  sentence-wide field or a list to search) and the compact Snooze chooser.
+  sentence-wide field or a list to search; 820px only for a chooser that sets
+  its list beside what it has chosen, as Clone's repositories and their
+  folders, since two readable columns do not fit in 560) and the compact
+  Snooze chooser.
   **Don't** override the shared viewport clamp, title size or answer height.
 
 ### OctantDialogPresence

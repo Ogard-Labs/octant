@@ -1,17 +1,17 @@
 /* GitHub repository onboarding: single-repository and multi-profile bulk
    managed-clone confirmation, progress, and recovery dialogs. */
 
-/* A fixed top, so the dialog grows downward as repositories are ticked and
-   the queue fills; centred, its top jumped from y252 to y239 to y226. Its
-   height stops at the window's foot and the body scrolls inside it. */
+/* The frame's two-column width (DESIGN.md, OctantDialog): the list to tick
+   and the queue of what was ticked side by side. A fixed top, so the dialog
+   grows downward as repositories are ticked and the queue fills; centred, its
+   top jumped from y252 to y239 to y226. Its height stops at the frame's 640
+   or the window's foot, and the body scrolls inside it. */
 .project-dialog.project-dialog--wide {
   --octant-dialog-width: 820px;
   --github-bulk-top: max(0px, calc(50vh - 224px));
 
   align-self: flex-start;
-  width: min(calc(100vw - 32px), 820px);
-  max-width: 820px;
-  max-height: min(720px, calc(100vh - 48px - var(--github-bulk-top)));
+  max-height: min(640px, calc(100vh - 48px - var(--github-bulk-top)));
   margin-top: var(--github-bulk-top);
 }
 
@@ -61,10 +61,11 @@
   overflow-wrap: anywhere;
 }
 
+/* A step's sentences are the dialog's detail role, as every dialog's are. */
 .github-onboarding__note {
   margin: 0;
   color: var(--oct-muted);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
   line-height: var(--oct-leading-snug);
 }
 
@@ -124,14 +125,22 @@
 }
 
 /* Side by side, the dialog keeps one height: the queue has room for the
-   first repository's card from the start, and later cards scroll inside
-   its list. Ticking the first repository grew the dialog 52px. */
+   first repository's card with its folder name's error line from the start,
+   and later cards scroll in the queue, its one scroller. Ticking the first
+   repository grew the dialog 52px, and a list scrolling inside the queue cut
+   the error line off at its foot. */
 @media (min-width: 681px) {
   .github-bulk__queue {
     align-self: stretch;
-    min-height: 18rem;
+    min-height: 22rem;
     overflow: auto;
     contain: size;
+  }
+
+  .github-bulk__queue > .github-bulk__list {
+    flex: none;
+    max-height: none;
+    overflow: visible;
   }
 }
 

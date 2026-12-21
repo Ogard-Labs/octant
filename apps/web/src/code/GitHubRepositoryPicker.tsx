@@ -45,6 +45,11 @@ export interface GitHubRepositoryPickerProps {
   readonly client: GithubClient;
   /** Puts the keyboard in the search field when the picker mounts. */
   readonly autoFocus?: boolean;
+  /**
+   * In a dialog the search is the shared field with its edge, as the fields
+   * beside it are; in a popup it is the popup's own borderless search.
+   */
+  readonly framedSearch?: boolean;
   /** The search field, for a dialog that gives it the first focus. */
   readonly searchRef?: RefObject<HTMLInputElement | null>;
   readonly onSelect: (repository: GithubRepositoryRow) => void;
@@ -651,7 +656,13 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
         onSubmit={(event) => void resolveLink(event)}
       >
         <div className="github-picker__toolbar">
-          <label className="octant-popover-search github-picker__search">
+          <label
+            className={
+              props.framedSearch === true
+                ? "github-picker__search github-picker__search--framed"
+                : "octant-popover-search github-picker__search"
+            }
+          >
             <Search aria-hidden="true" size={16} />
             <OctantInput
               aria-label="Search GitHub repositories"
@@ -667,7 +678,7 @@ export function GitHubRepositoryPicker(props: GitHubRepositoryPickerProps) {
               }}
               placeholder="Search or paste a link…"
               type="search"
-              unstyled
+              unstyled={props.framedSearch !== true}
               value={query}
             />
           </label>
