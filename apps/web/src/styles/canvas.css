@@ -4959,7 +4959,9 @@
   justify-content: space-between;
   gap: var(--oct-space-2);
   border-bottom: 1px solid var(--oct-border);
-  background: var(--oct-bg);
+  /* One step off the screen's body in either scheme: the page colour drew a
+     near-black band across a grey screen in dark, a hole where its head is. */
+  background: linear-gradient(var(--oct-fill-4), var(--oct-fill-4)) var(--oct-surface);
   padding: var(--oct-space-2) var(--oct-space-3);
 }
 

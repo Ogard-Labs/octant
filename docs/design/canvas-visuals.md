@@ -437,7 +437,9 @@ toast — and those controls are inert. The wireframe fidelity uses neutral ink,
 hairline, and surface, never a hue; a tone is drawn as emphasis (a filled or
 heavier outline). The styled fidelity draws the same tree with the active
 theme's accent, status roles, and surfaces, so it follows light, dark, and an
-imported theme. Variants sit side by side and wrap below 260px each. The library wave reads
+imported theme. The frame's title band stands one step off the screen's body in
+either scheme (an ink wash over the surface): in the page colour it drew a
+near-black band across a grey screen in dark. Variants sit side by side and wrap below 260px each. The library wave reads
 in the same neutral ink: a search is a field with the search glyph, a
 progress and a slider a track (the slider's knob at its reading, never a
 hue), a stepper a labelled track, pagination and a breadcrumb their labels, a
