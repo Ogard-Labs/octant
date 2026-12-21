@@ -49,6 +49,67 @@ export interface CanvasPreviewDesignReading {
   readonly elements?: ReadonlyArray<CanvasPreviewElementMeasurement>;
   /** What each slide-size frame asks of its reader, for the deck checks. */
   readonly slides?: ReadonlyArray<CanvasPreviewSlideReading>;
+  /**
+   * What still moved in a running design's page opened with Reduce motion,
+   * once it settled; absent when nothing moved or the page was not watched.
+   */
+  readonly reducedMotion?: CanvasPreviewMotion;
+}
+
+/**
+ * The motion a running page kept with Reduce motion on: the animations and
+ * transitions still running, by name, and whether its picture changed over a
+ * short wait, as motion drawn by script does.
+ */
+export interface CanvasPreviewMotion {
+  readonly animations: ReadonlyArray<string>;
+  readonly repaints: boolean;
+}
+
+/** The running animations named in a motion reading, at most. */
+export const MAX_MOVING_ANIMATIONS = 8;
+/** How long an animation's name may be in a motion reading. */
+const MAX_ANIMATION_NAME_LENGTH = 80;
+
+/**
+ * The animations still running in a page, read in the page: a CSS
+ * animation by its name, a transition by its property, any other by its id.
+ * One that lasts no time, as a Reduce motion rule leaves it, is not motion.
+ */
+export function readRunningAnimations(): unknown {
+  const names: string[] = [];
+  for (const animation of document.getAnimations()) {
+    if (animation.playState !== "running") continue;
+    const active = animation.effect?.getComputedTiming().activeDuration;
+    if (typeof active !== "number" || active <= 1) continue;
+    const named = animation as Animation & {
+      readonly animationName?: unknown;
+      readonly transitionProperty?: unknown;
+    };
+    names.push(
+      typeof named.animationName === "string"
+        ? named.animationName
+        : typeof named.transitionProperty === "string"
+          ? `transition of ${named.transitionProperty}`
+          : animation.id === ""
+            ? "animation"
+            : animation.id,
+    );
+    if (names.length >= 8) break;
+  }
+  return names;
+}
+
+/** The names a page reported, as a claim to bound: strings only, few and short. */
+export function boundedAnimationNames(answer: unknown): ReadonlyArray<string> {
+  if (!Array.isArray(answer)) return [];
+  const names: string[] = [];
+  for (const name of answer) {
+    if (typeof name !== "string" || name.trim() === "") continue;
+    names.push(name.trim().slice(0, MAX_ANIMATION_NAME_LENGTH));
+    if (names.length >= MAX_MOVING_ANIMATIONS) break;
+  }
+  return names;
 }
 
 /** A header's or footer's words and where it sits on its slide. */

@@ -1200,7 +1200,15 @@ in a frame (4.5:1, or 3:1 for large text; text over an image or gradient is
 left unmeasured), and a `design-script-error` warning for each of the first
 uncaught errors a running design threw as it loaded (the preview page records
 them from the bridge itself, because the app's list under a prototype keeps
-only the latest few). Every design the page drew is read; if reading them
+only the latest few). Each running design's first page, up to four, is also
+opened alone with Reduce motion emulated, in the preview's own contained
+browser; after the same settle it is pictured twice 600 ms apart and asked
+which animations and transitions still run, and a page that keeps one (a
+CSS animation by name, a transition by property, at most eight, each cut
+to 80 characters) or whose picture changed gets a
+`design-moves-under-reduced-motion` warning, so the agent honours
+`prefers-reduced-motion`. A page that did not load or answer is left out.
+The warning is in `preview`'s result alone. Every design the page drew is read; if reading them
 passes its time budget, each remaining design gets a `design-not-measured`
 warning rather than being left out as if it were clean. A design with a frame
 that did not answer gets the same warning, beside the warnings of its frames

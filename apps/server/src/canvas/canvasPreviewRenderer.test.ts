@@ -171,6 +171,116 @@ describe("canvas preview page input", () => {
   });
 });
 
+describe("a preview's watch on running designs under Reduce motion", () => {
+  /**
+   * A preview page that says it is ready and drew three running designs,
+   * and a page of each design's own that moves as its name says: `orbit`
+   * keeps a CSS animation, `clock` repaints by script, `calm` holds still.
+   */
+  function watchedBrowser(log: string[]) {
+    const hosts = ["orbit", "clock", "calm"].map((blockId) => ({
+      getAttribute: async () => blockId,
+      locator: () => ({ elementHandles: async () => [] }),
+    }));
+    const preview = {
+      goto: async () => undefined,
+      waitForSelector: async () => undefined,
+      getAttribute: async (_selector: string, name: string) =>
+        name === "data-canvas-preview" ? "ready" : null,
+      waitForTimeout: async () => undefined,
+      locator: (selector: string) =>
+        selector === ".canvas-preview-page"
+          ? { boundingBox: async () => ({ x: 0, y: 0, width: 400, height: 300 }) }
+          : { all: async () => hosts },
+      screenshot: async () => new Uint8Array([9]),
+    };
+    let opened = 0;
+    const probe = () => {
+      let position = -1;
+      let pictures = 0;
+      return {
+        emulateMedia: async (options: { readonly reducedMotion?: string }) => {
+          log.push(`emulate ${String(options.reducedMotion)}`);
+        },
+        goto: async (url: string) => {
+          position = canvasPreviewDesignPageIndex(url) ?? -1;
+          log.push(`open page ${String(position)}`);
+        },
+        waitForTimeout: async () => undefined,
+        screenshot: async () => {
+          pictures += 1;
+          return Buffer.from([position === 2 ? pictures : 1]);
+        },
+        evaluate: async () => (position === 0 ? ["spin", 42, "", "  "] : []),
+        close: async () => undefined,
+      };
+    };
+    return {
+      newContext: async () => ({
+        route: async () => undefined,
+        newPage: async () => {
+          opened += 1;
+          return opened === 1 ? preview : probe();
+        },
+        close: async () => undefined,
+      }),
+      close: async () => undefined,
+    };
+  }
+
+  it("names what still moves in each design, watching each design's first page once", async () => {
+    const assets = await mkdtemp(join(tmpdir(), "octant-canvas-preview-"));
+    const log: string[] = [];
+    try {
+      await mkdir(join(assets, "canvas-preview"));
+      await writeFile(
+        join(assets, "canvas-preview", "canvas-preview.html"),
+        "<html><head></head><body></body></html>",
+      );
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: assets,
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        launch: async () => watchedBrowser(log) as never,
+      });
+      const outcome = await renderer.render({
+        definition,
+        width: 400,
+        theme: "light",
+        placement: "document",
+        designPages: [
+          { blockId: "orbit", html: "<p>orbit</p>" },
+          { blockId: "orbit", frameId: "second", html: "<p>orbit again</p>" },
+          { blockId: "clock", html: "<p>clock</p>" },
+          { blockId: "calm", html: "<p>calm</p>" },
+        ],
+      });
+      if (outcome.kind !== "rendered") throw new Error("expected a picture");
+      const motion = Object.fromEntries(
+        outcome.designs.map((design) => [design.blockId, design.reducedMotion]),
+      );
+      expect(motion).toEqual({
+        orbit: { animations: ["spin"], repaints: false },
+        clock: { animations: [], repaints: true },
+        calm: undefined,
+      });
+      // Each design's first page is opened once, with Reduce motion on.
+      expect(log.filter((line) => line.startsWith("open page")).toSorted()).toEqual([
+        "open page 0",
+        "open page 2",
+        "open page 3",
+      ]);
+      expect(log.filter((line) => line.startsWith("emulate"))).toEqual([
+        "emulate reduce",
+        "emulate reduce",
+        "emulate reduce",
+      ]);
+    } finally {
+      await rm(assets, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("picture export of a design", () => {
   const frames = [
     { page: "<p>a</p>", sandbox: "" as const, width: 390, height: 844 },

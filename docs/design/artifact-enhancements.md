@@ -476,8 +476,9 @@ slides at Canvas schema version 52 and share version 34
 running page first, and a page the presenter clicked into keeps its keys.
 Where they differ from the plan below: the host takes a still once the page has run for 800 ms, as every picture of a
 running design is taken, rather than on a ready message; a slide that runs
-script takes no builds, because its page steps through itself; and
-`preview` does not yet warn about a page that animates under Reduce motion.
+script takes no builds, because its page steps through itself. `preview`
+warns about a page that still animates under Reduce motion, with no schema
+change.
 
 A deck already presents design frames, mockup variants, and data blocks
 ([Canvas: Deck blocks](canvas.md#deck-blocks)). A beautiful deck also needs the
@@ -554,8 +555,8 @@ helps rather than decorates, and a check before it is shown:
     preload, which posts it into the page and passes back only the id and the
     answer. A page the presenter clicked into keeps every key, as in Play. The
     bridge still grants no tool, journal, or file capability.
-  - Reduce motion reaches the page as `prefers-reduced-motion`. _Not built:_
-    `preview` warns when a page animates anyway.
+  - Reduce motion reaches the page as `prefers-reduced-motion`, and
+    `preview` warns when a page animates anyway (built).
   - The host draws each running slide's still with the `preview` renderer,
     network off, once the page has run for 800 ms. The still stands in for
     the slide in thumbnails, neighbour layers, exports, the phone, and a share
@@ -899,9 +900,9 @@ that changes what people can do links a user guide PR.
    schema 52 and share version 34, with Run on the public link, and so are
    pointing an imported page at the kit's copy and running a kit page on a
    public link, with no schema change, and reveal.js, at Canvas schema 53
-   and share version 35, and so is the bridge's `next` and `previous`, with
-   no schema change. The `preview` warning for motion under Reduce motion
-   remains.
+   and share version 35, and so are the bridge's `next` and `previous` and
+   the `preview` warning for motion under Reduce motion, with no schema
+   change.
 10. **Creating and editing with agents (in part).** Quick starts in the Create
     Canvas chooser, Word, Markdown, and PowerPoint imports into a new Canvas,
     addressing every open comment in one turn, and Copy data and Copy as PNG

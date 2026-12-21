@@ -478,6 +478,7 @@ describe("createCanvasAgentTools", () => {
     expect(result.recipeGuide).toContain('"write an article" uses article');
     expect(result.recipeGuide).toContain("clickable-prototype");
     expect(result.previewGuide).toContain("script error");
+    expect(result.previewGuide).toContain("design-moves-under-reduced-motion");
   });
 
   it("hands the Project's brand kit to describe and tells the agent to use the brand theme", async () => {

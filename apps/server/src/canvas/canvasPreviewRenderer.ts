@@ -28,7 +28,13 @@ import {
   readSlidesPrintAsDrawn,
 } from "./canvasDeckPrint";
 import { canvasDesignPageHeaders } from "./canvasDesignPage";
-import { readPreviewDesignFrames, type CanvasPreviewDesignReading } from "./canvasPreviewFrames";
+import {
+  boundedAnimationNames,
+  readPreviewDesignFrames,
+  readRunningAnimations,
+  type CanvasPreviewDesignReading,
+  type CanvasPreviewMotion,
+} from "./canvasPreviewFrames";
 
 /**
  * Screenshotting a Canvas the way a person sees it.
@@ -249,6 +255,13 @@ const SETTLE_TIMEOUT_MS = 15_000;
  * is not seen by a preview.
  */
 const RUNNING_DESIGN_SETTLE_MS = 800;
+/**
+ * How long a running design's page is watched under Reduce motion, after its
+ * settle, for a picture that keeps changing.
+ */
+const REDUCED_MOTION_WATCH_MS = 600;
+/** The running designs a preview watches under Reduce motion, at most, side by side. */
+const REDUCED_MOTION_MAX_DESIGNS = 4;
 /**
  * No route out of the preview browser. Interception already aborts every
  * request it sees; these close what it does not see. Port 1 is never a proxy,
@@ -559,6 +572,56 @@ export function createPlaywrightCanvasPreviewRenderer(
     return context;
   }
 
+  /**
+   * What still moves in each running design's page with Reduce motion on,
+   * by design. Each design's first page is opened alone in the preview's own
+   * context, so it is served and contained as the preview's frames are, with
+   * the preference emulated; after the same settle it is pictured twice, a
+   * short wait apart, and asked which animations still run. A design that
+   * keeps neither is left out, and so is one that did not load or answer.
+   */
+  async function watchReducedMotion(
+    context: BrowserContext,
+    designPages: ReadonlyArray<CanvasPreviewDesignPage>,
+  ): Promise<ReadonlyMap<string, CanvasPreviewMotion>> {
+    const watched = new Map<string, number>();
+    designPages.forEach((page, index) => {
+      if (!watched.has(page.blockId) && watched.size < REDUCED_MOTION_MAX_DESIGNS) {
+        watched.set(page.blockId, index);
+      }
+    });
+    const readings = await Promise.all(
+      [...watched].map(async ([blockId, index]) => {
+        const probe = await context.newPage();
+        try {
+          await probe.emulateMedia({ reducedMotion: "reduce" });
+          await probe.goto(
+            `${CANVAS_PREVIEW_ORIGIN}${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}`,
+            { waitUntil: "load", timeout: SETTLE_TIMEOUT_MS },
+          );
+          await probe.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+          const before = await probe.screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS });
+          await probe.waitForTimeout(REDUCED_MOTION_WATCH_MS);
+          const after = await probe.screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS });
+          const animations = boundedAnimationNames(await probe.evaluate(readRunningAnimations));
+          const repaints = !Buffer.from(before).equals(Buffer.from(after));
+          return animations.length > 0 || repaints
+            ? ([blockId, { animations, repaints }] as const)
+            : undefined;
+        } catch {
+          return undefined;
+        } finally {
+          await probe.close().catch(() => undefined);
+        }
+      }),
+    );
+    return new Map(
+      readings.filter(
+        (reading): reading is readonly [string, CanvasPreviewMotion] => reading !== undefined,
+      ),
+    );
+  }
+
   /** The preview page opened and settled, or `undefined` when it never said ready. */
   async function openPreviewPage(
     context: BrowserContext,
@@ -623,8 +686,17 @@ export function createPlaywrightCanvasPreviewRenderer(
           clip: { x: 0, y: 0, width, height },
           timeout: SETTLE_TIMEOUT_MS,
         });
+        const moving = await watchReducedMotion(context, designPages);
         await context.close();
-        return { kind: "rendered", png, height, designs };
+        return {
+          kind: "rendered",
+          png,
+          height,
+          designs: designs.map((design) => {
+            const reducedMotion = moving.get(design.blockId);
+            return reducedMotion === undefined ? design : { ...design, reducedMotion };
+          }),
+        };
       } catch {
         return { kind: "unavailable", reason: "failed" };
       } finally {

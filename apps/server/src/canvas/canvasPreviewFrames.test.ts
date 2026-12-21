@@ -1,6 +1,7 @@
 import type { Page } from "playwright-core";
 import { describe, expect, it } from "vitest";
 import {
+  boundedAnimationNames,
   boundedFrameReading,
   boundedScriptErrors,
   boundedSlideReading,
@@ -131,6 +132,40 @@ describe("a preview's script errors", () => {
     expect(boundedScriptErrors("{not json").size).toBe(0);
     expect(boundedScriptErrors('["cart"]').size).toBe(0);
     expect(boundedScriptErrors('{"cart": [1, null, {"message": "x"}]}').size).toBe(0);
+  });
+});
+
+describe("a running design that still moves under Reduce motion", () => {
+  it("is warned about by the animations it keeps and whether its picture kept changing", () => {
+    expect(
+      canvasPreviewDesignWarnings([
+        {
+          blockId: "orbit",
+          measured: true,
+          scriptErrors: ["boom"],
+          overflow: [],
+          contrast: [],
+          reducedMotion: { animations: ["spin"], repaints: true },
+        },
+        { blockId: "calm", measured: true, scriptErrors: [], overflow: [], contrast: [] },
+      ]),
+    ).toEqual([
+      { kind: "design-script-error", blockId: "orbit", message: "boom" },
+      {
+        kind: "design-moves-under-reduced-motion",
+        blockId: "orbit",
+        animations: ["spin"],
+        repaints: true,
+      },
+    ]);
+  });
+
+  it("takes the page's animation names as a claim: strings only, few and short", () => {
+    expect(boundedAnimationNames("spin")).toEqual([]);
+    expect(boundedAnimationNames([1, null, "", "  ", " spin "])).toEqual(["spin"]);
+    expect(boundedAnimationNames(Array.from({ length: 20 }, () => "x".repeat(200)))).toEqual(
+      Array.from({ length: 8 }, () => "x".repeat(80)),
+    );
   });
 });
 
