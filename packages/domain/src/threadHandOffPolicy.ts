@@ -173,92 +173,143 @@ function boundedTranscript(bundle: ThreadExportBundle): {
  */
 export function threadHandOffDocumentBlocks(markdown: string): ReadonlyArray<CanvasBlock> {
   const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const fences = fenceSpans(lines);
+  // One reading of the lines for both passes: a line inside a fence is code,
+  // whatever it looks like, and a fence that never closes is no fence.
   const levels: number[] = [];
-  let inFence = false;
-  for (const line of lines) {
-    if (/^\s*(`{3,}|~{3,})/.test(line)) inFence = !inFence;
-    const heading = inFence ? null : /^(#{1,6})\s+\S/.exec(line);
-    if (heading !== null) levels.push(heading[1]?.length ?? 2);
+  for (let index = 0; index < lines.length; index += 1) {
+    const close = fences.get(index);
+    if (close !== undefined) {
+      index = close;
+      continue;
+    }
+    const heading = headingOf(lines[index] ?? "");
+    if (heading !== undefined) levels.push(heading.level);
   }
   const shift = 2 - (levels.length === 0 ? 2 : Math.min(...levels));
   const blocks: CanvasBlock[] = [];
   let paragraph: string[] = [];
-  let fence: { readonly marker: string; readonly language: string; lines: string[] } | undefined;
   let counter = 0;
   const nextId = () => {
     counter += 1;
     return `hand-off-${String(counter)}`;
   };
   const flush = () => {
-    const text = paragraph.join("\n").replace(/^\n+|\s+$/g, "");
+    const text = paragraph.join("\n").trim();
     paragraph = [];
-    if (text.trim().length === 0) return;
+    if (text.length === 0) return;
     blocks.push({
       blockId: nextId(),
       schemaVersion: 1,
       kind: "rich-text",
-      text: text.slice(0, MAX_BLOCK_CHARS),
+      text: bounded(text),
     } as CanvasBlock);
   };
-  for (const raw of lines) {
-    const line = raw.trimEnd();
-    if (fence !== undefined) {
-      if (line.trim() === fence.marker) {
-        const code = fence.lines.join("\n").replace(/^\n+|\s+$/g, "");
-        if (code.length > 0) {
-          blocks.push({
-            blockId: nextId(),
-            schemaVersion: 1,
-            kind: "code-excerpt",
-            language: fence.language,
-            code: code.slice(0, MAX_BLOCK_CHARS),
-          } as CanvasBlock);
-        }
-        fence = undefined;
-      } else fence.lines.push(line);
-      continue;
-    }
-    const opening = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9][A-Za-z0-9._+-]*)?/.exec(line);
-    if (opening !== null) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = (lines[index] ?? "").trimEnd();
+    const close = fences.get(index);
+    if (close !== undefined) {
       flush();
-      fence = {
-        marker: opening[1] ?? "```",
-        language: (opening[2] ?? "text").replace(/\+/g, "p").slice(0, 64),
-        lines: [],
-      };
-      continue;
-    }
-    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
-    if (heading !== null) {
-      flush();
-      const text = headingText(heading[2] ?? "");
-      if (text.length > 0) {
+      const code = dedented(lines.slice(index + 1, close));
+      if (code.length > 0) {
         blocks.push({
           blockId: nextId(),
           schemaVersion: 1,
-          kind: "heading",
-          level: Math.min(6, Math.max(2, (heading[1]?.length ?? 2) + shift)),
-          text: text.slice(0, MAX_BLOCK_CHARS),
+          kind: "code-excerpt",
+          language: (FENCE.exec(line)?.[2] ?? "text").replace(/\+/g, "p").slice(0, 64),
+          code: bounded(code),
         } as CanvasBlock);
       }
+      index = close;
+      continue;
+    }
+    // A fence the provider never closed loses its marker and keeps its text,
+    // headings included, so the document keeps its sections.
+    if (FENCE.test(line)) continue;
+    const heading = headingOf(line);
+    if (heading !== undefined) {
+      flush();
+      blocks.push({
+        blockId: nextId(),
+        schemaVersion: 1,
+        kind: "heading",
+        level: Math.min(6, Math.max(2, heading.level + shift)),
+        text: bounded(heading.text),
+      } as CanvasBlock);
       continue;
     }
     paragraph.push(withoutLinks(line));
   }
-  // A fence the provider never closed keeps its text as prose.
-  if (fence !== undefined) paragraph.push(...fence.lines);
   flush();
   if (blocks.length <= MAX_DOCUMENT_BLOCKS) return blocks;
   const head = blocks.slice(0, MAX_DOCUMENT_BLOCKS - 1);
   const tail = blocks
     .slice(MAX_DOCUMENT_BLOCKS - 1)
     .map((block) => ("text" in block ? block.text : "code" in block ? block.code : ""))
-    .join("\n\n")
-    .slice(0, MAX_BLOCK_CHARS);
+    .join("\n\n");
   return [
     ...head,
-    { blockId: "hand-off-tail", schemaVersion: 1, kind: "rich-text", text: tail } as CanvasBlock,
+    {
+      blockId: "hand-off-tail",
+      schemaVersion: 1,
+      kind: "rich-text",
+      text: bounded(tail),
+    } as CanvasBlock,
   ];
+}
+
+/** A fence line: its run of three or more backticks or tildes, then a language. */
+const FENCE = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9][A-Za-z0-9._+-]*)?/;
+
+/**
+ * Where each fence opens and closes, by line. A fence closes on a line that is
+ * only a run of its own character, at least as long as the one that opened
+ * it, so a ```ts line inside a ~~~ block is code and a longer closing run
+ * still closes. A fence with no closing line is left out.
+ */
+function fenceSpans(lines: ReadonlyArray<string>): ReadonlyMap<number, number> {
+  const spans = new Map<number, number>();
+  for (let index = 0; index < lines.length; index += 1) {
+    const run = FENCE.exec(lines[index] ?? "")?.[1];
+    if (run === undefined) continue;
+    const close = lines.findIndex((line, at) => at > index && closesFence(line, run));
+    if (close === -1) continue;
+    spans.set(index, close);
+    index = close;
+  }
+  return spans;
+}
+
+function closesFence(line: string, opening: string): boolean {
+  const run = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+  return run !== undefined && run.charAt(0) === opening.charAt(0) && run.length >= opening.length;
+}
+
+/** A Markdown heading line with words in it, at its own level. */
+function headingOf(line: string): { readonly level: number; readonly text: string } | undefined {
+  const heading = /^(#{1,6})\s+(.+)$/.exec(line.trimEnd());
+  if (heading === null) return undefined;
+  const text = headingText(heading[2] ?? "");
+  return text.length === 0 ? undefined : { level: heading[1]?.length ?? 2, text };
+}
+
+/**
+ * Code keeps its shape: the indentation all its lines share goes, so a
+ * snippet from inside a function starts at the margin, and what is left is
+ * trimmed, since a Canvas text never starts or ends with whitespace.
+ */
+function dedented(lines: ReadonlyArray<string>): string {
+  const filled = lines.filter((line) => line.trim().length > 0);
+  const indent = Math.min(...filled.map((line) => (/^\s*/.exec(line)?.[0] ?? "").length));
+  return lines
+    .map((line) => (line.trim().length === 0 ? "" : line.slice(indent).trimEnd()))
+    .join("\n")
+    .trim();
+}
+
+/** Within a block's length, and cut where no whitespace is left at the end. */
+function bounded(text: string): string {
+  return text.slice(0, MAX_BLOCK_CHARS).trimEnd();
 }
 
 /** A link's words without its address; an image keeps its alternative text. */

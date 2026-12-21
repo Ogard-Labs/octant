@@ -190,4 +190,87 @@ describe("handing off a thread", () => {
       text: "1. Keep the scroller mounted.\n2. Restore after the first layout.",
     });
   });
+
+  it("starts every block at its first word, so a snippet from inside a function still saves", () => {
+    const blocks = threadHandOffDocumentBlocks(
+      [
+        "## Fix",
+        "  - the nested item the provider indented",
+        "- the next item",
+        "",
+        "```python",
+        "        return value",
+        "    done()",
+        "```",
+        "```yaml",
+        "  key: value",
+        "  other:",
+        "    - item",
+        "```",
+      ].join("\n"),
+    );
+    // The Canvas refuses a text that starts or ends with whitespace, and with
+    // it the whole hand-off; decoding each block is that check.
+    expect(blocks.map((block) => decodeCanvasBlock(block).kind)).toEqual([
+      "heading",
+      "rich-text",
+      "code-excerpt",
+      "code-excerpt",
+    ]);
+    expect(blocks[1]).toMatchObject({
+      text: "- the nested item the provider indented\n- the next item",
+    });
+    expect(blocks[2]).toMatchObject({ language: "python", code: "return value\ndone()" });
+    // The indentation every line shares goes; the rest keeps its shape.
+    expect(blocks[3]).toMatchObject({ language: "yaml", code: "key: value\nother:\n  - item" });
+  });
+
+  it("keeps the sections after a fence the provider never closed", () => {
+    const blocks = threadHandOffDocumentBlocks(
+      ["## Done", "Shipped.", "```ts", "const shipped = true;", "## Left", "Tests."].join("\n"),
+    );
+    expect(blocks.map((block) => decodeCanvasBlock(block).kind)).toEqual([
+      "heading",
+      "rich-text",
+      "heading",
+      "rich-text",
+    ]);
+    // The unclosed marker goes and its text reads as prose.
+    expect(blocks[1]).toMatchObject({ text: "Shipped.\nconst shipped = true;" });
+    expect(blocks[2]).toMatchObject({ level: 2, text: "Left" });
+    expect(blocks[3]).toMatchObject({ text: "Tests." });
+  });
+
+  it("closes a fence only on its own character, at least as long, and reads no heading inside one", () => {
+    const blocks = threadHandOffDocumentBlocks(
+      [
+        "## Notes",
+        "~~~",
+        "```ts",
+        "inside();",
+        "```",
+        "~~~",
+        "````sh",
+        "# install",
+        "run",
+        "``````",
+        "#### Deep",
+        "After.",
+      ].join("\n"),
+    );
+    expect(blocks.map((block) => decodeCanvasBlock(block).kind)).toEqual([
+      "heading",
+      "code-excerpt",
+      "code-excerpt",
+      "heading",
+      "rich-text",
+    ]);
+    // A backtick fence inside a tilde fence is code.
+    expect(blocks[1]).toMatchObject({ language: "text", code: "```ts\ninside();\n```" });
+    // A longer closing run closes, and the shell comment is no heading.
+    expect(blocks[2]).toMatchObject({ language: "sh", code: "# install\nrun" });
+    // Read as a first-level heading, the comment would have pushed both down a level.
+    expect(blocks[0]).toMatchObject({ level: 2, text: "Notes" });
+    expect(blocks[3]).toMatchObject({ level: 4, text: "Deep" });
+  });
 });
