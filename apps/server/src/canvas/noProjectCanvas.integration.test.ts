@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -22,14 +22,11 @@ import {
 } from "@octant/contracts";
 import { decodeArtifactLibraryListing } from "@octant/contracts/artifact-library";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
-import { Effect } from "effect";
+import { withLocalWindow, type LocalTestWindow } from "../localWindow.test-support";
 import { expect, it, vi } from "vitest";
 import type { Journal } from "../persistence/journal";
-import { makePersistenceLive, Persistence } from "../persistence/persistenceService";
-import { startOctantServer, type ServeOptions } from "../server";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
-const origin = "http://127.0.0.1:13773";
 const person = { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID } as const;
 const title = "Plan a holiday in Bergen";
 
@@ -38,37 +35,16 @@ type ThreadSurface =
   | { readonly kind: "draft-thread"; readonly projectId: string }
   | { readonly kind: "code-overview"; readonly threadId: string };
 
-async function openWindow(dispatch: ServeOptions["fetch"], desktopBridgeSecret: string) {
-  const windowId = randomUUID();
-  const capability = randomBytes(32).toString("base64url");
-  const rendererIdentity = randomBytes(32).toString("base64url");
-  const registered = await dispatch(
-    new Request(`${origin}/api/desktop/window-authorities`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-octant-desktop-secret": desktopBridgeSecret,
-      },
-      body: JSON.stringify({ windowId, capability, rendererIdentity }),
-    }),
+function withHost<T>(
+  dataDirectory: string,
+  run: (window: LocalWindow, journal: Journal) => Promise<T>,
+) {
+  return withLocalWindow(dataDirectory, async (window, journal) =>
+    run(await openWindow(window), journal),
   );
-  expect(registered.status).toBe(204);
-  async function json(path: string, method: "GET" | "POST" = "GET", body?: unknown) {
-    const response = await dispatch(
-      new Request(origin + path, {
-        method,
-        headers: {
-          "content-type": "application/json",
-          "x-octant-window-capability": capability,
-          "x-octant-renderer-identity": rendererIdentity,
-        },
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      }),
-    );
-    const result: unknown = await response.json();
-    expect(response.ok, `${path} returned ${JSON.stringify(result)}`).toBe(true);
-    return result;
-  }
+}
+
+async function openWindow({ windowId, json }: LocalTestWindow) {
   let { workspace, workspaceVersion } = decodeShellBootstrap(
     await json("/api/shell/bootstrap", "POST"),
   );
@@ -106,35 +82,6 @@ async function openWindow(dispatch: ServeOptions["fetch"], desktopBridgeSecret: 
     expect(workspace.layouts[mode]).toMatchObject({ kind: "pane", surface });
   }
   return { json, open, openCanvas };
-}
-
-// Each scope owns a new server and SQLite connection. Only the data directory survives.
-function withHost<T>(
-  dataDirectory: string,
-  run: (window: LocalWindow, journal: Journal) => Promise<T>,
-) {
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const { journal } = yield* Persistence;
-        const desktopBridgeSecret = randomBytes(32).toString("base64url");
-        let dispatch: ServeOptions["fetch"] | undefined;
-        yield* startOctantServer({
-          hostname: "127.0.0.1",
-          port: 0,
-          desktopBridgeSecret,
-          serve: ({ fetch }) => {
-            dispatch = fetch;
-            return { url: new URL(origin), stop() {} };
-          },
-        });
-        return yield* Effect.promise(async () => {
-          if (!dispatch) throw new Error("The host did not register its routes.");
-          return run(await openWindow(dispatch, desktopBridgeSecret), journal);
-        });
-      }),
-    ).pipe(Effect.provide(makePersistenceLive({ dataDirectory }))),
-  );
 }
 
 async function startHolidayThread({ json, open }: LocalWindow) {
