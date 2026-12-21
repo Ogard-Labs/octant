@@ -1574,7 +1574,8 @@ body scrolling, so the title, the rail and the footer never move: as tall as
 each step, the dialog grew at every Continue and the footer jumped down under
 the pointer. A step opens at the top. While the body is scrolled short of its
 end, its last 16px fade into a hairline above the footer; the hairline alone
-cut through a half-shown row as if the list ended there. Opening a choice reveals its controls and
+cut through a half-shown row as if the list ended there. Scrolled down, its
+first 16px fade under the card's top edge the same way, with no line. Opening a choice reveals its controls and
 reserves room for the next row when possible. Keyboard focus stays on the opener. Reduced motion makes the move
 immediate. Later results leave the
 scroll position alone. A recessed rail pairs the Octant
