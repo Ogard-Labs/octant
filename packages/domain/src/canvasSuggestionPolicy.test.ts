@@ -329,6 +329,81 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     const [changeId, decision] = decisions.at(-1) ?? ["", "accepted"];
     return decide(current, { kind: "change", changeId }, decision, head(from));
   };
+  const ledger = (caption: string) => ({
+    blockId: "ledger",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "table",
+    figure: { caption },
+    columns: [{ id: "stale", label: "Stale", type: "text" }],
+    rows: [],
+    sourceSheet: { blockId: "book", sheetId: "spend", range: "A1:B1" },
+  });
+
+  it("decides a chart and a table apart from the sheet they read, each reading the sheet kept", () => {
+    const readers = (
+      cost: number,
+      title: string,
+      caption: string,
+      actor: typeof person | typeof agent = person,
+    ) =>
+      validateCanvasDefinition(
+        definition([book(cost), { ...trend, title }, ledger(caption)], {}, actor),
+      );
+    const from = readers(100, "Spend by team", "Spend");
+    const sheetOnly = readers(200, "Spend by team", "Spend", agent);
+    const readings = (blocks: ReadonlyArray<CanvasDefinition["blocks"][number]>) =>
+      blocks.flatMap((block) =>
+        block.kind === "chart"
+          ? [{ title: block.title, series: block.series }]
+          : block.kind === "table"
+            ? [{ caption: block.figure?.caption, rows: block.rows }]
+            : [],
+      );
+    const [chartAt100, tableAt100] = readings(from.blocks);
+    const [chartAt200, tableAt200] = readings(sheetOnly.blocks);
+    expect(chartAt200).not.toEqual(chartAt100);
+    expect(tableAt200).not.toEqual(tableAt100);
+    // Only the sheet changed: the chart and the table follow it.
+    expect(canvasSuggestionChanges(from, sheetOnly)).toEqual([
+      { changeId: "block:book", kind: "changed", blockId: "book" },
+    ]);
+
+    const to = readers(200, "Design leads on spend", "Spend by team", agent);
+    expect(canvasSuggestionChanges(from, to).map((change) => change.changeId)).toEqual([
+      "block:book",
+      "block:trend",
+      "block:ledger",
+    ]);
+    const blocksOf = (result: ReturnType<typeof decide>) => {
+      if (result.kind !== "accepted") throw new Error(result.message);
+      return readings(result.version?.definition.blocks ?? []);
+    };
+    // Their own changes accepted and the sheet's rejected: the new names read
+    // the sheet as it was.
+    expect(
+      blocksOf(
+        decideEach(pendingState(to, from), from, [
+          ["block:book", "rejected"],
+          ["block:trend", "accepted"],
+          ["block:ledger", "accepted"],
+        ]),
+      ),
+    ).toEqual([
+      { ...chartAt100, title: "Design leads on spend" },
+      { ...tableAt100, caption: "Spend by team" },
+    ]);
+    // The other way round: the old names read the new sheet.
+    expect(
+      blocksOf(
+        decideEach(pendingState(to, from), from, [
+          ["block:book", "accepted"],
+          ["block:trend", "rejected"],
+          ["block:ledger", "rejected"],
+        ]),
+      ),
+    ).toEqual([chartAt200, tableAt200]);
+  });
+
   // DESIGN.md, Voice: the words the interface never uses, as the web's plain
   // words contract reads them; the review shows a refusal's message as it stands.
   const notPlain =
