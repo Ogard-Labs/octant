@@ -5628,11 +5628,12 @@
   font-size: var(--oct-text-sm);
 }
 
+/* What happened is a word, in the interface face at the meta size; mono is
+   for code, paths and identifiers. */
 .canvas-suggestion-review__kind {
   min-width: 64px;
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-type-meta);
 }
 
 .canvas-suggestion-review__change[data-change="added"] .canvas-suggestion-review__kind,
