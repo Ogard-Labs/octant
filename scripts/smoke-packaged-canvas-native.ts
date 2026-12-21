@@ -56,6 +56,19 @@ export function publicLinkMenuLabel(
   return options.length === 1 ? options[0]?.text : undefined;
 }
 
+// Vision can merge the two slashes in the selected Settings field. Match a
+// whole address even if it shares a row with Save address. The journal must
+// still confirm the exact URL before the smoke enables public links.
+export function showsServiceAddress(
+  rows: ReadonlyArray<{ readonly text: string }>,
+  publicUrl: string,
+): boolean {
+  const oneSlash = publicUrl.replace("http://127.0.0.1:", "http:/127.0.0.1:");
+  return rows.some(({ text }) =>
+    text.split(/\s+/).some((word) => word === publicUrl || word === oneSlash),
+  );
+}
+
 async function freePort(hostname = "127.0.0.1"): Promise<number> {
   const listener = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -725,7 +738,7 @@ const timer = setInterval(() => {
       8000,
     );
     await observeUntil("service-address-entered", (snapshot) =>
-      hasText(snapshot, ownService.publicUrl),
+      showsServiceAddress(snapshot.texts, ownService.publicUrl),
     );
     await runBoundedCommand(
       nativeControllerPath,
@@ -738,7 +751,7 @@ const timer = setInterval(() => {
     await nativeInput("public-links-toggle-target", "click-described", "Public links");
     await waitForSettings(true);
     await observeUntil("public-links-configured", (snapshot) =>
-      hasText(snapshot, ownService.publicUrl),
+      showsServiceAddress(snapshot.texts, ownService.publicUrl),
     );
     await leaveSettings("configured-back-to-app");
     await waitForSettings(true);
