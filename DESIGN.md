@@ -1054,8 +1054,10 @@ Appearance offers **Flat**, **Subtle** (default) and **Raised**. Subtle adds
 a narrow top highlight, a short contact shadow and a soft drop. Raised strengthens
 them. Flat removes those effects. Increased contrast and forced colours use
 flat depth without overwriting the preference. The sheet takes the treatment
-at its perimeter only. Selected thread and work rows, in-page cards and board
-cards take the card treatment. Menus and previews keep their own floating
+at its perimeter only. The selected thread row, in-page cards and board
+cards take the card treatment. A work list's selected row (pull requests,
+issues, Linear) is the flat selection wash: raised, the pull request list was
+the one of the three that drew its row as a card. Menus and previews keep their own floating
 shadow even at Flat. The composer and its decision cards keep their own paint.
 
 | Level      | What                                                                   | Fill                                                       | Edge and shadow                                   |

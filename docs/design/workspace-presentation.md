@@ -2400,7 +2400,11 @@ default size, the number aligns with its first line and metadata uses 13px.
 The repository, author, age and any
 link and stack marks follow. Controls take the bottom line, with checks and
 any separate blocker at the start and Pin, watch and More at the end where
-available. They wrap before clipping. Inactive actions appear on hover,
+available. They wrap before clipping. Pin, watch and More are 28px row actions. An
+open row nothing else marks shows its checks there as a quiet chip ("No
+checks" when none reported), so a draft is as tall as the rows beside it. While
+a search narrows the list its count keeps the total and adds how many match
+("5 pull requests · none match"): "0 pull requests" read as a Project with none. Inactive actions appear on hover,
 keyboard focus or selection and stay visible on touch and narrow layouts.
 A pinned request or active watch keeps its mark. A checks popover replaces
 the corresponding status, including the success mark. Checks have their own
