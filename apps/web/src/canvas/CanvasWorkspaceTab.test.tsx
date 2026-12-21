@@ -4135,7 +4135,11 @@ describe("CanvasWorkspaceTab page setup and inserts", () => {
   async function openInsertMenu() {
     fireEvent.doubleClick(await screen.findByText("Intro."));
     await screen.findByRole("toolbar", { name: "Formatting" });
-    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    // The bar draws before the editor holds its text, its tools disabled until
+    // then; the first test to load the editor would otherwise press a disabled Bold.
+    const bold = screen.getByRole("button", { name: "Bold" });
+    await waitFor(() => expect(bold).toBeEnabled());
+    fireEvent.click(bold);
     return screen.findByRole("listbox", { name: "Insert" });
   }
 
