@@ -84,6 +84,7 @@ describe("GitObservationPort", () => {
       git(checkoutRoot, "update-ref", input.ref, "HEAD");
       git(checkoutRoot, "switch", "-c", "feature");
       writeFileSync(join(checkoutRoot, "pull_request_template.md"), "other");
+      expect(await read()).toEqual({ status: "absent" });
       git(checkoutRoot, "add", ".");
       expect(await read()).toEqual({ status: "absent" });
       git(checkoutRoot, "commit", "-m", "other");
@@ -107,7 +108,9 @@ describe("GitObservationPort", () => {
     });
 
     it("reports a missing base ref and rejects revision expressions and option names", async () => {
-      const { input, read } = setup();
+      const { checkoutRoot, input, read } = setup();
+      expect(await read()).toEqual({ status: "no-ref" });
+      git(checkoutRoot, "tag", input.ref);
       expect(await read()).toEqual({ status: "no-ref" });
       const port = new GitObservationPort(confinedOptions());
       for (const ref of ["--help", "HEAD:README.md", "main~1"])

@@ -12170,8 +12170,8 @@ async function threadPullRequestTemplate(
   signal?: AbortSignal,
 ): Promise<PullRequestTemplateRead> {
   // The usual tool lookup can contact GitLab. Template discovery stays local.
-  if ((await options.projectForge?.(input.thread.projectId, "local")) === "gitlab")
-    return { status: "unavailable", reason: "unreadable" };
+  const forge = await options.projectForge?.(input.thread.projectId, "local").catch(() => "unknown");
+  if (forge !== undefined) return { status: "unavailable", reason: "unreadable" };
   return readPullRequestTemplate(git, {
     checkoutRoot: input.checkoutRoot,
     target: input.thread.deliveryTarget,

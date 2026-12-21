@@ -149,6 +149,8 @@ interface CommandResult {
   readonly exitCode: number;
   readonly stdout: string;
   readonly utf8Valid?: boolean;
+  /** Preserve the original blob bytes for strict decoding and object verification. */
+  readonly blobBytes?: Uint8Array;
 }
 
 export interface GitObservationDependencies {
@@ -180,6 +182,7 @@ const liveDependencies: GitObservationDependencies = {
             exitCode: error && typeof error.code === "number" ? error.code : error ? 1 : 0,
             stdout: stdout.toString("utf8"),
             utf8Valid: isUtf8(stdout),
+            ...(args.includes("cat-file") ? { blobBytes: stdout } : {}),
           });
         },
       );
@@ -525,7 +528,16 @@ export class GitObservationPort {
       const root = await this.#dependencies.realpath(input.checkoutRoot);
       const run = (...args: string[]) =>
         this.#run(["-C", root, "--no-replace-objects", ...args], signal, { localOnly: true });
-      const resolved = await run("rev-parse", "--verify", "--quiet", ref + "^{tree}");
+      // Even a fully qualified missing ref can be guessed as a tag or branch
+      // called "refs/remotes/…". Pin the exact ref before peeling its tree.
+      let revision = ref;
+      if (ref.startsWith("refs/")) {
+        const exact = await run("show-ref", "--verify", "--hash", ref);
+        if (exact.exitCode !== 0) return { status: "no-ref" };
+        revision = exact.stdout.trim();
+        if (!OBJECT_ID_PATTERN.test(revision)) return { status: "unavailable" };
+      }
+      const resolved = await run("rev-parse", "--verify", "--quiet", revision + "^{tree}");
       if (resolved.exitCode !== 0) return { status: "no-ref" };
       const tree = resolved.stdout.trim();
       if (!OBJECT_ID_PATTERN.test(tree)) return { status: "unavailable" };
@@ -560,15 +572,20 @@ export class GitObservationPort {
             return { status: "absent" };
           const blob = await run("cat-file", "blob", object);
           if (blob.exitCode !== 0) return { status: "unavailable" };
-          // The live command validates the raw bytes before decoding stdout.
-          if (blob.utf8Valid === false || blob.stdout.includes("\0") ||
-              Buffer.byteLength(blob.stdout) !== Number(size)) return { status: "absent" };
+          const bytes = blob.blobBytes ?? Buffer.from(blob.stdout);
+          if (blob.utf8Valid === false || bytes.includes(0) || bytes.byteLength !== Number(size))
+            return { status: "absent" };
           const hash = createHash(object.length === 64 ? "sha256" : "sha1")
             .update("blob " + size + "\0")
-            .update(blob.stdout)
+            .update(bytes)
             .digest("hex");
           if (hash !== object) return { status: "absent" };
-          return { status: "found", path: names.join("/"), text: blob.stdout };
+          try {
+            const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+            return { status: "found", path: names.join("/"), text };
+          } catch {
+            return { status: "absent" };
+          }
         }
       }
       return { status: "absent" };
