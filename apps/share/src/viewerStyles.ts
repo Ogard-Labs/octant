@@ -72,6 +72,7 @@ export const VIEWER_CSS = `
   --warning: #fbf0dc;
   --danger: #fbe6e4;
   --diff-add: #1f7a4d;
+  --in-progress: #1e5fae;
   --diff-remove: #b3261e;
   --error: #b3261e;
   --focus: #2f5fd0;
@@ -89,6 +90,7 @@ export const VIEWER_CSS = `
     --warning: #33270f;
     --danger: #3a1b19;
     --diff-add: #5fd397;
+    --in-progress: #74b0f3;
     --diff-remove: #ff8c85;
     --error: #ff8c85;
     --focus: #7ea2f5;
@@ -234,7 +236,7 @@ ${FOCUS_RULES}
 .deck-slide__still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .deck-run { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; }
 .deck-run__running { display: inline-flex; align-items: center; gap: 0.375rem; font-weight: 600; }
-.deck-run__running::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--diff-add); }
+.deck-run__running::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--in-progress); }
 .deck-slide__sheet { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; scale: tan(atan2(100cqw, 1920px)); display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 24px; padding: 72px 96px; font-size: 36px; line-height: 1.35; overflow: hidden; }
 .deck-slide__sheet .note { font-size: 26px; }
 .deck-slide__header, .deck-slide__footer { margin: 0; color: var(--muted); font-size: 26px; }

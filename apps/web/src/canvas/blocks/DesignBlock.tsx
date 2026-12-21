@@ -1652,7 +1652,7 @@ function RunningDesignBlock({
               </>
             ) : (
               <>
-                <OctantStatusDot small tone="success" />
+                <OctantStatusDot small tone="progress" />
                 Running
               </>
             )}

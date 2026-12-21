@@ -268,7 +268,7 @@ export function DeckPlayer(props: {
           ) : null}
           {running ? (
             <span className="canvas-design__running" role="status">
-              <OctantStatusDot small tone="success" />
+              <OctantStatusDot small tone="progress" />
               Running
             </span>
           ) : null}

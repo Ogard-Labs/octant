@@ -529,18 +529,18 @@ function Labels() {
       </Specimen>
       <Specimen
         adapters={["OctantStatusDot"]}
-        props={`tone="neutral | active | success | warning | danger | accent"; small; live`}
+        props={`tone="neutral | active | progress | success | warning | danger | accent"; small; live`}
         note="a state's dot, always beside the word that says the state"
         wide
       >
         <div className="gallery-row">
-          {(["neutral", "active", "success", "warning", "danger", "accent"] as const).map(
-            (tone) => (
-              <span className="oct-row-detail" key={tone}>
-                <OctantStatusDot tone={tone} /> {tone}
-              </span>
-            ),
-          )}
+          {(
+            ["neutral", "active", "progress", "success", "warning", "danger", "accent"] as const
+          ).map((tone) => (
+            <span className="oct-row-detail" key={tone}>
+              <OctantStatusDot tone={tone} /> {tone}
+            </span>
+          ))}
           <span className="oct-row-detail">
             <OctantStatusDot small tone="success" /> small
           </span>
