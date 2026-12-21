@@ -230,6 +230,8 @@ export interface StudioPrototypeConnect {
   readonly entrances: ReadonlyMap<string, CanvasFlowTransition>;
   /** Links a layer of one frame to another frame, with the `link` layer edit. */
   readonly onLink: (frameId: string, layerId: string, toFrameId: string) => void;
+  /** Told when a link starts and stops being drawn, so Studio leaves Escape to it. */
+  readonly onDrawing?: (drawing: boolean) => void;
 }
 
 /** A link being drawn from a layer: where its line starts and where the pointer is. */
@@ -526,10 +528,13 @@ export function DesignArtboard({
   useEffect(() => {
     if (!canConnect) setConnecting(undefined);
   }, [canConnect]);
-  // Escape ends it before Studio reads the key as clearing the selection.
+  // Escape ends it. Studio is told a link is being drawn, so it leaves the
+  // key alone rather than reading it as clearing the selection.
   const isConnecting = connecting !== undefined;
+  const onDrawing = prototype?.onDrawing;
   useEffect(() => {
     if (!isConnecting) return;
+    onDrawing?.(true);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       event.preventDefault();
@@ -538,8 +543,11 @@ export function DesignArtboard({
       setConnecting(undefined);
     };
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [isConnecting]);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      onDrawing?.(false);
+    };
+  }, [isConnecting, onDrawing]);
   const moveConnect = (event: PointerEvent<HTMLElement>): boolean => {
     const current = connectingRef.current;
     if (current === undefined) return false;

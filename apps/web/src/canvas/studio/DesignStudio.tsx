@@ -1232,6 +1232,12 @@ export function DesignStudio({
       ),
     [block.frames],
   );
+  // While a link is being drawn, Escape belongs to the artboard, which ends
+  // the link and leaves the layer selected.
+  const linkDrawingRef = useRef(false);
+  const handleLinkDrawing = useCallback((drawing: boolean) => {
+    linkDrawingRef.current = drawing;
+  }, []);
   const prototypeConnect = useMemo<StudioPrototypeConnect | undefined>(
     () =>
       prototypeOpen
@@ -1241,9 +1247,10 @@ export function DesignStudio({
               setSelection({ frameId, layerId });
               commitFrameOps(frameId, [{ op: "link", targetId: layerId, frameId: toFrameId }]);
             },
+            onDrawing: handleLinkDrawing,
           }
         : undefined,
-    [commitFrameOps, entrances, prototypeOpen],
+    [commitFrameOps, entrances, handleLinkDrawing, prototypeOpen],
   );
 
   const toggleSide = useCallback(
@@ -1397,6 +1404,7 @@ export function DesignStudio({
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape" && linkDrawingRef.current) return;
       if (event.key === "Escape" && (tool === "lasso" || tool === "mark")) {
         event.preventDefault();
         setTool("select");
