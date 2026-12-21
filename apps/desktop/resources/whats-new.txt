@@ -4,6 +4,6 @@ Technical preview
   with its own Projects and threads.
 - Several providers behind the same threads: Claude Code, Codex, the Octant
   Harness and other agents.
-- Tools beside the thread: Environment, Terminal, Review, Browser and Files.
+- Tools beside the thread: Terminal, Review, Browser and Files.
 - Guardrails on by default: setup asks which mode new threads start in.
 - Signed updates: Octant never replaces itself until you relaunch.
