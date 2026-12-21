@@ -833,11 +833,13 @@ with the state or, in its absence, the age. The title is one line at full
 width in the List row's title size and weight, cut at its end as the list's
 rows cut it (wrapped to two, a result stood three lines among results of two;
 a smaller title made the same thread read two ways in the list and in its
-results). Mark the matching words in the title and in up to two excerpts,
-each with its source named (`Tool output`, `Canvas`, `Imported`), and
-"+N more matches" for the rest of the host's answer. The Project's name is
-never marked: the words searched for are plain to read in it, and marks on
-the Project lines of a query that named it pointed at nothing. A row with no
+results). Mark the matching words in the
+Project's name only on a row that matched nothing else (the window finds them
+there, since a thread found by its Project alone otherwise showed no mark and
+did not say why it was listed; marked on every row of a query that named the
+Project, six marks pointed at nothing), in the title and in up to two
+excerpts, each with its source named (`Tool output`, `Canvas`, `Imported`),
+and "+N more matches" for the rest of the host's answer. A row with no
 excerpt keeps one excerpt line's room, so the results stand at one height
 (rows of 80px and 61px in one list read as two kinds). A line above the rows
 counts them ("4 threads · 7 matches", "50+ matches" when the host cut its answer
