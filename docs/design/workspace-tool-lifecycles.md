@@ -422,10 +422,14 @@ maximum (CPU, memory, disk space, GPU and the battery's charge) draws one thin
 meter in the same style, with its figure beside it; the rates with no maximum
 (network and disk throughput) draw a history line once they have two samples
 to join, spread across the row's width with the newest sample at its right
-edge. The rate rows stand from the first draw, a dash for the figure and their
-line's 20px kept over a hairline baseline, because a rate needs two samples:
-arriving five seconds in, they pushed the rows under them 90px down, and a
-two-sample line drawn on a five-minute scale was a stub at the row's far end.
+edge. Every reading's picture takes one 12px band, the meter at its foot, so
+every row is one height: a 20px line made the two rate rows 16px taller than
+the meters around them. The rate rows stand from the first draw, a dash for
+the figure and a flat quiet line at the band's foot until the history line
+arrives, because a rate needs two samples: arriving five seconds in, they
+pushed the rows under them 90px down, an empty band read as something
+missing, and a two-sample line drawn on a five-minute scale was a stub at the
+row's far end.
 A quiet **Updated just now** line under the last reading says how
 fresh the figures are, in the wording every list's freshness uses. Each reading other than the two rates is drawn
 only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read

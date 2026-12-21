@@ -324,7 +324,7 @@ function VitalsTile(props: {
   readonly series: ReadonlyArray<ReadonlyArray<number>>;
 }) {
   const width = 240;
-  const height = 20;
+  const height = 12;
   // A line needs two samples. Until then the row keeps the line's place over
   // its baseline, so the row never grows when the line arrives.
   const drawn = props.series.some((values) => values.length > 1);
