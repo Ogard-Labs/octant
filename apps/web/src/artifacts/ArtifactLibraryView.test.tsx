@@ -673,7 +673,7 @@ describe("Claude pages in the artifact library", () => {
     view({ onQuickStart });
 
     await user.click(screen.getByRole("button", { name: "Quick start" }));
-    expect(screen.getByRole("menuitem", { name: "New document" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "New document" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "New presentation" })).toBeInTheDocument();
     await user.click(screen.getByRole("menuitem", { name: "New sheet" }));
     expect(onQuickStart).toHaveBeenCalledWith(
