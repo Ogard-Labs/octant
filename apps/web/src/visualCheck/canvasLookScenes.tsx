@@ -2,6 +2,7 @@ import {
   CANVAS_BRAND_SCHEMES,
   CANVAS_LOOK_IDS,
   CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
   decodeCanvasDefinition,
   type CanvasBrandScheme,
   type CanvasDefinition,
@@ -1201,7 +1202,7 @@ function SelectionAskScene() {
           <div className="canvas-view">
             <div className="canvas-block__rich-text-editor">
               <RichTextEditor
-                askBlockId="summary"
+                askBlockId={decodeCanvasBlockId("summary")}
                 label="Edit text"
                 onChange={() => undefined}
                 onDone={() => undefined}
