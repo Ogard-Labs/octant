@@ -268,8 +268,7 @@ describe("moving a No-project Chat thread into a Project from its actions menu",
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing changed");
   });
 
-  it("offers no move for a thread that already lives in a Project", async () => {
-    const user = userEvent.setup();
+  it("offers no move for a thread that already lives in a Project", () => {
     const filed = {
       thread: { ...(view as { thread: object }).thread, projectId },
     } as never;
