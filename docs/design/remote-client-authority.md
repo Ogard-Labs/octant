@@ -128,7 +128,8 @@
     the computer that names a design is refused when decoded. At offer and at
     Open the host checks that the Canvas came from that exact thread and that
     its current version holds a design with that block. The offer carries no
-    page, picture or draft. The phone opens the Canvas in its Canvases sheet
+    page, picture or draft, and one that names a draft is refused when
+    decoded. The phone opens the Canvas in its Canvases sheet
     through its own Canvas read, and runs a running design only through its
     own single-use ticket, so a sent design grants nothing the phone could not
     already open from the thread. A phone too old to know a design cannot

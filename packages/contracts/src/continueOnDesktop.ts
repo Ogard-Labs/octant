@@ -130,7 +130,12 @@ export const decodeDesktopContinuationCommand = Schema.decodeUnknownSync(
       deviceId: GuidString,
       target: DesktopContinuationTarget,
       draftText: Schema.optional(DraftText),
-    }),
+    }).check(
+      // A design is offered as a place alone, never with a draft beside it.
+      Schema.makeFilter(
+        (input) => input.target.canvas === undefined || input.draftText === undefined,
+      ),
+    ),
     Schema.Struct({ kind: Schema.Literal("take") }),
     Answer,
   ]),
@@ -150,7 +155,9 @@ export const DesktopContinuation = Schema.Struct({
   projectId: Schema.optional(GuidString),
   draftText: Schema.optional(DraftText),
   view: Schema.optional(WorkspaceView),
-});
+}).check(
+  Schema.makeFilter((input) => input.target.canvas === undefined || input.draftText === undefined),
+);
 export type DesktopContinuation = typeof DesktopContinuation.Type;
 export const DesktopContinuationReceipt = Schema.Struct({ status: Schema.Literal("offered") });
 

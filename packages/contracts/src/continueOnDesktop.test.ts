@@ -1,6 +1,8 @@
+import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
 import {
   continuationDestination,
+  DesktopContinuation,
   decodeDesktopContinuationCommand,
   decodeDesktopContinuationTarget,
   decodeDesktopOffer,
@@ -84,6 +86,23 @@ it("names a design on a thread for a window to send, and never for a phone", () 
   expect(continuationDestination(decodeDesktopContinuationTarget(design))).toBe("design");
   const offer = { kind: "offer", deviceId: turnId, target: design };
   expect(decodeDesktopContinuationCommand(offer)).toEqual(offer);
+  // A design goes as a place alone, never with a draft; a thread may carry one.
+  expect(() => decodeDesktopContinuationCommand({ ...offer, draftText: "Look" })).toThrow();
+  expect(
+    decodeDesktopContinuationCommand({
+      kind: "offer",
+      deviceId: turnId,
+      target: { mode: "work", threadId },
+      draftText: "Look",
+    }),
+  ).toMatchObject({ draftText: "Look" });
+  expect(() =>
+    Schema.decodeUnknownSync(DesktopContinuation)({
+      target: design,
+      title: "Site",
+      draftText: "Look",
+    }),
+  ).toThrow();
   for (const invalid of [
     { ...design, turnId },
     { mode: "code", threadId, diff, canvas },
