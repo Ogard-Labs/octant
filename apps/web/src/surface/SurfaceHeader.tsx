@@ -16,6 +16,7 @@ export interface SurfaceProps {
    * dark bar across the page.
    */
   readonly header?: ReactNode;
+  readonly bodyRef?: Ref<HTMLDivElement>;
   readonly children: ReactNode;
 }
 
@@ -40,7 +41,7 @@ export function Surface(props: SurfaceProps) {
           <div className="surface__head">
             <div className="surface__inner">{props.header}</div>
           </div>
-          <div className="surface__body">
+          <div className="surface__body" ref={props.bodyRef}>
             <div className="surface__inner">{props.children}</div>
           </div>
         </>

@@ -28,6 +28,7 @@ import { workflowQuestionFixture } from "../automation/workflows/workflowTestFix
 import { ProjectIconContext } from "../projects/ProjectIcon";
 import { iconSourceFor } from "../projects/projectIcon.test-support";
 import { InboxView, type InboxDecisionSource } from "./InboxView";
+import { InboxNavigationContext, type InboxNavigation } from "./inboxNavigation";
 
 const stylesheet = readFileSync(resolve(import.meta.dirname, "../styles.css"), "utf8");
 
@@ -287,6 +288,52 @@ describe("InboxView Project icon", () => {
 });
 
 describe("InboxView triage", () => {
+  it("returns to the expanded question and scroll position using the latest requests", async () => {
+    const user = userEvent.setup();
+    const other = workDecision();
+    const visit = vi.fn<InboxNavigation["visit"]>();
+    const navigation = {
+      visit,
+      position: undefined,
+      back: undefined,
+      pairedHostId: undefined,
+      leave: vi.fn(),
+    };
+    const inbox = (requests: readonly (typeof decision)[], key: string) => (
+      <InboxNavigationContext.Provider
+        value={{ ...navigation, position: visit.mock.lastCall?.[0].position }}
+      >
+        <InboxView
+          key={key}
+          attentionItems={[]}
+          decisionAccess={decisionsFixture({ requests, suggestions: [] })}
+          onClose={vi.fn()}
+          onOpenThread={vi.fn()}
+        />
+      </InboxNavigationContext.Provider>
+    );
+    const { container, rerender } = render(inbox([decision, other], "initial"));
+    await user.click(screen.getByRole("button", { name: /Which chart/, expanded: false }));
+    const body = () => container.querySelector<HTMLDivElement>(".surface__body");
+    const before = body();
+    if (!before) throw new Error("Missing Inbox scroll area");
+    before.scrollTop = 210;
+    await user.click(screen.getByRole("button", { name: "View original" }));
+    expect(visit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: "work",
+        threadId: other.threadId,
+        position: expect.objectContaining({ scrollTop: 210 }),
+      }),
+    );
+    rerender(inbox([decision, other], "back"));
+    expect(screen.getByRole("button", { name: /Revenue/ })).toBeVisible();
+    expect(body()?.scrollTop).toBe(210);
+    rerender(inbox([decision], "answered"));
+    expect(screen.queryByText(other.text)).toBeNull();
+    expect(screen.getByRole("button", { name: /Wait for review/ })).toBeVisible();
+  });
+
   it("opens a thread separately from expanding its question even when two questions match", async () => {
     const user = userEvent.setup();
     const other = decodeThreadPendingRequest({ ...workDecision(), text: decision.text });

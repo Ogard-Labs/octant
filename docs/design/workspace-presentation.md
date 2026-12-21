@@ -1107,6 +1107,11 @@ the last 50 steps, a new place drops the steps ahead of the current one, and
 a step whose tab was closed since is skipped. Each button stays in place,
 disabled, at its end of the history.
 
+Opening a thread from Inbox takes one history step, even across Projects or
+modes. **Back to Inbox** leads the focused thread header and uses that same
+step. When space is tight, the arrow keeps its accessible name and tooltip.
+Returning restores the [Inbox position](decision-inbox.md) for this window.
+
 **Hiding the sidebar.** Hide sidebar, or Mod+\ (rebindable, "Show or hide
 the sidebar", answered in text fields too and leaving focus where it was),
 hides the list. When the control that has the focus leaves with the layout (Search

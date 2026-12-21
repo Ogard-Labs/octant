@@ -3033,12 +3033,15 @@ describe("App", () => {
     expect(await screen.findByText(local.text)).toBeVisible();
     expect(screen.queryByText(otherThreadSuggestion.text)).toBeNull();
     expect(pane).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Back to Inbox" })).toBeNull();
     const inbox = screen.getByRole("button", { name: /^Inbox/ });
     await user.click(inbox);
     expect(inbox).toHaveAttribute("aria-current", "page");
     expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
     expect(screen.getByText(local.text)).toBeVisible();
 
+    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    await user.click(screen.getByRole("button", { name: /Decide/ }));
     await user.click(screen.getByRole("button", { name: otherThreadSuggestion.threadTitle }));
     expect(
       await screen.findByRole("region", {
@@ -3046,6 +3049,12 @@ describe("App", () => {
       }),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: /^Inbox/ })).not.toHaveAttribute("aria-current");
+    await user.click(await screen.findByRole("button", { name: "Back to Inbox" }));
+    expect(await screen.findByText(otherThreadSuggestion.text)).toBeVisible();
+    expect(screen.getByRole("button", { name: /Decide/, pressed: true })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Forward" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Back to workspace" }));
+    expect(screen.queryByRole("button", { name: "Back to Inbox" })).toBeNull();
   });
 
   it("marks Inbox as the active destination until a new thread starts", async () => {

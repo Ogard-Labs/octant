@@ -332,7 +332,8 @@ import "./styles/components.css";
 import { countRunningThreads } from "./shell/runningThreadCount";
 import { createFocusedDockTool } from "./shell/dockBarControls";
 import { visibleModeOf } from "./shell/workKind";
-import { useWindowHistory, type WindowPage, type WindowPlace } from "./shell/windowHistory";
+import type { WindowPage, WindowPlace } from "./shell/windowHistory";
+import { InboxNavigationContext, useInboxNavigation } from "./inbox/inboxNavigation";
 import {
   FirstPartyPluginsEffectiveContext,
   useHostFirstPartyPluginsEffective,
@@ -9193,7 +9194,14 @@ function LaunchedShell(
           : { kind: "tab", mode: activeMode, paneId: historyPaneId, tabId: historyTabId },
     [activeMode, historyPage, historyPaneId, historyTabId],
   );
-  const windowHistory = useWindowHistory(currentWindowPlace, restoreWindowPlace);
+  const { history: windowHistory, navigation: inboxNavigation } = useInboxNavigation({
+    current: currentWindowPlace,
+    surface: readerOpen ? undefined : frontSurface,
+    workspace: controller.workspace,
+    paired: pairedThreadToOpenHere,
+    refused: controller.crossContextOffer !== undefined || controller.errorMessage !== undefined,
+    restore: restoreWindowPlace,
+  });
   // Restore the exact underlying layout before running that render's openers.
   // In particular, the issue lists still depend on the active layout.
   const pendingHistoryRestore = useRef<
@@ -14508,7 +14516,9 @@ function LaunchedShell(
           : undefined
       }
     >
-      {windowContents}
+      <InboxNavigationContext.Provider value={inboxNavigation}>
+        {windowContents}
+      </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>
   );
 }

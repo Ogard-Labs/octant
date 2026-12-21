@@ -1,6 +1,7 @@
 import "../styles/work-list.css";
 import "../styles/inbox.css";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
+import type { OctantMode } from "@octant/contracts/modes";
 import type {
   DecisionSuggestion,
   ThreadPendingRequest,
@@ -11,9 +12,19 @@ import type { AssignedLinearIssuesList } from "./loadAssignedLinearIssues";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { CircleDot, Filter, Folder, Inbox, RefreshCw, Ticket } from "../ui/icons";
 import { pullRequestStateMark } from "../code/pullRequestState";
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { InboxNavigationContext } from "./inboxNavigation";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
-import type { DecisionAccess } from "../decisions/decisionAccess";
+import type { DecisionAccess, PairedDecisions } from "../decisions/decisionAccess";
 import {
   decisionGroups,
   DecisionRequestCard,
@@ -127,17 +138,20 @@ type LinearSection =
  * still render.
  */
 export function InboxView(props: InboxViewProps) {
+  const navigation = useContext(InboxNavigationContext);
+  const body = useRef<HTMLDivElement>(null);
+  const restoreScroll = useRef(navigation?.position?.scrollTop);
   const [github, setGithub] = useState<GithubSection>({ kind: "loading" });
   const [linear, setLinear] = useState<LinearSection>({ kind: "loading" });
   const [refreshNonce, setRefreshNonce] = useState(0);
-  const [filter, setFilter] = useState<InboxFilter>("all");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filter, setFilter] = useState<InboxFilter>(navigation?.position?.filter ?? "all");
+  const [filtersOpen, setFiltersOpen] = useState(navigation?.position?.filtersOpen ?? false);
   // The bar Filter shows is named by Filter's aria-controls, one per tab.
   const filtersId = useId();
   // GitHub and Linear filter to what the person has not opened yet; Needs you
   // keeps its own filters. Every tab has the same Filter beside its tabs.
   const [unseenOnly, setUnseenOnly] = useState(false);
-  const [chosenRequest, setChosenRequest] = useState<string>();
+  const [chosenRequest, setChosenRequest] = useState(navigation?.position?.current);
   const [tab, setTab] = useState("Needs you");
   const seenKeys = useSeenInboxKeys();
   const loadGithub = props.loadAssignedGithubWork;
@@ -228,14 +242,21 @@ export function InboxView(props: InboxViewProps) {
 
   const externalSectionsPresent = loadGithub !== undefined || loadLinear !== undefined;
   const now = useMinuteNow(props.decisionAccess?.decisions.now ?? 0);
+  const source = props.decisionAccess?.decisions ?? props.decisions;
+  const decisions: InboxDecisionSource | undefined = source && {
+    ...source,
+    now: props.decisionAccess ? now : source.now,
+    onOpenThread: fromInbox(source.onOpenThread),
+    ...(source.onOpenAsk ? { onOpenAsk: fromInbox(source.onOpenAsk) } : {}),
+  };
   const access =
-    props.decisionAccess === undefined
-      ? undefined
-      : {
+    props.decisionAccess && decisions
+      ? {
           ...props.decisionAccess,
-          decisions: { ...props.decisionAccess.decisions, now },
-        };
-  const decisions = access?.decisions ?? props.decisions;
+          decisions,
+          onOpenSource: fromInbox(props.decisionAccess.onOpenSource),
+        }
+      : undefined;
   const read = access?.decisions.shared?.read;
   const unavailable = read?.status === "ready" && read.unavailable;
   const truncated = read?.status === "ready" && read.truncated;
@@ -251,6 +272,11 @@ export function InboxView(props: InboxViewProps) {
     refresh,
   } = rows;
   const loading = access !== undefined && requestRows === undefined;
+  useLayoutEffect(() => {
+    if (loading || restoreScroll.current === undefined || !body.current) return;
+    body.current.scrollTop = restoreScroll.current;
+    restoreScroll.current = undefined;
+  }, [loading]);
   const workflowRuns = useWorkflowRunsAccess();
   // Questions use their exact pending request so attention deferral does not
   // hide an execution approval or create a duplicate thread attention row.
@@ -324,15 +350,17 @@ export function InboxView(props: InboxViewProps) {
           : inboxRequestItem({ request: ask.request, unlisted: false }, now),
     }))
     .filter(({ item }) => !item.deferred);
-  const paired =
-    filter === "all" || access?.paired === undefined
-      ? access?.paired
-      : {
-          ...access.paired,
-          asks: pairedOpen
-            .filter(({ item }) => matchesInboxFilter(item, filter))
-            .map(({ ask }) => ask),
-        };
+  const pairedSource = access?.paired;
+  const paired: PairedDecisions | undefined = pairedSource && {
+    asks:
+      filter === "all"
+        ? pairedSource.asks
+        : pairedOpen.filter(({ item }) => matchesInboxFilter(item, filter)).map(({ ask }) => ask),
+    onOpen(hostId, threadId) {
+      remember("code", threadId, hostId);
+      pairedSource.onOpen(hostId, threadId);
+    },
+  };
   const counts = inboxFilterCounts(
     [...waiting, ...pairedOpen.map(({ item }) => item)],
     suggestions,
@@ -372,6 +400,25 @@ export function InboxView(props: InboxViewProps) {
       : choices.values().next().value;
   const activeFilter = INBOX_FILTERS.find((entry) => entry.id === filter);
 
+  function remember(mode: OctantMode, threadId: string, pairedHostId?: string) {
+    navigation?.visit({
+      mode,
+      threadId,
+      ...(pairedHostId === undefined ? {} : { pairedHostId }),
+      position: { filter, filtersOpen, current, scrollTop: body.current?.scrollTop ?? 0 },
+    });
+  }
+
+  // The Decisions panel shares the same source. Only Inbox rows start a return trip.
+  function fromInbox<T extends { readonly mode: OctantMode; readonly threadId: string }>(
+    open: (row: T) => void,
+  ) {
+    return (row: T) => {
+      remember(row.mode, row.threadId);
+      open(row);
+    };
+  }
+
   // A page left open past midnight must change its date, in a remote window
   // too, which has no decision source and so no app clock. The page keeps its
   // own minute tick, cleared on unmount.
@@ -381,6 +428,7 @@ export function InboxView(props: InboxViewProps) {
   return (
     <Surface
       ariaLabel="Inbox"
+      bodyRef={body}
       className="inbox-page"
       header={
         <SurfaceHeader
@@ -650,7 +698,10 @@ export function InboxView(props: InboxViewProps) {
                       <li className="surface-row inbox-row" key={item.key}>
                         <OctantButton
                           className="inbox-view__row"
-                          onClick={() => props.onOpenThread(item.item.signal)}
+                          onClick={() => {
+                            remember(item.item.signal.source, item.item.signal.threadId);
+                            props.onOpenThread(item.item.signal);
+                          }}
                           type="button"
                           variant="bare"
                         >

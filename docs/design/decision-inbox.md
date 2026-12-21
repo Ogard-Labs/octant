@@ -36,6 +36,10 @@ across all threads, alongside other requests for attention.
   **View original** opens the source Project, thread and turn. A subagent
   request opens the parent thread's Agents tool on that child. A request
   requiring the original card, including a secret, keeps that requirement.
+- A thread opened from Inbox offers **Back to Inbox** in its header. Return
+  to the same filter, expanded question and scroll position using the latest
+  requests. If the question has gone, show the next available choice. Leaving
+  for another thread ends the shortcut. The Decisions panel alone never adds it.
 
 ## Cards
 
