@@ -2,13 +2,14 @@
 
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, 3, the generator and library, 4, finished documents,
-5, the document editor, 6, sheets, 7, dashboards, and 13, whiteboards, more
-charts, data stories, and sheet tools, are built, and so are parts of 8 (the
-deck's PowerPoint export, PDF, and selectable slide text, and PDF for every
-other artifact), of 9 (the library kit and brand on running designs), of 10
-(quick starts, imports, addressing comments, and copying out), of 11 and 12
-(Design Studio), and of 14 (motion, recording, and running designs that read
-the Canvas's own tables and sheets); nothing else here is.** [Canvas](canvas.md),
+5, the document editor, 6, sheets, 7, dashboards, 8, PowerPoint export and
+PDF for every artifact with selectable slides and design frames, and 13,
+whiteboards, more charts, data stories, and sheet tools, are built, and so are
+parts of 9 (the library kit and brand on running designs), of 10 (quick
+starts, imports, addressing comments, and copying out), of 11 and 12 (Design
+Studio, all but flows), and of 14 (motion, recording in the desktop app, and
+running designs that read the Canvas's own tables and sheets); nothing else
+here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
