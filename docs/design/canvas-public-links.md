@@ -229,7 +229,7 @@ uses:
   total mark, each row's target and bands, and a slope's two readings
   ([Charts and dashboards](canvas.md#charts-and-dashboards)). The service
   writes each one as its readings table: a waterfall's steps with the change
-  and the running total, a bullet's rows with the target, the share of it,
+  and the running total, a bullet's rows with the goal, the share of it,
   and the band, and a slope's series with both readings and the change.
 
 The document is self-contained: the service draws it from its typed blocks

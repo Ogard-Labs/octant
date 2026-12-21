@@ -279,10 +279,10 @@ export function canvasExportChangeChartReadings(
       return canvasBulletRows(block.series[0]?.points ?? []).map((row) =>
         [
           `${categoryText(row.x, block, label)}: ${read(row.reading)}`,
-          `target ${read(row.target)}`,
+          `goal ${read(row.target)}`,
           row.ofTarget === undefined
             ? undefined
-            : `${formatCanvasChartPercent(row.ofTarget)} of target`,
+            : `${formatCanvasChartPercent(row.ofTarget)} of goal`,
           row.band === undefined ? undefined : `band ${canvasBulletBandReading(row)}`,
         ]
           .filter((part) => part !== undefined)
@@ -1069,13 +1069,13 @@ function bullet(
     );
   }
   return {
-    label: `bullet chart of ${String(layout.rows.length)} rows against their targets`,
+    label: `bullet chart of ${String(layout.rows.length)} rows against their goals`,
     width: WIDTH,
     height: layout.height,
     markup: parts.join(""),
     legend: [
       { label: "Reading", color: seriesColor(0, palette) },
-      { label: "Target", color: EXPORT_INK, line: "solid" },
+      { label: "Goal", color: EXPORT_INK, line: "solid" },
     ],
   };
 }

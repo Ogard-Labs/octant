@@ -369,12 +369,12 @@ describe("rendering a canvas as a document", () => {
     expect(markdown.body).toContain("- Last year: total 420");
     expect(markdown.body).toContain("- Support costs: \u2212140, running total 555");
     expect(markdown.body).toContain("- This year: total 510");
-    expect(markdown.body).toContain("- North: 84, target 90, 93.3% of target, band 3 of 3");
+    expect(markdown.body).toContain("- North: 84, goal 90, 93.3% of goal, band 3 of 3");
     expect(markdown.body).toContain("- Free: 6.9 at Spring, 6.4 at Autumn, \u22120.5 (\u22127.2%)");
     const html = renderArtifactHtml(definition(blocks));
     if (html.kind !== "rendered") throw new Error("expected a rendered document");
     expect(html.body).toContain('aria-label="waterfall chart of 6 steps"');
-    expect(html.body).toContain('aria-label="bullet chart of 3 rows against their targets"');
+    expect(html.body).toContain('aria-label="bullet chart of 3 rows against their goals"');
     expect(html.body).toContain("Price rise: +180, running total 600");
     // A rise takes the first series colour and a fall the second, each keyed in words.
     expect(html.body).toContain(`fill="${EXPORT_SERIES_COLORS[0] ?? ""}"`);

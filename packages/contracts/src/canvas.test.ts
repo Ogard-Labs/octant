@@ -3726,6 +3726,12 @@ describe("whiteboard block at version 45", () => {
   });
 });
 
+/** The item a fixture holds at an index it always fills. */
+function present<T>(item: T | undefined): T {
+  if (item === undefined) throw new Error("Expected the fixture to hold this item.");
+  return item;
+}
+
 describe("waterfall, bullet, and slope charts at version 48", () => {
   const waterfall = {
     blockId: "bridge",
@@ -3825,7 +3831,8 @@ describe("waterfall, bullet, and slope charts at version 48", () => {
   });
 
   it("asks every bullet row for its target and holds its bands to three", () => {
-    const [north, south] = bullet.series[0].points;
+    const [north, south] = present(bullet.series[0]).points;
+    if (north === undefined || south === undefined) throw new Error("Expected two rows.");
     expect(() =>
       decodeCanvasBlock({
         ...bullet,
@@ -3852,6 +3859,7 @@ describe("waterfall, bullet, and slope charts at version 48", () => {
 
   it("asks every slope series for two readings at the same two categories", () => {
     const [team, free] = slope.series;
+    if (team === undefined || free === undefined) throw new Error("Expected two series.");
     expect(() =>
       decodeCanvasBlock({
         ...slope,
@@ -3884,7 +3892,7 @@ describe("waterfall, bullet, and slope charts at version 48", () => {
         series: [
           {
             ...slope.series[0],
-            points: [{ x: "Spring", y: 7, total: true }, slope.series[0].points[1]],
+            points: [{ x: "Spring", y: 7, total: true }, present(slope.series[0]).points[1]],
           },
         ],
       }),

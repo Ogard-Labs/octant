@@ -1353,8 +1353,9 @@ change against a reference:
   against its own `target`, with up to three `bands` that rise left to right
   (`bullet-bands-not-ascending`), such as poor, fair, and good. The bar is
   the reading, a short line across it is the target, and the bands sit
-  behind both in steps of grey. A reading, target, or band below zero is
-  refused (`bullet-negative-value`).
+  behind both in steps of grey. The interface calls the target the goal,
+  the word a metric's target reads as where higher is better. A reading,
+  target, or band below zero is refused (`bullet-negative-value`).
 - A `slope` compares at most 24 series, each with two readings at the same
   two categories in the same order, such as before and after. Each series is
   a line from its first reading to its second, labeled at both ends.
@@ -1375,7 +1376,7 @@ labels that would collide and draws a short leader to each moved label. The
 screen, the artifact preview SVG, and the HTML and PDF export draw the same
 picture from them. Each chart's readings table lists every figure: a
 waterfall's steps with the change and the running total, a bullet's rows with
-the reading, the target, the share of the target, and the band the reading
+the reading, the goal, the share of the goal, and the band the reading
 reaches, and a slope's series with both readings, the change, and the change
 in percent. A waterfall's rises and falls take the first two series colours.
 Its totals take neutral ink, and every change is written with its sign, so

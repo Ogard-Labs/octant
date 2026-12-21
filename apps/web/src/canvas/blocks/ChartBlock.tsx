@@ -1887,7 +1887,7 @@ function chartShape(block: CanvasChartBlock): string {
   }
   if (block.chartType === "bullet") {
     const rows = block.series[0]?.points.length ?? 0;
-    return `${name} chart with ${String(rows)} rows against their targets.`;
+    return `${name} chart with ${String(rows)} rows against their goals.`;
   }
   if (block.chartType === "slope") {
     const points = block.series[0]?.points;

@@ -413,8 +413,8 @@ with its sign, so a fall reads as one without its hue. A dashed connector in
 the axis ink carries each bar's end level across to the next bar. A bullet
 row draws its bands behind the reading as greys that lighten as they rise:
 the text ink at 16%, 10%, and 6%. The reading is a bar a third of the row
-high in the first series hue. The target is a 2px tick in the text ink, keyed
-by its shape. A slope draws each series as a line in its hue and dash with a
+high in the first series hue. The target is a 2px tick in the text ink,
+keyed as Goal by its shape. A slope draws each series as a line in its hue and dash with a
 dot at both ends. The series name and first reading sit at the left end, and
 the last reading at the right. End labels that would collide are spread
 apart, and a moved label keeps a short leader in the axis ink. The legend of

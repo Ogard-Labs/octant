@@ -7,7 +7,7 @@ import {
 } from "./canvasBulletLayout";
 
 describe("bullet layout", () => {
-  const points = regionTargetsExample.series[0].points;
+  const points = regionTargetsExample.series[0]?.points ?? [];
 
   it("reads each row's band and its standing against its target", () => {
     const rows = canvasBulletRows(points);

@@ -124,7 +124,7 @@ function changeChartTable(
       );
     case "bullet":
       return table(
-        ["Row", "Reading", "Target", "Of target", "Band"],
+        ["Row", "Reading", "Goal", "Of goal", "Band"],
         canvasBulletRows(points).map((row) => [
           scalar(row.x),
           number(row.reading),

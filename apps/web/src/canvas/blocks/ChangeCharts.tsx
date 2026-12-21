@@ -333,10 +333,10 @@ function BulletChart({
     if (row === undefined) return "";
     const parts = [
       read(row.reading),
-      `target ${read(row.target)}`,
+      `goal ${read(row.target)}`,
       row.ofTarget === undefined
         ? undefined
-        : `${formatCanvasChartPercent(row.ofTarget)} of target`,
+        : `${formatCanvasChartPercent(row.ofTarget)} of goal`,
       row.band === undefined ? undefined : `band ${canvasBulletBandReading(row)}`,
     ];
     return parts.filter((part) => part !== undefined).join(", ");
@@ -351,7 +351,7 @@ function BulletChart({
             { seriesIndex: 0, seriesLabel: "Reading", valueLabel: read(hovered.reading) },
             {
               seriesIndex: 0,
-              seriesLabel: "Target",
+              seriesLabel: "Goal",
               valueLabel:
                 hovered.ofTarget === undefined
                   ? read(hovered.target)
@@ -464,7 +464,7 @@ function BulletChart({
         </li>
         <li>
           <span aria-hidden="true" className="chart-key canvas-chart__target-key" />
-          Target
+          Goal
         </li>
       </ul>
     </div>
@@ -699,8 +699,8 @@ export function BulletTable({ block }: { readonly block: CanvasChartBlock }) {
         <tr>
           <th scope="col">Row</th>
           <th scope="col">Reading</th>
-          <th scope="col">Target</th>
-          <th scope="col">Of target</th>
+          <th scope="col">Goal</th>
+          <th scope="col">Of goal</th>
           <th scope="col">Band</th>
         </tr>
       </thead>

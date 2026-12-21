@@ -7,7 +7,7 @@ import {
 } from "./canvasWaterfallLayout";
 
 describe("waterfall layout", () => {
-  const points = profitBridgeExample.series[0].points;
+  const points = profitBridgeExample.series[0]?.points ?? [];
 
   it("reads each step from the running total before it, and a total from zero", () => {
     const steps = canvasWaterfallSteps(points);
