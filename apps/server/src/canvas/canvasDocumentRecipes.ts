@@ -227,7 +227,7 @@ const inTreeCanvasDocumentRecipeDocuments = [
       { kind: "rich-text", role: "Key assumptions, drivers, and headline conclusions." },
       {
         kind: "spreadsheet",
-        role: "Multi-sheet workbook with deterministic formulas (=SUM, =IF, =XLOOKUP, cross-sheet refs) and conditional formatting.",
+        role: "Multi-sheet workbook: deterministic formulas, cross-sheet refs, totals rows, validated inputs, and conditional formats.",
       },
       {
         kind: "chart",

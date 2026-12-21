@@ -371,9 +371,9 @@ describe("createCanvasAgentTools", () => {
       // Every definition serialized to about 15,250 bytes while it carried each
       // block kind's guidance. That guidance is answered by describe now; the
       // budget catches it growing back into every turn's tool prefix. The
-      // designEdits input added about 250 bytes to it, and the look and
-      // template guides about 150.
-      expect(JSON.stringify(definition).length).toBeLessThanOrEqual(6_425);
+      // designEdits input added about 250 bytes to it, the look and template
+      // guides about 150, and a finished document's guide and setup 114.
+      expect(JSON.stringify(definition).length).toBeLessThanOrEqual(6_539);
     }
   });
 
@@ -411,6 +411,10 @@ describe("createCanvasAgentTools", () => {
     ["metric", "target"],
     ["image", "keeps a copy"],
     ["image", "columns block"],
+    ["spreadsheet", "totals row"],
+    ["spreadsheet", "#NAME?"],
+    ["chart", "smallMultiples"],
+    ["dashboard", "filters may name"],
   ])(
     "answers the %s guidance from describe instead of every turn's description",
     async (kind, phrase) => {
@@ -696,6 +700,75 @@ describe("createCanvasAgentTools", () => {
       name: "Editorial",
       source: "octant-look:editorial",
     });
+  });
+
+  it("teaches a finished document, carries its setup on create, and changes it alone on revise", async () => {
+    const { create, set } = tools();
+    const guide = (
+      await set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "describe", guide: "document" }),
+      })
+    ).result as { documentGuide?: string; example?: { document?: unknown } };
+    expect(guide.documentGuide).toContain("numbered figures");
+    expect(guide.documentGuide).toContain("octant:canvas/<canvasId>");
+    expect(guide.example?.document).toMatchObject({ contents: true });
+
+    const setup = {
+      subtitle: "What changed",
+      date: "2026-10-04",
+      page: { size: "a4", pageNumbers: true },
+    };
+    const note = {
+      blockId: "a",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      text: "A",
+    };
+    const created = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "create", document: setup, blocks: [note] }),
+    });
+    expect(created.isError).not.toBe(true);
+    expect(create.mock.calls[0]?.[8]).toEqual(setup);
+
+    const refused = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "create",
+        document: { date: "4 October", page: { size: "a5" } },
+        blocks: [note],
+      }),
+    });
+    expect(refused.isError).toBe(true);
+    expect((refused.result as { error: string }).error).toMatch(/guide "document"/);
+
+    const revise = vi.fn((..._args: ReadonlyArray<unknown>) => ({
+      kind: "accepted" as const,
+      receipt: { versionId: "version-3", sequence: 3 },
+    }));
+    const get = vi.fn(() => ({
+      kind: "ready" as const,
+      version: { sequence: 2, definition: { title: "Report", blocks: [note] } },
+    }));
+    const revising = tools({
+      canvas: { create: vi.fn(), revise, get },
+      markReader: vi.fn(() => ({ status: "nothing-to-mark" as const })),
+    });
+    const changed = await revising.set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({
+        operation: "revise",
+        canvasId: "77777777-7777-4777-8777-777777777777",
+        expectedSequence: 2,
+        document: { ...setup, status: { label: "Final", tone: "success" } },
+      }),
+    });
+    expect(changed.isError).not.toBe(true);
+    // The setup alone changes; the blocks stay as they stand, in one version.
+    expect(revise).toHaveBeenCalledOnce();
+    expect(revise.mock.calls[0]?.[3]).toEqual([note]);
+    expect(revise.mock.calls[0]?.[7]).toMatchObject({ status: { label: "Final" } });
   });
 
   it("lets its own look name a face it declares, and hands that face to brand designs", async () => {

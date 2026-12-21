@@ -21,6 +21,35 @@
   overflow-wrap: anywhere;
 }
 
+/* The filters sit under the title, one labelled picker per column, and wrap
+   on a narrow grid rather than squeezing their pickers. */
+.canvas-dashboard__filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-2) var(--oct-space-4);
+  margin-bottom: var(--oct-space-3);
+}
+
+.canvas-dashboard__filter {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.canvas-dashboard__filter-label {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+/* Under a cell the filters do not reach, in the meta ink, so it reads as a
+   remark about the cell rather than a reading of it. */
+.canvas-dashboard__filter-note {
+  margin: var(--oct-space-1) 0 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
 .canvas-dashboard__grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

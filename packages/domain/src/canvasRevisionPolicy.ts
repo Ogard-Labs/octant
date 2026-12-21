@@ -9,6 +9,7 @@ import {
   type CanvasDefinition,
   type CanvasDesignFrameId,
   type CanvasDesignSystem,
+  type CanvasDocumentSetup,
   type CanvasId,
   type CanvasPresentation,
   type CanvasVersion,
@@ -101,6 +102,19 @@ export function clampRevisionProvenance(input: ClampRevisionProvenanceInput): Ca
 }
 
 /**
+ * The document with the header and page setup an author gave it. An empty
+ * setup takes the setup away, so a document can be returned to plain.
+ */
+export function applyCanvasDocumentSetup(
+  definition: CanvasDefinition,
+  setup: CanvasDocumentSetup,
+): CanvasDefinition {
+  const { document: _previous, ...rest } = definition;
+  if (Object.keys(setup).length === 0) return rest;
+  return { ...rest, schemaVersion: CANVAS_SCHEMA_VERSION, document: setup };
+}
+
+/**
  * Replace a canvas's blocks with the ones an author wrote.
  *
  * The author hands over the whole document rather than a patch, because a
@@ -166,6 +180,11 @@ export interface BuildRevisionVersionInput {
    * checked by the host. Its brand-themed designs take the look's brand.
    */
   readonly designSystem?: CanvasDesignSystem;
+  /**
+   * The header and page setup the author gave the document with this
+   * revision. An empty one takes the setup away.
+   */
+  readonly document?: CanvasDocumentSetup;
   readonly actor: CanvasActor;
   readonly providerInstanceId: ProviderInstanceId;
   readonly modelId: ProviderModelId;
@@ -289,12 +308,16 @@ export function buildRevisionVersion(input: BuildRevisionVersionInput): CanvasVe
     input.designSystem === undefined
       ? refinedDefinition
       : validateCanvasDefinition(applyCanvasDesignSystem(refinedDefinition, input.designSystem));
+  const setDefinition =
+    input.document === undefined
+      ? lookedDefinition
+      : validateCanvasDefinition(applyCanvasDocumentSetup(lookedDefinition, input.document));
   const nextEnvelope = {
     schemaVersion: CANVAS_SCHEMA_VERSION,
     canvasId: input.canvasId,
     versionId: input.nextVersionId,
     sequence: input.current.sequence + 1,
-    definition: lookedDefinition,
+    definition: setDefinition,
     createdBy: input.actor,
     createdAt: input.createdAt,
     ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
@@ -360,6 +383,8 @@ export interface AdmitCanvasReviseInput {
   readonly presentation?: CanvasPresentation;
   /** A look the author dressed the Canvas in, already checked by the host. */
   readonly designSystem?: CanvasDesignSystem;
+  /** The header and page setup the author gave the document; empty takes it away. */
+  readonly document?: CanvasDocumentSetup;
   /** Optional server-stamped checkpoint metadata for this revision. */
   readonly checkpoint?: CanvasVersionCheckpoint;
 }
@@ -430,6 +455,7 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
     ...(input.blocks === undefined ? {} : { blocks: input.blocks }),
     ...(input.presentation === undefined ? {} : { presentation: input.presentation }),
     ...(input.designSystem === undefined ? {} : { designSystem: input.designSystem }),
+    ...(input.document === undefined ? {} : { document: input.document }),
     ...(input.checkpoint === undefined ? {} : { checkpoint: input.checkpoint }),
   });
   const receipt = {
@@ -753,6 +779,7 @@ export function admitCanvasVersionRestore(input: {
     const {
       designSystem: _currentDesignSystem,
       directions: _currentDirections,
+      document: _currentDocument,
       ...reprovenancedWithoutOptionalMeta
     } = reprovenanced;
     validatedDefinition = validateCanvasDefinition({
@@ -767,6 +794,9 @@ export function admitCanvasVersionRestore(input: {
             ...(baseline.definition.directions === undefined
               ? {}
               : { directions: baseline.definition.directions }),
+            ...(baseline.definition.document === undefined
+              ? {}
+              : { document: baseline.definition.document }),
           }
         : {}),
       blocks: [...nextBlocks],

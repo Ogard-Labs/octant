@@ -1,6 +1,11 @@
-import type { CanvasBlock, CanvasStatusTone } from "@octant/contracts/canvas";
+import { useMemo, useState } from "react";
+import type { CanvasBlock, CanvasChartBlock, CanvasStatusTone } from "@octant/contracts/canvas";
 import { resolveCanvasChartFromSpreadsheet } from "@octant/domain";
+import { canvasChartDrillRows } from "@octant/domain/canvas-chart-drill";
+import { canvasBlockSheetRef, canvasSameSheet } from "@octant/domain/canvas-dashboard-filters";
 import { ChartBlock } from "./ChartBlock";
+import { ChartDrillTable } from "./ChartDrillTable";
+import { useDashboardFilter } from "./DashboardFilters";
 import { DiagramBoard, type DiagramBoardLayoutRuntime } from "./DiagramBoard";
 import { TableBlock, type TableRowComments } from "./TableBlock";
 
@@ -20,13 +25,12 @@ export function StructuredBlocks({
   switch (block.kind) {
     case "table":
       return <TableBlock block={block} {...(rowComments === undefined ? {} : { rowComments })} />;
-    case "chart": {
-      const resolved =
-        block.sourceSheet !== undefined && allBlocks !== undefined
-          ? resolveCanvasChartFromSpreadsheet(block, allBlocks)
-          : block;
-      return <ChartBlock block={resolved} />;
-    }
+    case "chart":
+      return block.sourceSheet !== undefined && allBlocks !== undefined ? (
+        <SheetChart allBlocks={allBlocks} block={block} />
+      ) : (
+        <ChartBlock block={block} />
+      );
     case "timeline":
       return <TimelineBlock block={block} />;
     case "diagram":
@@ -34,6 +38,50 @@ export function StructuredBlocks({
         <DiagramBlock block={block} {...(layoutRuntime === undefined ? {} : { layoutRuntime })} />
       );
   }
+}
+
+/**
+ * A chart drawn from a sheet: its series read from the sheet as it computes
+ * now, over the rows a dashboard's filters keep when it sits in a filtered
+ * dashboard, and a category the reader picks opens the rows behind it in a
+ * table under the chart. Both are the reader's view only.
+ */
+function SheetChart({
+  block,
+  allBlocks,
+}: {
+  readonly block: CanvasChartBlock;
+  readonly allBlocks: ReadonlyArray<CanvasBlock>;
+}) {
+  const [picked, setPicked] = useState<number | undefined>(undefined);
+  const filter = useDashboardFilter();
+  const keepRow = canvasSameSheet(canvasBlockSheetRef(block), filter?.sheet)
+    ? filter?.keepRow
+    : undefined;
+  const resolved = useMemo(
+    () => resolveCanvasChartFromSpreadsheet(block, allBlocks, keepRow),
+    [block, allBlocks, keepRow],
+  );
+  // A category is counted over the rows the filter keeps, so a new filter
+  // closes the rows it no longer names.
+  const [pickedUnder, setPickedUnder] = useState({ keepRow });
+  if (pickedUnder.keepRow !== keepRow) {
+    setPickedUnder({ keepRow });
+    setPicked(undefined);
+  }
+  const drill = useMemo(
+    () =>
+      picked === undefined ? undefined : canvasChartDrillRows(block, allBlocks, picked, keepRow),
+    [block, allBlocks, picked, keepRow],
+  );
+  return (
+    <>
+      <ChartBlock block={resolved} onDrill={setPicked} />
+      {drill === undefined ? null : (
+        <ChartDrillTable drill={drill} onClose={() => setPicked(undefined)} />
+      )}
+    </>
+  );
 }
 
 function TimelineBlock({

@@ -14,6 +14,7 @@ import type {
 import type { AgentRunAuthority } from "@octant/contracts/agent-run";
 import type { HostId } from "@octant/contracts/host";
 import type { OctantMode } from "@octant/contracts/modes";
+import { CANVAS_QUICK_STARTS, canvasQuickStart } from "@octant/domain/canvas-quick-starts";
 import { useCallback, useId, useState, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -94,7 +95,13 @@ export function CreateCanvasDraft({
   const [denial, setDenial] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<CanvasCreateReceipt | null>(null);
   const [fillOutcome, setFillOutcome] = useState<"asked" | "not-asked" | null>(null);
-  const recipe = recipes.find((candidate) => String(candidate.id) === startFrom);
+  // A quick start's id is the host's own, so it wins over a recipe that
+  // happens to share it, as it does on the host.
+  const quickStart = canvasQuickStart(startFrom);
+  const recipe =
+    quickStart === undefined
+      ? recipes.find((candidate) => String(candidate.id) === startFrom)
+      : undefined;
   const libraryTemplate = libraryTemplates.find(
     (candidate) => libraryStartValue(String(candidate.templateId)) === startFrom,
   );
@@ -122,7 +129,7 @@ export function CreateCanvasDraft({
         // offers, starts blank and takes the template's blocks and look; the
         // host reads them from its library or from the skill.
         intent:
-          recipe !== undefined
+          recipe !== undefined || quickStart !== undefined
             ? "template"
             : keptTemplate !== undefined
               ? "blank"
@@ -133,11 +140,17 @@ export function CreateCanvasDraft({
         mode: context.mode,
         workspace: context.workspace,
         originThreadId: context.originThreadId,
-        title: title.trim() || recipe?.title || keptTemplate?.title || "Untitled canvas",
+        title:
+          title.trim() ||
+          recipe?.title ||
+          quickStart?.untitled ||
+          keptTemplate?.title ||
+          "Untitled canvas",
         sourceManifest: context.sourceManifest,
         requestedAuthority: context.requestedAuthority,
       };
       if (recipe !== undefined) request.templateId = String(recipe.id);
+      else if (quickStart !== undefined) request.templateId = quickStart.templateId;
       else if (keptTemplate !== undefined) {
         request.libraryTemplateId = String(keptTemplate.templateId);
       } else if (prompt) request.prompt = prompt;
@@ -167,6 +180,7 @@ export function CreateCanvasDraft({
     title,
     prompt,
     recipe,
+    quickStart,
     keptTemplate,
     notes,
     willAskAgent,
@@ -201,31 +215,33 @@ export function CreateCanvasDraft({
         if (!busy) void handleSubmit();
       }}
     >
-      {recipes.length === 0 &&
-      libraryTemplates.length === 0 &&
-      skillTemplates.length === 0 ? null : (
-        <StartFromChooser
-          libraryTemplates={libraryTemplates}
-          onChange={setStartFrom}
-          recipes={recipes}
-          skillTemplates={skillTemplates}
-          value={startFrom}
-        />
-      )}
+      <StartFromChooser
+        libraryTemplates={libraryTemplates}
+        onChange={setStartFrom}
+        recipes={recipes}
+        skillTemplates={skillTemplates}
+        value={startFrom}
+      />
       <label className="canvas-create__label" htmlFor={`${fieldId}-title`}>
         Title
       </label>
       <OctantInput
         data-testid="title-input"
         id={`${fieldId}-title`}
-        placeholder={recipe?.title ?? keptTemplate?.title ?? "Untitled canvas"}
+        placeholder={
+          recipe?.title ?? quickStart?.untitled ?? keptTemplate?.title ?? "Untitled canvas"
+        }
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       {/* What follows Title changes with the choice; the dialog holds room for
           the tallest, so choosing a template does not resize it. */}
       <div className="canvas-create__details">
-        {skillTemplate !== undefined ? (
+        {quickStart !== undefined ? (
+          <p className="canvas-start-from__note">
+            Opens at once, ready to edit by hand or to hand to the thread's agent.
+          </p>
+        ) : skillTemplate !== undefined ? (
           <p className="canvas-start-from__note">{skillTemplateNote(skillTemplate)}</p>
         ) : libraryTemplate !== undefined ? (
           <>
@@ -341,6 +357,11 @@ function StartFromChooser(props: {
   const groups = groupCanvasStartOptions(
     [
       { value: BLANK, title: "Blank", description: "An empty Canvas with its title." },
+      ...CANVAS_QUICK_STARTS.map((start) => ({
+        value: start.templateId,
+        title: start.title,
+        description: start.summary,
+      })),
       ...props.recipes.map((recipe) => ({
         value: String(recipe.id),
         title: recipe.title,

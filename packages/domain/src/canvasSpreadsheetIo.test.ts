@@ -7,7 +7,7 @@ import {
   parseCanvasSpreadsheetXlsx,
   serializeCanvasSpreadsheetCsv,
 } from "./canvasSpreadsheetIo";
-import { spreadsheetCellDisplayValue } from "./canvasSpreadsheetFormula";
+import { evaluateCanvasSpreadsheet, spreadsheetCellDisplayValue } from "./canvasSpreadsheetFormula";
 
 function sampleSpreadsheet() {
   return decodeCanvasSpreadsheetBlock({
@@ -119,6 +119,181 @@ describe("canvasSpreadsheetIo", () => {
       "Amount",
     ]);
     expect(spreadsheetCellDisplayValue(parsed.block.sheets[0]?.rows[2]?.cells[1])).toBe(150);
+  });
+
+  it("reopens a styled workbook as the sheet it was", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "ledger",
+      kind: "spreadsheet",
+      title: "Ledger",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Costs",
+          columns: [
+            {
+              id: "c1",
+              label: "Team",
+              type: "text",
+              widthPx: 160,
+              validation: { kind: "list", values: ["Design", "Platform"] },
+            },
+            { id: "c2", label: "Due", type: "date" },
+            {
+              id: "c3",
+              label: "Cost",
+              type: "currency",
+              currencyCode: "EUR",
+              validation: { kind: "range", minimum: 0 },
+              total: "sum",
+            },
+            { id: "c4", label: "Share", type: "percent", total: "average" },
+            { id: "c5", label: "Seats", type: "number", format: "number", total: "max" },
+            { id: "c6", label: "Spread", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Design", "2026-03-01", 1200.5, 0.25, 4, null] },
+            { id: "r2", cells: ["Platform", "2026-04-15", 800, 0.75, 12, null] },
+            {
+              id: "r3",
+              cells: [
+                "Design",
+                "2026-05-30",
+                { formula: "=C1+C2" },
+                0.5,
+                7,
+                { formula: "=STDEV.S(E1:E3)" },
+              ],
+            },
+          ],
+          frozenRows: 1,
+          frozenColumns: 1,
+          banded: true,
+          dataBars: [{ ruleId: "bars-1", range: "C1:C3" }],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+    const text = new TextDecoder().decode(xlsx);
+    expect(text).toContain('<pane xSplit="1" ySplit="2" topLeftCell="B3"');
+    expect(text).toContain('formatCode="yyyy-mm-dd"');
+    expect(text).toContain("<v>46082</v>");
+    expect(text).toContain("<formula>MOD(ROW(),2)=1</formula>");
+    expect(text).toContain('<conditionalFormatting sqref="C2:C4"><cfRule type="dataBar"');
+    expect(text).toContain('<dataValidation type="list" errorStyle="warning"');
+    expect(text).toContain("<f>SUM(C2:C4)</f><v>4001</v>");
+    expect(text).toContain("<f>_xlfn.STDEV.S(E2:E4)</f>");
+    expect(text).toContain('<definedName name="OctantTotals" localSheetId="0" hidden="1">');
+
+    const reopened = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "ledger", title: "Ledger" });
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    expect(reopened.warnings).toEqual([]);
+    const original = block.sheets[0];
+    const sheet = reopened.block.sheets[0];
+    expect(sheet?.columns).toEqual(original?.columns);
+    expect(sheet?.rows).toEqual(evaluateCanvasSpreadsheet(block).sheets[0]?.rows);
+    expect(sheet?.frozenRows).toBe(1);
+    expect(sheet?.frozenColumns).toBe(1);
+    expect(sheet?.banded).toBe(true);
+    expect(sheet?.dataBars).toEqual(original?.dataBars);
+  });
+
+  it("works out a workbook's date arithmetic from its dates", () => {
+    const cell = (ref: string, inner: string, style = "") =>
+      `<c r="${ref}"${style === "" ? "" : ` s="${style}"`}>${inner}</c>`;
+    const header = (ref: string, text: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${text}</t></is></c>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Dates" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/styles.xml",
+          contents:
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1">${header("A1", "Start")}${header("B1", "End")}${header("C1", "Days")}${header("D1", "Week on")}</row><row r="2">${cell("A2", "<v>45000</v>", "1")}${cell("B2", "<v>45010</v>", "1")}${cell("C2", "<f>B2-A2</f><v>10</v>")}${cell("D2", "<f>A2+7</f><v>45007</v>", "1")}</row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "dates", title: "Dates" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    const row = parsed.block.sheets[0]?.rows[0]?.cells ?? [];
+    expect(row.slice(0, 2)).toEqual(["2023-03-15", "2023-03-25"]);
+    expect(row[2]).toMatchObject({ cached: 10 });
+    expect(row[3]).toMatchObject({ cached: "2023-03-22" });
+  });
+
+  it("writes no totals row for a sheet with no rows, and reads an Excel date column as dates", () => {
+    const empty = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "empty",
+      kind: "spreadsheet",
+      title: "Empty",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Plan",
+          columns: [{ id: "c1", label: "Cost", type: "number", total: "sum" }],
+          rows: [],
+        },
+      ],
+    });
+    expect(new TextDecoder().decode(buildCanvasSpreadsheetXlsx(empty))).not.toContain(
+      "OctantTotals",
+    );
+
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents:
+            '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Dates" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/styles.xml",
+          contents:
+            '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cellXfs count="2"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/></cellXfs></styleSheet>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents:
+            '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Shipped</t></is></c></row><row r="2"><c r="A2" s="1"><v>45000</v></c></row><row r="3"><c r="A3" s="1"><v>46082</v></c></row></sheetData></worksheet>',
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "dates", title: "Dates" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.columns[0]).toEqual({
+      id: "c1",
+      label: "Shipped",
+      type: "date",
+    });
+    expect(parsed.block.sheets[0]?.rows.map((row) => row.cells[0])).toEqual([
+      "2023-03-15",
+      "2026-03-01",
+    ]);
   });
 
   it("degrades unsupported Excel functions to cached values with a structured warning and rejects XXE XML", () => {
@@ -312,6 +487,36 @@ describe("canvasSpreadsheetIo", () => {
     expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(3);
     expect(names.every((n) => n.length <= 31)).toBe(true);
     expect(spreadsheetCellDisplayValue(reimported.block.sheets[2]?.rows[0]?.cells[0])).toBe(42);
+  });
+
+  it("reads XLSX parts that open elements they never close in time that grows with their length", () => {
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Open" sheetId="1" r:id="rId1"/></sheets>${"<sheet ".repeat(50_000)}</workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents: `<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/>${"<Relationship ".repeat(50_000)}</Relationships>`,
+        },
+        {
+          path: "xl/sharedStrings.xml",
+          contents: `<sst><si><r><t>Na</t></r><r><t>me</t></r></si>${"<si>".repeat(100_000)}</sst>`,
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1">${["A", "B", "C", "D"].map((column) => `<c r="${column}1" t="inlineStr"><is><t>${column}</t></is></c>`).join("")}</row><row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2">${"<f>".repeat(100_000)}</c><c r="C2" t="inlineStr">${"<is><t>".repeat(50_000)}</c><c r="D2" t="inlineStr"><is><r><t>a &amp; </t></r><r><t>b&#33;</t></r></is></c></row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const started = performance.now();
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "open", title: "Open" });
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.rows[0]?.cells).toEqual(["Name", null, null, "a & b!"]);
   });
 
   it("parses self-closing blank XLSX cells without consuming the next populated cell", () => {

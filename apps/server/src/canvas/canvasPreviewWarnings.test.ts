@@ -23,6 +23,7 @@ function groupedBar(
     schemaVersion: 1,
     kind: "chart",
     chartType: "grouped-bar",
+    title: `${blockId} grew every quarter`,
     series: series.map((item) => ({
       seriesId: item.seriesId,
       label: item.label,
@@ -193,6 +194,7 @@ describe("canvasPreviewWarnings", () => {
         schemaVersion: CANVAS_SCHEMA_VERSION,
         kind: "chart",
         chartType: "bar",
+        title: "Two searches miss the budget",
         orientation: "horizontal",
         series: [
           {
@@ -289,7 +291,14 @@ describe("canvasPreviewWarnings", () => {
 
   it("reports a chart with no series at all as empty", () => {
     const blocks = [
-      block({ blockId: "blank", schemaVersion: 1, kind: "chart", chartType: "bar", series: [] }),
+      block({
+        blockId: "blank",
+        schemaVersion: 1,
+        kind: "chart",
+        chartType: "bar",
+        title: "Nothing yet",
+        series: [],
+      }),
     ];
     expect(warningsFor(blocks)).toEqual([{ kind: "empty-series", blockId: "blank" }]);
   });
@@ -307,7 +316,13 @@ describe("canvasPreviewWarnings", () => {
         candidate.chartType === "radar",
     );
     expect(blocks).toHaveLength(3);
-    expect(warningsFor(blocks, { width: 360 })).toEqual([]);
+    // The examples teach a chart's shape and leave its finding to the author,
+    // so their missing titles are not what this measures.
+    expect(
+      warningsFor(blocks, { width: 360 }).filter(
+        (warning) => warning.kind !== "chart-without-title",
+      ),
+    ).toEqual([]);
   });
 
   it("measures a chart placed in a dashboard at its cell's width, not the document's", () => {
@@ -434,6 +449,97 @@ describe("canvasPreviewWarnings", () => {
         screenId: "s3",
         label: "About",
       },
+    ]);
+  });
+
+  it("reports what a reader of the finished document would trip over", () => {
+    const blocks = [
+      block({
+        blockId: "h2",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 2,
+        text: "Summary",
+      }),
+      block({
+        blockId: "h4",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "heading",
+        level: 4,
+        text: "Deep",
+      }),
+      block({
+        blockId: "claim",
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        kind: "rich-text",
+        text: "A claim.[^source]",
+      }),
+    ];
+    expect(warningsFor(blocks)).toEqual([
+      { kind: "heading-level-skipped", blockId: "h4", level: 4, previousLevel: 2 },
+      { kind: "footnote-missing", blockId: "claim", label: "source" },
+    ]);
+  });
+
+  it("reports a chart with too many series to follow and no title stating its finding", () => {
+    const crowded = block({
+      blockId: "regions",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "line",
+      series: Array.from({ length: 7 }, (_unused, index) => ({
+        seriesId: `r${String(index)}`,
+        label: `R${String(index + 1)}`,
+        points: [
+          { x: "Q1", y: index + 1 },
+          { x: "Q2", y: index + 2 },
+        ],
+      })),
+    });
+    const warnings = warningsFor([crowded], { width: 1200 });
+    expect(warnings).toContainEqual({
+      kind: "chart-many-series",
+      blockId: "regions",
+      seriesCount: 7,
+      limit: 6,
+    });
+    expect(warnings).toContainEqual({ kind: "chart-without-title", blockId: "regions" });
+  });
+
+  it("reports a sheet's formula errors and its columns without a header", () => {
+    const sheet = block({
+      blockId: "budget",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            { id: "c1", label: "Team", type: "text" },
+            { id: "c2", label: "B", type: "number" },
+            { id: "c3", label: "SKU", type: "text" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Design", { formula: "=1/0", error: "#DIV/0!" }, "A-1"] },
+            { id: "r2", cells: ["Platform", { formula: "=B1*2", error: "#DIV/0!" }, "A-2"] },
+          ],
+        },
+      ],
+    });
+    expect(warningsFor([sheet])).toEqual([
+      {
+        kind: "sheet-formula-errors",
+        blockId: "budget",
+        sheet: "Plan",
+        count: 2,
+        cells: [
+          { cell: "B1", error: "#DIV/0!" },
+          { cell: "B2", error: "#DIV/0!" },
+        ],
+      },
+      { kind: "sheet-column-without-header", blockId: "budget", sheet: "Plan", column: "B" },
     ]);
   });
 });

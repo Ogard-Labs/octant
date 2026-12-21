@@ -1,0 +1,212 @@
+/* The document editor in a `rich-text` block: a formatting bar over the text,
+   which keeps the reader's prose recipe (`chat-rich-text`) so editing and
+   reading set the same lines. Loaded with the editor's own chunk. */
+
+.rich-text-editor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+  container: rich-text-editor / inline-size;
+}
+
+.rich-text-editor__toolbar,
+.rich-text-editor__more-tools,
+.rich-text-editor__table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-1);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.rich-text-editor__toolbar {
+  position: sticky;
+  top: 0;
+  z-index: var(--oct-z-sticky);
+}
+
+.rich-text-editor__more-tools,
+.rich-text-editor__table-tools {
+  align-self: flex-start;
+}
+
+/* The bar wraps a group at a time, so no button stands alone on a line. */
+.rich-text-editor__group {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+/* The whole bar takes about 55rem on one line (770px at the default
+   interface size). Narrower, the less-used tools (strikethrough, quote, code
+   block, table, undo and redo, and Markdown) move to the More formatting row,
+   and the bar keeps one line down to about 37rem: at 590px the whole bar
+   wrapped Redo alone onto a second line. */
+.rich-text-editor__toolbar .rich-text-editor__more,
+.rich-text-editor__more-tools {
+  display: none;
+}
+
+@container rich-text-editor (width < 56rem) {
+  .rich-text-editor__toolbar [data-overflow] {
+    display: none;
+  }
+
+  .rich-text-editor__toolbar .rich-text-editor__more {
+    display: inline-grid;
+  }
+
+  .rich-text-editor__more-tools {
+    display: flex;
+  }
+}
+
+.rich-text-editor__rule {
+  width: 1px;
+  height: var(--oct-space-4);
+  background: var(--oct-border);
+}
+
+.rich-text-editor__spacer {
+  flex: 1 1 auto;
+}
+
+.rich-text-editor__link {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.rich-text-editor__surface {
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-bg);
+}
+
+/* The frame reads as a field while the caret is in it, as a text field's
+   border does; keyboard focus on the content draws the shared edge. */
+.rich-text-editor__surface:focus-within {
+  border-color: color-mix(in srgb, var(--octant-text-strong) 30%, transparent);
+}
+
+/* ProseMirror reads white space as written. */
+.rich-text-editor__content {
+  min-height: calc(var(--oct-space-6) * 3);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  font-variant-ligatures: none;
+}
+
+.rich-text-editor__content table td {
+  min-width: calc(var(--oct-space-6) * 2);
+}
+
+/* A table in Markdown has a header row: its first row reads as one. */
+.rich-text-editor__content table tr:first-child td {
+  font-weight: var(--oct-weight-strong);
+}
+
+/* A task's box is the read view's checkbox, which the shared prose rules set
+   where a list's bullet stands. The editor holds a task's text in blocks, so
+   the box and the text stand side by side, the box on the text's first line,
+   rather than the box on a line of its own. */
+.rich-text-editor__content li[data-task] {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+}
+
+.rich-text-editor__task-text {
+  min-width: 0;
+}
+
+/* Markdown the editor keeps as written: HTML, a definition, a footnote body. */
+.rich-text-editor__raw {
+  padding: 0 var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-fill-2);
+  color: var(--oct-meta);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  white-space: pre-wrap;
+}
+
+/* An image is named, never fetched, while it is edited. */
+.rich-text-editor__image {
+  padding: 0 var(--oct-space-1);
+  border: 1px dashed var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-meta);
+}
+
+.rich-text-editor__note {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.rich-text-editor__note-call {
+  color: var(--oct-accent-fg);
+  font-size: var(--oct-text-xs);
+  vertical-align: super;
+}
+
+.rich-text-editor__link {
+  color: var(--oct-link);
+}
+
+.rich-text-editor__reference {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+  text-decoration: underline;
+  text-decoration-color: var(--oct-border);
+}
+
+/* Where a dragged piece lands: a bar in the accent, drawn as a fill. */
+.rich-text-editor__drop {
+  background-color: var(--oct-accent);
+}
+
+.rich-text-editor__content .ProseMirror-gapcursor {
+  position: relative;
+  display: none;
+  pointer-events: none;
+}
+
+.rich-text-editor__content .ProseMirror-gapcursor::after {
+  position: absolute;
+  top: calc(var(--oct-space-1) * -1);
+  display: block;
+  width: var(--oct-space-5);
+  border-top: 1px solid var(--oct-fg);
+  content: "";
+}
+
+.rich-text-editor__content.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+
+/* The `/` and `@` menu: the composer's typeahead float, under the caret. */
+.rich-text-editor__menu {
+  position: absolute;
+  z-index: var(--oct-z-popup);
+  min-width: calc(var(--oct-space-6) * 10);
+  max-width: min(100%, calc(var(--oct-space-6) * 16));
+}
+
+.rich-text-editor__menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rich-text-editor__notice {
+  margin: 0;
+  color: var(--oct-danger-fg);
+  font-size: var(--oct-text-xs);
+}

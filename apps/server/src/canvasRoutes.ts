@@ -3,6 +3,11 @@ import type { FoundConnectorApp } from "./connectorAppSource";
 import { eventActorForPrincipal } from "./principalEventActor";
 import type { EventActor } from "@octant/contracts";
 import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
+import {
+  CANVAS_DOCUMENT_IMPORT_MAX_CHARS,
+  decodeCanvasDocumentImportRequest,
+  decodeCanvasDocumentImportResult,
+} from "@octant/contracts/canvas-document-import";
 import type { DesignSystemList } from "@octant/contracts/design-systems";
 import {
   canvasImageBlockAssets,
@@ -461,6 +466,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
       route !== "action-cancel" &&
       route !== "create" &&
       route !== "import-html" &&
+      route !== "import-document" &&
       route !== "recipes" &&
       route !== "share" &&
       route !== "share-revoke" &&
@@ -1929,6 +1935,71 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         return jsonResponse(decodeCanvasHtmlImportResult(result), 200, origin);
       }
 
+      // A Word document, Markdown file, or PowerPoint file, imported into a
+      // new Canvas. Authorized exactly as a page import is; the file is read
+      // within its format's bounds on the host, before anything is journaled.
+      if (route === "import-document" && request.method === "POST") {
+        const body = await readJson(request, CANVAS_DOCUMENT_IMPORT_MAX_CHARS);
+        if (body.kind === "too-large") {
+          return jsonResponse(
+            decodeCanvasDocumentImportResult({
+              kind: "refused",
+              reason: "too-large",
+              message: "This file is larger than 20 MB, the most Octant imports.",
+            }),
+            200,
+            origin,
+          );
+        }
+        if (body.kind === "invalid") {
+          return jsonResponse(
+            decodeCanvasDocumentImportResult({
+              kind: "denied",
+              denialCode: "malformed-request",
+              message: "Canvas import request is malformed.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const pairedPerson =
+          principal.kind === "remote-device" && principalActsAsHostPerson(principal);
+        const context = pairedPerson
+          ? await resolveNamedDocumentImportContext(dependencies, authenticatedWindowId, body.value)
+          : await resolveCreateContext(
+              dependencies,
+              authenticatedWindowId,
+              requestedWorkspaceProjectId(body.value),
+            );
+        if (context.kind !== "ok") {
+          return jsonResponse(
+            decodeCanvasDocumentImportResult({
+              kind: "denied",
+              denialCode: context.kind,
+              message:
+                context.kind === "unavailable"
+                  ? context.reason
+                  : "Canvas create is not authorized in this workspace.",
+            }),
+            200,
+            origin,
+          );
+        }
+        const result = dependencies.canvasService.importDocument(
+          body.value,
+          {
+            mode: context.activeContext.mode,
+            projectId:
+              context.activeContext.projectId === null
+                ? null
+                : String(context.activeContext.projectId),
+          },
+          context.project,
+          pairedPerson ? eventActorForPrincipal(principal) : undefined,
+        );
+        return jsonResponse(decodeCanvasDocumentImportResult(result), 200, origin);
+      }
+
       if (route === "share" && request.method === "GET") {
         const shareService = dependencies.canvasShareService;
         if (shareService === undefined) {
@@ -3017,6 +3088,20 @@ async function resolveNamedImportContext(
   let request;
   try {
     request = decodeCanvasHtmlImportRequest(requestInput);
+  } catch {
+    return { kind: "unauthorized" };
+  }
+  return resolveNamedScopeContext(dependencies, scopeId, request.mode, request.workspace.projectId);
+}
+
+async function resolveNamedDocumentImportContext(
+  dependencies: CanvasRouteDependencies,
+  scopeId: WindowId,
+  requestInput: unknown,
+): Promise<AuthorizedCanvasContext> {
+  let request;
+  try {
+    request = decodeCanvasDocumentImportRequest(requestInput);
   } catch {
     return { kind: "unauthorized" };
   }

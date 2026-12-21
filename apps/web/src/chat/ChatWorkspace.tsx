@@ -2012,6 +2012,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
                         // The panel stays open after an import, on what was taken out
                         // of the page; the thread shows the new Canvas meanwhile.
                         onImported={() => setCanvasRefreshKey((current) => current + 1)}
+                        onDocumentImported={() => setCanvasRefreshKey((current) => current + 1)}
                       />
                     )}
                     <CanvasThreadReferenceCardList

@@ -20,6 +20,7 @@ import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { CanvasDocument } from "./CanvasDocument";
 import { DeckPrintSlides } from "./blocks/DeckPrintSlides";
 import { installCanvasLookDeclaredFaces } from "./useCanvasLookFaces";
+import { CanvasPaperContext } from "./canvasPaper";
 
 /**
  * The page the host screenshots when an agent previews a Canvas.
@@ -41,6 +42,9 @@ interface CanvasPreviewInput {
   readonly designAssets: DesignAssetRuntime;
   readonly designRun: DesignRunRuntime;
   readonly lookFonts: ReadonlyArray<CanvasDesignFontFaceResolution>;
+  /** Drawn for paper: the host is printing a PDF of this page. */
+  readonly paper: boolean;
+  /** The deck whose slides the page draws, instead of the document. */
   readonly deckBlockId?: CanvasBlockId;
 }
 
@@ -118,6 +122,7 @@ function readInput(): CanvasPreviewReading {
       readonly designAssets?: unknown;
       readonly designPages?: unknown;
       readonly lookFonts?: unknown;
+      readonly paper?: unknown;
       readonly deckBlockId?: unknown;
     };
     // The host already validated this document; decoding it again keeps the
@@ -159,6 +164,7 @@ function readInput(): CanvasPreviewReading {
         designAssets,
         designRun,
         lookFonts,
+        paper: record.paper === true,
         ...(deckBlockId === undefined ? {} : { deckBlockId }),
       },
     };
@@ -189,22 +195,24 @@ function CanvasPreviewPage({ input }: { readonly input: CanvasPreviewInput }) {
   }, []);
   return (
     <ThemeSettingsProvider settings={{ ...DEFAULT_THEME_SETTINGS, mode: input.theme }}>
-      <main className="canvas-preview-page">
-        {input.deckBlockId === undefined ? (
-          <CanvasDocument
-            definition={input.definition}
-            designAssetRuntime={input.designAssets}
-            designRunRuntime={input.designRun}
-            placement={input.placement}
-          />
-        ) : (
-          <DeckPrintSlides
-            deckBlockId={input.deckBlockId}
-            definition={input.definition}
-            designAssetRuntime={input.designAssets}
-          />
-        )}
-      </main>
+      <CanvasPaperContext.Provider value={input.paper}>
+        <main className="canvas-preview-page">
+          {input.deckBlockId === undefined ? (
+            <CanvasDocument
+              definition={input.definition}
+              designAssetRuntime={input.designAssets}
+              designRunRuntime={input.designRun}
+              placement={input.placement}
+            />
+          ) : (
+            <DeckPrintSlides
+              deckBlockId={input.deckBlockId}
+              definition={input.definition}
+              designAssetRuntime={input.designAssets}
+            />
+          )}
+        </main>
+      </CanvasPaperContext.Provider>
     </ThemeSettingsProvider>
   );
 }

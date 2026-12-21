@@ -7,6 +7,7 @@ import {
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
 } from "@octant/contracts/canvas";
+import { canvasChartChecks, type CanvasChartCheck } from "@octant/domain/canvas-chart-checks";
 import { layoutCanvasHorizontalBars } from "@octant/domain/canvas-chart-readings";
 import {
   CANVAS_DECK_DIAGRAM_MAX_CROSSINGS,
@@ -28,6 +29,14 @@ import {
   type CanvasFlowScreenSourceBlock,
 } from "@octant/domain/canvas-flow-layout";
 import { contrastRatio } from "@octant/theme";
+import {
+  canvasDocumentChecks,
+  type CanvasDocumentCheck,
+} from "@octant/domain/canvas-document-policy";
+import {
+  canvasSheetChecks,
+  type CanvasSheetCheck,
+} from "@octant/domain/canvas-spreadsheet-sheet-tools";
 import type { CanvasPreviewDesignReading } from "./canvasPreviewFrames";
 
 /**
@@ -200,7 +209,23 @@ export type CanvasPreviewWarning =
       readonly blockId: string;
       readonly part: "header" | "footer";
       readonly slideIds: ReadonlyArray<string>;
-    };
+    }
+  /**
+   * What a reader of the finished document would trip over: a skipped
+   * heading level, a paragraph past its budget, a table wider than the page,
+   * an image without a description, a footnote call with no note.
+   */
+  | CanvasDocumentCheck
+  /**
+   * What a reader of a sheet would trip over: formula errors, by count and
+   * cell, and a column named only by its letter or a placeholder.
+   */
+  | CanvasSheetCheck
+  /**
+   * What a reader of a chart would trip over: more than six series, a pie or
+   * donut of more than six slices, and no title stating the finding.
+   */
+  | CanvasChartCheck;
 
 /**
  * What the browser measured in the drawn design frames, as warnings, in the
@@ -391,7 +416,8 @@ export interface CanvasPreviewPalette {
 }
 
 export interface CanvasPreviewWarningInput {
-  readonly definition: Pick<CanvasDefinition, "blocks">;
+  readonly definition: Pick<CanvasDefinition, "blocks"> &
+    Partial<Pick<CanvasDefinition, "document">>;
   /** The drawn width in CSS pixels; the same number the renderer is given. */
   readonly width: number;
   readonly palette: CanvasPreviewPalette;
@@ -452,6 +478,9 @@ export function canvasPreviewWarnings(
     const width = cellWidths.get(String(block.blockId));
     warnings.push(...blockWarnings(block, width === undefined ? input : { ...input, width }));
   }
+  warnings.push(...canvasDocumentChecks(input.definition));
+  warnings.push(...canvasSheetChecks(input.definition.blocks));
+  warnings.push(...canvasChartChecks(input.definition.blocks));
   return warnings;
 }
 

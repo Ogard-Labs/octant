@@ -24,6 +24,8 @@ export function DashboardBlock<B>(props: {
   readonly renderCell: (block: B) => ReactNode;
   readonly cellKey: (block: B) => string;
   readonly cellKind: (block: B) => string;
+  /** Drawn between the title and the grid: the dashboard's filters, when it has any. */
+  readonly toolbar?: ReactNode;
 }) {
   const titleId = useId();
   return (
@@ -33,6 +35,7 @@ export function DashboardBlock<B>(props: {
         { className: "canvas-dashboard__title", id: titleId },
         props.title,
       )}
+      {props.toolbar}
       <div className="canvas-dashboard__grid" data-columns={String(props.columns)}>
         {props.cells.map((cell) => (
           <div

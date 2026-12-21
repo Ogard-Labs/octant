@@ -194,7 +194,28 @@ uses:
   video's poster moment, and the presenter's notes never leave;
 - a running design's brand and the names of the kit libraries it uses, at
   share version 24. The libraries themselves never leave; the names only tell
-  the viewer what it cannot run.
+  the viewer what it cannot run;
+- a finished document's header (its subtitle, byline, date, and status),
+  whether it begins with contents, each numbered block's label and caption,
+  and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
+  They leave as plain text, each checked for secret-shaped values as a block's
+  text is. A block leaves without its own `figure`, and a prose block's
+  references and footnote calls leave written out ("Figure 2", "[1]"), so the
+  service draws them without reading either. The page setup stays behind: the
+  public link is drawn for the screen;
+- a Canvas or a thread the text names inline, as its name alone
+  ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
+  No `octant:` address or id leaves, and a block of Canvas version 40 leaves
+  as version 39, so the share version stays 25;
+- a sheet's totals, as a last row of values with the total's word in the
+  first column without one ([Working a sheet](canvas.md#working-a-sheet)). A
+  column's validation, banding, and data bars are the grid's tools and stay
+  on the host, so a sheet of Canvas version 41 also leaves as version 39 and
+  the share version stays 25;
+- a dashboard without its filters and a chart without its small multiples
+  ([Charts and dashboards](canvas.md#charts-and-dashboards)). A share starts
+  unfiltered and draws a chart's series together, so a block of Canvas
+  version 42 leaves as version 39 and the share version stays 25.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

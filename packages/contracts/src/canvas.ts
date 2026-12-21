@@ -77,6 +77,8 @@ export const CANVAS_MAX_SPREADSHEET_ROWS = 1_000;
 export const CANVAS_MAX_SPREADSHEET_CELLS = 10_000;
 export const CANVAS_MAX_SPREADSHEET_FORMULA_LENGTH = 512;
 export const CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS = 16;
+export const CANVAS_MAX_SPREADSHEET_VALIDATION_VALUES = 64;
+export const CANVAS_MAX_SPREADSHEET_DATA_BARS = 8;
 export const CANVAS_MAX_FLOW_SCENARIOS = 12;
 export const CANVAS_MAX_DIRECTIONS = 16;
 export const CANVAS_MAX_PAYLOAD_BYTES = 1024 * 1024;
@@ -359,6 +361,35 @@ export const CANVAS_DECK_KIT_SCHEMA_VERSION = 37;
 export const CANVAS_RUNNING_KIT_SCHEMA_VERSION = 38;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
+// Version 39 adds what makes a Canvas read and print as a finished document:
+// its document setup (a header under the title, a contents list, and a page
+// setup) and a figure caption on the blocks that may be numbered. Text that
+// links to a block by `#block-<blockId>` must name a block of the document
+// from this version on. The domain policy, not the table of decode floors
+// below, refuses a setup or a caption under an older declared version, as it
+// does each later version's fields: the host checks a document before it
+// writes it.
+export const CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION = 39;
+// Version 40 lets a document's prose name a Canvas or a thread inline, as a
+// Markdown link to `octant:canvas/<canvasId>` or `octant:thread/<threadId>`.
+// A reader draws the reference where it may open what it names and the name
+// alone where it may not; a share and every export carry the name alone. From
+// this version on an `octant:` link must take one of those two forms. Like a
+// cross-reference, this is a rule about text, so it is the policy's to check
+// from this version on, not a decode floor an earlier document could fail.
+export const CANVAS_INLINE_REFERENCES_SCHEMA_VERSION = 40;
+// Version 41 gives a sheet the tools of a working grid: a column may hold a
+// validation rule (a list of allowed values, or a range a number keeps) and a
+// total drawn under its last row (sum, average, count, minimum, or maximum),
+// and a sheet may band its rows and draw data bars over a numeric range. The
+// domain policy, not this table of decode floors, refuses them under an older
+// declared version: the host checks a document before it writes it.
+export const CANVAS_SHEET_TOOLS_SCHEMA_VERSION = 41;
+// Version 42 lets a dashboard name up to three of its sheet's columns as
+// filters, and a line, area, or bar chart draw each series as a small chart.
+// The domain policy refuses them under an older declared version, as it does
+// a sheet's tools.
+export const CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION = 42;
 export const CANVAS_MAX_MAP_MARKERS = 64;
 export const CANVAS_MAX_MAP_ROUTES = 16;
 export const CANVAS_MAX_MAP_ROUTE_POINTS = 256;
@@ -620,6 +651,38 @@ const CanvasBlockFields = {
   blockId: CanvasBlockId,
   schemaVersion: CanvasSchemaVersion,
 } as const;
+
+/**
+ * A block numbered as a figure or a table, with its caption. The host counts
+ * figures and tables apart, in reading order, so the number is never stored:
+ * it follows the block wherever it moves. Text refers to it by a fragment that
+ * names the block (`#block-<blockId>`), which every surface writes as the
+ * number ("Figure 2"). A table is a Table by default; everything else a Figure.
+ * From Canvas schema version 39.
+ */
+export const CanvasFigureNumbering = Schema.Literals(["figure", "table"]);
+export type CanvasFigureNumbering = typeof CanvasFigureNumbering.Type;
+export const CANVAS_MAX_FIGURE_CAPTION_LENGTH = 240;
+export const CanvasFigure = Schema.Struct({
+  caption: boundedNonEmptyText(CANVAS_MAX_FIGURE_CAPTION_LENGTH),
+  numbering: Schema.optional(CanvasFigureNumbering),
+});
+export type CanvasFigure = typeof CanvasFigure.Type;
+/** The block kinds that may be numbered as a figure or a table. */
+export const CANVAS_FIGURE_BLOCK_KINDS = [
+  "image",
+  "chart",
+  "table",
+  "math",
+  "diagram",
+  "sequence",
+  "state",
+  "er",
+  "swimlane",
+  "mindmap",
+] as const;
+export type CanvasFigureBlockKind = (typeof CANVAS_FIGURE_BLOCK_KINDS)[number];
+const figureField = { figure: Schema.optional(CanvasFigure) } as const;
 
 export const CanvasBlockKind = Schema.Literals([
   "heading",
@@ -912,6 +975,7 @@ export function canvasTableUsesRowIds(block: {
 export const CanvasTableBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("table"),
+  ...figureField,
   columns: Schema.NonEmptyArray(CanvasTableColumn).check(
     Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
   ),
@@ -1329,6 +1393,7 @@ export type CanvasChartSourceSheet = typeof CanvasChartSourceSheet.Type;
 export const CanvasChartBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("chart"),
+  ...figureField,
   chartType: CanvasChartType,
   /** The finding the chart shows, as a sentence; the Canvas names the subject. */
   title: Schema.optional(boundedNonEmptyText(CANVAS_MAX_CHART_TITLE_LENGTH)),
@@ -1358,6 +1423,8 @@ export const CanvasChartBlock = Schema.Struct({
   ),
   /** Writes each bar's reading at its end. */
   valueLabels: Schema.optional(Schema.Literal(true)),
+  /** A line, area, or bar chart draws each series as a small chart, on shared axes. */
+  smallMultiples: Schema.optional(Schema.Literal(true)),
 })
 
   .check(
@@ -1482,18 +1549,23 @@ export const CanvasHeatmapCell = Schema.Struct({
 });
 export type CanvasHeatmapCell = typeof CanvasHeatmapCell.Type;
 
-/** A calendar date as `YYYY-MM-DD`; a rolled-over value such as 2026-02-30 fails. */
-export const CanvasHeatmapDate = Schema.String.check(
+/**
+ * A calendar date as `YYYY-MM-DD`; a rolled-over value such as 2026-02-30
+ * fails. A heatmap's days and a document's date share it.
+ */
+export const CanvasCalendarDate = Schema.String.check(
   Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/),
   Schema.makeFilter(
     (value) => {
       const parsed = new Date(`${value}T00:00:00.000Z`);
       return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
     },
-    { message: "A heatmap date must be a real calendar date." },
+    { message: "A date must be a real calendar date." },
   ),
 );
-export type CanvasHeatmapDate = typeof CanvasHeatmapDate.Type;
+export type CanvasCalendarDate = typeof CanvasCalendarDate.Type;
+export const CanvasHeatmapDate = CanvasCalendarDate;
+export type CanvasHeatmapDate = CanvasCalendarDate;
 
 export const CanvasHeatmapDay = Schema.Struct({
   date: CanvasHeatmapDate,
@@ -1701,6 +1773,7 @@ export const CanvasMathDisplayBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("math"),
   layout: Schema.Literal("display"),
+  ...figureField,
   source: CanvasMathSource,
   /** What the formula is, e.g. "Bayes' theorem"; drawn under it and read first. */
   caption: Schema.optional(boundedNonEmptyText(CANVAS_MAX_MATH_CAPTION_LENGTH)),
@@ -1912,6 +1985,7 @@ export type CanvasDiagramFlow = typeof CanvasDiagramFlow.Type;
 export const CanvasDiagramBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("diagram"),
+  ...figureField,
   nodes: Schema.Array(CanvasDiagramNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   edges: Schema.Array(CanvasDiagramEdge).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES)),
   groups: Schema.optional(
@@ -1964,6 +2038,7 @@ export type CanvasSequenceNote = typeof CanvasSequenceNote.Type;
 export const CanvasSequenceBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("sequence"),
+  ...figureField,
   participants: Schema.Array(CanvasSequenceParticipant).check(
     Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES),
   ),
@@ -2007,6 +2082,7 @@ export type CanvasStateTransition = typeof CanvasStateTransition.Type;
 export const CanvasStateBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("state"),
+  ...figureField,
   states: Schema.Array(CanvasStateNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   transitions: Schema.Array(CanvasStateTransition).check(
     Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
@@ -2065,6 +2141,7 @@ export type CanvasErRelationship = typeof CanvasErRelationship.Type;
 export const CanvasErBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("er"),
+  ...figureField,
   entities: Schema.Array(CanvasErEntity).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
   relationships: Schema.Array(CanvasErRelationship).check(
     Schema.isMaxLength(CANVAS_MAX_DIAGRAM_EDGES),
@@ -2107,6 +2184,7 @@ export type CanvasSwimlaneConnection = typeof CanvasSwimlaneConnection.Type;
 export const CanvasSwimlaneBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("swimlane"),
+  ...figureField,
   lanes: Schema.NonEmptyArray(CanvasSwimlaneLane).check(
     Schema.isMaxLength(CANVAS_MAX_SWIMLANE_LANES),
   ),
@@ -2137,6 +2215,7 @@ export type CanvasMindmapNode = typeof CanvasMindmapNode.Type;
 export const CanvasMindmapBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("mindmap"),
+  ...figureField,
   nodes: Schema.Array(CanvasMindmapNode).check(Schema.isMaxLength(CANVAS_MAX_DIAGRAM_NODES)),
 });
 export type CanvasMindmapBlock = typeof CanvasMindmapBlock.Type;
@@ -3809,6 +3888,7 @@ export type CanvasImageFocus = typeof CanvasImageFocus.Type;
 export const CanvasImageBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("image"),
+  ...figureField,
   sourceId: Schema.optional(CanvasSourceId),
   generatedImageId: Schema.optional(ImageArtifactId),
   keptImage: Schema.optional(CanvasKeptImage),
@@ -3969,6 +4049,30 @@ export const CanvasSpreadsheetCurrencyCode = Schema.Literals([
 ]);
 export type CanvasSpreadsheetCurrencyCode = typeof CanvasSpreadsheetCurrencyCode.Type;
 
+/**
+ * A column's validation rule: a list of the values a cell may hold (a cell is
+ * then picked from the list), or a range a number keeps, open at either end.
+ * The policy refuses a range with no bound or a minimum above its maximum.
+ */
+export const CanvasSpreadsheetValidation = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("list"),
+    values: Schema.NonEmptyArray(CanvasLabel).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_VALIDATION_VALUES),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("range"),
+    minimum: Schema.optional(FiniteNumber),
+    maximum: Schema.optional(FiniteNumber),
+  }),
+]);
+export type CanvasSpreadsheetValidation = typeof CanvasSpreadsheetValidation.Type;
+
+/** What a column's total reads: count counts every cell that holds a value. */
+export const CanvasSpreadsheetTotal = Schema.Literals(["sum", "average", "count", "min", "max"]);
+export type CanvasSpreadsheetTotal = typeof CanvasSpreadsheetTotal.Type;
+
 export const CanvasSpreadsheetColumn = Schema.Struct({
   id: boundedToken("CanvasTableColumnId"),
   label: CanvasLabel,
@@ -3976,6 +4080,10 @@ export const CanvasSpreadsheetColumn = Schema.Struct({
   format: Schema.optional(CanvasNumberFormat),
   currencyCode: Schema.optional(CanvasSpreadsheetCurrencyCode),
   widthPx: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 48, maximum: 480 }))),
+  /** A rule a value in the column keeps; a value outside it is marked, never refused. */
+  validation: Schema.optional(CanvasSpreadsheetValidation),
+  /** What the totals row reads under the column. */
+  total: Schema.optional(CanvasSpreadsheetTotal),
 });
 export type CanvasSpreadsheetColumn = typeof CanvasSpreadsheetColumn.Type;
 
@@ -4008,6 +4116,13 @@ export const CanvasSpreadsheetConditionalFormat = Schema.Struct({
 });
 export type CanvasSpreadsheetConditionalFormat = typeof CanvasSpreadsheetConditionalFormat.Type;
 
+/** In-cell bars over a numeric range of the sheet, such as `C1:C12`, on one scale. */
+export const CanvasSpreadsheetDataBars = Schema.Struct({
+  ruleId: CanvasSpreadsheetConditionalFormat.fields.ruleId,
+  range: CanvasSpreadsheetConditionalFormat.fields.range,
+});
+export type CanvasSpreadsheetDataBars = typeof CanvasSpreadsheetDataBars.Type;
+
 export const CanvasSpreadsheetSheet = Schema.Struct({
   sheetId: boundedToken("CanvasSpreadsheetSheetId"),
   name: boundedNonEmptyText(40),
@@ -4020,6 +4135,13 @@ export const CanvasSpreadsheetSheet = Schema.Struct({
   conditionalFormats: Schema.optional(
     Schema.Array(CanvasSpreadsheetConditionalFormat).check(
       Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS),
+    ),
+  ),
+  /** Whether every other row is drawn on the band, so a wide row is easy to follow. */
+  banded: Schema.optional(Schema.Boolean),
+  dataBars: Schema.optional(
+    Schema.Array(CanvasSpreadsheetDataBars).check(
+      Schema.isMaxLength(CANVAS_MAX_SPREADSHEET_DATA_BARS),
     ),
   ),
 });
@@ -4113,6 +4235,13 @@ export const CanvasDashboardBlock = Schema.Struct({
   ),
   cells: Schema.NonEmptyArray(CanvasDashboardCell).check(
     Schema.isMaxLength(CANVAS_MAX_DASHBOARD_CELLS),
+  ),
+  /**
+   * Columns of the one sheet the cells' charts draw from, each a filter the
+   * reader sets; the policy refuses cells drawn from two sheets.
+   */
+  filters: Schema.optional(
+    Schema.NonEmptyArray(CanvasSpreadsheetColumn.fields.id).check(Schema.isMaxLength(3)),
   ),
 });
 export type CanvasDashboardBlock = typeof CanvasDashboardBlock.Type;
@@ -4694,6 +4823,60 @@ export const CanvasDesignSystem = Schema.Struct({
 });
 export type CanvasDesignSystem = typeof CanvasDesignSystem.Type;
 
+export const CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH = 240;
+export const CANVAS_MAX_DOCUMENT_BYLINE_LENGTH = 160;
+export const CANVAS_MAX_DOCUMENT_STATUS_LENGTH = 32;
+export const CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH = 120;
+
+/** A badge in the document header: a word or two and a theme tone, never a colour. */
+export const CanvasDocumentStatus = Schema.Struct({
+  label: boundedNonEmptyText(CANVAS_MAX_DOCUMENT_STATUS_LENGTH),
+  tone: CanvasStatusTone,
+});
+export type CanvasDocumentStatus = typeof CanvasDocumentStatus.Type;
+
+export const CanvasPageSize = Schema.Literals(["a4", "letter"]);
+export type CanvasPageSize = typeof CanvasPageSize.Type;
+export const CanvasPageMargins = Schema.Literals(["narrow", "normal", "wide"]);
+export type CanvasPageMargins = typeof CanvasPageMargins.Type;
+
+/**
+ * How a Canvas prints: the paper, its margins, a cover drawn from the
+ * document header, and a running header and footer with page numbers. The
+ * running text is plain text written into the page's own margin, never
+ * markup.
+ */
+export const CanvasPageSetup = Schema.Struct({
+  size: CanvasPageSize,
+  margins: Schema.optional(CanvasPageMargins),
+  cover: Schema.optional(Schema.Literal(true)),
+  header: Schema.optional(boundedNonEmptyText(CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH)),
+  footer: Schema.optional(boundedNonEmptyText(CANVAS_MAX_PAGE_RUNNING_TEXT_LENGTH)),
+  pageNumbers: Schema.optional(Schema.Literal(true)),
+});
+export type CanvasPageSetup = typeof CanvasPageSetup.Type;
+
+/**
+ * What makes a Canvas read and print as a finished document: the header under
+ * its title (a subtitle, a byline, a date, and a status badge), a contents
+ * list built from its headings, and its page setup. From Canvas schema
+ * version 39.
+ */
+export const CanvasDocumentSetup = Schema.Struct({
+  subtitle: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH)),
+  byline: Schema.optional(boundedNonEmptyText(CANVAS_MAX_DOCUMENT_BYLINE_LENGTH)),
+  /**
+   * A calendar date, `YYYY-MM-DD`, drawn as day, month name, and year; a
+   * rolled-over value such as 2026-02-30 fails.
+   */
+  date: Schema.optional(CanvasCalendarDate),
+  status: Schema.optional(CanvasDocumentStatus),
+  /** Begin the document with a contents list of its headings. */
+  contents: Schema.optional(Schema.Literal(true)),
+  page: Schema.optional(CanvasPageSetup),
+});
+export type CanvasDocumentSetup = typeof CanvasDocumentSetup.Type;
+
 export const CanvasDefinition = Schema.Struct({
   schemaVersion: CanvasSchemaVersion,
   title: boundedNonEmptyText(256),
@@ -4701,6 +4884,7 @@ export const CanvasDefinition = Schema.Struct({
   sourceManifest: CanvasSourceManifest,
   presentation: Schema.optional(CanvasPresentation),
   designSystem: Schema.optional(CanvasDesignSystem),
+  document: Schema.optional(CanvasDocumentSetup),
   directions: Schema.optional(
     Schema.Array(CanvasDirection).check(Schema.isMaxLength(CANVAS_MAX_DIRECTIONS)),
   ),

@@ -1,12 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
   type CanvasBlock,
 } from "@octant/contracts/canvas";
+import { installProseMirrorDom } from "../editor/proseMirrorDom.test-support";
 import { TextBlocks, toggleMarkdownTaskCheckbox } from "./TextBlocks";
+
+beforeAll(installProseMirrorDom);
 
 describe("TextBlocks", () => {
   it("renders rich-text Markdown safely while stripping raw HTML and unsafe links", () => {
@@ -101,7 +104,7 @@ describe("TextBlocks", () => {
     expect(toggleMarkdownTaskCheckbox("- [ ] One\n- [x] Two", 1)).toBe("- [ ] One\n- [ ] Two");
   });
 
-  it("allows clearing heading, rich-text, and callout inline drafts to empty while typing and restores saved text on blur when left blank", () => {
+  it("allows clearing heading, rich-text, and callout inline drafts to empty while typing and restores saved text on blur when left blank", async () => {
     type EditableTextBlock = Extract<
       CanvasBlock,
       { readonly kind: "heading" | "rich-text" | "callout" }
@@ -111,6 +114,8 @@ describe("TextBlocks", () => {
       readonly initial: EditableTextBlock;
       readonly findTrigger: () => HTMLElement;
       readonly findInput: () => HTMLInputElement | HTMLTextAreaElement;
+      /** Text opens in the document editor; its Markdown is one step further. */
+      readonly toSource?: () => Promise<void>;
     }> = [
       {
         initial: {
@@ -133,6 +138,9 @@ describe("TextBlocks", () => {
         findTrigger: () => screen.getByText("Original body copy"),
         findInput: () =>
           screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Edit text block/ }),
+        toSource: async () => {
+          fireEvent.click(await screen.findByRole("button", { name: "Markdown" }));
+        },
       },
       {
         initial: {
@@ -173,6 +181,7 @@ describe("TextBlocks", () => {
 
       const view = render(<Harness />);
       fireEvent.doubleClick(testCase.findTrigger());
+      await testCase.toSource?.();
 
       // Clearing all text keeps the field empty without snapping back or committing empty text.
       const input = testCase.findInput();
@@ -194,10 +203,38 @@ describe("TextBlocks", () => {
 
       // External updates (e.g., undo or agent revision) sync into an active editor draft.
       fireEvent.doubleClick(screen.getByText("Replaced text"));
+      await testCase.toSource?.();
       view.rerender(<Harness externalBlock={{ ...testCase.initial, text: "External revision" }} />);
       expect(testCase.findInput().value).toBe("External revision");
 
       view.unmount();
     }
+  });
+
+  it("edits text in the document editor, with its Markdown a step away", async () => {
+    const onUpdate = vi.fn();
+    const block: Extract<CanvasBlock, { readonly kind: "rich-text" }> = {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "rich-text",
+      blockId: decodeCanvasBlockId("rt-editor"),
+      text: "Plain body",
+    };
+    const onInsertBlockAfter = vi.fn();
+    render(
+      <TextBlocks block={block} editRuntime={{ onUpdateBlock: onUpdate, onInsertBlockAfter }} />,
+    );
+    fireEvent.doubleClick(screen.getByText("Plain body"));
+    expect(await screen.findByRole("toolbar", { name: "Formatting" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Heading" }));
+    await waitFor(() =>
+      expect(onUpdate).toHaveBeenLastCalledWith(
+        { ...block, text: "## Plain body" },
+        "rich-text:rt-editor",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Markdown" }));
+    expect(
+      screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Edit text block rt-editor" }).value,
+    ).toBe("## Plain body");
   });
 });

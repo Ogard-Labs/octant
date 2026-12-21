@@ -104,7 +104,7 @@ export const CodeBlock = memo(function CodeBlock(props: CodeBlockProps) {
   );
 });
 
-interface ColorizedDisplay {
+export interface ColorizedDisplay {
   readonly lines: ReadonlyArray<ReadonlyArray<ColoredRun>>;
   /** Plain text appended after the last highlighted prefix while streaming. */
   readonly tail: string;
@@ -124,7 +124,7 @@ const STREAM_COLORIZE_DELAY_MS = 150;
  * painted with the uncolored trailing delta appended after it and re-colorizes
  * on a brief debounce so each streaming tick never flashes plain text.
  */
-function useColorizedLines(
+export function useColorizedLines(
   code: string,
   language: string | undefined,
   colors: EditorColorProjection,

@@ -410,4 +410,29 @@ describe("canvasSpreadsheetFormula", () => {
     expect(values).toEqual([-2, -2.68, 2.68, 2, -130, 0]);
     expect(Object.is(values[5], -0)).toBe(false);
   });
+
+  it("reads a number's exponent whatever its digits and sign", () => {
+    const formulas = ["=1E17", "=2.5E-3", "=1e+2", "=3E9*2", "=1E05", "=1E0"];
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "exponents",
+      kind: "spreadsheet",
+      title: "Exponents",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Main",
+          columns: [{ id: "c1", label: "Result", type: "number" }],
+          rows: formulas.map((formula, index) => ({
+            id: `r${String(index + 1)}`,
+            cells: [{ formula }],
+          })),
+        },
+      ],
+    });
+    const values = (evaluateCanvasSpreadsheet(block).sheets[0]?.rows ?? []).map((row) =>
+      spreadsheetCellDisplayValue(row.cells[0]),
+    );
+    expect(values).toEqual([1e17, 0.0025, 100, 6e9, 1e5, 1]);
+  });
 });
