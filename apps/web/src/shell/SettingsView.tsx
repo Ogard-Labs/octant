@@ -472,7 +472,7 @@ const SECTION_LABELS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obj
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   general: "Your profile, defaults, updates, and threads.",
   notifications: "What Octant tells you, on this computer and on your phone.",
-  "chat-work": "What new Chat and Work threads start with.",
+  "chat-work": "Shared instructions, reply preferences and defaults for earlier threads.",
   voice: "Speech, text-to-speech, and image providers.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
   harness: "Which model does each job, and how agents and playbooks run.",
@@ -493,7 +493,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   appearance: "Theme, colors, and how the window looks.",
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
-  code: "What new Code threads start with, and where files open.",
+  code: "How new threads start and where files open.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   compaction: "How a long thread's history is summarized to make room.",
   usage: "What your threads used, how turns went, and model benchmarks.",
@@ -1176,7 +1176,7 @@ function ActiveSectionContent({
       return (
         <div className="settings-section-stack" id="settings-chat-work">
           <SettingsSection
-            description="What every agent reads first, in Chat, Work and Code."
+            description="What agents read before starting a task."
             title="Instructions"
           >
             <div className="setgroup">
@@ -1253,7 +1253,7 @@ function ActiveSectionContent({
           <SettingsSection title="Sidebar">
             <div className="setgroup">
               <SettingRow
-                description="How the Code sidebar offers saved project views."
+                description="How the sidebar shows saved Project views."
                 focused={focusedSetting === settingId("project-view-switcher")}
                 label="Project view switcher"
                 scope="app"
@@ -3017,27 +3017,27 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
             description="Show conversations without file or shell access."
             more="Hidden threads stay saved."
             focused={focusedSetting === settingId("enable-chat")}
-            label="Chat"
+            label="Text conversations"
             scope="app"
             settingId="enable-chat"
           >
             <OctantSwitch
               checked={props.settings.chatEnabled}
-              label="Enable Chat"
+              label="Show text conversations"
               onCheckedChange={(checked) => props.onSettingsChange({ chatEnabled: checked })}
             />
           </SettingRow>
           <SettingRow
-            description="Show threads that read and edit files in a Work Project."
+            description="Keep access to earlier folder-based conversations and their Projects."
             more="Hidden threads stay saved."
             focused={focusedSetting === settingId("enable-work")}
-            label="Work in a folder"
+            label="Older folder threads"
             scope="app"
             settingId="enable-work"
           >
             <OctantSwitch
               checked={props.settings.workEnabled}
-              label="Enable Work"
+              label="Show older folder threads"
               onCheckedChange={(checked) => props.onSettingsChange({ workEnabled: checked })}
             />
           </SettingRow>
@@ -3130,8 +3130,8 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
       <SettingsSection title="Files">
         <div className="setgroup">
           <SettingRow
-            description="Where Work and Code threads without a Project keep their files."
-            more="Artifact files are mirrored here too, unless a Project says otherwise."
+            description="Where Octant keeps default Projects and mirrored artifacts."
+            more="A Project can choose a different location for artifacts. With No project, each new thread that uses tools gets its own private folder elsewhere."
             focused={focusedSetting === settingId("default-folder")}
             label="Default folder"
             scope="host"

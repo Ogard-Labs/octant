@@ -6,7 +6,7 @@ import {
   decodeProviderInstanceId,
   decodeProviderModelId,
 } from "@octant/contracts";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { DraftStartStay } from "../composer/draftStartStay";
@@ -21,6 +21,7 @@ import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart"
 import { modelPickerGroups } from "../visualCheck/fixtures";
 import { DraftThreadWorkspace } from "./DraftThreadWorkspace";
 import { NewThreadLoading } from "./NewThreadLoading";
+import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 import { OctantCommandProvider } from "../palette/CommandRegistry";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
@@ -1302,7 +1303,7 @@ describe("DraftThreadWorkspace", () => {
     expect(selector).toHaveAttribute("data-variant", "outline");
     await user.click(selector);
     expect(screen.getByText(/A Git repository is required/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Open Code settings" }));
+    await user.click(screen.getByRole("button", { name: "Open Threads & files settings" }));
     expect(onOpenCodeSettings).toHaveBeenCalledOnce();
     await user.click(selector);
     await user.click(screen.getByRole("option", { name: "New Project from folder…" }));
@@ -1692,6 +1693,75 @@ describe("DraftThreadWorkspace", () => {
       }),
       codeProjectId,
     );
+  });
+
+  it("keeps the approved folder editable and rejected paths blocked when developer controls are hidden", async () => {
+    const user = userEvent.setup();
+    const onCreateCodeThread = vi.fn();
+    const main = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
+    const extra = decodeProjectWorkingFolderId(`folder_${"b".repeat(64)}`);
+    const withFolders = projects.map((project) =>
+      project.type === "code"
+        ? {
+            ...project,
+            workingFolders: [
+              { id: main, label: "Main folder", kind: "main" as const },
+              { id: extra, label: "Shared notes", kind: "extra" as const },
+            ],
+          }
+        : project,
+    );
+    const view = render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="code"
+        projectId={codeProjectId}
+        projects={withFolders}
+        onCreateCodeThread={onCreateCodeThread}
+      />,
+    );
+    try {
+      await user.type(screen.getByRole("textbox", { name: "First message" }), "Revise the brief");
+      await user.click(screen.getByRole("button", { name: /^Where this thread works/ }));
+      await user.click(screen.getByRole("button", { name: /^Subfolder/ }));
+      const subfolder = await screen.findByLabelText("Subfolder");
+      await user.clear(subfolder);
+      await user.type(subfolder, "../outside");
+      await act(async () => {
+        await setProjectDeveloperControls(codeProjectId, false);
+      });
+      expect(screen.queryByRole("button", { name: /^Where this thread works/ })).toBeNull();
+      const chip = screen.getByRole("button", { name: /^Working folder:/ });
+      expect(chip).toHaveTextContent("not usable");
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Create thread" })).toBeEnabled(),
+      );
+      expect(onCreateCodeThread).not.toHaveBeenCalled();
+      await user.click(chip);
+      const field = await screen.findByLabelText("Subfolder within working folder");
+      expect(field).toHaveValue("../outside");
+      await user.click(screen.getByRole("combobox", { name: "Thread working folder" }));
+      await user.click(await screen.findByRole("option", { name: "Shared notes" }));
+      const selected = screen.getByLabelText("Subfolder within working folder");
+      await user.clear(selected);
+      await user.type(selected, "drafts");
+      expect(chip).toHaveTextContent("Shared notes / drafts");
+      await user.click(screen.getByRole("button", { name: "Create thread" }));
+      await waitFor(() =>
+        expect(onCreateCodeThread).toHaveBeenCalledWith(
+          expect.objectContaining({
+            prompt: "Revise the brief",
+            workspace: "current-checkout",
+            workingFolder: { workingFolderId: extra, workingDirectory: "drafts" },
+          }),
+          codeProjectId,
+        ),
+      );
+    } finally {
+      view.unmount();
+      await setProjectDeveloperControls(codeProjectId, true);
+    }
   });
 
   it("shows the approved working choice and submits its identity with the unchanged Work draft", async () => {

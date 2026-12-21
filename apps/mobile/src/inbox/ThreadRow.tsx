@@ -40,13 +40,7 @@ import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useThreadRowAction } from "./useThreadRowAction";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { pullRequestStateInk, STATUS_GLYPH_ICONS } from "../ui/statusPresentation";
-import {
-  rowStepsBack,
-  THREAD_ROW_PRESENTATION,
-  threadModeIcon,
-  threadModeLabel,
-  threadRowInk,
-} from "./threadRowPresentation";
+import { rowStepsBack, THREAD_ROW_PRESENTATION, threadRowInk } from "./threadRowPresentation";
 import {
   projectMonogram,
   pullRequestChip,
@@ -80,7 +74,7 @@ function holdForSystemMenu(): void {}
 /**
  * One thread in any list. By default a thread still in play is a
  * full row: its Project's letters, its title with its age in a column of its
- * own at the end, under it the state in words before the computer and mode,
+ * own at the end, under it the state in words before the computer,
  * its provider's mark when there is more than one provider, and a Code
  * thread's branch and pull requests together on the last line.
  * A settled thread is one slim line, title and age: at one height for every
@@ -164,7 +158,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
     scratchProject !== undefined &&
     transport !== undefined &&
     hostStanding?.actsAsHostPerson === true &&
-    hostStanding.accessLevel !== "read-only";
+    hostStanding.accessLevel !== "read-only" &&
+    presentStaleHostSecurity(hostHealth).allowProductMutations;
   const provider = hidden?.includes("provider") ? undefined : providerOf(row);
   const outgoing = useOutbox().waitingFor(row).length > 0;
   const now = new Date();
@@ -341,8 +336,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const computer = hidden?.includes("computer")
     ? undefined
     : formatScreenshotSafeLabel(hostLabel(row.hostId));
-  const mode = hidden?.includes("mode") ? undefined : threadModeLabel(row.mode);
-  const place = [computer, mode].filter(Boolean).join(" · ");
+  const place = computer ?? "";
   const branch =
     hidden?.includes("branch") || row.branch === undefined
       ? undefined
@@ -520,7 +514,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 {letters === "" ? (
                   <Icon
                     color={hue}
-                    name={mode === undefined ? "folder-outline" : threadModeIcon(row.mode)}
+                    name={
+                      row.projectId === undefined || scratchProject !== undefined
+                        ? "chatbubble-outline"
+                        : "folder-outline"
+                    }
                     size={mark === 30 ? 15 : 12}
                   />
                 ) : (
@@ -570,7 +568,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
                     {!showDetails || !place ? null : (
                       <Text numberOfLines={detailed ? 0 : large ? 2 : 1} style={styles.placeText}>
                         {named && !stacked ? "· " : ""}
-                        {detailed ? [computer, mode].filter(Boolean).join("\n") : place}
+                        {place}
                       </Text>
                     )}
                     {roleLabel === undefined || !showDetails ? null : (

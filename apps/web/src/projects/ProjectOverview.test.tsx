@@ -15,7 +15,7 @@ import { ProjectsDirectory } from "./ProjectsDirectory";
 import { ProjectThreadsProvider, type ProjectThreadsAccess } from "./ProjectThreadsSection";
 
 describe("ProjectOverview", () => {
-  it("shows every Project in a searchable mode-filtered collection and opens the chosen Project", async () => {
+  it("shows every Project in one searchable collection and opens the chosen Project", async () => {
     const user = userEvent.setup();
     const onAddProject = vi.fn();
     const onNewThread = vi.fn();
@@ -70,12 +70,10 @@ describe("ProjectOverview", () => {
     );
     expect(within(directory).getByRole("button", { name: /Field notes/ })).toBeVisible();
 
-    await user.click(within(directory).getByRole("button", { name: "Work" }));
-    expect(within(directory).queryByRole("button", { name: /Octant/ })).not.toBeInTheDocument();
+    expect(within(directory).queryByLabelText("Project modes")).toBeNull();
     await user.click(within(directory).getByRole("button", { name: /Field notes/ }));
     expect(onOpenProject).toHaveBeenCalledWith(workProject);
 
-    await user.click(within(directory).getByRole("button", { name: "All" }));
     await user.type(within(directory).getByRole("searchbox", { name: "Search Projects" }), "oct");
     expect(within(directory).getByRole("button", { name: /Octant/ })).toBeVisible();
     expect(
@@ -347,6 +345,42 @@ describe("ProjectOverview", () => {
     expect(onGenerationAskAgain).toHaveBeenLastCalledWith(chatProject.id, "image");
   });
 
+  it("remembers hidden developer actions for one writing Project without changing its grants", async () => {
+    const user = userEvent.setup();
+    const project = {
+      id: "20000000-0000-4000-8000-000000000043",
+      name: "Manuscript",
+      lifecycle: "active",
+      type: "code",
+      binding: { canonicalRoot: "/writing" },
+      codeAccessPersistence: "current-session",
+    } as unknown as ProjectSummary;
+    const onWorkDeveloperToolsChange = vi.fn();
+    const onActionsChange = vi.fn();
+    const overview = (
+      <ProjectOverview
+        onActionsChange={onActionsChange}
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        onWorkDeveloperToolsChange={onWorkDeveloperToolsChange}
+        project={project}
+      />
+    );
+    const { unmount } = render(overview);
+    const toggle = () => screen.getByRole("switch", { name: "Show developer tools" });
+    expect(toggle()).toBeChecked();
+    await user.click(toggle());
+    unmount();
+    render(overview);
+    expect(toggle()).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: "Manage Actions" })).toBeNull();
+    await user.click(toggle());
+    expect(screen.getByRole("button", { name: "Manage Actions" })).toBeVisible();
+    expect(onWorkDeveloperToolsChange).not.toHaveBeenCalled();
+    expect(onActionsChange).not.toHaveBeenCalled();
+  });
+
   it("keeps a Work Project's actions hidden until its Developer tools switch is turned on", async () => {
     const user = userEvent.setup();
     const onWorkDeveloperToolsChange = vi.fn(async () => true);
@@ -425,7 +459,7 @@ describe("ProjectOverview", () => {
     const directory = screen.getByRole("navigation", { name: "Projects" });
     await user.click(
       within(directory).getByRole("button", {
-        name: /Retired repo, Code Project, Archived/,
+        name: /Retired repo, Project, Archived/,
       }),
     );
     expect(onOpenProject).toHaveBeenCalledWith(archivedProject);
@@ -544,7 +578,7 @@ describe("ProjectOverview", () => {
   it("composes the Chat overview into a virtual Chat Project", () => {
     render(
       <ProjectOverview
-        chatOverview={<section aria-label="Chat Project Overview">Chat-only overview</section>}
+        chatOverview={<section aria-label="Project overview">Chat-only overview</section>}
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
@@ -564,7 +598,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "Chat Project Overview" })).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "Project overview" })).toHaveTextContent(
       "Chat-only overview",
     );
     expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
@@ -640,7 +674,7 @@ describe("ProjectOverview", () => {
   it("composes the authoritative Code overview into a Code Project", () => {
     render(
       <ProjectOverview
-        codeOverview={<section aria-label="Code sessions">Authoritative sessions</section>}
+        codeOverview={<section aria-label="Project threads">Authoritative sessions</section>}
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
@@ -662,7 +696,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "Code sessions" })).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "Project threads" })).toHaveTextContent(
       "Authoritative sessions",
     );
     expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();
@@ -720,7 +754,7 @@ describe("ProjectOverview", () => {
         }}
       >
         <ProjectOverview
-          codeOverview={<section aria-label="Code sessions">Authoritative sessions</section>}
+          codeOverview={<section aria-label="Project threads">Authoritative sessions</section>}
           onArchive={vi.fn()}
           onRelink={vi.fn()}
           onRename={vi.fn()}
@@ -743,7 +777,7 @@ describe("ProjectOverview", () => {
       </ProjectThreadsProvider>,
     );
 
-    expect(screen.getByRole("region", { name: "Code sessions" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Project threads" })).toBeVisible();
     expect(
       screen.queryByRole("region", { name: /Threads and recent activity/ }),
     ).not.toBeInTheDocument();
@@ -752,7 +786,7 @@ describe("ProjectOverview", () => {
   it("composes the Work overview into a Work Project without Code affordances", () => {
     render(
       <ProjectOverview
-        workOverview={<section aria-label="Work overview">Confined overview</section>}
+        workOverview={<section aria-label="Project overview">Confined overview</section>}
         onArchive={vi.fn()}
         onRelink={vi.fn()}
         onRename={vi.fn()}
@@ -773,7 +807,7 @@ describe("ProjectOverview", () => {
       />,
     );
 
-    expect(screen.getByRole("region", { name: "Work overview" })).toHaveTextContent(
+    expect(screen.getByRole("region", { name: "Project overview" })).toHaveTextContent(
       "Confined overview",
     );
     expect(screen.queryByRole("heading", { name: "Project workspace" })).not.toBeInTheDocument();

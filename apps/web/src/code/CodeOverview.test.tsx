@@ -371,7 +371,7 @@ describe("CodeOverview", () => {
         threadId={ids.thread as never}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Loading Code thread" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Loading thread" })).toBeVisible();
     expect(document.querySelector('[data-slot="empty-description"]')).toBeNull();
 
     rerender(
@@ -380,7 +380,7 @@ describe("CodeOverview", () => {
         threadId={ids.thread as never}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Reloading Code thread" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Reloading thread" })).toBeVisible();
     expect(document.querySelector('[data-slot="empty-description"]')).toBeNull();
 
     rerender(
@@ -397,7 +397,7 @@ describe("CodeOverview", () => {
         threadId={ids.thread as never}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Code thread unavailable" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Thread unavailable" })).toBeVisible();
     expect(screen.getByText("This thread could not be read.")).toBeVisible();
   });
 
@@ -418,7 +418,7 @@ describe("CodeOverview", () => {
     expect(screen.getByText("Ask for approvals")).toBeVisible();
     expect(screen.getByText("Active")).toBeVisible();
     expect(screen.getByText("feature/controller → development")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Code status summary" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Thread status summary" })).toBeVisible();
     expect(screen.getByText("Local changes open in Review beside this thread.")).toBeVisible();
     expect(screen.getByText("Test summaries load when repository tests run.")).toBeVisible();
     expect(screen.getByText("Approval requests appear when the provider asks.")).toBeVisible();
@@ -457,8 +457,8 @@ describe("CodeOverview", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Code is disconnected" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Retry Code" }));
+    expect(screen.getByRole("heading", { name: "Connection lost" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(retry).toHaveBeenCalledOnce();
   });
 
@@ -589,7 +589,8 @@ describe("CodeOverview", () => {
     expect(screen.getByText("/opaque/worktree")).toBeVisible();
     expect(screen.getByText("Opened pull request · Pending")).toBeVisible();
     expect(screen.getByText("Reviewing the checkout")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Code quick start" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Project quick start" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Start a new thread" })).toBeVisible();
     expect(screen.getByRole("button", { name: /^Mode:/ })).toHaveAccessibleName("Mode: Ask first");
     const message = screen.getByLabelText("First message");
     fireEvent.change(message, { target: { value: "Keep the draft" } });
@@ -947,7 +948,7 @@ describe("CodeOverview", () => {
 
     const title = await screen.findByRole("button", { name: "Controller foundation" });
     fireEvent.keyDown(title, { key: "F2" });
-    const field = screen.getByRole("textbox", { name: "Rename Code thread" });
+    const field = screen.getByRole("textbox", { name: "Rename thread" });
     fireEvent.change(field, { target: { value: "Renamed foundation" } });
     fireEvent.keyDown(field, { key: "Enter" });
     expect(value.renameThread).toHaveBeenCalledWith(ids.thread, "Renamed foundation");

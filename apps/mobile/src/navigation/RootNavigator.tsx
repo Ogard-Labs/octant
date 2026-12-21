@@ -54,7 +54,7 @@ import { MobileThreadsProvider, useMobileThreads } from "../inbox/MobileThreadsC
 import { NewThreadProvider, useNewThread } from "../inbox/NewThreadContext";
 import { NewThreadScreen } from "../inbox/NewThreadScreen";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
-import type { MobileThreadFilter } from "../inbox/threadFilters";
+import type { ThreadRoleFilter } from "../inbox/threadFilters";
 import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
 import { ThreadsScreen } from "../inbox/ThreadsScreen";
 import type {
@@ -125,7 +125,7 @@ export interface RootNavigatorProps {
   readonly pendingDeepLinkRow?: PendingThreadLink | undefined;
   /** A tapped notification that a move waits for this phone. */
   readonly pendingComputersLink?: MobileComputersDeepLinkTarget | undefined;
-  /** A Home Screen quick action ("New chat" or "Inbox"), handled after unlock. */
+  /** A Home Screen quick action ("New thread" or "Inbox"), handled after unlock. */
   readonly pendingQuickAction?: MobileQuickActionTarget | undefined;
   /** An `octant://{chat|work|code}/new?...` prompt link, pre-filling New thread after unlock. */
   readonly pendingPromptLink?: MobilePromptLinkTarget | undefined;
@@ -340,8 +340,8 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
 interface Shell {
   readonly arrangement: MobileThreadArrangement;
   readonly setArrangement: (arrangement: MobileThreadArrangement) => void;
-  readonly mode: MobileThreadFilter["mode"];
-  readonly setMode: (mode: MobileThreadFilter["mode"]) => void;
+  readonly role: ThreadRoleFilter;
+  readonly setRole: (role: ThreadRoleFilter) => void;
   readonly todoDraft: MobileTodoQuickAddDraft;
   readonly changeTodoDraft: (text: string) => void;
   readonly completeTodoDraft: (
@@ -406,14 +406,14 @@ function ThreadsRoute(props: ScreenProps<"threadsRoot">) {
       list={(openThread) => (
         <ThreadsScreen
           arrangement={shell.arrangement}
-          mode={shell.mode}
+          role={shell.role}
           onOpenActivity={(viewId) => navigation.push("activity", { viewId })}
           onOpenArchived={() => navigation.push("archived")}
           onOpenThread={openThread}
           onOpenTodos={() => navigation.push("todos")}
           onQuickOpen={openGoTo}
           onSelectArrangement={shell.setArrangement}
-          onSelectMode={shell.setMode}
+          onSelectRole={shell.setRole}
           searchFocusNonce={props.route.params?.focusSearch}
         />
       )}
@@ -1042,7 +1042,7 @@ function PadShell(props: {
           activePlace={props.activePlace}
           arrangement={shell.arrangement}
           inspector={showInspector ? inspectorNode : <View style={styles.fill} />}
-          mode={shell.mode}
+          role={shell.role}
           newDisabled={newDisabled}
           onDismissSidebar={() => setSidebarOpen(false)}
           onNewThread={openNewThread}
@@ -1054,7 +1054,7 @@ function PadShell(props: {
           onOpenArchived={props.onOpenArchived}
           onQuickOpen={openGoTo}
           onSelectArrangement={shell.setArrangement}
-          onSelectMode={shell.setMode}
+          onSelectRole={shell.setRole}
           onSelectPlace={selectPlace}
           pageActions={pageActions}
           searchFocusNonce={searchFocusNonce}
@@ -1079,7 +1079,7 @@ function PadShell(props: {
         />
       </OpenBesideContext.Provider>
       <GoToAnything
-        onClearMode={() => shell.setMode("all")}
+        onClearRole={() => shell.setRole("all")}
         onNewThread={newDisabled ? undefined : openNewThread}
         onOpenActivity={openActivity}
         onOpenSettings={props.onOpenSettings}
@@ -1103,8 +1103,8 @@ function PadShellInner(props: {
   readonly sidebarOpen: boolean;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
-  readonly mode: MobileThreadFilter["mode"];
-  readonly onSelectMode: (mode: MobileThreadFilter["mode"]) => void;
+  readonly role: ThreadRoleFilter;
+  readonly onSelectRole: (role: ThreadRoleFilter) => void;
   readonly selectedThreadKey: string | undefined;
   readonly selectedPullRequestKey: string | undefined;
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
@@ -1133,7 +1133,7 @@ function PadShellInner(props: {
             activePlace={props.activePlace}
             arrangement={props.arrangement}
             inspector={props.inspector}
-            mode={props.mode}
+            role={props.role}
             newDisabled={props.newDisabled}
             onDismissSidebar={props.onDismissSidebar}
             onNewThread={props.onNewThread}
@@ -1145,7 +1145,7 @@ function PadShellInner(props: {
             onOpenActivity={props.onOpenActivity}
             onOpenArchived={props.onOpenArchived}
             onSelectArrangement={props.onSelectArrangement}
-            onSelectMode={props.onSelectMode}
+            onSelectRole={props.onSelectRole}
             onSelectPlace={props.onSelectPlace}
             pageActions={props.pageActions}
             searchFocusNonce={props.searchFocusNonce}
@@ -1197,7 +1197,7 @@ function PlacesShell({
     >
       <PlacesShellInner newDisabled={newDisabled} onNew={openNewThread} />
       <GoToAnything
-        onClearMode={() => shell.setMode("all")}
+        onClearRole={() => shell.setRole("all")}
         onNewThread={newDisabled ? undefined : openNewThread}
         onOpenActivity={(viewId) =>
           navigation.navigate("threads", { screen: "activity", initial: false, params: { viewId } })
@@ -1468,7 +1468,7 @@ function MobileNavigator(props: RootNavigatorProps) {
     preferences: { threadArrangement: arrangement },
     setThreadArrangement: setArrangement,
   } = useAppearance();
-  const [mode, setMode] = useState<MobileThreadFilter["mode"]>("all");
+  const [role, setRole] = useState<ThreadRoleFilter>("all");
   // A Start pressed on To-dos, waiting for the New thread page to take it.
   const [todoStart, setTodoStart] = useState<Todo | undefined>();
   const [quickActionNewChatKey, setQuickActionNewChatKey] = useState(0);
@@ -1670,8 +1670,8 @@ function MobileNavigator(props: RootNavigatorProps) {
     () => ({
       arrangement,
       setArrangement,
-      mode,
-      setMode,
+      role,
+      setRole,
       todoDraft,
       changeTodoDraft,
       completeTodoDraft,
@@ -1684,7 +1684,7 @@ function MobileNavigator(props: RootNavigatorProps) {
       setArrangement,
       changeTodoDraft,
       completeTodoDraft,
-      mode,
+      role,
       recordTodoLink,
       todoDraft,
       unlinkedTodoStarts,

@@ -338,6 +338,7 @@ describe("buildSidebarNavigation", () => {
 
     expect(descriptorIds({ activeMode: "chat", ...capabilities })).toEqual([
       "new-chat",
+      "thread-board",
       "projects",
     ]);
     expect(descriptorIds({ activeMode: "work", ...capabilities })).toEqual([
@@ -473,7 +474,7 @@ describe("buildSidebarNavigation", () => {
 
   it("returns Octant-owned labels without fabricating project or thread records", () => {
     expect(buildSidebarNavigation({ activeMode: "chat", ...availableBaseCapabilities })).toEqual([
-      { id: "new-chat", label: "New chat" },
+      { id: "new-chat", label: "New thread" },
       { id: "projects", label: "Projects" },
     ]);
     expect(buildSidebarNavigation({ activeMode: "code", ...availableBaseCapabilities })).toEqual([
@@ -721,7 +722,15 @@ describe("buildSidebarNavigation", () => {
       "unauthorized",
     ];
     const allowedByMode: Record<OctantMode, ReadonlySet<SidebarNavigationDescriptorId>> = {
-      chat: new Set(["new-chat", "inbox", "agents", "artifact-library", "plugins", "projects"]),
+      chat: new Set([
+        "new-chat",
+        "inbox",
+        "thread-board",
+        "agents",
+        "artifact-library",
+        "plugins",
+        "projects",
+      ]),
       work: new Set([
         "new-work-thread",
         "inbox",

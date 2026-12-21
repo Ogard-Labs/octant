@@ -552,6 +552,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
   });
   const work = useWorkThread(shared(targetFor("work")), props.focusTurnId);
   const code = useCodeThread(shared(targetFor("code")), props.focusTurnId, props.focusNonce);
+  const hasGitCheckout =
+    mode === "code" &&
+    String(code.thread?.id) === threadId &&
+    (code.checkoutKind === "existing-worktree" || code.checkoutKind === "managed-worktree");
   // The Project the selected Work or Code thread belongs to, once it has loaded.
   const routinesProjectId =
     mode === "work"
@@ -1438,7 +1442,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     (standing.accessLevel === undefined || standing.accessLevel === "full") &&
     staleGate.allowProductMutations;
   const workspaceView =
-    mode === "code" && panesOpen && activePane === "review" ? "review" : "conversation";
+    hasGitCheckout && panesOpen && activePane === "review" ? "review" : "conversation";
   const liveWorkspace =
     environment.kind === "live" &&
     canActAsHostPerson &&
@@ -1563,10 +1567,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     codeConversation: saved.shown?.mode === "code" ? saved.shown.conversation : code.conversation,
     modelOptions: models.options,
     providerDirectory: models.providerDirectory,
-    ...(offlineDemo ||
-    transport === undefined ||
-    selected?.mode !== "code" ||
-    saved.shown !== undefined
+    ...(offlineDemo || transport === undefined || !hasGitCheckout || saved.shown !== undefined
       ? {}
       : { onOpenReview: () => openPanes("review") }),
     ...(citedFilesReady && saved.shown === undefined
@@ -1669,13 +1670,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
     )
       return;
     openedDiff.current = diff.requestId;
-    if (String(code.thread.checkoutId) !== String(diff.checkoutId)) {
+    if (!hasGitCheckout || String(code.thread.checkoutId) !== String(diff.checkoutId)) {
       setError("The checkout changed. This diff is no longer available.");
       return;
     }
     setReviewFocus(diff);
     openPanes("review");
-  }, [code.thread, mode, threadId, openPanes, props.focusDiff, props.onScreen]);
+  }, [code.thread, hasGitCheckout, mode, threadId, openPanes, props.focusDiff, props.onScreen]);
   // The thread on screen is named to the push module, so a completion about it
   // is listed without a banner; an approval about it still shows one.
   const openThreadId = selected?.threadId;
@@ -2181,6 +2182,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          hasGitCheckout={hasGitCheckout}
           focusDiff={reviewFocus}
           onContinueOnDesktop={continueOnDesktop}
           activePane={activePane}
@@ -2231,6 +2233,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     }
   }, [
     activePane,
+    hasGitCheckout,
     code.thread,
     colors,
     continueOnDesktop,
@@ -2362,7 +2365,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       ? []
       : [
           // What a thread is opened for leads, and stands in the bar itself.
-          ...(selected.mode === "code"
+          ...(hasGitCheckout
             ? [
                 {
                   label: MOBILE_COPY.threadChanges,
@@ -3608,7 +3611,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                   last={
                     !(selected.mode === "code" && isCoordinator) &&
                     !(
-                      selected.mode === "work" &&
+                      selected.mode !== "chat" &&
                       routinesProjectId !== undefined &&
                       threadIsScratch &&
                       standing.actsAsHostPerson &&
@@ -3631,7 +3634,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                     onOpen={(row, view) => {
                       setDetailsOpen(false);
                       if (row.mode === mode && row.threadId === threadId) {
-                        if (view === "review") openPanes("review");
+                        if (view === "review" && hasGitCheckout) openPanes("review");
                         else setPanesOpen(false);
                         setSurface("chat");
                         return;
@@ -3701,7 +3704,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       />
                     );
                   })()}
-                {selected.mode === "work" &&
+                {selected.mode !== "chat" &&
                 routinesProjectId !== undefined &&
                 threadIsScratch &&
                 standing.actsAsHostPerson &&
@@ -3881,6 +3884,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
         </BottomSheet>
         {offlineDemo || transport === undefined || usesInspectorColumn ? null : (
           <ThreadPanesSheet
+            hasGitCheckout={hasGitCheckout}
             focusDiff={reviewFocus}
             onContinueOnDesktop={continueOnDesktop}
             activePane={activePane}
@@ -4028,14 +4032,14 @@ export function ThreadScreen(props: ThreadScreenProps) {
               transport={transport}
               visible={openTool === "page"}
             />
-            {selected.mode === "work" && threadIsScratch ? (
+            {threadIsScratch ? (
               <PromoteScratchProjectSheet
                 expectedVersion={threadProject?.version}
                 initialName={selected.title}
                 onClose={() => setPromoteOpen(false)}
                 onPromoted={() => {
                   void refreshThreads();
-                  void work.refresh({ quiet: true });
+                  void refresh({ quiet: true });
                 }}
                 projectId={routinesProjectId}
                 transport={transport}

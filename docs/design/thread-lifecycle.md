@@ -4,15 +4,19 @@
 
 ## Modes: Chat, Work, and Code
 
-Modes are server-enforced domain policy, not renderer flags. Chat and Work can
-be disabled in settings; Code is always available; disabling a mode never
-deletes its data.
+Desktop, the paired browser and the phone offer one **New thread** action
+and one list of the ordinary conversations the host lets the person see.
+Chat, Work and Code remain host policies. They govern the stored thread,
+its commands and layout. Opening a row restores its original kind, history,
+Project, files and permissions. A saved view cannot convert a thread or
+grant access. Navigator's private conversation stays out of this list.
 
-The desktop lists authorized Chat, Work and Code conversations together.
-A new general-purpose draft uses Code. A Project action keeps the Project's
-binding and a restored conversation retains its kind, history, files and
-permissions. Existing feature switches still gate Chat and Work independently.
-No sidebar view can convert a thread or grant access.
+New general-purpose threads use Code. An existing Project or a restored
+draft can still require its original route. The [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
+also keeps the existing upload path for a first message with files.
+Code remains available. Desktop Settings calls the Chat and Work switches
+**Text conversations** and **Older folder threads**. The host still enforces
+each switch independently and keeps the data when a switch is off.
 
 | Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -20,7 +24,7 @@ No sidebar view can convert a thread or grant access.
 | **Work** | One OS-confined main folder (a Project root, or a [scratch folder](workspace.md#scratch-folders) the host makes), plus any [extra folders](workspace.md#projects-with-several-folders) the person adds                                 | The shared capability set at the thread's [guardrail level](approvals.md#guardrail-levels-and-strict): file reads and writes, shell, Git, local command-line tools, SSH to the person's own machines, provider-native tools, and subagents, as in Code. Focus: documents and artifacts with document adapters (docx, pptx, pdf, image), research with citations, local tasks, and the server-authoritative board; Done by a person. Developer surfaces stay hidden until the person turns them on for the Project (below).                                                                                                                                                                                                                          |
 | **Code** | One main directory, ideally a repository root, plus any [extra folders](workspace.md#projects-with-several-folders) the person adds; Code threads select a checkout (current checkout or a managed worktree) inside the main directory | The same shared capability set at the thread's guardrail level, which starts in the mode the person picked at first run (Auto pre-selected; Ask first where the provider has no Auto) or later set for the Project or in Settings › Code › Access; any thread switches mode from its composer. Plan mode is always read-only. Focus: Git, terminals, tests, pull requests, review, and managed subagents inside the bound root, with checkouts, managed worktrees, and the objective delivery target. Creating a Code Project may explicitly initialize Git in that folder so a Code thread can prepare a checkout immediately; if that initialization fails, creation is refused and no Project is journaled. Binding without Git remains allowed. |
 
-A No-project Chat thread can be filed into a Chat Project from its thread menu
+An ordinary Chat without a Project can be filed into a Chat Project from its thread menu
 (**Move to Project…**), picking one or creating it there. The move is the
 server's `move-chat-thread` command: it keeps the thread's kind, history, and
 settings, accepts only an active Chat Project, and adds no filesystem, shell, or
@@ -406,8 +410,10 @@ unused reservations. Record reported tokens, cache counts and charges
 against the thread even if the reply is withheld. Rebuilding the usage
 ledger never resends a message. Queue recovery, routines, child admission,
 external tools, context transfers and background work check the saved choice
-before using a thread. The client picker and lifecycle controls for these
-conversations remain separate work.
+before using a thread. A paired browser acting as the host's person shows these
+threads read-only. It omits the sharing action. A phone or browser cannot
+turn an ordinary draft into a Tools off conversation by choosing a model
+or leaving out a folder.
 
 ## Integrations in Work
 
@@ -633,8 +639,10 @@ back is gated as the in-place restore it performs.
 ## Thread hierarchy, finish receipts, and Done
 
 Threads form one real hierarchy (Project → thread → linked or child thread).
-Work and Code have server-derived thread boards (Ready / In progress / Waiting /
-Done); Chat has no board. The Agents page's Active work lists what is not Done
+The host derives Ready, In progress, Waiting and Done separately for Work
+and Code. The desktop [Board](workspace.md#boards-and-integrations)
+combines both projections. A Chat conversation has no delivery state and
+receives no synthetic card. The Agents page's Active work lists what is not Done
 across both and across computers in the boards' own states
 ([Workspace: Active work](workspace.md#active-work)). Code lists active
 open and draft pull requests from
@@ -876,8 +884,9 @@ step's run, and only the run continues it:
 
 - **Modes are server-enforced.** Chat, Work, and Code are server-enforced
   domain modes, not renderer flags. Code is always available; disabling Chat or
-  Work never deletes their data. The desktop opens all enabled kinds from
-  one list. A row's original kind selects the command and layout.
+  Work never deletes their data. Every client opens the enabled kinds the
+  host permits from one list. A row's original kind selects the command and
+  layout.
   The server enforces Work and Code as a focus: which surfaces and tool sets
   a thread starts with, under one shared
   [guardrail level](approvals.md#guardrail-levels-and-strict), not as different authority
@@ -885,9 +894,11 @@ step's run, and only the run continues it:
   created with; the choice never converts a thread, and moving work between
   Work and Code is a person's choice
   ([Modes](../architecture.md#modes-chat-work-and-code)).
-- **A private working folder belongs to one thread.** The desktop requests
-  an explicit Code scratch Project. Existing Work requests keep the Work
-  binding ([Scratch folders](workspace.md#scratch-folders)). Access follows
+- **A private working folder belongs to one thread.** New tool-enabled
+  threads without a Project request a private Code checkout. The phone
+  uses the Work upload path for a first message with attachments. Older
+  Work requests keep their original binding
+  ([Scratch folders](workspace.md#scratch-folders)). Access follows
   the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling
   scratch folders are outside like any other folder. **Turn into project**

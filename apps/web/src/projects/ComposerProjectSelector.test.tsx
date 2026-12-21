@@ -59,7 +59,7 @@ describe("ComposerProjectSelector", () => {
   it("shows Code's refused default folder with its whole reason, dimmed, and refuses the start", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const reason = "A Git repository is required. Change this in Code settings.";
+    const reason = "A Git repository is required. Change this in Settings › Threads & files.";
     render(
       <ComposerProjectSelector
         entries={[

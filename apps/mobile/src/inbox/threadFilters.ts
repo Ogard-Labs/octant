@@ -1,6 +1,8 @@
 import type { MobileInboxMode, MobileInboxRow } from "@octant/client-runtime";
 
-type ThreadModeFilter = MobileInboxMode | "coordinators" | "all";
+export type ThreadRoleFilter = "coordinators" | "all";
+// Saved views from earlier hosts retain their original scope.
+type ThreadModeFilter = MobileInboxMode | ThreadRoleFilter;
 
 interface SavedThreadScope {
   readonly hostId: string;

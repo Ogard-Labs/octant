@@ -58,7 +58,10 @@ export function RemoteProjectTools(props: RemoteProjectToolsProps) {
     const local = projects.projects
       .filter(
         (project): project is Extract<ProjectSummary, { readonly type: "code" | "work" }> =>
-          project.type !== "chat" && project.type === props.mode && project.lifecycle === "active",
+          project.type !== "chat" &&
+          project.type === props.mode &&
+          project.lifecycle === "active" &&
+          project.origin !== "scratch",
       )
       .map((project) => ({
         id: project.id,

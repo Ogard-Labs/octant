@@ -2,7 +2,6 @@ import "../styles/remote-shell.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { ConnectionDiagnosisNote } from "../host/ConnectionDiagnosisNote";
 import { ContinuityScreenContext } from "../continuity/continuityScreen";
-import { readContinuationLink } from "../continuity/continuationLink";
 import type { OctantMode } from "@octant/contracts/modes";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 
@@ -39,7 +38,6 @@ import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { HostStatus } from "../shell/HostSelector";
-import { ModeSwitcher } from "../shell/ModeSwitcher";
 import { SyncStatusReadOnly } from "../settings/SyncMembershipSections";
 import { RemoteDeviceSelfPanel } from "./RemoteDeviceSelfPanel";
 import {
@@ -62,6 +60,7 @@ import { NewDeviceAlerts } from "../host/NewDeviceAlerts";
 import { RemoteHostSettings, type HostSettingsSection } from "./RemoteHostSettings";
 import { QuestionnaireDraftsProvider } from "../transcript/questionnaireDrafts";
 import { RemoteWorkspace } from "./RemoteWorkspace";
+import { createPairedThreadDraft } from "./RemoteThreadStart";
 import { usePairedComposerStashScope } from "./usePairedComposerStashScope";
 import { useRemoteSession } from "./useRemoteSession";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
@@ -102,9 +101,6 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   const connectionStatus = useConnectionStatus(supervisor);
   const clients = useMemo(() => createRemoteProductClients(props.bridge), [props.bridge]);
   const hosts = buildRemoteHostObservation({ state });
-  const [activeMode, setActiveMode] = useState<OctantMode>(
-    () => readContinuationLink(globalThis.location?.href ?? "")?.mode ?? "chat",
-  );
   const [activeWorkOpen, setActiveWorkOpen] = useState(false);
   const [artifactsOpen, setArtifactsOpen] = useState(false);
   // A thread opened from active work. Its count asks the mounted workspace to
@@ -125,6 +121,12 @@ export function RemoteShellView(props: RemoteShellViewProps) {
   const connection = props.bridge.connection();
   const session = state.kind === "ready" ? connection?.session() : undefined;
   const sessionId = session?.sessionId;
+  const [newThreadDraft, setNewThreadDraft] =
+    useState<ReturnType<typeof createPairedThreadDraft>>();
+  useEffect(() => {
+    if (state.kind === "idle" || state.kind === "unauthorized" || state.kind === "incompatible")
+      setNewThreadDraft(undefined);
+  }, [state.kind]);
   const [standingRead, setStandingRead] = useState<{
     readonly connection: NonNullable<typeof connection>;
     readonly sessionId: string;
@@ -134,7 +136,26 @@ export function RemoteShellView(props: RemoteShellViewProps) {
     async (signal: AbortSignal) => {
       if (connection === undefined || sessionId === undefined) return;
       const standing = await readRemoteSessionStanding(connection);
-      if (signal.aborted) return;
+      const current = connection.session();
+      if (signal.aborted || current?.sessionId !== sessionId) return;
+      // A failed standing read hides the composer temporarily. Only a confirmed
+      // grant for the same computer and device can restore its unsent draft.
+      if (standing !== RESTRICTED_REMOTE_SESSION) {
+        const owner = JSON.stringify([
+          current.origin,
+          current.hostId,
+          current.deviceId,
+          standing.actsAsHostPerson,
+          standing.accessLevel,
+        ]);
+        setNewThreadDraft((previous) =>
+          standing.accessLevel === "read-only"
+            ? undefined
+            : previous?.owner === owner
+              ? previous
+              : createPairedThreadDraft(owner),
+        );
+      }
       setStandingRead((previous) =>
         previous?.connection === connection &&
         previous.sessionId === sessionId &&
@@ -391,13 +412,6 @@ export function RemoteShellView(props: RemoteShellViewProps) {
       <header className="remote-shell__header">
         <h1 className="remote-shell__title">Octant</h1>
         <HostStatus hosts={hosts} />
-        <ModeSwitcher
-          separateChat
-          activeMode={activeMode}
-          modes={["chat", "work", "code"]}
-          onSelectMode={setActiveMode}
-          presentation="buttons"
-        />
         <OctantButton
           aria-expanded={activeWorkOpen}
           onClick={() => setActiveWorkOpen((open) => !open)}
@@ -447,7 +461,6 @@ export function RemoteShellView(props: RemoteShellViewProps) {
               }
               onOpen={(thread) => {
                 setActiveWorkOpen(false);
-                setActiveMode(thread.mode);
                 setOpenedThread((previous) => ({ thread, count: (previous?.count ?? 0) + 1 }));
               }}
             />
@@ -499,6 +512,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
           windowId={hosts[0]?.hostId ?? "paired-browser"}
         >
           <RemoteWorkspace
+            newThreadDraft={newThreadDraft}
             actsAsHostPerson={standing.actsAsHostPerson}
             canWatchVideoClips={
               standing !== RESTRICTED_REMOTE_SESSION &&
@@ -513,7 +527,7 @@ export function RemoteShellView(props: RemoteShellViewProps) {
             {...(openedThread === undefined
               ? {}
               : { initialThread: openedThread.thread, initialThreadRequest: openedThread.count })}
-            mode={activeMode}
+            mode="code"
             hostName={remoteHostName}
             {...(standing.actsAsHostPerson ? { machineChanges } : {})}
             {...(portForwards === undefined ? {} : { portForwards })}

@@ -455,9 +455,9 @@ describe("octantSettingsRegistry", () => {
     expect(section("data")?.keywords).toMatch(/retention/);
   });
 
-  it("registers Chat & Work with what a new Chat thread and a new Work thread start with", () => {
+  it("keeps both sets of earlier defaults under Instructions & replies", () => {
     const page = octantSettingsRegistry.sections.find((s) => s.id === "chat-work");
-    expect(page?.label).toBe("Chat & Work");
+    expect(page?.label).toBe("Instructions & replies");
     expect(page?.settings.map((setting) => [setting.id, setting.scope])).toEqual([
       ["your-instructions", "host"],
       ["orchestration-instructions", "host"],

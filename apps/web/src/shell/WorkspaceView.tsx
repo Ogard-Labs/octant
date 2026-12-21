@@ -2452,6 +2452,24 @@ function renderCodeTab(
                     },
                   })}
               checkoutKind={activeCheckout?.kind}
+              {...(activeThread !== undefined &&
+              activeCheckout?.kind === "plain-folder" &&
+              props.hostBridge !== undefined
+                ? {
+                    repositoryControls: {
+                      unavailable:
+                        activeThread.lifecycle !== "active" ||
+                        activeThread.markedDoneAt !== undefined ||
+                        activeThread.completedAt !== undefined ||
+                        activeCheckout.availability !== "available",
+                      client: codeController.client,
+                      version: activeThread.version,
+                      checkoutId: activeCheckout.id,
+                      bindingRevisionId: activeThread.bindingRevisionId,
+                      bridge: props.hostBridge,
+                    },
+                  }
+                : {})}
               projects={props.projects}
               {...(props.runningThreadIds?.has(String(tab.threadId)) === true ||
               props.waitingThreadIds?.has(String(tab.threadId)) === true
@@ -2625,7 +2643,7 @@ function renderNonCodeTab(
         kind: "draft-thread",
         id: tab.id,
         mode,
-        title: mode === "code" ? "New Code thread" : "New Work thread",
+        title: "New thread",
         ...(projectId === undefined ? {} : { projectId }),
       },
       props,

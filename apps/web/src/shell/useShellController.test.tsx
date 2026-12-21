@@ -339,7 +339,7 @@ describe("useShellController", () => {
     await act(async () => result.current.openDraftThread("chat", undefined, { unfiled: true }));
 
     expect(result.current.workspace?.contextByMode.chat.projectId).toBeNull();
-    expect(result.current.announcement).toBe("New Chat thread draft opened without a Project.");
+    expect(result.current.announcement).toBe("New thread draft opened without a Project.");
   });
 
   it("opens one mode-matched Project surface and reuses its pane on repeat selection", async () => {
@@ -1351,7 +1351,7 @@ describe("useShellController", () => {
     await waitFor(() => expect(result.current.status).toBe("ready"));
 
     await act(async () => result.current.openDraftThread("code"));
-    expect(result.current.announcement).toBe("New Code thread draft opened.");
+    expect(result.current.announcement).toBe("New thread draft opened.");
     await act(async () => result.current.openDraftThread("code", projectId));
 
     const draftPanes = panes(result.current.workspace!.layouts.code).filter(
@@ -1377,7 +1377,7 @@ describe("useShellController", () => {
     const shown = panes(result.current.workspace!.layouts.code);
     expect(shown).toHaveLength(1);
     expect(shown[0]!.surface).toMatchObject({ kind: "draft-thread", mode: "code" });
-    expect(result.current.announcement).toBe("New Code thread draft opened.");
+    expect(result.current.announcement).toBe("New thread draft opened.");
   });
 
   it("rebinds the draft's pane when the thread minted from it opens", async () => {

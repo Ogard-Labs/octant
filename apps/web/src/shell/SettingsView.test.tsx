@@ -235,7 +235,7 @@ describe("SettingsView", () => {
   it("lets the reader choose to wait for finished replies from Chat settings", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     const control = screen.getByRole("switch", { name: "Stream replies" });
     expect(control).toHaveAttribute("aria-checked", "true");
     await userEvent.setup().click(control);
@@ -817,8 +817,8 @@ describe("SettingsView", () => {
   });
 
   it.each([
-    ["chat", "Chat & Work"],
-    ["work", "Chat & Work"],
+    ["chat", "Instructions & replies"],
+    ["work", "Instructions & replies"],
     ["device-tools", "Computer use"],
     ["github", "Integrations"],
     ["linear", "Integrations"],
@@ -833,7 +833,16 @@ describe("SettingsView", () => {
         "aria-current",
         "page",
       );
-      for (const folded of ["Chat", "Work", "Device tools", "GitHub", "Linear", "To-dos"]) {
+      for (const folded of [
+        "Chat",
+        "Work",
+        "Chat & Work",
+        "Code",
+        "Device tools",
+        "GitHub",
+        "Linear",
+        "To-dos",
+      ]) {
         expect(within(rail).queryByRole("button", { name: folded })).toBeNull();
       }
     },
@@ -849,7 +858,7 @@ describe("SettingsView", () => {
         update: vi.fn(async () => true),
       } as never,
     });
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     expect(
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
@@ -862,7 +871,7 @@ describe("SettingsView", () => {
       chatController: chatControllerFixture(),
       initialDeepLink: { section: "chat", setting: "chat-research-backend" },
     });
-    expect(screen.getByRole("heading", { level: 1, name: "Chat & Work" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Instructions & replies" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveFocus();
   });
 
@@ -1538,7 +1547,7 @@ describe("SettingsView", () => {
   it("keeps the active Chat field and draft when another default is saved", () => {
     const controller = chatControllerFixture();
     const { props, rerender } = renderSettings({ chatController: controller });
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     const field = screen.getByLabelText("Instructions for new Chat threads");
     field.focus();
     fireEvent.change(field, { target: { value: "An unfinished draft" } });
@@ -1565,7 +1574,7 @@ describe("SettingsView", () => {
     } as ChatController;
     renderSettings({ chatController });
 
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     expect(screen.getByRole("heading", { name: "Chat defaults" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
       "Automatic",
@@ -2018,9 +2027,9 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ sidebarUsagePresentation: "hidden" });
   });
 
-  it("changes the project view switcher presentation from Code settings", () => {
+  it("changes the project view switcher presentation from Threads & files", () => {
     const { props } = renderSettings();
-    navigateTo("Code");
+    navigateTo("Threads & files");
 
     fireEvent.click(
       within(screen.getByRole("group", { name: "Project view switcher" })).getByRole("button", {
@@ -3287,7 +3296,7 @@ describe("SettingsView", () => {
     expect(screen.getAllByRole("heading", { name: "General" })).toHaveLength(1);
 
     expect(screen.queryByText("Saved")).toBeNull();
-    await user.click(screen.getByRole("switch", { name: "Enable Chat" }));
+    await user.click(screen.getByRole("switch", { name: "Show text conversations" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ chatEnabled: false });
     expect(await screen.findByText("Saved")).toBeVisible();
   });
@@ -3296,7 +3305,7 @@ describe("SettingsView", () => {
     const user = userEvent.setup();
     renderSettings({ onSettingsChange: vi.fn(async () => false) });
 
-    await user.click(screen.getByRole("switch", { name: "Enable Chat" }));
+    await user.click(screen.getByRole("switch", { name: "Show text conversations" }));
 
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
   });
@@ -3485,7 +3494,9 @@ describe("SettingsView", () => {
     expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveClass(
       "settings-view__text-input",
     );
-    expect(screen.getByRole("switch", { name: "Enable Chat" })).toHaveClass("octant-switch");
+    expect(screen.getByRole("switch", { name: "Show text conversations" })).toHaveClass(
+      "octant-switch",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Sidebar" }));
     expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveClass(
       "settings-view__range",

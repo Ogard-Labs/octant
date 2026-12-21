@@ -444,7 +444,7 @@ export function buildChatThreadNavigation(
 }
 
 const descriptors = {
-  "new-chat": { id: "new-chat", label: "New chat" },
+  "new-chat": { id: "new-chat", label: "New thread" },
   "new-work-thread": { id: "new-work-thread", label: "New thread" },
   "new-code-thread": { id: "new-code-thread", label: "New thread" },
   inbox: { id: "inbox", label: "Inbox" },
@@ -470,6 +470,7 @@ export function buildSidebarNavigation(
         ...(input.createThread === "available" ? [descriptors["new-chat"]] : []),
         ...(input.inbox === "available" ? [descriptors.inbox] : []),
         ...(input.todos === "available" ? [descriptors.todos] : []),
+        ...(input.threadBoard === "available" ? [descriptors["thread-board"]] : []),
         ...(input.projects === "available" ? [descriptors.projects] : []),
       ];
     case "work":

@@ -40,6 +40,7 @@ export interface MobileCodeProjectOption {
   readonly projectId: string;
   readonly name: string;
   readonly root: string;
+  readonly origin?: "scratch";
   readonly version?: number;
   readonly actions?: ReadonlyArray<ProjectAction>;
   /**
@@ -136,17 +137,21 @@ async function requireJson<T>(
 
 export function listMobileCodeProjects(
   projects: ReadonlyArray<ProjectSummary>,
+  options?: { readonly includeScratch: boolean },
 ): ReadonlyArray<MobileCodeProjectOption> {
   return projects
     .filter(
       (project): project is Extract<ProjectSummary, { readonly type: "code" }> =>
-        project.type === "code" && project.lifecycle === "active" && project.origin !== "scratch",
+        project.type === "code" &&
+        project.lifecycle === "active" &&
+        (options?.includeScratch === true || project.origin !== "scratch"),
     )
     .map((project) => ({
       projectId: String(project.id),
       name: project.name,
       root: project.binding.canonicalRoot,
       version: project.version,
+      ...(project.origin === "scratch" ? { origin: "scratch" as const } : {}),
       ...(project.actions === undefined || project.actions.length === 0
         ? {}
         : { actions: project.actions }),
@@ -169,6 +174,7 @@ export function listMobileCodeProjects(
 export async function fetchMobileCodeProjects(
   transport: MobileRemoteTransport,
   serverProjectsRead?: ReadonlyArray<ServerProjectEntry>,
+  options?: { readonly includeScratch: boolean },
 ): Promise<ReadonlyArray<MobileCodeProjectOption>> {
   const [bootstrap, serverProjects] = await Promise.all([
     requireJson(
@@ -183,7 +189,7 @@ export async function fetchMobileCodeProjects(
       .filter((entry) => entry.status === "unavailable")
       .map((entry) => String(entry.projectId)),
   );
-  const local = listMobileCodeProjects(bootstrap.active).filter(
+  const local = listMobileCodeProjects(bootstrap.active, options).filter(
     (project) => !unavailable.has(project.projectId),
   );
   const seen = new Set(local.map((project) => project.projectId));

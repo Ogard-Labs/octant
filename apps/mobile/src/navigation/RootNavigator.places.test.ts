@@ -755,16 +755,29 @@ describe("the phone's navigation", () => {
     }
   });
 
-  it("lists Chat, Work and Code threads from every computer in Threads, and narrows to Code", async () => {
+  it("lists every kind on paired computers without asking which kind to show", async () => {
     await render();
     await press("mobile-tab-threads");
     for (const name of ["code-code", "work-work", "chat-chat"])
       expect(seen(`mobile-home-thread-row-${name}`)).toBeDefined();
-    await press("mobile-threads-mode");
-    await press("mobile-threads-mode-code");
+    expect(seen("mobile-threads-mode")).toBeUndefined();
+    expect(seen("mobile-threads-role")).toBeUndefined();
+  });
+
+  it("can narrow the shared list to coordinators across Project kinds", async () => {
+    context.rows = [
+      row("code", { coordinator: true }),
+      row("work", { mode: "work", coordinator: true }),
+      row("other"),
+    ];
+    await render();
+    await press("mobile-tab-threads");
+    await press("mobile-threads-role");
+    expect(seen("mobile-threads-role-code")).toBeUndefined();
+    await press("mobile-threads-role-coordinators");
     expect(seen("mobile-home-thread-row-code-code")).toBeDefined();
-    expect(seen("mobile-home-thread-row-work-work")).toBeUndefined();
-    expect(seen("mobile-home-thread-row-chat-chat")).toBeUndefined();
+    expect(seen("mobile-home-thread-row-work-work")).toBeDefined();
+    expect(seen("mobile-home-thread-row-code-other")).toBeUndefined();
   });
 
   it("offers to save a selected Project on its own computer even when browsing all computers", async () => {

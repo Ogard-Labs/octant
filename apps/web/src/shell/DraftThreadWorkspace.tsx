@@ -1,3 +1,4 @@
+import { useProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import {
   composerTextWasTyped,
   noteTypedComposerText,
@@ -374,10 +375,12 @@ const CODE_SUGGESTIONS: ReadonlyArray<CodeComposerSuggestion> = [
 ];
 
 export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
-  const [workingFolderValid, setWorkingFolderValid] = useState(true);
+  // A rejected path must survive the picker moving between Where and its own
+  // chip. Otherwise hiding developer controls could submit the last valid path.
   const [folderChoice, setFolderChoice] = useState<{
     readonly projectId: string;
     readonly choice: ThreadWorkingFolderChoice;
+    readonly rejected?: string;
   }>();
   const [localProjectId, setLocalProjectId] = useState<ProjectId | undefined>(props.projectId);
   // The shell owns a persisted selection when supplied; refused transitions
@@ -718,7 +721,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           ...(props.mode === "code" && props.codeDefaultFolderThreads !== true
             ? {
                 disabled: true,
-                disabledReason: "A Git repository is required. Change this in Code settings.",
+                disabledReason:
+                  "A Git repository is required. Change this in Settings › Threads & files.",
               }
             : {}),
         } satisfies ComposerProjectEntry)
@@ -756,15 +760,17 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     selectedProject !== undefined && selectedProject.type !== "chat"
       ? (selectedProject.workingFolders ?? [])
       : [];
+  const selectedFolder =
+    folderChoice?.projectId === String(selectedProjectId) ? folderChoice : undefined;
+  const workingFolderValid = selectedFolder?.rejected === undefined;
   const workingFolder =
-    folderChoice?.projectId === String(selectedProjectId)
-      ? folderChoice.choice
-      : workingFolders[0] === undefined
-        ? undefined
-        : {
-            workingFolderId: workingFolders[0].id,
-            workingDirectory: decodeThreadWorkingDirectory("."),
-          };
+    selectedFolder?.choice ??
+    (workingFolders[0] === undefined
+      ? undefined
+      : {
+          workingFolderId: workingFolders[0].id,
+          workingDirectory: decodeThreadWorkingDirectory("."),
+        });
   const selectedProjectName =
     selectedProjectId === undefined
       ? undefined
@@ -786,6 +792,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // composer's Workspace control. A Project with no stored habit resolves to
   // the current checkout, which creates no worktree the user did not ask for.
   const newThreadWorkspace = resolveCodeNewThreadWorkspace(selectedProject);
+  const developerControls = useProjectDeveloperControls(selectedProjectId);
 
   // Where the thread will start, for the draft's Environment. It is read from
   // the draft alone, so showing it starts nothing on the host.
@@ -816,7 +823,13 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
               folder: selectedServerProject?.folder ?? selectedProjectRoot,
             },
           })}
-      {...(props.mode === "code" && selectedProjectId !== undefined
+      {...(props.mode === "code" &&
+      selectedProjectId !== undefined &&
+      (developerControls ||
+        selectedServerProject !== undefined ||
+        props.branchName !== undefined ||
+        props.startFromOpen === true ||
+        newThreadWorkspace === "managed-worktree")
         ? {
             codeStart: {
               // As the composer's Where decides it: a server thread starts in
@@ -878,29 +891,19 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
 
   const footNode = props.foot === undefined ? null : <NewThreadFoot {...props.foot} />;
 
-  const workingFolderChip =
+  const renderWorkingFolder = (inline: boolean) =>
     workingFolder === undefined ? null : (
       <ApprovedWorkingFolderControl
         key={String(selectedProjectId)}
-        onValidityChange={setWorkingFolderValid}
         folders={workingFolders}
         value={workingFolder}
+        rejected={selectedFolder?.rejected}
+        onReject={(rejected) =>
+          setFolderChoice({ projectId: String(selectedProjectId), choice: workingFolder, rejected })
+        }
         onChange={(choice) => setFolderChoice({ projectId: String(selectedProjectId), choice })}
         code={props.mode === "code"}
-      />
-    );
-  // Code draws the folder as the "Subfolder" row of its Where panel, not as a
-  // chip of its own, and keeps it mounted so a typed path survives closing.
-  const subfolderRow =
-    workingFolder === undefined ? null : (
-      <ApprovedWorkingFolderControl
-        key={String(selectedProjectId)}
-        onValidityChange={setWorkingFolderValid}
-        folders={workingFolders}
-        value={workingFolder}
-        onChange={(choice) => setFolderChoice({ projectId: String(selectedProjectId), choice })}
-        code
-        inline
+        inline={inline}
       />
     );
   const codeGroups =
@@ -946,7 +949,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(projectSelection === undefined ? {} : { selection: projectSelection })}
           {...(githubProjectSource === undefined ? {} : { github: githubProjectSource })}
         />
-        {props.mode === "code" ? null : workingFolderChip}
+        {props.mode === "code" ? null : renderWorkingFolder(false)}
       </>
     ) : null;
   const addFolderDialog = (
@@ -1088,11 +1091,11 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         {...(props.autoSupported === true ? { autoSupported: true } : {})}
         {...(props.autoReview === undefined ? {} : { autoReview: props.autoReview })}
         folderControl={folderControl}
-        {...(subfolderRow === null
+        {...(workingFolder === undefined
           ? {}
           : {
-              subfolderControl: subfolderRow,
-              subfolderName: String(workingFolder?.workingDirectory ?? "."),
+              renderWorkingFolder,
+              subfolderName: String(workingFolder.workingDirectory),
               subfolderValid: workingFolderValid,
             })}
         {...(props.onChangeCodeNewThreadWorkspace === undefined ||

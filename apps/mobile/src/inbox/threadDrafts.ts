@@ -10,6 +10,7 @@ export interface KeptDraft {
   readonly text: string;
   readonly fileMentions?: ReadonlyArray<string>;
   readonly mode?: DraftMode;
+  readonly projectId?: string;
   readonly unanswered?: UnansweredMessage;
   readonly mayBeSent?: string;
   /** When it last changed, in milliseconds. */
@@ -21,7 +22,8 @@ export type DraftMode = "chat" | "work" | "code";
 export interface ThreadDrafts {
   readonly read: (thread: string) => string;
   /** The mode is the New thread page's, which a thread's own composer has none of. */
-  readonly keep: (thread: string, text: string, mode?: DraftMode) => void;
+  readonly keep: (thread: string, text: string, mode?: DraftMode, projectId?: string) => void;
+  readonly readProjectId: (thread: string) => string | undefined;
   readonly readMode: (thread: string) => DraftMode | undefined;
   readonly readFileMentions: (thread: string) => ReadonlyArray<string>;
   readonly keepFileMentions: (thread: string, paths: ReadonlyArray<string>) => void;
@@ -53,6 +55,7 @@ const EMPTY_MENTIONS: ReadonlyArray<string> = [];
 export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
   const held = new Map<string, string>();
   const modes = new Map<string, DraftMode>();
+  const projects = new Map<string, string>();
   const mentions = new Map<string, ReadonlyArray<string>>();
   const unanswered = new Map<string, UnansweredMessage>();
   const unclear = new Map<string, string>();
@@ -66,18 +69,29 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
   return {
     read: (thread) => held.get(thread) ?? "",
     readMode: (thread) => modes.get(thread),
-    keep: (thread, text, mode) => {
+    readProjectId: (thread) => projects.get(thread),
+    keep: (thread, text, mode, projectId) => {
+      const beforeMode = modes.get(thread);
+      const beforeProject = projects.get(thread);
       const before = held.get(thread) ?? "";
       if (text.trim().length === 0) {
         held.delete(thread);
         mentions.delete(thread);
         modes.delete(thread);
+        projects.delete(thread);
       } else {
         held.set(thread, text);
         if (mode === undefined) modes.delete(thread);
         else modes.set(thread, mode);
+        if (projectId === undefined) projects.delete(thread);
+        else projects.set(thread, projectId);
       }
-      if (before !== (held.get(thread) ?? "")) changed(thread);
+      if (
+        before !== (held.get(thread) ?? "") ||
+        beforeMode !== modes.get(thread) ||
+        beforeProject !== projects.get(thread)
+      )
+        changed(thread);
     },
     readFileMentions: (thread) => mentions.get(thread) ?? EMPTY_MENTIONS,
     keepFileMentions: (thread, paths) => {
@@ -91,6 +105,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
         held.delete(thread);
         mentions.delete(thread);
         modes.delete(thread);
+        projects.delete(thread);
       }
       if (unclear.get(thread) === text.trim()) unclear.delete(thread);
       changed(thread);
@@ -114,7 +129,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
     },
     keepOnly: (kept) => {
       let dropped = false;
-      for (const map of [held, modes, mentions, unanswered, unclear, changedAt])
+      for (const map of [held, modes, projects, mentions, unanswered, unclear, changedAt])
         for (const thread of [...map.keys()])
           if (!kept(thread)) {
             map.delete(thread);
@@ -126,6 +141,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
       [...new Set([...held.keys(), ...unanswered.keys(), ...unclear.keys()])].map((thread) => {
         const files = mentions.get(thread);
         const mode = modes.get(thread);
+        const projectId = projects.get(thread);
         const pending = unanswered.get(thread);
         const maybe = unclear.get(thread);
         return {
@@ -133,6 +149,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
           text: held.get(thread) ?? "",
           ...(files === undefined ? {} : { fileMentions: files }),
           ...(mode === undefined ? {} : { mode }),
+          ...(projectId === undefined ? {} : { projectId }),
           ...(pending === undefined ? {} : { unanswered: pending }),
           ...(maybe === undefined ? {} : { mayBeSent: maybe }),
           at: changedAt.get(thread) ?? now(),
@@ -146,6 +163,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
         if (changedAt.has(thread)) continue;
         if (entry.text.trim().length > 0) held.set(thread, entry.text);
         if (entry.mode !== undefined) modes.set(thread, entry.mode);
+        if (entry.projectId !== undefined) projects.set(thread, entry.projectId);
         if (entry.fileMentions !== undefined) mentions.set(thread, entry.fileMentions);
         if (entry.unanswered !== undefined) unanswered.set(thread, entry.unanswered);
         if (entry.mayBeSent !== undefined) unclear.set(thread, entry.mayBeSent);

@@ -28,7 +28,6 @@ import { radii, space, typography, useTheme, withAlpha } from "../../design-syst
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
-import { threadModeIcon, threadModeLabel } from "../inbox/threadRowPresentation";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
@@ -87,7 +86,7 @@ interface GoToAnythingProps {
   readonly onOpenPullRequest: (params: MobilePullRequestRouteParams) => void;
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
   readonly onSelectPlace: (place: MobilePlaceId) => void;
-  readonly onClearMode: () => void;
+  readonly onClearRole: () => void;
   readonly onNewThread: (() => void) | undefined;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenSettings: () => void;
@@ -152,7 +151,7 @@ function goToActions(props: GoToAnythingProps): ReadonlyArray<GoToAction> {
   return actions;
 }
 
-function presentHit(hit: GoToHit, hostLabel: (id: string) => string, hideMode: boolean) {
+function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
   switch (hit.kind) {
     case "action":
       return {
@@ -217,7 +216,7 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string, hideMode: b
         ]
           .filter(Boolean)
           .join(" · "),
-        icon: threadModeIcon(hit.hit.mode),
+        icon: "chatbubble-outline" as const,
       };
     case "project":
       return {
@@ -232,14 +231,8 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string, hideMode: b
         key: `thread-${hit.row.hostId}:${hit.row.mode}:${hit.row.threadId}`,
         heading: MOBILE_COPY.goToAnythingThreads,
         label: formatScreenshotSafeLabel(hit.row.title),
-        detail:
-          [
-            formatScreenshotSafeLabel(hostLabel(hit.row.hostId)),
-            hideMode ? undefined : threadModeLabel(hit.row.mode),
-          ]
-            .filter(Boolean)
-            .join(" · ") || undefined,
-        icon: threadModeIcon(hit.row.mode),
+        detail: formatScreenshotSafeLabel(hostLabel(hit.row.hostId)) || undefined,
+        icon: "chatbubble-outline" as const,
       };
   }
 }
@@ -436,7 +429,7 @@ export function GoToAnything(props: GoToAnythingProps) {
     const { hostId, projectId } = hit.project;
     if (!projects.some((item) => item.hostId === hostId && item.projectId === projectId)) return;
     setInboxHostFilter(hostId);
-    props.onClearMode();
+    props.onClearRole();
     livePlaceListState.threads.keep({
       project: { hostId, projectId },
       collectionId: undefined,
@@ -594,12 +587,7 @@ export function GoToAnything(props: GoToAnythingProps) {
               <Text style={styles.none}>{MOBILE_COPY.goToAnythingNone}</Text>
             ) : null}
             {hits.map((hit, index) => {
-              const { label, detail, key, heading, icon } = presentHit(
-                hit,
-                hostLabel,
-                hit.kind === "thread" &&
-                  !!byHost.get(hit.row.hostId)?.hidden.activity.includes("mode"),
-              );
+              const { label, detail, key, heading, icon } = presentHit(hit, hostLabel);
               return (
                 <View key={key}>
                   {hits[index - 1]?.kind !== hit.kind &&

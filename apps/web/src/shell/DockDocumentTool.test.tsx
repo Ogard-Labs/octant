@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import DocumentModule from "../dockModules/DocumentModule";
 import { DockDocumentTool } from "./DockDocumentTool";
 
 const threadId = "10000000-0000-4000-8000-000000000001" as never;
@@ -33,6 +34,7 @@ describe("the dock Document tool", () => {
       <DockDocumentTool
         checkoutId={checkoutId}
         client={codeClient as never}
+        onOpenFile={vi.fn()}
         path="docs/handoff.md"
         threadId={threadId}
       />,
@@ -46,11 +48,42 @@ describe("the dock Document tool", () => {
     expect(codeClient.openFile).toHaveBeenCalledWith(threadId, checkoutId, "docs/handoff.md");
   });
 
+  it("opens only the currently loaded document in the thread editor", async () => {
+    const onOpenFile = vi.fn();
+    const subject = { mode: "code" as const, threadId, checkoutId };
+    const { rerender } = render(
+      <DocumentModule
+        codeClient={client("First draft") as never}
+        onOpenFile={onOpenFile}
+        subject={subject}
+        writtenDocumentPath="draft.txt"
+      />,
+    );
+    const edit = { name: "Open in editor" };
+    fireEvent.click(await screen.findByRole("button", edit));
+    expect(onOpenFile).toHaveBeenCalledWith("draft.txt");
+
+    rerender(
+      <DocumentModule
+        codeClient={client("# Itinerary") as never}
+        onOpenFile={onOpenFile}
+        subject={subject}
+        writtenDocumentPath="plans/itinerary.md"
+      />,
+    );
+    expect(screen.queryByText("First draft")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", edit)).not.toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Itinerary" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", edit));
+    expect(onOpenFile).toHaveBeenLastCalledWith("plans/itinerary.md");
+  });
+
   it("shows plain text as text and says why a document cannot be shown", async () => {
     render(
       <DockDocumentTool
         checkoutId={checkoutId}
         client={client("plain notes") as never}
+        onOpenFile={vi.fn()}
         path="NOTES.txt"
         threadId={threadId}
       />,
@@ -60,6 +93,7 @@ describe("the dock Document tool", () => {
     render(
       <DockDocumentTool
         client={client("unused") as never}
+        onOpenFile={vi.fn()}
         path="docs/handoff.md"
         threadId={threadId}
       />,

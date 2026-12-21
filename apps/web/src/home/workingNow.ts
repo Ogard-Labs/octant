@@ -125,15 +125,17 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
   const activeRuns = (input.runs ?? []).filter(
     (run) => isAgentRunActiveStatus(run.lifecycleStatus) && input.modes.includes(run.mode),
   );
-  const running = input.threads.filter(({ thread }) => isRunningThread(thread));
-  const runningIds = new Set(running.map(({ thread }) => thread.threadId));
+  const running = input.threads.filter(
+    ({ mode, thread }) => input.modes.includes(mode) && isRunningThread(thread),
+  );
+  const runningIds = new Set(running.map(({ mode, thread }) => `${mode}:${thread.threadId}`));
   // A run reports under the running thread it belongs to: its own worktree
   // thread when that is a row, otherwise its parent.
   const runsByThread = new Map<string, AgentRunCenterSummary[]>();
   const claimedRuns = new Set<string>();
   for (const run of activeRuns) {
     const home = [run.childThreadId, run.parentThreadId]
-      .map((id) => (id === undefined ? undefined : String(id)))
+      .map((id) => (id === undefined ? undefined : `${run.mode}:${String(id)}`))
       .find((id) => id !== undefined && runningIds.has(id));
     if (home === undefined) continue;
     claimedRuns.add(String(run.runId));
@@ -142,8 +144,8 @@ export function buildWorkingNowRows(input: WorkingNowInput): ReadonlyArray<Worki
 
   const rows: WorkingNowRow[] = [];
   for (const { mode, thread } of running) {
-    const facts = input.boardFacts.get(thread.threadId);
-    const own = runsByThread.get(thread.threadId) ?? [];
+    const facts = mode === "code" ? input.boardFacts.get(thread.threadId) : undefined;
+    const own = runsByThread.get(`${mode}:${thread.threadId}`) ?? [];
     const latestRun = own.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
     // The most live line the host has: the turn's own step, then its activity
     // line, then the agent run working in the thread, then how far the plan

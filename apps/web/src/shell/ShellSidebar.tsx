@@ -230,7 +230,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
   const codeActions = codeReady ? props.codeNavigation.actions : {};
   const workActions = workReady ? props.workNavigation.actions : {};
   const sidebarContributions = resolveSidebarContributions(
-    activeMode,
+    activeMode === "chat" ? "code" : activeMode,
     props.firstPartyPluginsEffective ?? hostFirstPartyPluginsEffective,
   );
   const chatStatusMessage = !props.settings.chatEnabled
@@ -279,8 +279,7 @@ export function ShellSidebar(props: ShellSidebarProps) {
         ? "unavailable"
         : "available",
     threadBoard:
-      (codeActions["thread-board"] !== undefined || workActions["thread-board"] !== undefined) &&
-      sidebarContributions.has("thread-board")
+      navigationActions["thread-board"] !== undefined && sidebarContributions.has("thread-board")
         ? "available"
         : "unavailable",
   };

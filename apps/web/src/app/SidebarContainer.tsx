@@ -379,7 +379,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     };
     const resolved: Record<string, () => void> = {};
     for (const contribution of resolveSidebarDestinationContributions(
-      activeMode,
+      activeMode === "chat" ? "code" : activeMode,
       firstPartyPluginsEffective,
     )) {
       if (contribution.entryPoint === undefined) continue;
@@ -880,6 +880,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
               chatNavigation: {
                 actions: {
                   "new-chat": actions.startNewThread,
+                  ...(pluginSidebarDestinationActions["thread-board"] === undefined
+                    ? {}
+                    : { "thread-board": pluginSidebarDestinationActions["thread-board"] }),
                   inbox: openInbox,
                   todos: openTodos,
                   agents: openAgentsCenter,
@@ -925,7 +928,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
             }
           : {})}
         home={{ onOpen: openHome, active: homeActive }}
-        onAddFolder={() => openProjectCreate()}
+        onAddFolder={() => openProjectCreate("code")}
         onOpenArchive={openArchive}
         navigatorAvailable={navigatorAvailable}
         navigatorRail={navigatorRail}
@@ -1059,7 +1062,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     availabilityByProject={availabilityByProject}
                     contextHealthByProject={contextHealthByProject}
                     onOpenContextHealth={(projectId) => void openProjectContextHealth(projectId)}
-                    onAddProject={() => openProjectCreate()}
+                    onAddProject={() => openProjectCreate("code")}
                     unfiledLabel="No Project"
                     onArchive={(projectId) => void actions.setProjectArchived(projectId, true)}
                     onColorChange={(projectId, color) => {

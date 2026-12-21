@@ -66,7 +66,7 @@ export function androidShortcutsXml(androidPackage: string): string {
 export function androidShortcutStringsXml(): string {
   return `<?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="octant_shortcut_new_chat">New chat</string>
+  <string name="octant_shortcut_new_chat">New thread</string>
   <string name="octant_shortcut_inbox">Inbox</string>
 </resources>
 `;

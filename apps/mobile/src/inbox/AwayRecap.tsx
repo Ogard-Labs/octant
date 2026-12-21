@@ -11,7 +11,7 @@ import { IconButton } from "../ui/IconButton";
 import { ListRow } from "../ui/NativeChrome";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { threadPullRequestStatus } from "./threadRowState";
-import { threadModeLabel, threadRowInk } from "./threadRowPresentation";
+import { threadRowInk } from "./threadRowPresentation";
 
 const title = "Since you were away";
 const groups = [
@@ -96,7 +96,6 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
               detail={formatScreenshotSafeLabel(
                 [
                   hostLabel(row.hostId),
-                  threadModeLabel(row.mode),
                   row.waitingAsk?.label ??
                     (row.reviewState === "changes-requested" ? "Changes requested" : undefined),
                   row.pullRequests ? threadPullRequestStatus(row.pullRequests) : undefined,

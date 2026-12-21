@@ -378,7 +378,7 @@ export type ShellActions = {
   readonly setArchiveOpen: Dispatch<SetStateAction<boolean>>;
   readonly setArtifactLibraryOpen: Dispatch<SetStateAction<boolean>>;
   readonly setAutomationCenterOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setCodeBoardOpen: Dispatch<SetStateAction<boolean>>;
+  readonly setThreadBoardOpen: Dispatch<SetStateAction<boolean>>;
   readonly setCodeNewThreadWorkspace: ProjectController["setCodeNewThreadWorkspace"];
   readonly setCodePullRequestBackgroundRefresh: ProjectController["setCodePullRequestBackgroundRefresh"];
   readonly setCodeAgentMerge: ProjectController["setCodeAgentMerge"];
@@ -458,7 +458,6 @@ export type ShellActions = {
   >;
   readonly setWindowNotice: (notice: WindowNotice | undefined) => void;
   readonly setUsageOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setWorkBoardOpen: Dispatch<SetStateAction<boolean>>;
   readonly setWorkComposerSelection: Dispatch<
     SetStateAction<
       | { readonly providerInstanceId: ProviderInstanceId; readonly modelId: ProviderModelId }

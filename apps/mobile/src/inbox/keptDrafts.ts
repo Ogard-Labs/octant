@@ -79,7 +79,7 @@ function asDraft(value: unknown): StoredDraft | undefined {
     !isText(keyId)
   )
     return undefined;
-  const { fileMentions, mode, unanswered, mayBeSent } = entry;
+  const { fileMentions, mode, projectId, unanswered, mayBeSent } = entry;
   const files = Array.isArray(fileMentions) ? fileMentions.filter(isText) : undefined;
   const pending =
     typeof unanswered === "object" && unanswered !== null
@@ -94,6 +94,7 @@ function asDraft(value: unknown): StoredDraft | undefined {
     keyId,
     ...(files === undefined || files.length === 0 ? {} : { fileMentions: files }),
     ...(MODES.has(mode) ? { mode: mode as DraftMode } : {}),
+    ...(isText(projectId) && (mode === "work" || mode === "code") ? { projectId } : {}),
     ...(pending !== undefined && isText(pending.words) && isText(pending.id)
       ? { unanswered: { words: pending.words, id: pending.id } }
       : {}),

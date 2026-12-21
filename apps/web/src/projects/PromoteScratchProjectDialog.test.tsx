@@ -19,7 +19,7 @@ describe("PromoteScratchProjectDialog", () => {
 
     const nameInput = screen.getByLabelText("Project name");
     expect(nameInput).toHaveValue("Draft brief");
-    expect(screen.getByText(/as a Work Project/)).toBeVisible();
+    expect(screen.getByText(/as a Project/)).toBeVisible();
     expect(screen.getByText(/~\/Octant\/Work\/2026-12-11-draft-brief/)).toBeVisible();
     const gitCheckbox = screen.getByRole("checkbox", { name: "Initialise Git" });
     expect(gitCheckbox).not.toBeChecked();
@@ -45,7 +45,7 @@ describe("PromoteScratchProjectDialog", () => {
       />,
     );
 
-    expect(screen.getByText("Keep this folder and its history as a Code Project.")).toBeVisible();
+    expect(screen.getByText("Keep this folder and its history as a Project.")).toBeVisible();
     const gitCheckbox = screen.getByRole("checkbox", { name: "Initialise Git" });
     expect(gitCheckbox).not.toBeChecked();
     await user.click(gitCheckbox);

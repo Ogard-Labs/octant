@@ -40,7 +40,6 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
   const [initializeGit, setInitializeGit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
-  const projectLabel = props.projectType === "code" ? "Code" : "Work";
 
   useEffect(() => {
     alive.current = true;
@@ -103,7 +102,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
         </OctantButton>
       </div>
       <p id={descriptionId}>
-        Keep this folder and its history as a {projectLabel} Project
+        Keep this folder and its history as a Project
         {props.folderPath === undefined ? "." : ` (${homeRelativePath(props.folderPath)}).`}
       </p>
       <form noValidate onSubmit={(event) => void submit(event)}>

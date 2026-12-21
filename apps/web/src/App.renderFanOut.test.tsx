@@ -241,7 +241,7 @@ describe("render fan-out of a streaming Code turn", () => {
     // The Code surface is a lazy chunk whose first load takes about a second
     // here, and over five seconds under the whole suite's load (2026-12-05).
     expect(
-      await screen.findByRole("region", { name: "Code thread" }, { timeout: 15_000 }),
+      await screen.findByRole("region", { name: "Thread conversation" }, { timeout: 15_000 }),
     ).toBeVisible();
     expect(
       await screen.findByRole("complementary", { name: "Side panel" }, { timeout: 5000 }),
@@ -353,7 +353,7 @@ async function renderOverListedThreads() {
   await vi.waitFor(() => expect(commits.transcript).toBeGreaterThan(initialTranscriptCommits), {
     timeout: 30_000,
   });
-  expect(screen.getByRole("region", { name: "Code thread" })).toBeVisible();
+  expect(screen.getByRole("region", { name: "Thread conversation" })).toBeVisible();
   // Load the full list through the same feed as later changes. The first open
   // also mounts lazy content, which is outside the cost of updating a listed row.
   await act(() => vi.dynamicImportSettled());

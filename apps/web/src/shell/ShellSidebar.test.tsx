@@ -135,6 +135,26 @@ describe("ShellSidebar", () => {
     );
   });
 
+  it("keeps the shared Board and New thread available from an older conversation", async () => {
+    const user = userEvent.setup();
+    const actions = { "new-chat": vi.fn(), "thread-board": vi.fn() };
+    render(
+      <ShellSidebar
+        chatNavigation={{ actions }}
+        onAddFolder={vi.fn()}
+        onOpenNavigator={vi.fn()}
+        onOpenSettings={vi.fn()}
+        projectSection={<nav aria-label="Projects">Project navigation</nav>}
+        settings={defaultShellSettings()}
+        workspace={{ ...defaultWindowWorkspace(windowId), activeMode: "chat" }}
+      />,
+    );
+    await user.click(bandButton("New thread"));
+    await user.click(screen.getByRole("button", { name: "Board" }));
+    expect(actions["new-chat"]).toHaveBeenCalledOnce();
+    expect(actions["thread-board"]).toHaveBeenCalledOnce();
+  });
+
   it("exposes Work destinations backed by exact actions, including the Board", async () => {
     const user = userEvent.setup();
     const actions = {

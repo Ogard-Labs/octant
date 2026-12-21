@@ -159,7 +159,7 @@ export interface MobileThreadActions {
   readonly transportFor: (hostId: string) => MobileRemoteTransport | undefined;
   readonly hostLabel: (hostId: string) => string;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
-  /** Whether a Work thread lives on a host-created scratch folder (grouped under No Project). */
+  /** Whether a thread lives on a host-created scratch folder (grouped under No Project). */
   readonly isScratchProject: (row: MobileInboxRow) => boolean;
   /** Metadata (saved actions, origin, version) for one Project, including scratch folders. */
   readonly projectFor: (hostId: string, projectId: string) => MobileProjectRecord | undefined;
@@ -1122,7 +1122,9 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         const serverProjects = await fetchMobileServerProjects(transport);
         const [work, code] = await Promise.all([
           fetchMobileWorkProjects(transport, serverProjects).catch(() => undefined),
-          fetchMobileCodeProjects(transport, serverProjects).catch(() => undefined),
+          fetchMobileCodeProjects(transport, serverProjects, { includeScratch: true }).catch(
+            () => undefined,
+          ),
         ]);
         if (work === undefined && code === undefined) return undefined;
         const records = new Map<string, MobileProjectRecord>();
@@ -1146,6 +1148,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
             projectId: String(project.projectId),
             name: project.name,
             mode: "code",
+            ...(project.origin === undefined ? {} : { origin: project.origin }),
             ...(project.version === undefined ? {} : { version: project.version }),
             ...(project.actions === undefined ? {} : { actions: project.actions }),
             ...(project.onServer === true ? { onServer: true } : {}),
@@ -1437,7 +1440,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       projects.map((project) => [`${project.hostId}:${project.projectId}`, project]),
     );
     const isScratch = (row: MobileInboxRow): boolean =>
-      row.mode === "work" &&
+      row.mode !== "chat" &&
       row.projectId !== undefined &&
       byKey.get(`${row.hostId}:${row.projectId}`)?.origin === "scratch";
     return {

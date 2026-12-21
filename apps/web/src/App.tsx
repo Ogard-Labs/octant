@@ -504,6 +504,7 @@ import {
 import { projectPullRequestKey } from "./code/projectPullRequestKey";
 import { OctantToast } from "./ui/base/OctantToast";
 import { OctantDialogPresence } from "./ui/base/OctantDialogPresence";
+import { useProjectDeveloperControls } from "./projects/projectDeveloperControls";
 import { useProjectController } from "./projects/useProjectController";
 import { countTodos, isPersonalListComputer, todoListIsReadOnly } from "./todos/todoListModel";
 import {
@@ -1630,7 +1631,7 @@ function LaunchedShell(
     readonly title: string;
     readonly message: string;
   }>();
-  const [codeBoardRequested, setCodeBoardOpen] = useState(false);
+  const [threadBoardRequested, setThreadBoardOpen] = useState(false);
   const [codePullRequestsOpen, setCodePullRequestsOpen] = useState(false);
   // Deliberately not cleared on mode switch: what waits on the user spans
   // every mode, so the Inbox survives moving between them.
@@ -1723,7 +1724,6 @@ function LaunchedShell(
     selectedProjectPullRequest === undefined
       ? undefined
       : projectPullRequestKey(selectedProjectPullRequest);
-  const [workBoardRequested, setWorkBoardOpen] = useState(false);
   const [automationCenterOpen, setAutomationCenterOpen] = useState(false);
   const [automationCenterFocusId, setAutomationCenterFocusId] = useState<string>();
   const [workflowRunFocus, setWorkflowRunFocus] = useState<WorkflowRunTarget>();
@@ -2635,13 +2635,11 @@ function LaunchedShell(
   // Switching the Board plugin off hides the board layers and every opener;
   // the request flags keep their value so a board that was open closes with
   // the plugin and the thread data underneath is untouched.
-  const threadBoardAvailable = isThreadBoardAvailable(activeMode, firstPartyPluginsEffective);
-  const codeBoardOpen = threadBoardAvailable && codeBoardRequested;
-  const workBoardOpen = threadBoardAvailable && workBoardRequested;
+  const threadBoardAvailable = isThreadBoardAvailable("code", firstPartyPluginsEffective);
+  const threadBoardOpen = threadBoardAvailable && threadBoardRequested;
   useEffect(() => {
     if (threadBoardAvailable) return;
-    setCodeBoardOpen(false);
-    setWorkBoardOpen(false);
+    setThreadBoardOpen(false);
   }, [threadBoardAvailable]);
   // Code Projects on the person's servers live in their own catalog, not the
   // Project catalog the sidebar and the composer otherwise read.
@@ -4005,14 +4003,13 @@ function LaunchedShell(
     homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
-    codeBoardOpen ||
+    threadBoardOpen ||
     codePullRequestsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
     githubIssuesOpen ||
     linearIssuesOpen ||
-    workBoardOpen ||
     archiveOpen ||
     automationCenterVisible ||
     agentsCenterVisible ||
@@ -5139,7 +5136,21 @@ function LaunchedShell(
   const dockConnectionState =
     projectController.status === "disconnected" ? "disconnected" : "connected";
   startScreenRef.current = startScreenActive;
+  const developerControls = useProjectDeveloperControls(activeProjectId);
+  const showDeveloperTools = activeMode !== "code" || developerControls;
+  const showGitTools =
+    showDeveloperTools &&
+    (activeMode !== "code" ||
+      activeCodeThreadView?.checkout.kind !== "plain-folder" ||
+      (activeCodeThreadView.thread.linkedCheckouts?.length ?? 0) > 0);
   const dockPresentation = useMemo(() => {
+    // Visibility affects suggestions only. Leave open tabs and their sessions alone.
+    const offerTool = (id: RightUtilityDockSurfaceId) => {
+      if (id === "review" || id === "pull-requests") return showGitTools;
+      if (id === "tests" || id === "debug" || id === "ios-simulator" || id === "android-emulator")
+        return showDeveloperTools;
+      return true;
+    };
     const resolveDockSurface = (surface: unknown): RightUtilityDockResolution =>
       resolveRightUtilityDockSurface({
         activeMode,
@@ -5249,6 +5260,7 @@ function LaunchedShell(
     const bottomPanelSurfaceIds = new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface));
     const launchableDockSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
+        offerTool(surface.id) &&
         resolveDockSurface(surface.id).kind === "surface" &&
         isDockToolLaunchable(surface.id, dockToolCapabilities) &&
         // A tool the bottom panel is already showing is hidden from the dock
@@ -5266,6 +5278,7 @@ function LaunchedShell(
     const bottomHeldSurfaces = bottomPanelOpen ? [...bottomPanelSurfaceIds] : [];
     const dockToolSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
+        offerTool(surface.id) &&
         surface.id !== "pull-request" &&
         resolveDockSurface(surface.id).kind === "surface" &&
         (isDockToolLaunchable(surface.id, dockToolCapabilities) ||
@@ -5302,6 +5315,8 @@ function LaunchedShell(
     dockThreadId,
     dockThreadKey,
     dockToolCapabilities,
+    showDeveloperTools,
+    showGitTools,
     fallbackBottomPanelState,
     isNarrow,
     projectPullRequestReviewOpen,
@@ -5933,25 +5948,17 @@ function LaunchedShell(
       ),
     [codeProviderGroups],
   );
-  const codeBoardProjects = useMemo(
+  const boardProjects = useMemo(
     () =>
       projectController.allProjects
         .filter(
           (project) =>
-            project.type === "code" && project.lifecycle === "active" && !isScratchProject(project),
+            (project.type === "code" || (project.type === "work" && workSearchEnabled)) &&
+            project.lifecycle === "active" &&
+            !isScratchProject(project),
         )
         .map((project) => ({ id: project.id, name: project.name })),
-    [projectController.allProjects],
-  );
-  const workBoardProjects = useMemo(
-    () =>
-      projectController.allProjects
-        .filter(
-          (project) =>
-            project.type === "work" && project.lifecycle === "active" && !isScratchProject(project),
-        )
-        .map((project) => ({ id: project.id, name: project.name })),
-    [projectController.allProjects],
+    [projectController.allProjects, workSearchEnabled],
   );
   const workProviderChoices = useMemo<ReadonlyArray<CodeThreadProviderChoice>>(
     () =>
@@ -7879,58 +7886,34 @@ function LaunchedShell(
     externalHost: props.hostBridge,
   });
 
-  const runningThreadCount = useMemo(
-    () =>
-      countRunningThreads(
-        activeMode === "code"
-          ? navigationModel.codeProjectThreads
-          : // Work counts its Chat and Work threads together, as its list shows them.
-            [
-              ...(chatController.status === "ready" ? navigationModel.markedChatNavigation : []),
-              ...navigationModel.workProjectThreads,
-            ],
-      ),
-    [activeMode, chatController.status, navigationModel],
-  );
-
-  // The start-screen cards read these, so they are held here with the other
-  // memoized models, above the status early returns that follow: a hook below
-  // them would change the hook order once the shell finishes loading.
+  // Home, the status line and To review share one authorized list, regardless
+  // of which thread was open underneath. A saved view never narrows these reads.
   const workingNowThreads = useMemo<ReadonlyArray<WorkingNowThread>>(
-    () =>
-      activeMode === "code"
-        ? navigationModel.codeProjectThreads.map((thread) => ({
-            mode: "code" as const,
+    () => [
+      ...(chatSearchEnabled && chatController.status === "ready"
+        ? navigationModel.markedChatNavigation.map((thread) => ({ mode: "chat" as const, thread }))
+        : []),
+      ...(workSearchEnabled
+        ? navigationModel.workProjectThreads.map((thread) => ({
+            mode: "work" as const,
             thread: navigationModel.withProviderMark(thread),
           }))
-        : [
-            ...(chatController.status === "ready"
-              ? navigationModel.markedChatNavigation.map((thread) => ({
-                  mode: "chat" as const,
-                  thread,
-                }))
-              : []),
-            ...navigationModel.workProjectThreads.map((thread) => ({
-              mode: "work" as const,
-              thread: navigationModel.withProviderMark(thread),
-            })),
-          ],
-    [activeMode, chatController.status, navigationModel],
+        : []),
+      ...navigationModel.codeProjectThreads.map((thread) => ({
+        mode: "code" as const,
+        thread: navigationModel.withProviderMark(thread),
+      })),
+    ],
+    [chatController.status, chatSearchEnabled, navigationModel, workSearchEnabled],
   );
-  // Home's Pinned threads lists the pinned Chat and Work rows whichever mode
-  // is in front, as it lists the pinned Code threads.
-  const pinnableThreads = useMemo<ReadonlyArray<WorkingNowThread>>(
-    () =>
-      [
-        ...(chatController.status === "ready"
-          ? navigationModel.markedChatNavigation.map((thread) => ({
-              mode: "chat" as const,
-              thread,
-            }))
-          : []),
-        ...navigationModel.workProjectThreads.map((thread) => ({ mode: "work" as const, thread })),
-      ].filter(({ thread }) => thread.pinned === true),
-    [chatController.status, navigationModel],
+  const runningThreadCount = useMemo(
+    () => countRunningThreads(workingNowThreads.map(({ thread }) => thread)),
+    [workingNowThreads],
+  );
+  // Pinned Code rows have their own checkout details on Home.
+  const pinnableThreads = useMemo(
+    () => workingNowThreads.filter(({ mode, thread }) => mode !== "code" && thread.pinned === true),
+    [workingNowThreads],
   );
   // Every Project, archived ones too: a grant outlives the Project's listing.
   const projectNamesById = useMemo(
@@ -7953,8 +7936,13 @@ function LaunchedShell(
     [projectController.allProjects],
   );
   const workingNowProjectNames = useMemo(
-    () => projectNamesWithNoProject(projectController.projects),
-    [projectController.projects],
+    () =>
+      projectNamesWithNoProject(
+        projectController.allProjects.filter(
+          (project) => project.lifecycle === "active" && searchableModes.includes(project.type),
+        ),
+      ),
+    [projectController.allProjects, searchableModes],
   );
   // The threads waiting for review, by the one predicate every count of them
   // reads, so the page and a number cannot disagree.
@@ -8060,8 +8048,7 @@ function LaunchedShell(
     inboxOpen,
     todosOpen,
     reviewOpen,
-    workBoardOpen,
-    codeBoardOpen,
+    threadBoardOpen,
     codePullRequestsOpen,
     githubIssuesOpen,
     linearIssuesOpen,
@@ -8337,7 +8324,7 @@ function LaunchedShell(
       setArchiveOpen,
       setArtifactLibraryOpen,
       setAutomationCenterOpen,
-      setCodeBoardOpen,
+      setThreadBoardOpen,
       setCodeNewThreadWorkspace: projectController.setCodeNewThreadWorkspace,
       setCodePullRequestBackgroundRefresh: projectController.setCodePullRequestBackgroundRefresh,
       setCodeAgentMerge: projectController.setCodeAgentMerge,
@@ -8395,7 +8382,6 @@ function LaunchedShell(
       setSelectedProjectPullRequest,
       setWindowNotice,
       setUsageOpen,
-      setWorkBoardOpen,
       setWorkComposerSelection,
       setCodeThreadCoordinator: codeController.setThreadCoordinator,
       editCodeThreadCoordinatorBounds: setCoordinatorBoundsThreadId,
@@ -8654,8 +8640,7 @@ function LaunchedShell(
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
-    codeBoardOpen ||
-    workBoardOpen ||
+    threadBoardOpen ||
     codePullRequestsOpen ||
     githubIssuesOpen ||
     linearIssuesOpen ||
@@ -8674,8 +8659,7 @@ function LaunchedShell(
     inboxOpen,
     todosOpen,
     reviewOpen,
-    codeBoardOpen,
-    workBoardOpen,
+    threadBoardOpen,
     codePullRequestsOpen,
     githubIssuesOpen,
     linearIssuesOpen,
@@ -9013,10 +8997,7 @@ function LaunchedShell(
         ? "inbox"
         : todosOpen
           ? "todos"
-          : // To review is one of the Board's views, so the Board is the place
-            // shown; without it the rail marked no page there. Chat has no
-            // Board: there To review is Home's (see homeActive).
-            workBoardOpen || codeBoardOpen || (reviewOpen && activeMode !== "chat")
+          : threadBoardOpen || (reviewOpen && threadBoardAvailable)
             ? "thread-board"
             : codePullRequestsOpen
               ? "pull-requests"
@@ -9093,11 +9074,8 @@ function LaunchedShell(
     [activeMode, historyPage, historyPaneId, historyTabId],
   );
   const windowHistory = useWindowHistory(currentWindowPlace, restoreWindowPlace);
-  // A step in another mode switches the exact mode first (Chat and Work share
-  // one visible mode but keep separate layouts), then opens the place once
-  // that mode is on screen, with the openers of that render: an opener such as
-  // the Board reads the active mode, and run straight away it opened the old
-  // mode's page.
+  // Restore the exact underlying layout before running that render's openers.
+  // In particular, the issue lists still depend on the active layout.
   const pendingHistoryRestore = useRef<
     { readonly place: WindowPlace; readonly resolve: (restored: boolean) => void } | undefined
   >(undefined);
@@ -9458,14 +9436,13 @@ function LaunchedShell(
     homeOpen ||
     navigatorWorkspaceOpen ||
     railPlaceholder !== undefined ||
-    codeBoardOpen ||
+    threadBoardOpen ||
     codePullRequestsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
     githubIssuesOpen ||
     linearIssuesOpen ||
-    workBoardOpen ||
     archiveOpen ||
     automationCenterVisible ||
     agentsCenterVisible
@@ -9835,7 +9812,7 @@ function LaunchedShell(
       archive: openArchive,
       inbox: openInbox,
       todos: openTodos,
-      "thread-board": openThreadBoard,
+      ...(threadBoardAvailable ? { "thread-board": openThreadBoard } : {}),
       "pull-requests": openPullRequests,
       "github-issues": openGithubIssues,
       "linear-issues": openLinearIssues,
@@ -9862,8 +9839,7 @@ function LaunchedShell(
     setArtifactLibraryOpen(false);
     setImageLibraryOpen(false);
     setSelectedProjectPullRequest(undefined);
-    setWorkBoardOpen(false);
-    setCodeBoardOpen(false);
+    setThreadBoardOpen(false);
     setCodePullRequestsOpen(false);
     setInboxOpen(false);
     setTodosOpen(false);
@@ -10530,11 +10506,9 @@ function LaunchedShell(
     setProjectsListOpen(false);
     setRailPlaceholder(undefined);
     controller.setMode(mode);
-    if (mode !== "code") setCodeBoardOpen(false);
     if (mode !== "code") setCodePullRequestsOpen(false);
     if (mode !== "code") setGithubIssuesOpen(false);
     if (mode !== "code") setLinearIssuesOpen(false);
-    if (mode !== "work") setWorkBoardOpen(false);
     // The Automation Center is one shared Work/Code surface; leaving both
     // work modes dismisses it.
     if (mode === "chat") setAutomationCenterOpen(false);
@@ -10606,8 +10580,7 @@ function LaunchedShell(
   // start-screen cards reach for; each closes the other readers first.
   function openThreadBoard() {
     if (!threadBoardAvailable) return;
-    if (activeMode === "code") setCodeBoardOpen(true);
-    else setWorkBoardOpen(true);
+    setThreadBoardOpen(true);
   }
   function openPullRequests() {
     setCodePullRequestsOpen(true);
@@ -12263,11 +12236,10 @@ function LaunchedShell(
    * control already uses, so a command is a second route to an action, never a
    * second authority for it.
    */
-  // A Work Project offers its actions once the person turns on its Developer
-  // tools; that switch decides what the window shows, not what may run.
+  // Project action visibility leaves the host’s execution policy untouched.
   const actionsProject = projectController.projects.find(
     (project) =>
-      (project.type === "code" ||
+      ((project.type === "code" && developerControls) ||
         (project.type === "work" && project.developerTools?.enabled === true)) &&
       project.lifecycle === "active" &&
       project.id === activeProjectId,
@@ -12325,12 +12297,12 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
+      ...(threadBoardAvailable
+        ? [{ id: "thread-board", label: "Board", onOpen: openThreadBoard }]
+        : []),
       ...(activeMode === "chat"
         ? []
-        : [
-            { id: "thread-board", label: "Board", onOpen: openThreadBoard },
-            { id: "automations", label: "Automations", onOpen: openAutomationCenter },
-          ]),
+        : [{ id: "automations", label: "Automations", onOpen: openAutomationCenter }]),
       { id: "agents", label: "Agents", onOpen: openAgentsCenter },
       { id: "artifact-library", label: "Artifacts", onOpen: openArtifactLibrary },
       // Not a sidebar place: Artifacts' header and this row open it.
@@ -12716,7 +12688,7 @@ function LaunchedShell(
                   coordinatorFilter={coordinatorFilter}
                   {...(activeProjectId === undefined ? {} : { activeProjectId })}
                   {...(activeSidebarDestination === undefined ? {} : { activeSidebarDestination })}
-                  homeActive={homeOpen || (reviewOpen && activeMode === "chat")}
+                  homeActive={homeOpen || (reviewOpen && !threadBoardAvailable)}
                   {...(activeWorkThreadId === undefined ? {} : { activeWorkThreadId })}
                   allProjects={projectController.allProjects}
                   availabilityByProject={projectController.availabilityByProject}
@@ -12895,9 +12867,9 @@ function LaunchedShell(
                           availabilityByProject={projectController.availabilityByProject}
                           boundCodeProjectId={controller.boundCodeProjectId}
                           clients={launchedClients}
-                          codeBoardOpen={codeBoardOpen}
+                          threadBoardOpen={threadBoardOpen}
                           threadBoardAvailable={threadBoardAvailable}
-                          codeBoardProjects={codeBoardProjects}
+                          boardProjects={boardProjects}
                           codeNavigationRows={codeController.navigation}
                           {...(codeController.bootstrap?.settings === undefined
                             ? {}
@@ -12955,8 +12927,6 @@ function LaunchedShell(
                           serverUrl={props.launch.serverUrl}
                           settings={controller.settings}
                           windowCapability={props.projectWindowCapability}
-                          workBoardOpen={workBoardOpen}
-                          workBoardProjects={workBoardProjects}
                           workNavigationRows={workNavigation.navigation}
                           workProviderGroups={workProviderGroups}
                           workThreads={workNavigation.bootstrap?.threads}

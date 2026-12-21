@@ -316,7 +316,9 @@ from the draft alone; showing it starts no provider and makes no worktree. If
 it ever could not say where the thread starts without either, it would show
 nothing rather than start them.
 
-**Drafts.** A draft that holds words is kept until it is sent or discarded
+**Drafts.** A [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+draft stays in the window. An ordinary draft with words is kept until it is
+sent or discarded
 (maintainer decision, 2026-12-05). The sidebar lists the mode's drafts under
 **Saved drafts**, above its navigation. Its heading shows a count and collapses
 the list. The open draft comes first, marked **Editing**, followed by saved
@@ -408,8 +410,8 @@ and Code open the same board.
 
 - **Ways in.** The rail's Home, the sidebar's head, Mod+Shift+H, the palette
   and New thread's foot line open Home. It is a reader page over the workspace,
-  like the Inbox: it stays open across a mode switch, and **Back** returns to
-  the workspace it covers, where a draft's unsent words still are. Home keeps
+  like the Inbox. **Back** returns to the workspace it covers, where a
+  draft's unsent words still are. Home keeps
   that arrow although it is the first page a window opens: it is the one-step
   way back to the draft under it, and the other reader pages have it too.
   Customize Home draws none, since **Done** leaves it, but its title keeps
@@ -592,9 +594,9 @@ bounded, local-only host Git read with zero network calls for **Branches with
 work to push** (maintainer decision, 2026-12-06). Each widget
 names one read from a closed list Octant owns. Each distinct read is made once
 when the page opens and once per **Refresh Home**, however many tiles show it,
-and keeps its last answer on screen while it reads again. A read keeps the
-scope by mode it had before the board: Needs you and Working now speak for
-Code in Code, and for Chat and Work elsewhere. A read returns only what the
+and keeps its last answer on screen while it reads again. Needs you and
+Working now cover the same enabled thread kinds whichever conversation
+is underneath Home. A read returns only what the
 window's own authority returns, and a read this window is not offered (no
 GitHub connection, insecure token storage, no desktop app, a remote window)
 makes its tiles say so in one sentence rather than hiding them. Home's code,
@@ -732,8 +734,10 @@ pending-request reader ("This window cannot see what waits for you.").
 **Working now** lists the threads executing now (the navigation rows the host
 projects as `working`, the sidebar's Running rule, so a snoozed or completed
 row is never listed) and the agent runs in progress from the AgentRun
-projection, most recently moved first. Work lists its Chat and Work threads
-together and Code its Code threads, as the sidebar's Running count does. A row
+projection, most recently moved first. Home and the New thread footer
+count the same running threads across the enabled kinds. A run joins a
+running thread only when both its kind and thread id match. The host's
+Code board supplies activity and plan details only for Code rows. A row
 shows the provider mark, the title, a step line and a time. The step line is
 the most live thing the host knows, in this order: the running turn's own step
 (`Command: bun run test`, in monospace, or "Waiting for approval" / "Waiting
@@ -822,9 +826,10 @@ of the snapshot.
 
 #### Recent work, New issues and Open issues
 
-**Recent work** lists the threads to pick back up: Code's from its board, with
-where each stands and its Project and branch; elsewhere the latest threads the window lists, newest first.
-Threads that are running or waiting on the person are left out: they are on
+**Recent work** combines Code cards with the Chat and Work rows the window
+lists, newest activity first. A card keeps its Project, branch and delivery
+state. A delayed or refused card read leaves the other rows available.
+Threads running or waiting on the person are left out because they appear on
 Home already. The overview also checks the local requests in Needs you,
 since a finished turn can leave a decision after its thread goes idle.
 A row opens its thread.
@@ -947,7 +952,8 @@ The tile also shows recent [received threads](hub-and-spokes.md#moving-a-persona
 on this computer. Each row names the source computer and opens the existing
 local thread without starting a turn. The desktop window reads up to 32
 active receipts from the latest 64 incoming events and displays the ones in
-its current Chat and Work or Code navigation. Require a current receive grant
+its current navigation. Match both the thread kind and id on the receiving
+computer. Require a current receive grant
 and the window's current Project access. Omit hidden, completed, snoozed,
 purged and subsequently moved threads. Refresh on request, on a workspace
 change, when the window becomes visible and each minute while visible.

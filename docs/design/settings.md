@@ -83,14 +83,14 @@ rather than as the last page (maintainer request, 2026-11-29); a list that fits
 draws no fade. There are six groups, each one question a
 person brings to Settings, and a group lists its pages in this order:
 
-| Group          | Pages, in order                                                                              | The question it answers                                                                                                         |
-| -------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| General        | General, Notifications                                                                       | Who you are, app-wide defaults, and what Octant tells you                                                                       |
-| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                           | How it looks and is driven                                                                                                      |
-| AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Chat & Work, Code, Worktrees | Which provider or model answers each job, when its threads compact, how each mode starts, and where worktrees live and clean up |
-| Tools          | Skills & Extensions, Computer use, Integrations                                              | What a running agent may reach                                                                                                  |
-| Safety         | Permissions, Limits, Secret stores, Memory                                                   | What an agent may touch, reach and remember, and how far it runs unattended                                                     |
-| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics              | What this computer stores and the other computers it talks to                                                                   |
+| Group          | Pages, in order                                                                                                    | The question it answers                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| General        | General, Notifications                                                                                             | Who you are, app-wide defaults, and what Octant tells you                                                                    |
+| Look & feel    | Appearance, Background, Text, Sidebar, Keybindings                                                                 | How it looks and is driven                                                                                                   |
+| AI             | Providers & Models, Octant Harness, Compaction, Voice & images, Instructions & replies, Threads & files, Worktrees | Which provider or model answers each job, when its threads compact, how threads start, and where worktrees live and clean up |
+| Tools          | Skills & Extensions, Computer use, Integrations                                                                    | What a running agent may reach                                                                                               |
+| Safety         | Permissions, Limits, Secret stores, Memory                                                                         | What an agent may touch, reach and remember, and how far it runs unattended                                                  |
+| Data & devices | Data & storage, Browser, Sync, Remote access, This computer, Usage, Diagnostics                                    | What this computer stores and the other computers it talks to                                                                |
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is
@@ -114,7 +114,7 @@ terminal holds them in this window's memory, about 10 MB for 10,000 lines 80
 columns wide and more for wider ones, which is why it is a setting. **Ask
 before stopping a busy terminal**, on by default, asks before Stop terminal,
 Close or Restart ends a terminal while a program runs in it, naming the
-program; a terminal at its prompt never asks. **Chat & Work** opens on
+program; a terminal at its prompt never asks. **Instructions & replies** opens on
 **Instructions** (Your instructions and Orchestration, what every agent reads
 first; the section is not named after its first row, which read as a heading
 said twice; they moved from General, maintainer decision, 2026-12-17), then holds
@@ -207,7 +207,7 @@ opened on those ten rows, before who the person is. General opens on Your identi
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
 for coordinator threads ([Octant instructions](octant-instructions.md#settings)),
-open Chat & Work. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
+open Instructions & replies. General ends on a **Threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
 rules existed; its id and deep link are unchanged and its earlier search words still match) followed by its rules:
 **When you mark it Done**, **When its agent reports it finished** and **When its pull request
@@ -224,10 +224,12 @@ switches are disabled, with their choices kept, while the master switch is off; 
 whole `threadSettleRules` setting, and Navigator manages it beside the master switch. The rules
 are in [Workspace](workspace.md#thread-visibility-and-completion); they are changed on the
 desktop only.
-General also has a Composer group after Available modes with **Suggest my next message**
+General also has a Composer group after Available features with **Suggest my next message**
 (**In reply** by default, **Prefer provider**, or **Off**) and one switch each
-for Chat, Work, and Code (all on by default, disabled with their choices kept
-while Off). In reply works with every provider. Prefer provider allows a supported provider to
+for text conversations, older folder threads and general threads. The switches
+keep their separate stored choices and start on. Off disables them without
+changing those choices. Tools off conversations never offer suggestions.
+In reply works with every provider. Prefer provider allows a supported provider to
 make an extra request on the same account. A short note on the row tells
 the person about possible plan or API usage before they choose, even while
 Off. The selector announces this note and **More** explains the extra request.
@@ -1266,8 +1268,8 @@ local window also offers "Allow only this tool". For a network server on a
 thread that has read outside content the action is "Allow this server in this
 thread", and the detail says why. Otherwise it is "Approve once". Not built
 yet: the mobile approval card does not show these choices. Settings › Permissions lists those answers by
-Project, each with Revoke, beside Remembered websites. Settings › Chat & Work and
-Settings › Code show the global guardrail level with one-click change,
+Project, each with Revoke, beside Remembered websites. Settings › Instructions & replies and
+Settings › Threads & files show the global guardrail level with one-click change,
 which governs Work and Code alike; a Work or Code Project overrides it from
 its overview (Default mode), and each thread's header shows the level in force
 and the scope it came from, in one quiet line ("Auto · set by this Project").
@@ -1457,7 +1459,7 @@ with **Remove** (**Forget** when the folder is gone; disabled when locked).
 Remove asks once in the destructive role; when the host answers that commits
 exist only on the branch it asks again listing up to ten of them, and when the
 worktree was used in the last 15 minutes it asks once more (**Remove anyway**).
-**Xcode builds** stays on Settings › Code on a Mac only, listing DerivedData folders whose project is
+**Xcode builds** stays on Settings › Threads & files on a Mac only, listing DerivedData folders whose project is
 gone or that Xcode has not opened for 30 days, largest first, each with its
 state, size and workspace path in mono, a **Remove** per row and **Remove N
 whose project is gone**, both asking once. **Open in applications** follows
@@ -1478,7 +1480,7 @@ profile and an optional notes file), and, with the memory distiller's model, the
 model calls** (each thread's provider with its smallest model, or one configured
 account and model). The rules behind them are in
 [Octant Shield](shield.md#octant-shield-1). Built for Code and Work: Auto
-reviewer in Settings › Code › Access and Settings › Work › Access, **Automatic
+reviewer in Settings › Threads & files › Access and Settings › Instructions & replies › Work defaults, **Automatic
 model calls** in Settings › Providers & Models (a section with one select per
 job, a plain note of where the work goes, and the account's problem when it has
 one; second opinions start at **Off**, and thread titles start at **Use first
@@ -1852,7 +1854,7 @@ key, Not eligible under this policy with the reason, or Not saved). The page
 keeps a draft and saves the policy and the list in one change with Save, and
 shows the host's refusal as it arrived. A key is asked for only once the list
 holding its entry is saved; it goes to the host's credential store and the
-field empties. Settings › Chat & Work no longer shows the SearXNG address: a link to
+field empties. Settings › Instructions & replies no longer shows the SearXNG address: a link to
 its old row opens this page, and a Chat save carries the stored address
 unchanged. The page says the policy covers only its backends: a provider's
 own search and a key provider's own web search and fetch are not locked by it.

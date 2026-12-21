@@ -11,9 +11,6 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectIcon } from "./ProjectIcon";
 import { ProjectTile } from "./ProjectTile";
 import { isScratchProject } from "./scratchProject";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
-
-type ProjectModeFilter = "all" | ProjectSummary["type"];
 
 export interface ProjectsDirectoryProps {
   readonly availabilityByProject?: ReadonlyMap<ProjectId, ProjectAvailability>;
@@ -32,26 +29,16 @@ export interface ProjectsDirectoryProps {
   readonly selectedProjectId?: ProjectId;
 }
 
-const MODE_FILTERS: ReadonlyArray<{ readonly id: ProjectModeFilter; readonly label: string }> = [
-  { id: "all", label: "All" },
-  { id: "chat", label: "Chat" },
-  { id: "work", label: "Work" },
-  { id: "code", label: "Code" },
-];
-
 export function ProjectsDirectory(props: ProjectsDirectoryProps) {
-  const [mode, setMode] = useState<ProjectModeFilter>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query.trim().toLocaleLowerCase());
   const visibleProjects = props.projects.filter(
     (project) =>
       !isScratchProject(project) &&
-      (mode === "all" || project.type === mode) &&
       (deferredQuery === "" || project.name.toLocaleLowerCase().includes(deferredQuery)),
   );
-  const filtered = mode !== "all" || query.trim() !== "";
+  const filtered = query.trim() !== "";
   const clearFilters = () => {
-    setMode("all");
     setQuery("");
   };
   const actions =
@@ -86,15 +73,12 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
         )}
       </>
     );
-  // A search or mode with no match keeps the header, the search and the modes
-  // where they stand and says so in the rows' place, with the way back as a
-  // link: the one no-match every page draws.
   const emptyProps = filtered
     ? {
         title: "No Projects match.",
         action: (
           <OctantButton onClick={clearFilters} type="button" variant="link">
-            {mode === "all" ? "Clear search" : "Clear filters"}
+            Clear search
           </OctantButton>
         ),
       }
@@ -127,8 +111,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
         />
       }
     >
-      {/* A page with nothing on it is its empty state alone: search and
-          filters appear once there is something to filter. */}
+      {/* A page with nothing on it is its empty state alone: search appears once there is something to filter. */}
       {props.projects.length === 0 ? null : (
         <div className="surface-toolbar surface-toolbar--table">
           <label className="surface-toolbar__search">
@@ -142,20 +125,6 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
               value={query}
             />
           </label>
-          <OctantToggleGroup<ProjectModeFilter>
-            aria-label="Project modes"
-            onValueChange={(value) => {
-              const selected = value[0];
-              if (selected !== undefined) setMode(selected);
-            }}
-            value={[mode]}
-          >
-            {MODE_FILTERS.map((filter) => (
-              <OctantToggleGroupItem key={filter.id} value={filter.id}>
-                {filter.label}
-              </OctantToggleGroupItem>
-            ))}
-          </OctantToggleGroup>
         </div>
       )}
       {visibleProjects.length === 0 ? (
@@ -166,7 +135,6 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
               its accessible name and description, so this line is for the eye. */}
           <div aria-hidden="true" className="surface-table__head projects-table__head">
             <span>Project</span>
-            <span>Mode</span>
             <span className="projects-table__figure">Threads</span>
           </div>
           <ul aria-label="Projects" className="surface-table__rows">
@@ -196,7 +164,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                   <OctantButton
                     aria-current={selected ? "page" : undefined}
                     {...(describedBy === "" ? {} : { "aria-describedby": describedBy })}
-                    aria-label={`${project.name}, ${projectModeLabel(project.type)} Project, ${status}`}
+                    aria-label={`${project.name}, Project, ${status}`}
                     className="surface-table__open surface-table__open--cells projects-table__open"
                     onClick={() => props.onOpenProject(project)}
                     type="button"
@@ -230,7 +198,6 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
                         )}
                       </span>
                     </span>
-                    <span className="projects-table__mode">{projectModeLabel(project.type)}</span>
                     <span className="projects-table__figure" id={`${rowId}-threads`}>
                       {count === undefined ? null : (
                         <>
@@ -250,10 +217,6 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
       )}
     </Surface>
   );
-}
-
-function projectModeLabel(type: ProjectSummary["type"]): string {
-  return type === "chat" ? "Chat" : type === "work" ? "Work" : "Code";
 }
 
 function projectStatus(project: ProjectSummary, availability?: ProjectAvailability): string {

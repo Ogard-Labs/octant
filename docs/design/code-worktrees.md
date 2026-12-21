@@ -203,6 +203,14 @@ stay read-only.
 
 ## Repository identity
 
+On desktop, open **Environment → Thread repositories** in an active Code
+thread with an available plain-folder checkout, including one started with
+**No project**. The control requires the desktop folder picker and disappears
+once the thread is completed or marked Done. **Attach repository** asks for
+one root. Repeat for a second repository without changing the thread's
+working folder or creating a named Project. Cancelling the picker leaves
+the selection untouched.
+
 An owner can select repositories for one active plain-folder thread through
 the host. Each selection spends a Code folder picker receipt for the current
 window or owner-paired device. The host checks the current thread and selection
@@ -227,6 +235,16 @@ repositories can be grouped without confusing identical paths. The host
 rechecks the effective posture. Plan permits reads and refuses edits,
 including a request to grant Edit. Older selections remain Inspect.
 
+The dialog groups results under each checkout's canonical root and shows its
+branch or detached revision and abbreviated commit when available. With
+Read or Edit, **Staged changes** and **Unstaged changes** request separate
+diffs for that checkout. A truncated result is labelled partial. Enter a
+relative path and choose **Open file** to inspect an existing file. With
+Edit, change the text and save it there. Save or discard an unsaved edit
+before closing, refreshing or changing the selection. Refresh reads the
+current grant and checkout state. **Remove** withdraws that selection
+without deleting files or changing the other repositories.
+
 A file request uses a checkout-relative path, a verified local root and
 the native Code file helper. It accepts regular UTF-8 text up to 512 KiB
 within the command size limit. A save requires the expected file identity
@@ -243,8 +261,9 @@ acknowledgement and reports `stopping` after two seconds if a request
 has yet to finish. Further access waits for confirmation. A stale save
 must be reconciled with a fresh open if access is restored.
 
-These owner commands never change Project folders or linked checkouts,
-or give the selected root to a terminal, a provider, a delegate or a
+These owner commands never change Project folders or linked checkouts.
+They grant no Git mutations or managed worktrees on a selected root.
+They give no additional access to a terminal, provider, delegate or
 reusable session. Extending access to such work requires cancellation of
 the affected runs and approvals and invalidation of session reuse before
 another run can start.

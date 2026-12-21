@@ -79,10 +79,10 @@ function newOperationId(): string {
  * it downloaded the whole list on every tick. The thread read shows the
  * thread as its window sees it, so its execution policy is the effective one.
  */
-export async function loadMobileCodeThread(
+export async function loadMobileCodeThreadView(
   transport: MobileRemoteTransport,
   threadId: string,
-): Promise<CodeThread> {
+): Promise<CodeThreadView> {
   const view = await decodeJson(
     await transport.authenticatedFetch({
       method: "GET",
@@ -91,10 +91,21 @@ export async function loadMobileCodeThread(
     decodeHostAnswer(CodeThreadView),
     "Could not load the Code thread from the host.",
   );
-  if (String(view.thread.id) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Code thread identity mismatch.");
+  if (
+    String(view.thread.id) !== threadId ||
+    view.thread.checkoutId !== view.checkout.id ||
+    view.thread.repositoryId !== view.checkout.repositoryId
+  ) {
+    throw new MobileInboxFailure("unavailable", "Thread or checkout identity mismatch.");
   }
-  return view.thread;
+  return view;
+}
+
+export async function loadMobileCodeThread(
+  transport: MobileRemoteTransport,
+  threadId: string,
+): Promise<CodeThread> {
+  return (await loadMobileCodeThreadView(transport, threadId)).thread;
 }
 
 /** One pending worker a coordinator proposed, with the version a decision echoes. */

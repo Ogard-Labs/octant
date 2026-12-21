@@ -1,3 +1,4 @@
+import { useProjectDeveloperControls } from "../../projects/projectDeveloperControls";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import { useDroppedFolderMentions } from "../../composer/useDroppedFolderMentions";
 import { attachAllowingFiles } from "../../composer/attachmentMediaType";
@@ -231,8 +232,8 @@ export interface CodeComposerAdapterProps {
   readonly onCancelFirstTurn?: () => void;
   readonly folderControl?: ReactNode;
   readonly toolsOffControl?: ReactNode;
-  /** The working-folder fields, drawn as the "Subfolder" row of the Where panel. */
-  readonly subfolderControl?: ReactNode;
+  /** Draw the approved folder inline in Where, or as a chip when Where is hidden. */
+  readonly renderWorkingFolder?: (inline: boolean) => ReactNode;
   readonly subfolderName?: string;
   readonly subfolderValid?: boolean;
   /** The Project's remembered workspace and how to change it; absent where it cannot be recorded. */
@@ -1502,45 +1503,54 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
         startFromOrigin={startFromOrigin}
       />
     );
-  const branchControl = hasProject ? (
-    <>
-      {serverLocation}
-      <CodeWhereControl
-        {...(props.startFromOpen === true ? { startOpen: true } : {})}
-        baseBranchPicker={branchPicker}
-        sourceControl={sourceControl}
-        branch={resolvedBaseBranch ?? "Default branch"}
-        onWorkspaceChange={setWorkspaceOverride}
-        worktreeBranch={worktreeBranch}
-        branchNameControl={
-          <CodeBranchNameField
-            chosen={branchChoice !== undefined && worktreeBranch === branchChoice.name}
-            {...(props.creating === true ? { disabled: true } : {})}
-            onEdit={editBranchName}
-            {...(props.execute === undefined || suggestModel === undefined
-              ? {}
-              : { onSuggest: suggestBranchName })}
-            {...(suggestModelLabel === undefined ? {} : { modelLabel: suggestModelLabel })}
-            {...(effectiveWorktreeSettings.branchNaming === "semantic-model"
-              ? { semanticNaming: true }
-              : {})}
-            suggestDisabled={suggestDraft === ""}
-            suggestion={branchSuggestion}
-            value={worktreeBranch}
-          />
-        }
-        workspace={workspace}
-        {...(props.creating === true ? { disabled: true } : {})}
-        {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
-        {...(props.subfolderControl === undefined ? {} : { subfolder: props.subfolderControl })}
-        {...(props.subfolderName === undefined ? {} : { subfolderName: props.subfolderName })}
-        {...(props.subfolderValid === undefined ? {} : { subfolderValid: props.subfolderValid })}
-        {...(props.rememberedWorkspace === undefined || isServer
-          ? {}
-          : { remembered: props.rememberedWorkspace })}
-      />
-    </>
-  ) : null;
+  const developerControls = useProjectDeveloperControls(props.projectId);
+  // A draft explicitly targeting a branch or worktree must still say where it will run.
+  const branchControl =
+    hasProject &&
+    (developerControls ||
+      workspace === "managed-worktree" ||
+      branchChoice !== undefined ||
+      isServer) ? (
+      <>
+        {serverLocation}
+        <CodeWhereControl
+          {...(props.startFromOpen === true ? { startOpen: true } : {})}
+          baseBranchPicker={branchPicker}
+          sourceControl={sourceControl}
+          branch={resolvedBaseBranch ?? "Default branch"}
+          onWorkspaceChange={setWorkspaceOverride}
+          worktreeBranch={worktreeBranch}
+          branchNameControl={
+            <CodeBranchNameField
+              chosen={branchChoice !== undefined && worktreeBranch === branchChoice.name}
+              {...(props.creating === true ? { disabled: true } : {})}
+              onEdit={editBranchName}
+              {...(props.execute === undefined || suggestModel === undefined
+                ? {}
+                : { onSuggest: suggestBranchName })}
+              {...(suggestModelLabel === undefined ? {} : { modelLabel: suggestModelLabel })}
+              {...(effectiveWorktreeSettings.branchNaming === "semantic-model"
+                ? { semanticNaming: true }
+                : {})}
+              suggestDisabled={suggestDraft === ""}
+              suggestion={branchSuggestion}
+              value={worktreeBranch}
+            />
+          }
+          workspace={workspace}
+          {...(props.creating === true ? { disabled: true } : {})}
+          {...(props.projectRoot === undefined ? {} : { projectRoot: props.projectRoot })}
+          subfolder={props.renderWorkingFolder?.(true)}
+          {...(props.subfolderName === undefined ? {} : { subfolderName: props.subfolderName })}
+          {...(props.subfolderValid === undefined ? {} : { subfolderValid: props.subfolderValid })}
+          {...(props.rememberedWorkspace === undefined || isServer
+            ? {}
+            : { remembered: props.rememberedWorkspace })}
+        />
+      </>
+    ) : hasProject ? (
+      props.renderWorkingFolder?.(false)
+    ) : null;
   const worktreeLaunch =
     workspace !== "managed-worktree" || launches === undefined
       ? undefined
@@ -1567,7 +1577,7 @@ export function CodeComposerAdapter(props: CodeComposerAdapterProps) {
     />
   );
   return (
-    <section aria-label="New Code thread" className="code-composer-adapter">
+    <section aria-label="New thread" className="code-composer-adapter">
       <div className="welcome">
         <div className="welcome__heading">
           {props.heading ?? (

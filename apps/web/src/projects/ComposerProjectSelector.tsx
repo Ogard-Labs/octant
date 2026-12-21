@@ -621,7 +621,7 @@ function ProjectMenu(props: ComposerProjectSelectorProps & { readonly close: () 
               type="button"
               variant="ghost"
             >
-              Open Code settings
+              Open Threads & files settings
             </OctantButton>
           )}
         </>

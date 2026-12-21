@@ -1,6 +1,7 @@
 import type { PersonalMoveResult, ReceivedMoves } from "@octant/contracts/thread-move-requests";
 import { createElement, lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useVisibleRefresh } from "../../../polling/useVisibleRefresh";
+import { threadListId } from "../../homeListRows";
 import { LOADING, readyReading, type HomeBoardRow, type HomeWidgetReading } from "../reading";
 import type { HomeBoardSources, HomeSharedReads } from "./sources";
 
@@ -41,7 +42,9 @@ export function useHandoversReading(
     if (!loaded.items)
       return { status: "failed", sentence: "Octant could not check received threads." };
     // The receipt is only an id. Use the same visible local rows and open actions as Recent work.
-    const visible = new Map(recentWork.threads.map((entry) => [entry.thread.threadId, entry]));
+    const visible = new Map(
+      recentWork.threads.map((entry) => [threadListId(entry.thread.threadId, entry.mode), entry]),
+    );
     const rows: HomeBoardRow[] = [];
     if (gitHandovers)
       for (const notice of loaded.notices) {
@@ -74,10 +77,9 @@ export function useHandoversReading(
         });
       }
     for (const { mode, threadId, from } of loaded.items) {
-      const entry = visible.get(threadId);
+      const entry = visible.get(threadListId(threadId, mode));
       if (
         !entry ||
-        entry.mode !== mode ||
         entry.thread.shelf ||
         entry.thread.completedAt ||
         entry.thread.markedDone ||
@@ -86,12 +88,12 @@ export function useHandoversReading(
       )
         continue;
       rows.push({
-        id: "handover:" + threadId,
+        id: `handover:${mode}:${threadId}`,
         glyph: "handover",
         tone: "neutral",
         label: "Handover",
         title: entry.thread.title,
-        meta: ["From " + from, mode === "code" ? "Code" : mode === "work" ? "Work" : "Chat"],
+        meta: ["From " + from],
         onOpen: () => recentWork.onOpenThread(entry),
       });
     }
