@@ -49,6 +49,7 @@ import {
   type CanvasExportLinkChoice,
   type CanvasExportVisibility,
   CANVAS_EXPORT_BODY_MAX_BYTES,
+  CANVAS_HTML_FILE_IMAGES_MAX_BYTES,
 } from "@octant/contracts/canvas-export";
 import type { CanvasPublicShareDocument } from "@octant/contracts/canvas-public-share";
 import {
@@ -77,7 +78,11 @@ import { Schema } from "effect";
 import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactDocumentRender";
 import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogService";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
-import { renderCanvasDesignExportFrames, renderCanvasDesignPage } from "./canvasDesignPage";
+import {
+  CanvasExportImages,
+  renderCanvasDesignExportFrames,
+  renderCanvasDesignPage,
+} from "./canvasDesignPage";
 import { loadCanvasJsxTransform } from "./canvasDesignJsx";
 import { CanvasExportEventStore } from "./canvasExportEventStore";
 import type {
@@ -833,7 +838,8 @@ export class CanvasExportService {
     const document: CanvasExportDocument = { ...loaded, blocks: [still] };
     const frameTheme = canvasLookFrameTheme(loaded.definition?.designSystem) ?? input.frameTheme;
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
-    const subject = chosenFramesSubject(document, frameTheme, designFonts, {
+    const images = await this.#resolveFrameImages(document);
+    const subject = chosenFramesSubject(document, frameTheme, designFonts, images, {
       blockId: input.blockId,
       frameIds: [input.frameId],
     });
@@ -887,6 +893,34 @@ export class CanvasExportService {
       if (faces.length > 0) resolved.set(String(block.blockId), faces);
     }
     return resolved.size === 0 ? undefined : resolved;
+  }
+
+  /**
+   * The images each design's frames show, resolved under the version's own
+   * provenance as the window resolves them when it draws the design, so a
+   * picture of a frame draws its images rather than their placeholders.
+   */
+  async #resolveFrameImages(
+    document: CanvasExportDocument,
+  ): Promise<CanvasExportImages | undefined> {
+    const resolve = this.#resolveDesignAssets;
+    const provenance = document.definition?.provenance;
+    if (resolve === undefined || provenance === undefined) return undefined;
+    const resolved = new Map<string, ReadonlyArray<CanvasDesignAssetResolution>>();
+    for (const block of document.blocks) {
+      if (block.kind !== "design" || (block.assets ?? []).length === 0) continue;
+      resolved.set(
+        String(block.blockId),
+        await resolve(block, provenance, {
+          canvasId: document.canvasId,
+          versionId: document.versionId,
+          marks: "labelled",
+        }),
+      );
+    }
+    return resolved.size === 0
+      ? undefined
+      : new CanvasExportImages(resolved, FRAME_PICTURE_IMAGES_BUDGET_CHARACTERS);
   }
 
   /** The faces the version's look declares, resolved under its provenance. */
@@ -990,12 +1024,13 @@ export class CanvasExportService {
       );
     }
     const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
+    const images = await this.#resolveFrameImages(document);
     // Chosen frames are the subject on their own: no deck, and no other
     // design, is drawn beside them.
     const chosen =
       frames === undefined
-        ? pictureSubject(document, frameTheme, designFonts)
-        : chosenFramesSubject(document, frameTheme, designFonts, {
+        ? pictureSubject(document, frameTheme, designFonts, images)
+        : chosenFramesSubject(document, frameTheme, designFonts, images, {
             blockId: String(frames.blockId),
             frameIds: frames.frameIds.map(String),
           });
@@ -1205,6 +1240,14 @@ function deckSlides(
 
 const NO_DECK_FOR_POWERPOINT = "Only a deck exports to PowerPoint. This Canvas holds none.";
 
+/**
+ * How much of a picture's frame pages their images may fill, as `data:`
+ * characters: the HTML file's image budget, so a frame drawn for a picture
+ * holds what the same frame holds in a file the window saves. An image past
+ * it draws as its placeholder.
+ */
+const FRAME_PICTURE_IMAGES_BUDGET_CHARACTERS = Math.ceil(CANVAS_HTML_FILE_IMAGES_MAX_BYTES / 3) * 4;
+
 /** Whether a picture export of this Canvas draws a deck's slides (`pictureSubject`). */
 function presentsDeck(document: CanvasExportDocument): boolean {
   return (
@@ -1244,6 +1287,7 @@ function pictureSubject(
   document: CanvasExportDocument,
   frameTheme: CanvasExportFrameTheme | undefined,
   designFonts?: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>>,
+  images?: CanvasExportImages,
 ): CanvasExportPictureRequest["subject"] | CanvasExportRefusal {
   // A Canvas that holds a deck presents it: the deck's slides are the
   // subject, one 1920 by 1080 sheet each, so a picture export is one deck
@@ -1271,7 +1315,7 @@ function pictureSubject(
         const pages = renderCanvasDesignExportFrames(
           block,
           frameTheme,
-          undefined,
+          images,
           designFonts?.get(String(block.blockId)),
           canvasDesignPageData(block, document.blocks),
         );
@@ -1305,7 +1349,7 @@ function pictureSubject(
     const pages = renderCanvasDesignExportFrames(
       block,
       frameTheme,
-      undefined,
+      images,
       designFonts?.get(String(block.blockId)),
       canvasDesignPageData(block, document.blocks),
     );
@@ -1373,6 +1417,7 @@ function chosenFramesSubject(
   document: CanvasExportDocument,
   frameTheme: CanvasExportFrameTheme | undefined,
   designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
+  images: CanvasExportImages | undefined,
   chosen: { readonly blockId: string; readonly frameIds: ReadonlyArray<string> },
 ):
   | Extract<CanvasExportPictureRequest["subject"], { readonly kind: "frames" }>
@@ -1397,7 +1442,7 @@ function chosenFramesSubject(
   const pages = renderCanvasDesignExportFrames(
     block,
     frameTheme,
-    undefined,
+    images,
     designFonts?.get(String(block.blockId)),
     canvasDesignPageData(block, document.blocks),
   );

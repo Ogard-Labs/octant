@@ -688,6 +688,75 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws a frame's images in its picture, a chosen-frames export, and a whole design's export", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const site = {
+      blockId: "site",
+      schemaVersion: 26,
+      kind: "design",
+      title: "Site",
+      size: "phone",
+      theme: "none",
+      assets: [{ assetId: "shot", source: { kind: "project-file", path: "screens/home.png" } }],
+      frames: [
+        { frameId: "home", title: "Home", html: '<img src="octant-asset:shot" alt="Home">' },
+        { frameId: "about", title: "About", html: "<h1>About</h1>" },
+      ],
+    };
+    const doc: CanvasExportDocument = {
+      ...document(),
+      definition: deckDefinition([site]),
+      blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
+    };
+    const resolveDesignAssets = vi.fn(async () => [
+      {
+        assetId: "shot" as never,
+        status: "resolved" as const,
+        mediaType: "image/png" as const,
+        data: "iVBORw0KGgo=",
+      },
+    ]);
+    const { registration } = exportFolder();
+    const { service, connection } = harness(
+      () => canvasExportTargetBindings(registration, canvasId),
+      { doc, renderer: fakeRenderer(requests), resolveDesignAssets },
+    );
+    // Copy as PNG and the marks picture draw one frame through this.
+    expect(
+      await service.framePicture({
+        canvasId,
+        versionId: doc.versionId,
+        blockId: "site",
+        frameId: "home",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "picture" });
+    const chosen = decodeCanvasExportPrepareRequest({
+      ...prepareRequest(FOLDER_EXPORT_TARGET_ID),
+      format: "pdf",
+      frames: { blockId: "site", frameIds: ["home"] },
+    });
+    expect(await service.prepare(chosen, true)).toMatchObject({ kind: "approval" });
+    expect(await service.prepare(pictureRequest("png"), true)).toMatchObject({
+      kind: "approval",
+    });
+    expect(requests).toHaveLength(3);
+    for (const request of requests) {
+      if (request.subject.kind !== "frames") throw new Error("expected a frames subject");
+      const home = request.subject.frames[0]?.page ?? "";
+      expect(home).toContain('id="home"');
+      // The image the person sees, not the dashed placeholder drawn in its place.
+      expect(home).toContain("data:image/png;base64,iVBORw0KGgo=");
+      expect(home).not.toContain("data:image/svg+xml;base64,");
+    }
+    expect(resolveDesignAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ blockId: "site" }),
+      doc.definition?.provenance,
+      { canvasId, versionId: doc.versionId, marks: "labelled" },
+    );
+    connection.close();
+  });
+
   it("draws a deck block as one picture per slide, a design slide showing its named frame", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const doc: CanvasExportDocument = {
