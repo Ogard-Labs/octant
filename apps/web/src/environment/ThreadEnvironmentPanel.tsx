@@ -10,7 +10,7 @@ import { OutsideContentRow } from "../composer/OutsideContentNotice";
 import { EnvironmentSuggestedTasks } from "../followUps/FollowUpSuggestionChips";
 import type { EnvironmentCompactIdentity } from "@octant/contracts";
 import type { ReactNode } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LocalServerGroupCounts } from "./localServerGroups";
 
@@ -96,10 +96,22 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // Environment arrive on different renders. Follow whatever host the document
   // currently holds without re-rendering when the same element stays mounted.
   const knownHost = useRef<Element | null>(null);
+  // The panel renders into one container of its own that moves from host to
+  // host. Portalled straight into each host, a narrowed window (which floats
+  // the Environment in another host) remounted everything in it, and Share
+  // with visitor closed under the person, its new link lost.
+  const [mount] = useState(() => document.createElement("div"));
+  const [docked, setDocked] = useState(false);
+  useLayoutEffect(() => {
+    mount.style.display = "contents";
+    dockHost?.append(mount);
+  }, [dockHost, mount]);
+  useEffect(() => () => mount.remove(), [mount]);
   useEffect(() => {
     if (!shown) {
       knownHost.current = null;
       setDockHost(null);
+      setDocked(false);
       return;
     }
     const sync = () => {
@@ -107,6 +119,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       if (knownHost.current === next) return;
       knownHost.current = next;
       setDockHost(next);
+      if (next !== null) setDocked(true);
     };
     sync();
     // Skip pure transcript mutations when the dock host is already connected so
@@ -216,7 +229,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     </section>
   );
   const isolated = <DockModuleBoundary>{content}</DockModuleBoundary>;
-  return dockHost === null ? isolated : createPortal(isolated, dockHost);
+  return docked ? createPortal(isolated, mount) : isolated;
 }
 
 /**

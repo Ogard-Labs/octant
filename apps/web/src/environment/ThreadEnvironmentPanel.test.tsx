@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import type { ContextClient } from "@octant/client-runtime/context-client";
 import { decodeThreadExternalContentState } from "@octant/contracts/content-provenance";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { OutsideContentProvider } from "../composer/OutsideContentNotice";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
@@ -114,6 +115,43 @@ describe("the thread environment panel", () => {
           name: "Environment details",
         }),
       ).toBeVisible(),
+    );
+  });
+
+  it("keeps what a person opened inside it when the window moves it to another dock host", async () => {
+    function ShareRow() {
+      const [open, setOpen] = useState(false);
+      return open ? (
+        <p>Share with visitor is open</p>
+      ) : (
+        <button onClick={() => setOpen(true)} type="button">
+          Share with visitor…
+        </button>
+      );
+    }
+    const panel = (
+      <ThreadEnvironmentPanel computer={<ShareRow />} open summary={{ identity }} />
+    );
+    const { rerender } = render(
+      <>
+        <div data-octant-environment-dock data-testid="docked" key="docked" />
+        {panel}
+      </>,
+    );
+    fireEvent.click(await within(await screen.findByTestId("docked")).findByRole("button", {
+      name: "Share with visitor…",
+    }));
+    expect(screen.getByText("Share with visitor is open")).toBeVisible();
+
+    // A narrow window shows the Environment as a floating card: another host.
+    rerender(
+      <>
+        <div data-octant-environment-dock data-testid="floating" key="floating" />
+        {panel}
+      </>,
+    );
+    await waitFor(() =>
+      expect(within(screen.getByTestId("floating")).getByText("Share with visitor is open")).toBeVisible(),
     );
   });
 
