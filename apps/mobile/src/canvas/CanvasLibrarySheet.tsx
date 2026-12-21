@@ -36,6 +36,8 @@ export interface CanvasLibrarySheetProps {
   readonly visible: boolean;
   readonly onClose: () => void;
   readonly transport: MobileRemoteTransport;
+  /** A Canvas to open on, such as a design sent from the computer. */
+  readonly opening?: string | undefined;
   /** Paired computer origin for interactive design previews inside CanvasDetailView. */
   readonly origin?: string | undefined;
   /** Optional thread scope; when present, opens on "This thread" beside "All artifacts". */
@@ -57,7 +59,7 @@ type ScopeTab = "thread" | "library";
 
 interface SelectedCanvas {
   readonly canvasId: string;
-  readonly title: string;
+  readonly title?: string;
   readonly tags?: ReadonlyArray<string>;
 }
 
@@ -168,10 +170,10 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
 
   useEffect(() => {
     if (!visible) return;
-    setSelected(undefined);
+    setSelected(props.opening === undefined ? undefined : { canvasId: props.opening });
     setTab(threadScope === undefined ? "library" : "thread");
     setActiveTag(undefined);
-  }, [visible, threadScope?.threadId]);
+  }, [visible, threadScope?.threadId, props.opening]);
 
   useEffect(() => {
     if (!visible || selected !== undefined) return;
@@ -213,7 +215,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
       size="full"
       testID="mobile-canvas-sheet"
       title={
-        selected === undefined
+        selected?.title === undefined
           ? MOBILE_COPY.canvasesTitle
           : formatScreenshotSafeLabel(selected.title)
       }

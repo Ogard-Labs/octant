@@ -1274,6 +1274,13 @@ export function DesignStudio({
         value: "phone",
       });
     }
+    if (host?.sendToPhone !== undefined) {
+      items.push({
+        label: "Send to phone…",
+        description: "A phone paired with this computer opens the design",
+        value: "send-phone",
+      });
+    }
     if (host?.copyFrame !== undefined) {
       items.push({
         label: "Copy as PNG",
@@ -1629,6 +1636,8 @@ export function DesignStudio({
               onValueChange={(value) => {
                 if (value === "build") handleBuildInCode();
                 else if (value === "phone") setAgentDialog("phone");
+                else if (value === "send-phone")
+                  host?.sendToPhone?.({ blockId: String(block.blockId) });
                 else if (value === "copy-png") handleCopyFrame();
                 else if (value === "export") handleExportFrames();
                 else if (value === "print") handlePrintFrames();

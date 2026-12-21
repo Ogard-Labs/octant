@@ -198,6 +198,8 @@ import { createCanvasActionRuntime } from "./canvasActionRuntime";
 import { MAX_HOME_CARDS } from "@octant/contracts/shell";
 import { useHomePinning, type HomePinningPort } from "../home/homePinningContext";
 import { WindowNoticeContext } from "../shell/windowNotice";
+import { PhoneContinuationContext } from "../continuity/PhoneContinuation";
+import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { pinnedCanvasBlockDefaults } from "./homeCanvasPinning";
 import { CanvasView } from "./CanvasView";
 import { CanvasVersionCompare } from "./CanvasVersionCompare";
@@ -331,6 +333,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const contextHomePinning = useHomePinning();
   const homePinning = props.homePinning ?? contextHomePinning;
   const emitWindowNotice = useContext(WindowNoticeContext);
+  const chooseContinuationPhone = useContext(PhoneContinuationContext);
   const [homePinStatus, setHomePinStatus] = useState<string | undefined>(undefined);
   const [definition, setDefinition] = useState<CanvasDefinition | undefined>(undefined);
   const [message, setMessage] = useState("Loading canvas…");
@@ -2111,6 +2114,24 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   },
                 }),
             phoneLink: `octant://hosts/${encodeURIComponent(String(reviseBase.hostId))}/threads/${reviseBase.mode}/${encodeURIComponent(String(reviseBase.originThreadId))}`,
+            // A phone paired with this computer opens a design this computer
+            // holds; the phone reads it under its own pairing.
+            ...(chooseContinuationPhone === undefined ||
+            String(reviseBase.hostId) !== String(LOCAL_HOST_ID)
+              ? {}
+              : {
+                  sendToPhone: (request: { readonly blockId: string }) => {
+                    void (async () => {
+                      // The phone reads the saved Canvas, so it gets the edits made so far.
+                      if (!(await flushStudio())) return;
+                      chooseContinuationPhone({
+                        mode: reviseBase.mode,
+                        threadId: String(reviseBase.originThreadId),
+                        canvas: { canvasId: String(props.tab.canvasId), blockId: request.blockId },
+                      });
+                    })();
+                  },
+                }),
             ...(props.providerGroups === undefined ? {} : { providerGroups: props.providerGroups }),
           }
         : {}),
@@ -2123,6 +2144,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     });
   }, [
     activeStudioPage,
+    chooseContinuationPhone,
     shownDefinition,
     editStudio,
     expectedSequence,

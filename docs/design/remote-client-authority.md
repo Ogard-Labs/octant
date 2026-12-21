@@ -122,6 +122,17 @@
     Open, verify thread access, turn membership and, for a file, a current
     change on that thread’s own checkout. The phone displays only the matching
     file from its normal Review read.
+  - **A design to a phone.** Design Studio’s Send to phone offers a design the
+    same way: the location adds only a Canvas id and a design block id to a
+    thread, with no turn or file. A window alone sends one; a phone’s offer to
+    the computer that names a design is refused when decoded. At offer and at
+    Open the host checks that the Canvas came from that exact thread and that
+    its current version holds a design with that block. The offer carries no
+    page, picture or draft. The phone opens the Canvas in its Canvases sheet
+    through its own Canvas read, and runs a running design only through its
+    own single-use ticket, so a sent design grants nothing the phone could not
+    already open from the thread. A phone too old to know a design cannot
+    decode the offer and shows nothing.
   - **Exact locations in either direction.** A message names the user or
     assistant in its turn, plus the content id in Chat to distinguish replies.
     Check that it belongs to the requested turn. A selected changed line names

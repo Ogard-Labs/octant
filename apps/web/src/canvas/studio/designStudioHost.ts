@@ -87,6 +87,11 @@ export interface DesignStudioHost {
   /** The address the phone app opens the owning thread at. */
   readonly phoneLink?: string;
   /**
+   * Offers this design to a phone already paired with this computer, which
+   * opens it under its own pairing. Absent where no paired phone can be asked.
+   */
+  readonly sendToPhone?: (request: { readonly blockId: string }) => void;
+  /**
    * Opens the Canvas's Export for these frames of a design alone, as PNGs or
    * one PDF, approved like any export. Absent where the Canvas cannot export.
    */

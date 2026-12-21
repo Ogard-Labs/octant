@@ -345,6 +345,20 @@ describe("Design Studio with the agent", () => {
     expect(exportFrames).toHaveBeenCalledWith({ blockId: "site", frameIds: ["hero"] });
   });
 
+  it("sends the design to a paired phone from Hand off", async () => {
+    const user = userEvent.setup();
+    const sendToPhone = vi.fn();
+    render(
+      withHost(
+        { sendToPhone },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Send to phone…" }));
+    expect(sendToPhone).toHaveBeenCalledWith({ blockId: "site" });
+  });
+
   it("chooses no frames of a running design to export, since it exports whole", async () => {
     const user = userEvent.setup();
     render(

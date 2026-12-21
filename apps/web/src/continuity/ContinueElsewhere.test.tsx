@@ -161,6 +161,41 @@ describe("continuing the same task elsewhere", () => {
     expect(await screen.findByText(/choose Open with draft/)).toBeVisible();
   });
 
+  it("sends a design alone, without the thread's draft", async () => {
+    const user = userEvent.setup();
+    const target = {
+      mode: "work" as const,
+      threadId: id,
+      canvas: { canvasId: id, blockId: "site" },
+    };
+    composerThreadDrafts.write("work", id, {
+      text: "Keep working",
+      caretIndex: 0,
+      stagedDropped: true,
+    });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValueOnce(Response.json([{ deviceId: id, name: "Phone" }]))
+      .mockResolvedValueOnce(Response.json({ status: "offered" }));
+    render(
+      <ChoosePhone
+        port={{ baseUrl: "http://127.0.0.1", windowCapability: "window", fetch }}
+        location={target}
+        view="conversation"
+        onClose={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText(/Choose a phone to open this design/)).toBeVisible();
+    expect(screen.queryByRole("checkbox", { name: "Include draft text" })).toBeNull();
+    await user.click(await screen.findByRole("button", { name: "Phone" }));
+    expect(JSON.parse(String(fetch.mock.calls[1]?.[1]?.body))).toEqual({
+      kind: "offer",
+      deviceId: id,
+      target,
+    });
+    expect(await screen.findByText(/choose Open\./)).toBeVisible();
+  });
+
   it.each([false, true])(
     "accepts unsent text only into an empty composer (typed during offer: %s)",
     async (typed) => {

@@ -699,8 +699,10 @@ clickable app and a handoff to code.
 - **Preview on a phone.** **Open on phone** sends the prototype to a paired
   phone, or shows a QR code that the phone app reads, using the installed QR
   library. The phone already opens a design page by single-use ticket in its
-  sandboxed web view. The QR code of the owning thread's address is built;
-  sending to a paired phone remains.
+  sandboxed web view. The QR code of the owning thread's address is built,
+  and so is **Send to phone…**, which offers the design to a phone already
+  paired at Full through Continue on phone, with no new pairing and no new
+  authority: the phone opens the Canvas through its own read.
 - **Record a walkthrough.** Play and Run can be recorded to a video file in the
   host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
   the library check, so a prototype can be shown where it cannot run. Run in
@@ -883,7 +885,8 @@ that changes what people can do links a user guide PR.
     Build in Code, and one PDF of chosen frames. No new dependency and no schema
     change. A picture of the marks, and PNGs and a PDF of chosen frames
     through the journaled export, are built since, with no schema change.
-    Dragging to connect and flow transitions, and sending to a paired phone,
+    Sending a design to a paired phone through Continue on phone is built
+    since, with no schema change. Dragging to connect and flow transitions
     remain.
 12. **Design Studio, second part (built).** Components and instances at Canvas
     schema 43, and React prototypes with their pinned transform at Canvas

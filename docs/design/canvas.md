@@ -4687,9 +4687,17 @@ agent co-editing cues without widening frame isolation.
   **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open
   one) alone, as PNGs or one PDF approved like any export, for a design that
   runs no script on the Canvas's current version; starts a Code thread draft
-  in the Canvas's Project with **Build in Code**; and shows **Open on phone**, a
+  in the Canvas's Project with **Build in Code**; shows **Open on phone**, a
   QR code of the owning thread's `octant://hosts/…/threads/…` address for the
-  phone app.
+  phone app; and offers **Send to phone…**, which saves Studio's edits and
+  sends the design to a phone already paired with this computer through
+  Continue on phone ([remote client authority](remote-client-authority.md)).
+  The offer names only the thread, the Canvas, and the design block. The host
+  checks at offer and at Open that the Canvas came from that thread and still
+  holds that design, and the phone opens the Canvas through its own Canvas
+  read, running a running design through its own single-use ticket. A phone
+  never sends a design back, and Studio offers it only for a Canvas on this
+  computer.
 - **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
   element of static markup, and the style properties an instance may set
   (`exposes`, up to 8). Elements marked `data-octant-slot` hold the text an

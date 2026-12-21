@@ -188,6 +188,30 @@ describe("Continue on desktop", () => {
     expect((await f.post(open, undefined, true)).status).toBe(404);
     expect(f.resolve).toHaveBeenCalledWith(expect.any(String), target, "desktop");
   });
+  it("offers a design only from a window, and only to the chosen phone", async () => {
+    const f = setup();
+    const design = {
+      mode: "work",
+      threadId: target.threadId,
+      canvas: { canvasId: randomUUID(), blockId: "site" },
+    };
+    // A phone never sends a design to the computer.
+    expect((await f.post(design, device)).status).toBe(400);
+    expect(f.changed).not.toHaveBeenCalled();
+    await f.phone();
+    f.resolve.mockResolvedValueOnce(undefined);
+    expect((await f.window({ ...send, target: design })).status).toBe(404);
+    expect(await (await f.window({ ...send, target: design })).json()).toEqual({
+      status: "offered",
+    });
+    const offer = await (await f.phone()).json();
+    expect(offer).toEqual({ requestId: expect.any(String), destination: "design", title: "Build" });
+    expect(await (await f.phone({ kind: "open", requestId: offer.requestId })).json()).toEqual({
+      target: design,
+      title: "Build",
+    });
+    expect(f.resolve).toHaveBeenLastCalledWith(device.deviceId, design, "phone");
+  });
   it("only accepts a directly paired Full device, a strict target and a local receiver", async () => {
     const f = setup();
     for (const principal of [

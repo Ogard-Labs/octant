@@ -19,6 +19,22 @@ const ContinuationLine = Schema.Struct({
 });
 export type ContinuationLine = typeof ContinuationLine.Type;
 
+/**
+ * A design on a Canvas the thread made, for a phone to open. It names a place
+ * only: the phone reads the Canvas under its own pairing's read authority and
+ * runs a running design through its own single-use ticket, as it does from
+ * the thread. Only a window on the computer sends one; a phone never does.
+ */
+export const ContinuationDesign = Schema.Struct({
+  canvasId: GuidString,
+  blockId: Schema.Trimmed.check(
+    Schema.isNonEmpty(),
+    Schema.isMaxLength(128),
+    Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]*$/),
+  ),
+});
+export type ContinuationDesign = typeof ContinuationDesign.Type;
+
 /** A location only. The host supplies the title and Project, never the sending screen. */
 export const DesktopContinuationTarget = Schema.Struct({
   mode: OctantMode,
@@ -32,13 +48,15 @@ export const DesktopContinuationTarget = Schema.Struct({
       line: Schema.optional(ContinuationLine),
     }),
   ),
+  canvas: Schema.optional(ContinuationDesign),
 }).check(
   Schema.makeFilter(
     (target) =>
       (!target.message ||
         (target.turnId !== undefined &&
           (target.mode === "chat") === (target.message.contentId !== undefined))) &&
-      (target.diff === undefined || (target.mode === "code" && target.turnId === undefined)),
+      (target.diff === undefined || (target.mode === "code" && target.turnId === undefined)) &&
+      (target.canvas === undefined || (target.turnId === undefined && target.diff === undefined)),
   ),
 );
 export type DesktopContinuationTarget = typeof DesktopContinuationTarget.Type;
@@ -47,13 +65,24 @@ export const decodeDesktopContinuationTarget = Schema.decodeUnknownSync(
   STRICT_DECODE_OPTIONS,
 );
 
+/** Where a place opens: the destination an offer names before anyone takes it. */
+export function continuationDestination(
+  target: DesktopContinuationTarget,
+): "thread" | "turn" | "diff" | "design" {
+  return target.canvas ? "design" : target.diff ? "diff" : target.turnId ? "turn" : "thread";
+}
+
+/** A place a phone sends to the computer: never a design, which only a window sends. */
+const PhoneSentTarget = DesktopContinuationTarget.check(
+  Schema.makeFilter((target) => target.canvas === undefined),
+);
 const DraftText = Schema.String.check(Schema.makeFilter((text) => text.trim().length > 0));
 export const decodeDesktopOffer = Schema.decodeUnknownSync(
   Schema.Union([
-    DesktopContinuationTarget,
+    PhoneSentTarget,
     Schema.Struct({
       kind: Schema.Literal("offer"),
-      target: DesktopContinuationTarget,
+      target: PhoneSentTarget,
       draftText: DraftText,
     }),
   ]),
@@ -110,7 +139,7 @@ export const decodeDesktopContinuationCommand = Schema.decodeUnknownSync(
 export const DesktopContinuationOffer = Schema.Struct({
   requestId: GuidString,
   title: Schema.String,
-  destination: Schema.Literals(["thread", "turn", "diff"]),
+  destination: Schema.Literals(["thread", "turn", "diff", "design"]),
   hasDraft: Schema.optional(Schema.Literal(true)),
 });
 export type DesktopContinuationOffer = typeof DesktopContinuationOffer.Type;

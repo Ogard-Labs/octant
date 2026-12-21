@@ -8,7 +8,6 @@ import {
   DesktopContinuationOffer,
   DesktopContinuationReceipt,
   decodeDesktopOffer,
-  decodeDesktopContinuationTarget,
   WorkspaceContinuity,
   type WorkspaceCommand,
 } from "@octant/contracts/continue-on-desktop";
@@ -28,9 +27,10 @@ export async function requestDesktopContinuation(
   if (transport.hostId !== hostId) return "unavailable";
   let location;
   try {
+    // A phone sends a thread, a turn or a file; a design only comes from a window.
     location =
       draftText === undefined
-        ? decodeDesktopContinuationTarget(target)
+        ? decodeDesktopOffer(target)
         : decodeDesktopOffer({ kind: "offer", target, draftText });
   } catch {
     return "invalid";

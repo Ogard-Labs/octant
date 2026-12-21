@@ -37,6 +37,7 @@ import {
 import { makeSecretStoreBrokerClient } from "./secretStores/secretStoreBrokerClient";
 import {
   decodeBrowserThreadId,
+  decodeCanvasId,
   decodeProjectId,
   decodeImageGenerationScopeId,
   decodeWindowId,
@@ -109,6 +110,7 @@ import { makeClaudeLibraryPublishes } from "./claudeLibraryPublishes";
 import { assertReadableChatThread } from "./chat/chatService";
 import { readFullDirectDevices } from "./persistence/remoteAccessProjection";
 import { createContinueOnDesktopRoutes } from "./continueOnDesktopRoutes";
+import { continuationDesignOnThread } from "./continuationDesign";
 import { createThreadReadAuthority } from "./threadReadAuthority";
 import { createThreadNextMessagesRoutes } from "./followUps/threadNextMessagesRoutes";
 import {
@@ -3864,7 +3866,16 @@ export function startOctantServer(
       windowAuthorityStore,
       changed: () => machineChangeFeed.publish(["change-notices"]),
       resolve: async (scope, target) => {
-        const { mode, threadId, turnId, diff, message } = target;
+        const { mode, threadId, turnId, diff, message, canvas } = target;
+        // A design is offered only where it is: on a Canvas this thread made.
+        if (
+          canvas !== undefined &&
+          !continuationDesignOnThread(
+            target,
+            persistence.canvasProjection.getById(decodeCanvasId(canvas.canvasId))?.currentVersion,
+          )
+        )
+          return undefined;
         if (mode === "chat") {
           const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
           if (thread.toolsOff === true) return undefined;

@@ -24,6 +24,7 @@ import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
 import { decodeCanvasExportOfferList } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel } from "../canvas/CanvasExportPanel";
 import { OctantDialog } from "../ui/base/OctantDialog";
+import ChoosePhone from "../continuity/ChoosePhone";
 import {
   DESIGN_RECORDING_SCENE,
   DESIGN_STUDIO_AGENT_MENU_SCENE,
@@ -36,6 +37,7 @@ import {
   DESIGN_STUDIO_PHONE_SCENE,
   DESIGN_STUDIO_RESPONSIVE_SCENE,
   DESIGN_STUDIO_RUN_SCENE,
+  DESIGN_STUDIO_SEND_TO_PHONE_SCENE,
 } from "./designStudioSceneList";
 import { modelPickerGroups } from "./fixtures";
 import { drawn } from "./surfaceScenes";
@@ -96,8 +98,20 @@ const HOST: DesignStudioHost = {
   generateImage: sent,
   buildInCode: noop,
   phoneLink: "octant://hosts/studio/threads/work/00000000-0000-4000-8000-000000000901",
+  sendToPhone: noop,
   exportFrames: noop,
   copyFrame: async () => "Copied Landing as a PNG.",
+};
+
+/** Two phones paired with this computer, as the host lists them to a window. */
+const PAIRED_PHONES = {
+  baseUrl: "http://127.0.0.1",
+  windowCapability: "visual-check",
+  fetch: async () =>
+    Response.json([
+      { deviceId: "00000000-0000-4000-8000-000000000921", name: "Work phone" },
+      { deviceId: "00000000-0000-4000-8000-000000000922", name: "Tablet" },
+    ]),
 };
 
 /** A folder that takes pictures, and a destination that takes text alone. */
@@ -561,6 +575,21 @@ export const DESIGN_STUDIO_RENDERERS = [
     settled: drawn(LANDING_MEASURED),
   },
   { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, render: () => <ExportFramesScene /> },
+  {
+    id: DESIGN_STUDIO_SEND_TO_PHONE_SCENE,
+    render: () => (
+      <ChoosePhone
+        location={{
+          mode: "work",
+          threadId: "00000000-0000-4000-8000-000000000901",
+          canvas: { canvasId: "00000000-0000-4000-8000-000000000911", blockId: "trip-site" },
+        }}
+        onClose={noop}
+        port={PAIRED_PHONES}
+        view="conversation"
+      />
+    ),
+  },
   {
     id: DESIGN_RECORDING_SCENE,
     render: () => {

@@ -274,6 +274,7 @@ export interface DesignStudioHostInput {
   /** Opens a Code thread draft in the Canvas's Project; absent without one. */
   readonly startCodeThread?: (prompt: string) => void;
   readonly phoneLink?: string;
+  readonly sendToPhone?: DesignStudioHost["sendToPhone"];
   readonly exportFrames?: DesignStudioHost["exportFrames"];
   readonly copyFrame?: DesignStudioHost["copyFrame"];
   readonly lookName?: string;
@@ -308,6 +309,7 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
       ...(input.onAddPage === undefined ? {} : { onAdd: input.onAddPage }),
     },
     ...(input.phoneLink === undefined ? {} : { phoneLink: input.phoneLink }),
+    ...(input.sendToPhone === undefined ? {} : { sendToPhone: input.sendToPhone }),
     ...(input.exportFrames === undefined ? {} : { exportFrames: input.exportFrames }),
     ...(input.copyFrame === undefined ? {} : { copyFrame: input.copyFrame }),
     ...(input.systemComponents === undefined || input.systemComponents.components.length === 0

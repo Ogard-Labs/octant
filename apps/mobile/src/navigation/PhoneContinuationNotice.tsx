@@ -16,7 +16,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Text } from "../ui/Text";
 import type { MobileStackParams } from "./routes";
 
-const names = { thread: "Thread", turn: "Message", diff: "Diff" };
+const names = { thread: "Thread", turn: "Message", diff: "Diff", design: "Design" };
 
 /** Mounted inside the vault, only for a live connection to a paired computer. */
 export function PhoneContinuationNotice({
@@ -82,6 +82,7 @@ export function PhoneContinuationNotice({
       focusTurnId: target.turnId,
       focusMessage: target.message,
       focusDiff: target.diff && { ...target.diff, requestId },
+      focusDesign: target.canvas && { ...target.canvas, requestId },
     });
   }
   return (

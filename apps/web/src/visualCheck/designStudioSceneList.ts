@@ -22,6 +22,8 @@ export const DESIGN_RECORDING_SCENE = "design-recording";
 export const DESIGN_STUDIO_HANDOFF_MENU_SCENE = "design-studio-handoff-menu";
 /** Export opened from Studio on two chosen frames, offered as PNGs or one PDF. */
 export const DESIGN_STUDIO_EXPORT_FRAMES_SCENE = "design-studio-export-frames";
+/** Send to phone from Studio: the phones paired with this computer, for one design. */
+export const DESIGN_STUDIO_SEND_TO_PHONE_SCENE = "design-studio-send-to-phone";
 
 /**
  * Design Studio's ways to work with the agent and hand a design on, kept apart
@@ -62,4 +64,5 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     waitFor: '[role="menu"]',
   },
   { id: DESIGN_STUDIO_EXPORT_FRAMES_SCENE, waitFor: '[data-testid="canvas-export-frames"]' },
+  { id: DESIGN_STUDIO_SEND_TO_PHONE_SCENE, waitFor: ".continuation-dialog__input-choice" },
 ];
