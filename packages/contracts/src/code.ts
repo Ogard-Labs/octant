@@ -911,6 +911,10 @@ export const CodeWorktreeSettings = Schema.Struct({
 });
 export type CodeWorktreeSettings = typeof CodeWorktreeSettings.Type;
 
+const CloneEnvFilesProjectIds = Schema.Array(ProjectId).check(
+  Schema.isMaxLength(MAX_WORKTREE_PROJECT_OVERRIDES),
+);
+
 export const CodeSettings = Schema.Struct({
   defaultModel: Schema.optional(CodeDefaultModel),
   defaultExecutionPolicy: ProviderExecutionPolicy,
@@ -1010,6 +1014,8 @@ export const CodeSettings = Schema.Struct({
   windowsTerminalShell: Schema.optional(WindowsTerminalShell),
   /** Settings › Code › Worktrees. Absent is the host's own defaults. */
   worktrees: Schema.optional(CodeWorktreeSettings),
+  /** Only Projects explicitly selected in a local window may clone ignored .env files. */
+  cloneEnvFilesProjectIds: Schema.optional(CloneEnvFilesProjectIds),
   fullAccessSandboxOff: RetiredSandboxOffSwitch,
   version: AggregateVersion,
   updatedAt: UtcTimestamp,
@@ -1456,6 +1462,8 @@ export const CodeCommand = Schema.Union([
     windowsTerminalShell: Schema.optional(WindowsTerminalShell),
     /** Absent keeps the stored choice; a present value replaces it, `{}` returns to the defaults. */
     worktrees: Schema.optional(CodeWorktreeSettings),
+    /** Absent keeps the stored list. A present list replaces it. */
+    cloneEnvFilesProjectIds: Schema.optional(CloneEnvFilesProjectIds),
   }),
   CreateCodeThreadCommand,
   Schema.Struct({

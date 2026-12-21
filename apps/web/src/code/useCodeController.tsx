@@ -3892,6 +3892,7 @@ export function useCodeController(options: CodeControllerOptions) {
       readonly restartContinuation?: boolean;
       readonly windowsTerminalShell?: WindowsTerminalShell;
       readonly worktrees?: CodeWorktreeSettings;
+      readonly cloneEnvFilesProjectIds?: ReadonlyArray<ProjectId>;
     }): Promise<boolean> => {
       if (bootstrap === undefined) return false;
       const result = await execute({

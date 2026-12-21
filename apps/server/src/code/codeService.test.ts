@@ -3551,6 +3551,32 @@ describe("CodeService commands", () => {
     expect(back.settings.windowsTerminalShell).toBeUndefined();
   });
 
+  it("keeps the .env opt-in across other settings and worktree saves until a window clears it", async () => {
+    const fixture = serviceFixture();
+    const update = async (expectedVersion: number, change: {
+      readonly cloneEnvFilesProjectIds?: ReadonlyArray<typeof ids.project>;
+      readonly worktrees?: { readonly cloneDependencies: boolean };
+    }) => {
+      const result = await fixture.service.execute(ids.window, {
+        kind: "update-code-settings",
+        defaultExecutionPolicy: "approval-gated",
+        defaultPermissionPersistence: "current-session",
+        expectedVersion,
+        ...change,
+      });
+      if (result.kind !== "settings-updated") throw new Error("settings were not updated");
+      fixture.persistence.readCodeSettings.mockReturnValue({ settings: result.settings } as never);
+      return result.settings;
+    };
+    const chosen = { cloneEnvFilesProjectIds: [ids.project] };
+    expect(await update(0, chosen)).toMatchObject(chosen);
+    expect(await update(1, {})).toMatchObject(chosen);
+    expect(await update(2, { worktrees: { cloneDependencies: false } })).toMatchObject(chosen);
+    const cleared = await update(3, { cloneEnvFilesProjectIds: [] });
+    expect(cleared).not.toHaveProperty("cloneEnvFilesProjectIds");
+    expect(cleared.worktrees?.cloneDependencies).toBe(false);
+  });
+
   it("stores worktree naming and cleanup choices, keeps them across later default changes, and stores nothing for the defaults", async () => {
     const fixture = serviceFixture();
     const defaults = {

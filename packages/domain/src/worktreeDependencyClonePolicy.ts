@@ -20,3 +20,17 @@ export function dependencyCloneFolders(ignoredDirectories: ReadonlyArray<string>
   }
   return [...folders];
 }
+
+// A key, certificate or credential file stays excluded even if it also
+// carries an environment file prefix (notably .env.keys).
+const EXCLUDED_ENV_NAME =
+  /[._-](?:keys?|pem|p12|pfx|p8|ppk|crt|cer|der|cert(?:ificate)?s?|jks|keystore|kdbx|credentials?|id_(?:rsa|dsa|ecdsa|ed25519)|npmrc|pypirc|netrc|htpasswd|service[-_]?account|kubeconfig)(?:[._-]|$)/i;
+
+export function envFilesToClone(ignoredFiles: ReadonlyArray<string>): ReadonlyArray<string> {
+  return ignoredFiles.filter((path) => {
+    const checked = validateBootstrapRelativePath(path);
+    if (!checked.ok) return false;
+    const name = checked.segments.at(-1) ?? "";
+    return /^\.env(?:\.[^/]+)?$/.test(name) && !EXCLUDED_ENV_NAME.test(name);
+  });
+}

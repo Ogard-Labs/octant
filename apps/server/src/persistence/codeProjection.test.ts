@@ -145,6 +145,46 @@ describe("CodeProjection", () => {
     }
   });
 
+  it("replays old Code settings and the two clone choices through the same settings event", () => {
+    const { connection, journal, projection } = openStore();
+    try {
+      appendFixture(journal);
+      const saved = readCodeSettings(connection)?.settings;
+      if (saved === undefined) throw new Error("Expected Code settings");
+      expect(saved.worktrees?.cloneDependencies).toBeUndefined();
+      expect(saved.cloneEnvFilesProjectIds).toBeUndefined();
+      const settings = {
+        ...saved,
+        version: 2,
+        worktrees: {
+          cloneDependencies: false,
+          byProject: { [ids.project]: { cloneDependencies: true } },
+        },
+        cloneEnvFilesProjectIds: [ids.project],
+      };
+      journal.append({
+        aggregate: { aggregateType: "code-settings", aggregateId: CODE_SETTINGS_AGGREGATE_ID },
+        expectedVersion: 1,
+        events: [
+          {
+            eventId: "81000000-0000-4000-8000-000000000107",
+            eventName: "code.settings-updated@1",
+            eventVersion: 1,
+            correlationId: ids.correlation,
+            actor: { kind: "system", actorId: ids.actor },
+            occurredAt: now,
+            payload: { kind: "settings-updated", settings },
+          },
+        ],
+      });
+      expect(readCodeSettings(connection)?.settings).toEqual(settings);
+      rebuildProjection({ connection, journal, projection, clock: () => now });
+      expect(readCodeSettings(connection)?.settings).toEqual(settings);
+    } finally {
+      connection.close();
+    }
+  });
+
   it("rebuilds idempotently from journal sequence zero", () => {
     const { connection, journal, projection } = openStore();
     try {

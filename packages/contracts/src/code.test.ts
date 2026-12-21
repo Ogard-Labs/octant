@@ -259,7 +259,10 @@ describe("Code aggregate contracts", () => {
     const project = "10000000-0000-4000-8000-000000000001";
     const worktrees = { cloneDependencies: false, byProject: { [project]: { cloneDependencies: true } } };
     expect(decodeCodeSettings(settings)).not.toHaveProperty("worktrees");
-    expect(decodeCodeSettings({ ...settings, worktrees })).toMatchObject({ worktrees });
+    expect(decodeCodeSettings(settings)).not.toHaveProperty("cloneEnvFilesProjectIds");
+    const choices = { worktrees, cloneEnvFilesProjectIds: [project] };
+    expect(decodeCodeSettings({ ...settings, ...choices })).toMatchObject(choices);
+    expect(() => decodeCodeSettings({ ...settings, cloneEnvFilesProjectIds: Array(257).fill(project) })).toThrow();
   });
 
   it("replays worktree settings stored before they existed, and refuses a prefix Git would reject", () => {

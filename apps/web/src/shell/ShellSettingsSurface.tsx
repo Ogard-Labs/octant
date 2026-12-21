@@ -68,6 +68,7 @@ const LazySettingsView = lazy(async () => {
 });
 
 export interface ShellSettingsSurfaceProps {
+  readonly offerEnvFileCloning?: boolean;
   readonly pickSkillFolder?: () => Promise<string | undefined>;
   readonly pickWorktreeFolder?: () => Promise<string | undefined>;
   readonly availableFonts?: ReadonlyArray<string>;
@@ -175,6 +176,7 @@ export function ShellSettingsSurface(props: ShellSettingsSurfaceProps) {
       <SettingsSurfaceErrorBoundary onReload={() => globalThis.location.reload()}>
         <Suspense fallback={<SettingsLoading narrow={props.isNarrow} />}>
           <LazySettingsView
+            offerEnvFileCloning={props.offerEnvFileCloning === true}
             chatController={props.chatController}
             {...(props.workSettings === undefined ? {} : { workSettings: props.workSettings })}
             codeController={props.codeController}

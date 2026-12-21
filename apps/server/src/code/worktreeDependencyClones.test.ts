@@ -152,3 +152,95 @@ it("records partial success and counts failures without abandoning the next fold
   const { clones, input } = await fixture({ "Pods/file": "", "node_modules/pkg": "" }, { port });
   expect(await clones.cloneInto(input)).toMatchObject({ state: "cloned", folders: ["node_modules"], failed: 1 });
 });
+
+it("clones ignored .env files only for the Project that opted in, independently of dependencies", async () => {
+  const other = decodeProjectId(randomUUID());
+  const { clones, input, port } = await fixture(
+    {
+      ".env": "fixture",
+      "apps/web/.env.local": "fixture",
+      ".env.keys": "excluded",
+      ".env.tracked": "tracked",
+      "node_modules/pkg": "installed",
+    },
+    { choices: (id) => ({ dependencies: false, envFiles: String(id) === String(projectId) }) },
+    [".env.tracked"],
+  );
+  expect(await clones.cloneInto({ ...input, projectId: other })).toMatchObject({ state: "skipped", envFiles: [] });
+  expect(port.calls).toHaveLength(0);
+  expect(await clones.cloneInto(input)).toMatchObject({
+    state: "cloned", folders: [], envFiles: [".env", "apps/web/.env.local"],
+  });
+  expect(port.calls).toHaveLength(2);
+  expect(await readFile(join(input.worktreeRoot, "apps/web/.env.local"), "utf8")).toBe("fixture");
+});
+
+it("skips protected .env files, links, absent parents and existing targets", async () => {
+  const guard = vi.fn((source: string) => source.endsWith(".env.local") ? "protected" : undefined);
+  const { clones, input, port } = await fixture(
+    { ".env.local": "fixture", "absent/.env": "", ".env": "ignored" },
+    {
+      choices: () => ({ dependencies: true, envFiles: true }),
+      listIgnored: async () => ({
+        status: "listed", directories: [], files: [".env.local", ".env.link", "absent/.env", ".env"],
+      }),
+      guard,
+    },
+  );
+  await symlink(".env.local", join(input.projectFolder, ".env.link"), "file");
+  await writeFile(join(input.worktreeRoot, ".env"), "keep");
+  expect(await clones.cloneInto(input)).toMatchObject({ state: "skipped" });
+  expect(guard).toHaveBeenCalledWith(join(input.projectFolder, ".env.local"), "env");
+  expect(port.calls).toHaveLength(0);
+  expect(await readFile(join(input.worktreeRoot, ".env"), "utf8")).toBe("keep");
+});
+
+it("limits a worktree to 64 environment files", async () => {
+  const files = Object.fromEntries(Array.from({ length: 65 }, (_, i) => [`.env.${i}`, "fixture"]));
+  const { clones, input, port } = await fixture(files, {
+    choices: () => ({ dependencies: false, envFiles: true }),
+    guard: () => undefined,
+  });
+  expect((await clones.cloneInto(input)).envFiles).toHaveLength(64);
+  expect(port.calls).toHaveLength(64);
+});
+
+it("honours a Project opt-out while dependency folders are being cloned", async () => {
+  let enabled = true;
+  const { clones, input } = await fixture(
+    { "node_modules/pkg": "", ".env": "fixture" },
+    {
+      choices: () => ({ dependencies: true, envFiles: enabled }),
+      port: {
+        check: async () => undefined,
+        clone: async () => {
+          enabled = false;
+          return "cloned";
+        },
+      },
+    },
+  );
+  expect(await clones.cloneInto(input)).toMatchObject({
+    state: "cloned",
+    folders: ["node_modules"],
+    envFiles: [],
+  });
+});
+
+it("caps the folder run at 256 and reports just the first 64 names", async () => {
+  const directories = Array.from({ length: 257 }, (_, i) => `app-${i}/node_modules/`);
+  const clone = vi.fn(async () => "cloned" as const);
+  const { clones, input } = await fixture({}, {
+    listIgnored: async () => ({ status: "listed", directories, files: [] }),
+    port: { check: async () => undefined, clone },
+    guard: () => undefined,
+  });
+  await Promise.all(directories.map(async (directory) => {
+    await mkdir(join(input.projectFolder, directory), { recursive: true });
+    await mkdir(join(input.worktreeRoot, directory, ".."), { recursive: true });
+  }));
+  const outcome = await clones.cloneInto(input);
+  expect(clone).toHaveBeenCalledTimes(256);
+  expect(outcome.folders).toHaveLength(64);
+  expect(outcome.omitted).toBe(192);
+});

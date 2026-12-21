@@ -4240,6 +4240,7 @@ export class CodeService {
         if (current.version !== command.expectedVersion) {
           throw this.#failure("stale", "Code settings changed; reload and retry.");
         }
+        const cloneEnvFilesProjectIds = command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
         const settings = decodeCodeSettings({
           ...((command.defaultModel === undefined ? current.defaultModel : command.defaultModel) ==
           null
@@ -4327,6 +4328,9 @@ export class CodeService {
             command.windowsTerminalShell ?? current.windowsTerminalShell,
           ),
           ...worktreeSettingsField(command.worktrees ?? current.worktrees),
+          ...(cloneEnvFilesProjectIds === undefined || cloneEnvFilesProjectIds.length === 0
+            ? {}
+            : { cloneEnvFilesProjectIds }),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
