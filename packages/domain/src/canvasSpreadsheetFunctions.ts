@@ -213,14 +213,18 @@ function factorialRefusal(value: CanvasScalar): CanvasSpreadsheetErrorCode | und
   return number < 0 || number > MAX_FACTORIAL_ARGUMENT ? "#NUM!" : undefined;
 }
 
-/** FACT reads one value: a range of one cell reads as that cell, and a larger range has no one value. */
+/**
+ * FACT reads one value: a range of one cell reads as that cell, and a larger
+ * range has no one value, which is a value's error, as a range is where any
+ * other formula reads one value.
+ */
 const factorialGuard = (
   args: ReadonlyArray<SpreadsheetFunctionArgument>,
 ): CanvasSpreadsheetErrorCode | undefined => {
   const arg = args[0] ?? null;
   if (typeof arg !== "object" || arg === null) return factorialRefusal(arg);
   const cells = arg.flat();
-  return cells.length === 1 ? factorialRefusal(cells[0] ?? null) : "#NUM!";
+  return cells.length === 1 ? factorialRefusal(cells[0] ?? null) : "#VALUE!";
 };
 
 /** The library's FACT on the value the guard read: a one-cell range passes its cell, as a reference to that cell does. */
