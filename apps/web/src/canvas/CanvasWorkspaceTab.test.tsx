@@ -3,13 +3,14 @@ import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
   decodeCanvasVersionId,
+  type CanvasDefinition,
 } from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   canvasInventoryProjectId,
   quarterlyCanvasId,
@@ -25,6 +26,7 @@ import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
+import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
 
 const skillDigest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
@@ -4024,5 +4026,207 @@ describe("CanvasWorkspaceTab choice blocks", () => {
       expect(withoutPinning.container.querySelector('[data-block-id="metric-1"]')).not.toBeNull();
     });
     expect(screen.queryByRole("button", { name: /Pin .* to Home/ })).toBeNull();
+  });
+});
+
+describe("CanvasWorkspaceTab page setup and inserts", () => {
+  beforeAll(installProseMirrorDom);
+
+  type ReviseRequest = Parameters<NonNullable<CanvasClient["reviseDocument"]>>[0];
+  type ReadyGetOutcome = Extract<
+    Awaited<ReturnType<CanvasClient["get"]>>,
+    { readonly kind: "ready" }
+  >;
+
+  /** A head the person may edit; the host takes each revision and reads it back. */
+  function editable(definition: CanvasDefinition) {
+    let latest: ReadyGetOutcome = {
+      ...readyVersion,
+      version: { ...readyVersion.version, definition },
+    };
+    const reviseDocument = vi.fn(async (request: ReviseRequest) => {
+      latest = {
+        ...latest,
+        version: {
+          ...latest.version,
+          versionId: request.versionId,
+          sequence: latest.version.sequence + 1,
+          definition: {
+            ...latest.version.definition,
+            title: request.title,
+            blocks: [...request.blocks],
+          },
+        },
+      };
+      return {
+        kind: "accepted" as const,
+        canvasId: canvasTab.canvasId,
+        versionId: request.versionId,
+        sequence: latest.version.sequence,
+      };
+    });
+    const client = {
+      ...createCanvasClient(latest),
+      get: vi.fn(async () => latest),
+      history: vi.fn(async () => ({
+        kind: "ready" as const,
+        history: {
+          canvasId: canvasTab.canvasId,
+          currentVersionId: latest.version.versionId,
+          entries: [
+            {
+              versionId: latest.version.versionId,
+              sequence: latest.version.sequence,
+              createdAt: latest.version.createdAt,
+              createdBy: latest.version.createdBy,
+              title: latest.version.definition.title,
+            },
+          ],
+        },
+      })),
+      reviseDocument,
+    };
+    return { client, reviseDocument };
+  }
+
+  const budget = decodeCanvasBlock({
+    blockId: "budget",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "spreadsheet",
+    title: "Budget",
+    sheets: [
+      {
+        sheetId: "costs",
+        name: "Costs",
+        columns: [
+          { id: "team", label: "Team", type: "text" },
+          { id: "cost", label: "Cost", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Design", 120] },
+          { id: "r2", cells: ["Platform", 80] },
+        ],
+      },
+    ],
+  });
+  // A text block whose last line is a `/`, so the editor opens on its menu.
+  const slash = decodeCanvasBlock({
+    blockId: "intro",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "rich-text",
+    text: "Intro.\n\n/",
+  });
+
+  async function openInsertMenu() {
+    fireEvent.doubleClick(await screen.findByText("Intro."));
+    await screen.findByRole("toolbar", { name: "Formatting" });
+    fireEvent.click(screen.getByRole("button", { name: "Bold" }));
+    return screen.findByRole("listbox", { name: "Insert" });
+  }
+
+  it("sets the page from Page setup… as an edit the revision carries", async () => {
+    const { client, reviseDocument } = editable(canvasFixture);
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+
+    await openCanvasTool("Page setup…");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Letter" }));
+    await user.click(screen.getByRole("button", { name: "Apply" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    expect(reviseDocument.mock.calls[0]?.[0]).toMatchObject({
+      document: { page: { size: "letter" } },
+    });
+  });
+
+  it("keeps the page setup when a person moves a block", async () => {
+    const { client, reviseDocument } = editable({
+      ...canvasFixture,
+      document: { page: { size: "letter", pageNumbers: true } },
+    });
+    const { container } = render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+    await screen.findByRole("heading", { name: "Signed Q3 report" });
+
+    const user = userEvent.setup();
+    await waitFor(() =>
+      expect(container.querySelector('[data-grip-for="heading-1"]')).not.toBeNull(),
+    );
+    const grip = container.querySelector<HTMLElement>('[data-grip-for="heading-1"]');
+    if (grip === null) throw new Error("expected the heading's grip");
+    await user.click(grip);
+    await user.click(await screen.findByRole("menuitem", { name: "Move down" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const request = reviseDocument.mock.calls[0]?.[0];
+    expect(request?.document).toEqual({ page: { size: "letter", pageNumbers: true } });
+    expect(request?.blocks.map((block) => String(block.blockId)).slice(0, 2)).toEqual([
+      "rich-text-1",
+      "heading-1",
+    ]);
+  });
+
+  it("inserts a chart of a sheet from / that reads the sheet", async () => {
+    const { client, reviseDocument } = editable({ ...canvasFixture, blocks: [budget, slash] });
+    render(<CanvasWorkspaceTab client={client as never} tab={canvasTab} />);
+
+    const menu = await openInsertMenu();
+    fireEvent.click(within(menu).getByRole("option", { name: /Chart of Budget/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const blocks = reviseDocument.mock.calls[0]?.[0].blocks ?? [];
+    expect(blocks.map((block) => block.kind)).toEqual(["spreadsheet", "rich-text", "chart"]);
+    expect(blocks[2]).toMatchObject({ sourceSheet: { blockId: "budget", sheetId: "costs" } });
+  });
+
+  it("inserts a picture the Canvas's thread made from the / menu's picker", async () => {
+    const attachmentId = "a3000000-0000-4000-8000-0000000000aa";
+    const imageResults = {
+      list: vi.fn(async () => ({
+        jobs: [
+          {
+            id: "a3000000-0000-4000-8000-000000000101",
+            status: "completed",
+            threadKind: "chat-thread",
+            scopeId: String(canvasFixture.provenance.threadId),
+            profileInstanceId: "a3000000-0000-4000-8000-000000000005",
+            modelId: "image-model",
+            promptHash: "a".repeat(64),
+            artifacts: [{ attachmentId }],
+            version: 1,
+            createdAt: "2026-08-01T00:00:00.000Z",
+            updatedAt: "2026-08-01T00:00:00.000Z",
+          },
+        ],
+      })),
+      artifact: vi.fn(async () => new Blob(["<svg/>"], { type: "image/svg+xml" })),
+    };
+    const { client, reviseDocument } = editable({ ...canvasFixture, blocks: [slash] });
+    render(
+      <CanvasWorkspaceTab
+        client={client as never}
+        imageResults={imageResults as never}
+        tab={canvasTab}
+      />,
+    );
+
+    const menu = await openInsertMenu();
+    fireEvent.click(within(menu).getByRole("option", { name: /Image…/ }));
+    const dialog = await screen.findByRole("dialog", { name: "Insert a picture" });
+    const user = userEvent.setup();
+    await user.click(await within(dialog).findByRole("radio", { name: "Picture 1" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "What it shows" }), "A harbour");
+    await user.click(within(dialog).getByRole("button", { name: "Insert" }));
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const blocks = reviseDocument.mock.calls[0]?.[0].blocks ?? [];
+    expect(blocks[1]).toMatchObject({
+      kind: "image",
+      generatedImageId: attachmentId,
+      alt: "A harbour",
+    });
   });
 });
