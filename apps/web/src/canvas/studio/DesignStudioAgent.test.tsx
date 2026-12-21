@@ -158,6 +158,7 @@ describe("Design Studio with the agent", () => {
     });
     fireEvent.click(screen.getByTestId("design-studio-ask-send"));
     expect(ask).toHaveBeenCalledWith({
+      askId: expect.any(String),
       blockId: "site",
       prompt: "Make the headline calmer",
       picks: [{ kind: "frame", frameId: "hero" }],
@@ -191,6 +192,45 @@ describe("Design Studio with the agent", () => {
     fireEvent.click(screen.getByTestId("design-studio-ask-send"));
     expect(await screen.findByText("This computer refused the message: thread busy.")).toBeTruthy();
     expect(screen.getByTestId("design-studio-ask").textContent).toContain("Pricing");
+  });
+
+  it("retries an ask the host never answered under the same id, and lets go of it when the ask changes or closes", async () => {
+    const ask = vi.fn(async (_request: { readonly askId: string; readonly prompt: string }) => ({
+      status: "refused" as const,
+      message: "This computer did not confirm the message.",
+      unconfirmed: true as const,
+    }));
+    const forgetAsk = vi.fn();
+    render(
+      withHost(
+        { ask, forgetAsk },
+        <DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />,
+      ),
+    );
+    fireEvent.click(screen.getByTestId("design-studio-frame-label-hero"), { shiftKey: true });
+    const input = screen.getByTestId("design-studio-ask-input");
+    const press = async (times: number) => {
+      fireEvent.click(screen.getByTestId("design-studio-ask-send"));
+      await waitFor(() => {
+        expect(ask).toHaveBeenCalledTimes(times);
+        expect(screen.getByTestId("design-studio-ask-send")).not.toBeDisabled();
+      });
+    };
+    fireEvent.change(input, { target: { value: "Calmer" } });
+    await press(1);
+    await press(2);
+    const [first, retry] = ask.mock.calls.map(([request]) => request.askId);
+    expect(retry).toBe(first);
+    expect(forgetAsk).not.toHaveBeenCalled();
+
+    fireEvent.change(input, { target: { value: "Calmer still" } });
+    await press(3);
+    const changed = ask.mock.calls[2]?.[0].askId;
+    expect(changed).not.toBe(first);
+    expect(forgetAsk).toHaveBeenCalledWith(first);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close Ask" }));
+    expect(forgetAsk).toHaveBeenLastCalledWith(changed);
   });
 
   it("asks for a critique from the agent menu and says where the findings arrive", async () => {

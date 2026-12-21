@@ -4882,11 +4882,16 @@ agent co-editing cues without widening frame isolation.
   cannot describe it leaves its marks as text alone. The window reads the
   thread's model and asks the picker of the thread's own mode, wherever the
   Canvas is open; a model the picker does not describe counts as one that
-  cannot read a picture, as the host counts it. A message the host refuses drops the pictures it
-  staged; one the host never answered keeps them, and its retry resends the
-  same message with the same pictures and queue version, so a host that took
-  the first answers the retry as a duplicate. The picture is a copy of what the person
-  saw for that one message, never part of the design. Critique asks for
+  cannot read a picture, as the host counts it. A message the host refuses
+  drops the pictures it staged. One the host never answered is held under
+  its ask's id, which Studio names when the person presses Send and keeps for
+  every retry of the same words, picks and marks. The retry resends that
+  message as it was, with its pictures, the version it named and its queue
+  version, even after the head moved, so a host that took the first answers
+  the retry as a duplicate. Closing the ask or changing it lets the held
+  message go and drops any picture the host never took; a window holds at
+  most four. The picture is a copy of what the person saw for that one
+  message, never part of the design. Critique asks for
   findings against a fixed rubric (hierarchy, spacing, alignment, contrast,
   consistency with the look,
   accessibility), at most 12, left as the agent's comments anchored to a block,

@@ -30,6 +30,11 @@ export type DesignStudioAgentOutcome =
     };
 
 export interface DesignStudioAskRequest {
+  /**
+   * Names one ask from the press that sent it until the host answers it:
+   * every retry of the same words, picks and marks carries the same id.
+   */
+  readonly askId: string;
   readonly blockId: string;
   readonly prompt: string;
   readonly picks: ReadonlyArray<StudioPick>;
@@ -59,6 +64,12 @@ export interface DesignStudioHost {
     readonly onAdd?: () => void;
   };
   readonly ask?: (request: DesignStudioAskRequest) => Promise<DesignStudioAgentOutcome>;
+  /**
+   * Lets go of an ask the host never answered, when the person closes it or
+   * asks something else: the message held for its retry and the pictures it
+   * staged are dropped.
+   */
+  readonly forgetAsk?: (askId: string) => void;
   readonly critique?: (request: {
     readonly blockId: string;
     readonly frameIds: ReadonlyArray<string>;

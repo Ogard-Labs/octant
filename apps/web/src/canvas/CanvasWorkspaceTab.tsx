@@ -150,6 +150,7 @@ import {
   buildDesignStudioHost,
   designStudioNewPage,
   designStudioPages,
+  type HeldStudioAsk,
 } from "./studio/designStudioHostValue";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
@@ -182,7 +183,6 @@ import {
   stageStudioMarksPictures,
   studioMarksInk,
   studioMarksPicture,
-  type StudioMarksPictures,
 } from "./studio/studioMarksPicture";
 import type { StudioMark } from "./studio/studioTypes";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
@@ -1949,8 +1949,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const onStartCodeTask = props.onStartPlanTask;
   const threadServerUrl = props.threadServer?.serverUrl;
   const threadServerCapability = props.threadServer?.windowCapability;
-  // Pictures of an ask the host never confirmed, kept for its retry.
-  const [heldMarksPictures] = useState(() => new Map<string, StudioMarksPictures>());
+  // Asks the host never confirmed, kept with their pictures for a retry.
+  const [heldStudioAsks] = useState(() => new Map<string, HeldStudioAsk>());
   const turnPictures = useMemo(
     () =>
       threadServerUrl === undefined || threadServerCapability === undefined
@@ -2019,7 +2019,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       mode: reviseBase?.mode ?? props.tab.mode,
       activeBlockId: String(activeStudioPage.blockId),
       onSelectPage: setStudioPageId,
-      heldPictures: heldMarksPictures,
+      heldAsks: heldStudioAsks,
       ...(systemComponents === undefined ? {} : { systemComponents }),
       // Export reads the Canvas's current version, so only Studio on it
       // offers to export some of its frames.
@@ -2230,7 +2230,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     editStudio,
     expectedSequence,
     flushStudio,
-    heldMarksPictures,
+    heldStudioAsks,
     isHeadSelected,
     loadExportOffers,
     onStartCodeTask,

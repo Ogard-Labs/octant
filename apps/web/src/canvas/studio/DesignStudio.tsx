@@ -1060,12 +1060,35 @@ export function DesignStudio({
     setNotice(outcome.status === "sent" ? sent : outcome.message);
   }, []);
 
+  // The ask the host has not answered yet. A press with the same words,
+  // picks and marks retries it under the same id; anything else is a new
+  // ask, and the host lets go of the old one.
+  const pendingAskRef = useRef<{ readonly askId: string; readonly content: string } | undefined>(
+    undefined,
+  );
+  const forgetPendingAsk = useCallback(() => {
+    const pending = pendingAskRef.current;
+    pendingAskRef.current = undefined;
+    if (pending !== undefined) host?.forgetAsk?.(pending.askId);
+  }, [host]);
+  const forgetPendingAskRef = useRef(forgetPendingAsk);
+  forgetPendingAskRef.current = forgetPendingAsk;
+  useEffect(() => () => forgetPendingAskRef.current(), []);
+
   const handleAsk = useCallback(
     async (prompt: string): Promise<DesignStudioAgentOutcome> => {
       if (host?.ask === undefined) {
         return { status: "refused", message: "This Canvas has no thread to ask." };
       }
-      const outcome = await host.ask({ blockId: String(block.blockId), prompt, picks, marks });
+      const blockId = String(block.blockId);
+      const content = JSON.stringify([blockId, prompt, picks, marks]);
+      if (pendingAskRef.current?.content !== content) forgetPendingAsk();
+      const askId = pendingAskRef.current?.askId ?? crypto.randomUUID();
+      pendingAskRef.current = { askId, content };
+      const outcome = await host.ask({ askId, blockId, prompt, picks, marks });
+      if (outcome.status !== "refused" || outcome.unconfirmed !== true) {
+        if (pendingAskRef.current?.askId === askId) pendingAskRef.current = undefined;
+      }
       if (outcome.status === "sent") {
         setPicks([]);
         setMarks([]);
@@ -1073,7 +1096,7 @@ export function DesignStudio({
       }
       return outcome;
     },
-    [block.blockId, host, marks, picks],
+    [block.blockId, forgetPendingAsk, host, marks, picks],
   );
 
   const handleCritique = useCallback(() => {
@@ -1976,6 +1999,7 @@ export function DesignStudio({
               marks={marks}
               onClearMarks={() => setMarks([])}
               onClose={() => {
+                forgetPendingAsk();
                 setAskOpen(false);
                 setPicks([]);
                 setMarks([]);
