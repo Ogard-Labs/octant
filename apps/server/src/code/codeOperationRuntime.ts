@@ -599,6 +599,8 @@ export interface CodeOperationRuntimeOptions {
    * {@link codeSessionTerms}).
    */
   readonly readProject?: (projectId: CodeThread["projectId"]) => Project | undefined;
+  /** The live selection revision while this thread grants its agent repository tools. */
+  readonly readAgentRepositoryRevision?: (thread: CodeThread) => number | undefined;
   /**
    * Where a managed worktree's cleanup stands once the host removed its
    * folder. A turn for that thread is refused with the host's sentence about
@@ -1024,6 +1026,8 @@ export interface CodeOperationRuntimeOptions {
    * is offered only where it can answer for their files.
    */
   readonly contributedTools?: (input: {
+    /** Pinned for a person's turn only. This never adds a provider folder. */
+    readonly agentRepositoryRevision?: number;
     readonly verificationScope: (signal?: AbortSignal) => Promise<VerificationScope>;
     readonly windowId: WindowId;
     readonly thread: CodeThread;
@@ -4615,8 +4619,10 @@ interface ActiveTurn {
   readonly operationId: CodeOperationId;
   readonly sessionId: string;
   readonly requestedSessionId: string;
+  readonly isolatedSession: boolean;
   readonly providerRoot: string;
   readonly folderCurrent?: () => boolean;
+  readonly agentRepository?: { readonly revision: number; readonly direct: boolean };
   readonly checkoutRoot: string;
   /** Read once as the turn starts, so `#launch` stays synchronous. */
   readonly designSystem?: DesignSystemTurnContext;
@@ -5142,6 +5148,27 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         reason === undefined ? undefined : { category: "failed", message: reason },
       );
     };
+    // Pin the grant before asynchronous preparation. Changes take effect on a
+    // new turn, never by adding tools or provider roots to a running session.
+    const readRevision = () => {
+      try {
+        return this.#options.readAgentRepositoryRevision?.(input.thread);
+      } catch {
+        return null;
+      }
+    };
+    const revision = readRevision();
+    if (
+      revision === null ||
+      (revision !== undefined && (!Number.isSafeInteger(revision) || revision < 1))
+    ) {
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart("Repository access could not be verified. Reload the thread and try again.");
+    }
+    const folderCurrent =
+      revision === undefined
+        ? input.folderCurrent
+        : () => input.folderCurrent?.() !== false && readRevision() === revision;
     // Before the turn's standing is read and its tools are chosen: one check
     // at most per start, and a check that fails leaves the turn without tools.
     await this.#options
@@ -5193,6 +5220,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       freshContext || (rewind !== undefined && lastKeptTurn === undefined)
         ? undefined
         : recovered.session;
+    // Neither a granted turn nor the turn after it may pick up a native
+    // session. Carry only the conversation the handoff can disclose.
+    const isolateSession =
+      revision !== undefined || recovered.session?.agentRepositoryRevision !== undefined;
     const priorTurn = freshContext ? false : recovered.priorTurn;
     const priorTurnSettled = freshContext ? true : recovered.priorTurnSettled;
     // The composer offers another model of the same provider in a started
@@ -5219,7 +5250,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       String(move.toCheckoutId) === String(input.thread.checkoutId);
     const providerSwitch =
       previous?.kind === "provider-session-ready" &&
-      (rewind !== undefined ||
+      (isolateSession ||
+        rewind !== undefined ||
         movedFromSession ||
         (command.toolCatalogHandoff === true &&
           resolvedDriver.toolCatalogContinuation !== undefined) ||
@@ -5259,7 +5291,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       providerInstanceId: String(input.thread.providerInstanceId),
       windowId: connectorTransferSignal === undefined ? undefined : input.windowId,
       ...(connectorTransferSignal === undefined ? {} : { signal: connectorTransferSignal }),
-      ...(input.admissionCurrent === undefined ? {} : { current: input.admissionCurrent }),
+      ...(revision === undefined && input.admissionCurrent === undefined
+        ? {}
+        : { current: () => input.admissionCurrent?.() !== false && folderCurrent?.() !== false }),
       ...(input.mentionedConnectorSources === undefined
         ? {}
         : { mentioned: input.mentionedConnectorSources }),
@@ -5314,6 +5348,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     );
     if (switchHandoff?.status === "refused")
       return failStart(handoffRefusalMessage(switchHandoff.refusal));
+    if (isolateSession && switchHandoff?.journaled === "native-session") {
+      await input.extensionTools?.close?.().catch(() => undefined);
+      return failStart("Repository access changed. Send a new message to start a new session.");
+    }
     // A recorded session without a resume cursor wedges the thread rather than
     // silently discarding the conversation the provider still holds. A prior
     // turn that never reached its session left nothing to discard only once it
@@ -5417,17 +5455,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // the source's session on a recovered start.
     const forkOrigin =
       !freshContext && previous === undefined ? input.thread.forkedFrom : undefined;
-    if (forkOrigin !== undefined && switchHandoff?.journaled !== "text") {
+    if (!isolateSession && forkOrigin !== undefined && switchHandoff?.journaled !== "text") {
       // Seeding durably copies the source's session, so a turn whose admission
       // lapsed during driver and credential preparation copies nothing.
-      if (input.folderCurrent?.() === false || input.admissionCurrent?.() === false)
+      if (folderCurrent?.() === false || input.admissionCurrent?.() === false)
         return refuseRevokedAdmission();
       const seeded = await this.#forkSession(driver, {
         fork: input.thread,
         origin: forkOrigin,
         worktreeAuthority: {
           windowId: input.windowId,
-          current: () => input.folderCurrent?.() !== false && input.admissionCurrent?.() !== false,
+          current: () => folderCurrent?.() !== false && input.admissionCurrent?.() !== false,
         },
         sessionId: decodeProviderSessionId(input.sessionId),
         checkoutRoot: input.providerRoot ?? input.checkoutRoot,
@@ -5444,6 +5482,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // handoff chosen above goes, and a recovered start that disclosed a copy
     // and can no longer make one refuses rather than send something else.
     if (
+      !isolateSession &&
       rewind !== undefined &&
       !remoteThread &&
       providerSwitch !== undefined &&
@@ -5451,7 +5490,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       switchHandoff?.status === "ready" &&
       switchHandoff.journaled !== "text"
     ) {
-      if (input.folderCurrent?.() === false || input.admissionCurrent?.() === false)
+      if (folderCurrent?.() === false || input.admissionCurrent?.() === false)
         return refuseRevokedAdmission();
       const seeded = await this.#forkSession(driver, {
         fork: input.thread,
@@ -5497,6 +5536,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // can no longer carry it refuses rather than send something else.
     const carrier = this.#options.accountSessionCarrier;
     if (
+      !isolateSession &&
       carrier !== undefined &&
       rewind === undefined &&
       forkOrigin === undefined &&
@@ -5513,7 +5553,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       switchHandoff.journaled !== "text" &&
       carrier.sameProvider(providerSwitch.providerInstanceId, input.thread.providerInstanceId)
     ) {
-      if (input.folderCurrent?.() === false || input.admissionCurrent?.() === false)
+      if (folderCurrent?.() === false || input.admissionCurrent?.() === false)
         return refuseRevokedAdmission();
       if (!switchHandoff.connectorHistoryCurrent())
         return failStart(CONNECTOR_HISTORY_HANDOFF_REFUSAL);
@@ -5854,10 +5894,25 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         input.checkoutRoot,
       );
     }
+    if (revision !== undefined && this.#options.outlivingSessions !== undefined) {
+      // A cancelled start may settle after a later turn has already finished.
+      // Do not stop that turn's session on the stale start's behalf.
+      if (folderCurrent?.() === false || input.admissionCurrent?.() === false) {
+        await serverTools?.close?.().catch(() => undefined);
+        return refuseRevokedAdmission();
+      }
+      // An ordinary session may still be stopping after the grant changed.
+      try {
+        await this.#options.outlivingSessions.stopThread(codeSessionKey(input.thread.id));
+      } catch {
+        await serverTools?.close?.().catch(() => undefined);
+        return refuseRevokedAdmission();
+      }
+    }
     // Driver, credentials, and fork preparation may outlive the host's admission.
     if (
       (input.recheckMovedCheckout && !(await input.recheckMovedCheckout())) ||
-      input.folderCurrent?.() === false ||
+      folderCurrent?.() === false ||
       input.admissionCurrent?.() === false ||
       inputGuards.some((current) => !current())
     ) {
@@ -5994,6 +6049,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       this.#options.persistence.readCodeCheckout(input.thread.checkoutId)?.kind === "plain-folder"
         ? new WorkTurnFileObserver().observe(input.checkoutRoot)
         : undefined;
+    // Recheck immediately before the runner sends, even if the periodic
+    // folder watcher has not fired since the provider was acquired.
+    if (revision !== undefined && folderCurrent !== undefined) inputGuards.push(folderCurrent);
     const active: ActiveTurn = {
       ...(hookRootCurrent === undefined ? {} : { hookRootCurrent }),
       ...(hookFileObservation === undefined ? {} : { hookFileObservation }),
@@ -6040,10 +6098,26 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       sessionId:
         previous?.kind === "provider-session-ready" && providerSwitch === undefined
           ? previous.sessionId
-          : input.sessionId,
+          : isolateSession
+            ? this.#options.uuid()
+            : input.sessionId,
       requestedSessionId: input.sessionId,
+      isolatedSession: isolateSession,
       providerRoot,
-      ...(input.folderCurrent === undefined ? {} : { folderCurrent: input.folderCurrent }),
+      ...(folderCurrent === undefined ? {} : { folderCurrent }),
+      ...(revision === undefined
+        ? {}
+        : {
+            agentRepository: {
+              revision,
+              direct:
+                command.delivery === undefined &&
+                input.routineRun === undefined &&
+                input.coordinatorHostTurn !== true &&
+                !isRoutineHostScope(input.windowId) &&
+                !runtimeTurn,
+            },
+          }),
       ...(resumeCursor === undefined ? {} : { resumeCursor }),
       checkoutRoot: input.checkoutRoot,
       ...(input.rootIdentity === undefined ? {} : { rootIdentity: input.rootIdentity }),
@@ -9345,6 +9419,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             : {}),
         }),
         this.#options.contributedTools?.({
+          ...(active.agentRepository?.direct === true &&
+          this.#options.actsAsPerson?.(active.windowId) === true
+            ? { agentRepositoryRevision: active.agentRepository.revision }
+            : {}),
           verificationScope: verification.scope,
           windowId: active.windowId,
           thread: active.thread,
@@ -9570,9 +9648,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const personMemoryText = this.#options.personMemoryBlock?.({
       thread: active.thread,
       windowId: active.windowId,
-      // The session is the previous one's id when it is resumed and the turn's
-      // own requested id when a new one starts.
-      startsFreshSession: String(active.sessionId) === String(active.requestedSessionId),
+      // A scoped session has a fresh host-generated id independent of the request.
+      startsFreshSession: active.isolatedSession || active.sessionId === active.requestedSessionId,
     });
     // Counted with Octant's instructions: a Code window is reported by part,
     // and person memory is standing text Octant sends with them.
@@ -9687,8 +9764,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
               revoked = true;
             }
             if (revoked) {
-              active.interruptMessage =
-                "The working folder became unavailable. Nothing was redirected.";
+              active.interruptMessage = active.agentRepository
+                ? "Repository or folder access changed. Review access before continuing."
+                : "The working folder became unavailable. Nothing was redirected.";
               active.abort.abort();
             }
           }, 250);
@@ -9703,6 +9781,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           onSessionReady: (handle) =>
             Effect.try({
               try: () => {
+                if (active.agentRepository !== undefined && active.folderCurrent?.() === false)
+                  throw new Error("Repository access changed during provider startup.");
                 // The handoff is recorded before the session it opened is, and
                 // both before the prompt is sent, so nothing reaches the new
                 // provider that the journal does not disclose.
@@ -9746,7 +9826,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                     providerInstanceId: active.thread.providerInstanceId,
                     modelId: active.thread.modelId,
                     checkoutId: active.thread.checkoutId,
-                    ...(resumeCursor === undefined ? {} : { resumeCursor }),
+                    ...(active.agentRepository !== undefined
+                      ? { agentRepositoryRevision: active.agentRepository.revision }
+                      : resumeCursor === undefined
+                        ? {}
+                        : { resumeCursor }),
                     ...(strictKept === undefined ? {} : { strictKept }),
                   },
                 });
@@ -9844,6 +9928,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           provider: {
             acquire: (acquireInput) => {
               if (
+                (active.agentRepository !== undefined && active.folderCurrent?.() === false) ||
                 acquireInput.projectRoot !== active.providerRoot ||
                 JSON.stringify(acquireInput.extraFolders ?? []) !==
                   JSON.stringify(active.extraFolders) ||
@@ -9853,7 +9938,9 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                   category: "unauthorized",
                   message: "Provider authority mismatch.",
                 });
-              const keeper = this.#options.outlivingSessions;
+              // A grant's tool set and provider connection end with its turn.
+              const keeper =
+                active.agentRepository === undefined ? this.#options.outlivingSessions : undefined;
               // The posture is the runner's, read from the values its session
               // start uses; it is the host's, never the driver's.
               const { credentialPosture, ...driverInput } = acquireInput;

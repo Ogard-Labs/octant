@@ -642,6 +642,12 @@ describe("Code routes", () => {
         expectedDigest: "a".repeat(64),
       },
       { kind: "read-code-thread-repository-diff", scope: "unstaged" },
+      { kind: "set-code-thread-repository-agent-access", agentAccess: "read" },
+      {
+        kind: "update-code-thread-repository-index",
+        scope: "unstaged",
+        indexReceipt: "A".repeat(43),
+      },
     ]) {
       const fields = { ...operation, checkoutId, expectedSelectionVersion: 1 };
       expect(

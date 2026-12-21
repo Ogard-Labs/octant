@@ -548,6 +548,8 @@ const ProviderSessionReadyEvent = Schema.Struct({
   modelId: ProviderModelId,
   checkoutId: CodeCheckoutId,
   resumeCursor: Schema.optional(ProviderResumeCursor),
+  /** A repository grant scoped this session to one turn. Only text may carry forward. */
+  agentRepositoryRevision: Schema.optional(PositiveInt),
   /**
    * What Strict kept for this launch, as the host decided it when the session
    * started. Absent when the launch was not Strict, and on every launch

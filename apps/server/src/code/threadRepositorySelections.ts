@@ -15,6 +15,10 @@ import {
 import { authorizeCodeOperation } from "@octant/domain/code-policy";
 import type { CodeFileOperationPort } from "./codeFileService";
 import type { GitScopedDiffResult } from "./gitObservationPort";
+import {
+  threadRepositoryDiffDigest,
+  type updateThreadRepositoryIndex,
+} from "./threadRepositoryDiff";
 import type { ThreadRepositoryActivity } from "./threadRepositoryActivity";
 import { executeSelectedFile, type SaveSelectedFile } from "./threadRepositoryFiles";
 import { extraFolderRefusal, projectExtraFolderRoots } from "@octant/domain";
@@ -37,6 +41,8 @@ export function isThreadRepositoryCommand(
     command.kind === "select-code-thread-repository" ||
     command.kind === "remove-code-thread-repository" ||
     command.kind === "set-code-thread-repository-access" ||
+    command.kind === "set-code-thread-repository-agent-access" ||
+    command.kind === "update-code-thread-repository-index" ||
     command.kind === "open-code-thread-repository-file" ||
     command.kind === "save-code-thread-repository-file" ||
     command.kind === "read-code-thread-repository-diff"
@@ -45,6 +51,7 @@ export function isThreadRepositoryCommand(
 
 export interface ThreadRepositoryPorts {
   readonly files?: CodeFileOperationPort;
+  readonly updateIndex?: typeof updateThreadRepositoryIndex;
   readonly diff?: (
     root: string,
     scope: "staged" | "unstaged",
@@ -60,6 +67,7 @@ export interface ThreadRepositoryPorts {
     canonicalRoot: string,
     signal: AbortSignal,
     expected?: CodeSelectedRepository,
+    candidates?: ReadonlyArray<CodeSelectedRepository>,
   ) => Promise<ThreadRepositoryIdentity | undefined>;
 }
 
@@ -75,6 +83,22 @@ export function selectedThreadRepositories(
   const stored = decodeCodeThreadRepositoriesSelected(event.payload);
   if (stored.threadId !== thread.id || stored.threadVersion > thread.version)
     throw new Error("Repository selection does not match the thread.");
+  const ids = new Set(stored.repositories.map((entry) => entry.checkoutId));
+  if (
+    ids.size !== stored.repositories.length ||
+    stored.repositories.some(
+      (entry) =>
+        !grantAllowed(entry.fileAccess, entry.agentAccess) ||
+        (entry.worktreeOf !== undefined &&
+          !stored.repositories.some(
+            (parent) =>
+              parent.checkoutId === entry.worktreeOf &&
+              parent.repositoryId === entry.repositoryId &&
+              parent.worktreeOf === undefined,
+          )),
+    )
+  )
+    throw new Error("Invalid repository access snapshot.");
   const matches =
     stored.projectId === thread.projectId &&
     stored.bindingRevisionId === thread.bindingRevisionId &&
@@ -84,10 +108,14 @@ export function selectedThreadRepositories(
 
 type CodeProject = Extract<Project, { type: "code" }>;
 
-/**
- * Only the person can inspect selections. These pins never become Project
- * folders, linked checkouts, provider roots or permissions on replay.
- */
+function grantAllowed(
+  files: CodeSelectedRepository["fileAccess"],
+  agent: CodeSelectedRepository["agentAccess"],
+) {
+  return !agent || agent === "off" || files === "edit" || (files === "read" && agent === "read");
+}
+
+/** Agent actions are host-created and pinned to the grant at turn start. */
 export async function executeThreadRepositoryCommand(input: {
   readonly thread: CodeThread;
   readonly windowId: WindowId;
@@ -96,6 +124,8 @@ export async function executeThreadRepositoryCommand(input: {
   readonly signal: AbortSignal;
   readonly now: () => number;
   readonly activity: ThreadRepositoryActivity;
+  readonly localOwner: boolean;
+  readonly agentRevision?: number;
   readonly save: SaveSelectedFile;
   readonly current: () => {
     readonly project: CodeProject;
@@ -114,6 +144,15 @@ export async function executeThreadRepositoryCommand(input: {
     return activity.run(thread.id, input.windowId, signal, work);
   };
   const { version, repositories } = selectedThreadRepositories(thread, ports.latest);
+  const agent = input.agentRevision !== undefined;
+  if (
+    agent &&
+    (input.agentRevision !== version ||
+      (command.kind !== "save-code-thread-repository-file" &&
+        command.kind !== "open-code-thread-repository-file" &&
+        command.kind !== "read-code-thread-repository-diff"))
+  )
+    throw failure("unauthorized", "The agent's repository access has changed.");
   const assertCurrent = () => {
     const live = input.current();
     if (
@@ -135,18 +174,25 @@ export async function executeThreadRepositoryCommand(input: {
       homeDirectory: ports.homeDirectory,
       strict,
     });
+  const refused = (entry: CodeSelectedRepository) =>
+    refusal(
+      entry.canonicalRoot,
+      repositories.filter((other) => other !== entry),
+    );
+  const refusalFor = (entry: CodeSelectedRepository) => {
+    const parent = repositories.find((other) => other.checkoutId === entry.worktreeOf);
+    return refused(entry) ?? (parent && refused(parent));
+  };
   if (command.kind === "read-code-thread-repositories") {
     const entries = [];
     for (const selected of repositories) {
       const { canonicalRoot, checkoutId, repositoryId } = selected;
-      const permitted =
-        refusal(
-          canonicalRoot,
-          repositories.filter((other) => other !== selected),
-        ) === undefined;
+      const permitted = refusalFor(selected) === undefined;
       const observed =
         permitted && !stopping()
-          ? await run((active) => ports.observe(thread, canonicalRoot, active, selected))
+          ? await run((active) =>
+              ports.observe(thread, canonicalRoot, active, selected, repositories),
+            )
           : undefined;
       assertCurrent();
       entries.push({
@@ -154,6 +200,8 @@ export async function executeThreadRepositoryCommand(input: {
         checkoutId,
         repositoryId,
         fileAccess: selected.fileAccess ?? "inspect",
+        ...(selected.agentAccess === undefined ? {} : { agentAccess: selected.agentAccess }),
+        ...(selected.worktreeOf === undefined ? {} : { worktreeOf: selected.worktreeOf }),
         ...(observed !== undefined && threadRepositoryIdentityMatches(selected, observed)
           ? { head: observed.head }
           : {}),
@@ -172,7 +220,9 @@ export async function executeThreadRepositoryCommand(input: {
   let next: ReadonlyArray<CodeSelectedRepository>;
   if (command.kind === "remove-code-thread-repository") {
     // Never reopen the folder being removed. It can already be missing or replaced.
-    next = repositories.filter((entry) => entry.checkoutId !== command.checkoutId);
+    next = repositories.filter(
+      (entry) => entry.checkoutId !== command.checkoutId && entry.worktreeOf !== command.checkoutId,
+    );
     if (next.length === repositories.length)
       throw failure("invalid", "This repository is not selected on the thread.");
   } else if (command.kind !== "select-code-thread-repository") {
@@ -180,46 +230,109 @@ export async function executeThreadRepositoryCommand(input: {
     if (selected === undefined)
       throw failure("invalid", "This repository is not selected on the thread.");
     const access = selected.fileAccess ?? "inspect";
+    const grant = selected.agentAccess ?? "off";
     const change = command.kind === "set-code-thread-repository-access";
-    const downgrade =
-      change &&
-      (command.fileAccess === "inspect" || (access === "edit" && command.fileAccess === "read"));
+    const changeAgent = command.kind === "set-code-thread-repository-agent-access";
+    const updateIndex = command.kind === "update-code-thread-repository-index";
+    if (
+      changeAgent &&
+      (!grantAllowed(access, command.agentAccess) || grant === command.agentAccess)
+    )
+      throw failure("invalid", "Choose a different agent grant within your file access.");
     if (change && access === command.fileAccess)
       throw failure("invalid", "This repository already has that access.");
+    const downgrade =
+      (change &&
+        (command.fileAccess === "inspect" ||
+          (access === "edit" && command.fileAccess === "read"))) ||
+      (changeAgent &&
+        (command.agentAccess === "off" || (grant === "edit" && command.agentAccess === "read")));
     if (!downgrade) {
       const edit = change
         ? command.fileAccess === "edit"
-        : command.kind === "save-code-thread-repository-file";
+        : changeAgent
+          ? command.agentAccess === "edit"
+          : updateIndex || command.kind === "save-code-thread-repository-file";
+      const policy = authorizeCodeOperation({
+        actor: "local-user",
+        posture,
+        operation: updateIndex
+          ? command.scope === "staged"
+            ? "unstage"
+            : "stage"
+          : edit
+            ? "edit"
+            : "read",
+        initiator: agent ? "agent" : "user",
+      }).decision;
+      // A person confirms a reviewed diff in a second command. The tool adapter
+      // handles per-call agent prompts before it can dispatch a save.
       if (
         (!change && (access === "inspect" || (edit && access !== "edit"))) ||
-        authorizeCodeOperation({
-          actor: "local-user",
-          posture,
-          operation: edit ? "edit" : "read",
-          initiator: "user",
-        }).decision !== "allow"
+        (agent && (grant === "off" || (edit && grant !== "edit"))) ||
+        (updateIndex && !input.localOwner) ||
+        (policy !== "allow" && !(policy === "prompt" && (agent || updateIndex)))
       )
         throw failure("unauthorized", "This action exceeds the thread or repository access.");
-      const reason = refusal(
-        selected.canonicalRoot,
-        repositories.filter((other) => other !== selected),
-      );
+      const reason = refusalFor(selected);
       if (reason !== undefined) throw failure("unauthorized", reason);
       const result = await run(async (active) => {
-        const observed = await ports.observe(thread, selected.canonicalRoot, active, selected);
+        const observed = await ports.observe(
+          thread,
+          selected.canonicalRoot,
+          active,
+          selected,
+          repositories,
+        );
         assertCurrent();
         if (active.aborted || !threadRepositoryIdentityMatches(selected, observed))
           throw failure("stale", "The selected checkout changed. Select it again.");
-        if (command.kind === "set-code-thread-repository-access") return undefined;
+        if (change || changeAgent) return undefined;
         const current = () => {
           try {
             assertCurrent();
-            return !active.aborted && selectedRootCurrent(selected);
+            return !active.aborted && selectedRootCurrent(selected, repositories);
           } catch {
             return false;
           }
         };
-        if (command.kind === "read-code-thread-repository-diff") {
+        if (command.kind === "read-code-thread-repository-diff" || updateIndex) {
+          if (selected.worktreeOf !== undefined)
+            throw failure("unavailable", "Linked worktrees support file access only.");
+          const review = {
+            windowId: input.windowId,
+            threadId: thread.id,
+            checkoutId: selected.checkoutId,
+            threadVersion: thread.version,
+            selectionVersion: version,
+            scope: command.scope,
+          };
+          if (updateIndex) {
+            const digest = activity.consumeReview(command.indexReceipt, review, input.now());
+            if (
+              !digest ||
+              !ports.updateIndex ||
+              !current() ||
+              !(await ports.updateIndex(
+                selected.canonicalRoot,
+                command.scope,
+                digest,
+                active,
+                current,
+              ))
+            )
+              throw failure(
+                "stale",
+                "The review expired or the changes are unavailable. Review the diff again.",
+              );
+            return decodeCodeThreadRepositoryResult({
+              kind: "thread-repository-index-updated",
+              threadId: thread.id,
+              checkoutId: selected.checkoutId,
+              selectionVersion: version,
+              scope: command.scope,
+            });
+          }
           if (!ports.diff || !current())
             throw failure("unavailable", "Repository diff is unavailable.");
           const changes = await ports.diff(selected.canonicalRoot, command.scope, active, current);
@@ -231,6 +344,23 @@ export async function executeThreadRepositoryCommand(input: {
             checkoutId: selected.checkoutId,
             selectionVersion: version,
             scope: command.scope,
+            ...(input.localOwner &&
+            !agent &&
+            access === "edit" &&
+            posture !== "plan" &&
+            ports.updateIndex &&
+            !changes.diff.truncated &&
+            changes.paths.length &&
+            changes.diff.text &&
+            !/^(?:Binary files |GIT binary patch)/m.test(changes.diff.text)
+              ? {
+                  indexReceipt: activity.issueReview(
+                    review,
+                    threadRepositoryDiffDigest(command.scope, changes),
+                    input.now(),
+                  ),
+                }
+              : {}),
             paths: changes.paths,
             diff: changes.diff,
           });
@@ -248,11 +378,21 @@ export async function executeThreadRepositoryCommand(input: {
       assertCurrent();
       if (result !== undefined) return decodeCodeThreadRepositoryResult(result);
     }
-    if (command.kind !== "set-code-thread-repository-access")
-      throw failure("unavailable", "Repository access is unavailable.");
-    next = repositories.map((entry) =>
-      entry === selected ? { ...entry, fileAccess: command.fileAccess } : entry,
-    );
+    if (changeAgent) {
+      next = repositories.map((entry) =>
+        entry === selected ? { ...entry, agentAccess: command.agentAccess } : entry,
+      );
+    } else if (change) {
+      next = repositories.map((entry) =>
+        entry === selected
+          ? {
+              ...entry,
+              fileAccess: command.fileAccess,
+              ...(!grantAllowed(command.fileAccess, grant) ? { agentAccess: "off" as const } : {}),
+            }
+          : entry,
+      );
+    } else throw failure("unavailable", "Repository access is unavailable.");
   } else {
     if (stopping()) throw failure("waiting", "Previous repository access is still stopping.");
     const linked = thread.linkedCheckouts ?? [];
@@ -272,21 +412,51 @@ export async function executeThreadRepositoryCommand(input: {
     }
     const reason = refusal(canonicalRoot, repositories);
     if (reason !== undefined) throw failure("invalid", reason);
-    const observed = await run((active) => ports.observe(thread, canonicalRoot, active));
+    // A linked registration may read its main root during observation. Apply
+    // today's folder policy to each possible parent before that first read.
+    const candidates = repositories.filter(
+      (entry) => entry.worktreeOf === undefined && refused(entry) === undefined,
+    );
+    const observed = await run((active) =>
+      ports.observe(thread, canonicalRoot, active, undefined, candidates),
+    );
     assertCurrent();
     if (observed === undefined || observed.canonicalRoot !== canonicalRoot)
       throw failure("unavailable", "Choose the root of an available Git repository.");
-    const { checkoutId, repositoryId, device, inode } = observed;
+    const { checkoutId, repositoryId, device, inode, worktreeOf } = observed;
+    if (
+      worktreeOf !== undefined &&
+      !candidates.some(
+        (parent) => parent.checkoutId === worktreeOf && parent.repositoryId === repositoryId,
+      )
+    )
+      throw failure("invalid", "Select the main repository before adding a linked worktree.");
     if (
       checkoutId === thread.checkoutId ||
       repositoryId === thread.repositoryId ||
-      [...linked, ...repositories].some(
+      repositories.some(
+        (entry) =>
+          entry.checkoutId === checkoutId ||
+          (entry.repositoryId === repositoryId &&
+            (worktreeOf === undefined || (entry.worktreeOf ?? entry.checkoutId) !== worktreeOf)),
+      ) ||
+      linked.some(
         (entry) => entry.checkoutId === checkoutId || entry.repositoryId === repositoryId,
       ) ||
       repositories.some((entry) => entry.device === device && entry.inode === inode)
     )
       throw failure("invalid", "This repository is already on the thread.");
-    next = [...repositories, { canonicalRoot, checkoutId, repositoryId, device, inode }];
+    next = [
+      ...repositories,
+      {
+        canonicalRoot,
+        checkoutId,
+        repositoryId,
+        device,
+        inode,
+        ...(worktreeOf === undefined ? {} : { worktreeOf }),
+      },
+    ];
   }
   const snapshot = decodeCodeThreadRepositoriesSelected({
     threadId: thread.id,

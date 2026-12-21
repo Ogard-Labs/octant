@@ -14834,6 +14834,124 @@ describe("provider switch handoff", () => {
     }
   });
 
+  it("hands off text across repository grants and resumes ordinary sessions after revocation", async () => {
+    const drivers = twoHarnesses();
+    let revision: number | undefined;
+    const offered: Array<number | undefined> = [];
+    const kept: string[] = [];
+    const fixture = runtimeFixture({
+      resolveProviderDriver: drivers.resolveProviderDriver,
+      supportsAppManagedTools: true,
+      readAgentRepositoryRevision: () => revision,
+      actsAsPerson: () => true,
+      contributedTools: (input) => {
+        offered.push(input.agentRepositoryRevision);
+        return undefined;
+      },
+      outlivingSessions: {
+        acquire: (key, _terms, open) => {
+          kept.push(key);
+          return open as never;
+        },
+        stopThread: async () => false,
+      },
+    });
+    fixture.setThread(onProvider(harnessInstance, "model-a"));
+    const send = (n: number) =>
+      fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operationId(n),
+        threadId,
+        checkoutId,
+        // Even a repeated request id cannot name an isolated provider session.
+        sessionId,
+        prompt: fixture.prompt,
+      });
+    try {
+      await finishFirstTurn(fixture, drivers, harnessInstance);
+      const sessions = new Set([sessionId]);
+      for (const [index, grant] of [7, 7, undefined].entries()) {
+        revision = grant;
+        const n = 85 + index;
+        expect(await send(n)).toMatchObject({ state: "running" });
+        await vi.waitFor(() => expect(drivers.harness.send).toHaveBeenCalledTimes(index + 2));
+        const sent = vi.mocked(drivers.harness.send).mock.calls.at(-1)?.[0];
+        if (!sent) throw new Error("Missing provider turn");
+        expect(JSON.stringify(sent.context)).toContain("First reply.");
+        expect(sessions.has(sent.sessionId)).toBe(false);
+        sessions.add(sent.sessionId);
+        expect(drivers.harness.resume).not.toHaveBeenCalled();
+        const events = await operationEvents(fixture.runtime, operationId(n));
+        const ready = events.find((event) => event.kind === "provider-session-ready");
+        expect(ready?.agentRepositoryRevision).toBe(grant);
+        expect(ready?.resumeCursor !== undefined).toBe(grant === undefined);
+        expect(kept).toHaveLength(grant === undefined ? 2 : 1);
+        await drivers.offer(
+          harnessInstance,
+          eventOn(harnessInstance, { kind: "completed", sessionId: sent.sessionId }),
+        );
+        await vi.waitFor(() => expect(drivers.harness.stop).toHaveBeenCalledTimes(index + 2));
+      }
+      expect(offered).toEqual([undefined, 7, 7, undefined]);
+      expect(await send(88)).toMatchObject({ state: "running" });
+      await vi.waitFor(() => expect(drivers.harness.resume).toHaveBeenCalledOnce());
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("refuses a repository grant replaced during preparation before opening the provider", async () => {
+    const drivers = twoHarnesses();
+    let revision = 3;
+    const fixture = runtimeFixture({
+      resolveProviderDriver: drivers.resolveProviderDriver,
+      supportsAppManagedTools: true,
+      readAgentRepositoryRevision: () => revision,
+      verifyModelToolsOnFirstUse: async () => {
+        revision++;
+      },
+    });
+    try {
+      expect(await sendAfterSwitch(fixture)).toMatchObject({
+        state: "failed",
+        admission: "refused",
+      });
+      expect(drivers.provider.start).not.toHaveBeenCalled();
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
+  it("withholds a person's repository tools from other callers and interrupts on revocation", async () => {
+    const drivers = twoHarnesses();
+    let revision: number | undefined = 4;
+    const offered: Array<number | undefined> = [];
+    const fixture = runtimeFixture({
+      resolveProviderDriver: drivers.resolveProviderDriver,
+      supportsAppManagedTools: true,
+      readAgentRepositoryRevision: () => revision,
+      actsAsPerson: () => false,
+      contributedTools: (input) => {
+        offered.push(input.agentRepositoryRevision);
+        return undefined;
+      },
+    });
+    try {
+      expect(await sendAfterSwitch(fixture)).toMatchObject({ state: "running" });
+      await vi.waitFor(() => expect(drivers.provider.send).toHaveBeenCalledOnce());
+      expect(offered).toEqual([undefined]);
+      revision = undefined;
+      await vi.waitFor(() => expect(fixture.conversation().turns[0]?.status).toBe("interrupted"), {
+        timeout: 2000,
+      });
+    } finally {
+      await fixture.runtime.close();
+      fixture.close();
+    }
+  });
+
   it("uses a new session with a journaled text handoff when the person explicitly updates tools", async () => {
     const drivers = twoHarnesses();
     const fixture = runtimeFixture({
@@ -17819,6 +17937,9 @@ function runtimeFixture(options: {
   continueImportedThread?: Parameters<
     typeof createCodeOperationRuntime
   >[0]["continueImportedThread"];
+  readAgentRepositoryRevision?: Parameters<
+    typeof createCodeOperationRuntime
+  >[0]["readAgentRepositoryRevision"];
   contributedTools?: Parameters<typeof createCodeOperationRuntime>[0]["contributedTools"];
   serverCodeTurn?: Parameters<typeof createCodeOperationRuntime>[0]["serverCodeTurn"];
   holdsServerThread?: Parameters<typeof createCodeOperationRuntime>[0]["holdsServerThread"];
@@ -18241,6 +18362,9 @@ function runtimeFixture(options: {
       ? {}
       : { outlivingSessions: options.outlivingSessions }),
     ...(options.runtimeScratch === undefined ? {} : { runtimeScratch: options.runtimeScratch }),
+    ...(options.readAgentRepositoryRevision === undefined
+      ? {}
+      : { readAgentRepositoryRevision: options.readAgentRepositoryRevision }),
     ...(options.verifyModelToolsOnFirstUse === undefined
       ? {}
       : { verifyModelToolsOnFirstUse: options.verifyModelToolsOnFirstUse }),

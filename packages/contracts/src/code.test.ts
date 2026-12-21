@@ -86,6 +86,13 @@ describe("Code identity and path contracts", () => {
         expectedDigest: "f".repeat(64),
       },
       { ...target, kind: "read-code-thread-repository-diff", scope: "staged" },
+      { ...target, kind: "set-code-thread-repository-agent-access", agentAccess: "read" },
+      {
+        ...target,
+        kind: "update-code-thread-repository-index",
+        scope: "unstaged",
+        indexReceipt: "A".repeat(43),
+      },
     ];
     for (const request of requests) {
       expect(decodeCodeCommand(request)).toEqual(request);
@@ -103,6 +110,9 @@ describe("Code identity and path contracts", () => {
       expect(() => decodeCodeCommand({ ...requests[2], text })).toThrow();
     }
     expect(() => decodeCodeCommand({ ...requests[2], expectedDigest: undefined })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[4], agentAccess: "full-access" })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[5], indexReceipt: undefined })).toThrow();
+    expect(() => decodeCodeCommand({ ...requests[5], scope: "branch" })).toThrow();
     expect(() => decodeCodeCommand({ ...requests[3], scope: "branch" })).toThrow();
     expect(() =>
       decodeCodeCommand({
