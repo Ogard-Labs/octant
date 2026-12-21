@@ -91,6 +91,16 @@ const codeTabs: ReadonlyArray<
 
 afterEach(resetBrowserCardActivityForTests);
 
+// A Canvas tab stands in here for the Canvas itself, so a test reads what the
+// workspace hands it.
+const canvasTabProps = vi.hoisted(() => [] as Array<Record<string, unknown>>);
+vi.mock("../canvas/CanvasWorkspaceTab", () => ({
+  CanvasWorkspaceTab: (props: Record<string, unknown>) => {
+    canvasTabProps.push(props);
+    return <div data-testid="canvas-tab-stand-in" />;
+  },
+}));
+
 const codeProject = (lifecycle: "active" | "archived"): ProjectSummary =>
   ({
     id: ids.project,
@@ -3986,6 +3996,36 @@ describe("WorkspaceView Chat thread Environment", () => {
     await user.click(await screen.findByRole("button", { name: "Thread actions" }));
     await user.click(await screen.findByRole("menuitem", { name: "New canvas…" }));
     expect(await screen.findByRole("region", { name: "Create Canvas" })).toBeVisible();
+  });
+});
+
+describe("WorkspaceView Canvas tab", () => {
+  it("hands a Chat Canvas the Chat picker, so Studio decides on pictures by the thread's own model", async () => {
+    canvasTabProps.length = 0;
+    const chatGroups = [{ instance: { id: "chat-instance" } }] as never;
+    const workGroups = [{ instance: { id: "work-instance" } }] as never;
+    const codeGroups = [{ instance: { id: "code-instance" } }] as never;
+    const tab = {
+      id: ids.tab,
+      kind: "canvas",
+      mode: "chat",
+      title: "Chat sketch",
+      canvasId: "10000000-0000-4000-8000-00000000000b",
+      projectId: null,
+    } as WorkspaceTab;
+
+    render(
+      <WorkspaceView
+        {...propsFor(tab)}
+        chatProviderGroups={chatGroups}
+        codeProviderGroups={codeGroups}
+        mode="chat"
+        workProviderGroups={workGroups}
+      />,
+    );
+
+    expect(await screen.findByTestId("canvas-tab-stand-in")).toBeInTheDocument();
+    expect(canvasTabProps.at(-1)?.["providerGroups"]).toBe(chatGroups);
   });
 });
 

@@ -843,6 +843,7 @@ export interface WorkspaceViewProps {
     mode?: OctantMode,
   ) => void;
   readonly draftProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
+  readonly chatProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   readonly codeProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   readonly workProviderGroups?: ReadonlyArray<import("@octant/domain").PickerGroup>;
   /** Current thread titles, so an open pane follows a rename made anywhere. */
@@ -3317,6 +3318,12 @@ function renderNonCodeTab(
   }
   if (tab.kind === "canvas") {
     const liveCanvas = props.canvasRevisionsById?.get(String(tab.canvasId));
+    // The Canvas's mode is its owning thread's, so its picker is that mode's.
+    const canvasProviderGroups = {
+      chat: props.chatProviderGroups,
+      work: props.workProviderGroups,
+      code: props.codeProviderGroups,
+    }[tab.mode];
     const agentEditing =
       liveCanvas !== undefined && props.runningThreadIds?.has(liveCanvas.originThreadId) === true;
     return (
@@ -3349,13 +3356,7 @@ function renderNonCodeTab(
           {...(props.onStartPlanTask === undefined
             ? {}
             : { onStartPlanTask: props.onStartPlanTask })}
-          {...((tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ===
-          undefined
-            ? {}
-            : {
-                providerGroups:
-                  (tab.mode === "code" ? props.codeProviderGroups : props.workProviderGroups) ?? [],
-              })}
+          {...(canvasProviderGroups === undefined ? {} : { providerGroups: canvasProviderGroups })}
           onOpenCanvas={props.onOpenCanvas}
         />
       </Suspense>

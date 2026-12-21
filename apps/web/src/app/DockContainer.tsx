@@ -167,10 +167,12 @@ export interface DockContainerProps {
   readonly bottomPanelSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly bottomPanelTabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly canvasRevisionsByThread: ReadonlyMap<ThreadUtilityDockKey, string>;
+  readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   readonly chatReadCursorStore: ReturnType<typeof createChatReadCursorStore>;
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   readonly codeNavigationRevision: number;
   readonly codeProviderGroups: ReturnType<typeof buildModelPickerGroups>;
+  readonly workProviderGroups: ReturnType<typeof buildModelPickerGroups>;
   /**
    * The active Code thread's controller, handed over only while a tool that
    * reads it is on screen. The controller is a new object on every event of a
@@ -338,9 +340,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     bottomPanelSurfaces,
     bottomPanelTabs,
     canvasRevisionsByThread,
+    chatProviderGroups,
     chatReadCursorStore,
     codeNavigationRevision,
     codeProviderGroups,
+    workProviderGroups,
     codeThreadController,
     codeThreadControllers,
     codeThreadId,
@@ -555,7 +559,9 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             ? { codeThreadView }
             : {})}
           {...(codeDiffLayout === undefined ? {} : { codeDiffLayout })}
+          chatProviderGroups={chatProviderGroups}
           codeProviderGroups={codeProviderGroups}
+          workProviderGroups={workProviderGroups}
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           {...(navigatorDock === undefined ? {} : { navigator: navigatorDock })}
           planClient={planClient}

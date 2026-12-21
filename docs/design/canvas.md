@@ -4864,8 +4864,10 @@ agent co-editing cues without widening frame isolation.
   `attachmentIds`, so the host checks it against the thread exactly as a
   composer's picture. A frame the host cannot draw, a window that cannot
   stage a picture, or a thread whose model cannot read one while Sees images
-  cannot describe it (decided as that thread's composer decides) leaves its
-  marks as text alone. A message the host refuses drops the pictures it
+  cannot describe it leaves its marks as text alone. The window reads the
+  thread's model and asks the picker of the thread's own mode, wherever the
+  Canvas is open; a model the picker does not describe counts as one that
+  cannot read a picture, as the host counts it. A message the host refuses drops the pictures it
   staged; one the host never answered keeps them, and its retry resends the
   same message with the same pictures and queue version, so a host that took
   the first answers the retry as a duplicate. The picture is a copy of what the person

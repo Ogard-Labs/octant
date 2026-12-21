@@ -27,9 +27,9 @@ import { selectedModelReadsImages } from "../work/composer/useWorkComposerImages
  */
 export interface CanvasTurnPictures {
   /**
-   * Whether the thread takes a picture now, decided as its composer decides
-   * (`threadTakesPictures`) from the model the thread runs on and the
-   * picker's word for it.
+   * Whether the thread takes a picture now (`threadTakesPictures`), from the
+   * model the thread runs on and the picker's word for it in the thread's
+   * own mode.
    */
   readonly takesPictures: (input: {
     readonly mode: OctantMode;
@@ -59,18 +59,20 @@ export interface CanvasThreadModel {
 }
 
 /**
- * Whether a thread takes a picture, the way its composer decides: a model
- * the picker says reads images takes one, and one it says cannot takes one
- * only when Sees images could describe it. A model the picker never
- * described is left to the host, as the composer leaves it. A Sees images
- * answer that does not come is a no.
+ * Whether a thread takes a picture: a model the picker says reads images
+ * takes one, and any other takes one only when Sees images could describe
+ * it. The host counts a model it does not know reads images as one that
+ * cannot, so a model the picker does not describe counts the same way here:
+ * with nothing to describe the picture, the marks go as text rather than in
+ * a message the host refuses whole. A Sees images answer that does not come
+ * is a no.
  */
 export async function threadTakesPictures(input: {
   readonly model: CanvasThreadModel;
   readonly readsImages: boolean | undefined;
   readonly seesImages: (model: CanvasThreadModel) => Promise<SeesImagesAvailability>;
 }): Promise<boolean> {
-  if (input.readsImages !== false) return true;
+  if (input.readsImages === true) return true;
   const answer = await input.seesImages(input.model).catch(() => undefined);
   return answer?.kind === "available";
 }

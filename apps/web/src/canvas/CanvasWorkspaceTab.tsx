@@ -283,8 +283,10 @@ export interface CanvasWorkspaceTabProps {
     readonly prompt: string;
   }) => void;
   /**
-   * The models a Design Studio direction may run on: the Canvas's mode's own
-   * providers. Absent, Studio offers no directions.
+   * The picker's groups for the Canvas's own mode, which is its owning
+   * thread's: the models a Design Studio direction may run on, and the word
+   * on whether the thread's model reads a picture. Absent, Studio offers no
+   * directions and sends marks as text unless Sees images can describe them.
    */
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
   /** Opens a Canvas the document names, once the host has said this window may. */
@@ -2147,16 +2149,15 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                       threadId: String(reviseBase.originThreadId),
                     };
                     const ink = studioMarksInk();
-                    const groups = props.providerGroups;
+                    // The picker's word for the thread's model, from the
+                    // Canvas's own mode; with none, the model counts as one
+                    // that cannot read a picture, as the host counts it.
+                    const groups = props.providerGroups ?? [];
                     return stageStudioMarksPictures(
                       {
                         // A model that cannot read the picture, with nothing
                         // to describe it, gets the marks as text alone.
-                        ...(groups === undefined
-                          ? {}
-                          : {
-                              takesPictures: () => turnPictures.takesPictures({ ...where, groups }),
-                            }),
+                        takesPictures: () => turnPictures.takesPictures({ ...where, groups }),
                         framePicture: (frameId) => {
                           const frame = frameOf(frameId);
                           return frame === undefined

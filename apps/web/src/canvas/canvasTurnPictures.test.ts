@@ -4,11 +4,21 @@ import { threadTakesPictures } from "./canvasTurnPictures";
 const model = { providerInstanceId: "local", modelId: "words-only", projectId: "project-1" };
 
 describe("whether a thread takes a picture", () => {
-  it("takes one for a model that reads images, or one the picker never described", async () => {
+  it("takes one for a model that reads images without asking Sees images", async () => {
     const seesImages = vi.fn();
     expect(await threadTakesPictures({ model, readsImages: true, seesImages })).toBe(true);
-    expect(await threadTakesPictures({ model, readsImages: undefined, seesImages })).toBe(true);
     expect(seesImages).not.toHaveBeenCalled();
+  });
+
+  it("counts a model the picker never described as one that cannot read a picture, as the host does", async () => {
+    const refused = vi.fn(async () => ({
+      kind: "refused" as const,
+      reason: "Nothing describes images here.",
+    }));
+    expect(await threadTakesPictures({ model, readsImages: undefined, seesImages: refused })).toBe(
+      false,
+    );
+    expect(refused).toHaveBeenCalledWith(model);
   });
 
   it("asks Sees images for a model that cannot read one, and a missing answer is a no", async () => {

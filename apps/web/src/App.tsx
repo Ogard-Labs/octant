@@ -12947,6 +12947,7 @@ function LaunchedShell(
                       threadBrowserPages={threadBrowserPages}
                       canvasRevisionsById={canvasRevisionsById}
                       chatController={chatController}
+                      chatProviderGroups={chatProviderGroups}
                       chatReadCursorStore={chatReadCursorStore}
                       clients={launchedClients}
                       {...(workSettings.settings?.defaultStrict === true
@@ -13076,10 +13077,12 @@ function LaunchedShell(
                     bottomPanelSurfaces={bottomPanelSurfaces}
                     bottomPanelTabs={bottomPanelTabs}
                     canvasRevisionsByThread={canvasRevisionsByThread}
+                    chatProviderGroups={chatProviderGroups}
                     chatReadCursorStore={chatReadCursorStore}
                     clients={launchedClients}
                     codeNavigationRevision={machineChanges.codeNavigation}
                     codeProviderGroups={codeProviderGroups}
+                    workProviderGroups={workProviderGroups}
                     {...(toolsReadCodeController && activeCodeThreadId !== undefined
                       ? { codeThreadControllers, codeThreadId: activeCodeThreadId }
                       : {})}
