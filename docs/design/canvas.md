@@ -1960,9 +1960,10 @@ past those answers `unavailable`, "This computer is drawing other pictures.
 Try again in a moment." A host with no browser, or one that cannot
 draw the deck, answers `unavailable` with the reason, and the phone then
 shows the slide's title, its block as the phone draws blocks, its takeaway,
-the deck's header and footer, and the reason. The presenter's notes stay on
-the computer, and the phone's Copy snapshot lists the deck's slides by name
-and takeaway, without them.
+the deck's header and footer, and the reason. The phone reads the deck as
+the window does, notes included, but does not show the presenter's notes,
+and its Copy snapshot lists the deck's slides by name and takeaway, without
+them.
 
 ### Slides in a layout, builds, and the presenter view
 

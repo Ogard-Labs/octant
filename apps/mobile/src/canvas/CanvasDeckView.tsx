@@ -26,7 +26,8 @@ type SlidePicture =
  * slide when it is shown and keeps it while the deck is open. Where the
  * computer cannot draw (it has no browser, or the session is not allowed to
  * read the Canvas), the slide is its title and takeaway with its block as the
- * phone draws blocks. The presenter's notes stay on the computer.
+ * phone draws blocks. The deck it reads holds the presenter's notes, which
+ * it does not show.
  */
 export function CanvasDeckView(props: {
   readonly deck: CanvasDeckBlock;
