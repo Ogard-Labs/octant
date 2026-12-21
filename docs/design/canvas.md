@@ -2797,7 +2797,9 @@ drawn, so the copy stays inside the click that asked. Studio's notice says
 whether it was copied, and when the host refused the picture it gives the
 host's reason. Only a window on this computer is offered it, since the host
 draws the picture for no other reader: on a paired device Hand off neither
-lists nor names it.
+lists nor names it. A document-size design grows with its content and has no
+frame of a fixed size, so the host draws it no picture and Hand off offers
+neither Copy as PNG nor Export for it.
 Nothing leaves the computer: the clipboard is the person's own.
 
 ## Verification
@@ -4818,7 +4820,8 @@ agent co-editing cues without widening frame isolation.
   sheet at its own size, with no script; copies the picked or open frame with
   **Copy as PNG**; opens the Canvas's Export on the chosen frames (or the open
   one) alone, as PNGs or one PDF approved like any export, for a design that
-  runs no script on the Canvas's current version; starts a Code thread draft
+  runs no script and is not document-size, on the Canvas's current version;
+  starts a Code thread draft
   in the Canvas's Project with **Build in Code**; shows **Open on phone**, a
   QR code of the owning thread's `octant://hosts/…/threads/…` address for the
   phone app; and offers **Continue on phone…**, which saves Studio's edits

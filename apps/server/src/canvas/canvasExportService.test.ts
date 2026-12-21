@@ -544,6 +544,15 @@ describe("canvas export service", () => {
         runsScript: true,
         frames: [{ frameId: "start", title: "Start", html: "<h1>Start</h1>" }],
       },
+      {
+        blockId: "page",
+        schemaVersion: 26,
+        kind: "design",
+        title: "Page",
+        size: "document",
+        theme: "none",
+        frames: [{ frameId: "body", title: "Body", html: "<h1>Body</h1>" }],
+      },
     ];
     const doc: CanvasExportDocument = {
       ...document(),
@@ -554,6 +563,21 @@ describe("canvas export service", () => {
       doc,
       renderer: fakeRenderer(requests),
     });
+    // A document-size design has no frame of a fixed size to draw.
+    expect(
+      await service.framePicture({
+        canvasId,
+        versionId,
+        blockId: "page",
+        frameId: "body",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({
+      kind: "refused",
+      code: "unavailable",
+      message: "A document-size design has no frame picture. Export it whole.",
+    });
+    expect(requests).toEqual([]);
     const picture = await service.framePicture({
       canvasId,
       versionId,

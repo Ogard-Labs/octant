@@ -425,6 +425,7 @@ export function DesignStudio({
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
   const host = useDesignStudioHost();
   const running = block.runsScript === true;
+  const documentSize = block.size === "document";
   const [stage, setStage] = useState<"design" | "run">("design");
   const [responsive, setResponsive] = useState(false);
   const [picks, setPicks] = useState<ReadonlyArray<StudioPick>>([]);
@@ -1345,7 +1346,10 @@ export function DesignStudio({
         value: "send-phone",
       });
     }
-    if (host?.copyFrame !== undefined) {
+    // A document-size design is one page that grows with its content, not
+    // frames of a fixed size, so the host draws no picture of it and its
+    // frames cannot be chosen for an export; it exports whole, from the Canvas.
+    if (host?.copyFrame !== undefined && !documentSize) {
       items.push({
         label: "Copy as PNG",
         description: pickedFrameIds.length === 1 ? "The picked frame" : "The open frame",
@@ -1353,7 +1357,7 @@ export function DesignStudio({
       });
     }
     // A running design is one program, so it exports whole, from the Canvas.
-    if (host?.exportFrames !== undefined && !running) {
+    if (host?.exportFrames !== undefined && !running && !documentSize) {
       items.push({
         label: pickedFrameIds.length > 1 ? "Export chosen frames…" : "Export this frame…",
         description: "PNGs or one PDF, to an export destination",
@@ -1366,7 +1370,7 @@ export function DesignStudio({
       value: "print",
     });
     return items;
-  }, [host, pickedFrameIds.length, running]);
+  }, [documentSize, host, pickedFrameIds.length, running]);
   // The tooltip names only what the menu offers here.
   const handoffTooltip = useMemo(() => {
     const offered = new Set(handoffItems.map((item) => item.value));

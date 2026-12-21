@@ -859,8 +859,16 @@ export class CanvasExportService {
       return refused("unavailable", "This host has no browser to draw pictures with.");
     }
     const source = loaded.blocks.find((block) => String(block.blockId) === input.blockId);
-    if (source?.kind !== "design" || source.size === "document") {
+    if (source?.kind !== "design") {
       return refused("unavailable", "That design is no longer on the Canvas.");
+    }
+    // A document-size design is one page that grows with its content, with
+    // no frame of a fixed size to draw.
+    if (source.size === "document") {
+      return refused(
+        "unavailable",
+        "A document-size design has no frame picture. Export it whole.",
+      );
     }
     const frame = source.frames.find((entry) => String(entry.frameId) === input.frameId);
     if (frame === undefined)

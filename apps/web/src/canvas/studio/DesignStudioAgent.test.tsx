@@ -492,6 +492,24 @@ describe("Design Studio with the agent", () => {
     expect(screen.queryByRole("menuitem", { name: "Export this frame…" })).toBeNull();
   });
 
+  it("offers no frame picture or frame export for a document-size design, which exports whole", async () => {
+    const user = userEvent.setup();
+    render(
+      withHost(
+        { copyFrame: vi.fn(async () => ""), exportFrames: vi.fn() },
+        <DesignStudio
+          assetUrls={new Map()}
+          block={design({ size: "document" })}
+          onUpdateBlock={vi.fn()}
+        />,
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Hand off" }));
+    expect(await screen.findByRole("menuitem", { name: "Print this frame…" })).toBeTruthy();
+    expect(screen.queryByRole("menuitem", { name: "Copy as PNG" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Export this frame…" })).toBeNull();
+  });
+
   it("offers no agent menu where the Canvas cannot reach its thread", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Agent" })).toBeNull();
