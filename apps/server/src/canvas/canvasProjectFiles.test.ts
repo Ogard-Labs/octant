@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { searchProjectFilesForWindow } from "../canvasRoutes";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import { CanvasProjection } from "./canvasProjection";
+import { liveCodeDirectoryPort } from "../code/codeDirectoryPort";
 import { searchCanvasProjectFiles } from "./canvasProjectFiles";
 
 const folders: string[] = [];
@@ -78,20 +79,35 @@ describe("a search of a Canvas's Project files", () => {
     const names = Array.from({ length: CANVAS_PROJECT_FILE_MATCHES + 3 }, (_, index) => {
       return `notes/${String(index).padStart(2, "0")}.md`;
     });
-    const root = projectFolder(Object.fromEntries(names.map((name) => [name, "x"])));
+    // The Project's folder sits beside a file it must never offer.
+    const parent = projectFolder({
+      "notes-outside.md": "elsewhere",
+      ...Object.fromEntries(names.map((name) => [`project/${name}`, "x"])),
+    });
+    const root = join(parent, "project");
+    symlinkSync(join(parent, "notes-outside.md"), join(root, "notes", "linked-notes.md"));
+    // Each refusal comes first, so it is reached before the answer fills: a
+    // path that climbs out, one that is gone, and a listed link that leaves.
     const candidates = vi.fn(async () => ({
       status: "listed" as const,
-      paths: [...names, "notes/gone.md", "../outside.md"],
+      paths: ["../notes-outside.md", "notes/gone.md", "notes/linked-notes.md", ...names],
       truncated: false,
     }));
+    const lstat = vi.fn((path: string) => liveCodeDirectoryPort.lstat(path));
+    const port = { ...liveCodeDirectoryPort, lstat };
     const found = await searchCanvasProjectFiles({
       root,
       query: "notes",
       signal: new AbortController().signal,
+      port,
       candidates,
       protectedRefusal: guarded,
     });
     expect(candidates).toHaveBeenCalledTimes(1);
+    // The climbing path is refused by its name, before the host looks it up;
+    // the link is looked up, and refused because it leaves the folder.
+    expect(lstat).not.toHaveBeenCalledWith(expect.stringContaining("/../"));
+    expect(lstat).toHaveBeenCalledWith(expect.stringMatching(/\/notes\/linked-notes\.md$/u));
     expect(found).toEqual({
       kind: "listed",
       paths: names.slice(0, CANVAS_PROJECT_FILE_MATCHES),
