@@ -1,0 +1,214 @@
+import { decodeUtcTimestamp } from "@octant/contracts";
+import { decodeThreadPendingRequest, decodeWaitingAsk } from "@octant/contracts/pending-requests";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { workflowQuestionFixture } from "../automation/workflows/workflowTestFixtures";
+import {
+  codeQuestion,
+  pendingIds,
+  workChildApproval,
+} from "../palette/pendingRequests.test-fixtures";
+import { DecisionsView } from "./DecisionsView";
+import { decision, decisionsFixture, suggestion } from "./decisions.test-fixtures";
+
+function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
+  const fixture = decisionsFixture(overrides);
+  const { shared } = fixture.decisions;
+  if (shared?.read.status !== "ready") throw new Error("Expected a shared Decisions read.");
+  const { requests } = shared.read;
+  const code = fixture.decisions.answerClients.codeClient;
+  const putEvidence = vi.spyOn(code, "putEvidence");
+  const execute = vi.spyOn(code, "executeOperation");
+  const client = {
+    list: vi.fn(),
+    listDecisions: vi.fn(async () => ({ requests, truncated: false })),
+    resolveDecision: vi.fn(async () => true),
+    defer: vi.fn(async () => true),
+  };
+  const refresh = vi.fn();
+  const props = {
+    ...fixture,
+    onOpenSource: vi.fn(),
+    decisions: {
+      ...fixture.decisions,
+      shared: { ...shared, refresh },
+      answerClients: { ...fixture.decisions.answerClients, pendingRequestClient: client },
+      pendingRequestClient: client,
+      onOpenThread: vi.fn(),
+      onOpenAsk: vi.fn(),
+    },
+  };
+  return { props, user: userEvent.setup(), putEvidence, execute, client, refresh };
+}
+
+describe("Decisions", () => {
+  it("keeps a separate choice and source for each turn in a thread, sending only on Reply", async () => {
+    const earlier = decodeThreadPendingRequest({
+      ...decision,
+      historical: true,
+      deferralKey: "d".repeat(64),
+      requestedAt: "2026-10-06T08:00:00.000Z",
+      text: "Should I open an issue?",
+      answer: {
+        threadId: pendingIds.codeThread,
+        checkoutId: pendingIds.checkout,
+        operationId: pendingIds.attempt,
+      },
+    });
+    const { props, user, execute, putEvidence, client } = setup({ requests: [decision, earlier] });
+    render(<DecisionsView {...props} />);
+    const [first, second] = screen.getAllByRole("group", {
+      name: "Fix the parser asks you to decide",
+    });
+    if (!first || !second) throw new Error("Expected both decisions.");
+    expect(within(first).getByText(earlier.text)).toBeInTheDocument();
+    expect(within(first).getByText("Earlier turn")).toBeInTheDocument();
+    await user.click(within(first).getByRole("button", { name: "View original" }));
+    expect(props.onOpenSource).toHaveBeenCalledWith(earlier);
+    await user.click(within(first).getByRole("button", { name: /Open it.*Recommended/ }));
+    expect(within(second).getByRole("button", { name: "Reply" })).toBeDisabled();
+    expect(putEvidence).not.toHaveBeenCalled();
+    await user.click(within(first).getByRole("button", { name: "Reply" }));
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(client.listDecisions).toHaveBeenCalledWith(earlier.threadId);
+    expect(putEvidence).toHaveBeenCalledWith(
+      pendingIds.codeThread,
+      expect.stringContaining(earlier.text),
+    );
+    expect(putEvidence).toHaveBeenCalledWith(
+      pendingIds.codeThread,
+      expect.stringContaining("Open it"),
+    );
+    expect(client.resolveDecision).toHaveBeenCalledWith({
+      key: earlier.deferralKey,
+      outcome: "answered",
+      threadId: earlier.threadId,
+    });
+    expect(client.list).not.toHaveBeenCalled();
+  });
+
+  it("does not send a current choice after a newer turn or a deferral in another window", async () => {
+    const { props, user, execute, putEvidence, client, refresh } = setup({ requests: [decision] });
+    render(<DecisionsView {...props} />);
+    await user.click(screen.getByRole("button", { name: /Open it.*Recommended/ }));
+    for (const change of [{ historical: true }, { deferredUntil: "2026-10-06T12:00:00.000Z" }]) {
+      client.listDecisions.mockResolvedValueOnce({
+        requests: [decodeThreadPendingRequest({ ...decision, ...change })],
+        truncated: false,
+      });
+      refresh.mockClear();
+      await user.click(screen.getByRole("button", { name: "Reply" }));
+      await waitFor(() => expect(refresh).toHaveBeenCalled());
+      expect(putEvidence).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalled();
+      expect(client.resolveDecision).not.toHaveBeenCalled();
+    }
+  });
+
+  it("shows requests from agents and host services and keeps thread-only answers in the thread", async () => {
+    const ask = decodeWaitingAsk({
+      kind: "routine-proposal",
+      askId: pendingIds.approval,
+      threadId: pendingIds.workThread,
+      mode: "work",
+      threadTitle: "Report schedule",
+      requestedAt: suggestion.requestedAt,
+      text: "Run the report every Friday?",
+    });
+    const { props, user } = setup({
+      asks: [ask],
+      workflowQuestions: [workflowQuestionFixture()],
+    });
+    const { rerender } = render(<DecisionsView {...props} />);
+    const open = within(screen.getByRole("region", { name: "Open" }));
+    expect(open.getByText(/triage asks/)).toBeInTheDocument();
+    expect(open.getByText(ask.text)).toBeInTheDocument();
+    expect(open.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
+    await user.click(open.getByRole("button", { name: "Review request" }));
+    expect(props.decisions.onOpenThread).toHaveBeenCalledWith(workChildApproval());
+    await user.click(open.getByRole("button", { name: "Open thread" }));
+    expect(props.decisions.onOpenAsk).toHaveBeenCalledWith(ask);
+    const later = within(screen.getByRole("region", { name: "Later" }));
+    expect(later.getByText("Which chart should lead the summary?")).toBeInTheDocument();
+    expect(later.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
+
+    rerender(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    expect(screen.getByText(decision.text)).toBeInTheDocument();
+    expect(screen.getByText(suggestion.text)).toBeInTheDocument();
+    expect(screen.queryByText(ask.text)).not.toBeInTheDocument();
+    expect(screen.queryByText(/triage asks/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Later" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Review request" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Back to workspace" })).not.toBeInTheDocument();
+  });
+
+  it("keeps inferred questions separate and never answers or approves one", async () => {
+    const { props, client, user, refresh, execute } = setup();
+    render(<DecisionsView {...props} />);
+    const suggested = within(screen.getByRole("region", { name: "Suggested" }));
+    expect(suggested.getByText(suggestion.text)).toBeInTheDocument();
+    expect(suggested.getByText("Two saved examples still use that format.")).toBeInTheDocument();
+    expect(suggested.queryByText(suggestion.excerpt)).not.toBeInTheDocument();
+    expect(suggested.queryByRole("button", { name: /Reply|Approve|Deny/ })).not.toBeInTheDocument();
+    await user.click(suggested.getByRole("button", { name: "View original" }));
+    expect(props.onOpenSource).toHaveBeenCalledWith(suggestion);
+    await user.click(suggested.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Dismiss" }));
+    expect(client.resolveDecision).toHaveBeenCalledWith({
+      key: suggestion.deferralKey,
+      threadId: suggestion.threadId,
+      outcome: "dismissed",
+    });
+    expect(execute).not.toHaveBeenCalled();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("can defer a suggestion and bring it back without changing the thread", async () => {
+    const { props, user, client, execute } = setup({ requests: [] });
+    const { rerender } = render(<DecisionsView {...props} />);
+    await user.click(screen.getByRole("button", { name: "Remind me about this suggestion" }));
+    await user.click(await screen.findByRole("menuitem", { name: "In 1 hour" }));
+    const target = { key: suggestion.deferralKey, threadId: suggestion.threadId };
+    expect(client.defer).toHaveBeenCalledWith({ ...target, until: expect.any(String) });
+    const deferredUntil = decodeUtcTimestamp("2026-10-06T09:00:00.000Z");
+    const next = setup({ requests: [], suggestions: [{ ...suggestion, deferredUntil }] });
+    rerender(<DecisionsView {...next.props} />);
+    expect(screen.queryByRole("region", { name: "Suggested" })).not.toBeInTheDocument();
+    const later = within(screen.getByRole("region", { name: "Later" }));
+    await user.click(later.getByRole("button", { name: "Bring back now" }));
+    expect(next.client.defer).toHaveBeenCalledWith({ ...target, until: null });
+    expect(execute).not.toHaveBeenCalled();
+    expect(next.execute).not.toHaveBeenCalled();
+  });
+
+  it("only closes structured decisions and reports a refused change", async () => {
+    const { props, client, user, execute } = setup({
+      requests: [codeQuestion(), decision],
+      suggestions: [],
+    });
+    client.resolveDecision.mockResolvedValueOnce(false);
+    render(<DecisionsView {...props} />);
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mark superseded" }));
+    expect(client.resolveDecision).toHaveBeenCalledWith({
+      key: decision.deferralKey,
+      threadId: decision.threadId,
+      outcome: "superseded",
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent("This item changed");
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an unavailable or partial read from a quiet thread", async () => {
+    const { props, refresh, user } = setup({ unavailable: true });
+    const { rerender } = render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    expect(screen.queryByText(decision.text)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    rerender(<DecisionsView {...decisionsFixture({ truncated: true })} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
+    rerender(<DecisionsView {...decisionsFixture()} threadId={pendingIds.chatThread} />);
+    expect(screen.getByText("No decisions waiting in this thread.")).toBeInTheDocument();
+  });
+});

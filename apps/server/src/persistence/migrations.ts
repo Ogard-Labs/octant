@@ -3404,6 +3404,12 @@ CREATE INDEX validation_evidence_authority_idx
          );
     `,
   },
+  {
+    version: 143,
+    name: "accept_decision_resolutions",
+    // Older readers cannot replay decision.resolved@1.
+    sql: "SELECT 1;",
+  },
 ];
 
 interface AppliedMigrationRow {

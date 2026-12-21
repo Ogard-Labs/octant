@@ -12,7 +12,7 @@ import {
   CirclePause,
   Clock,
 } from "../ui/icons";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { elapsedLabel } from "../lib/relativeTime";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { modeIcons } from "../shell/ModeSwitcher";
@@ -73,10 +73,13 @@ export interface PendingRequestRowProps {
    * its provider: it keeps the wait, the text, and the answers.
    */
   readonly embedded?: boolean;
-  /** A short Home slot, a Board disclosure, or an Inbox choice confirmed with Reply. */
-  readonly presentation?: "slot" | "board" | "inbox";
+  /** Home slot, Board disclosure, or a choice confirmed with Reply in Inbox and Decisions. */
+  readonly presentation?: "slot" | "board" | "inbox" | "decisions";
   /** Another choice is open in the Inbox. Keep this request's draft while folded. */
   readonly onShowChoices?: (() => void) | undefined;
+  /** The Decisions view can go to the original turn and close just its decision. */
+  readonly decisionActions?: (busy: boolean) => ReactNode;
+  readonly resolvingDecision?: boolean;
   /** Deliver the answer through the mode's own command; the row never knows how. */
   readonly onAnswer: (
     request: ThreadPendingRequest,
@@ -144,7 +147,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const [presetId, setPresetId] = useState<string>();
   const presets = resolveSnoozePresets(new Date(props.now));
   const selectedPreset = presets.find((preset) => preset.id === presetId);
-  const inbox = props.presentation === "inbox";
+  const inbox = props.presentation === "inbox" || props.presentation === "decisions";
   const focusAfterOpening = useRef(false);
   const titleButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -162,7 +165,8 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   useEffect(() => {
     if (noteOpen) noteField.current?.focus();
   }, [noteOpen]);
-  const [busy, setBusy] = useState(false);
+  const [sending, setSending] = useState(false);
+  const busy = sending || props.resolvingDecision === true;
   const [notice, setNotice] = useState<string | undefined>(undefined);
   // What this row answered, so a slot that keeps the row after the request
   // leaves the list can say so.
@@ -193,7 +197,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
 
   async function answer(response: PendingRequestResponse) {
     if (busy || !open || deferred) return;
-    setBusy(true);
+    setSending(true);
     setNotice(undefined);
     try {
       const result = await props.onAnswer(request, response);
@@ -204,11 +208,11 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         setAnswered(response);
         return;
       }
-      setBusy(false);
+      setSending(false);
       setNotice(result.message);
     } catch {
       if (!mounted.current) return;
-      setBusy(false);
+      setSending(false);
       setNotice("Could not send that answer. Try again.");
     }
   }
@@ -244,7 +248,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
 
   async function defer(until: string | null) {
     if (busy || props.onDefer === undefined) return;
-    setBusy(true);
+    setSending(true);
     setNotice(undefined);
     try {
       if (await props.onDefer(request, until)) {
@@ -254,7 +258,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     } catch {
       setNotice("The attention change could not be confirmed. Refresh before trying again.");
     } finally {
-      if (mounted.current) setBusy(false);
+      if (mounted.current) setSending(false);
     }
   }
 
@@ -450,6 +454,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         {decision?.urgent === true ? (
           <span className="oct-meta pending-request__urgent">Urgent</span>
         ) : null}
+        {props.presentation === "decisions" && decision?.historical ? (
+          <span className="oct-meta">Earlier turn</span>
+        ) : null}
         {differs ? (
           <span className="oct-meta pending-request__differs">Second opinion differs</span>
         ) : null}
@@ -485,7 +492,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           Octant restarted while this was waiting, so it did not run.
         </p>
       )}
-      {deferred ? null : (
+      {deferred && props.presentation !== "decisions" ? null : (
         <p className="oct-row-detail pending-request__text" title={request.text}>
           {request.text}
         </p>
@@ -507,6 +514,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         </p>
       ) : null}
       {confirmChoice && !deferred ? null : deferral}
+      {deferred && open && props.decisionActions !== undefined ? (
+        <div className="pending-request__actions">{props.decisionActions(busy)}</div>
+      ) : null}
       {open && compact ? (
         <OctantButton
           className="board-card-request__answer"
@@ -661,15 +671,19 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                   Add note
                 </OctantButton>
               )}
-              <OctantButton
-                disabled={busy}
-                onClick={() => props.onOpenThread(request)}
-                size="sm"
-                type="button"
-                variant="ghost"
-              >
-                {confirmChoice ? "Open thread" : "Reply…"}
-              </OctantButton>
+              {decision !== undefined && props.decisionActions !== undefined ? (
+                props.decisionActions(busy)
+              ) : (
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => props.onOpenThread(request)}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {confirmChoice ? "Open thread" : "Reply…"}
+                </OctantButton>
+              )}
               {confirmChoice ? (
                 <OctantButton
                   className="pending-request__reply"

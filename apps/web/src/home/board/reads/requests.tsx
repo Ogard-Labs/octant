@@ -47,7 +47,10 @@ export function useWaitingRequestsReading(
   useEffect(() => {
     if (generation > 0) refreshRef.current();
   }, [generation]);
-  if (source === undefined) {
+  if (
+    source === undefined ||
+    (source.shared?.read.status === "ready" && source.shared.read.unavailable)
+  ) {
     return {
       status: "unavailable",
       sentence: "This window cannot see what waits for you.",

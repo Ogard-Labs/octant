@@ -33,6 +33,18 @@ describe("parseTurnDecision", () => {
     });
   });
 
+  it("identifies a replacement only by a valid earlier question in the block", () => {
+    const options = [{ label: "Yes", recommended: true }];
+    const replacing = (supersedes: unknown) =>
+      parseTurnDecision(reply(JSON.stringify({ ask, options, supersedes })));
+    expect(replacing("  Where should we open the PR?  ")?.supersedes).toBe(
+      "Where should we open the PR?",
+    );
+    for (const invalid of [true, null, " ", "Which?\nWhat?", "a".repeat(111)]) {
+      expect(replacing(invalid)).toBeUndefined();
+    }
+  });
+
   it("reads why, urgency and option details, and trims them", () => {
     expect(
       parseTurnDecision(

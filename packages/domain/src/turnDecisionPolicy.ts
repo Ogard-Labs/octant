@@ -15,6 +15,8 @@ import {
  */
 export interface TurnDecision {
   readonly ask: string;
+  /** Only this exact earlier ask in the same thread is replaced by the new decision. */
+  readonly supersedes?: string;
   /** The context the person needs to choose, one line. */
   readonly why?: string;
   /** The agent's own claim that waiting has a cost that grows soon. */
@@ -88,6 +90,7 @@ export function readTurnDecisionBlock(body: string): TurnDecision | undefined {
   if (typeof parsed !== "object" || parsed === null) return undefined;
   const record = parsed as {
     readonly ask?: unknown;
+    readonly supersedes?: unknown;
     readonly why?: unknown;
     readonly urgent?: unknown;
     readonly options?: unknown;
@@ -105,6 +108,8 @@ export function readTurnDecisionBlock(body: string): TurnDecision | undefined {
   }
   const why = readOptionalLine(record.why, MAX_TURN_DECISION_WHY_LENGTH);
   if (why === null) return undefined;
+  const supersedes = readOptionalLine(record.supersedes, MAX_TURN_DECISION_ASK_LENGTH);
+  if (supersedes === null) return undefined;
   if (record.urgent !== undefined && typeof record.urgent !== "boolean") return undefined;
   const options: Array<TurnDecision["options"][number]> = [];
   for (const entry of record.options as ReadonlyArray<unknown>) {
@@ -137,6 +142,7 @@ export function readTurnDecisionBlock(body: string): TurnDecision | undefined {
   if (new Set(options.map((option) => option.label)).size !== options.length) return undefined;
   return {
     ask,
+    ...(supersedes === undefined ? {} : { supersedes }),
     ...(why === undefined ? {} : { why }),
     ...(record.urgent === true ? { urgent: true } : {}),
     options,
@@ -144,10 +150,9 @@ export function readTurnDecisionBlock(body: string): TurnDecision | undefined {
 }
 
 /**
- * Whether a thread's decision is still open. It lasts from its turn's end
- * until the thread takes another turn (the asking turn is then no longer the
- * latest one that completed), or the person completes, snoozes, or archives
- * the thread. A turn that was interrupted or failed asked nothing.
+ * Whether a surface that shows only the latest turn may show its decision.
+ * Earlier decisions have a separate lifetime in the thread's decision history.
+ * A turn that was interrupted or failed asked nothing.
  */
 export function turnDecisionIsOpen(input: {
   readonly latestTurnCompleted: boolean;

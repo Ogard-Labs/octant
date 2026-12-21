@@ -19,6 +19,7 @@ const BrowserModule = lazy(() => import("../dockModules/BrowserModule"));
 const FilesModule = lazy(() => import("../dockModules/FilesModule"));
 const DocumentModule = lazy(() => import("../dockModules/DocumentModule"));
 const PlanModule = lazy(() => import("../dockModules/PlanModule"));
+const DecisionsModule = lazy(() => import("../dockModules/DecisionsModule"));
 const TasksModule = lazy(() => import("../dockModules/TasksModule"));
 const DeliveryModule = lazy(() => import("../dockModules/DeliveryModule"));
 const ReviewModule = lazy(() => import("../dockModules/ReviewModule"));
@@ -191,6 +192,7 @@ export const dockModuleInputs = {
     "workProviderGroups",
     "writtenCanvasId",
   ],
+  decisions: ["subject", "decisionAccess"],
   tasks: ["subject"],
 } as const satisfies Readonly<
   Record<RightUtilityDockSurfaceId, ReadonlyArray<keyof ThreadUtilityDockContentProps>>
@@ -231,6 +233,7 @@ export const dockModules: Readonly<
   debug: (props) => createElement(RunDebugModule, inputs(props, dockModuleInputs.debug)),
   vitals: (props) => createElement(VitalsModule, inputs(props, dockModuleInputs.vitals)),
   artifacts: (props) => createElement(ArtifactsModule, inputs(props, dockModuleInputs.artifacts)),
+  decisions: (props) => createElement(DecisionsModule, inputs(props, dockModuleInputs.decisions)),
   tasks: (props) => createElement(TasksModule, inputs(props, dockModuleInputs.tasks)),
   environment: () => createElement(EnvironmentModule, {}),
 };

@@ -116,7 +116,7 @@ describe("SidebarDestinationSettings", () => {
 
     await user.click(screen.getByRole("button", { name: "Move Inbox down" }));
     expect(onChange).toHaveBeenLastCalledWith({
-      order: ["new-thread", "todos", "inbox"],
+      order: ["new-thread", "decisions", "inbox"],
       visibility: [],
     });
     expect(screen.getByText(/^Inbox moved to position 3 of \d+\.$/)).toBeInTheDocument();

@@ -1,3 +1,4 @@
+import type { PendingRequestClient } from "@octant/client-runtime/pending-request-client";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
@@ -63,6 +64,7 @@ export const NOT_SENT: PendingRequestAnswerResult = {
  * client is here beside its request client.
  */
 export interface PendingRequestAnswerClients {
+  readonly pendingRequestClient?: PendingRequestClient | undefined;
   readonly chatClient: ChatClient;
   readonly codeClient: CodeClient;
   readonly workRequestClient: WorkRequestClient;
@@ -346,6 +348,38 @@ export async function answerPendingRequest(
       if (!request.options.some((option) => option.label === response.label)) {
         return NOT_DELIVERED;
       }
+      const attention = clients.pendingRequestClient;
+      const key = request.deferralKey;
+      if (request.historical && (key === undefined || attention?.listDecisions === undefined))
+        return NOT_SENT;
+      if (key !== undefined && attention?.listDecisions !== undefined) {
+        // A current card can become historical in another window. Never send
+        // its bare option as an answer to a newer choice.
+        const live = await attention.listDecisions(request.threadId);
+        if (
+          !live.requests.some(
+            (row) =>
+              row.kind === "decision" &&
+              row.threadId === request.threadId &&
+              row.deferralKey === key &&
+              row.historical === request.historical &&
+              (row.deferredUntil === undefined || row.deferredUntil === request.deferredUntil),
+          )
+        )
+          return NOT_SENT;
+      }
+      const prompt = request.historical
+        ? "Regarding “" + request.text + "”\n\n" + decisionPrompt(response)
+        : decisionPrompt(response);
+      const sent = async (): Promise<PendingRequestAnswerResult> => {
+        if (key !== undefined && attention?.resolveDecision !== undefined) {
+          // The turn has already started. A failed acknowledgement must never invite a duplicate send.
+          await attention
+            .resolveDecision({ threadId: request.threadId, key, outcome: "answered" })
+            .catch(() => false);
+        }
+        return { status: "answered" };
+      };
       if (request.mode === "code") {
         const started = await clients.codeClient.executeOperation({
           kind: "start-provider-turn",
@@ -353,13 +387,10 @@ export async function answerPendingRequest(
           threadId: request.answer.threadId,
           checkoutId: request.answer.checkoutId,
           sessionId: decodeProviderSessionId(globalThis.crypto.randomUUID()),
-          prompt: await clients.codeClient.putEvidence(
-            request.answer.threadId,
-            decisionPrompt(response),
-          ),
+          prompt: await clients.codeClient.putEvidence(request.answer.threadId, prompt),
         });
         if (started.kind === "provider-turn-state" && started.state === "running") {
-          return { status: "answered" };
+          return sent();
         }
         const refusal =
           started.kind === "operation-failed"
@@ -374,10 +405,10 @@ export async function answerPendingRequest(
         requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
         threadId: request.answer.threadId,
         turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
-        prompt: decisionPrompt(response),
+        prompt,
         authority: request.answer.authority,
       });
-      return started.kind === "accepted" ? { status: "answered" } : NOT_SENT;
+      return started.kind === "accepted" ? sent() : NOT_SENT;
     }
     if (request.kind === "approval") {
       if (response.kind === "choice") return NOT_DELIVERED;

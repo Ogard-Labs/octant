@@ -190,7 +190,8 @@ export function SidebarRail(props: SidebarRailProps) {
             return Icon === undefined ? null : (
               <RailButton
                 active={destination.active}
-                {...(destination.id === "inbox" && destination.count !== undefined
+                {...((destination.id === "inbox" || destination.id === "decisions") &&
+                destination.count !== undefined
                   ? { badge: destination.count }
                   : {})}
                 icon={Icon}

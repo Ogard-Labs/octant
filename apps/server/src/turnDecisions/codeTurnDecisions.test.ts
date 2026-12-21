@@ -10,6 +10,7 @@ import {
 import { decodeCodeOperationEventFrame } from "@octant/contracts/code-operation-events";
 import { describe, expect, it, vi } from "vitest";
 import type { ProjectedCodeRuntimeWork } from "../persistence/codeProjection";
+import { DecisionHistory, type DecisionHistoryRead } from "./decisionHistory";
 import { CodeTurnDecisions } from "./codeTurnDecisions";
 
 const now = "2026-10-09T09:00:00.000Z";
@@ -91,10 +92,18 @@ describe("Code turn decisions", () => {
     for (const rest of [
       { lifecycle: "archived" as const },
       { completedAt: now },
+      { markedDoneAt: now },
       { snooze: { until: "2026-10-10T09:00:00.000Z", at: now } },
     ]) {
-      const { decisions } = fixture({ message: [decisionBlock], thread: rest });
+      const { decisions, sources } = fixture({ message: [decisionBlock], thread: rest });
       expect(await decisions.listForWindow(windowId)).toEqual([]);
+      expect(
+        await decisions.listForWindow(windowId, {
+          history: new DecisionHistory(),
+          suggestions: [],
+        }),
+      ).toEqual([]);
+      expect(sources.replay).not.toHaveBeenCalled();
     }
   });
 
@@ -110,6 +119,53 @@ describe("Code turn decisions", () => {
   it("lists nothing once a newer turn has started", async () => {
     const { decisions } = fixture({ message: [decisionBlock], newerTurn: "running" });
     expect(await decisions.listForWindow(windowId)).toEqual([]);
+  });
+
+  it("keeps older asks and excludes private reasoning from suggested questions", async () => {
+    const question = "Should I update the guide?";
+    const { decisions } = fixture({
+      message: [question + "\n\n", decisionBlock],
+      reasoning: "Should I publish this?",
+      newerTurn: "running",
+    });
+    const read: DecisionHistoryRead = { history: new DecisionHistory(), suggestions: [] };
+    expect(await decisions.listForWindow(windowId, read)).toMatchObject([
+      { text: "Merge it now?", historical: true, answer: { operationId: asking } },
+    ]);
+    expect(read.suggestions).toMatchObject([
+      { mode: "code", threadId, sourceTurnId: asking, sourceOffset: 0, text: question },
+    ]);
+  });
+
+  it("rechecks authority without replaying unchanged history and never reads an unauthorized reply", async () => {
+    const { decisions, sources } = fixture({ message: [decisionBlock] });
+    const history = new DecisionHistory();
+    for (let i = 0; i < 2; i++)
+      await decisions.listForWindow(windowId, { history, suggestions: [] });
+    expect(sources.replay).toHaveBeenCalledOnce();
+    expect(sources.admitsTurn).toHaveBeenCalledTimes(2);
+    const hidden = fixture({ message: [decisionBlock], admitted: false });
+    expect(await hidden.decisions.listForWindow(windowId, { history, suggestions: [] })).toEqual(
+      [],
+    );
+    expect(hidden.sources.replay).not.toHaveBeenCalled();
+    expect(hidden.sources.runtimeWorks).not.toHaveBeenCalled();
+  });
+
+  it("drops both cached decisions and suggestions after a conversation rewind", async () => {
+    const { sources } = fixture({ message: ["Should I update the guide?\n\n", decisionBlock] });
+    const rewound = new Set<string>();
+    const decisions = new CodeTurnDecisions({ ...sources, rewoundTurnIds: () => rewound });
+    const history = new DecisionHistory();
+    const before: DecisionHistoryRead = { history, suggestions: [] };
+    expect(await decisions.listForWindow(windowId, before)).toHaveLength(1);
+    expect(before.suggestions).toHaveLength(1);
+    rewound.add(asking);
+    const after: DecisionHistoryRead = { history, suggestions: [] };
+    expect(await decisions.listForWindow(windowId, after)).toEqual([]);
+    expect(after.suggestions).toEqual([]);
+    expect(await decisions.listForWindow(windowId)).toEqual([]);
+    expect(sources.replay).toHaveBeenCalledOnce();
   });
 
   it("reads a finished reply once and reads again after a reply it could not read", async () => {

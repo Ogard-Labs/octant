@@ -827,6 +827,14 @@ import type {
 import { answerPendingRequest, type ChildPendingRequest } from "./pendingRequests/pendingRequests";
 import { SidebarPendingRequestsProvider } from "./projects/sidebarPendingRequests";
 import { usePendingRequests } from "./palette/usePendingRequests";
+import {
+  createDecisionAccess,
+  currentPendingRead,
+  decisionCount,
+  decisionWakeTimes,
+} from "./decisions/decisionAccess";
+import { coordinatorTitleByWorker } from "./code/codeBoardGrouping";
+import { useDebouncedValue } from "./lib/useDebouncedValue";
 import { usePendingRequests as usePendingRequestRead } from "./pendingRequests/usePendingRequests";
 import {
   createLazyWorkflowRunsAccess,
@@ -926,6 +934,9 @@ const GitHubIssueBrowser = lazy(() =>
   import("./github/GitHubIssueBrowser").then(({ GitHubIssueBrowser }) => ({
     default: GitHubIssueBrowser,
   })),
+);
+const LazyDecisions = lazy(() =>
+  import("./decisions/DecisionsView").then((m) => ({ default: m.DecisionsView })),
 );
 const ReaderPagesContainer = lazy(() =>
   import("./app/ReaderPagesContainer").then(({ ReaderPagesContainer }) => ({
@@ -1636,6 +1647,7 @@ function LaunchedShell(
   const [codePullRequestsOpen, setCodePullRequestsOpen] = useState(false);
   // Deliberately not cleared on mode switch: what waits on the user spans
   // every mode, so the Inbox survives moving between them.
+  const [decisionsOpen, setDecisionsOpen] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(false);
   // The person's to-do list spans every mode, as the Inbox does.
   const [todosOpen, setTodosOpen] = useState(false);
@@ -2879,7 +2891,7 @@ function LaunchedShell(
   // card sends it; the palette adds no route of its own.
   const answerNeedsYouDecision = (request: DecisionPendingRequest, option: string): void => {
     void answerPendingRequest(
-      { chatClient, codeClient, workRequestClient, workTurnClient },
+      { chatClient, codeClient, pendingRequestClient, workRequestClient, workTurnClient },
       request,
       { kind: "choice", label: option },
     ).then((outcome) => {
@@ -4006,6 +4018,7 @@ function LaunchedShell(
     railPlaceholder !== undefined ||
     threadBoardOpen ||
     codePullRequestsOpen ||
+    decisionsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
@@ -4103,12 +4116,22 @@ function LaunchedShell(
     () => pendingRequestWorkspaceScopeKey(controller.workspace),
     [controller.workspace],
   );
-  const windowPendingRequestRead = usePendingRequestRead(pendingRequestClient, {
-    feedRevision:
-      machineChanges.workNavigation + machineChanges.codeNavigation + machineChanges.toolApprovals,
-    settings: pendingRequestSettingsKey,
-    workspace: pendingRequestWorkspaceKey,
-  });
+  const settledChatRevision = useDebouncedValue(machineChanges.chatNavigation, 350);
+  const decisionRevision =
+    settledChatRevision +
+    machineChanges.workNavigation +
+    machineChanges.codeNavigation +
+    machineChanges.toolApprovals;
+  const decisionRead = usePendingRequestRead(
+    pendingRequestClient,
+    {
+      feedRevision: decisionRevision,
+      settings: pendingRequestSettingsKey,
+      workspace: pendingRequestWorkspaceKey,
+    },
+    "window",
+  );
+  const windowPendingRequestRead = useMemo(() => currentPendingRead(decisionRead), [decisionRead]);
   const threadFoldersController = useThreadFolders({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
     mode: visibleModeOf(activeMode),
@@ -7621,7 +7644,7 @@ function LaunchedShell(
       workNavigation.navigation,
     ],
   );
-  const snoozeClockNow = useSnoozeClock(snoozeUntil);
+  const snoozeClockNow = useSnoozeClock([...snoozeUntil, ...decisionWakeTimes(decisionRead.read)]);
   const navigationModel = useMemo(() => {
     // A worker names its coordinator by title only while that coordinator is
     // still in the list; an archived one leaves the worker an ordinary row.
@@ -8068,6 +8091,7 @@ function LaunchedShell(
     homeOpen,
     projectsListOpen,
     selectedProjectTabId ?? "",
+    decisionsOpen,
     inboxOpen,
     todosOpen,
     reviewOpen,
@@ -8265,6 +8289,7 @@ function LaunchedShell(
       openImageLibrary,
       openHome,
       openInbox,
+      openDecisions,
       openTodos,
       openLinearIssues,
       openLinkInApp,
@@ -8551,7 +8576,13 @@ function LaunchedShell(
       pendingRequestClient === undefined
         ? undefined
         : {
-            answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+            answerClients: {
+              chatClient,
+              codeClient,
+              pendingRequestClient,
+              workRequestClient,
+              workTurnClient,
+            },
             chatRevision: sidebarChatRevision,
             now: snoozeClockNow.getTime(),
             shared: windowPendingRequestRead,
@@ -8660,6 +8691,7 @@ function LaunchedShell(
     homeOpen ||
     projectsListOpen ||
     railPlaceholder !== undefined ||
+    decisionsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
@@ -8679,6 +8711,7 @@ function LaunchedShell(
     homeOpen,
     projectsListOpen,
     railPlaceholder !== undefined,
+    decisionsOpen,
     inboxOpen,
     todosOpen,
     reviewOpen,
@@ -8739,6 +8772,52 @@ function LaunchedShell(
     sidePanelMaximizable &&
     sidePanelMaximizedFor !== undefined &&
     sidePanelMaximizedFor === maximizeKey;
+  const decisionCoordinators = useMemo(
+    () => coordinatorTitleByWorker(codeController.navigation),
+    [codeController.navigation],
+  );
+  const decisionAccess = useMemo(
+    () =>
+      pendingRequestClient === undefined
+        ? undefined
+        : createDecisionAccess(
+            {
+              answerClients: { chatClient, codeClient, workRequestClient, workTurnClient },
+              askClients: needsYouAskClients,
+              coordinatorTitles: decisionCoordinators,
+              feedRevision: decisionRevision,
+              now: snoozeClockNow.getTime(),
+              pendingRequestClient,
+              projectNames: workingNowProjectNames,
+              settings: pendingRequestSettingsKey,
+              workspace: pendingRequestWorkspaceKey,
+              shared: decisionRead,
+            },
+            actions,
+            isNarrow || sidePanelMaximized,
+            { asks: otherComputerAsks, onOpen: openPairedComputerThreadLatest },
+          ),
+    [
+      actions,
+      chatClient,
+      codeClient,
+      decisionCoordinators,
+      otherComputerAsks,
+      openPairedComputerThreadLatest,
+      decisionRead,
+      decisionRevision,
+      isNarrow,
+      needsYouAskClients,
+      pendingRequestClient,
+      pendingRequestSettingsKey,
+      pendingRequestWorkspaceKey,
+      sidePanelMaximized,
+      snoozeClockNow,
+      workingNowProjectNames,
+      workRequestClient,
+      workTurnClient,
+    ],
+  );
   useEffect(() => {
     if (sidePanelMaximizedFor !== undefined && !sidePanelMaximized) {
       setSidePanelMaximizedFor(undefined);
@@ -8759,15 +8838,14 @@ function LaunchedShell(
   // The row of tool buttons at the sheet's corner. A tile resize rebuilds the dock
   // presentation but changes nothing a button shows, so the model is kept by
   // value: the memoised chrome re-renders only when a button's state changes.
-  // A Chat thread showing a task list offers its tools so the person can open
-  // Tasks; the dock itself opens only once they pick one, which keeps its tab.
-  const dockOffersChatTasks =
+  // Chat offers Decisions and any task list without forcing the dock open.
+  const dockOffersChatTools =
     activeMode === "chat" &&
     dockThreadId !== undefined &&
-    dockThreadShowsTasks &&
+    (dockThreadShowsTasks || pendingRequestClient !== undefined) &&
     !startScreenActive;
   const dockToolButtonsKey = JSON.stringify(
-    dockAvailable || dockOffersChatTasks
+    dockAvailable || dockOffersChatTools
       ? buildDockToolButtons({
           surfaces: dockToolSurfaces,
           unavailable: Object.fromEntries(
@@ -9016,27 +9094,29 @@ function LaunchedShell(
   const activeSidebarDestination: SidebarNavigationDescriptorId | undefined =
     projectsDestinationActive
       ? "projects"
-      : inboxOpen
-        ? "inbox"
-        : todosOpen
-          ? "todos"
-          : threadBoardOpen || (reviewOpen && threadBoardAvailable)
-            ? "thread-board"
-            : codePullRequestsOpen
-              ? "pull-requests"
-              : githubIssuesOpen
-                ? "github-issues"
-                : linearIssuesOpen
-                  ? "linear-issues"
-                  : automationCenterOpen
-                    ? "automations"
-                    : agentsCenterOpen
-                      ? "agents"
-                      : artifactLibraryOpen
-                        ? "artifact-library"
-                        : imageLibraryOpen
-                          ? "image-library"
-                          : undefined;
+      : decisionsOpen
+        ? "decisions"
+        : inboxOpen
+          ? "inbox"
+          : todosOpen
+            ? "todos"
+            : threadBoardOpen || (reviewOpen && threadBoardAvailable)
+              ? "thread-board"
+              : codePullRequestsOpen
+                ? "pull-requests"
+                : githubIssuesOpen
+                  ? "github-issues"
+                  : linearIssuesOpen
+                    ? "linear-issues"
+                    : automationCenterOpen
+                      ? "automations"
+                      : agentsCenterOpen
+                        ? "agents"
+                        : artifactLibraryOpen
+                          ? "artifact-library"
+                          : imageLibraryOpen
+                            ? "image-library"
+                            : undefined;
   // Back and forward step through the pages and tabs this window opened.
   // A window still loading or recovering has no workspace yet, so no place.
   const historyPane =
@@ -9469,6 +9549,7 @@ function LaunchedShell(
     railPlaceholder !== undefined ||
     threadBoardOpen ||
     codePullRequestsOpen ||
+    decisionsOpen ||
     inboxOpen ||
     todosOpen ||
     reviewOpen ||
@@ -9842,6 +9923,7 @@ function LaunchedShell(
       review: openReview,
       archive: openArchive,
       inbox: openInbox,
+      decisions: openDecisions,
       todos: openTodos,
       ...(threadBoardAvailable ? { "thread-board": openThreadBoard } : {}),
       "pull-requests": openPullRequests,
@@ -9873,6 +9955,7 @@ function LaunchedShell(
     setThreadBoardOpen(false);
     setCodePullRequestsOpen(false);
     setInboxOpen(false);
+    setDecisionsOpen(false);
     setTodosOpen(false);
     setReviewOpen(false);
     setGithubIssuesOpen(false);
@@ -10647,6 +10730,12 @@ function LaunchedShell(
   }
   function renameCodeThread(threadId: string, title: string): void {
     void codeController.renameThread(decodeCodeThreadId(threadId), title);
+  }
+
+  function openDecisions() {
+    if (pendingRequestClient === undefined) return;
+    closeWorkspaceReaders();
+    setDecisionsOpen(true);
   }
 
   function openInbox() {
@@ -12325,6 +12414,9 @@ function LaunchedShell(
     destinations: [
       { id: "home", label: "Home", onOpen: openHome },
       { id: "inbox", label: "Inbox", onOpen: openInbox },
+      ...(pendingRequestClient === undefined
+        ? []
+        : [{ id: "decisions", label: "Decisions", onOpen: openDecisions }]),
       ...(threadBoardAvailable
         ? [{ id: "thread-board", label: "Board", onOpen: openThreadBoard }]
         : []),
@@ -12745,6 +12837,15 @@ function LaunchedShell(
                   hosts={hosts}
                   imageLibraryAvailable={imageGenerationClient !== undefined}
                   inboxCount={inboxCount}
+                  {...(decisionAccess === undefined
+                    ? {}
+                    : {
+                        decisionCount: decisionCount(
+                          decisionRead.read,
+                          snoozeClockNow.getTime(),
+                          otherComputerAsks,
+                        ),
+                      })}
                   todosCount={todosCount}
                   linearIssuesRead={linearIssuesRead}
                   navigation={navigationModel}
@@ -12864,7 +12965,19 @@ function LaunchedShell(
                       </DockModuleBoundary>
                     </div>
                   ) : null}
-                  {readerOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
+                  {decisionsOpen && decisionAccess !== undefined ? (
+                    <div className="inbox-layer">
+                      <DockModuleBoundary resetKey={readerKey}>
+                        <Suspense fallback={<SurfaceLoading label="Opening decisions" />}>
+                          <LazyDecisions
+                            {...decisionAccess}
+                            onClose={() => setDecisionsOpen(false)}
+                          />
+                        </Suspense>
+                      </DockModuleBoundary>
+                    </div>
+                  ) : null}
+                  {readerOpen && !decisionsOpen && !githubIssuesOpen && !navigatorWorkspaceOpen ? (
                     <DockModuleBoundary resetKey={readerKey}>
                       <Suspense
                         fallback={
@@ -13090,6 +13203,7 @@ function LaunchedShell(
                 </div>
                 <TabActivationProvider registry={dockTabActivation}>
                   <DockContainer
+                    {...(decisionAccess === undefined ? {} : { decisionAccess })}
                     focusedTool={focusedDockTool}
                     actions={actions}
                     splitPrimaryMinimum={dockSplitPrimaryMinimum}

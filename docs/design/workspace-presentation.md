@@ -717,7 +717,7 @@ its own rows: no strip stands under it. The strip that stood there until
 name is in Settings, at the head of its own sidebar, Keyboard shortcuts is a
 Settings page, and Settings leads the account menu.
 
-The Inbox and the Board are places like any other: rows under the head, or
+The Inbox, [Decisions](decisions.md) and the Board are places like any other: rows under the head, or
 faces on the rail when the rail stands beside the list. The Inbox counts what
 the Inbox marks new: the threads that need the person, that is an approval, a
 question, a follow-up that is due, or a subagent request waiting on them, plus
@@ -997,7 +997,7 @@ ask's card is inside Navigator's conversation, and its turn holds until it is
 answered, so with Navigator closed nothing else would say it is waiting
 (maintainer request, 2026-12-01). The face shows only what this window saw: a
 reply is new only when the window saw it end.
-The places are Home, the Inbox as an icon with its neutral count, the Board
+The places are Home, Inbox, Decisions, the Board
 (three look-alike count icons for Running, To review and Done today made the
 rail the busiest column in the window, maintainer request, 2026-11-17), and the
 destination
@@ -1030,7 +1030,7 @@ which has a label beside it. The button is its face, and faces sit 4px apart,
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
 upper trailing corner (`top: 4px; right: 4px`, with no opaque ground cutout ring so hovered and selected faces stay clean), while the exact count stays in the accessible name and hover tooltip beside the rail. Where the rail folds into the list, the Inbox row ends with the same dot, never the number (a "125" there was far louder than the dot on the rail for the same fact), and Home in the head takes the selected face while Home shows. The rail marks the place that is showing on every page: To review is one of the Board's views, so the Board is marked there, and Home in Chat, which has no Board. Destinations
-have their own marks: Inbox a tray, Board a kanban, Issues and Linear the
+have their own marks: Inbox a tray, Decisions a circled question mark, Board a kanban, Issues and Linear the
 ticket, Pull requests the pull-request mark, Projects stacked folders, Agents a
 bot, Automations a calendar clock, and Artifacts layers. The Image generator
 has no place on the rail, in More or in the account menu: it opens from the
@@ -1227,7 +1227,7 @@ thread leaves Environment open. Its button can also close it. Environment
 never occupies a tool tab or one side of a tool split.
 
 Every tool has one of two size classes (`rightUtilityDockModel.ts`). **Fixed**
-tools are the panel tools (Vitals, Plan, Tasks, Agents,
+tools are the panel tools (Vitals, Plan, Tasks, Decisions, Agents,
 Delivery, Side Chat, Artifacts, Pull requests, Tests and Debug) at 360px
 (`COMPACT_DOCK_WIDTH`): they never change width whatever opens or closes beside
 them and have no resize handle. **Flexible** tools (Browser, Terminal, Review,
@@ -1305,7 +1305,7 @@ viewport height while preserving 320px for the primary workspace, and it hosts
 exactly Review, Terminal, Browser, Files and Side chat. The dock can host
 Review, Pull requests (open rows for a Code thread's Project), Files, Document
 (only once a turn has written one), Browser, Terminal, Canvas, Plan (only for a
-real plan artifact), Delivery (only for a configured target), Agents (when
+real plan artifact), Decisions (for an existing thread), Delivery (only for a configured target), Agents (when
 children exist or explicitly invoked), Tasks (opened by the person; see
 [Thread view: Plans and task lists](thread-view.md#plans-and-task-lists)),
 Artifacts (a Work or Code thread in a Project on this host), Simulator, and
@@ -2840,7 +2840,8 @@ and records nothing else.
 
 ## Mode-specific utility chrome
 
-Chat admits only the Agents dock when helpers exist, it was explicitly requested,
+An existing Chat thread offers [Decisions](decisions.md) from the tool menu.
+Chat admits the Agents dock when helpers exist, it was explicitly requested,
 or its tab is retained; see the [workspace rule](workspace-tool-lifecycles.md#subagents). It also admits
 the Tasks dock tool while the thread shows a task list, or while its tab is
 retained, so the side panel's + can offer it; nothing opens it for the person

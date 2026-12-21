@@ -343,6 +343,7 @@ describe("the side panel", () => {
       "Browser",
       "Files",
       "Review",
+      "Decisions",
       "Pull requests",
       "Side Chat",
       "Navigator",

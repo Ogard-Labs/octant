@@ -2985,6 +2985,27 @@ describe("App", () => {
     expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
   });
 
+  it("opens Decisions from the sidebar and returns to Inbox independently", async () => {
+    const user = userEvent.setup();
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codes()}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects({ ...projectBootstrap(), availability: [] })}
+        projectWindowCapability={projectWindowCapability}
+        shellClient={client(chatShellBootstrap())}
+      />,
+    );
+    const decisions = await screen.findByRole("button", { name: /^Decisions/ });
+    await user.click(decisions);
+    expect(decisions).toHaveAttribute("aria-current", "page");
+    expect(await screen.findByRole("heading", { name: "Decisions" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: /^Inbox/ }));
+    expect(decisions).not.toHaveAttribute("aria-current");
+    expect(screen.queryByRole("heading", { name: "Decisions" })).toBeNull();
+  });
+
   it("marks Inbox as the active destination until a new thread starts", async () => {
     const user = userEvent.setup();
     render(

@@ -298,6 +298,7 @@ export type SidebarCollapsedPresentation = typeof SidebarCollapsedPresentation.T
 export const SidebarDestinationId = Schema.Literals([
   "new-thread",
   "inbox",
+  "decisions",
   "todos",
   "board",
   "pull-requests",

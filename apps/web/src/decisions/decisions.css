@@ -1,0 +1,61 @@
+.decisions-view__dock {
+  min-height: 0;
+  height: 100%;
+  padding: var(--oct-space-3);
+  overflow: auto;
+}
+
+.decisions-view,
+.decisions-view__group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
+}
+
+.decisions-view {
+  container: inbox-cards / inline-size;
+  gap: var(--oct-space-5);
+  --octant-outline-rest: var(--octant-card-surface);
+}
+
+.decisions-view__group :is(h2, h3, p) {
+  margin: 0;
+}
+
+.decisions-view__card {
+  padding-inline: var(--oct-space-3);
+}
+
+.decisions-view__card :is(p, h3, .pending-request__text) {
+  overflow-wrap: anywhere;
+}
+
+.decisions-view__card .pending-request {
+  padding: 0;
+}
+
+/* The full action, including the end of a long command, matters before replying. */
+.decisions-view__card .pending-request__text {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+}
+
+.decisions-view__origin,
+.decisions-view__actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+}
+
+.decisions-view__origin > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decisions-view__actions {
+  flex-wrap: wrap;
+}

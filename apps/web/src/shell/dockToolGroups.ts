@@ -18,7 +18,16 @@ const TOOL_GROUPS: ReadonlyArray<{
   {
     label: "Core tools",
     columns: "two",
-    ids: ["browser", "terminal", "files", "review", "pull-requests", "side-chat", "navigator"],
+    ids: [
+      "browser",
+      "terminal",
+      "files",
+      "review",
+      "decisions",
+      "pull-requests",
+      "side-chat",
+      "navigator",
+    ],
   },
   {
     label: "More tools",

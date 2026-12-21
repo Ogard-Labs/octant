@@ -11,6 +11,8 @@ import {
 import {
   decodeWaitingAsk,
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+  PENDING_REQUEST_DECISIONS_MEDIA_TYPE,
+  DecisionSuggestion,
   PENDING_REQUEST_QUESTION_FILES_MEDIA_TYPE,
   PENDING_REQUEST_SERVICE_OFFERS_MEDIA_TYPE,
   TurnDecisionReview,
@@ -329,22 +331,7 @@ describe("pending request route", () => {
     const read = async (search: string, agent = false) => {
       const sent = request(search);
       sent.headers.set("accept", PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE);
-      if (agent) {
-        const deviceId = "22222222-2222-4222-8222-222222222222";
-        bindPrincipalRouteContext(sent, {
-          principal: createRemoteDevicePrincipal({
-            hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
-            deviceId: deviceId as DeviceId,
-            credentialGeneration: 1,
-            origin: "octant-agent-access",
-            protocolVersion: 1,
-            capabilityDigest: "b".repeat(64),
-            sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
-            admittedBy: "host-person",
-          }),
-          scopeId: decodeWindowId(deviceId),
-        });
-      }
+      if (agent) bindAgent(sent);
       const response = await route(sent);
       return { status: response?.status, body: await response?.json() };
     };
@@ -368,6 +355,89 @@ describe("pending request route", () => {
       requests: [codeDecision, codeApproval, workApproval, chatQuestion],
       truncated: false,
     });
+  });
+
+  it("returns history and suggestions only to an opted-in person and keeps live requests ahead of the history cap", async () => {
+    const older = decodeThreadPendingRequest({ ...codeDecision, historical: true });
+    const chatSuggestions = vi.fn(() => [suggestion()]);
+    const reviewFor = vi.fn(() => undefined);
+    const { route } = fixture({
+      code: Array.from({ length: MAX_PENDING_REQUESTS }, () => older),
+      chatSuggestions,
+      reviews: { reviewFor },
+    });
+    const ordinary = await (await route(request()))?.json();
+    expect(ordinary.requests).toHaveLength(2);
+    expect(ordinary).not.toHaveProperty("suggestions");
+    expect(chatSuggestions).not.toHaveBeenCalled();
+    const list = request();
+    list.headers.set("accept", PENDING_REQUEST_DECISIONS_MEDIA_TYPE);
+    const body = await (await route(list))?.json();
+    expect(body.truncated).toBe(true);
+    expect(body.requests).toHaveLength(MAX_PENDING_REQUESTS);
+    expect(body.requests.slice(0, 2)).toEqual([workApproval, chatQuestion]);
+    expect(body.requests[2]).toEqual(older);
+    expect(body.suggestions).toEqual([suggestion()]);
+    expect(reviewFor).not.toHaveBeenCalled();
+    const agent = request();
+    agent.headers.set("accept", PENDING_REQUEST_DECISIONS_MEDIA_TYPE);
+    bindAgent(agent);
+    const denied = await (await route(agent))?.json();
+    expect(denied.requests).toHaveLength(2);
+    expect(denied).not.toHaveProperty("suggestions");
+    expect(chatSuggestions).toHaveBeenCalledOnce();
+  });
+
+  it("authorizes each attention change against the current thread and never resolves a live question", async () => {
+    const closed = new Set<string>();
+    const resolve = vi.fn(({ key }: { key: string }) => {
+      closed.add(key);
+    });
+    const record = vi.fn();
+    const older = decodeThreadPendingRequest({ ...codeDecision, historical: true });
+    const { route } = fixture({
+      code: [older],
+      chatSuggestions: () => [suggestion()],
+      deferrals: { resolved: (key) => closed.has(key), resolve, read: () => undefined, record },
+    });
+    const read = async () => {
+      const req = request();
+      req.headers.set("accept", PENDING_REQUEST_DECISIONS_MEDIA_TYPE);
+      return (await route(req))?.json();
+    };
+    const post = async (change: unknown, agent = false) => {
+      const req = new Request("http://127.0.0.1/api/pending-requests/defer", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-octant-window-capability": capability },
+        body: JSON.stringify(change),
+      });
+      if (agent) bindAgent(req);
+      return (await route(req))?.status;
+    };
+    const list = await read();
+    const decision = list.requests.find((r: PendingRequest) => r.kind === "decision");
+    const question = list.requests.find((r: PendingRequest) => r.kind === "question");
+    const change = { key: decision.deferralKey, threadId: decision.threadId, outcome: "answered" };
+    expect(await post(change, true)).toBe(403);
+    expect(await post({ ...change, threadId: question.threadId })).toBe(409);
+    expect(await post({ ...change, threadId: question.threadId, key: question.deferralKey })).toBe(
+      409,
+    );
+    expect(await post({ ...change, answer: "Do it" })).toBe(400);
+    expect(resolve).not.toHaveBeenCalled();
+    expect(await post(change)).toBe(200);
+    expect(await post(change)).toBe(409);
+    expect((await read()).requests.map((r: PendingRequest) => r.kind)).toEqual([
+      "approval",
+      "question",
+    ]);
+    const row = suggestion();
+    const target = { key: row.deferralKey, threadId: row.threadId };
+    expect(await post({ ...target, until: "2099-01-01T00:00:00.000Z" })).toBe(200);
+    expect(record).toHaveBeenCalledOnce();
+    expect(await post({ ...target, outcome: "dismissed" })).toBe(200);
+    expect(resolve).toHaveBeenCalledTimes(2);
+    expect(await read()).not.toHaveProperty("suggestions");
   });
 
   it("shows a reviewed decision with its second opinion, under a stable decision key", async () => {
@@ -639,6 +709,14 @@ describe("pending request route", () => {
     expect(sources.chat).not.toHaveBeenCalled();
   });
 
+  it("signals a partial read when only waiting asks overflow", async () => {
+    const asks = Array.from({ length: MAX_PENDING_REQUESTS + 1 }, () => toolAsk);
+    const { route } = fixture({ asks, work: [], code: [], chat: [] });
+    const body = await (await route(request()))?.json();
+    expect(body.truncated).toBe(true);
+    expect(body.asks).toHaveLength(MAX_PENDING_REQUESTS);
+  });
+
   it("keeps the oldest requests and says so when more are waiting than one read carries", async () => {
     const many = Array.from({ length: MAX_PENDING_REQUESTS + 2 }, (_, index) =>
       decodeThreadPendingRequest({
@@ -754,6 +832,37 @@ describe("pending request route", () => {
   });
 });
 
+function suggestion() {
+  return Schema.decodeUnknownSync(DecisionSuggestion)({
+    mode: "chat",
+    threadId: chatQuestion.threadId,
+    threadTitle: chatQuestion.threadTitle,
+    requestedAt: chatQuestion.requestedAt,
+    sourceTurnId: "00000000-0000-4000-8000-000000000917",
+    sourceOffset: 6,
+    text: "Should we go?",
+    excerpt: "Done. Should we go?",
+    deferralKey: "b".repeat(64),
+  });
+}
+
+function bindAgent(req: Request) {
+  const deviceId = "22222222-2222-4222-8222-222222222222";
+  bindPrincipalRouteContext(req, {
+    principal: createRemoteDevicePrincipal({
+      hostId: "11111111-1111-4111-8111-111111111111" as StableHostId,
+      deviceId: deviceId as DeviceId,
+      credentialGeneration: 1,
+      origin: "octant-agent-access",
+      protocolVersion: 1,
+      capabilityDigest: "b".repeat(64),
+      sessionId: "33333333-3333-4333-8333-333333333333" as RemoteSessionId,
+      admittedBy: "host-person",
+    }),
+    scopeId: decodeWindowId(deviceId),
+  });
+}
+
 function request(search = ""): Request {
   return new Request(`http://127.0.0.1/api/pending-requests${search}`, {
     headers: { "x-octant-window-capability": capability },
@@ -764,6 +873,7 @@ function fixture(
   options: {
     readonly deferrals?: PendingRequestSources["deferrals"];
     readonly reviews?: PendingRequestSources["reviews"];
+    readonly chatSuggestions?: PendingRequestSources["chatSuggestions"];
     readonly settings?: ProductSurfaceSettings;
     readonly work?: ReadonlyArray<PendingRequest>;
     readonly code?: ReadonlyArray<PendingRequest> | (() => Promise<ReadonlyArray<PendingRequest>>);
@@ -787,6 +897,7 @@ function fixture(
     work: vi.fn(async () => [...(options.work ?? [workApproval])]),
     code: vi.fn(typeof code === "function" ? code : async () => code ?? [codeApproval]),
     chat: vi.fn(() => options.chat ?? [chatQuestion]),
+    ...(options.chatSuggestions === undefined ? {} : { chatSuggestions: options.chatSuggestions }),
     children: vi.fn(async () => options.children ?? []),
     asks: vi.fn(options.asksFor ?? (() => options.asks ?? [])),
     workflowQuestions: vi.fn(async () => options.workflowQuestions ?? []),

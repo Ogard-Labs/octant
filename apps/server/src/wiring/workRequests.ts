@@ -1,3 +1,5 @@
+import { decisionKeyFor } from "../turnDecisions/decisionHistory";
+import { ChatDecisionSuggestions } from "../turnDecisions/chatDecisionSuggestions";
 import { pendingQuestionDeferrals } from "../pendingQuestionDeferrals";
 import type { HubActScopeSlot } from "../hub/hubActScope";
 import { randomUUID } from "node:crypto";
@@ -375,6 +377,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       String(windowId),
     )),
   ];
+  const attention = pendingQuestionDeferrals(persistence.journal, persistence.connection);
   const decisionReviews = new DecisionReviews({
     ...decisionReviewModelPort,
     journal: persistence.journal,
@@ -390,6 +393,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       );
     },
     readOpen: (decision) => {
+      if (attention.resolved(decisionKeyFor(decision))) return undefined;
       if (decision.mode === "work") {
         const thread = workThreadProjection
           .list()
@@ -465,11 +469,16 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
       return live === undefined ? [] : [live];
     });
   };
+  const chatDecisions = new ChatDecisionSuggestions({
+    threads: () => chatService.navigationRows(),
+    listed: (id) => chatService.listsActiveThread(id),
+    read: (id) => chatService.readForTools(id),
+  });
   const pendingRequestService = new PendingRequestService({
     reviews: decisionReviews,
-    deferrals: pendingQuestionDeferrals(persistence.journal, persistence.connection),
+    deferrals: attention,
     readSettings: () => persistence.readShellSettings()?.settings ?? defaultShellSettings(),
-    work: async (windowId) => [
+    work: async (windowId, history) => [
       ...(await workRequestApplication.listPendingForWindow(windowId)),
       ...(await listWorkTurnDecisions(
         {
@@ -481,13 +490,15 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
           turns: (threadId) => workTurnProjection.listForThread(threadId),
         },
         windowId,
+        history,
       )),
     ],
-    code: async (windowId) => [
+    code: async (windowId, history) => [
       ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
-      ...(await codeTurnDecisions.listForWindow(windowId)),
+      ...(await codeTurnDecisions.listForWindow(windowId, history)),
     ],
     chat: () => chatService.listPendingQuestions(),
+    chatSuggestions: (threadId) => chatDecisions.list(threadId),
     children: childPendingForReader,
     ...(scriptedWorkflowQuestions === undefined
       ? {}
@@ -532,7 +543,9 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         windowsBoundToACodeProject(workspaces ?? persistence.readWindowWorkspaces()),
       codePending: async (windowId) => [
         ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
-        ...(await codeTurnDecisions.listForWindow(windowId)),
+        ...(await codeTurnDecisions.listForWindow(windowId)).filter(
+          (row) => row.kind !== "decision" || !attention.resolved(decisionKeyFor(row)),
+        ),
       ],
       boundProjectWindows: (workspaces) =>
         windowsBoundToAProject(workspaces ?? persistence.readWindowWorkspaces()),

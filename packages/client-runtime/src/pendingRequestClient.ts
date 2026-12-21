@@ -1,6 +1,8 @@
 import {
   PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
   WORKFLOW_QUESTIONS_READ,
+  PENDING_REQUEST_DECISIONS_MEDIA_TYPE,
+  type ResolveDecision,
   type PendingQuestionDeferral,
 } from "@octant/contracts/pending-requests";
 import { PendingRequestFailure, PendingRequestList, decodeHostAnswer } from "@octant/contracts";
@@ -21,6 +23,8 @@ export interface PendingRequestClientOptions {
  */
 export interface PendingRequestClient {
   defer?(change: PendingQuestionDeferral): Promise<boolean>;
+  listDecisions?(threadId?: string, signal?: AbortSignal): Promise<PendingRequestList>;
+  resolveDecision?(change: ResolveDecision): Promise<boolean>;
   list(signal?: AbortSignal): Promise<PendingRequestList>;
 }
 
@@ -41,7 +45,7 @@ export function createPendingRequestClient(
   options: PendingRequestClientOptions,
 ): PendingRequestClient {
   const { url, local } = hostUrl(options.baseUrl);
-  const defer = async (change: PendingQuestionDeferral): Promise<boolean> => {
+  const attention = async (change: PendingQuestionDeferral | ResolveDecision): Promise<boolean> => {
     const response = await options.fetch(`${url}/defer`, {
       method: "POST",
       headers: {
@@ -52,13 +56,19 @@ export function createPendingRequestClient(
     });
     return response.ok;
   };
-  const read = async (target: string, signal?: AbortSignal): Promise<PendingRequestList> => {
+  const read = async (
+    target: string,
+    signal?: AbortSignal,
+    decisions = false,
+  ): Promise<PendingRequestList> => {
     let response: Response;
     try {
       response = await options.fetch(target, {
         method: "GET",
         headers: {
-          accept: PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
+          accept: decisions
+            ? PENDING_REQUEST_DECISIONS_MEDIA_TYPE
+            : PENDING_REQUEST_APPROVAL_SUBJECTS_MEDIA_TYPE,
           "x-octant-window-capability": options.windowCapability,
         },
         ...(signal === undefined ? {} : { signal }),
@@ -92,29 +102,34 @@ export function createPendingRequestClient(
   };
   /** False once this host has refused the workflow-questions word, so later reads send one request. */
   let hostReadsWorkflowQuestions = true;
+  // An older host answers 400 to a query word it does not know, and its
+  // remote listener, which lists the path without allowing a query, answers
+  // 404 whatever the body; the read is sent once more without the word, and a
+  // refusal the plain read shares is a real one.
+  async function list(signal?: AbortSignal, decisions = false, threadId?: string) {
+    const target = new URL(url);
+    if (threadId !== undefined) target.searchParams.set("threadId", threadId);
+    if (!hostReadsWorkflowQuestions) return read(target.toString(), signal, decisions);
+    const asking = new URL(target);
+    asking.searchParams.set("reads", WORKFLOW_QUESTIONS_READ);
+    try {
+      return await read(asking.toString(), signal, decisions);
+    } catch (error) {
+      if (
+        !(error instanceof PendingRequestClientFailure) ||
+        (error.status !== 400 && error.status !== 404)
+      )
+        throw error;
+    }
+    const plain = await read(target.toString(), signal, decisions);
+    hostReadsWorkflowQuestions = false;
+    return plain;
+  }
   return {
-    ...(local ? { defer } : {}),
-    // An older host answers 400 to a query word it does not know, and its
-    // remote listener, which lists the path without allowing a query, answers
-    // 404 whatever the body; the read is sent once more without the word, and a
-    // refusal the plain read shares is a real one.
-    async list(signal) {
-      if (!hostReadsWorkflowQuestions) return read(url, signal);
-      const asking = new URL(url);
-      asking.searchParams.set("reads", WORKFLOW_QUESTIONS_READ);
-      try {
-        return await read(asking.toString(), signal);
-      } catch (error) {
-        if (
-          !(error instanceof PendingRequestClientFailure) ||
-          (error.status !== 400 && error.status !== 404)
-        )
-          throw error;
-      }
-      const plain = await read(url, signal);
-      hostReadsWorkflowQuestions = false;
-      return plain;
-    },
+    ...(local ? { defer: attention } : {}),
+    list: (signal) => list(signal),
+    listDecisions: (threadId, signal) => list(signal, true, threadId),
+    resolveDecision: attention,
   };
 }
 

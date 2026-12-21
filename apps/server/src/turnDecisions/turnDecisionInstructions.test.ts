@@ -7,6 +7,7 @@ describe("turn decision instructions", () => {
     expect(turnDecisionInstructions("work")).toEqual([TURN_DECISION_INSTRUCTIONS]);
     expect(turnDecisionInstructions("code")).toEqual([TURN_DECISION_INSTRUCTIONS]);
     expect(turnDecisionInstructions("chat")).toEqual([]);
+    expect(TURN_DECISION_INSTRUCTIONS.text).toContain("supersedes with that decision's exact ask");
   });
 
   it("shows a block the host's own parser reads", () => {

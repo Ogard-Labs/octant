@@ -152,6 +152,7 @@ export interface SidebarContainerProps {
     | "openHome"
     | "openImageLibrary"
     | "openInbox"
+    | "openDecisions"
     | "openLinearIssues"
     | "openNavigator"
     | "openProjectContextHealth"
@@ -237,6 +238,7 @@ export interface SidebarContainerProps {
   readonly hosts: Parameters<typeof projectViewEnvironmentOptionsFromHosts>[0];
   readonly imageLibraryAvailable: boolean;
   readonly inboxCount: number;
+  readonly decisionCount?: number;
   readonly todosCount: number;
   readonly linearIssuesRead: boolean;
   readonly navigation: ShellNavigationModel;
@@ -925,6 +927,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                     ? {}
                     : { "thread-board": pluginSidebarDestinationActions["thread-board"] }),
                   inbox: openInbox,
+                  ...(props.decisionCount === undefined
+                    ? {}
+                    : { decisions: actions.openDecisions }),
                   todos: openTodos,
                   agents: openAgentsCenter,
                   "artifact-library": openArtifactLibrary,
@@ -940,6 +945,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 actions: {
                   "new-code-thread": actions.startNewThread,
                   inbox: openInbox,
+                  ...(props.decisionCount === undefined
+                    ? {}
+                    : { decisions: actions.openDecisions }),
                   todos: openTodos,
                   agents: openAgentsCenter,
                   automations: openAutomationCenter,
@@ -957,6 +965,9 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                 actions: {
                   "new-work-thread": actions.startNewThread,
                   inbox: openInbox,
+                  ...(props.decisionCount === undefined
+                    ? {}
+                    : { decisions: actions.openDecisions }),
                   todos: openTodos,
                   agents: openAgentsCenter,
                   automations: openAutomationCenter,
@@ -979,6 +990,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onRetryChat={retryChat}
         {...(githubIssuesReadAvailable ? { githubIssuesReadAvailable: true } : {})}
         inboxCount={inboxCount}
+        {...(props.decisionCount === undefined ? {} : { decisionCount: props.decisionCount })}
         todosCount={todosCount}
         {...(sidebarRail || sidebarRailBeside
           ? {

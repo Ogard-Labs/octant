@@ -845,6 +845,8 @@ describe("CodeOperationEventStore", () => {
     });
     expect(rewound()).toEqual({ window: undefined, page: undefined });
 
+    expect(store.rewoundTurnIds(threadId).size).toBe(0);
+
     const rewindId = decodeCodeOperationId("89000000-0000-4000-8000-000000000012");
     store.append({
       threadId,
@@ -865,6 +867,7 @@ describe("CodeOperationEventStore", () => {
     // That session still holds the removed turn: the next turn neither
     // resumes it nor copies it to another account, and a window says so.
     expect(rewound()).toEqual({ window: true, page: true });
+    expect([...store.rewoundTurnIds(threadId)]).toEqual([operationId]);
 
     store.append({
       threadId,
@@ -879,6 +882,8 @@ describe("CodeOperationEventStore", () => {
       event: sessionReady("90000000-0000-4000-8000-000000000052"),
     });
     expect(rewound()).toEqual({ window: undefined, page: undefined });
+    expect([...store.rewoundTurnIds(threadId)]).toEqual([operationId]);
+    expect([...createStore(fixture.journal).rewoundTurnIds(threadId)]).toEqual([operationId]);
   });
 
   it("replays a turn's tool calls and reasoning in order, folded and bounded", () => {

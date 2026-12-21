@@ -154,6 +154,27 @@ async function leave(tile: HTMLElement) {
 }
 
 describe("Needs you on Home", () => {
+  it("never reports an empty queue when the shared read failed", async () => {
+    renderNeedsYou(
+      source({
+        shared: {
+          read: {
+            status: "ready",
+            read: 0,
+            requests: [],
+            asks: [],
+            workflowQuestions: [],
+            lostOfferModes: new Set(),
+            unavailable: true,
+          },
+          refresh: vi.fn(),
+        },
+      }),
+    );
+    expect(await screen.findByText("This window cannot see what waits for you.")).toBeVisible();
+    expect(screen.queryByText("Nothing is waiting for you.")).toBeNull();
+  });
+
   it("a workflow question takes a slot and counts in the head", async () => {
     const user = userEvent.setup();
     const openRun = vi.fn();

@@ -5,7 +5,8 @@ import {
   type WorkThread,
   type WorkTurnState,
 } from "@octant/contracts";
-import { describe, expect, it } from "vitest";
+import { DecisionHistory, decisionKey, type DecisionHistoryRead } from "./decisionHistory";
+import { describe, expect, it, vi } from "vitest";
 import { listWorkTurnDecisions, workTurnDecision } from "./workTurnDecisions";
 
 const at = "2026-10-09T09:00:00.000Z";
@@ -81,6 +82,106 @@ describe("Work turn decisions", () => {
     ).toBeUndefined();
   });
 
+  it("keeps marked Done threads out even when they remain on the sidebar", async () => {
+    const turns = [turn(1, "completed", ask)];
+    const sources = historySources(turns);
+    for (const thread of [
+      workThread({ completionConfirmed: true }),
+      workThread({ markedDoneAt: at, completionConfirmed: true }),
+    ]) {
+      expect(workTurnDecision(thread, turns)).toBeUndefined();
+      const read = { history: new DecisionHistory(), suggestions: [] };
+      expect(
+        await listWorkTurnDecisions(
+          { ...sources, threads: async () => ({ threads: [thread] }) },
+          windowId,
+          read,
+        ),
+      ).toEqual([]);
+    }
+    expect(sources.turns).not.toHaveBeenCalled();
+  });
+
+  it("retains several open choices past later turns and replaces only the named question", async () => {
+    const next = ask.replace("Which chart leads the summary?", "Which date works?");
+    const replacement = ask.replace(
+      '"ask":"Which chart leads the summary?"',
+      '"ask":"Which chart leads the report?","supersedes":"Which chart leads the summary?"',
+    );
+    const turns = [turn(1, "completed", ask), turn(2, "completed", next), turn(3, "failed", ask)];
+    const history = new DecisionHistory();
+    const read = () =>
+      listWorkTurnDecisions(historySources(turns), windowId, { history, suggestions: [] });
+    expect(await read()).toMatchObject([
+      { text: "Which chart leads the summary?", historical: true },
+      { text: "Which date works?", historical: true },
+    ]);
+    turns.push(turn(4, "completed", replacement));
+    expect(await read()).toMatchObject([
+      { text: "Which date works?", historical: true },
+      { text: "Which chart leads the report?" },
+    ]);
+    turns.pop();
+    expect(await read()).toHaveLength(2);
+  });
+
+  it("recognizes an immediate option reply from an older client, even with a note", async () => {
+    const one = turn(1, "completed", ask);
+    const answer = { ...turn(2, "running", ""), prompt: "Revenue\n\nPlease label both axes." };
+    const sources = historySources([one, answer]);
+    const read = { history: new DecisionHistory(), suggestions: [] };
+    expect(await listWorkTurnDecisions(sources, windowId, read)).toEqual([]);
+    // A client that also records the accepted answer can still identify its own source.
+    expect(
+      await listWorkTurnDecisions(sources, windowId, {
+        ...read,
+        answeringKey: decisionKey("work", threadId, one.turnId),
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("recovers the specific earlier answer from the accepted message after a restart", async () => {
+    const one = turn(1, "completed", ask);
+    const two = turn(
+      2,
+      "completed",
+      ask.replace("Which chart leads the summary?", "Which chart closes the report?"),
+    );
+    const reply = {
+      ...turn(3, "completed", "Updated."),
+      prompt: "Regarding “Which chart leads the summary?”\n\nRevenue\n\nUse the new figures.",
+    };
+    const read = (prompt: string) =>
+      listWorkTurnDecisions(historySources([one, two, { ...reply, prompt }]), windowId, {
+        history: new DecisionHistory(),
+        suggestions: [],
+      });
+    expect(await read(reply.prompt)).toMatchObject([{ text: "Which chart closes the report?" }]);
+    expect(await read(reply.prompt.replace("Revenue", "A different topic"))).toHaveLength(2);
+    expect(await read(reply.prompt.replace("summary", "document"))).toHaveLength(2);
+  });
+
+  it("quotes the source of a suggestion across turns and checks current project access before reading", async () => {
+    const question = "Should I update the guide?";
+    const one = turn(1, "completed", "Done. " + question);
+    const sources = historySources([one, turn(2, "running", "")]);
+    const read: DecisionHistoryRead = { history: new DecisionHistory(), suggestions: [] };
+    expect(await listWorkTurnDecisions(sources, windowId, read)).toEqual([]);
+    expect(read.suggestions).toMatchObject([
+      { mode: "work", threadId, sourceTurnId: one.turnId, sourceOffset: 6, text: question },
+    ]);
+    sources.turns.mockClear();
+    const hidden = { ...read, suggestions: [] };
+    await listWorkTurnDecisions(
+      { ...sources, projects: async () => ({ active: [] }) },
+      windowId,
+      hidden,
+    );
+    await listWorkTurnDecisions(sources, windowId, { ...hidden, threadId: "another-thread" });
+    expect(sources.turns).not.toHaveBeenCalled();
+    expect(hidden.suggestions).toEqual([]);
+  });
+
   it("lists a decision only on a thread in one of the window's Work Projects", async () => {
     const sources = (type: string) => ({
       projects: async () => ({ active: [{ id: projectId as never, type }] }),
@@ -140,4 +241,13 @@ function turn(n: number, status: WorkTurnState["status"], response: string): Wor
     acceptedAt: at,
     updatedAt: ended,
   });
+}
+
+function historySources(turns: ReadonlyArray<WorkTurnState>) {
+  const thread = workThread();
+  return {
+    projects: async () => ({ active: [{ id: thread.projectId, type: "work" }] }),
+    threads: async () => ({ threads: [thread] }),
+    turns: vi.fn(() => turns),
+  };
 }
