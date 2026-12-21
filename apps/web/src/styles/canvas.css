@@ -1096,6 +1096,60 @@
   opacity: 0.62;
 }
 
+/* A waterfall's total stands in the neutral ink, so hue is left on the rises
+   and falls between totals; a thin dashed connector carries the running total
+   from one bar to the next. */
+
+.canvas-block__chart-mark.canvas-chart__waterfall-total {
+  fill: color-mix(in oklab, var(--oct-fg) 46%, transparent);
+}
+
+.chart-legend .chart-key.canvas-chart__waterfall-total {
+  background: color-mix(in oklab, var(--oct-fg) 46%, transparent);
+}
+
+.canvas-chart__waterfall-connector {
+  stroke: var(--oct-chart-axis);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+}
+
+/* A bullet row's bands are neutral fills that lighten as they rise, so hue
+   stays on the reading; its target is a tick in the strong ink, keyed by
+   shape rather than colour. */
+
+.canvas-chart__bullet-band {
+  fill: color-mix(in oklab, var(--oct-fg) 16%, transparent);
+}
+
+.canvas-chart__bullet-band[data-level="1"] {
+  fill: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+}
+
+.canvas-chart__bullet-band[data-level="2"] {
+  fill: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+}
+
+.canvas-chart__bullet-target {
+  stroke: var(--oct-fg);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.chart-legend .chart-key.canvas-chart__target-key {
+  width: 2px;
+  height: 12px;
+  border: 0;
+  background: var(--oct-fg);
+}
+
+/* A slope label pushed off its end keeps a short leader back to it. */
+
+.canvas-chart__leader {
+  stroke: var(--oct-chart-axis);
+  stroke-width: 1;
+}
+
 /* A sankey chain longer than the column holds draws at its own width and
    scrolls sideways rather than stacking its columns on each other. */
 
@@ -6625,6 +6679,17 @@
 
   .canvas-chart__bar[data-muted="true"] {
     fill: GrayText;
+  }
+
+  /* A waterfall total and a bullet's bands fall to the system's grey, and a
+     target to the text ink, so the shapes stay apart without their fills. */
+  .canvas-block__chart-mark.canvas-chart__waterfall-total,
+  .canvas-chart__bullet-band {
+    fill: GrayText;
+  }
+
+  .canvas-chart__bullet-target {
+    stroke: CanvasText;
   }
 
   .canvas-chart__note {

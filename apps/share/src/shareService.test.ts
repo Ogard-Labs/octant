@@ -724,6 +724,57 @@ describe("share service", () => {
     expect(page).toContain("Client → Server: calls");
   });
 
+  test("draws a waterfall, a bullet, and a slope chart as their readings tables", async () => {
+    start();
+    const chart = (chartType: string, series: ReadonlyArray<unknown>) => ({
+      blockId: chartType,
+      schemaVersion: 48,
+      kind: "chart",
+      chartType,
+      series,
+    });
+    const created = await create(
+      createBody([
+        chart("waterfall", [
+          {
+            seriesId: "profit",
+            label: "Profit",
+            points: [
+              { x: "Opening", y: 100, total: true },
+              { x: "Costs", y: -15 },
+              { x: "Closing", y: 85, total: true },
+            ],
+          },
+        ]),
+        chart("bullet", [
+          {
+            seriesId: "sales",
+            label: "Sales",
+            points: [{ x: "North", y: 84, target: 90, bands: [60, 80, 100] }],
+          },
+        ]),
+        chart("slope", [
+          {
+            seriesId: "free",
+            label: "Free",
+            points: [
+              { x: "Spring", y: 8 },
+              { x: "Autumn", y: 6 },
+            ],
+          },
+        ]),
+      ]),
+    );
+    const page = await (await fetch(created.url)).text();
+    expect(page).toContain("waterfall chart, shown as data");
+    expect(page).toContain('<th scope="col">Running total</th>');
+    expect(page).toContain("<td>Costs</td><td>\u221215</td><td>85</td>");
+    expect(page).toContain("<td>Closing</td><td>Total</td><td>85</td>");
+    expect(page).toContain("<td>North</td><td>84</td><td>90</td><td>93.3%</td><td>3 of 3</td>");
+    expect(page).toContain('<th scope="col">Spring</th>');
+    expect(page).toContain("<td>Free</td><td>8</td><td>6</td><td>\u22122</td><td>\u221225%</td>");
+  });
+
   test("draws a static design as an empty-sandbox frame on the user-content origin", async () => {
     start();
     const created = await create(createBody([heading, design()]));

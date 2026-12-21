@@ -27,6 +27,8 @@ import {
   CANVAS_SHARE_WHITEBOARD_REQUIREMENT,
   canvasShareDesignDataIsAdmitted,
   CANVAS_SHARE_DESIGN_DATA_REQUIREMENT,
+  canvasShareChangeChartsIsAdmitted,
+  CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -199,6 +201,10 @@ export const CanvasPublicShareDocument = Schema.Struct({
   Schema.makeFilter(
     (document) => canvasShareDesignDataIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_DESIGN_DATA_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareChangeChartsIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

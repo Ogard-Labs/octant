@@ -365,7 +365,9 @@ the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), and at
 version 46 a running design's `motion` (a share drops it and needs no new
 share version), and at version 47 (share version 28) the tables and sheets a
 running design reads, its `data` (see
-[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)), so a
+[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)),
+and at version 48 (share version 29) the waterfall, bullet, and slope chart
+types (see [Charts and dashboards](#charts-and-dashboards)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1337,6 +1339,49 @@ there are series, with a 16-pixel gap. The screen runs it at the width it
 measured and the static export at its 560, so both draw the grid from the same
 arithmetic. A horizontal chart and the other types draw as one chart.
 
+From Canvas schema version 48 (share version 29) three chart types show
+change against a reference:
+
+- A `waterfall` is one series of at most 32 labeled steps that builds a
+  total. Each step is a change that rises or falls from the running total
+  before it. A step marked `total: true` stands on zero: as the first step it
+  is the opening figure, and later it is the running total itself, a subtotal
+  or the closing figure. The policy holds a later total to the sum of the
+  steps before it (`waterfall-total-mismatch`), so the picture never draws a
+  total its steps do not reach.
+- A `bullet` is one series of at most 16 labeled rows. Each row is a reading
+  against its own `target`, with up to three `bands` that rise left to right
+  (`bullet-bands-not-ascending`), such as poor, fair, and good. The bar is
+  the reading, a short line across it is the target, and the bands sit
+  behind both in steps of grey. A reading, target, or band below zero is
+  refused (`bullet-negative-value`).
+- A `slope` compares at most 24 series, each with two readings at the same
+  two categories in the same order, such as before and after. Each series is
+  a line from its first reading to its second, labeled at both ends.
+
+`total` is refused on any type but a waterfall, and `target` and `bands` on
+any type but a bullet. All three take a `unit`, and none takes notes,
+emphasis, a reference line, a log scale, or small multiples. The domain
+policy names each refusal (`waterfall-steps-budget-exceeded`,
+`bullet-rows-budget-exceeded`, `slope-series-budget-exceeded`, and the two
+above). The three hold their own readings and refuse a `sourceSheet`. A
+running total and a target are the chart's meaning, and a sheet range has
+no column for either. A slope's shape could only be checked once the sheet
+computes. The tradeoff is that a sheet's figures are copied into the chart
+rather than read live. The pure layouts in `packages/domain`
+(`canvasWaterfallLayout`, `canvasBulletLayout`, `canvasSlopeLayout`) place the
+bars, connectors, bands, targets, line ends, and labels. A slope spreads end
+labels that would collide and draws a short leader to each moved label. The
+screen, the artifact preview SVG, and the HTML and PDF export draw the same
+picture from them. Each chart's readings table lists every figure: a
+waterfall's steps with the change and the running total, a bullet's rows with
+the reading, the target, the share of the target, and the band the reading
+reaches, and a slope's series with both readings, the change, and the change
+in percent. A waterfall's rises and falls take the first two series colours.
+Its totals take neutral ink, and every change is written with its sign, so
+colour never carries the meaning alone. An older reader refuses these types
+as a declared future version, and a share before version 29 refuses them.
+
 `preview` reports what a reader of a chart would trip over
 (`canvasChartChecks`): a chart with no title stating its finding, more than six
 series on a chart other than a pie, donut, funnel, or sankey, and a pie or
@@ -1962,7 +2007,8 @@ and the images a document displays with share version 18 (Canvas version 30),
 and the `map` block with share version 21 (Canvas version 34),
 and a [look](#looks) and a brand's look fields with share version 22
 (Canvas version 35), and a finished document's header, figure numbers, and
-notes with share version 25 (Canvas version 39), so a share
+notes with share version 25 (Canvas version 39), and the waterfall, bullet,
+and slope charts with share version 29 (Canvas version 48), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

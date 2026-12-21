@@ -32,6 +32,32 @@ describe("a public share document", () => {
     expect(() => decodeCanvasPublicShareDocument({ ...document, blocks: [action] })).toThrow();
   });
 
+  it("draws a waterfall, bullet, or slope chart only from share version 29", () => {
+    const waterfall = {
+      blockId: "bridge",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "waterfall",
+      series: [
+        {
+          seriesId: "profit",
+          label: "Profit",
+          points: [
+            { x: "Opening", y: 100, total: true },
+            { x: "Sales", y: 40 },
+          ],
+        },
+      ],
+    };
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 29, blocks: [waterfall] })
+        .blocks,
+    ).toEqual([waterfall]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 28, blocks: [waterfall] }),
+    ).toThrow("Waterfall, bullet, and slope charts require Canvas share version 29.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

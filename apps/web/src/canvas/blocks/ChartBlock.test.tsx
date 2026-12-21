@@ -35,9 +35,11 @@ describe("chart marks", () => {
         }),
       ).toBeVisible();
       // A funnel is one series, and a lone line or bar is named by the Canvas
-      // around it, so neither carries a legend.
+      // around it, so neither carries a legend; a waterfall and a bullet chart
+      // key their marks in words, with nothing to hide.
       const lone = ["line", "bar"].includes(block.chartType) && block.series.length === 1;
-      expect(legendButtons(document.body).length > 0).toBe(block.chartType !== "funnel" && !lone);
+      const keyed = ["funnel", "waterfall", "bullet"].includes(block.chartType);
+      expect(legendButtons(document.body).length > 0).toBe(!keyed && !lone);
       const summary = screen.getByText("View chart data");
       expect(summary.tagName).toBe("SUMMARY");
       await user.click(summary);
@@ -46,6 +48,30 @@ describe("chart marks", () => {
       expect(within(region).getByRole("table", { name: "Chart readings" })).toBeVisible();
     },
   );
+
+  it("reads a waterfall's steps, a bullet's standing, and a slope's change in the data table", async () => {
+    const user = userEvent.setup();
+    const blocks = chartExampleBlocks().filter((block) =>
+      ["waterfall", "bullet", "slope"].includes(block.chartType),
+    );
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks }} />);
+    for (const summary of screen.getAllByText("View chart data")) await user.click(summary);
+    const [waterfall, bullet, slope] = screen.getAllByRole("table", { name: "Chart readings" });
+    expect(
+      within(waterfall as HTMLElement).getByRole("row", { name: /Support costs/ }),
+    ).toHaveTextContent("Support costs\u2212140555");
+    expect(
+      within(waterfall as HTMLElement).getByRole("row", { name: /This year/ }),
+    ).toHaveTextContent("This yearTotal510");
+    expect(within(bullet as HTMLElement).getByRole("row", { name: /South/ })).toHaveTextContent(
+      "South112100112%3 of 3",
+    );
+    expect(within(slope as HTMLElement).getByRole("row", { name: /Free/ })).toHaveTextContent(
+      "Free6.96.4\u22120.5\u22127.2%",
+    );
+    // A waterfall keys its rises, falls, and totals in words, not by colour alone.
+    expect(screen.getAllByRole("list", { name: "Key" })[0]).toHaveTextContent("RiseFallTotal");
+  });
 
   it("hides a pie slice from the legend and keeps the reading in the data table", async () => {
     const user = userEvent.setup();

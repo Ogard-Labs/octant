@@ -1,4 +1,8 @@
 import {
+  canvasBulletBandReading,
+  canvasBulletRows,
+  canvasSlopeReadings,
+  canvasWaterfallSteps,
   CANVAS_DESIGN_VIEWPORT,
   CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
@@ -13,6 +17,8 @@ import {
   canvasReadingOrder,
   type CanvasStaticExportBlock,
   COMPARISON_MATRIX_GLYPH_LABEL,
+  formatCanvasChartChange,
+  formatCanvasChartPercent,
   formatCanvasNumber,
   formatComparisonMatrixTotal,
   formatMapCoordinate,
@@ -92,6 +98,63 @@ function table(
   return `<div class="table-scroll"><table>${
     caption === undefined ? "" : `<caption>${e(caption)}</caption>`
   }<thead><tr>${head}</tr></thead><tbody>${body.join("")}</tbody></table></div>`;
+}
+
+/**
+ * A waterfall, bullet, or slope chart as the readings table the window keeps
+ * beside it, or undefined for any other chart type.
+ */
+function changeChartTable(
+  block: Extract<Block, { readonly kind: "chart" }>,
+  caption: string,
+): string | undefined {
+  const number = (value: number) => scalar(value, block.format);
+  const change = (value: number) => e(formatCanvasChartChange(value, block));
+  const points = block.series[0]?.points ?? [];
+  switch (block.chartType) {
+    case "waterfall":
+      return table(
+        ["Step", "Change", "Running total"],
+        canvasWaterfallSteps(points).map((step) => [
+          scalar(step.x),
+          step.kind === "total" ? "Total" : change(step.change),
+          number(step.after),
+        ]),
+        caption,
+      );
+    case "bullet":
+      return table(
+        ["Row", "Reading", "Target", "Of target", "Band"],
+        canvasBulletRows(points).map((row) => [
+          scalar(row.x),
+          number(row.reading),
+          number(row.target),
+          row.ofTarget === undefined ? "—" : e(formatCanvasChartPercent(row.ofTarget)),
+          e(canvasBulletBandReading(row)),
+        ]),
+        caption,
+      );
+    case "slope":
+      return table(
+        [
+          "Series",
+          String(points[0]?.x ?? "Start"),
+          String(points[1]?.x ?? "End"),
+          "Change",
+          "Change %",
+        ],
+        canvasSlopeReadings(block.series).map((reading) => [
+          e(reading.label),
+          number(reading.start),
+          number(reading.end),
+          change(reading.change),
+          reading.ratio === undefined ? "—" : e(formatCanvasChartPercent(reading.ratio, true)),
+        ]),
+        caption,
+      );
+    default:
+      return undefined;
+  }
 }
 
 function list(items: ReadonlyArray<string>, ordered = false): string {
@@ -694,6 +757,8 @@ function blockBody(block: Block, ctx: RenderContext): string {
           caption,
         );
       }
+      const change = changeChartTable(block, caption);
+      if (change !== undefined) return change;
       return table(
         ["Series", "X", "Y"],
         block.series.flatMap((series) =>

@@ -293,6 +293,88 @@ export const latencyBudgetExample = {
   ],
 };
 
+/**
+ * How operating profit moved from last year to this one: each step a change,
+ * and the opening and closing figures as totals the steps add up to.
+ */
+export const profitBridgeExample = {
+  blockId: "profit-bridge",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "waterfall" as const,
+  title: "Support costs took back most of the price rise",
+  series: [
+    {
+      seriesId: "profit",
+      label: "Operating profit",
+      points: [
+        { x: "Last year", y: 420, total: true as const },
+        { x: "Price rise", y: 180 },
+        { x: "New customers", y: 95 },
+        { x: "Support costs", y: -140 },
+        { x: "Hosting", y: -45 },
+        { x: "This year", y: 510, total: true as const },
+      ],
+    },
+  ],
+};
+
+/** Each region's sales against its target, over the bands that read as poor, fair, and good. */
+export const regionTargetsExample = {
+  blockId: "region-targets",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "bullet" as const,
+  title: "South beat its target; North and West fell short",
+  series: [
+    {
+      seriesId: "sales",
+      label: "Sales",
+      points: [
+        { x: "North", y: 84, target: 90, bands: [60, 80, 100] },
+        { x: "South", y: 112, target: 100, bands: [60, 80, 120] },
+        { x: "West", y: 71, target: 80, bands: [50, 70, 90] },
+      ],
+    },
+  ],
+};
+
+/** How each plan's score moved between two surveys. */
+export const satisfactionShiftExample = {
+  blockId: "satisfaction-shift",
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  kind: "chart" as const,
+  chartType: "slope" as const,
+  title: "Satisfaction rose on every plan but Free",
+  subtitle: "Average score out of 10, spring and autumn surveys",
+  series: [
+    {
+      seriesId: "team",
+      label: "Team",
+      points: [
+        { x: "Spring", y: 7.2 },
+        { x: "Autumn", y: 8.1 },
+      ],
+    },
+    {
+      seriesId: "pro",
+      label: "Pro",
+      points: [
+        { x: "Spring", y: 7.8 },
+        { x: "Autumn", y: 8 },
+      ],
+    },
+    {
+      seriesId: "free",
+      label: "Free",
+      points: [
+        { x: "Spring", y: 6.9 },
+        { x: "Autumn", y: 6.4 },
+      ],
+    },
+  ],
+};
+
 export const chartExamples = [
   revenueShareExample,
   costSplitExample,
@@ -304,6 +386,9 @@ export const chartExamples = [
   trafficSankeyExample,
   subscriberTrendExample,
   monthlyGrowthExample,
+  profitBridgeExample,
+  regionTargetsExample,
+  satisfactionShiftExample,
   latencyBudgetExample,
 ] as const;
 

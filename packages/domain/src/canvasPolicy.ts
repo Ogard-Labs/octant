@@ -71,6 +71,9 @@ import {
   CANVAS_MAX_DASHBOARD_CELLS,
   CANVAS_MAX_CHART_CATEGORY_LABEL_LENGTH,
   CANVAS_MAX_FUNNEL_STAGES,
+  CANVAS_MAX_BULLET_ROWS,
+  CANVAS_MAX_SLOPE_SERIES,
+  CANVAS_MAX_WATERFALL_STEPS,
   CANVAS_MAX_RADAR_AXES,
   CANVAS_MAX_SANKEY_LINKS,
   CANVAS_MAX_SANKEY_NODES,
@@ -97,6 +100,7 @@ import { canvasDeckBuildAnchors } from "./canvasDeckKit";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
 import { canvasDashboardSheets } from "./canvasDashboardFilters";
+import { canvasWaterfallTotalMatches } from "./canvasWaterfallLayout";
 import {
   canvasDashboardColumns,
   isCanvasDashboardCellKind,
@@ -232,6 +236,12 @@ export type CanvasPolicyRejectionCode =
   | "sankey-flow-not-positive"
   | "duplicate-sankey-link"
   | "sankey-cycle"
+  | "waterfall-steps-budget-exceeded"
+  | "waterfall-total-mismatch"
+  | "bullet-rows-budget-exceeded"
+  | "bullet-negative-value"
+  | "bullet-bands-not-ascending"
+  | "slope-series-budget-exceeded"
   | "dashboard-cells-budget-exceeded"
   | "dangling-dashboard-cell"
   | "dashboard-cell-kind-refused"
@@ -880,7 +890,8 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
 }
 
 /**
- * The budget a funnel, radar, or sankey chart exceeds, read from the raw input.
+ * The budget a funnel, radar, sankey, waterfall, bullet, or slope chart
+ * exceeds, read from the raw input.
  *
  * The contract refuses these shapes at decode; naming which bound was crossed
  * here lets an author fix the right thing instead of reading "invalid schema".
@@ -905,7 +916,16 @@ function flowChartBudgetCode(
     if (nodes.size > CANVAS_MAX_SANKEY_NODES) return "sankey-nodes-budget-exceeded";
     return undefined;
   }
-  if ((chartType !== "funnel" && chartType !== "radar") || !Array.isArray(series)) {
+  if (chartType === "slope" && Array.isArray(series) && series.length > CANVAS_MAX_SLOPE_SERIES) {
+    return "slope-series-budget-exceeded";
+  }
+  if (
+    (chartType !== "funnel" &&
+      chartType !== "radar" &&
+      chartType !== "waterfall" &&
+      chartType !== "bullet") ||
+    !Array.isArray(series)
+  ) {
     return undefined;
   }
   for (const item of series) {
@@ -914,6 +934,12 @@ function flowChartBudgetCode(
     if (!Array.isArray(points)) continue;
     if (chartType === "funnel" && points.length > CANVAS_MAX_FUNNEL_STAGES) {
       return "funnel-stages-budget-exceeded";
+    }
+    if (chartType === "waterfall" && points.length > CANVAS_MAX_WATERFALL_STEPS) {
+      return "waterfall-steps-budget-exceeded";
+    }
+    if (chartType === "bullet" && points.length > CANVAS_MAX_BULLET_ROWS) {
+      return "bullet-rows-budget-exceeded";
     }
     if (
       chartType === "radar" &&
@@ -965,6 +991,55 @@ function validateFlowChart(block: Extract<CanvasBlock, { readonly kind: "chart" 
     }
   }
   if (block.chartType === "sankey") validateSankey(block.blockId, block.links ?? []);
+  if (block.chartType === "waterfall") validateWaterfall(block);
+  if (block.chartType === "bullet") validateBullet(block);
+}
+
+/**
+ * A waterfall's total step is drawn from zero to the running total, so its
+ * reading must be that total: one that is not would draw a bar the table
+ * contradicts. The first step may be a total, the opening figure the changes
+ * start from. Readings that add up to the total in a different order of
+ * rounding still match.
+ */
+function validateWaterfall(block: Extract<CanvasBlock, { readonly kind: "chart" }>): void {
+  let running = 0;
+  for (const [index, point] of (block.series[0]?.points ?? []).entries()) {
+    if (point.total === true) {
+      if (index > 0 && !canvasWaterfallTotalMatches(point.y, running)) {
+        reject(
+          "waterfall-total-mismatch",
+          `Canvas waterfall ${block.blockId} has a total step "${String(point.x)}" of ${String(point.y)}, but the steps before it add up to ${String(running)}.`,
+        );
+      }
+      running = point.y;
+    } else {
+      running += point.y;
+    }
+  }
+}
+
+/**
+ * A bullet row reads from zero, as its bands do: a negative reading, target,
+ * or band has nowhere to sit, and a band lower than the one before it would
+ * hide it.
+ */
+function validateBullet(block: Extract<CanvasBlock, { readonly kind: "chart" }>): void {
+  for (const point of block.series[0]?.points ?? []) {
+    const bands = point.bands ?? [];
+    if (point.y < 0 || (point.target ?? 0) < 0 || bands.some((band) => band < 0)) {
+      reject(
+        "bullet-negative-value",
+        `Canvas bullet chart ${block.blockId} has a negative reading, target, or band on "${String(point.x)}".`,
+      );
+    }
+    if (bands.some((band, index) => index > 0 && band <= (bands[index - 1] ?? 0))) {
+      reject(
+        "bullet-bands-not-ascending",
+        `Canvas bullet chart ${block.blockId} lists the bands of "${String(point.x)}" out of order; each band is higher than the one before.`,
+      );
+    }
+  }
 }
 
 function validateSankey(

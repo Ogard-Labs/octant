@@ -224,7 +224,13 @@ uses:
 - the names and block ids of the tables and sheets a running design reads, at
   share version 28. The service writes no values into a page, so it draws such
   a design as its title and a note that the link cannot run it. A design's
-  motion never leaves.
+  motion never leaves;
+- a waterfall, bullet, or slope chart at share version 29, with each step's
+  total mark, each row's target and bands, and a slope's two readings
+  ([Charts and dashboards](canvas.md#charts-and-dashboards)). The service
+  writes each one as its readings table: a waterfall's steps with the change
+  and the running total, a bullet's rows with the target, the share of it,
+  and the band, and a slope's series with both readings and the change.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

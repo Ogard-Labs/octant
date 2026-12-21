@@ -90,6 +90,7 @@ import {
   type CanvasExportDrawing,
   type CanvasExportLegendEntry,
   EXPORT_SERIES_COLORS,
+  canvasExportChangeChartReadings,
   exportSeriesPalette,
   type ExportPalette,
 } from "./canvasExportChart";
@@ -955,30 +956,35 @@ function piecesFor(
     case "chart": {
       // The picture the screen draws, then every reading under it, so a value
       // a mark cannot label is still in the file.
+      const changeItems = canvasExportChangeChartReadings(block, reading, (value) =>
+        chartReading(value, block),
+      );
       const items =
-        block.chartType === "sankey"
-          ? (block.links ?? []).map(
-              (link) =>
-                `${reading(link.source)} → ${reading(link.target)} = ${scalar(link.value, block.format)}`,
-            )
-          : [
-              ...block.series.flatMap((series) =>
-                series.points.map((point) => {
-                  const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
-                  return [
-                    `${reading(series.label)}: ${scalar(point.x, block.format)} = ${chartReading(point.y, block)}`,
-                    point.note === undefined ? "" : ` — ${reading(point.note)}`,
-                    point.emphasis === true ? " (highlighted)" : "",
-                    flag === undefined ? "" : ` (${reading(canvasChartFlagReading(flag))})`,
-                  ].join("");
-                }),
-              ),
-              // A budget or a limit reads as its own line after the readings.
-              ...(block.referenceLines ?? []).map(
-                (line) =>
-                  `${reading(line.label)}: ${chartReading(line.value, block)} (reference line)`,
-              ),
-            ];
+        changeItems !== undefined
+          ? changeItems
+          : block.chartType === "sankey"
+            ? (block.links ?? []).map(
+                (link) =>
+                  `${reading(link.source)} → ${reading(link.target)} = ${scalar(link.value, block.format)}`,
+              )
+            : [
+                ...block.series.flatMap((series) =>
+                  series.points.map((point) => {
+                    const flag = canvasChartFlaggingLine(block.referenceLines, point.y);
+                    return [
+                      `${reading(series.label)}: ${scalar(point.x, block.format)} = ${chartReading(point.y, block)}`,
+                      point.note === undefined ? "" : ` — ${reading(point.note)}`,
+                      point.emphasis === true ? " (highlighted)" : "",
+                      flag === undefined ? "" : ` (${reading(canvasChartFlagReading(flag))})`,
+                    ].join("");
+                  }),
+                ),
+                // A budget or a limit reads as its own line after the readings.
+                ...(block.referenceLines ?? []).map(
+                  (line) =>
+                    `${reading(line.label)}: ${chartReading(line.value, block)} (reference line)`,
+                ),
+              ];
       const heading: ReadonlyArray<Piece> = [
         ...(block.title === undefined
           ? []

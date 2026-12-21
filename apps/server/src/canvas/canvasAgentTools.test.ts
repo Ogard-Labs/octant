@@ -1308,7 +1308,7 @@ describe("createCanvasAgentTools", () => {
     );
   });
 
-  it("lets an agent create a pie, a donut, stacked and grouped bars, a bar and line chart, a funnel, a radar, a sankey, titled charts with callouts, and a benchmark against its budget from the examples describe returns", async () => {
+  it("lets an agent create a pie, a donut, stacked and grouped bars, a bar and line chart, a funnel, a radar, a sankey, titled charts with callouts, a waterfall, a bullet, a slope, and a benchmark against its budget from the examples describe returns", async () => {
     const { create, set } = tools();
     const described = await set.execute({
       name: CANVAS_TOOL_NAME,
@@ -1332,6 +1332,9 @@ describe("createCanvasAgentTools", () => {
       "sankey",
       "line",
       "bar",
+      "waterfall",
+      "bullet",
+      "slope",
       "grouped-bar",
     ]);
     expect(examples.at(-1)).toMatchObject({
@@ -1350,6 +1353,9 @@ describe("createCanvasAgentTools", () => {
         "funnel",
         "radar",
         "sankey",
+        "waterfall",
+        "bullet",
+        "slope",
       ]),
     );
     expect(JSON.stringify(described.result)).not.toContain("heatmap");

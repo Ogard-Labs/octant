@@ -40,6 +40,29 @@ export function formatCanvasChartReading(
   return block.unit === undefined ? reading : `${reading} ${block.unit}`;
 }
 
+/**
+ * A change as the chart writes it: signed, with a true minus sign, then the
+ * unit, so a fall reads as one in words and never by colour alone.
+ */
+export function formatCanvasChartChange(
+  value: number,
+  block: { readonly format?: CanvasNumberFormat | undefined; readonly unit?: string | undefined },
+  locale?: string,
+): string {
+  const reading = formatCanvasChartReading(Math.abs(value), block, locale);
+  if (value < 0) return `\u2212${reading}`;
+  return value > 0 ? `+${reading}` : reading;
+}
+
+/** A ratio as a percentage to a tenth at most, such as "92.5%", signed when asked. */
+export function formatCanvasChartPercent(ratio: number, signed = false): string {
+  const value = Math.round(ratio * 1000) / 10;
+  const magnitude = Math.abs(value);
+  const text = `${Number.isInteger(magnitude) ? String(magnitude) : magnitude.toFixed(1)}%`;
+  if (value < 0) return `\u2212${text}`;
+  return signed && value > 0 ? `+${text}` : text;
+}
+
 export interface CanvasChartValueAxis {
   readonly scale: CanvasChartScale;
   readonly min: number;

@@ -8,6 +8,9 @@ import {
   CANVAS_MAX_DASHBOARD_CELLS,
   CANVAS_MAX_CHART_CATEGORY_LABEL_LENGTH,
   CANVAS_MAX_FUNNEL_STAGES,
+  CANVAS_MAX_BULLET_ROWS,
+  CANVAS_MAX_SLOPE_SERIES,
+  CANVAS_MAX_WATERFALL_STEPS,
   CANVAS_MAX_RADAR_AXES,
   CANVAS_MAX_SANKEY_LINKS,
   CANVAS_MAX_SANKEY_NODES,
@@ -3145,6 +3148,117 @@ describe("funnel, radar, and sankey chart policy", () => {
           blocks: [{ ...funnel([10, 5]), schemaVersion: 13 }],
         }),
       "unsupported-schema-version",
+    );
+  });
+});
+
+describe("waterfall, bullet, and slope chart policy", () => {
+  const waterfall = (points: ReadonlyArray<Record<string, unknown>>) => ({
+    blockId: "bridge",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "waterfall",
+    series: [{ seriesId: "profit", label: "Profit", points }],
+  });
+  const bullet = (points: ReadonlyArray<Record<string, unknown>>) => ({
+    blockId: "targets",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "bullet",
+    series: [{ seriesId: "sales", label: "Sales", points }],
+  });
+
+  it("admits an opening total and a later total that is the running total", () => {
+    expect(() =>
+      validateCanvasDefinition(
+        withBlocks([
+          waterfall([
+            { x: "Opening", y: 100, total: true },
+            { x: "Sales", y: 0.1 },
+            { x: "Fees", y: 0.2 },
+            { x: "Closing", y: 100.3, total: true },
+          ]),
+        ]),
+      ),
+    ).not.toThrow();
+  });
+
+  it("refuses a total that is not the running total", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            waterfall([
+              { x: "Opening", y: 100, total: true },
+              { x: "Sales", y: 40 },
+              { x: "Closing", y: 150, total: true },
+            ]),
+          ]),
+        ),
+      "waterfall-total-mismatch",
+    );
+  });
+
+  it("refuses a negative bullet reading, target, or band, and bands out of order", () => {
+    for (const row of [
+      { x: "North", y: -1, target: 90 },
+      { x: "North", y: 84, target: -1 },
+      { x: "North", y: 84, target: 90, bands: [-5, 80] },
+    ]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([bullet([row])])),
+        "bullet-negative-value",
+      );
+    }
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([bullet([{ x: "North", y: 84, target: 90, bands: [80, 60, 100] }])]),
+        ),
+      "bullet-bands-not-ascending",
+    );
+  });
+
+  it("names the budget a waterfall, bullet, or slope chart exceeds", () => {
+    const steps = Array.from({ length: CANVAS_MAX_WATERFALL_STEPS + 1 }, (_value, index) => ({
+      x: `Step ${String(index)}`,
+      y: 1,
+    }));
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([waterfall(steps)])),
+      "waterfall-steps-budget-exceeded",
+    );
+    const rows = Array.from({ length: CANVAS_MAX_BULLET_ROWS + 1 }, (_value, index) => ({
+      x: `Row ${String(index)}`,
+      y: 1,
+      target: 2,
+    }));
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([bullet(rows)])),
+      "bullet-rows-budget-exceeded",
+    );
+    const series = Array.from({ length: CANVAS_MAX_SLOPE_SERIES + 1 }, (_value, index) => ({
+      seriesId: `s${String(index)}`,
+      label: `Series ${String(index)}`,
+      points: [
+        { x: "Before", y: index },
+        { x: "After", y: index + 1 },
+      ],
+    }));
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            {
+              blockId: "shift",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "chart",
+              chartType: "slope",
+              series,
+            },
+          ]),
+        ),
+      "slope-series-budget-exceeded",
     );
   });
 });

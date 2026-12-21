@@ -14,6 +14,7 @@ import {
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
   CANVAS_SHARE_WHITEBOARD_SCHEMA_VERSION,
   CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION,
+  CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -913,6 +914,67 @@ describe("Canvas share contracts", () => {
     );
   });
 
+  it("carries a waterfall's totals and a bullet's targets and bands from share version 29", () => {
+    const waterfall = {
+      blockId: "bridge",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "waterfall",
+      series: [
+        {
+          seriesId: "profit",
+          label: "Profit",
+          points: [
+            { x: "Opening", y: 100, total: true },
+            { x: "Sales", y: 40 },
+            { x: "Closing", y: 140, total: true },
+          ],
+        },
+      ],
+    };
+    const bullet = {
+      blockId: "targets",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "bullet",
+      series: [
+        {
+          seriesId: "sales",
+          label: "Sales",
+          points: [{ x: "North", y: 84, target: 90, bands: [60, 80, 100] }],
+        },
+      ],
+    };
+    const slope = {
+      blockId: "shift",
+      schemaVersion: 48,
+      kind: "chart",
+      chartType: "slope",
+      series: [
+        {
+          seriesId: "team",
+          label: "Team",
+          points: [
+            { x: "Spring", y: 7.2 },
+            { x: "Autumn", y: 8.1 },
+          ],
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION).toBe(29);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION,
+      blocks: [waterfall, bullet, slope],
+    });
+    expect(shared.blocks).toEqual([waterfall, bullet, slope]);
+    for (const block of [waterfall, bullet, slope]) {
+      expect(() =>
+        decodeCanvasStaticExportDocument({ ...document, schemaVersion: 28, blocks: [block] }),
+      ).toThrow("Waterfall, bullet, and slope charts require Canvas share version 29.");
+    }
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1340,7 +1402,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(29);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

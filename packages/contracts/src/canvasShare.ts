@@ -101,7 +101,9 @@ import {
   CanvasTreemapScale,
   CanvasVersionId,
   canvasChartSeriesIssue,
+  canvasChartUsesChangeTypes,
   canvasChartUsesFlowTypes,
+  CANVAS_MAX_BULLET_BANDS,
   canvasMockupUsesCatalog,
   CANVAS_MAX_COLUMN_TRACKS,
   CANVAS_MAX_TABS_LABEL_LENGTH,
@@ -265,9 +267,15 @@ export const CANVAS_SHARE_WHITEBOARD_REQUIREMENT = `Whiteboard blocks require Ca
 // runs the page, and only a recording needs to know how long it plays.
 export const CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION = 28;
 export const CANVAS_SHARE_DESIGN_DATA_REQUIREMENT = `A design that reads the Canvas's tables and sheets requires Canvas share version ${String(CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 28 as const;
+// Version 29 accompanies Canvas schema version 48: a shared waterfall, bullet,
+// or slope chart, with a waterfall step's `total` and a bullet row's `target`
+// and `bands`, which the share viewer draws as the window does and a public
+// link writes as the chart's readings table.
+export const CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION = 29;
+export const CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT = `Waterfall, bullet, and slope charts require Canvas share version ${String(CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 29 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 47 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 48 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -296,6 +304,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   25,
   26,
   27,
+  28,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -727,6 +736,9 @@ export const CanvasStaticExportBlock = Schema.Union([
       "funnel",
       "radar",
       "sankey",
+      "waterfall",
+      "bullet",
+      "slope",
     ]),
     series: Schema.Array(
       Schema.Struct({
@@ -736,6 +748,16 @@ export const CanvasStaticExportBlock = Schema.Union([
           Schema.Struct({
             x: Schema.Union([Schema.Number, ExportText]),
             y: Schema.Number,
+            // A waterfall's running total and a bullet row's target and bands
+            // are readings, not notes, so they leave with the share.
+            total: Schema.optional(Schema.Literal(true)),
+            target: Schema.optional(Schema.Number),
+            bands: Schema.optional(
+              Schema.Array(Schema.Number).check(
+                Schema.isMinLength(1),
+                Schema.isMaxLength(CANVAS_MAX_BULLET_BANDS),
+              ),
+            ),
           }),
         ).check(Schema.isMaxLength(2_048)),
         mark: Schema.optional(Schema.Literals(["bar", "line"])),
@@ -1773,7 +1795,22 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareDesignDataIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_DESIGN_DATA_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareChangeChartsIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_CHANGE_CHARTS_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: a waterfall, bullet, or slope chart needs share version 29. */
+export function canvasShareChangeChartsIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_CHANGE_CHARTS_SCHEMA_VERSION ||
+    !blocks.some(canvasChartUsesChangeTypes)
+  );
+}
 
 /** Whether a share's blocks fit its version: a running design's brand or libraries need share version 24. */
 export function canvasShareRunningKitIsAdmitted(

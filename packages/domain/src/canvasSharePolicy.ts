@@ -585,7 +585,9 @@ function sanitizeBlock(
       // An orientation, scale, unit, reference lines, value labels, and small
       // multiples arrived after the share service last changed, so they stay
       // behind too and the shared chart draws its readings upright on a
-      // linear axis, its series together in one chart.
+      // linear axis, its series together in one chart. A waterfall step's
+      // total and a bullet row's target and bands are readings rather than
+      // callouts, so they leave with the share (share version 29).
       const withoutCallout = ({ note: _note, emphasis: _emphasis, ...point }: CanvasChartPoint) =>
         point;
       const {

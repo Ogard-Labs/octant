@@ -406,6 +406,23 @@ scrolls sideways. The legend toggles nodes.
 Under forced colours the washes fall away: radar areas and funnel necks become
 outlines, and sankey bands become system-ink outlines told apart by their dash.
 
+**Waterfall, bullet, and slope.** These draw in the same system as the others.
+A waterfall's rises take the first series hue and its falls the second, and
+its totals stand on zero in the text ink at 46%. Every bar writes its change
+with its sign, so a fall reads as one without its hue. A dashed connector in
+the axis ink carries each bar's end level across to the next bar. A bullet
+row draws its bands behind the reading as greys that lighten as they rise:
+the text ink at 16%, 10%, and 6%. The reading is a bar a third of the row
+high in the first series hue. The target is a 2px tick in the text ink, keyed
+by its shape. A slope draws each series as a line in its hue and dash with a
+dot at both ends. The series name and first reading sit at the left end, and
+the last reading at the right. End labels that would collide are spread
+apart, and a moved label keeps a short leader in the axis ink. The legend of
+a waterfall and a bullet is a fixed key, because they hold one series. A
+slope's legend toggles its series. Under forced colours a waterfall's totals
+and a bullet's bands fall to `GrayText` and the target to `CanvasText`, so
+the shapes stay apart without their fills.
+
 **Review screenshots.** An image block that carries a finding leads its
 caption with a badge (the design system's badge in the status tone, label in
 the code font) and a title at the detail size and strong weight in the

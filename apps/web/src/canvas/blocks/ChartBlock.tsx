@@ -40,6 +40,13 @@ import {
   layoutCanvasSmallMultiples,
 } from "@octant/domain/canvas-chart-small-multiples";
 import { FlowChart, FlowTable, StageTable, isFlowChart, sankeyNodeId } from "./FlowCharts";
+import {
+  BulletTable,
+  ChangeChart,
+  SlopeTable,
+  WaterfallTable,
+  isChangeChart,
+} from "./ChangeCharts";
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { CopyDataButton, CopyPictureButton } from "./CanvasCopyButtons";
 import { useCanvasStill } from "./canvasStill";
@@ -192,6 +199,8 @@ export function ChartBlock({
         />
       ) : isFlowChart(block.chartType) ? (
         <FlowChart block={block} hidden={hidden} label={chartLabel(block, still)} width={width} />
+      ) : isChangeChart(block.chartType) ? (
+        <ChangeChart block={block} hidden={hidden} label={chartLabel(block, still)} width={width} />
       ) : (
         <div className="canvas-block__chart-plot">
           <svg
@@ -206,7 +215,8 @@ export function ChartBlock({
         </div>
       )}
       {/* One series is named by the Canvas around it; a legend that can only
-          hide the whole chart is noise. A funnel is always one series. A
+          hide the whole chart is noise. A funnel is always one series, and a
+          waterfall and a bullet chart key their marks themselves. A
           flagging reference line still keys its tone, so a lone bar chart
           says what its coloured bars mean. */}
       <ChartLegend
@@ -216,9 +226,13 @@ export function ChartBlock({
         still={still}
         seriesToggles={
           !(
-            ((isCartesian(block.chartType) || block.chartType === "radar") &&
+            ((isCartesian(block.chartType) ||
+              block.chartType === "radar" ||
+              block.chartType === "slope") &&
               block.series.length === 1) ||
-            block.chartType === "funnel"
+            block.chartType === "funnel" ||
+            block.chartType === "waterfall" ||
+            block.chartType === "bullet"
           )
         }
       />
@@ -1113,7 +1127,10 @@ function ChartMarks({
     case "funnel":
     case "radar":
     case "sankey":
-      // Drawn at the figure's measured width by CartesianChart or FlowChart.
+    case "waterfall":
+    case "bullet":
+    case "slope":
+      // Drawn at the figure's measured width by CartesianChart, FlowChart, or ChangeChart.
       return null;
     default: {
       const exhaustive: never = block.chartType;
@@ -1525,6 +1542,12 @@ function ChartData({
         <StageTable block={block} />
       ) : block.chartType === "sankey" ? (
         <FlowTable block={block} />
+      ) : block.chartType === "waterfall" ? (
+        <WaterfallTable block={block} />
+      ) : block.chartType === "bullet" ? (
+        <BulletTable block={block} />
+      ) : block.chartType === "slope" ? (
+        <SlopeTable block={block} />
       ) : (
         <SeriesTable block={block} />
       )}
@@ -1744,7 +1767,8 @@ function keyClass(
   mark: CanvasChartSeries["mark"],
   index: number,
 ): string {
-  const line = chartType === "line" || chartType === "radar" || mark === "line";
+  const line =
+    chartType === "line" || chartType === "radar" || chartType === "slope" || mark === "line";
   return line ? `chart-key ${seriesClass(index)}` : `chart-key is-block ${seriesClass(index)}`;
 }
 
@@ -1857,6 +1881,18 @@ function chartShape(block: CanvasChartBlock): string {
     const links = block.links ?? [];
     return `${name} chart with ${String(links.length)} flows between ${String(sankeyNodeLabels(links).length)} nodes.`;
   }
+  if (block.chartType === "waterfall") {
+    const steps = block.series[0]?.points.length ?? 0;
+    return `${name} chart with ${String(steps)} steps.`;
+  }
+  if (block.chartType === "bullet") {
+    const rows = block.series[0]?.points.length ?? 0;
+    return `${name} chart with ${String(rows)} rows against their targets.`;
+  }
+  if (block.chartType === "slope") {
+    const points = block.series[0]?.points;
+    return `${name} chart with ${String(block.series.length)} series from ${String(points?.[0]?.x ?? "")} to ${String(points?.[1]?.x ?? "")}.`;
+  }
   return `${name} chart with ${String(block.series.length)} series.`;
 }
 
@@ -1878,6 +1914,9 @@ function chartTypeName(type: CanvasChartType): string {
     case "funnel":
     case "radar":
     case "sankey":
+    case "waterfall":
+    case "bullet":
+    case "slope":
       return type;
     default: {
       const exhaustive: never = type;

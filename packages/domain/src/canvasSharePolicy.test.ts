@@ -24,6 +24,9 @@ import {
 import { barListExamples } from "./canvasBarListExamples";
 import {
   chartExamples,
+  profitBridgeExample,
+  regionTargetsExample,
+  satisfactionShiftExample,
   serviceProfileRadarExample,
   signupFunnelExample,
   trafficSankeyExample,
@@ -390,6 +393,26 @@ describe("Canvas share policy", () => {
     expect(receipt.document.blocks).toEqual(
       blocks.map((block) => ({ ...block, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION })),
     );
+  });
+
+  it("shares a waterfall's totals, a bullet's targets and bands, and a slope's readings", () => {
+    const blocks = [profitBridgeExample, regionTargetsExample, satisfactionShiftExample];
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: { ...current.definition, schemaVersion: CANVAS_SCHEMA_VERSION, blocks },
+      }),
+      context,
+    });
+    expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    // The titles stay behind as every chart's do; the readings leave whole.
+    const withoutHeading = (block: Record<string, unknown>) => {
+      const { title: _title, subtitle: _subtitle, ...rest } = block;
+      return { ...rest, schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION };
+    };
+    expect(receipt.document.blocks).toEqual(blocks.map((block) => withoutHeading(block)));
   });
 
   it("shares a mockup with its library components and definitions at share version 13, refused by version 12", () => {
@@ -925,8 +948,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(28);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(47);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(29);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(48);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.

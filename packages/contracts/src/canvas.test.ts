@@ -65,6 +65,10 @@ import {
   CANVAS_WHITEBOARD_SCHEMA_VERSION,
   CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
   CANVAS_DESIGN_DATA_SCHEMA_VERSION,
+  CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+  CANVAS_MAX_BULLET_BANDS,
+  CANVAS_MAX_SLOPE_SERIES,
+  CANVAS_MAX_WATERFALL_STEPS,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -2419,7 +2423,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_WHITEBOARD_SCHEMA_VERSION).toBe(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION + 1);
     expect(CANVAS_DESIGN_MOTION_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_SCHEMA_VERSION + 1);
     expect(CANVAS_DESIGN_DATA_SCHEMA_VERSION).toBe(CANVAS_DESIGN_MOTION_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION);
+    expect(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -3718,6 +3723,192 @@ describe("whiteboard block at version 45", () => {
     expect(() =>
       decodeCanvasBlock({ ...board, items: [{ ...board.items[0], tone: "warning" }] }),
     ).toThrow();
+  });
+});
+
+describe("waterfall, bullet, and slope charts at version 48", () => {
+  const waterfall = {
+    blockId: "bridge",
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "waterfall" as const,
+    unit: "k",
+    series: [
+      {
+        seriesId: "profit",
+        label: "Profit",
+        points: [
+          { x: "Opening", y: 100, total: true as const },
+          { x: "Sales", y: 40 },
+          { x: "Costs", y: -15 },
+          { x: "Closing", y: 125, total: true as const },
+        ],
+      },
+    ],
+  };
+  const bullet = {
+    blockId: "targets",
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "bullet" as const,
+    series: [
+      {
+        seriesId: "sales",
+        label: "Sales",
+        points: [
+          { x: "North", y: 84, target: 90, bands: [60, 80, 100] },
+          { x: "South", y: 112, target: 100 },
+        ],
+      },
+    ],
+  };
+  const slope = {
+    blockId: "shift",
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "slope" as const,
+    series: ["team", "free"].map((seriesId, index) => ({
+      seriesId,
+      label: seriesId,
+      points: [
+        { x: "Spring", y: 7 + index },
+        { x: "Autumn", y: 8 - index },
+      ],
+    })),
+  };
+  const document = {
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    title: "Quarter in review",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes each at version 48 and refuses it in a document that declares 47", () => {
+    const decoded = decodeCanvasDefinition({ ...document, blocks: [waterfall, bullet, slope] });
+    expect(decoded.blocks).toEqual([waterfall, bullet, slope]);
+    for (const block of [waterfall, bullet, slope]) {
+      expect(() =>
+        decodeCanvasDefinition({
+          ...document,
+          schemaVersion: 47,
+          blocks: [{ ...block, schemaVersion: 47 }],
+        }),
+      ).toThrow("Waterfall, bullet, and slope charts require Canvas schema version 48.");
+    }
+  });
+
+  it("asks a waterfall for one series of labeled steps within the step budget", () => {
+    expect(() =>
+      decodeCanvasBlock({ ...waterfall, series: [...waterfall.series, ...slope.series] }),
+    ).toThrow(/one series of labeled steps/);
+    const steps = Array.from({ length: CANVAS_MAX_WATERFALL_STEPS + 1 }, (_value, index) => ({
+      x: `Step ${String(index)}`,
+      y: 1,
+    }));
+    expect(() =>
+      decodeCanvasBlock({ ...waterfall, series: [{ ...waterfall.series[0], points: steps }] }),
+    ).toThrow(/at most 32 steps/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...waterfall,
+        series: [
+          {
+            ...waterfall.series[0],
+            points: [
+              { x: "Sales", y: 1 },
+              { x: "Sales", y: 2 },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/each step once/);
+  });
+
+  it("asks every bullet row for its target and holds its bands to three", () => {
+    const [north, south] = bullet.series[0].points;
+    expect(() =>
+      decodeCanvasBlock({
+        ...bullet,
+        series: [{ ...bullet.series[0], points: [north, { x: south.x, y: south.y }] }],
+      }),
+    ).toThrow(/Every bullet row names its target/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...bullet,
+        series: [
+          {
+            ...bullet.series[0],
+            points: [
+              {
+                ...north,
+                bands: Array.from({ length: CANVAS_MAX_BULLET_BANDS + 1 }, (_v, i) => i + 1),
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+
+  it("asks every slope series for two readings at the same two categories", () => {
+    const [team, free] = slope.series;
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [team, { ...free, points: [...free.points, { x: "Winter", y: 6 }] }],
+      }),
+    ).toThrow(/same two categories/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [team, { ...free, points: [free.points[1], free.points[0]] }],
+      }),
+    ).toThrow(/same two categories/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [{ ...team, points: [team.points[0], { x: "Spring", y: 9 }] }],
+      }),
+    ).toThrow(/two different categories/);
+    const many = Array.from({ length: CANVAS_MAX_SLOPE_SERIES + 1 }, (_value, index) => ({
+      ...team,
+      seriesId: `s${String(index)}`,
+    }));
+    expect(() => decodeCanvasBlock({ ...slope, series: many })).toThrow(/at most 24 series/);
+  });
+
+  it("keeps a total to a waterfall, a target and bands to a bullet, and all three off a sheet", () => {
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [
+          {
+            ...slope.series[0],
+            points: [{ x: "Spring", y: 7, total: true }, slope.series[0].points[1]],
+          },
+        ],
+      }),
+    ).toThrow(/Only a waterfall chart marks a step as a total/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...waterfall,
+        series: [{ ...waterfall.series[0], points: [{ x: "Opening", y: 100, target: 120 }] }],
+      }),
+    ).toThrow(/Only a bullet chart names a target or bands/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...waterfall,
+        series: [],
+        sourceSheet: {
+          blockId: "sheet",
+          sheetId: "main",
+          categoryRange: "A2:A5",
+          series: [{ label: "Profit", valueRange: "B2:B5" }],
+        },
+      }),
+    ).toThrow(/holds its own readings rather than reading a sheet/);
+    // A unit follows every reading on these charts, as on a bar chart.
+    expect(decodeCanvasBlock({ ...bullet, unit: "k" })).toMatchObject({ unit: "k" });
   });
 });
 
