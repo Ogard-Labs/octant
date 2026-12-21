@@ -521,6 +521,7 @@ function SharedSnapshotView(props: {
           block={item.deck as CanvasDeckBlock}
           blocks={props.document.blocks as CanvasBlock[]}
           designAssetRuntime={designAssets}
+          {...(designRun === undefined ? {} : { designRunRuntime: designRun })}
         />
       </section>
     ) : (
@@ -662,6 +663,18 @@ function sharedImageRuntime(document: CanvasStaticExportDocument): DesignAssetRu
         );
       }
       return undefined;
+    },
+    // A slide that runs script carries the still the sharing host drew of it.
+    slideStill: async (deckBlockId, slideId) => {
+      const deck = document.blocks.find(
+        (candidate) => candidate.kind === "deck" && String(candidate.blockId) === deckBlockId,
+      );
+      const still =
+        deck?.kind === "deck"
+          ? deck.slides.find((slide) => String(slide.slideId) === slideId)?.still
+          : undefined;
+      const image = still === undefined ? undefined : images.get(String(still));
+      return image?.data === undefined ? undefined : `data:${image.mediaType};base64,${image.data}`;
     },
   };
 }

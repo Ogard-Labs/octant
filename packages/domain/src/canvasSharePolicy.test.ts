@@ -576,6 +576,81 @@ describe("Canvas share policy", () => {
     ).toThrow();
   });
 
+  it("shares a slide that runs script with the still the host drew of it", () => {
+    const still = {
+      mediaType: "image/png" as const,
+      data: "iVBORw0KGgo=",
+      byteLength: 8,
+      sha256: "c".repeat(64),
+    };
+    const scene = {
+      blockId: "orbit",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [{ frameId: "scene", title: "Scene", html: '<p id="count">0</p>' }],
+    };
+    const total = {
+      blockId: "total",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "deck",
+      title: "Talk",
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    const definition = {
+      ...current.definition,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      provenance: { ...current.definition.provenance, mode: "work" },
+      blocks: [scene, total, deck],
+    };
+    const stillKey = canvasShareImageKey({
+      kind: "slide-still",
+      deckBlockId: "talk",
+      slideId: "a",
+    } as never);
+    // The host draws a still only for a slide that runs script.
+    expect(canvasShareImageSources(definition as never)).toEqual([
+      { kind: "slide-still", deckBlockId: "talk", slideId: "a" },
+    ]);
+    const shared = (images: ReadonlyMap<string, typeof still>) =>
+      decodeCanvasStaticExportDocument(
+        exportStaticDocument({
+          request: {
+            ...request,
+            consent: { ...request.consent, acknowledgedMarkupSharedAsWritten: true },
+          },
+          current: { ...current, schemaVersion: CANVAS_SCHEMA_VERSION, definition },
+          context,
+          images,
+        }).document,
+      );
+    const drawn = shared(new Map([[stillKey, still]]));
+    expect(drawn.images).toEqual([{ imageRef: "image-1", ...still }]);
+    expect(drawn.blocks.find((block) => block.blockId === "talk")).toMatchObject({
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene", still: "image-1" },
+        { slideId: "b", blockId: "total" },
+      ],
+    });
+    // A slide the host could not draw leaves without a still.
+    const undrawn = shared(new Map());
+    expect(undrawn.images ?? []).toEqual([]);
+    const slides = undrawn.blocks.find((block) => block.kind === "deck");
+    expect(slides?.kind === "deck" ? slides.slides[0] : undefined).not.toHaveProperty("still");
+  });
+
   it("shares a dashboard with the blocks it places, so a reader draws the same grid", () => {
     const blocks = [...opsDashboardExample];
     const receipt = exportStaticDocument({
@@ -1070,8 +1145,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(51);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(34);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(52);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.

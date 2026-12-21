@@ -53,8 +53,10 @@ import {
 import type { CanvasPublicShareDocument } from "@octant/contracts/canvas-public-share";
 import {
   buildCanvasPublicShareDocument,
+  canvasShareImageKey,
   CanvasSharePolicyRejected,
   type CanvasShareResolvedImages,
+  type CanvasShareSlideStillSource,
 } from "@octant/domain";
 import type { CanvasShareImage } from "@octant/contracts/canvas-share";
 import type { CanvasExportDestination, CanvasExportTarget } from "@octant/plugin-api/canvas-export";
@@ -84,6 +86,7 @@ import type {
   CanvasExportPictureFrame,
   CanvasExportPictureRequest,
   CanvasExportRenderer,
+  CanvasPreviewDesignPage,
 } from "./canvasPreviewRenderer";
 
 /**
@@ -140,6 +143,7 @@ export interface CanvasExportServiceOptions {
    */
   readonly resolveShareImages?: (
     definition: CanvasDefinition,
+    version?: CanvasShareImagesVersion,
   ) => Promise<CanvasShareResolvedImages>;
   /**
    * The images a block shows, resolved under the version's provenance, so a
@@ -196,6 +200,15 @@ const decodeApprovalId = Schema.decodeUnknownSync(CanvasExportApprovalId);
 const decodeRecordId = Schema.decodeUnknownSync(CanvasExportRecordId);
 
 /** A deck's slides drawn once for every reader who steps through them, or why not. */
+/**
+ * The version a share's images are resolved for, so the stills of its
+ * slides that run script are drawn from that version's own pages.
+ */
+export interface CanvasShareImagesVersion {
+  readonly canvasId: CanvasId;
+  readonly versionId: CanvasVersionId;
+}
+
 type DrawnSlides =
   | { readonly kind: "drawn"; readonly pictures: ReadonlyArray<Uint8Array> }
   | { readonly kind: "unavailable"; readonly message: string };
@@ -444,7 +457,10 @@ export class CanvasExportService {
           request.format === "share-document" &&
             document.definition !== undefined &&
             this.#resolveShareImages !== undefined
-            ? await this.#resolveShareImages(document.definition)
+            ? await this.#resolveShareImages(document.definition, {
+                canvasId: document.canvasId,
+                versionId: document.versionId,
+              })
             : undefined,
           request.format === "html"
             ? await this.#resolveDocumentFonts(document, frameTheme)
@@ -906,8 +922,21 @@ export class CanvasExportService {
       });
     }
     if (designAssets.length === 0) return subject;
-    // A deck's slides draw their designs still, so they need no running page.
-    if (subject.kind === "slides") return { ...subject, designAssets };
+    // A deck's slides draw a static design as its frame, and a slide that
+    // runs script from its running page, built again with the images it shows.
+    if (subject.kind === "slides") {
+      const designPages = deckRunningPages(
+        subject.definition,
+        subject.deckBlockId,
+        designFonts,
+        (blockId) => designAssets.find((entry) => entry.blockId === blockId)?.assets ?? [],
+      );
+      return {
+        ...subject,
+        designAssets,
+        ...(designPages.length === 0 ? {} : { designPages }),
+      };
+    }
     // A running design is drawn from its own page, so that page is built
     // again with the images and fonts it shows, as the agent's preview builds it.
     const designPages = subject.definition.blocks
@@ -972,21 +1001,82 @@ export class CanvasExportService {
     if (deck === undefined || index < 0) {
       return { kind: "unavailable", message: "That slide is not in this version of the deck." };
     }
+    // A Canvas wearing a look draws in the look, whatever the reader's theme.
+    const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
+    const drawn = await this.#deckPictures(document, definition, deck.blockId, frameTheme);
+    if (drawn.kind !== "drawn") return drawn;
+    const png = drawn.pictures[index];
+    return png === undefined
+      ? { kind: "unavailable", message: "The browser could not draw this slide." }
+      : { kind: "drawn", png, position: index + 1 };
+  }
+
+  /**
+   * The stills of a version's slides that run script, for a share of that
+   * version: each deck that holds one is drawn once, as its PNG export draws
+   * it, in the Canvas's look or else light. A still the host cannot draw is
+   * left out, and its slide leaves without one.
+   */
+  async shareStills(
+    version: CanvasShareImagesVersion,
+    stills: ReadonlyArray<CanvasShareSlideStillSource>,
+  ): Promise<ReadonlyMap<string, Uint8Array>> {
+    const drawn = new Map<string, Uint8Array>();
+    const document = this.#load(version.canvasId, version.versionId);
+    const definition = document?.definition;
+    if (
+      document === undefined ||
+      definition === undefined ||
+      String(document.versionId) !== String(version.versionId)
+    ) {
+      return drawn;
+    }
+    const frameTheme = canvasLookFrameTheme(definition.designSystem);
+    const decks = new Set(stills.map((still) => String(still.deckBlockId)));
+    for (const deck of definition.blocks) {
+      if (deck.kind !== "deck" || !decks.has(String(deck.blockId))) continue;
+      const pictures = await this.#deckPictures(document, definition, deck.blockId, frameTheme);
+      if (pictures.kind !== "drawn") continue;
+      canvasDeckSlideBlocks(deck, definition.blocks).forEach((entry, index) => {
+        const source: CanvasShareSlideStillSource = {
+          kind: "slide-still",
+          deckBlockId: deck.blockId,
+          slideId: entry.slide.slideId,
+        };
+        const key = canvasShareImageKey(source);
+        const png = pictures.pictures[index];
+        if (png !== undefined && stills.some((still) => canvasShareImageKey(still) === key)) {
+          drawn.set(key, png);
+        }
+      });
+    }
+    return drawn;
+  }
+
+  /**
+   * Every slide of one deck as a PNG, drawn once per version and frame theme
+   * and kept for the next reader who asks, so stepping through a deck, or
+   * sharing it after, draws it once.
+   */
+  async #deckPictures(
+    document: CanvasExportDocument,
+    definition: CanvasDefinition,
+    deckBlockId: CanvasBlockId,
+    frameTheme: CanvasExportFrameTheme | undefined,
+  ): Promise<DrawnSlides> {
     const renderer = this.#renderer;
     if (renderer === undefined || !(await renderer.available())) {
       return { kind: "unavailable", message: NO_SLIDE_BROWSER };
     }
-    // A Canvas wearing a look draws in the look, whatever the reader's theme.
-    const frameTheme = canvasLookFrameTheme(definition.designSystem) ?? input.frameTheme;
     const key = JSON.stringify([
       String(document.canvasId),
       String(document.versionId),
-      String(deck.blockId),
+      String(deckBlockId),
       frameTheme ?? null,
     ]);
     let drawing = this.#slidePictures.get(key);
     if (drawing === undefined) {
-      drawing = this.#drawDeckSlides(renderer, document, definition, deck.blockId, frameTheme);
+      drawing = this.#drawDeckSlides(renderer, document, definition, deckBlockId, frameTheme);
       while (this.#slidePictures.size >= SLIDE_PICTURE_DECKS_KEPT) {
         const oldest = this.#slidePictures.keys().next().value;
         if (oldest === undefined) break;
@@ -997,15 +1087,11 @@ export class CanvasExportService {
     }
     this.#slidePictures.set(key, drawing);
     const drawn = await drawing;
-    if (drawn.kind !== "drawn") {
-      // A drawing that failed is tried again by the next reader who asks.
-      if (this.#slidePictures.get(key) === drawing) this.#slidePictures.delete(key);
-      return drawn;
+    // A drawing that failed is tried again by the next reader who asks.
+    if (drawn.kind !== "drawn" && this.#slidePictures.get(key) === drawing) {
+      this.#slidePictures.delete(key);
     }
-    const png = drawn.pictures[index];
-    return png === undefined
-      ? { kind: "unavailable", message: "The browser could not draw this slide." }
-      : { kind: "drawn", png, position: index + 1 };
+    return drawn;
   }
 
   /** Every slide of one deck as a PNG, in order, with the images and faces it shows. */
@@ -1019,8 +1105,14 @@ export class CanvasExportService {
     try {
       await loadCanvasJsxTransform(document.blocks);
       const designFonts = await this.#resolveDocumentFonts(document, frameTheme);
+      const designPages = deckRunningPages(definition, deckBlockId, designFonts);
       const imaged = await this.#withDocumentImages(
-        { kind: "slides", definition, deckBlockId },
+        {
+          kind: "slides",
+          definition,
+          deckBlockId,
+          ...(designPages.length === 0 ? {} : { designPages }),
+        },
         document,
         designFonts,
       );
@@ -1072,6 +1164,7 @@ export class CanvasExportService {
             kind: chosen.kind,
             definition: chosen.definition,
             deckBlockId: chosen.deckBlockId,
+            ...(chosen.designPages === undefined ? {} : { designPages: chosen.designPages }),
           }
         : chosen;
     const imaged =
@@ -1350,10 +1443,12 @@ function pictureSubject(
           });
         }
       }
+      const designPages = deckRunningPages(definition, deck.blockId, designFonts);
       return {
         kind: "slides",
         definition,
         deckBlockId: deck.blockId,
+        ...(designPages.length === 0 ? {} : { designPages }),
         ...(loose.length === 0 ? {} : { frames: loose }),
       };
     }
@@ -1408,6 +1503,49 @@ function pictureSubject(
         ),
       })),
   };
+}
+
+/**
+ * The running page of each slide that shows a design that runs script, one
+ * for each frame the deck shows, built as the agent's preview builds a
+ * running design's page, so a deck's pictures draw the running page's still
+ * rather than its markup. A slide's page starts at the frame it shows.
+ */
+function deckRunningPages(
+  definition: CanvasDefinition,
+  deckBlockId: CanvasBlockId,
+  designFonts: ReadonlyMap<string, ReadonlyArray<CanvasDesignFontFaceResolution>> | undefined,
+  assetsFor: (blockId: string) => ReadonlyArray<CanvasDesignAssetResolution> = () => [],
+): ReadonlyArray<CanvasPreviewDesignPage> {
+  const deck = definition.blocks.find(
+    (block): block is Extract<CanvasBlock, { kind: "deck" }> =>
+      block.kind === "deck" && String(block.blockId) === String(deckBlockId),
+  );
+  if (deck === undefined) return [];
+  const pages: CanvasPreviewDesignPage[] = [];
+  const drawn = new Set<string>();
+  for (const { slide, block } of canvasDeckSlideBlocks(deck, definition.blocks)) {
+    if (block.kind !== "design" || block.runsScript !== true) continue;
+    const id = String(block.blockId);
+    const frameId = String(slide.frameId ?? block.frames[0]?.frameId ?? "");
+    const key = `${id}\n${frameId}`;
+    if (drawn.has(key)) continue;
+    drawn.add(key);
+    pages.push({
+      blockId: id,
+      frameId,
+      html: renderCanvasDesignPage(
+        block,
+        frameId,
+        assetsFor(id),
+        undefined,
+        designFonts?.get(id),
+        undefined,
+        canvasDesignPageData(block, definition.blocks),
+      ),
+    });
+  }
+  return pages;
 }
 
 /**

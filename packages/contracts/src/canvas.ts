@@ -455,6 +455,12 @@ export const CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION = 50;
 // its one source and its alt text on that block, so it resolves, is checked,
 // and is shared exactly as an image block is; the board only places it.
 export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
+// Version 52 lets a deck's slide show a running design's frame: an
+// interactive slide. The slide's page is the design's own running page, under
+// the same route, ticket, sandbox, policy, and bridge. Present runs it only
+// after the presenter chooses Run, and only the current slide; every other
+// surface draws its still, a picture the host takes of the running page.
+export const CANVAS_RUNNING_SLIDES_SCHEMA_VERSION = 52;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -5555,7 +5561,36 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: (definition) => definition.blocks.some(canvasWhiteboardPlacesImages),
     requirement: `A picture on a whiteboard requires Canvas schema version ${String(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    carries: canvasDeckShowsRunningDesign,
+    requirement: `A deck slide that shows a design that runs script requires Canvas schema version ${String(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/**
+ * Whether a deck shows a design that runs script on one of its slides, which
+ * schema version 52 introduced. Read from loose shapes, as every gate is.
+ */
+export function canvasDeckShowsRunningDesign(definition: CanvasVersionGateInput): boolean {
+  const running = new Set(
+    definition.blocks
+      .filter((block) => block.kind === "design" && block.runsScript === true)
+      .map((block) => String(block.blockId)),
+  );
+  if (running.size === 0) return false;
+  return definition.blocks.some(
+    (block) =>
+      block.kind === "deck" &&
+      Array.isArray(block.slides) &&
+      block.slides.some(
+        (slide: unknown) =>
+          typeof slide === "object" &&
+          slide !== null &&
+          running.has(String((slide as Record<string, unknown>).blockId)),
+      ),
+  );
+}
 
 /** Whether a design says it is an animation, which schema version 46 introduced. */
 export function canvasDesignUsesMotion(block: Record<string, unknown>): boolean {

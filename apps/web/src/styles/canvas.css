@@ -3586,6 +3586,22 @@
   height: 100%;
 }
 
+/* An interactive slide is its running page in Present after Run, and its
+   still everywhere else: the host's picture of the page, filling the slide. */
+.canvas-deck-slide__running {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-deck-slide__still {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /* A typed slide's sheet is laid out at half the slide's pixels in the app's
    type scale and scaled from its corner (`DeckSlide`), so every size here is
    half what the audience sees: the 36px and 48px margins are the frame kit's

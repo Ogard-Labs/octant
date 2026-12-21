@@ -251,7 +251,14 @@ uses:
   service draws it in the board's SVG from the share's own address for that
   image, fitted whole in its box, and lists it under the board as its alt
   text. A picture the share does not carry draws as its frame with its alt
-  text.
+  text;
+- a deck slide that shows a design that runs script at share version 34,
+  with its `still`: a picture the host draws of the slide's running page
+  when the share is made, in the Canvas's look or in light, carried as one
+  of the share's images and within their budget
+  ([Interactive slides](canvas.md#interactive-slides)). A still past the
+  budget, or one the host cannot draw, stays behind, and the slide reads as
+  its title. The design leaves as any running design does.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
@@ -459,7 +466,18 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   and fitted whole and centred on the slide, as Present draws it; the sizes
   come from a stylesheet the share serves at `/s/<id>/slides.css` under the
   page's own rules, since the viewer admits no style attribute. A running
-  design slide shows a note in its place until interactive slides arrive. A typed slide is its
+  design slide (share version 34) is its still, fitted whole into the
+  slide, or its title where the share carries none, with **Run slide**
+  under it and a line that says it runs script and to run it only if the
+  reader trusts whoever shared the link. Run slide is a plain link that
+  draws the page again with that slide named (`?run=<design>&slide=<slide>`),
+  and the service then draws that one slide as its design's running frame,
+  under the same rules as a design's **Run** below, fitted as a static
+  slide is, with **Running** and **Stop** under it; Stop draws the page
+  again without it. Nothing else on the page runs: the design's own block
+  keeps its Run link, and an address whose slide does not show that design
+  runs nothing at all. A slide whose design names kit libraries or reads
+  the Canvas's tables and sheets says it cannot run here instead. A typed slide is its
   block in its layout with the deck's header and footer and its position.
   A slide with builds steps through them by links as well. Each build is a
   mark of its own ahead of the slide (`#<deck>--<slide>~<n>`), and the
@@ -614,7 +632,9 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   and frames are drawn from the user-content origin. A look is drawn from the
   share's own stylesheet and its faces from the service, a protected link's
   look answers only with its grant, and themed and brand frames draw in their
-  look or brand. An image request reads
+  look or brand. A running slide is its still until Run slide, and then only
+  that slide runs, in a frame sandboxed to scripts; an address naming another
+  slide runs nothing. An image request reads
   only its image and the share's head, measured in bytes, and shares the
   earlier version stored keep opening.
 - The service's local end-to-end smoke (`bun apps/share/src/shareService.smoke.ts`)

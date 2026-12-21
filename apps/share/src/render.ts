@@ -79,6 +79,12 @@ export interface RenderContext {
   /** The specific frame selected for the running prototype, if any. */
   readonly runFrameId?: string | undefined;
   /**
+   * The deck slide the viewer asked to run, which shows `runBlockId`. Then
+   * that slide runs, and nothing else does: the design's own block keeps its
+   * Run link.
+   */
+  readonly runSlideId?: string | undefined;
+  /**
    * The address of an image the share carries, by the share's own name for
    * it, or undefined for one it does not carry. Each carried image is served
    * once at its own address, so a page that shows it many times names it
@@ -660,19 +666,11 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
       designFrameViewport(block, block.frames[0]),
     )}`;
   }
-  // The share service does not hold the library kit, so a prototype that
-  // names a library says it cannot run here rather than running without it.
-  if ((block.libraries?.length ?? 0) > 0) {
-    const names = (block.libraries ?? []).map((library) => CANVAS_LIBRARY_KIT[library].name);
-    return `${heading(2, block.title)}${titles}<p class="note">This prototype uses ${e(
-      names.join(", "),
-    )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.</p>`;
+  const refusal = runRefusal(block, "prototype");
+  if (refusal !== undefined) {
+    return `${heading(2, block.title)}${titles}<p class="note">${refusal}</p>`;
   }
-  // Only the host writes a table's or a sheet's values into a running page.
-  if ((block.data?.length ?? 0) > 0) {
-    return `${heading(2, block.title)}${titles}<p class="note">This prototype reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.</p>`;
-  }
-  if (ctx.runBlockId === id) {
+  if (ctx.runBlockId === id && ctx.runSlideId === undefined) {
     const activeFrame =
       ctx.runFrameId === undefined
         ? block.frames[0]
@@ -701,6 +699,28 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
   return `${heading(2, block.title)}${titles}<p><a class="run-link" href="/s/${e(
     ctx.shareId,
   )}?run=${encodeURIComponent(id)}#${e(id)}">Run prototype</a></p><p class="note">Prototypes run script. Run it only if you trust the person who shared this link.</p>`;
+}
+
+/**
+ * Why a running design cannot run on this link, as escaped markup, or
+ * undefined when it can. The share service does not hold the library kit, so
+ * a page that names a library says so rather than running without it, and
+ * only the host writes a table's or a sheet's values into a running page.
+ */
+function runRefusal(
+  block: Extract<Block, { readonly kind: "design" }>,
+  noun: "prototype" | "slide",
+): string | undefined {
+  if ((block.libraries?.length ?? 0) > 0) {
+    const names = (block.libraries ?? []).map((library) => CANVAS_LIBRARY_KIT[library].name);
+    return `This ${noun} uses ${e(
+      names.join(", "),
+    )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.`;
+  }
+  if ((block.data?.length ?? 0) > 0) {
+    return `This ${noun} reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.`;
+  }
+  return undefined;
 }
 
 /**
@@ -769,7 +789,7 @@ export function shareSlideFitStylesheet(blocks: ReadonlyArray<Block>): string | 
     if (block.kind !== "deck") continue;
     for (const slide of block.slides) {
       const placed = byId.get(String(slide.blockId));
-      if (placed?.kind !== "design" || placed.runsScript === true) continue;
+      if (placed?.kind !== "design") continue;
       const frame =
         placed.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
         placed.frames[0];
@@ -819,14 +839,39 @@ function deckSlide(
       block.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
       block.frames[0];
     const title = frame === undefined ? block.title : `${block.title} — ${frame.title}`;
-    // A running design never draws in a share's deck: its slide reads as its title.
-    if (block.runsScript === true || frame === undefined) {
+    if (frame === undefined) {
       return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
         title,
-      )}</h3><p class="note">This slide is a prototype that runs script. It is shown in the Canvas in Octant.</p></div></div>`;
+      )}</h3></div></div>`;
     }
     const viewport = slideViewport(block, frame);
     const fit = slideFitClass(viewport);
+    if (block.runsScript === true) {
+      // An interactive slide is its still until the viewer runs it, and only
+      // the slide the address names runs, in a frame of its own sandboxed to
+      // scripts, served from the share's user-content origin.
+      if (
+        ctx.runSlideId === String(slide.slideId) &&
+        ctx.runBlockId === String(block.blockId) &&
+        runRefusal(block, "slide") === undefined
+      ) {
+        return `<div class="deck-slide__canvas"><iframe class="deck-slide__picture${
+          fit === undefined ? "" : ` ${fit}`
+        }" title="${e(`${title}, running`)}" src="${e(
+          ctx.frameAddress(String(block.blockId), "running", String(frame.frameId)),
+        )}" sandbox="allow-scripts" referrerpolicy="no-referrer" width="${String(
+          viewport.width,
+        )}" height="${String(viewport.height)}"></iframe></div>`;
+      }
+      const still = slide.still === undefined ? undefined : ctx.imageAddress(String(slide.still));
+      return still === undefined
+        ? `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-headline"><h3 class="deck-slide__title">${e(
+            title,
+          )}</h3><p class="note">This slide runs script.</p></div></div>`
+        : `<div class="deck-slide__canvas"><img class="deck-slide__still" src="${e(still)}" alt="${e(
+            title,
+          )}"></div>`;
+    }
     const picture = (step: FrameStep | undefined, classes: string, name: string) =>
       `<iframe class="deck-slide__picture${fit === undefined ? "" : ` ${fit}`}${classes}" title="${e(
         name,
@@ -868,6 +913,34 @@ function deckSlide(
   return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-${e(
     layout,
   )}">${header}${title}<div class="deck-slide__body">${body}</div>${takeaway}${footer}</div></div>`;
+}
+
+/**
+ * The page's own controls for an interactive slide, outside the slide: Run,
+ * which opens the link again with the slide named, or, while it runs, the
+ * Running label and Stop, which opens it again without. Nothing runs before
+ * the viewer chooses Run, and leaving the slide's address stops it.
+ */
+function slideRun(
+  deckBlock: DeckBlock,
+  slide: DeckSlide,
+  block: Block,
+  ctx: RenderContext,
+): string {
+  if (block.kind !== "design" || block.runsScript !== true) return "";
+  const refusal = runRefusal(block, "slide");
+  if (refusal !== undefined) return `<p class="note deck-run">${refusal}</p>`;
+  const anchor = slideAnchor(deckBlock, slide);
+  if (ctx.runSlideId === String(slide.slideId) && ctx.runBlockId === String(block.blockId)) {
+    return `<p class="deck-run"><span class="deck-run__running">Running</span> <a class="run-link" href="/s/${e(
+      ctx.shareId,
+    )}#${e(anchor)}">Stop</a></p>`;
+  }
+  return `<p class="deck-run"><a class="run-link" href="/s/${e(ctx.shareId)}?run=${encodeURIComponent(
+    String(block.blockId),
+  )}&amp;slide=${encodeURIComponent(String(slide.slideId))}#${e(
+    anchor,
+  )}">Run slide</a> <span class="note">This slide runs script. Run it only if you trust the person who shared this link.</span></p>`;
 }
 
 /**
@@ -970,7 +1043,12 @@ function deck(
         slideAnchor(deckBlock, slide),
       )}" aria-label="${e(
         `Slide ${String(position)} of ${String(count)}: ${nameOf(slide, block, position)}`,
-      )}">${marks}${deckSlide(deckBlock, slide, block, position, count, ctx)}${navs}</section>`;
+      )}">${marks}${deckSlide(deckBlock, slide, block, position, count, ctx)}${slideRun(
+        deckBlock,
+        slide,
+        block,
+        ctx,
+      )}${navs}</section>`;
     })
     .join("");
   const first = slides[0];

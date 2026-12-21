@@ -231,6 +231,9 @@ ${FOCUS_RULES}
 .deck-slide { scroll-margin-top: 1rem; }
 .deck-slide__canvas { position: relative; aspect-ratio: 16 / 9; overflow: hidden; container-type: inline-size; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); }
 .deck-slide__picture { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; scale: tan(atan2(100cqw, 1920px)); }
+.deck-slide__still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.deck-run { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin: 0.5rem 0 0; }
+.deck-run__running { color: var(--diff-add); font-weight: 600; }
 .deck-slide__sheet { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; scale: tan(atan2(100cqw, 1920px)); display: grid; grid-template-rows: auto auto 1fr auto auto; gap: 24px; padding: 72px 96px; font-size: 36px; line-height: 1.35; overflow: hidden; }
 .deck-slide__sheet .note { font-size: 26px; }
 .deck-slide__header, .deck-slide__footer { margin: 0; color: var(--muted); font-size: 26px; }

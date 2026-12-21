@@ -372,7 +372,9 @@ types, and at version 49 (share version 30) a chart's data `story` (see
 version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 `summaries` (see [Working a sheet](#working-a-sheet)), and at version 51
 (share version 32) a picture on a whiteboard (see
-[Whiteboard block](#whiteboard-block)), so a
+[Whiteboard block](#whiteboard-block)), and at version 52 (share version 34)
+a deck slide that shows a design that runs script (see
+[Interactive slides](#interactive-slides)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1806,9 +1808,9 @@ from typed screens: a mockup slot and a flow slot that names them.
 ## Deck blocks
 
 A `deck` block (Canvas schema version 25) presents the document's own blocks
-as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`; a
-design that runs script is refused, exactly as a flow's screen refuses one —
-a deck presents finished screens, and a running frame keeps its own Run), a
+as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`;
+from version 52 also a design that runs script, as an
+[interactive slide](#interactive-slides)), a
 mockup's screen (named by `variantId` when the mockup declares variants),
 or a chart, table, metric, progress, or status block (from version 37 also
 the blocks [below](#slides-in-a-layout-builds-and-the-presenter-view)), each
@@ -1833,7 +1835,7 @@ block id the document has not taken and refuses a Canvas with too little to
 present as `nothing-to-present`. The domain policy names each refusal
 (`dangling-deck-slide`, `deck-slide-kind-refused`, `duplicate-deck-slide`,
 `deck-slide-frame-missing`, `deck-slide-variant-missing`,
-`deck-slide-design-refused`, and the slides budget). The reading order places
+`deck-build-running-slide`, and the slides budget). The reading order places
 a deck's slides inside it, so a placed block never reads twice; the Markdown
 and HTML export read the deck's title and then each shown block, and the
 artifact thumbnail and SVG sidecar draw each shown block as it would draw it
@@ -2055,6 +2057,54 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   crossing lines is named `diagram-dense`.
 - **Propose a deck** gives each typed slide the layout its kind suits.
 
+### Interactive slides
+
+From Canvas schema version 52 (`CANVAS_RUNNING_SLIDES_SCHEMA_VERSION`) a
+slide may show a frame of a design that runs script, so a slide can hold a
+3D scene, a simulation, or a scripted animation built with the
+[library kit](#the-library-kit). An older runtime refuses such a deck as a
+declared future version. Nothing about the running tier changes: the page is
+the design's own, run exactly as its Run runs it, under the same ticket,
+page route, sandbox, policy, bridge, watchdogs, desktop prototype host, and
+Allow network switch
+([threat model F6 and F8](../security/canvas-html-frames-threat-model.md)).
+
+- **A still everywhere but Present.** A running slide is its still in the
+  deck's list, in Present before Run, in the next-slide view and the slide a
+  transition leaves, in every picture of the deck (PNG, PDF, PowerPoint, and
+  the phone's `slide-png`), and in a share until its viewer runs it. The
+  still is the host's picture of the slide's running page: the preview page
+  starts it from the frame the slide names and takes it once it has run for
+  800 ms, as every picture of a running design is taken. Until that arrives,
+  or where the host has no browser, the slide draws its page's markup without
+  script.
+- **Run in Present.** Present on a deck that holds a running slide offers
+  **Run** in its bar, once each time it opens, and nothing runs before it.
+  After Run, the slide on screen runs while it is shown and stops when
+  Present leaves it, so at most one page runs; its neighbours stay stills.
+  The bar shows **Running** and **Stop**, outside the page and in full screen
+  too; Stop returns the slide to its still until Run is chosen again, and
+  hands the keyboard to Run. A page that stops on its own, or cannot start,
+  says why under the bar and the slide returns to its still. In a browser,
+  where a running page is not network-contained, the line under the bar says
+  so before Run; with Allow network on it says the slide can fetch public
+  addresses. With the presenter view open the page runs in the audience's
+  window and the presenter's bar holds Running and Stop. Present's arrow keys
+  move the deck; a page the presenter clicked into keeps its keys, and the
+  desktop's reserved shortcut leaves it for Stop.
+- **No builds.** A running slide steps through itself, so a build on one is
+  refused `deck-build-running-slide`.
+- **Shares.** From share version 34 (`CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION`)
+  a share carries a running slide and its `still`, an image the host draws
+  when the share is made, in the Canvas's look or in light, and counts it
+  against the share's image budget; a still past that budget, or one the host
+  cannot draw, leaves the slide without one, and it reads as its title. The
+  share viewer's Present runs the slide after Run as Present does here. A
+  public link shows the still and **Run slide**, and runs only the slide the
+  viewer ran ([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
+- **HTML.** A Canvas's HTML file draws the design a slide shows as it draws
+  that design anywhere: the running page, sandboxed (F11).
+
 ## Shares
 
 A share names the Project it is taken from, and a reader's access is judged
@@ -2148,7 +2198,8 @@ and slope charts with share version 29 (Canvas version 48), and a chart's
 data story with share version 30 (Canvas version 49), and a sheet's
 summaries, as the tables the host computed, with share version 31 (Canvas
 version 50), and a picture on a whiteboard with share version 32 (Canvas
-version 51), so a share
+version 51), and a slide that runs script, with its still, with share
+version 34 (Canvas version 52), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

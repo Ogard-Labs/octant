@@ -192,6 +192,42 @@ describe("a public share document", () => {
     ).toThrow("A slide's builds require Canvas share version 33.");
   });
 
+  it("carries a slide that runs script only from share version 34", () => {
+    const scene = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [{ frameId: "scene", title: "Scene", html: "<p>Orbit</p>" }],
+    };
+    const total = {
+      blockId: "total",
+      schemaVersion: 52,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: 52,
+      kind: "deck",
+      title: "Talk",
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    const blocks = [scene, total, deck];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 34, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 33, blocks }),
+    ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

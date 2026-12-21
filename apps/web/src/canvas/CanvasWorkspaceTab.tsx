@@ -166,7 +166,12 @@ import {
   type DesignAssetRuntime,
   type DesignFontRuntime,
 } from "./blocks/designDocument";
-import { copyCanvasHtml, printCanvasHtml, saveCanvasHtmlFile } from "./canvasHtmlFile";
+import {
+  copyCanvasHtml,
+  deckSlideStills,
+  printCanvasHtml,
+  saveCanvasHtmlFile,
+} from "./canvasHtmlFile";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
@@ -1017,6 +1022,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       inFlightByBlock.set(blockId, promise);
       return promise;
     };
+    // A slide that runs script is drawn as the still the host takes of its
+    // running page, asked for as that slide's picture.
+    const htmlFile = props.client?.htmlFile;
     return {
       resolve: async (blockId) => {
         const outcome = await loadBlockAssets(blockId);
@@ -1026,6 +1034,19 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         const outcome = await loadBlockAssets(blockId);
         return outcome?.kind === "ready" ? outcome.resolvedFonts : undefined;
       },
+      ...(htmlFile === undefined
+        ? {}
+        : {
+            slideStill: deckSlideStills(htmlFile, (slide) => ({
+              schemaVersion: 1,
+              kind: "canvas-html-file",
+              canvasId,
+              versionId: selectedVersionId,
+              form: "slide-png",
+              slide,
+              frameTheme: readWorkspaceFrameTheme(document.documentElement),
+            })),
+          }),
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);
 

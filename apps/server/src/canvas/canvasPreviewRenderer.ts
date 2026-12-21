@@ -85,6 +85,8 @@ export interface CanvasPreviewRenderRequest {
 
 export interface CanvasPreviewDesignPage {
   readonly blockId: string;
+  /** The frame the page starts at, where a deck shows one frame of a running design. */
+  readonly frameId?: string;
   readonly html: string;
 }
 
@@ -176,6 +178,11 @@ export interface CanvasExportPictureRequest {
         readonly kind: "slides";
         readonly definition: CanvasDefinition;
         readonly deckBlockId: CanvasBlockId;
+        /**
+         * The running page of each slide that shows a design that runs
+         * script, so its picture is the running page's still.
+         */
+        readonly designPages?: ReadonlyArray<CanvasPreviewDesignPage>;
         /** The images and faces its slides show, resolved for the version being drawn. */
         readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
         /**
@@ -366,6 +373,7 @@ export function createPlaywrightCanvasPreviewRenderer(
       designAssets: input.designAssets,
       designPages: input.designPages.map((entry, index) => ({
         blockId: entry.blockId,
+        ...(entry.frameId === undefined ? {} : { frameId: entry.frameId }),
         path: `${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}`,
       })),
       ...(input.lookFonts === undefined || input.lookFonts.length === 0
@@ -429,12 +437,16 @@ export function createPlaywrightCanvasPreviewRenderer(
     request: CanvasExportPictureRequest,
     subject: Extract<CanvasExportPictureRequest["subject"], { readonly kind: "slides" }>,
   ): Promise<CanvasExportPictureOutcome> {
+    // A slide that runs script is drawn from its running page, which runs
+    // here under the same interception as a running design's picture, so
+    // its picture is the page's still.
+    const designPages = subject.designPages ?? [];
     const html = await previewPage({
       definition: subject.definition,
       theme: request.theme,
       placement: "document",
       designAssets: subject.designAssets ?? [],
-      designPages: [],
+      designPages,
       lookFonts: subject.lookFonts,
       deckBlockId: subject.deckBlockId,
     });
@@ -443,9 +455,9 @@ export function createPlaywrightCanvasPreviewRenderer(
       viewport: CANVAS_DECK_SLIDE_SIZE,
       theme: request.theme,
       page: { name: CANVAS_PREVIEW_PAGE, html },
-      designPages: [],
+      designPages,
     });
-    const tab = await openPreviewPage(context, false);
+    const tab = await openPreviewPage(context, designPages.length > 0);
     if (tab === undefined) return { kind: "unavailable", reason: "failed" };
     await tab.waitForFunction(deckPrintFramesSettled, CANVAS_DECK_PRINT_SLIDE_SELECTOR, {
       timeout: SETTLE_TIMEOUT_MS,
@@ -1010,7 +1022,11 @@ export function canvasPreviewPageWithInput(
     readonly theme: "light" | "dark";
     readonly placement: "document" | "thread";
     readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
-    readonly designPages?: ReadonlyArray<{ readonly blockId: string; readonly path: string }>;
+    readonly designPages?: ReadonlyArray<{
+      readonly blockId: string;
+      readonly frameId?: string;
+      readonly path: string;
+    }>;
     readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
     readonly paper?: boolean;
     /** The page draws this deck's slides instead of the document. */

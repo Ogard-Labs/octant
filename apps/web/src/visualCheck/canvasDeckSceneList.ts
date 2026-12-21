@@ -4,6 +4,8 @@ import type { SceneMeta } from "./sceneList";
 export const CANVAS_DECK_SLIDES_SCENE = "canvas-deck-slides";
 /** Present open on a typed slide in its layout. */
 export const CANVAS_DECK_PRESENT_SCENE = "canvas-deck-present";
+/** Present on an interactive slide after Run: its page running, Running and Stop in the bar. */
+export const CANVAS_DECK_RUNNING_SCENE = "canvas-deck-running";
 
 /**
  * A deck drawn as the document's thumbnails, and Present open on its first
@@ -16,5 +18,9 @@ export const CANVAS_DECK_SCENES: ReadonlyArray<SceneMeta> = [
     id: CANVAS_DECK_PRESENT_SCENE,
     open: '[data-block-kind="deck"] .canvas-deck__header > button',
     waitFor: ".canvas-deck-player__stage .canvas-deck-slide__sheet svg",
+  },
+  {
+    id: CANVAS_DECK_RUNNING_SCENE,
+    waitFor: ".canvas-deck-player__stage .canvas-deck-slide__running [data-loaded='true']",
   },
 ];

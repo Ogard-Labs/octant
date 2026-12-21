@@ -1862,6 +1862,145 @@ function RunningDesignBlock({
   );
 }
 
+/** What a stopped page says, as a line the person reads. */
+function runStoppedText(why: RunStopReason): string {
+  return why.kind === "refused" ? why.reason : STOPPED_TEXT[why.kind];
+}
+
+/**
+ * A deck slide's running page: a design that runs script, started at the
+ * frame the slide shows and fitted whole into the slide. It is the design's
+ * own page, run exactly as the design's Run runs it: the same ticket, page
+ * route, sandbox, policy, bridge, watchdogs, and, in the desktop app, the
+ * prototype host. It starts when it is drawn and stops when it is removed, so
+ * Present draws it only for the slide on screen, after the presenter chose
+ * Run, and the host's picture of a deck draws it to take its still. Present's
+ * bar holds the Running label and Stop, outside the page. Until the page
+ * runs, `still` stands in for it.
+ */
+export function RunningSlidePage({
+  block,
+  frameId,
+  runtime,
+  width,
+  height,
+  still,
+  onStopped,
+  onLeave,
+}: {
+  readonly block: CanvasDesignBlock;
+  readonly frameId: string;
+  readonly runtime: DesignRunRuntime;
+  readonly width: number;
+  readonly height: number;
+  readonly still?: ReactNode;
+  /** The page stopped on its own, or could not start; says why. */
+  readonly onStopped?: (message: string) => void;
+  /** The desktop's reserved shortcut was pressed in the page. */
+  readonly onLeave?: () => void;
+}) {
+  const [state, setState] = useState<RunState>({ kind: "idle" });
+  const frameRef = useRef<HTMLElement | null>(null);
+  const theme = useWorkspaceFrameTheme(designFrameTheme(block) === "workspace");
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+  const stoppedRef = useRef(onStopped);
+  stoppedRef.current = onStopped;
+  const leaveRef = useRef(onLeave);
+  leaveRef.current = onLeave;
+  const blockId = String(block.blockId);
+  // The page is what the design says, not which object says it.
+  const page = useMemo(() => JSON.stringify(block), [block]);
+  useEffect(() => {
+    let current = true;
+    setState({ kind: "starting" });
+    const start = async (): Promise<RunState> => {
+      try {
+        // On the desktop's own surface a page is asked for only after the
+        // desktop has closed that surface's network.
+        const prepared =
+          runtime.drawnIn === "desktop-surface"
+            ? await prepareDesktopSurface()
+            : ({ status: "ready" } as const);
+        if (prepared.status !== "ready") {
+          return { kind: "stopped", why: { kind: "refused", reason: prepared.reason } };
+        }
+        const launchTheme = themeRef.current;
+        const started =
+          launchTheme === undefined
+            ? await runtime.start(blockId, frameId)
+            : await runtime.start(blockId, frameId, launchTheme);
+        return started.kind === "ready"
+          ? { kind: "running", url: started.url }
+          : { kind: "stopped", why: { kind: "refused", reason: started.reason } };
+      } catch {
+        return {
+          kind: "stopped",
+          why: { kind: "refused", reason: "Octant could not reach this computer to run this." },
+        };
+      }
+    };
+    void start().then((next) => {
+      if (!current) return;
+      setState(next);
+      if (next.kind === "stopped") stoppedRef.current?.(runStoppedText(next.why));
+    });
+    return () => {
+      current = false;
+    };
+  }, [blockId, frameId, page, runtime]);
+  const stop = useCallback((why: RunStopReason) => {
+    setState((current) =>
+      current.kind === "running" || current.kind === "starting"
+        ? { kind: "stopped", why }
+        : current,
+    );
+    stoppedRef.current?.(runStoppedText(why));
+  }, []);
+  // The page's network token is kept alive while it runs, as a design's own
+  // Run keeps it.
+  const runningUrl = state.kind === "running" ? state.url : undefined;
+  const keepNetwork = runtime.keepNetwork;
+  useEffect(() => {
+    if (runningUrl === undefined || keepNetwork === undefined) return undefined;
+    const timer = window.setInterval(() => {
+      void keepNetwork(runningUrl).then(
+        (alive) => {
+          if (!alive) window.clearInterval(timer);
+        },
+        () => undefined,
+      );
+    }, CANVAS_NETWORK_PAGE_RENEW_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [runningUrl, keepNetwork]);
+  const leave = useCallback(() => leaveRef.current?.(), []);
+  const ignoreError = useCallback(() => undefined, []);
+  return (
+    <div
+      className="canvas-deck-slide__running"
+      data-running={runningUrl === undefined ? undefined : "true"}
+    >
+      {state.kind === "running" ? (
+        <RunningFrame
+          block={block}
+          box={{ width, height }}
+          fitHeight
+          frameId={frameId}
+          frameRef={frameRef}
+          key={state.url}
+          onDesktopSurface={runtime.drawnIn === "desktop-surface"}
+          onError={ignoreError}
+          onLeave={leave}
+          onStop={stop}
+          url={state.url}
+        />
+      ) : (
+        still
+      )}
+    </div>
+  );
+}
+
 /**
  * The watch on a running page's bridge, whatever carries its messages: a page
  * that stops beating for too long, or posts more than a renderer can afford to
@@ -1948,9 +2087,18 @@ function RunningFrame({
   onStop,
   onError,
   onLeave,
+  box,
+  frameId,
 }: {
   readonly block: CanvasDesignBlock;
   readonly url: string;
+  /**
+   * A box the page is fitted into whole, scaled up or down and centred, as a
+   * deck's slide draws its design; without one the page takes the column.
+   */
+  readonly box?: { readonly width: number; readonly height: number };
+  /** The frame the page starts at, whose size the box fits. */
+  readonly frameId?: string;
   /** Full screen: the window is scaled to the stage's height too, not only its width. */
   readonly fitHeight: boolean;
   /** Auto-sized inline document visuals leave thread wheel scrolling alone. */
@@ -2015,17 +2163,23 @@ function RunningFrame({
     [onStop],
   );
 
-  // A frame in a browser posts to this window; only its own window counts.
+  // A frame in a browser posts to the window that holds it, which is this
+  // one unless Present draws it in the audience's window; only its own page
+  // counts. Read by shape: a frame in the audience's window is of that realm.
   useEffect(() => {
     if (onDesktopSurface) return;
+    const holder = frameRef.current?.ownerDocument.defaultView ?? window;
     const onMessage = (event: MessageEvent) => {
       const element = frameRef.current;
-      const page = element instanceof HTMLIFrameElement ? element.contentWindow : null;
+      const page =
+        element !== null && element.tagName === "IFRAME"
+          ? (element as HTMLIFrameElement).contentWindow
+          : null;
       if (page === null || event.source !== page || !admit()) return;
       take(readDesignBridgeMessage(event, page));
     };
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
+    holder.addEventListener("message", onMessage);
+    return () => holder.removeEventListener("message", onMessage);
   }, [admit, onDesktopSurface, frameRef, take]);
 
   // The prototype host has no window to post to: its page's bridge messages
@@ -2071,6 +2225,39 @@ function RunningFrame({
       />
     );
 
+  if (box !== undefined) {
+    const shown =
+      (frameId === undefined
+        ? undefined
+        : block.frames.find((candidate) => String(candidate.frameId) === frameId)) ??
+      block.frames[0];
+    const viewport =
+      shown?.customSize ??
+      CANVAS_DESIGN_VIEWPORT[block.size === "document" ? "desktop" : block.size];
+    const scale = Math.min(box.width / viewport.width, box.height / viewport.height);
+    return (
+      <div
+        className="canvas-design__slide-stage"
+        data-loaded={loaded ? "true" : undefined}
+        style={{ width: box.width, height: box.height }}
+      >
+        <div
+          className="canvas-design__slide-page"
+          style={{ width: viewport.width * scale, height: viewport.height * scale }}
+        >
+          {frame(
+            {
+              width: viewport.width,
+              height: viewport.height,
+              transform: `scale(${String(scale)})`,
+            },
+            "canvas-design__page",
+            viewport,
+          )}
+        </div>
+      </div>
+    );
+  }
   if (block.size === "document") {
     const width = Math.round(stage?.width ?? UNMEASURED_DOCUMENT_WIDTH);
     return (

@@ -43,6 +43,7 @@ import {
 } from "@octant/contracts/connector-apps";
 import {
   type CanvasId,
+  type CanvasVersionId,
   decodeUtcTimestamp,
   decodeCanvasActionResult,
   decodeCanvasBlockId,
@@ -328,6 +329,7 @@ export interface CanvasRouteDependencies {
    */
   readonly resolveShareImages?: (
     definition: Pick<CanvasDefinition, "blocks" | "provenance">,
+    version?: { readonly canvasId: CanvasId; readonly versionId: CanvasVersionId },
   ) => Promise<CanvasShareResolvedImages>;
   /**
    * Single-use tickets for running designs' pages. Absent on a host that does
@@ -2051,7 +2053,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             ? []
             : canvasShareImagesFor(
                 current.definition,
-                await dependencies.resolveShareImages(current.definition),
+                await dependencies.resolveShareImages(current.definition, {
+                  canvasId: current.canvasId,
+                  versionId: current.versionId,
+                }),
               );
         return jsonResponse(
           decodeCanvasShareOverview(images.length === 0 ? overview : { ...overview, images }),
@@ -2140,7 +2145,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const images =
           shared === undefined || dependencies.resolveShareImages === undefined
             ? undefined
-            : await dependencies.resolveShareImages(shared.version.definition);
+            : await dependencies.resolveShareImages(shared.version.definition, {
+                canvasId: shared.version.canvasId,
+                versionId: shared.version.versionId,
+              });
         // The bytes are kept before the snapshot is recorded, so a recorded
         // snapshot never names an image that was not kept; a host that stops
         // in between leaves only unnamed bytes, which the next start removes.

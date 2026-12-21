@@ -11,10 +11,12 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, X } from "../../ui/icons";
+import { ChevronLeft, ChevronRight, Play, Stop, X } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
+import { OctantStatusDot } from "../../ui/base/OctantStatusDot";
 import type { DesignAssetRuntime } from "./designDocument";
+import type { DesignRunRuntime } from "./designRunningFrame";
 import { FullscreenButton, useFullscreen, useSize } from "./DesignBlock";
 import { DeckSlideView, useReducedMotion, type DeckSlideEntry } from "./DeckSlide";
 import { openPresentAudience, type PresentAudience } from "./presentAudience";
@@ -29,12 +31,23 @@ const UNMEASURED_STAGE_WIDTH = typeof ResizeObserver === "undefined" ? 960 : 0;
 /**
  * Present: the deck's slides one at a time with their builds and transitions,
  * and the presenter view that puts the audience's slide in its own window.
+ *
+ * A slide that runs script (an interactive slide) shows its still until the
+ * presenter chooses Run, once each time Present opens. From then on the slide
+ * on screen runs while it is shown and stops when Present leaves it, so at
+ * most one page runs; its neighbours and the next-slide view stay stills.
+ * The bar holds its Running label and Stop, outside the page and in full
+ * screen too, and Stop returns it to its still until Run is chosen again.
+ * With the presenter view open the page runs in the audience's window, and
+ * the presenter's window holds the label and Stop.
  */
 export function DeckPlayer(props: {
   readonly block: CanvasDeckBlock;
   readonly title: string;
   readonly slides: ReadonlyArray<DeckSlideEntry>;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /** How a slide that runs script is run here; absent, every such slide is its still. */
+  readonly designRunRuntime?: DesignRunRuntime;
   readonly hasNotes: boolean;
   readonly designSystemStyle?: CSSProperties;
   readonly onClose: () => void;
@@ -45,6 +58,11 @@ export function DeckPlayer(props: {
   const [notesShown, setNotesShown] = useState(false);
   const [audience, setAudience] = useState<PresentAudience | undefined>(undefined);
   const [audienceRefused, setAudienceRefused] = useState(false);
+  // Run is chosen once per Present, and only by the presenter.
+  const [runChosen, setRunChosen] = useState(false);
+  const [runStopped, setRunStopped] = useState<string | undefined>(undefined);
+  const runButton = useRef<HTMLButtonElement>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
   const fullscreen = useFullscreen<HTMLDivElement>();
   // The slide is the largest 16:9 box the stage holds (drawn by the
   // stylesheet from the stage's own size); what it shows scales to fit it.
@@ -129,11 +147,33 @@ export function DeckPlayer(props: {
   const steps = stepsOf(index);
   const atEnd = index === last && at.step >= steps;
   const presenting = audience !== undefined;
+  const runtime = props.designRunRuntime;
+  const runsScript = (entry: DeckSlideEntry | undefined) =>
+    entry?.block.kind === "design" && entry.block.runsScript === true;
+  const holdsRunning = runtime !== undefined && slides.some(runsScript);
+  // The slide on screen runs once Run is chosen; every other slide is its still.
+  const running = holdsRunning && runChosen && runsScript(current);
+  const stopRunning = useCallback((message?: string) => {
+    setRunChosen(false);
+    setRunStopped(message);
+  }, []);
+  // A page that stopped on its own says why, and Present's Run starts the
+  // next one again.
+  const runStoppedHere = useCallback((message: string) => stopRunning(message), [stopRunning]);
+  const leaveRunning = useCallback(() => stopButton.current?.focus(), []);
+  // Stop hands the keyboard to Run, once Run is back in the bar.
+  const focusRun = useRef(false);
+  useEffect(() => {
+    if (!focusRun.current || runChosen) return;
+    focusRun.current = false;
+    runButton.current?.focus();
+  }, [runChosen]);
   const slideView = (
     width: number,
     entry: DeckSlideEntry,
     position: number,
     shownStep?: number,
+    live = false,
   ) => (
     <DeckSlideView
       count={slides.length}
@@ -145,8 +185,26 @@ export function DeckPlayer(props: {
       {...(props.designAssetRuntime === undefined
         ? {}
         : { designAssetRuntime: props.designAssetRuntime })}
+      {...(live && runtime !== undefined
+        ? {
+            designRunRuntime: runtime,
+            live: true,
+            onRunStopped: runStoppedHere,
+            onRunLeave: leaveRunning,
+          }
+        : {})}
     />
   );
+  // One line under the bar, the most pressing first.
+  const note = audienceRefused
+    ? "The audience window could not open. Allow pop-ups for Octant and try again."
+    : runStopped !== undefined
+      ? runStopped
+      : running && runtime?.networkOn === true
+        ? "Network on: this slide can fetch public addresses through this computer and send them what this Canvas holds."
+        : holdsRunning && !runChosen && runtime?.contained !== true
+          ? "In a browser, a running slide is not network-contained: its script can connect to another computer and send what the slide holds."
+          : undefined;
   const stageWidth =
     slideBox === undefined
       ? UNMEASURED_STAGE_WIDTH
@@ -176,7 +234,41 @@ export function DeckPlayer(props: {
           {steps > 0 ? (
             <span className="canvas-deck-player__builds">{`Build ${String(at.step)} of ${String(steps)}`}</span>
           ) : null}
+          {running ? (
+            <span className="canvas-design__running" role="status">
+              <OctantStatusDot small tone="success" />
+              Running
+            </span>
+          ) : null}
           <div className="canvas-deck-player__actions">
+            {!holdsRunning ? null : running ? (
+              <OctantButton
+                onClick={() => {
+                  focusRun.current = true;
+                  stopRunning();
+                }}
+                ref={stopButton}
+                type="button"
+                variant="ghost"
+              >
+                <Stop aria-hidden="true" size={16} weight="fill" />
+                Stop
+              </OctantButton>
+            ) : runChosen ? null : (
+              <OctantButton
+                onClick={() => {
+                  setRunStopped(undefined);
+                  setRunChosen(true);
+                }}
+                ref={runButton}
+                title="Run each slide that runs script while it is shown"
+                type="button"
+                variant="ghost"
+              >
+                <Play aria-hidden="true" size={16} />
+                Run
+              </OctantButton>
+            )}
             <OctantButton
               aria-pressed={presenting}
               onClick={togglePresenterView}
@@ -229,11 +321,11 @@ export function DeckPlayer(props: {
             </OctantButton>
           </div>
         </header>
-        {audienceRefused ? (
+        {note === undefined ? null : (
           <p className="canvas-deck-player__note" role="status">
-            The audience window could not open. Allow pop-ups for Octant and try again.
+            {note}
           </p>
-        ) : null}
+        )}
         <div
           aria-label={`Slide ${String(index + 1)} of ${String(last + 1)}`}
           className="canvas-deck-player__stage"
@@ -247,11 +339,18 @@ export function DeckPlayer(props: {
                 at={at}
                 transition={props.block.transition ?? "none"}
                 width={stageWidth}
-                render={(shown) => {
+                render={(shown, layer) => {
                   const entry = slides[shown.index];
+                  // With the presenter view open the page runs for the audience.
                   return entry === undefined
                     ? null
-                    : slideView(stageWidth, entry, shown.index + 1, shown.step);
+                    : slideView(
+                        stageWidth,
+                        entry,
+                        shown.index + 1,
+                        shown.step,
+                        running && !presenting && layer === "shown",
+                      );
                 }}
               />
             )}
@@ -285,11 +384,17 @@ export function DeckPlayer(props: {
                   at={at}
                   transition={props.block.transition ?? "none"}
                   width={width}
-                  render={(shown) => {
+                  render={(shown, layer) => {
                     const entry = slides[shown.index];
                     return entry === undefined
                       ? null
-                      : slideView(width, entry, shown.index + 1, shown.step);
+                      : slideView(
+                          width,
+                          entry,
+                          shown.index + 1,
+                          shown.step,
+                          running && layer === "shown",
+                        );
                   }}
                 />
               )}
@@ -327,7 +432,11 @@ function TransitionStage(props: {
   readonly at: { readonly index: number; readonly step: number };
   readonly transition: "none" | "fade" | "push";
   readonly width: number;
-  readonly render: (at: { readonly index: number; readonly step: number }) => ReactNode;
+  /** Draws a slide; `leaving` is the slide a transition is taking away. */
+  readonly render: (
+    at: { readonly index: number; readonly step: number },
+    layer: "shown" | "leaving",
+  ) => ReactNode;
 }) {
   const reduced = useReducedMotion();
   const [leaving, setLeaving] = useState<
@@ -367,11 +476,11 @@ function TransitionStage(props: {
           inert
           key={leaving.index}
         >
-          {props.render(leaving)}
+          {props.render(leaving, "leaving")}
         </div>
       )}
       <div className="canvas-deck-player__layer" data-layer="shown" key={props.at.index}>
-        {props.render(props.at)}
+        {props.render(props.at, "shown")}
       </div>
     </div>
   );

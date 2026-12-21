@@ -70,6 +70,7 @@ import {
   CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+  CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2433,7 +2434,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
     expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION);
+    expect(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4482,6 +4484,81 @@ describe("a sheet's named ranges and summaries at version 50", () => {
         sheets: [{ ...sheet, summaries: [summary, summary] }],
       }),
     ).toThrow("A sheet lists each summary once.");
+  });
+});
+
+describe("an interactive slide at version 52", () => {
+  const runner = {
+    blockId: "orbit",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Orbit",
+    size: "slide" as const,
+    runsScript: true,
+    frames: [
+      {
+        frameId: "scene",
+        title: "Scene",
+        html: '<p id="count">0</p><script>document.body.dataset.ready = "yes";</script>',
+      },
+    ],
+  };
+  const deck = {
+    blockId: "talk",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "deck" as const,
+    title: "Talk",
+    slides: [{ slideId: "one", blockId: "orbit", frameId: "scene" }],
+  };
+  const document = {
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    title: "Talk",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a slide that shows a running design at version 52 and refuses it in a document that declares 51", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [runner, deck] }).blocks).toEqual([
+      runner,
+      deck,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 51,
+        blocks: [
+          { ...runner, schemaVersion: 51 },
+          { ...deck, schemaVersion: 51 },
+        ],
+      }),
+    ).toThrow(
+      "A deck slide that shows a design that runs script requires Canvas schema version 52.",
+    );
+  });
+
+  it("leaves a running design that no slide shows, and a deck of static designs, at their own floors", () => {
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 51,
+        blocks: [
+          { ...runner, schemaVersion: 51 },
+          {
+            ...deck,
+            schemaVersion: 51,
+            slides: [{ slideId: "one", blockId: "still", frameId: "scene" }],
+          },
+          {
+            blockId: "still",
+            schemaVersion: 51,
+            kind: "design" as const,
+            title: "Still",
+            size: "slide" as const,
+            frames: [{ frameId: "scene", title: "Scene", html: "<p>Still</p>" }],
+          },
+        ],
+      }),
+    ).not.toThrow();
   });
 });
 

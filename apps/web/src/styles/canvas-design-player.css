@@ -209,6 +209,18 @@
   min-width: 0;
 }
 
+/* A deck's running slide: the page fitted whole into the slide and centred,
+   as the slide draws a design's frame. */
+.canvas-design__slide-stage {
+  display: grid;
+  place-items: center;
+}
+
+.canvas-design__slide-page {
+  position: relative;
+  overflow: hidden;
+}
+
 /* A running window played full screen: the header stays so Stop is reachable,
    and the stage takes the rest so the window is scaled to its height too. */
 

@@ -1,14 +1,22 @@
 import {
+  CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
   decodeCanvasDefinition,
   type CanvasBrandScheme,
   type CanvasDefinition,
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { designDocument } from "../canvas/blocks/designDocument";
+import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { CANVAS_DECK_PRESENT_SCENE, CANVAS_DECK_SLIDES_SCENE } from "./canvasDeckSceneList";
+import {
+  CANVAS_DECK_PRESENT_SCENE,
+  CANVAS_DECK_RUNNING_SCENE,
+  CANVAS_DECK_SLIDES_SCENE,
+} from "./canvasDeckSceneList";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -141,6 +149,74 @@ function deckDocument(
 
 const ALL_SLIDES = ["cover", "trend", "arr", "regions", "flow"] as const;
 
+/**
+ * An interactive slide: a route map whose script lights the busiest lane. The
+ * stand-in page is the design's own, its script allowed, beating every second
+ * as a running page must, so the picture shows it running. Nothing in it
+ * moves, so two pictures agree.
+ */
+const ROUTES_PAGE = `<section class="oct-slide"><header class="oct-slide__header"><span>Freight review</span><span>Live</span></header><div class="oct-slide__body"><h2 class="oct-slide__title">Where the volume moves</h2><ul class="oct-slide__list routes"><li data-lane="north">North to South</li><li data-lane="south">South to West</li><li data-lane="west">West to North</li></ul></div><footer class="oct-slide__footer"><span>Octant</span><span class="oct-slide__count"></span></footer></section><script>document.querySelector('[data-lane="south"]').dataset.busiest = "true";</script>`;
+
+const ROUTES = decodeCanvasBlock({
+  ...base,
+  blockId: "routes",
+  kind: "design",
+  title: "Routes",
+  size: "slide",
+  theme: "workspace",
+  runsScript: true,
+  styles: ".routes [data-busiest] { color: var(--oct-accent); font-weight: 700; }",
+  frames: [{ frameId: "map", title: "Map", html: ROUTES_PAGE }],
+});
+
+const HEARTBEAT = `const beat = () => parent.postMessage(${JSON.stringify({
+  channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+  type: "heartbeat",
+})}, "*"); beat(); setInterval(beat, 1000);`;
+
+const routesRun: DesignRunRuntime = {
+  start: async (_blockId, _frameId, frameTheme) => {
+    if (ROUTES.kind !== "design") return { kind: "refused", reason: "No page." };
+    const page = designDocument(ROUTES, frameTheme === undefined ? {} : { theme: frameTheme })
+      .replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';")
+      .replace("</body>", `<script>${HEARTBEAT}</script></body>`);
+    return { kind: "ready", url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` };
+  },
+  contained: true,
+  drawnIn: "frame",
+  runsOnOpen: false,
+};
+
+function runningDeckDocument(): CanvasDefinition {
+  const designSystem = canvasLookDesignSystem("technical", "light");
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Freight review",
+    provenance: chatProvenance,
+    sourceManifest: [],
+    ...(designSystem === undefined ? {} : { designSystem }),
+    blocks: [
+      ...PLACED_BLOCKS,
+      ROUTES,
+      {
+        ...base,
+        blockId: "deck",
+        kind: "deck",
+        title: "Quarterly freight review",
+        header: "Freight review",
+        footer: "Octant",
+        slides: [{ slideId: "routes", blockId: "routes", frameId: "map" }, SLIDES.arr],
+      },
+    ],
+  });
+}
+
+/** Clicks the first control `selector` names once it is drawn. */
+async function press(selector: string): Promise<void> {
+  await drawn(selector)();
+  document.querySelector<HTMLElement>(selector)?.click();
+}
+
 /** The look's faces load on first use; a picture waits for them. */
 async function facesLoaded() {
   await document.fonts.ready;
@@ -184,5 +260,19 @@ export const CANVAS_DECK_RENDERERS = [
       </div>
     ),
     settled: facesLoaded,
+  },
+  {
+    id: CANVAS_DECK_RUNNING_SCENE,
+    // Present opens on the interactive slide, and the presenter chose Run.
+    render: () => (
+      <div className="visual-check__look">
+        <CanvasDocument definition={runningDeckDocument()} designRunRuntime={routesRun} />
+      </div>
+    ),
+    settled: async () => {
+      await press('[data-block-kind="deck"] .canvas-deck__header > button');
+      await press('.canvas-deck-player__actions button[title^="Run each slide"]');
+      await facesLoaded();
+    },
   },
 ];

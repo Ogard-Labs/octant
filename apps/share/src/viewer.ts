@@ -166,16 +166,33 @@ function renderShare(
   share: StoredShare,
   runParameter: string | null,
   runFrameParameter: string | null,
+  runSlideParameter: string | null,
 ): Response {
   const { document } = share;
   const key = ctx.store.frameKey();
   const now = ctx.store.now();
-  const runnable = document.blocks.find(
+  const named = document.blocks.find(
     (block) =>
       block.kind === "design" &&
       block.runsScript === true &&
       String(block.blockId) === runParameter,
   );
+  // A slide runs only where a deck of this share shows the prototype on it,
+  // and an address that names any other slide runs nothing at all.
+  const runnable =
+    named === undefined ||
+    runSlideParameter === null ||
+    document.blocks.some(
+      (block) =>
+        block.kind === "deck" &&
+        block.slides.some(
+          (slide) =>
+            String(slide.slideId) === runSlideParameter &&
+            String(slide.blockId) === String(named.blockId),
+        ),
+    )
+      ? named
+      : undefined;
   const body = renderBlocks(document.blocks, {
     shareId: id,
     imageAddress: (imageRef) => {
@@ -184,6 +201,7 @@ function renderShare(
     },
     runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
     runFrameId: runFrameParameter ?? undefined,
+    runSlideId: runnable === undefined ? undefined : (runSlideParameter ?? undefined),
     figures: new Map(
       (document.document?.figures ?? []).map((figure) => [
         String(figure.blockId),
@@ -278,7 +296,14 @@ async function viewShare(
     return lockedPage(ctx, id, false, 401);
   }
   ctx.store.recordView(id, share.viewCount);
-  return renderShare(ctx, id, share, url.searchParams.get("run"), url.searchParams.get("frame"));
+  return renderShare(
+    ctx,
+    id,
+    share,
+    url.searchParams.get("run"),
+    url.searchParams.get("frame"),
+    url.searchParams.get("slide"),
+  );
 }
 
 /**

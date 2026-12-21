@@ -22,8 +22,9 @@ import { CanvasThreadReferenceCard as CanvasReferenceRow } from "./CanvasThreadR
 import { CanvasView } from "./CanvasView";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
-import type { DesignAssetRuntime } from "./blocks/designDocument";
+import { readWorkspaceFrameTheme, type DesignAssetRuntime } from "./blocks/designDocument";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
+import { deckSlideStills } from "./canvasHtmlFile";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
@@ -375,6 +376,8 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   const designAssetRuntime = useMemo<DesignAssetRuntime | undefined>(() => {
     const designAssets = client.designAssets;
     if (designAssets === undefined || loadedVersionId === undefined) return undefined;
+    const htmlFile = client.htmlFile;
+    const versionId = decodeCanvasVersionId(loadedVersionId);
     return {
       resolve: async (blockId) => {
         const outcome = await designAssets({
@@ -385,8 +388,23 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         });
         return outcome.kind === "ready" ? outcome.assets : undefined;
       },
+      // A slide that runs script is its still, the picture the host takes of
+      // its running page.
+      ...(htmlFile === undefined
+        ? {}
+        : {
+            slideStill: deckSlideStills(htmlFile, (slide) => ({
+              schemaVersion: 1,
+              kind: "canvas-html-file",
+              canvasId: card.canvasId,
+              versionId,
+              form: "slide-png",
+              slide,
+              frameTheme: readWorkspaceFrameTheme(document.documentElement),
+            })),
+          }),
     };
-  }, [card.canvasId, client.designAssets, loadedVersionId]);
+  }, [card.canvasId, client.designAssets, client.htmlFile, loadedVersionId]);
   const designRunRuntime = useMemo(
     () =>
       loadedVersionId === undefined

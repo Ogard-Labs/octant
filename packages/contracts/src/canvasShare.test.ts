@@ -10,6 +10,7 @@ import {
   CANVAS_SHARE_LOOKS_SCHEMA_VERSION,
   CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
+  CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
@@ -1150,6 +1151,76 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
+  it("carries a slide that runs script, and its still, from share version 34", () => {
+    const still = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: 8,
+      sha256: "b".repeat(64),
+      data: "iVBORw0KGgo=",
+    };
+    const scene = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [{ frameId: "scene", title: "Scene", html: "<p>Orbit</p>" }],
+    };
+    const total = {
+      blockId: "total",
+      schemaVersion: 52,
+      kind: "metric",
+      label: "Signups",
+      value: 1200,
+    };
+    const deck = {
+      blockId: "talk",
+      schemaVersion: 52,
+      kind: "deck",
+      title: "Talk",
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene", still: "image-1" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    expect(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION).toBe(34);
+    const shared = {
+      ...document,
+      schemaVersion: CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
+      blocks: [scene, total, deck],
+      images: [still],
+    };
+    expect(decodeCanvasStaticExportDocument(shared)).toEqual(shared);
+    expect(() => decodeCanvasStaticExportDocument({ ...shared, schemaVersion: 33 })).toThrow(
+      "A slide that runs script, and its still, require Canvas share version 34.",
+    );
+    // A slide that runs script needs the version even when the host drew no still.
+    const undrawn = {
+      ...deck,
+      slides: [
+        { slideId: "a", blockId: "orbit", frameId: "scene" },
+        { slideId: "b", blockId: "total" },
+      ],
+    };
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 33,
+        blocks: [scene, total, undrawn],
+      }),
+    ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
+    // A still is one of the share's images, so it names one the share carries.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
+        blocks: [scene, total, deck],
+      }),
+    ).toThrow();
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1577,7 +1648,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(33);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(34);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

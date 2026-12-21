@@ -696,6 +696,74 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws a slide that runs script from its running page, and its still for a share", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "orbit",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Orbit",
+        size: "slide",
+        runsScript: true,
+        frames: [
+          { frameId: "intro", title: "Intro", html: "<p>Intro</p>" },
+          {
+            frameId: "scene",
+            title: "Scene",
+            html: '<p id="count">0</p><script>document.getElementById("count").textContent = "1";</script>',
+          },
+        ],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "orbit", frameId: "scene" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, eventStore, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: fakeRenderer(requests),
+    });
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "drawn", position: 1 });
+    // The slide's page is the design's running page, started at the frame
+    // the slide shows, so the picture is its still.
+    const subject = requests[0]?.subject;
+    const pages = subject?.kind === "slides" ? (subject.designPages ?? []) : [];
+    expect(pages.map(({ blockId, frameId }) => ({ blockId, frameId }))).toEqual([
+      { blockId: "orbit", frameId: "scene" },
+    ]);
+    expect(pages[0]?.html).toContain('id="scene" data-start');
+    expect(pages[0]?.html).toContain('document.getElementById("count")');
+    // A share's still is the same drawing, named by its slide.
+    const stills = await service.shareStills({ canvasId, versionId }, [
+      { kind: "slide-still", deckBlockId: decodeCanvasBlockId("deck"), slideId: "a" as never },
+    ]);
+    expect([...stills.keys()]).toEqual(["slide-still:deck:a"]);
+    expect(stills.get("slide-still:deck:a")).toEqual(Uint8Array.of(137, 80, 78, 71, 0));
+    expect(requests).toHaveLength(1);
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
   it("answers that a host with no browser cannot draw a slide", async () => {
     const blocks = [
       { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },

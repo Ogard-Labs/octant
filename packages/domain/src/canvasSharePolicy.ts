@@ -38,6 +38,7 @@ import {
   type CanvasBarListRow,
   type CanvasChartPoint,
   type CanvasBlock,
+  type CanvasDeckSlide,
   type CanvasDefinition,
   type CanvasRichTextBlock,
   type CanvasDesignAsset,
@@ -230,8 +231,19 @@ export interface CanvasShareResolvedImage {
 /** Resolved images by the key `canvasShareImageKey` gives their source. */
 export type CanvasShareResolvedImages = ReadonlyMap<string, CanvasShareResolvedImage>;
 
-/** One image a document displays, named the way the host resolves it. */
-export type CanvasShareImageSource = CanvasDesignAsset["source"];
+/**
+ * One image a document displays, named the way the host resolves it: an
+ * image a block or design shows, or the still of a deck slide that runs
+ * script, which the host draws from the slide's running page.
+ */
+export type CanvasShareImageSource = CanvasDesignAsset["source"] | CanvasShareSlideStillSource;
+
+/** The still of a deck slide that shows a design that runs script. */
+export interface CanvasShareSlideStillSource {
+  readonly kind: "slide-still";
+  readonly deckBlockId: CanvasBlock["blockId"];
+  readonly slideId: CanvasDeckSlide["slideId"];
+}
 
 /**
  * A key that names one image source, so an image shown twice, by an image
@@ -247,6 +259,8 @@ export function canvasShareImageKey(source: CanvasShareImageSource): string {
       return `project-file:${source.path}`;
     case "kept-image":
       return `kept-image:${source.sha256}`;
+    case "slide-still":
+      return `slide-still:${String(source.deckBlockId)}:${String(source.slideId)}`;
   }
 }
 
@@ -276,7 +290,27 @@ export function canvasShareImageSources(
       }
     }
   }
+  // A slide that runs script leaves as the picture the host takes of it, so
+  // its still is drawn only for a slide the share shows.
+  const running = runningDesignsOf(definition.blocks);
+  for (const block of definition.blocks) {
+    if (block.kind !== "deck") continue;
+    for (const slide of block.slides) {
+      if (running.has(String(slide.blockId))) {
+        add({ kind: "slide-still", deckBlockId: block.blockId, slideId: slide.slideId });
+      }
+    }
+  }
   return [...sources.values()];
+}
+
+/** The designs that run script, which a deck's slide shows as its still. */
+function runningDesignsOf(blocks: ReadonlyArray<CanvasBlock>): ReadonlySet<string> {
+  return new Set(
+    blocks
+      .filter((block) => block.kind === "design" && block.runsScript === true)
+      .map((block) => String(block.blockId)),
+  );
 }
 
 /**
@@ -498,6 +532,7 @@ function sanitizeBlock(
   images: SharedImages,
   readByDesigns: ReadonlySet<string>,
   rowsWithoutIds: ReadonlySet<string> = new Set(),
+  runningDesigns: ReadonlySet<string> = new Set(),
 ): CanvasStaticExportBlock {
   // Drop live source ids from reference-like blocks so the offline snapshot
   // cannot be used to re-resolve host-local authority later.
@@ -603,13 +638,24 @@ function sanitizeBlock(
       // transition stays too: a share moves between slides without motion.
       // A slide's builds leave (share version 33), so a share steps through
       // them as Present does, except on a table, whose rows leave without
-      // the ids a build names: that slide is drawn finished.
+      // the ids a build names: that slide is drawn finished. A slide that
+      // runs script leaves with its still (share version 34), the picture
+      // the host took of its running page, as one of the share's images; a
+      // slide the host could not draw leaves without one.
       const { transition: _transition, ...rest } = block;
-      const slides = block.slides.map(({ notes: _notes, builds, ...slide }) =>
-        builds === undefined || rowsWithoutIds.has(String(slide.blockId))
-          ? slide
-          : { ...slide, builds },
-      );
+      const slides = block.slides.map(({ notes: _notes, builds, ...slide }) => {
+        const kept =
+          builds === undefined || rowsWithoutIds.has(String(slide.blockId))
+            ? slide
+            : { ...slide, builds };
+        if (!runningDesigns.has(String(slide.blockId))) return kept;
+        const still = images.refFor({
+          kind: "slide-still",
+          deckBlockId: block.blockId,
+          slideId: slide.slideId,
+        });
+        return still === undefined ? kept : { ...kept, still };
+      });
       const shared = { ...rest, slides };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
@@ -823,9 +869,10 @@ export function canvasShareImagesFor(
   const images = new SharedImages(resolved);
   const readByDesigns = blocksReadByDesigns(definition.blocks);
   const rowsWithoutIds = tablesOf(definition.blocks);
+  const running = runningDesignsOf(definition.blocks);
   for (const block of definition.blocks) {
     try {
-      sanitizeBlock(block, true, images, readByDesigns, rowsWithoutIds);
+      sanitizeBlock(block, true, images, readByDesigns, rowsWithoutIds, running);
     } catch {
       // The share refuses this block; what it would have shown never leaves.
     }
@@ -942,9 +989,10 @@ export function buildCanvasStaticExportDocument(input: {
   const prose = canvasDocumentProse(active);
   const readByDesigns = blocksReadByDesigns(active);
   const rowsWithoutIds = tablesOf(active);
+  const running = runningDesignsOf(active);
   const blocks = documentShareBlocks(active, prose).map((block) =>
     sharedBlockVersion(
-      sanitizeBlock(block, markupAcknowledged, images, readByDesigns, rowsWithoutIds),
+      sanitizeBlock(block, markupAcknowledged, images, readByDesigns, rowsWithoutIds, running),
     ),
   );
   const documentSetup = sharedDocumentSetup(definition, prose);
@@ -1037,9 +1085,17 @@ export function buildCanvasPublicShareDocument(input: {
   const prose = canvasDocumentProse(activeBlocks);
   const readByDesigns = blocksReadByDesigns(activeBlocks);
   const rowsWithoutIds = tablesOf(activeBlocks);
+  const running = runningDesignsOf(activeBlocks);
   const blocks = documentShareBlocks(activeBlocks, prose).map((block) =>
     sharedBlockVersion(
-      sanitizeBlock(block, input.markupAcknowledged, images, readByDesigns, rowsWithoutIds),
+      sanitizeBlock(
+        block,
+        input.markupAcknowledged,
+        images,
+        readByDesigns,
+        rowsWithoutIds,
+        running,
+      ),
     ),
   );
   const look = sharedLook(definition.designSystem);

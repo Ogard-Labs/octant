@@ -311,9 +311,17 @@ export const CANVAS_SHARE_WHITEBOARD_IMAGES_REQUIREMENT = `A picture on a whiteb
 // moves between slides without motion.
 export const CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION = 33;
 export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require Canvas share version ${String(CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 33 as const;
+// Version 34 accompanies Canvas schema version 52: a deck slide that shows a
+// design that runs script, with its `still`, the picture the host took of the
+// running page, carried as one of the share's images. The authenticated
+// viewer's Present runs the slide after Run where that viewer runs prototypes
+// and shows the still everywhere else; a public link shows the still and a
+// Run link.
+export const CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION = 34;
+export const CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT = `A slide that runs script, and its still, require Canvas share version ${String(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 34 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 51 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 52 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -347,6 +355,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   30,
   31,
   32,
+  33,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -541,6 +550,7 @@ export function canvasShareImagesAreConsistent(document: {
     readonly kind: string;
     readonly imageRef?: string | undefined;
     readonly assets?: ReadonlyArray<{ readonly imageRef: string }> | undefined;
+    readonly slides?: ReadonlyArray<{ readonly still?: string | undefined }> | undefined;
   }>;
   readonly images?: ReadonlyArray<CanvasShareImageEntry> | undefined;
 }): boolean {
@@ -552,6 +562,11 @@ export function canvasShareImagesAreConsistent(document: {
     if (block.kind === "image" && block.imageRef !== undefined) named.add(block.imageRef);
     if (block.kind === "design") {
       for (const asset of block.assets ?? []) named.add(asset.imageRef);
+    }
+    if (block.kind === "deck") {
+      for (const slide of block.slides ?? []) {
+        if (slide.still !== undefined) named.add(slide.still);
+      }
     }
   }
   if (named.size !== carried.size || [...named].some((ref) => !carried.has(ref))) return false;
@@ -1381,9 +1396,9 @@ export const CanvasStaticExportBlock = Schema.Union([
   }), // A deck carries references and the presenter's notes never leave, so a
   // shared deck walks its slides without the notes panel. From share version
   // 23 a slide carries its title, takeaway, and layout and the deck its
-  // running header and footer, and from share version 33 its builds; the
-  // transition stays behind, because a share moves between slides without
-  // motion.
+  // running header and footer, from share version 33 its builds, and from
+  // share version 34 a running slide's still; the transition stays behind,
+  // because a share moves between slides without motion.
   Schema.Struct({
     ...exportBlockFields,
     kind: Schema.Literal("deck"),
@@ -1409,6 +1424,9 @@ export const CanvasStaticExportBlock = Schema.Union([
             Schema.isMaxLength(CANVAS_MAX_DECK_BUILDS),
           ),
         ),
+        // A slide that shows a design that runs script carries the picture
+        // the host took of its running page, from share version 34.
+        still: Schema.optional(CanvasShareImageRef),
       }),
     ).check(Schema.isMinLength(2), Schema.isMaxLength(CANVAS_MAX_DECK_SLIDES)),
   }), // A choice leaves as its questions. It carries no answer, and the reader
@@ -1909,7 +1927,32 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareDeckBuildsIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_DECK_BUILDS_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareRunningSlidesIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT },
+    ),
   );
+
+/**
+ * Whether a share's blocks fit its version: a slide that shows a design that
+ * runs script, and a slide's still, need share version 34.
+ */
+export function canvasShareRunningSlidesIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  if (shareSchemaVersion >= CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION) return true;
+  const running = new Set(
+    blocks
+      .filter((block) => block.kind === "design" && block.runsScript === true)
+      .map((block) => String(block.blockId)),
+  );
+  return !blocks.some(
+    (block) =>
+      block.kind === "deck" &&
+      block.slides.some((slide) => slide.still !== undefined || running.has(String(slide.blockId))),
+  );
+}
 
 /** Whether a share's blocks fit its version: a slide's builds need share version 33. */
 export function canvasShareDeckBuildsIsAdmitted(

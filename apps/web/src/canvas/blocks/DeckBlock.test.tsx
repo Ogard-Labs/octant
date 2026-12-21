@@ -1,9 +1,10 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { DeckBlock } from "./DeckBlock";
+import type { DesignRunRuntime } from "./designRunningFrame";
 import { canvasFixture } from "../test-fixtures";
 
 const base = { schemaVersion: canvasFixture.schemaVersion };
@@ -506,5 +507,120 @@ describe("deck presenter view", () => {
     expect(within(player).getByRole("status")).toHaveTextContent(
       "The audience window could not open.",
     );
+  });
+});
+
+describe("deck interactive slides", () => {
+  const PAGE = `http://127.0.0.1:3773/api/canvas/design-page?ticket=${"a".repeat(43)}`;
+  const orbit = decodeCanvasBlock({
+    ...base,
+    blockId: "orbit",
+    kind: "design",
+    title: "Orbit",
+    size: "slide",
+    runsScript: true,
+    frames: [
+      {
+        frameId: "scene",
+        title: "Scene",
+        html: '<p id="count">0</p><script>document.body.dataset.ready = "yes";</script>',
+      },
+    ],
+  });
+  const talk = decodeCanvasBlock({
+    ...base,
+    blockId: "talk",
+    kind: "deck",
+    title: "Talk",
+    slides: [
+      { slideId: "a", blockId: "orbit", frameId: "scene" },
+      { slideId: "b", blockId: "signups" },
+    ],
+  });
+
+  function runRuntime(fields: Partial<DesignRunRuntime> = {}) {
+    const start = vi.fn<DesignRunRuntime["start"]>(async () => ({ kind: "ready", url: PAGE }));
+    const runtime: DesignRunRuntime = {
+      start,
+      contained: false,
+      drawnIn: "frame",
+      runsOnOpen: false,
+      ...fields,
+    };
+    return { start, runtime };
+  }
+
+  const runningPages = (player: HTMLElement) =>
+    player.querySelectorAll("iframe[sandbox='allow-scripts']");
+
+  it("shows the slide's still until Run, runs only the slide on screen, and stops", async () => {
+    const user = userEvent.setup();
+    const { start, runtime } = runRuntime();
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [orbit, chart, talk] }}
+        designRunRuntime={runtime}
+      />,
+    );
+    // The deck's own list never runs a page.
+    expect(start).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Talk" });
+    expect(start).not.toHaveBeenCalled();
+    expect(runningPages(player)).toHaveLength(0);
+    // In a browser the presenter is told what Run lets the page do.
+    expect(within(player).getByRole("status")).toHaveTextContent(
+      "In a browser, a running slide is not network-contained",
+    );
+
+    await user.click(within(player).getByRole("button", { name: "Run" }));
+    await waitFor(() => expect(runningPages(player)).toHaveLength(1));
+    expect(start).toHaveBeenCalledWith("orbit", "scene");
+    expect(within(player).getByText("Running")).toBeInTheDocument();
+
+    // Leaving the slide stops its page; the next slide is drawn as itself.
+    await user.click(within(player).getByRole("button", { name: "Next slide" }));
+    expect(runningPages(player)).toHaveLength(0);
+    expect(within(player).queryByText("Running")).toBeNull();
+    // Coming back runs it again, since Run is still chosen.
+    await user.click(within(player).getByRole("button", { name: "Previous slide" }));
+    await waitFor(() => expect(runningPages(player)).toHaveLength(1));
+    expect(start).toHaveBeenCalledTimes(2);
+
+    // Stop returns the slide to its still and hands the keyboard to Run.
+    await user.click(within(player).getByRole("button", { name: "Stop" }));
+    expect(runningPages(player)).toHaveLength(0);
+    expect(within(player).getByRole("button", { name: "Run" })).toHaveFocus();
+    expect(start).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why a slide could not run, and keeps its still", async () => {
+    const user = userEvent.setup();
+    const { runtime } = runRuntime({
+      start: async () => ({ kind: "refused", reason: "This computer does not run prototypes." }),
+    });
+    render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [orbit, chart, talk] }}
+        designRunRuntime={runtime}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Talk" });
+    await user.click(within(player).getByRole("button", { name: "Run" }));
+    expect(
+      await within(player).findByText(/This computer does not run prototypes\./),
+    ).toBeInTheDocument();
+    expect(runningPages(player)).toHaveLength(0);
+    expect(within(player).getByRole("button", { name: "Run" })).toBeInTheDocument();
+  });
+
+  it("offers no Run without a way to run pages", async () => {
+    const user = userEvent.setup();
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks: [orbit, chart, talk] }} />);
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Talk" });
+    expect(within(player).queryByRole("button", { name: "Run" })).toBeNull();
+    expect(runningPages(player)).toHaveLength(0);
   });
 });

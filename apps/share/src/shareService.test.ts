@@ -2564,6 +2564,102 @@ describe("shared decks", () => {
     expect((await fetch(`${service?.publicUrl}/s/${plain.shareId}/slides.css`)).status).toBe(404);
   });
 
+  test("shows a slide that runs script as its still, and runs only that slide after Run", async () => {
+    start();
+    const pixel = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+      "base64",
+    );
+    const still = {
+      imageRef: "image-1",
+      mediaType: "image/png",
+      byteLength: pixel.byteLength,
+      sha256: createHash("sha256").update(pixel).digest("hex"),
+      data: pixel.toString("base64"),
+    };
+    const orbit = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      frames: [
+        {
+          frameId: "scene",
+          title: "Scene",
+          html: '<p id="count">0</p><script>document.body.dataset.ready = "yes";</script>',
+        },
+      ],
+    };
+    const talk = {
+      ...deck,
+      slides: [
+        { slideId: "s1", blockId: "slides", frameId: "intro" },
+        { slideId: "s2", blockId: "orbit", frameId: "scene", still: "image-1" },
+      ],
+    };
+    const body = createBody([slides, orbit, talk]);
+    const created = await create({ ...body, document: { ...body.document, images: [still] } });
+    const html = await (await fetch(created.url)).text();
+    // Before Run the slide is its still, and nothing on the page runs.
+    expect(html).toContain(
+      `<img class="deck-slide__still" src="/s/${created.shareId}/images/${still.sha256}" alt="Orbit — Scene">`,
+    );
+    expect(html).not.toContain('sandbox="allow-scripts"');
+    expect(html).toContain(
+      `<a class="run-link" href="/s/${created.shareId}?run=orbit&amp;slide=s2#review--s2">Run slide</a>`,
+    );
+    expect(html).toContain("Run it only if you trust the person who shared this link.");
+
+    // Run opens that one slide in a frame of its own, sandboxed to scripts.
+    const ran = await (await fetch(`${created.url}?run=orbit&slide=s2`)).text();
+    const frames = ran.match(/<iframe[^>]*sandbox="allow-scripts"[^>]*>/g) ?? [];
+    expect(frames).toHaveLength(1);
+    expect(frames[0]).toContain('class="deck-slide__picture"');
+    expect(frames[0]).toContain('title="Orbit — Scene, running"');
+    expect(frames[0]).not.toContain("allow-same-origin");
+    expect(ran).toContain(`<a class="run-link" href="/s/${created.shareId}#review--s2">Stop</a>`);
+    const src = (/src="([^"]+)"/.exec(frames[0] ?? "")?.[1] ?? "").replace(/&amp;/g, "&");
+    const page = await fetch(src);
+    expect(page.status).toBe(200);
+    expect(page.headers.get("content-security-policy")).toContain("sandbox allow-scripts;");
+    expect(page.headers.get("content-security-policy")).toContain("connect-src 'none'");
+    expect(await page.text()).toContain('<p id="count">0</p>');
+
+    // A slide that does not show the prototype, or a prototype on no slide, runs nothing.
+    const wrongSlide = await (await fetch(`${created.url}?run=orbit&slide=s1`)).text();
+    expect(wrongSlide).not.toContain('sandbox="allow-scripts"');
+    const unknown = await (await fetch(`${created.url}?run=slides&slide=s1`)).text();
+    expect(unknown).not.toContain('sandbox="allow-scripts"');
+  });
+
+  test("names a running slide that has no still by its title, and keeps a kit slide from running", async () => {
+    start();
+    const orbit = {
+      blockId: "orbit",
+      schemaVersion: 52,
+      kind: "design",
+      title: "Orbit",
+      size: "slide",
+      runsScript: true,
+      libraries: ["three"],
+      frames: [{ frameId: "scene", title: "Scene", html: "<canvas></canvas>" }],
+    };
+    const created = await create(
+      createBody([
+        orbit,
+        { ...deck, slides: [{ slideId: "s1", blockId: "orbit", frameId: "scene" }] },
+      ]),
+    );
+    const html = await (await fetch(created.url)).text();
+    expect(html).toContain('<h3 class="deck-slide__title">Orbit — Scene</h3>');
+    expect(html).toContain("This slide uses three.js from Octant's library kit");
+    expect(html).not.toContain("Run slide");
+    const asked = await (await fetch(`${created.url}?run=orbit&slide=s1`)).text();
+    expect(asked).not.toContain("<iframe");
+  });
+
   test("frames an image at its focus and aspect from the viewer's own stylesheet", async () => {
     start();
     const pixel = Buffer.from(

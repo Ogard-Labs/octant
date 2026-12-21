@@ -1,6 +1,7 @@
 import {
   CANVAS_DESIGN_ASSET_SCHEME,
   CANVAS_DESIGN_VIEWPORT,
+  type CanvasBlockId,
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
   type CanvasDesignBlock,
@@ -10,6 +11,7 @@ import {
   type CanvasDesignFontFaceResolution,
   type CanvasDesignFrame,
   type CanvasDesignTheme,
+  type CanvasNodeId,
 } from "@octant/contracts/canvas";
 import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import { getDefaultToken } from "@octant/theme";
@@ -178,6 +180,16 @@ export interface DesignAssetRuntime {
   readonly resolveFonts?: (
     blockId: string,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution> | undefined>;
+  /**
+   * The still of a deck slide that shows a design that runs script: the
+   * picture the host takes of its running page, as an address this window
+   * draws, or undefined where there is none. A slide without one draws its
+   * page's markup, which runs nothing.
+   */
+  readonly slideStill?: (
+    deckBlockId: CanvasBlockId,
+    slideId: CanvasNodeId,
+  ) => Promise<string | undefined>;
 }
 
 /**

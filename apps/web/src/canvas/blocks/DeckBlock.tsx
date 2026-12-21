@@ -1,6 +1,7 @@
 import type { CanvasBlock, CanvasDeckBlock } from "@octant/contracts/canvas";
 import type { CSSProperties } from "react";
 import type { DesignAssetRuntime } from "./designDocument";
+import type { DesignRunRuntime } from "./designRunningFrame";
 import { DeckPresent, deckSlides } from "./DeckPresent";
 import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
 
@@ -25,6 +26,11 @@ export function DeckBlock(props: {
    */
   readonly presentTitle?: string;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /**
+   * Runs a slide that runs script in Present, after the presenter chooses
+   * Run. The list's thumbnails are always stills.
+   */
+  readonly designRunRuntime?: DesignRunRuntime;
   /** The document's design system colours; the player opens outside the document. */
   readonly designSystemStyle?: CSSProperties;
 }) {
@@ -46,6 +52,9 @@ export function DeckBlock(props: {
           {...(props.designAssetRuntime === undefined
             ? {}
             : { designAssetRuntime: props.designAssetRuntime })}
+          {...(props.designRunRuntime === undefined
+            ? {}
+            : { designRunRuntime: props.designRunRuntime })}
           {...(props.designSystemStyle === undefined
             ? {}
             : { designSystemStyle: props.designSystemStyle })}
