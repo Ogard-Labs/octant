@@ -497,10 +497,10 @@ describe("deck presenter view", () => {
     expect(slide?.style.colorScheme).toBe("light");
     await user.click(within(player).getByRole("button", { name: "Presenter view" }));
     expect(dressed()).toEqual(["canvas-deck-player__slide", "canvas-deck-player__next-slide"]);
-    expect(audience.document.querySelector(".canvas-deck-audience")).toHaveAttribute(
-      "data-look",
-      "light",
-    );
+    // The audience's page is another document, so its element is read plainly.
+    expect(
+      audience.document.querySelector(".canvas-deck-audience")?.getAttribute("data-look"),
+    ).toBe("light");
   });
 
   it("leaves the arrows to a field in the audience's window, though it is another window's element", async () => {
