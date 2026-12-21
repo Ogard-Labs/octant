@@ -69,7 +69,10 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     // queued messages over it, which the ring took in though the words
     // speak only of the box.
     targets: [".composer .thread-composer__surface", ".composer"],
-    sides: ["above", "left"],
+    // Under the start screen's composer the window is empty; above it the card
+    // covered the composer's notice or, slid aside, the sidebar's rows. In a
+    // thread the composer ends the pane, so the card goes above it there.
+    sides: ["below", "above", "left"],
   },
   {
     id: "settings",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeTourCard } from "./guidedTourSteps";
+import { GUIDED_TOUR_STEPS, placeTourCard } from "./guidedTourSteps";
 
 const viewport = { width: 1440, height: 900 };
 const card = { width: 336, height: 270 };
@@ -34,5 +34,21 @@ describe("placeTourCard", () => {
       spot.top < control.top + control.height &&
       spot.top + card.height > control.top;
     expect(covers).toBe(false);
+  });
+
+  it("puts the composer's card under the start screen's composer, clear of its notice", () => {
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
+    const startScreen = { width: 1440, height: 860 };
+    const composer = { left: 482, top: 368, width: 800, height: 144 };
+    const spot = placeTourCard(composer, { width: 336, height: 278 }, startScreen, sides);
+    expect(spot.top).toBeGreaterThanOrEqual(composer.top + composer.height + 4 + 16);
+    expect(spot.top + 278).toBeLessThanOrEqual(startScreen.height - 12);
+  });
+
+  it("puts the composer's card above a thread's composer at the foot of the pane", () => {
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
+    const composer = { left: 482, top: 758, width: 800, height: 82 };
+    const spot = placeTourCard(composer, card, viewport, sides);
+    expect(spot.top + card.height).toBeLessThanOrEqual(composer.top - 4 - 16);
   });
 });

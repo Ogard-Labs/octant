@@ -295,7 +295,7 @@ export function GuidedTourSurface() {
             of dots here said it a second time. */}
         <div className="guided-tour__actions">
           {previous === undefined ? null : (
-            <OctantButton onClick={back} type="button" variant="ghost">
+            <OctantButton onClick={back} type="button" variant="outline">
               Back
             </OctantButton>
           )}

@@ -2769,8 +2769,9 @@ under a soft glow of the accent. The card is a floating surface (the shared reci
 `components.css`, 336px wide) at `--oct-z-floating`: over the page, under a
 notice or a menu. It holds a picture of the feature, a label ("2 of 5 · Projects"
 in the accent text colour), a title, one or two short lines, then at the
-trailing edge a quiet Back (absent on the first step) and a filled Next (Done
-on the last). The label is the one place the step is said: a row of progress
+trailing edge an outlined Back (absent on the first step) and a filled Next (Done
+on the last); as a ghost, Back read as bare text beside the outlined Back of first run
+and every dialog. The label is the one place the step is said: a row of progress
 dots at the foot said it a second time. Both buttons are
 the shared button at its default 28px (the small step drew Next as a tight
 pill); a Close button stands in the card's corner. The picture is drawn from rows, chips and lines over a faint dotted
@@ -2781,7 +2782,10 @@ composer's top row): on its
 side of the control it slides along until it clears, and a side where nothing
 clears is passed over. It stands 16px clear of the ring (the composer's card
 sat 10px above it), and the first card stands beside the sidebar, its top level
-with New thread, because below that button it covered the thread rows. It takes the desktop's dense float fill, so no text shows
+with New thread, because below that button it covered the thread rows. The
+composer's card stands under the start screen's composer, where the window is
+empty (above it the card covered the composer's notice, and slid aside it
+covered the sidebar at 900), and above a thread's composer, which ends the pane. It takes the desktop's dense float fill, so no text shows
 through it.
 
 | Step | Points at                                               | Says                                                                    |
