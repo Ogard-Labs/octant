@@ -5575,41 +5575,49 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Seconds between fetches is a number like the others: the number field's
-   88px and right-aligned figure, not a 174px text box read from the left. */
+   width and right-aligned figure, not a 174px text box read from the left. */
 .settings-view .setrow[data-setting-id="code-background-fetch"] input {
-  width: 88px;
   min-width: 0;
   text-align: end;
 }
 
-/* A number in a Settings row is the shared field (`oct-field`) at the width
-   of a number, right-aligned, with its unit as text after it. Painted as one
-   grey block with the unit inside, every limit read heavier than its label;
-   the arrow keys step it. */
+/* A number is the shared field (`oct-field`) at the width of a number,
+   right-aligned, with its unit as text after it and no buttons; the arrow
+   keys step it. In a Settings row the unit moves inside the field (below). */
 .octant-number-field {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-2);
 }
 
-/* A number field with a unit keeps a 32px slot for it, so those fields end on
-   one edge and their units read down one column: sized to its unit, a field
-   ended 15 to 37px short ("s", "min", "hr", "days"). A field without a unit
-   has no slot and ends on the row's edge with the selects and switches; an
-   empty slot left a 40px hole there. */
-.settings-view .octant-number-field:has(> .octant-number-field__suffix) {
+/* In a Settings row the unit stands inside the field, in a 32px slot at its
+   trailing end that every number field keeps, unit or not: the field ends on
+   the content edge with the selects and switches, every number on a page ends
+   on one x and the units read down one column. With the slot after the field,
+   the fields ended at 1160 beside controls ending at 1200, two right edges on
+   one page. The slot takes no pointer, so a click on the unit lands in the
+   field. */
+.settings-view .octant-number-field {
+  position: relative;
   display: inline-grid;
-  grid-template-columns: auto 32px;
+  grid-template-columns: auto;
 }
 
-/* In a group where any number has a unit, every number keeps the slot, so all
-   its fields end on one x: Workflows ended three fields at the content edge
-   and the fourth, in seconds, 40px short of it. */
-.settings-view
-  :is(.setgroup, .settings-card-section):has(.octant-number-field__suffix)
-  .octant-number-field {
-  display: inline-grid;
-  grid-template-columns: auto 32px;
+.settings-view .octant-number-field > input {
+  width: 120px;
+  padding-inline-end: 32px;
+}
+
+.settings-view .octant-number-field > .octant-number-field__suffix {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: center;
+  width: 32px;
+  height: var(--oct-settings-control-height, 28px);
+  padding-inline-start: var(--oct-space-1);
+  pointer-events: none;
 }
 
 /* The unit beside a focused field steps up with it (see `.oct-menu-option`). */
@@ -5631,9 +5639,8 @@ html[data-octant-increased-contrast="true"]
 }
 
 /* Worktrees' fetch interval saves when it loses focus, so it is a Settings
-   text field drawn at a number field's width, with its unit in the slot. */
+   text field drawn as a number field, with its unit in the slot. */
 .settings-view .worktree-fetch-seconds {
-  width: 88px;
   text-align: right;
 }
 
@@ -5938,15 +5945,6 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 
 .settings-view .setrow-control [data-slot="field-error"] {
   contain: inline-size;
-}
-
-/* The unit column: every number field in Settings keeps a 32px slot after it,
-   unit or not, so every number on every page ends on one x and the units read
-   down one column. Only groups with a unit kept it, so the field column
-   jumped by 40px from one group to the next as a page scrolled. */
-.settings-view .octant-number-field {
-  display: inline-grid;
-  grid-template-columns: auto 32px;
 }
 
 /* The range the field takes, under it while a typed number is outside it. */

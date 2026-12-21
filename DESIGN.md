@@ -2075,10 +2075,12 @@ is costly to render mounts only while open.
 - **Purpose.** A number with minus and plus. With `field` it is a plain
   right-aligned number field instead (the shared field, 28px, 88px wide, the
   unit as text after it, no buttons, the arrow keys step it, blur commits and clamps): every numeric
-  Settings row uses it. In Settings every number field keeps a 32px slot after
-  it, unit or not, so every number on a page ends on one edge and the units
-  read down one column: kept only in groups with a unit, it put Limits' fields
-  at 1160 in one group and 1200 in the next. Units are short and spelled one
+  Settings row uses it. In Settings the field is 120px and its unit stands
+  inside it, in a 32px slot at its trailing end that every number field keeps,
+  unit or not, so the field ends on the content edge with the selects and
+  switches, every number on a page ends on one x and the units read down one
+  column: with the slot after the field, the fields ended at 1160 beside
+  controls ending at 1200. Units are short and spelled one
   way (s, min, hr, d, px, %). The row's title does not repeat the unit; the
   field's spoken name carries it. A number typed past the range is kept to it
   when it is committed, and the range ("Up to 99", "At least 8 px") is said
