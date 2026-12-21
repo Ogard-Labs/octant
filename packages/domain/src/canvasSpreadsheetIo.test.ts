@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { CANVAS_SCHEMA_VERSION, decodeCanvasSpreadsheetBlock } from "@octant/contracts/canvas";
+import {
+  CANVAS_MAX_SPREADSHEET_COLUMNS,
+  CANVAS_MAX_SPREADSHEET_ROWS,
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasSpreadsheetBlock,
+} from "@octant/contracts/canvas";
 import { buildSupportBundleZip } from "./supportBundlePolicy";
 import {
   buildCanvasSpreadsheetXlsx,
@@ -254,6 +259,51 @@ describe("canvasSpreadsheetIo", () => {
       { ruleId: "tone-2", range: "C1:C3", predicate: "eq", value: "Lost", tone: "danger" },
       { ruleId: "tone-3", range: "A1:A3", predicate: "contains", value: "*th", tone: "accent" },
     ]);
+  });
+
+  it("cuts a cell format running past the sheet's limits to fit, and leaves out one wholly past them", () => {
+    const text = (ref: string, value: string) =>
+      `<c r="${ref}" t="inlineStr"><is><t>${value}</t></is></c>`;
+    const format = (name: string, reference: string) =>
+      `<definedName name="${name}" localSheetId="0" hidden="1">${reference}</definedName>`;
+    const workbook = buildSupportBundleZip(
+      [
+        {
+          path: "xl/workbook.xml",
+          contents: `<workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets><definedNames>${[
+            // Down the whole column, as another program writes it.
+            format("OctantFormat_percent_1", "Sheet1!$B$2:$B$1048576"),
+            format("OctantFormat_compact_2", "Sheet1!$A$2:$ZZ$3"),
+            // A column past the last one a sheet holds.
+            format("OctantFormat_number_3", "Sheet1!$BA$2"),
+          ].join("")}</definedNames></workbook>`,
+        },
+        {
+          path: "xl/_rels/workbook.xml.rels",
+          contents:
+            '<Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+        },
+        {
+          path: "xl/worksheets/sheet1.xml",
+          contents: `<worksheet><sheetData><row r="1">${text("A1", "Month")}${text("B1", "Share")}</row><row r="2">${text("A2", "Jan")}<c r="B2"><v>0.4</v></c></row><row r="3">${text("A3", "Feb")}<c r="B3"><v>0.6</v></c></row></sheetData></worksheet>`,
+        },
+      ],
+      new Date("2026-01-01T00:00:00.000Z"),
+    );
+    const parsed = parseCanvasSpreadsheetXlsx(workbook, { blockId: "shares", title: "Shares" });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.block.sheets[0]?.cellFormats).toEqual([
+      { range: `B1:B${String(CANVAS_MAX_SPREADSHEET_ROWS)}`, format: "percent" },
+      { range: "A1:AZ2", format: "compact" },
+    ]);
+    const limit = `${String(CANVAS_MAX_SPREADSHEET_ROWS)}-row, ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)}-column limit`;
+    expect(parsed.warnings).toEqual(
+      expect.arrayContaining([
+        `Sheet "Sheet1": a cell format running past the sheet's ${limit} cut to fit.`,
+        `Sheet "Sheet1": a cell format wholly past the sheet's ${limit} left out.`,
+      ]),
+    );
   });
 
   it("keeps a date column's dates under a range in a number format of its own", () => {

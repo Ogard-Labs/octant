@@ -1106,18 +1106,37 @@ export function parseCanvasSpreadsheetXlsx(
         ruleId: `bars-${String(index + 1)}` as CanvasSpreadsheetDataBars["ruleId"],
         range,
       }));
-    // Cell formats come back in the sheet's own rows, under the header.
+    // Cell formats come back in the sheet's own rows, under the header. A
+    // range running past what a sheet holds is cut to fit, and one wholly
+    // past it is left out, each with a warning, as rows past the limit are.
+    const limit = `${String(CANVAS_MAX_SPREADSHEET_ROWS)}-row, ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)}-column limit`;
     const cellFormats = ownFormats
       .slice(0, CANVAS_MAX_SPREADSHEET_CELL_FORMATS)
-      .map((entry): CanvasSpreadsheetCellFormat => {
+      .flatMap((entry): CanvasSpreadsheetCellFormat[] => {
         const row = (workbookRow: number) => Math.max(1, workbookRow - headerRows);
+        const lastCol = CANVAS_MAX_SPREADSHEET_COLUMNS - 1;
+        if (entry.startCol > lastCol || row(entry.startRow) > CANVAS_MAX_SPREADSHEET_ROWS) {
+          warnings.push(
+            `Sheet "${rawSheet.name}": a cell format wholly past the sheet's ${limit} left out.`,
+          );
+          return [];
+        }
+        const endCol = Math.min(entry.endCol, lastCol);
+        const endRow = Math.min(row(entry.endRow), CANVAS_MAX_SPREADSHEET_ROWS);
+        if (endCol < entry.endCol || endRow < row(entry.endRow)) {
+          warnings.push(
+            `Sheet "${rawSheet.name}": a cell format running past the sheet's ${limit} cut to fit.`,
+          );
+        }
         const start = `${indexToColumnLetters(entry.startCol)}${String(row(entry.startRow))}`;
-        const end = `${indexToColumnLetters(entry.endCol)}${String(row(entry.endRow))}`;
-        return {
-          range: start === end ? start : `${start}:${end}`,
-          format: entry.format,
-          ...(entry.currencyCode === undefined ? {} : { currencyCode: entry.currencyCode }),
-        };
+        const end = `${indexToColumnLetters(endCol)}${String(endRow)}`;
+        return [
+          {
+            range: start === end ? start : `${start}:${end}`,
+            format: entry.format,
+            ...(entry.currencyCode === undefined ? {} : { currencyCode: entry.currencyCode }),
+          },
+        ];
       });
     // A tone rule Octant wrote comes back as the rule, its tone read from its fill.
     const conditionalFormats = parts.toneRules
