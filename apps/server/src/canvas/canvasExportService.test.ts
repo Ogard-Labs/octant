@@ -57,7 +57,12 @@ import {
   type CanvasExportTargetBinding,
 } from "./canvasExportService";
 import { createCanvasExportFilePort } from "./canvasExportFilePort";
-import type { CanvasExportPictureRequest, CanvasExportRenderer } from "./canvasPreviewRenderer";
+import {
+  CANVAS_PICTURE_DRAWINGS_WAITING,
+  createPlaywrightCanvasPreviewRenderer,
+  type CanvasExportPictureRequest,
+  type CanvasExportRenderer,
+} from "./canvasPreviewRenderer";
 import {
   canvasExportTargetBindings,
   type CanvasExportTargetRegistration,
@@ -832,7 +837,7 @@ describe("canvas export service", () => {
     connection.close();
   });
 
-  it("draws one frame picture at a time, and refuses those past the few that wait", async () => {
+  it("draws a frame picture in the one turn every picture shares, and says when that turn is full", async () => {
     const site = {
       blockId: "site",
       schemaVersion: 26,
@@ -847,21 +852,25 @@ describe("canvas export service", () => {
       definition: deckDefinition([site]),
       blocks: [site] as unknown as ReadonlyArray<CanvasBlock>,
     };
+    const waiting: Array<() => void> = [];
     let drawing = 0;
-    let most = 0;
-    const releases: Array<() => void> = [];
-    const renderer: CanvasExportRenderer = {
-      available: async () => true,
-      renderPictures: async () => {
+    let mostAtOnce = 0;
+    // The renderer's own turn, with a browser that holds until the test lets
+    // it go and then fails, so no real browser starts.
+    const renderer = createPlaywrightCanvasPreviewRenderer({
+      webAssetsPath: "/nonexistent/web/dist",
+      executableCandidates: ["/nonexistent/chromium"],
+      executable: async () => true,
+      launch: async () => {
         drawing += 1;
-        most = Math.max(most, drawing);
-        await new Promise<void>((resolve) => releases.push(resolve));
+        mostAtOnce = Math.max(mostAtOnce, drawing);
+        await new Promise<void>((resolve) => waiting.push(resolve));
         drawing -= 1;
-        return { kind: "rendered", files: [Uint8Array.of(137, 80, 78, 71)] };
+        throw new Error("Let go by the test.");
       },
-    };
+    });
     const { registration } = exportFolder();
-    const { service, connection } = harness(
+    const { service, eventStore, connection } = harness(
       () => canvasExportTargetBindings(registration, canvasId),
       { doc, renderer },
     );
@@ -873,22 +882,48 @@ describe("canvas export service", () => {
         frameId: "home",
         frameTheme: undefined,
       });
-    const pictures = [draw(), draw(), draw(), draw()];
-    expect(await draw()).toMatchObject({ kind: "refused", code: "unavailable" });
-    // Each waits for the one before it to finish.
-    for (let index = 0; index < pictures.length; index += 1) {
-      await vi.waitFor(() => expect(releases).toHaveLength(index + 1));
-      releases[index]?.();
+    const asked = Array.from({ length: CANVAS_PICTURE_DRAWINGS_WAITING + 1 }, draw);
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    // One draws and the rest wait for it, so one more frame picture is
+    // refused at once, with the reason the person reads.
+    expect(await draw()).toEqual({
+      kind: "refused",
+      code: "unavailable",
+      message: "This computer is drawing other pictures. Try again in a moment.",
+    });
+    // The turn is the one an export's or a slide's picture takes too.
+    await expect(
+      renderer.renderPictures({
+        format: "png",
+        theme: "light",
+        subject: {
+          kind: "frames",
+          frames: [{ page: "<p>a</p>", sandbox: "", width: 10, height: 10 }],
+        },
+      }),
+    ).resolves.toEqual({ kind: "unavailable", reason: "busy" });
+    // Each waits for the one before it to end.
+    for (let turn = 1; turn <= asked.length; turn += 1) {
+      await vi.waitFor(() => expect(waiting).toHaveLength(turn));
+      waiting[turn - 1]?.();
     }
-    for (const picture of await Promise.all(pictures)) {
-      expect(picture).toMatchObject({ kind: "picture", title: "Home" });
+    for (const outcome of await Promise.all(asked)) {
+      expect(outcome).toEqual({
+        kind: "refused",
+        code: "unavailable",
+        message: "The browser could not draw this frame.",
+      });
     }
-    expect(most).toBe(1);
-    // Once they are done, another is drawn.
+    expect(mostAtOnce).toBe(1);
+    // With none waiting, the next is drawn rather than refused as busy.
     const next = draw();
-    await vi.waitFor(() => expect(releases).toHaveLength(5));
-    releases[4]?.();
-    expect(await next).toMatchObject({ kind: "picture" });
+    await vi.waitFor(() => expect(waiting).toHaveLength(asked.length + 1));
+    waiting.at(-1)?.();
+    expect(await next).toMatchObject({
+      kind: "refused",
+      message: "The browser could not draw this frame.",
+    });
+    expect(eventStore.replay()).toEqual([]);
     connection.close();
   });
 
