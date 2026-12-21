@@ -338,6 +338,40 @@ describe("createCanvasClient", () => {
     expect(init?.headers).toMatchObject({ "x-octant-window-capability": "capability" });
   });
 
+  it("asks for a frame's picture through the HTML file route's frame form", async () => {
+    const fetchImpl = vi.fn(
+      async (_input: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(
+          JSON.stringify({
+            kind: "refused",
+            code: "unauthorized",
+            message: "Pictures of a frame are drawn for this computer's own windows.",
+          }),
+          { status: 200 },
+        ),
+    );
+    const client = createCanvasClient({
+      baseUrl: "http://127.0.0.1:3773",
+      fetch: fetchImpl as unknown as typeof fetch,
+      windowCapability: "capability",
+    });
+    const answer = await client.framePicture?.({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
+      canvasId,
+      versionId: "22222222-2222-4222-8222-222222222222" as never,
+      frame: { blockId: "site" as never, frameId: "hero" as never },
+    });
+    expect(answer).toMatchObject({ kind: "refused", code: "unauthorized" });
+    const call = fetchImpl.mock.calls[0];
+    expect(String(call?.[0])).toBe("http://127.0.0.1:3773/api/canvas/html-file");
+    expect(call?.[1]?.method).toBe("POST");
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+      form: "frame-png",
+      frame: { blockId: "site", frameId: "hero" },
+    });
+  });
+
   it("posts revise requests to the canvas revise route", async () => {
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);

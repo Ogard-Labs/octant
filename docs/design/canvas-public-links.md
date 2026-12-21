@@ -269,6 +269,12 @@ uses:
   ([Interactive slides](canvas.md#interactive-slides)). A still past the
   budget, or one the host cannot draw, stays behind, and the slide reads as
   its title. The design leaves as any running design does;
+- a flow without its edges' transitions ([Flow blocks](canvas.md#flow-blocks)).
+  The motion stays behind as a deck's transition does: the host drops it from
+  every edge, so a flow leaves without it whatever block version it names, and
+  it needs no share version of its own. A design frame's link leaves with its
+  `data-octant-transition` attribute, which the service's frame pages ignore,
+  so a link there is a cut;
 - a sheet's ranges in a format of their own at share version 37, each a
   range of its sheet, a format, and for a currency its code
   ([Working a sheet](canvas.md#working-a-sheet)). The share's viewer in

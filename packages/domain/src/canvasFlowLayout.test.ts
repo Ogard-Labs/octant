@@ -49,6 +49,29 @@ function flow(
 }
 
 describe("flow board layout", () => {
+  it("widens the gap between two columns to hold the caption on the link that joins them", () => {
+    const screens = [
+      { screenId: "search", blockId: "search" },
+      { screenId: "results", blockId: "results" },
+    ];
+    const gap = (edge: Record<string, unknown>) => {
+      const laid = layoutCanvasFlow(
+        flow(screens, [{ edgeId: "go", fromScreenId: "search", toScreenId: "results", ...edge }]),
+        sources,
+      );
+      const search = laid.screens.find((screen) => screen.screenId === "search");
+      const results = laid.screens.find((screen) => screen.screenId === "results");
+      return (results?.x ?? 0) - ((search?.x ?? 0) + (search?.width ?? 0));
+    };
+    // No caption, or a short one, keeps the usual gap.
+    expect(gap({})).toBe(48);
+    expect(gap({ label: "Go" })).toBe(48);
+    // A long caption gets the room its letters take, and its motion's name counts too.
+    const long = "Find trips near me";
+    expect(gap({ label: long })).toBeGreaterThan(long.length * 6);
+    expect(gap({ label: long, transition: "push" })).toBeGreaterThan(gap({ label: long }));
+  });
+
   it("is the same result for the same flow, and ranks screens by their transitions", () => {
     const theFlow = flow(
       [

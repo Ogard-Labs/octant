@@ -46,10 +46,13 @@ type Props = Pick<
   ThreadUtilityDockContentProps,
   | "canvasClient"
   | "canvasRevision"
+  | "chatProviderGroups"
+  | "codeProviderGroups"
   | "serverUrl"
   | "subject"
   | "threadRunning"
   | "windowCapability"
+  | "workProviderGroups"
   | "writtenCanvasId"
 >;
 
@@ -356,6 +359,12 @@ export default function ArtifactsModule(props: Props) {
       </div>
     );
     const opening = renderArtifactHeader(resolvedOpen.title, null);
+    // The Canvas's mode is its owning thread's, so its picker is that mode's.
+    const providerGroups = {
+      chat: props.chatProviderGroups,
+      work: props.workProviderGroups,
+      code: props.codeProviderGroups,
+    }[resolvedOpen.mode];
     return (
       <div className="dock-canvas-tool">
         {tab?.kind === "canvas" && canvasClient !== undefined ? (
@@ -374,9 +383,13 @@ export default function ArtifactsModule(props: Props) {
               revisionKey={effectiveRevisionKey}
               renderArtifactHeader={renderArtifactHeader}
               tab={tab}
+              {...(providerGroups === undefined ? {} : { providerGroups })}
               {...(serverUrl === undefined || windowCapability === undefined
                 ? {}
-                : { queueClient: createThreadMessageQueueClient({ serverUrl, windowCapability }) })}
+                : {
+                    queueClient: createThreadMessageQueueClient({ serverUrl, windowCapability }),
+                    threadServer: { serverUrl, windowCapability },
+                  })}
               {...(imageResults === undefined ? {} : { imageResults })}
             />
           </Suspense>

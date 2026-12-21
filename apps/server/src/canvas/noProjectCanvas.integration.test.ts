@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   CANVAS_AGGREGATE_TYPE,
   CANVAS_CARD_SCHEMA_VERSION,
@@ -13,12 +13,16 @@ import {
   decodeCanvasHistoryOutcome,
   decodeCanvasThreadReferenceCardsOutcome,
   decodeCodeCommandResult,
+  decodeCodeFileOpenResultEnvelope,
+  decodeCodeFileSaveResultEnvelope,
   decodeCodeThreadView,
   decodeProjectCommandResult,
   decodeShellBootstrap,
   decodeShellCommandResult,
   LOCAL_HOST_ID,
   type CanvasThreadReferenceCard,
+  type CodeThread,
+  type OctantMode,
 } from "@octant/contracts";
 import { decodeArtifactLibraryListing } from "@octant/contracts/artifact-library";
 import { DEFAULT_FOLDER_ENVIRONMENT } from "@octant/host-runtime";
@@ -29,22 +33,43 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 
 const person = { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID } as const;
 const title = "Plan a holiday in Bergen";
+const itinerary = "bergen.md";
 
 type LocalWindow = Awaited<ReturnType<typeof openWindow>>;
 type ThreadSurface =
   | { readonly kind: "draft-thread"; readonly projectId: string }
   | { readonly kind: "code-overview"; readonly threadId: string };
 
+function holidayHome() {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-holiday-")));
+  const directory = join(home, "data");
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("OCTANT_DATA_DIR", directory);
+  vi.stubEnv(DEFAULT_FOLDER_ENVIRONMENT, join(home, "Octant"));
+  const transport = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Offline fixture"));
+  return {
+    directory,
+    close() {
+      transport.mockRestore();
+      vi.unstubAllEnvs();
+      rmSync(home, { recursive: true, force: true });
+    },
+  };
+}
+
 function withHost<T>(
   dataDirectory: string,
   run: (window: LocalWindow, journal: Journal) => Promise<T>,
+  codeFileHelperPath?: string,
 ) {
-  return withLocalWindow(dataDirectory, async (window, journal) =>
-    run(await openWindow(window), journal),
+  return withLocalWindow(
+    dataDirectory,
+    async (window, journal) => run(await openWindow(window), journal),
+    codeFileHelperPath,
   );
 }
 
-async function openWindow({ windowId, json }: LocalTestWindow) {
+async function openWindow({ windowId, json, request }: LocalTestWindow) {
   let { workspace, workspaceVersion } = decodeShellBootstrap(
     await json("/api/shell/bootstrap", "POST"),
   );
@@ -68,23 +93,37 @@ async function openWindow({ windowId, json }: LocalTestWindow) {
       mode: "code",
       surface: { ...surface, id: randomUUID(), mode: "code", title },
     });
-  async function openCanvas(card: CanvasThreadReferenceCard) {
+  async function openInPane(mode: OctantMode, surface: unknown) {
+    await apply({ kind: "open-surface", mode, paneId: workspace.activePaneIds[mode], surface });
+    expect(workspace.layouts[mode]).toMatchObject({ kind: "pane", surface });
+  }
+  const openItinerary = (threadId: string) =>
+    openInPane("code", {
+      kind: "code-file",
+      id: randomUUID(),
+      mode: "code",
+      title: itinerary,
+      threadId,
+      relativePath: itinerary,
+    });
+  function openCanvas(card: CanvasThreadReferenceCard) {
     const { mode, workspace: scope } = card.scope;
-    const surface = {
+    return openInPane(mode, {
       kind: "canvas",
       id: randomUUID(),
       mode,
       title: card.title,
       projectId: scope.projectId,
       canvasId: card.canvasId,
-    };
-    await apply({ kind: "open-surface", mode, paneId: workspace.activePaneIds[mode], surface });
-    expect(workspace.layouts[mode]).toMatchObject({ kind: "pane", surface });
+    });
   }
-  return { json, open, openCanvas };
+  return { json, request, open, openCanvas, openItinerary };
 }
 
-async function startHolidayThread({ json, open }: LocalWindow) {
+async function startHolidayThread(
+  { json, open }: LocalWindow,
+  executionPolicy: "plan" | "approval-gated" = "plan",
+) {
   // The Project policy requires a configured provider. Direct edits never start a turn.
   const providerInstanceId = randomUUID();
   const modelId = "local-fixture";
@@ -114,10 +153,8 @@ async function startHolidayThread({ json, open }: LocalWindow) {
       title,
     }),
   );
-  expect(scratch).toMatchObject({
-    kind: "scratch-project-created",
-    project: { id: projectId, type: "code", origin: "scratch" },
-  });
+  if (scratch.kind !== "scratch-project-created") throw new Error("Expected a scratch folder.");
+  expect(scratch.project).toMatchObject({ id: projectId, type: "code", origin: "scratch" });
   await open({ kind: "draft-thread", projectId });
   const prepared = decodeCodeCommandResult(
     await json("/api/code/commands", "POST", { kind: "prepare-code-project-checkout", projectId }),
@@ -142,7 +179,7 @@ async function startHolidayThread({ json, open }: LocalWindow) {
         lifecycle: "active",
         providerInstanceId,
         modelId,
-        executionPolicy: "plan",
+        executionPolicy,
         permissionPersistence: "current-session",
         deliveryTarget: {
           branchIntent: "main",
@@ -162,20 +199,29 @@ async function startHolidayThread({ json, open }: LocalWindow) {
   await open({ kind: "code-overview", threadId: created.thread.id });
   return {
     thread: created.thread,
+    folder: scratch.project.binding.canonicalRoot,
     workspace: { kind: "code-worktree", ...binding, verified: true },
   };
+}
+
+async function reopenHolidayThread({ json, open }: LocalWindow, thread: CodeThread) {
+  await open({ kind: "code-overview", threadId: thread.id });
+  // At startup every checkout is waiting. The desktop's authenticated
+  // bootstrap observes it again before a document can use its scope.
+  expect(await json("/api/code/bootstrap")).toMatchObject({
+    checkouts: [expect.objectContaining({ id: thread.checkoutId, availability: "available" })],
+  });
+  expect(decodeCodeThreadView(await json(`/api/code/threads/${thread.id}`))).toMatchObject({
+    thread,
+    checkout: { kind: "plain-folder", id: thread.checkoutId, head: { kind: "none" } },
+  });
 }
 
 it.runIf(process.platform === "darwin" || process.platform === "linux")(
   "reopens a No project holiday document with its Code thread, checkout and edit history after restart",
   { timeout: 30_000 },
   async () => {
-    const home = realpathSync(mkdtempSync(join(tmpdir(), "octant-holiday-")));
-    const directory = join(home, "data");
-    vi.stubEnv("HOME", home);
-    vi.stubEnv("OCTANT_DATA_DIR", directory);
-    vi.stubEnv(DEFAULT_FOLDER_ENVIRONMENT, join(home, "Octant"));
-    const transport = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Offline fixture"));
+    const { directory, close } = holidayHome();
     try {
       const first = await withHost(directory, async (window) => {
         const { thread, workspace } = await startHolidayThread(window);
@@ -241,24 +287,14 @@ it.runIf(process.platform === "darwin" || process.platform === "linux")(
         return { thread, workspace, canvasId, versionId, written, latest };
       });
 
-      await withHost(directory, async ({ json, open, openCanvas }, journal) => {
+      await withHost(directory, async (window, journal) => {
+        const { json, openCanvas } = window;
         const { thread, workspace, canvasId, versionId, written, latest } = first;
         const { projectId, id: threadId } = thread;
         const get = `/api/canvas/get?canvasId=${canvasId}`;
         const history = `/api/canvas/history?canvasId=${canvasId}`;
         expect(await json(history)).toMatchObject({ kind: "unauthorized" });
-        await open({ kind: "code-overview", threadId });
-        // At startup every checkout is waiting. The desktop's authenticated
-        // bootstrap observes it again before a document can use its scope.
-        expect(await json("/api/code/bootstrap")).toMatchObject({
-          checkouts: [
-            expect.objectContaining({ id: thread.checkoutId, availability: "available" }),
-          ],
-        });
-        expect(decodeCodeThreadView(await json(`/api/code/threads/${threadId}`))).toMatchObject({
-          thread,
-          checkout: { kind: "plain-folder", id: thread.checkoutId, head: { kind: "none" } },
-        });
+        await reopenHolidayThread(window, thread);
         const cardsFor = async (id: string) =>
           decodeCanvasThreadReferenceCardsOutcome(
             await json(
@@ -334,9 +370,119 @@ it.runIf(process.platform === "darwin" || process.platform === "linux")(
         expect(journal.aggregateVersions("work-artifact")).toEqual([]);
       });
     } finally {
-      transport.mockRestore();
-      vi.unstubAllEnvs();
-      rmSync(home, { recursive: true, force: true });
+      close();
+    }
+  },
+);
+
+// The editor needs the native helper, byte responses and a raw UTF-8 PUT.
+const helperPath = process.env.OCTANT_CODE_FILE_HELPER_PATH;
+
+async function readItinerary(window: LocalWindow, thread: CodeThread, expected: string) {
+  const query = new URLSearchParams({
+    threadId: thread.id,
+    checkoutId: thread.checkoutId,
+    path: itinerary,
+  });
+  const { result } = decodeCodeFileOpenResultEnvelope(
+    await window.json(`/api/code/files/open?${query}`),
+  );
+  if (result.status !== "editable") {
+    throw new Error(`Cannot edit itinerary: ${JSON.stringify(result)}`);
+  }
+  const response = await window.request(`/api/code/content/${result.content.contentId}`);
+  expect(response.ok).toBe(true);
+  expect(await response.text()).toBe(expected);
+  return result;
+}
+
+it.skipIf(process.platform !== "darwin" || !helperPath)(
+  "edits a No project Markdown itinerary and reopens the revised file after a host restart",
+  { timeout: 30_000 },
+  async () => {
+    if (!helperPath) throw new Error("Native file helper required.");
+    const { directory, close } = holidayHome();
+    const heading = "# Bergen weekend\n";
+    const saturday = "\n- Saturday: Take the train to Bergen.\n";
+    const draft = heading + saturday + "- Sunday: Walk up Fløyen.\n";
+    const revised = heading + saturday + "- Sunday: Visit KODE if it rains.\n";
+    try {
+      const first = await withHost(
+        directory,
+        async (window) => {
+          const { thread, folder } = await startHolidayThread(window, "approval-gated");
+          expect(dirname(folder)).toBe(join(directory, "scratch-folders"));
+          expect(statSync(folder).mode & 0o777).toBe(0o700);
+          const path = join(folder, itinerary);
+          // The editor saves existing files. Only the heading is fixture data.
+          writeFileSync(path, heading, { flag: "wx" });
+          await window.openItinerary(thread.id);
+          let file = await readItinerary(window, thread, heading);
+          const { fileId } = file;
+          for (const text of [draft, revised]) {
+            const { identity, digest } = file.metadata;
+            const response = await window.request("/api/code/files/content", {
+              method: "PUT",
+              headers: {
+                "content-type": "text/plain; charset=utf-8",
+                "x-octant-code-thread-id": thread.id,
+                "x-octant-code-checkout-id": thread.checkoutId,
+                "x-octant-code-relative-path": encodeURIComponent(itinerary),
+                "x-octant-code-file-device": identity.device,
+                "x-octant-code-file-inode": identity.inode,
+                "x-octant-code-expected-digest": digest,
+              },
+              body: text,
+            });
+            expect(response.ok).toBe(true);
+            const { result } = decodeCodeFileSaveResultEnvelope(await response.json());
+            expect(result).toMatchObject({ status: "completed" });
+            file = await readItinerary(window, thread, text);
+            expect(file.fileId).toBe(fileId);
+            expect(file.metadata.digest).not.toBe(digest);
+          }
+          return { thread, path, fileId, digest: file.metadata.digest };
+        },
+        helperPath,
+      );
+
+      await withHost(
+        directory,
+        async (window, journal) => {
+          const { thread, path, fileId, digest } = first;
+          const { id: threadId, checkoutId } = thread;
+          await reopenHolidayThread(window, thread);
+          const query = new URLSearchParams({ threadId, checkoutId });
+          expect(await window.json(`/api/code/files/listing?${query}`)).toMatchObject({
+            status: "listed",
+            listing: {
+              entries: expect.arrayContaining([
+                expect.objectContaining({ kind: "file", path: itinerary, fileId }),
+              ]),
+            },
+          });
+          await window.openItinerary(threadId);
+          expect(await readItinerary(window, thread, revised)).toMatchObject({
+            fileId,
+            metadata: { digest },
+          });
+          expect(readFileSync(path, "utf8")).toBe(revised);
+          const saved = journal.latestAggregateEvent({
+            aggregateType: "code-file",
+            aggregateId: fileId,
+          });
+          expect(saved).toMatchObject({
+            actor: person,
+            payload: {
+              file: { threadId, checkoutId, relativePath: itinerary, digest, state: "completed" },
+            },
+          });
+          expect(journal.aggregateVersions(CANVAS_AGGREGATE_TYPE)).toEqual([]);
+        },
+        helperPath,
+      );
+    } finally {
+      close();
     }
   },
 );

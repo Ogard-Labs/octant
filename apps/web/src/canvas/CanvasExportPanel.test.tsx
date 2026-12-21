@@ -450,6 +450,65 @@ describe("CanvasExportPanel", () => {
     expect(screen.queryByTestId("canvas-export-design-markup")).toBeNull();
   });
 
+  it("exports chosen frames as PNGs or one PDF, to a destination that takes pictures", async () => {
+    const user = userEvent.setup();
+    const frameOffers: CanvasExportOfferList = {
+      ...offers(),
+      targets: [
+        {
+          targetId: "reading-copy" as CanvasExportOfferList["targets"][number]["targetId"],
+          label: "Reading copy",
+          formats: ["markdown"],
+          status: "ready",
+        },
+        {
+          targetId: "folder-on-this-mac" as CanvasExportOfferList["targets"][number]["targetId"],
+          label: "A folder on this computer",
+          formats: ["markdown", "html", "png", "pdf"],
+          status: "ready",
+        },
+      ],
+    };
+    const frames = {
+      blockId: "site",
+      frameIds: ["home", "pricing"],
+      label: "Home and Pricing from Site",
+    } as never;
+    const onPrepare = vi.fn(async () => ({
+      kind: "refused" as const,
+      code: "unavailable" as const,
+      message: "Not now.",
+    }));
+    render(
+      <CanvasExportPanel
+        frames={frames}
+        offers={frameOffers}
+        onDecide={vi.fn()}
+        onPrepare={onPrepare as never}
+      />,
+    );
+
+    expect(screen.getByTestId("canvas-export-frames")).toHaveTextContent(
+      "Exports only Home and Pricing from Site, as PNGs or one PDF.",
+    );
+    // The text-only destination is shown but not chosen; the folder is.
+    expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(
+      "A folder on this computer",
+    );
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    expect(await screen.findByRole("option", { name: "PNG images" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Markdown" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "HTML" })).toBeNull();
+    await user.click(screen.getByRole("option", { name: "PDF" }));
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(onPrepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        format: "pdf",
+        frames: { blockId: "site", frameIds: ["home", "pricing"] },
+      }),
+    );
+  });
+
   it("says a PowerPoint file holds slide pictures whose text cannot be edited", async () => {
     const user = userEvent.setup();
     const deckOffers: CanvasExportOfferList = {
@@ -497,6 +556,39 @@ describe("CanvasExportPanel", () => {
     );
     expect(screen.getByTestId("canvas-export-files")).toHaveTextContent(
       "Launch review.pptx — 200 KB",
+    );
+  });
+
+  it("says how many images the pictures draw as placeholders to stay within their budget", async () => {
+    const user = userEvent.setup();
+    const onPrepare = vi.fn(async () => ({
+      kind: "approval" as const,
+      card: {
+        schemaVersion: 1 as const,
+        kind: "canvas-export-approval" as const,
+        approvalId,
+        canvasId,
+        versionId,
+        sequence: 1,
+        targetId: "folder-on-this-mac",
+        destinationLabel: "A folder on this computer",
+        format: "pdf" as const,
+        title: "Launch review",
+        files: [{ name: "Launch review.pdf", byteLength: 204_800 }],
+        pages: 3,
+        drawsDesignFrames: true as const,
+        imagesLeftOut: 2,
+        payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        byteLength: 204_800,
+      },
+    }));
+    render(
+      <CanvasExportPanel offers={offers()} onDecide={vi.fn()} onPrepare={onPrepare as never} />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(await screen.findByTestId("canvas-export-images-left-out")).toHaveTextContent(
+      "2 images were left out to keep the pictures within their image budget; their places show a placeholder.",
     );
   });
 

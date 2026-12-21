@@ -2056,6 +2056,53 @@ describe("a destination export near the approval card's limit", () => {
     expect(markdown.body).not.toContain("oct-flow-s1");
   });
 
+  it("moves to a flow's screen with its transition's motion, and names that motion in the reading", () => {
+    const mockup = (blockId: string) =>
+      ({
+        blockId,
+        schemaVersion: 54,
+        kind: "mockup",
+        device: "phone",
+        title: blockId,
+        nodes: [
+          { nodeId: "window", component: "window", label: blockId },
+          { nodeId: "go", parentId: "window", component: "button", label: "Go" },
+        ],
+      }) as unknown as CanvasBlock;
+    const flow = {
+      blockId: "app-flow",
+      schemaVersion: 54,
+      kind: "flow",
+      title: "Search flow",
+      screens: [
+        { screenId: "s1", blockId: "search" },
+        { screenId: "s2", blockId: "results" },
+      ],
+      edges: [
+        {
+          edgeId: "go",
+          fromScreenId: "s1",
+          toScreenId: "s2",
+          fromNodeId: "go",
+          label: "Search",
+          transition: "push",
+        },
+      ],
+    } as unknown as CanvasBlock;
+    const blocks = [mockup("search"), mockup("results"), flow];
+    const exported = renderArtifactHtml(definition(blocks));
+    if (exported.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(exported.body).toContain(
+      '.octant-entrance[id="oct-flow-app-flow~s2~push"]:target{animation:oct-enter-push',
+    );
+    expect(exported.body).toContain('href="#oct-flow-app-flow~s2~push"');
+    expect(exported.body).toContain("@media (prefers-reduced-motion: no-preference)");
+    expect(exported.body).not.toContain("<script");
+    const markdown = renderArtifactMarkdown(definition(blocks));
+    if (markdown.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(markdown.body).toContain("search → results: Search (via Go), Push");
+  });
+
   it("redacts secret-shaped text and host paths before a flow becomes a site", () => {
     const secret = "token sk-proj-abcdefghij0123456789";
     const mockup = {

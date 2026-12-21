@@ -10248,8 +10248,17 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             diagnostics: { ...endedTurn.diagnostics, hostRequestedInput },
           };
         }
+        // A turn the shutdown cut off before it journaled how it ended is left
+        // as a crash leaves it, for the harness as for its own record: the
+        // harness turn stays open, so the next start reads the session as
+        // needing recovery. Reported here, its end settled that turn whenever
+        // it reached the journal before the journal closed, and a restart read
+        // the same cut-off session as idle or as needing recovery by timing.
+        const leftForRestart =
+          active.shutDown === true &&
+          (active.lastPersistedState === undefined || active.lastPersistedState === "running");
         try {
-          this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
+          if (!leftForRestart) this.#options.nativeHarness?.turnEnded?.(harnessScope, endedTurn);
         } catch {
           // The harness's own record of the turn's end is its bookkeeping. A
           // turn still running when the host stops ends after the journal

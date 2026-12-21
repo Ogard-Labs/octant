@@ -110,8 +110,9 @@ These rules hold for every phase and are not reopened by any slice:
   a Tools off conversation, the phone shows the history read-only and
   directs the person to the desktop to reply. The bounded list carries
   the same optional `toolsOff` flag as the thread. An older host may omit
-  it from the list. Once the live or saved page confirms Tools off, keep
-  that restriction for this pairing across list refreshes. Exclude the
+  it from the list. Once a list, live page or saved page confirms Tools
+  off, keep that restriction for the pairing across list refreshes.
+  Ignore responses from a previous pairing key. Exclude the
   conversation from sharing and queued sends. Hide its title and history
   when the pairing loses access. The host remains authoritative.
 - **Search and resume.** Go to anything keeps the query across layout
@@ -308,9 +309,11 @@ These rules hold for every phase and are not reopened by any slice:
   the owning computer. Only explicit acceptance there opens it. Follow
   [remote client authority](remote-client-authority.md) for validation
   and expiry. A location carries identifiers only.
-- **Continue on phone.** A local desktop can offer a thread, message or
-  changed file or line to one directly paired Full phone that has checked
-  in since startup. The in-app notice expires after one minute. The phone
+- **Continue on phone.** A local desktop can offer a thread, message,
+  changed file or line, or a design from Design Studio to one directly
+  paired Full phone that has checked in since startup. A design opens its
+  Canvas at that design in the thread's Canvases sheet, under the Canvas's
+  title, read through the phone's own pairing. The in-app notice expires after one minute. The phone
   must be unlocked and in front to receive it. Open rechecks the exact
   target on that computer. Dismiss leaves the screen unchanged. Follow
   [remote client authority](remote-client-authority.md) for pairing,

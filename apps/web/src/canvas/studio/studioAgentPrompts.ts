@@ -129,8 +129,11 @@ export function studioAskPrompt(input: {
   readonly prompt: string;
   readonly picks: ReadonlyArray<StudioPick>;
   readonly marks: ReadonlyArray<StudioMark>;
+  /** The frames whose picture, with the marks drawn on it, rides with the message. */
+  readonly picturedFrameIds?: ReadonlyArray<string>;
 }): string {
   const { canvas } = input;
+  const pictured = input.picturedFrameIds ?? [];
   return [
     `Revise ${designLine(canvas)}.`,
     `Request: ${input.prompt.trim()}`,
@@ -142,6 +145,11 @@ export function studioAskPrompt(input: {
       : [
           "I drew marks over the frames; they are not part of the design. Coordinates are frame pixels from the top left:",
           ...input.marks.map((mark) => studioMarkLine(canvas, mark)),
+        ]),
+    ...(pictured.length === 0
+      ? []
+      : [
+          `Attached: a picture of ${pictured.map((frameId) => frameName(canvas, frameId)).join(", ")} with my marks drawn over it, so you can see what they point at. The marks are mine, not the design's.`,
         ]),
     "Read the Canvas with the canvas tool and preview it to see the frames. Change only what the request and the picks name, with designEdits and layerOps on those frames, and keep every other frame and layer as it is.",
   ].join("\n");

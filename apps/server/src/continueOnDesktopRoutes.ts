@@ -3,6 +3,7 @@ import type { WindowId } from "@octant/contracts";
 import {
   CONTINUE_ON_DESKTOP_PATH,
   CONTINUE_ON_PHONE_PATH,
+  continuationDestination,
   decodePhoneContinuationAnswer,
   DESKTOP_CONTINUATION_WINDOW_PATH,
   decodeDesktopContinuationCommand,
@@ -194,7 +195,7 @@ export function createContinueOnDesktopRoutes(options: {
             requestId,
             title,
             ...(waiting.draftText === undefined ? {} : { hasDraft: true }),
-            destination: target.diff ? "diff" : target.turnId ? "turn" : "thread",
+            destination: continuationDestination(target),
           },
           { headers },
         );
@@ -309,7 +310,7 @@ export function createContinueOnDesktopRoutes(options: {
           requestId,
           title: thread.title,
           ...(waiting.draftText === undefined ? {} : { hasDraft: true }),
-          destination: target.diff ? "diff" : target.turnId ? "turn" : "thread",
+          destination: continuationDestination(target),
         },
         { headers },
       );

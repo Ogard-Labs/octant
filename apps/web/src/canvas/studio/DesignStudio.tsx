@@ -16,11 +16,13 @@ import {
   type CanvasDesignFont,
   type CanvasDesignFontFaceResolution,
   type CanvasDesignFrame,
+  type CanvasFlowTransition,
 } from "@octant/contracts/canvas";
 import { Schema } from "effect";
 import {
   applyDesignFrameLayerOps,
   designComponentInstanceHtml,
+  designFrameEntrances,
   designInstanceId,
   designLayerInstance,
   detachDesignInstance,
@@ -65,6 +67,7 @@ import {
   DesignArtboard,
   readComputedLayerPosition,
   type StudioComputedPosition,
+  type StudioPrototypeConnect,
 } from "./DesignArtboard";
 import { DesignInspectorPanel } from "./DesignInspectorPanel";
 import { DesignLayersPanel } from "./DesignLayersPanel";
@@ -422,6 +425,7 @@ export function DesignStudio({
   const firstFrameId = String(block.frames[0]?.frameId ?? "");
   const host = useDesignStudioHost();
   const running = block.runsScript === true;
+  const documentSize = block.size === "document";
   const [stage, setStage] = useState<"design" | "run">("design");
   const [responsive, setResponsive] = useState(false);
   const [picks, setPicks] = useState<ReadonlyArray<StudioPick>>([]);
@@ -1057,12 +1061,35 @@ export function DesignStudio({
     setNotice(outcome.status === "sent" ? sent : outcome.message);
   }, []);
 
+  // The ask the host has not answered yet. A press with the same words,
+  // picks and marks retries it under the same id; anything else is a new
+  // ask, and the host lets go of the old one.
+  const pendingAskRef = useRef<{ readonly askId: string; readonly content: string } | undefined>(
+    undefined,
+  );
+  const forgetPendingAsk = useCallback(() => {
+    const pending = pendingAskRef.current;
+    pendingAskRef.current = undefined;
+    if (pending !== undefined) host?.forgetAsk?.(pending.askId);
+  }, [host]);
+  const forgetPendingAskRef = useRef(forgetPendingAsk);
+  forgetPendingAskRef.current = forgetPendingAsk;
+  useEffect(() => () => forgetPendingAskRef.current(), []);
+
   const handleAsk = useCallback(
     async (prompt: string): Promise<DesignStudioAgentOutcome> => {
       if (host?.ask === undefined) {
         return { status: "refused", message: "This Canvas has no thread to ask." };
       }
-      const outcome = await host.ask({ blockId: String(block.blockId), prompt, picks, marks });
+      const blockId = String(block.blockId);
+      const content = JSON.stringify([blockId, prompt, picks, marks]);
+      if (pendingAskRef.current?.content !== content) forgetPendingAsk();
+      const askId = pendingAskRef.current?.askId ?? crypto.randomUUID();
+      pendingAskRef.current = { askId, content };
+      const outcome = await host.ask({ askId, blockId, prompt, picks, marks });
+      if (outcome.status !== "refused" || outcome.unconfirmed !== true) {
+        if (pendingAskRef.current?.askId === askId) pendingAskRef.current = undefined;
+      }
       if (outcome.status === "sent") {
         setPicks([]);
         setMarks([]);
@@ -1070,7 +1097,7 @@ export function DesignStudio({
       }
       return outcome;
     },
-    [block.blockId, host, marks, picks],
+    [block.blockId, forgetPendingAsk, host, marks, picks],
   );
 
   const handleCritique = useCallback(() => {
@@ -1098,6 +1125,20 @@ export function DesignStudio({
       ...(effectiveResolvedFonts === undefined ? {} : { resolvedFonts: effectiveResolvedFonts }),
     }).then(setNotice);
   }, [activeFrameId, assetUrls, block, effectiveResolvedFonts, pickedFrameIds, theme]);
+
+  const handleExportFrames = useCallback(() => {
+    const frameIds = pickedFrameIds.length > 0 ? pickedFrameIds : [activeFrameId];
+    host?.exportFrames?.({ blockId: String(block.blockId), frameIds });
+  }, [activeFrameId, block.blockId, host, pickedFrameIds]);
+
+  const handleCopyFrame = useCallback(() => {
+    const copyFrame = host?.copyFrame;
+    if (copyFrame === undefined) return;
+    // One frame: the one picked, or else the one open.
+    const frameId =
+      pickedFrameIds.length === 1 ? (pickedFrameIds[0] ?? activeFrameId) : activeFrameId;
+    void copyFrame({ blockId: String(block.blockId), frameId }).then(setNotice);
+  }, [activeFrameId, block.blockId, host, pickedFrameIds]);
 
   const handleInsertAsset = useCallback(
     (html: string) => {
@@ -1192,10 +1233,48 @@ export function DesignStudio({
   );
 
   const handleLinkLayer = useCallback(
-    (layerId: string, frameId: string | null) => {
-      commitFrameOps(activeFrameId, [{ op: "link", targetId: layerId, frameId }]);
+    (layerId: string, frameId: string | null, transition?: CanvasFlowTransition | null) => {
+      commitFrameOps(activeFrameId, [
+        {
+          op: "link",
+          targetId: layerId,
+          frameId,
+          ...(transition === undefined ? {} : { transition }),
+        },
+      ]);
     },
     [activeFrameId, commitFrameOps],
+  );
+
+  // While Prototype is open, a link is drawn from the selected layer to a
+  // frame on the artboard, and each frame names the motion a link enters it with.
+  const prototypeOpen = inspectorOpen && stage === "design" && !readOnly && sideTab === "prototype";
+  const entrances = useMemo(
+    () =>
+      designFrameEntrances(
+        block.frames.map((frame) => ({ frameId: String(frame.frameId), html: frame.html })),
+      ),
+    [block.frames],
+  );
+  // While a link is being drawn, Escape belongs to the artboard, which ends
+  // the link and leaves the layer selected.
+  const linkDrawingRef = useRef(false);
+  const handleLinkDrawing = useCallback((drawing: boolean) => {
+    linkDrawingRef.current = drawing;
+  }, []);
+  const prototypeConnect = useMemo<StudioPrototypeConnect | undefined>(
+    () =>
+      prototypeOpen
+        ? {
+            entrances,
+            onLink: (frameId, layerId, toFrameId) => {
+              setSelection({ frameId, layerId });
+              commitFrameOps(frameId, [{ op: "link", targetId: layerId, frameId: toFrameId }]);
+            },
+            onDrawing: handleLinkDrawing,
+          }
+        : undefined,
+    [commitFrameOps, entrances, handleLinkDrawing, prototypeOpen],
   );
 
   const toggleSide = useCallback(
@@ -1260,13 +1339,50 @@ export function DesignStudio({
         value: "phone",
       });
     }
+    if (host?.sendToPhone !== undefined) {
+      items.push({
+        label: "Continue on phone…",
+        description: "A phone paired with this computer opens the design",
+        value: "send-phone",
+      });
+    }
+    // A document-size design is one page that grows with its content, not
+    // frames of a fixed size, so the host draws no picture of it and its
+    // frames cannot be chosen for an export; it exports whole, from the Canvas.
+    if (host?.copyFrame !== undefined && !documentSize) {
+      items.push({
+        label: "Copy as PNG",
+        description: pickedFrameIds.length === 1 ? "The picked frame" : "The open frame",
+        value: "copy-png",
+      });
+    }
+    // A running design is one program, so it exports whole, from the Canvas.
+    if (host?.exportFrames !== undefined && !running && !documentSize) {
+      items.push({
+        label: pickedFrameIds.length > 1 ? "Export chosen frames…" : "Export this frame…",
+        description: "PNGs or one PDF, to an export destination",
+        value: "export",
+      });
+    }
     items.push({
       label: pickedFrameIds.length > 1 ? "Print chosen frames…" : "Print this frame…",
       description: "Save as one PDF from the print dialog",
       value: "print",
     });
     return items;
-  }, [host, pickedFrameIds.length]);
+  }, [documentSize, host, pickedFrameIds.length, running]);
+  // The tooltip names only what the menu offers here.
+  const handoffTooltip = useMemo(() => {
+    const offered = new Set(handoffItems.map((item) => item.value));
+    const words = [
+      offered.has("build") ? "build" : undefined,
+      offered.has("phone") || offered.has("send-phone") ? "phone" : undefined,
+      offered.has("copy-png") ? "copy" : undefined,
+      offered.has("export") ? "export" : undefined,
+      "print",
+    ].filter((word) => word !== undefined);
+    return `Hand off: ${words.join(", ")}`;
+  }, [handoffItems]);
 
   const draftCommittersRef = useRef(new Set<() => void>());
   const registerDraftCommitter = useCallback((commit: () => void) => {
@@ -1327,6 +1443,7 @@ export function DesignStudio({
         return;
       }
       if (event.metaKey || event.ctrlKey || event.altKey) return;
+      if (event.key === "Escape" && linkDrawingRef.current) return;
       if (event.key === "Escape" && (tool === "lasso" || tool === "mark")) {
         event.preventDefault();
         setTool("select");
@@ -1598,13 +1715,17 @@ export function DesignStudio({
               onValueChange={(value) => {
                 if (value === "build") handleBuildInCode();
                 else if (value === "phone") setAgentDialog("phone");
+                else if (value === "send-phone")
+                  host?.sendToPhone?.({ blockId: String(block.blockId) });
+                else if (value === "copy-png") handleCopyFrame();
+                else if (value === "export") handleExportFrames();
                 else if (value === "print") handlePrintFrames();
               }}
               selectionMode="action"
               trigger={<Code aria-hidden="true" size={16} />}
               triggerLabel="Hand off"
               triggerRef={handoffMenuRef}
-              triggerTooltip="Hand off: build, phone, print"
+              triggerTooltip={handoffTooltip}
               value=""
             />
           )}
@@ -1871,6 +1992,7 @@ export function DesignStudio({
                 : { resolvedFonts: effectiveResolvedFonts })}
               {...(theme === undefined ? {} : { theme })}
               {...(host?.ask === undefined ? {} : { onPick: handlePick, onMark: handleMark })}
+              {...(prototypeConnect === undefined ? {} : { prototype: prototypeConnect })}
             />
           )}
 
@@ -1881,6 +2003,7 @@ export function DesignStudio({
               marks={marks}
               onClearMarks={() => setMarks([])}
               onClose={() => {
+                forgetPendingAsk();
                 setAskOpen(false);
                 setPicks([]);
                 setMarks([]);

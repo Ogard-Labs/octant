@@ -108,6 +108,12 @@ export interface ThreadUtilityDockContentProps {
   /** Settings › Code's diff layout, the default while the thread has no stored choice. */
   readonly codeDiffLayout?: CodeBootstrap["settings"]["defaultDiffLayout"];
   readonly codeProviderGroups?: ReadonlyArray<PickerGroup>;
+  /**
+   * Chat's and Work's picker groups, beside Code's, so a Canvas the Artifacts
+   * tool opens reads the picker of its own mode, which is its owning thread's.
+   */
+  readonly chatProviderGroups?: ReadonlyArray<PickerGroup>;
+  readonly workProviderGroups?: ReadonlyArray<PickerGroup>;
   readonly hostBridge?: OctantHostBridge;
   /** Navigator context when the host serves Navigator, for the thread dock tab. */
   readonly navigator?: NavigatorDockContext;

@@ -145,6 +145,9 @@ export function createLazyCanvasClient(options: CanvasClientOptions): CanvasClie
     htmlFile: callOptional("htmlFile", "Canvas HTML export is unavailable.") as NonNullable<
       CanvasClient["htmlFile"]
     >,
+    framePicture: callOptional("framePicture", "Frame pictures are unavailable.") as NonNullable<
+      CanvasClient["framePicture"]
+    >,
     proposeDeck: callOptional("proposeDeck", "Deck proposal is unavailable.") as NonNullable<
       CanvasClient["proposeDeck"]
     >,

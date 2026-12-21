@@ -5,10 +5,18 @@ import {
   type CanvasDefinition,
   type CanvasFlowBlock,
 } from "@octant/contracts/canvas";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
+import { FakeMediaRecorder, fakeTabCapture, type FakeTabCapture } from "../tabCapture.test-support";
+import {
+  TAB_RECORDING_REFUSED,
+  TAB_RECORDING_TARGET,
+  TAB_RECORDING_UNAVAILABLE,
+  type TabCapturePort,
+} from "../tabRecording";
+import { TAB_RECORDING_CROPPED, TabCaptureContext } from "../TabRecordControls";
 import { canvasFixture } from "../test-fixtures";
-import { FlowBoard, flowDesignHotspotTarget } from "./FlowBoard";
+import { FlowBoard, flowDesignHotspotTarget, linkFlowScreens, retimeFlowEdge } from "./FlowBoard";
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
 
 const base = { schemaVersion: canvasFixture.schemaVersion };
@@ -169,6 +177,201 @@ describe("flow board", () => {
   });
 });
 
+describe("linking flow screens on the board", () => {
+  const accepted = () => Promise.resolve({ kind: "accepted" as const });
+
+  function linkRuntime(
+    onReviseFlowEdges: NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>,
+  ): DiagramBoardLayoutRuntime {
+    return { onRevise: vi.fn(accepted), onReviseFlowEdges };
+  }
+
+  function withEdges(edges: ReadonlyArray<Record<string, unknown>>): CanvasFlowBlock {
+    const decoded = decodeCanvasBlock({
+      ...base,
+      blockId: "app-flow",
+      kind: "flow",
+      title: "Search flow",
+      screens: [
+        { screenId: "s1", blockId: "search" },
+        { screenId: "s2", blockId: "results" },
+      ],
+      edges,
+    });
+    if (decoded.kind !== "flow") throw new Error("expected a flow block");
+    return decoded;
+  }
+
+  it("links one screen to another from its handle with the keyboard alone", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    const user = userEvent.setup();
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    screen.getByRole("button", { name: "Link Results to a screen" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Link Results to a screen: drop it on one, or choose Link here. Esc cancels.",
+    );
+    // Choosing starts on the first other screen's Link here.
+    const here = screen.getByRole("button", { name: "Link Results to Search" });
+    expect(here).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(1));
+    const [blockId, edges] = onReviseFlowEdges.mock.calls[0] ?? [];
+    expect(String(blockId)).toBe("app-flow");
+    expect(
+      edges?.map((edge) => [
+        String(edge.edgeId),
+        String(edge.fromScreenId),
+        String(edge.toScreenId),
+      ]),
+    ).toEqual([
+      ["run", "s1", "s2"],
+      ["link-1", "s2", "s1"],
+    ]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("ends the choice with Esc and returns to the handle, writing nothing", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    const user = userEvent.setup();
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    const handle = screen.getByRole("button", { name: "Link Search to a screen" });
+    await user.click(handle);
+    expect(screen.getByRole("button", { name: "Link Search to Results" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Link Search to Results" })).toBeNull();
+    expect(handle).toHaveFocus();
+    expect(onReviseFlowEdges).not.toHaveBeenCalled();
+  });
+
+  it("links a handle dragged onto another screen", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    render(
+      <FlowBoard
+        block={withEdges([])}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    const results = screen.getByRole("button", { name: "Results screen" });
+    // The page's own document: this file's `document()` builds a Canvas.
+    Object.defineProperty(window.document, "elementFromPoint", {
+      configurable: true,
+      value: () => results,
+    });
+    try {
+      const handle = screen.getByRole("button", { name: "Link Search to a screen" });
+      fireEvent.pointerDown(handle, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 200, clientY: 40, pointerId: 1 });
+      expect(screen.getByRole("status")).toBeTruthy();
+      fireEvent.pointerUp(handle, { clientX: 200, clientY: 40, pointerId: 1 });
+      await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(1));
+      const edges = onReviseFlowEdges.mock.calls[0]?.[1];
+      expect(edges?.map((edge) => [String(edge.fromScreenId), String(edge.toScreenId)])).toEqual([
+        ["s1", "s2"],
+      ]);
+    } finally {
+      Reflect.deleteProperty(window.document, "elementFromPoint");
+    }
+  });
+
+  it("chooses the motion a link moves in with, a cut writing none, and removes a link", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    const user = userEvent.setup();
+    const block = withEdges([
+      { edgeId: "next", fromScreenId: "s1", toScreenId: "s2", transition: "push" },
+    ]);
+    render(
+      <FlowBoard
+        block={block}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    const link = screen.getByRole("button", { name: "Link from Search to Results" });
+    expect(link).toHaveAttribute("aria-pressed", "false");
+    // A link is chosen from the keyboard as from the pointer.
+    fireEvent.keyDown(link, { key: "Enter" });
+    expect(link).toHaveAttribute("aria-pressed", "true");
+    const panel = screen.getByRole("group", { name: "Link from Search to Results" });
+    await user.click(within(panel).getByRole("combobox", { name: "How Play moves to Results" }));
+    await user.click(await screen.findByRole("option", { name: "Cut" }));
+    await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(1));
+    const cut = onReviseFlowEdges.mock.calls[0]?.[1]?.[0];
+    expect(String(cut?.edgeId)).toBe("next");
+    expect(cut !== undefined && "transition" in cut).toBe(false);
+
+    await user.click(within(panel).getByRole("button", { name: "Remove link" }));
+    await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(2));
+    expect(onReviseFlowEdges.mock.calls[1]?.[1]).toEqual([]);
+  });
+
+  it("says why the host refused a link and keeps the board as it was", async () => {
+    const onReviseFlowEdges = vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(
+      () =>
+        Promise.resolve({
+          kind: "denied" as const,
+          message: "The flow changed on this computer and was reloaded. Link it again.",
+        }),
+    );
+    const user = userEvent.setup();
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Link Results to a screen" }));
+    await user.click(screen.getByRole("button", { name: "Link Results to Search" }));
+    expect(
+      await screen.findByText("The flow changed on this computer and was reloaded. Link it again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("canvas-flow-link-panel")).toBeNull();
+  });
+
+  it("offers no link handles or link controls where the host cannot write the flow", () => {
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={{ onRevise: vi.fn(accepted) }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /to a screen$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Link from/ })).toBeNull();
+  });
+
+  it("selects the flow's own link between two screens rather than writing a second", () => {
+    const block = withEdges([
+      { edgeId: "link-1", fromScreenId: "s1", toScreenId: "s2" },
+      { edgeId: "tap", fromScreenId: "s1", toScreenId: "s2", fromNodeId: "go" },
+    ]);
+    expect(linkFlowScreens(block, "s1", "s2")).toEqual({ kind: "existing", edgeId: "link-1" });
+    const added = linkFlowScreens(block, "s2", "s1");
+    expect(added.kind === "added" ? added.edgeId : undefined).toBe("link-2");
+    expect(linkFlowScreens(block, "s1", "s1").kind).toBe("refused");
+    expect(retimeFlowEdge(block, "link-1", "fade")[0]?.transition).toBe("fade");
+    expect(retimeFlowEdge(block, "tap", "push")[0]).toBe(block.edges[0]);
+  });
+});
+
 describe("flow click-through Play", () => {
   it("opens on the first screen and navigates by a tapped hotspot, then goes Back", async () => {
     const user = userEvent.setup();
@@ -202,11 +405,187 @@ describe("flow click-through Play", () => {
     expect(within(player).getByRole("tree", { name: "Results" })).toBeInTheDocument();
   });
 
+  it("names a transition's motion on its edge, and moves to its screen with it in Play", async () => {
+    const pushed = {
+      ...flow,
+      edges: [{ ...flow.edges[0]!, transition: "push" as const }],
+    } as CanvasFlowBlock;
+    const user = userEvent.setup();
+    render(<FlowBoard block={pushed} blocks={[searchMockup, resultsMockup]} />);
+    const board = screen.getByRole("group", { name: "Flow board" });
+    expect(within(board).getByText("Run search · Push")).toHaveAttribute("data-transition", "push");
+    expect(
+      within(board).getByText("Search → Results: Run search (via Go), Push"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    const player = screen.getByRole("dialog", { name: "Playing Search flow" });
+    const stage = (name: string) =>
+      within(player).getByRole("tree", { name }).closest(".canvas-flow-player__screen");
+    // The first screen is where Play opens, not a screen it moved to.
+    expect(stage("Search")).not.toHaveAttribute("data-transition");
+    await user.click(await within(player).findByRole("button", { name: "Go" }));
+    expect(stage("Results")).toHaveAttribute("data-transition", "push");
+    // Back moves at once.
+    await user.click(screen.getByRole("button", { name: "Go back" }));
+    expect(stage("Search")).not.toHaveAttribute("data-transition");
+  });
+
+  it("moves as a cut in Play when the person asked for reduced motion", async () => {
+    const pushed = {
+      ...flow,
+      edges: [{ ...flow.edges[0]!, transition: "fade" as const }],
+    } as CanvasFlowBlock;
+    window.document.documentElement.dataset.octantReducedMotion = "true";
+    try {
+      const user = userEvent.setup();
+      render(<FlowBoard block={pushed} blocks={[searchMockup, resultsMockup]} />);
+      await user.click(screen.getByRole("button", { name: "Play" }));
+      const player = screen.getByRole("dialog", { name: "Playing Search flow" });
+      await user.click(await within(player).findByRole("button", { name: "Go" }));
+      expect(
+        within(player)
+          .getByRole("tree", { name: "Results" })
+          .closest(".canvas-flow-player__screen"),
+      ).not.toHaveAttribute("data-transition");
+    } finally {
+      delete window.document.documentElement.dataset.octantReducedMotion;
+    }
+  });
+
   it("keeps every control inert outside Play", () => {
     render(<FlowBoard block={flow} blocks={[searchMockup, resultsMockup]} />);
     const board = screen.getByRole("group", { name: "Flow board" });
     // The board's screens hold no live hotspot; only Play itself is a button.
     expect(within(board).queryAllByRole("button", { name: "Go" })).toHaveLength(0);
+  });
+});
+
+describe("recording Play", () => {
+  afterEach(() => {
+    FakeMediaRecorder.made.length = 0;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** Play in a browser whose tab capture the test describes, with a download that goes nowhere. */
+  async function play(capture: Pick<FakeTabCapture, "port">) {
+    vi.stubGlobal("MediaRecorder", FakeMediaRecorder);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:recording");
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => undefined);
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    render(
+      <TabCaptureContext.Provider value={() => capture.port}>
+        <FlowBoard block={flow} blocks={[searchMockup, resultsMockup]} />
+      </TabCaptureContext.Provider>,
+    );
+    await user.click(screen.getByRole("button", { name: "Play" }));
+    const player = screen.getByRole("dialog", { name: "Playing Search flow" });
+    return { click, player, user };
+  }
+
+  it("records the player through this tab's capture once the person picks it, and saves the video", async () => {
+    const capture = fakeTabCapture();
+    const { click, player, user } = await play(capture);
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
+    expect(within(player).getByText("Recording")).toBeInTheDocument();
+    // Only the stage reaches the video: the crop is the player, not the page.
+    expect(capture.cropped).toHaveLength(1);
+    expect(capture.cropped[0]).toHaveClass("canvas-flow-player__stage");
+    expect(FakeMediaRecorder.made).toHaveLength(1);
+    // Moving through the flow is what the recording shows.
+    await user.click(await within(player).findByRole("button", { name: "Go" }));
+    expect(within(player).getByRole("tree", { name: "Results" })).toBeInTheDocument();
+    await user.click(stopRecording);
+    expect(await within(player).findByText("Saved Search flow recording.mp4.")).toBeInTheDocument();
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]);
+    expect(within(player).getByRole("button", { name: "Record" })).toBeEnabled();
+  });
+
+  it.each(["window", "other-tab"] as const)(
+    "records nothing, and says so, when the person picks a %s",
+    async (picks) => {
+      const capture = fakeTabCapture({ picks });
+      const { player, user } = await play(capture);
+      await user.click(within(player).getByRole("button", { name: "Record" }));
+      expect(await within(player).findByText(TAB_RECORDING_REFUSED.notThisTab)).toBeInTheDocument();
+      expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]);
+      expect(FakeMediaRecorder.made).toEqual([]);
+    },
+  );
+
+  it("records the stage itself with Element Capture, leaving the page unmarked", async () => {
+    const capture = fakeTabCapture({ restricts: true });
+    const { player, user } = await play(capture);
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
+    expect(capture.restricted).toHaveLength(1);
+    expect(capture.restricted[0]).toHaveClass("canvas-flow-player__stage");
+    expect(capture.restricted[0]).toHaveAttribute(TAB_RECORDING_TARGET);
+    expect(capture.cropped).toEqual([]);
+    // Nothing drawn over the stage reaches the video, so nothing is hidden.
+    expect(window.document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+    await user.click(stopRecording);
+    await within(player).findByText("Saved Search flow recording.mp4.");
+    expect(capture.restricted[0]).not.toHaveAttribute(TAB_RECORDING_TARGET);
+  });
+
+  it("marks the page while the crop alone limits the recording, and clears it when it ends", async () => {
+    const capture = fakeTabCapture();
+    const { player, user } = await play(capture);
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    const stopRecording = await within(player).findByRole("button", { name: "Stop recording" });
+    expect(capture.cropped).toHaveLength(1);
+    expect(window.document.documentElement).toHaveAttribute(TAB_RECORDING_CROPPED);
+    await user.click(stopRecording);
+    await within(player).findByText("Saved Search flow recording.mp4.");
+    expect(window.document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+  });
+
+  it("records nothing, and lets the capture go, when Play closes while the capture is being limited", async () => {
+    const capture = fakeTabCapture();
+    const cropTo = capture.port.cropTo;
+    if (cropTo === undefined) throw new Error("expected a crop");
+    let cropping: (() => void) | undefined;
+    const port: TabCapturePort = {
+      ...capture.port,
+      cropTo: (track, element) =>
+        new Promise<void>((resolve, reject) => {
+          cropping = () => void cropTo(track, element).then(resolve, reject);
+        }),
+    };
+    const { player, user } = await play({ port });
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    await waitFor(() => expect(cropping).toBeDefined());
+    await user.click(within(player).getByRole("button", { name: "Close" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Playing Search flow" })).toBeNull(),
+    );
+    cropping?.();
+    await waitFor(() => expect(capture.tracks.map((track) => track.readyState)).toEqual(["ended"]));
+    expect(FakeMediaRecorder.made).toEqual([]);
+    expect(window.document.documentElement).not.toHaveAttribute(TAB_RECORDING_CROPPED);
+  });
+
+  it("records nothing when the person closes the browser's prompt", async () => {
+    const { player, user } = await play(fakeTabCapture({ picks: "nothing" }));
+    await user.click(within(player).getByRole("button", { name: "Record" }));
+    expect(await within(player).findByText(TAB_RECORDING_REFUSED.dismissed)).toBeInTheDocument();
+    expect(FakeMediaRecorder.made).toEqual([]);
+  });
+
+  it("offers no Record, and says why under the bar, in a browser that cannot record just the player", async () => {
+    const capture = fakeTabCapture({ crops: false });
+    const { player } = await play(capture);
+    expect(within(player).queryByRole("button", { name: "Record" })).toBeNull();
+    expect(within(player).getByTestId("tab-record-note")).toHaveTextContent(
+      TAB_RECORDING_UNAVAILABLE.noCrop,
+    );
+    expect(capture.asked).toEqual([]);
   });
 });
 

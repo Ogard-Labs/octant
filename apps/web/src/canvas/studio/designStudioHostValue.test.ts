@@ -6,6 +6,7 @@ import {
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
 import { decodeCanvasContextSelection } from "@octant/contracts/canvasContext";
+import { enqueueCanvasCommentTurn } from "../canvasCommentAgentTurn";
 import { chatProvenance } from "../test-fixtures";
 import {
   buildDesignStudioHost,
@@ -14,6 +15,7 @@ import {
   designStudioPages,
   designStudioSelectionLabel,
   designStudioTurnSelections,
+  MAX_HELD_STUDIO_ASKS,
   type DesignStudioHostInput,
   type DesignStudioTurn,
 } from "./designStudioHostValue";
@@ -166,6 +168,7 @@ describe("Design Studio host", () => {
     }));
     const host = buildDesignStudioHost(hostInput(definition, { send, settle }));
     const outcome = await host.ask?.({
+      askId: "ask-1",
       blockId: "a",
       prompt: "Bigger title",
       picks: [{ kind: "layer", frameId: "home", layerId: "title" }],
@@ -177,6 +180,332 @@ describe("Design Studio host", () => {
     expect(turn?.prompt).toContain("version 5");
     expect(turn?.selections[0]).toMatchObject({ versionId: savedVersionId, sequence: 5 });
     expect(turn?.selections[1]).toMatchObject({ target: { elementId: "title" } });
+  });
+
+  it("sends a picture of the marked frame drawn from the saved version, and drops it if the send fails", async () => {
+    const definition = canvas([design("a")]);
+    const discard = vi.fn(async () => undefined);
+    const stageMarksPictures = vi.fn(async () => ({
+      attachmentIds: ["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"],
+      frameIds: ["home"],
+      discard,
+    }));
+    const settle = async () => ({ ok: true as const, versionId: savedVersionId, sequence: 5 });
+    const marks = [
+      {
+        markId: "m1",
+        frameId: "home",
+        kind: "arrow" as const,
+        points: [
+          { x: 10, y: 10 },
+          { x: 120, y: 40 },
+        ],
+        layerIds: ["title"],
+      },
+    ];
+    const sent = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const host = buildDesignStudioHost(
+      hostInput(definition, { send: sent, settle, stageMarksPictures }),
+    );
+    expect(
+      await host.ask?.({ askId: "ask-1", blockId: "a", prompt: "Move it", picks: [], marks }),
+    ).toEqual({
+      status: "sent",
+    });
+    expect(stageMarksPictures).toHaveBeenCalledWith(
+      expect.objectContaining({ versionId: savedVersionId, marks }),
+    );
+    const turn = sent.mock.calls[0]?.[0];
+    expect(turn?.attachmentIds).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"]);
+    expect(turn?.prompt).toContain('Attached: a picture of frame "Home / landing" (frameId home)');
+    expect(turn?.prompt).toContain("an arrow in");
+    expect(discard).not.toHaveBeenCalled();
+
+    const refused = buildDesignStudioHost(
+      hostInput(definition, {
+        send: async () => ({ status: "refused" as const, message: "Busy." }),
+        settle,
+        stageMarksPictures,
+      }),
+    );
+    expect(
+      await refused.ask?.({ askId: "ask-2", blockId: "a", prompt: "Move it", picks: [], marks }),
+    ).toEqual({
+      status: "refused",
+      message: "Busy.",
+    });
+    expect(discard).toHaveBeenCalledOnce();
+  });
+
+  it("retries an ask the host never answered with the same pictures, so the host answers it as a duplicate", async () => {
+    const definition = canvas([design("a")]);
+    const threadId = "22222222-2222-4222-8222-222222222222";
+    // A queue that keeps each request's whole command, as the host does, and
+    // takes the first send without answering.
+    let version = 7;
+    let answered = false;
+    const receipts = new Map<string, string>();
+    const execute = vi.fn(async (command: { readonly requestId: string }) => {
+      const fingerprint = JSON.stringify(command);
+      const receipt = receipts.get(command.requestId);
+      if (receipt !== undefined) {
+        return receipt === fingerprint
+          ? { status: "duplicate" as const, requestId: command.requestId }
+          : { status: "refused" as const, requestId: command.requestId, reason: "invalid-payload" };
+      }
+      receipts.set(command.requestId, fingerprint);
+      version += 1;
+      if (!answered) {
+        answered = true;
+        throw new Error("The connection dropped.");
+      }
+      return { status: "applied" as const, requestId: command.requestId };
+    });
+    const queue = {
+      read: async () =>
+        ({ scope: { mode: "work", threadId }, version, paused: false, items: [] }) as never,
+      execute: execute as never,
+    };
+    let staged = 0;
+    const discard = vi.fn(async () => undefined);
+    const stageMarksPictures = vi.fn(async () => {
+      staged += 1;
+      return {
+        attachmentIds: [`aaaaaaaa-aaaa-4aaa-8aaa-00000000000${String(staged)}`],
+        frameIds: ["home"],
+        discard,
+      };
+    });
+    const host = buildDesignStudioHost(
+      hostInput(definition, {
+        send: async (turn) => {
+          const [first, ...more] = turn.selections;
+          if (first === undefined) throw new Error("Expected the design.");
+          return enqueueCanvasCommentTurn(queue, {
+            mode: "work",
+            threadId,
+            prompt: turn.prompt,
+            attemptKey: turn.attemptKey,
+            canvasSelection: first,
+            moreSelections: more,
+            ...(turn.attachmentIds === undefined ? {} : { attachmentIds: turn.attachmentIds }),
+          });
+        },
+        stageMarksPictures,
+        heldAsks: new Map(),
+      }),
+    );
+    const ask = {
+      askId: "ask-retried",
+      blockId: "a",
+      prompt: "Retry me",
+      picks: [],
+      marks: [
+        {
+          markId: "m1",
+          frameId: "home",
+          kind: "circle" as const,
+          points: [
+            { x: 10, y: 10 },
+            { x: 60, y: 40 },
+          ],
+          layerIds: [],
+        },
+      ],
+    };
+    expect(await host.ask?.(ask)).toMatchObject({ status: "refused", unconfirmed: true });
+    expect(discard).not.toHaveBeenCalled();
+    expect(await host.ask?.(ask)).toEqual({ status: "sent" });
+    expect(stageMarksPictures).toHaveBeenCalledOnce();
+    const [first, retry] = execute.mock.calls.map(([command]) => command);
+    expect(retry).toEqual(first);
+    expect(first).toMatchObject({
+      payload: { attachmentIds: ["aaaaaaaa-aaaa-4aaa-8aaa-000000000001"] },
+    });
+  });
+
+  it("retries an ask under its id after the head moved, so the agent is not asked twice", async () => {
+    const definition = canvas([design("a")]);
+    const threadId = "22222222-2222-4222-8222-222222222222";
+    // The queue takes the first send without answering, and the agent's
+    // revision then moves the head before the person retries.
+    let version = 7;
+    let answered = false;
+    const receipts = new Map<string, string>();
+    const execute = vi.fn(async (command: { readonly requestId: string }) => {
+      const fingerprint = JSON.stringify(command);
+      const receipt = receipts.get(command.requestId);
+      if (receipt !== undefined) {
+        return receipt === fingerprint
+          ? { status: "duplicate" as const, requestId: command.requestId }
+          : { status: "refused" as const, requestId: command.requestId, reason: "invalid-payload" };
+      }
+      receipts.set(command.requestId, fingerprint);
+      version += 1;
+      if (!answered) {
+        answered = true;
+        throw new Error("The connection dropped.");
+      }
+      return { status: "applied" as const, requestId: command.requestId };
+    });
+    const queue = {
+      read: async () =>
+        ({ scope: { mode: "work", threadId }, version, paused: false, items: [] }) as never,
+      execute: execute as never,
+    };
+    let sequence = 4;
+    const settle = vi.fn(async () => {
+      sequence += 1;
+      return { ok: true as const, versionId: savedVersionId, sequence };
+    });
+    const discard = vi.fn(async () => undefined);
+    const stageMarksPictures = vi.fn(async () => ({
+      attachmentIds: ["aaaaaaaa-aaaa-4aaa-8aaa-000000000001"],
+      frameIds: ["home"],
+      discard,
+    }));
+    const heldAsks = new Map();
+    const hostAt = () =>
+      buildDesignStudioHost(
+        hostInput(definition, {
+          sequence,
+          send: async (turn) => {
+            const [first, ...more] = turn.selections;
+            if (first === undefined) throw new Error("Expected the design.");
+            return enqueueCanvasCommentTurn(queue, {
+              mode: "work",
+              threadId,
+              prompt: turn.prompt,
+              attemptKey: turn.attemptKey,
+              canvasSelection: first,
+              moreSelections: more,
+              ...(turn.attachmentIds === undefined ? {} : { attachmentIds: turn.attachmentIds }),
+            });
+          },
+          settle,
+          stageMarksPictures,
+          heldAsks,
+        }),
+      );
+    const ask = {
+      askId: "ask-after-the-head-moved",
+      blockId: "a",
+      prompt: "Retry me",
+      picks: [],
+      marks: [
+        {
+          markId: "m1",
+          frameId: "home",
+          kind: "circle" as const,
+          points: [
+            { x: 10, y: 10 },
+            { x: 60, y: 40 },
+          ],
+          layerIds: [],
+        },
+      ],
+    };
+    expect(await hostAt().ask?.(ask)).toMatchObject({ status: "refused", unconfirmed: true });
+    sequence += 3;
+    // The window rebuilds the host for the new head; the held ask outlives it.
+    expect(await hostAt().ask?.(ask)).toEqual({ status: "sent" });
+    const [first, retry] = execute.mock.calls.map(([command]) => command);
+    expect(retry).toEqual(first);
+    expect(first).toMatchObject({ payload: { prompt: expect.stringContaining("version 5") } });
+    expect(stageMarksPictures).toHaveBeenCalledOnce();
+    expect(discard).not.toHaveBeenCalled();
+    expect(heldAsks.size).toBe(0);
+  });
+
+  it("drops an unanswered ask's pictures when the person lets go of it, and keeps only a few", async () => {
+    const definition = canvas([design("a")]);
+    const discards: string[] = [];
+    let staged = 0;
+    const stageMarksPictures = vi.fn(async () => {
+      staged += 1;
+      const id = `aaaaaaaa-aaaa-4aaa-8aaa-00000000000${String(staged)}`;
+      return {
+        attachmentIds: [id],
+        frameIds: ["home"],
+        discard: async () => {
+          discards.push(id);
+        },
+      };
+    });
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({
+      status: "refused" as const,
+      message: "This computer did not confirm the message.",
+      unconfirmed: true as const,
+    }));
+    const heldAsks = new Map();
+    const host = buildDesignStudioHost(
+      hostInput(definition, { send, stageMarksPictures, heldAsks }),
+    );
+    const ask = (askId: string) => ({
+      askId,
+      blockId: "a",
+      prompt: "Circle this",
+      picks: [],
+      marks: [
+        {
+          markId: "m1",
+          frameId: "home",
+          kind: "circle" as const,
+          points: [
+            { x: 10, y: 10 },
+            { x: 60, y: 40 },
+          ],
+          layerIds: [],
+        },
+      ],
+    });
+    await host.ask?.(ask("ask-1"));
+    host.forgetAsk?.("ask-1");
+    expect(discards).toEqual(["aaaaaaaa-aaaa-4aaa-8aaa-000000000001"]);
+    expect(heldAsks.has("ask-1")).toBe(false);
+
+    // A new ask is a new turn, under a new key.
+    await host.ask?.(ask("ask-2"));
+    const [firstTurn, secondTurn] = send.mock.calls.map(([turn]) => turn);
+    expect(secondTurn?.attemptKey).not.toBe(firstTurn?.attemptKey);
+
+    for (const askId of ["ask-3", "ask-4", "ask-5", "ask-6"]) await host.ask?.(ask(askId));
+    expect([...heldAsks.keys()]).toEqual(["ask-3", "ask-4", "ask-5", "ask-6"]);
+    expect(heldAsks.size).toBe(MAX_HELD_STUDIO_ASKS);
+    expect(discards).toEqual([
+      "aaaaaaaa-aaaa-4aaa-8aaa-000000000001",
+      "aaaaaaaa-aaaa-4aaa-8aaa-000000000002",
+    ]);
+  });
+
+  it("sends marks as text alone when no picture could be drawn", async () => {
+    const send = vi.fn(async (_turn: DesignStudioTurn) => ({ status: "sent" as const }));
+    const host = buildDesignStudioHost(
+      hostInput(canvas([design("a")]), {
+        send,
+        stageMarksPictures: async () => undefined,
+      }),
+    );
+    await host.ask?.({
+      askId: "ask-1",
+      blockId: "a",
+      prompt: "Look here",
+      picks: [],
+      marks: [
+        {
+          markId: "m1",
+          frameId: "home",
+          kind: "note",
+          points: [{ x: 4, y: 4 }],
+          text: "Too loud",
+          layerIds: [],
+        },
+      ],
+    });
+    const turn = send.mock.calls[0]?.[0];
+    expect(turn?.attachmentIds).toBeUndefined();
+    expect(turn?.prompt).not.toContain("Attached:");
+    expect(turn?.prompt).toContain('"Too loud"');
   });
 
   it("asks nothing when the changes could not be saved", async () => {

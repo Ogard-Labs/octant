@@ -3,6 +3,7 @@ import {
   CANVAS_FLOW_HOTSPOT_COMPONENTS,
   CANVAS_MOCKUP_DEVICE_SIZE,
   type CanvasDiagramTone,
+  type CanvasFlowTransition,
 } from "@octant/contracts/canvas";
 
 /**
@@ -79,6 +80,13 @@ const SCREEN_BOARD_WIDTH: Readonly<Record<string, number>> = {
 const MAX_SCREEN_BOARD_WIDTH = 440;
 
 const RANK_GAP_X = 48;
+/**
+ * About how wide a caption's letters run at the board's label size, and the
+ * room kept either side of it, so a caption on the link between two columns
+ * reads in the gap instead of running into a screen.
+ */
+const CAPTION_CHAR_WIDTH = 7;
+const CAPTION_MARGIN = 8;
 const STACK_GAP_Y = 32;
 /** A transition that runs backward drops below the screens it passes. */
 const BACK_EDGE_DROP = 48;
@@ -147,6 +155,8 @@ export interface CanvasFlowEdgeRoute {
   readonly to: { readonly screenId: string; readonly label: string };
   readonly label?: string | undefined;
   readonly tone?: CanvasDiagramTone | undefined;
+  /** How Play moves to the to-screen; absent is a cut. */
+  readonly transition?: CanvasFlowTransition | undefined;
   readonly points: ReadonlyArray<{ readonly x: number; readonly y: number }>;
   /**
    * The control the person taps, as the author named it: a node of the
@@ -185,7 +195,31 @@ export interface CanvasFlowShape {
     readonly fromNodeId?: string | undefined;
     readonly label?: string | undefined;
     readonly tone?: CanvasDiagramTone | undefined;
+    readonly transition?: CanvasFlowTransition | undefined;
   }>;
+}
+
+const FLOW_TRANSITION_NAMES: Readonly<Record<CanvasFlowTransition, string>> = {
+  fade: "Fade",
+  push: "Push",
+};
+
+/** A transition's motion in words, as the board, Studio, and an export name it. */
+export function canvasFlowTransitionName(transition: CanvasFlowTransition): string {
+  return FLOW_TRANSITION_NAMES[transition];
+}
+
+/**
+ * The words drawn on a transition's edge: its label, then its motion, so a
+ * reader of a still picture knows how Play moves there. A cut adds nothing.
+ */
+export function canvasFlowEdgeCaption(edge: {
+  readonly label?: string | undefined;
+  readonly transition?: CanvasFlowTransition | undefined;
+}): string | undefined {
+  if (edge.transition === undefined) return edge.label;
+  const motion = canvasFlowTransitionName(edge.transition);
+  return edge.label === undefined ? motion : `${edge.label} · ${motion}`;
 }
 
 function screenLabel(
@@ -337,13 +371,25 @@ export function layoutCanvasFlow(
     rankColumns.set(rank, [...(rankColumns.get(rank) ?? []), box]);
   }
 
+  // A caption sits at the middle of its route, so a link between neighbouring
+  // columns draws it in the gap before the later one: that gap widens to hold it.
+  const gapBefore = new Map<number, number>();
+  for (const edge of flow.edges) {
+    const caption = canvasFlowEdgeCaption(edge);
+    const from = ranks.get(String(edge.fromScreenId));
+    const to = ranks.get(String(edge.toScreenId));
+    if (caption === undefined || from === undefined || to !== from + 1) continue;
+    const room = caption.length * CAPTION_CHAR_WIDTH + 2 * CAPTION_MARGIN;
+    gapBefore.set(to, Math.max(gapBefore.get(to) ?? RANK_GAP_X, room));
+  }
+
   let columnX = 0;
   let autoPlaced = 0;
   for (const rank of [...rankColumns.keys()].sort((left, right) => left - right)) {
     const column = rankColumns.get(rank) ?? [];
     if (column.length === 0) continue;
     const columnWidth = Math.max(...column.map((box) => box.width));
-    if (autoPlaced > 0) columnX += RANK_GAP_X;
+    if (autoPlaced > 0) columnX += gapBefore.get(rank) ?? RANK_GAP_X;
     autoPlaced += 1;
     let y = 0;
     for (const box of column) {
@@ -414,6 +460,7 @@ export function layoutCanvasFlow(
       },
       ...(edge.label === undefined ? {} : { label: edge.label }),
       ...(edge.tone === undefined ? {} : { tone: edge.tone }),
+      ...(edge.transition === undefined ? {} : { transition: edge.transition }),
       points,
       ...(hotspot === undefined ? {} : { hotspot }),
     };

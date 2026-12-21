@@ -1,4 +1,5 @@
 import type {
+  ContinuationDesign,
   ContinuationMessage,
   ContinuationLine,
   DesktopContinuation,
@@ -20,6 +21,8 @@ export interface PhoneLocation {
     readonly path: string;
     readonly line?: ContinuationLine;
   };
+  /** A design on a Canvas this thread made, which the phone opens itself. */
+  readonly canvas?: ContinuationDesign;
 }
 
 export const ContinuedMessageContext = createContext<ContinuationMessage | undefined>(undefined);

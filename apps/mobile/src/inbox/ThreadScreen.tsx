@@ -132,7 +132,7 @@ import { FloatingComposer } from "../ui/FloatingComposer";
 import { usageLimitWait } from "../ui/turnTime";
 import { SubagentsPill, SubagentsSheet } from "../agents/SubagentsSheet";
 import { useThreadSubagents } from "../agents/useThreadSubagents";
-import type { MobileDiffFocus } from "../navigation/routes";
+import type { MobileDesignFocus, MobileDiffFocus } from "../navigation/routes";
 import type { MobileThreadPaneId } from "../panes/threadPanesPresentation";
 import { ThreadPanesContent, ThreadPanesSheet, type ThreadTool } from "../panes/ThreadPanesSheet";
 import { listMobileThreadTools } from "../panes/threadPanesPresentation";
@@ -236,6 +236,8 @@ export interface ThreadScreenProps {
   readonly focusTurnId?: string | undefined;
   readonly focusMessage?: ContinuationMessage | undefined;
   readonly focusDiff?: MobileDiffFocus | undefined;
+  /** A design sent from the computer; its Canvas opens once, read under this pairing. */
+  readonly focusDesign?: MobileDesignFocus | undefined;
   /** Incremented on each tap in a column so tapping the same hit or row again still scrolls. */
   readonly focusNonce?: number | undefined;
   /** When inside a wide split host, thread panes render in its inspector column. */
@@ -640,6 +642,10 @@ export function ThreadScreen(props: ThreadScreenProps) {
 
   const [openTool, setOpenTool] = useState<ThreadTool>();
   const [canvasesOpen, setCanvasesOpen] = useState(false);
+  const [openingCanvas, setOpeningCanvas] = useState<{
+    readonly canvasId: string;
+    readonly blockId?: string;
+  }>();
   const [promoteOpen, setPromoteOpen] = useState(false);
   const threadProject =
     selected === undefined || routinesProjectId === undefined || typeof projectFor !== "function"
@@ -675,6 +681,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setPanesOpen(false);
     setOpenTool(undefined);
     setCanvasesOpen(false);
+    setOpeningCanvas(undefined);
     setPromoteOpen(false);
     setDetailsProjectSummary(undefined);
     setGenerationChoiceBusy(undefined);
@@ -1744,6 +1751,17 @@ export function ThreadScreen(props: ThreadScreenProps) {
     setReviewFocus(diff);
     openPanes("review");
   }, [code.thread, hasGitCheckout, mode, threadId, openPanes, props.focusDiff, props.onScreen]);
+  // A design sent from the computer opens its Canvas in the sheet at that
+  // design; the sheet reads it through this pairing, as if the person had
+  // chosen it there.
+  const openedDesign = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const design = props.focusDesign;
+    if (!design || openedDesign.current === design.requestId || props.onScreen === false) return;
+    openedDesign.current = design.requestId;
+    setOpeningCanvas({ canvasId: design.canvasId, blockId: design.blockId });
+    setCanvasesOpen(true);
+  }, [props.focusDesign, props.onScreen]);
   // The thread on screen is named to the push module, so a completion about it
   // is listed without a banner; an approval about it still shows one.
   const openThreadId = selected?.threadId;
@@ -4048,7 +4066,11 @@ export function ThreadScreen(props: ThreadScreenProps) {
         {offlineDemo || transport === undefined ? null : (
           <CanvasLibrarySheet
             actsAsHostPerson={standing.actsAsHostPerson}
-            onClose={() => setCanvasesOpen(false)}
+            onClose={() => {
+              setCanvasesOpen(false);
+              setOpeningCanvas(undefined);
+            }}
+            opening={openingCanvas}
             origin={selectedOrigin}
             stale={!staleGate.allowProductMutations}
             threadScope={{

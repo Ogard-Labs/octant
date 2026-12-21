@@ -313,6 +313,21 @@ function useRemoteReplyDetail(
 
 type RemoteThreadReference = NonNullable<RemoteWorkspaceProps["initialThread"]>;
 
+// Tools off is fixed at creation. Keep a positive read across thread switches
+// and older list or view responses that omit the flag.
+function useToolsOffChatIds(chat: ReturnType<typeof useChatController>): ReadonlySet<string> {
+  const [known, setKnown] = useState<ReadonlySet<string>>(() => new Set());
+  const viewedId = chat.activeView?.thread.toolsOff ? chat.activeView.thread.id : undefined;
+  const ids = useMemo(() => {
+    const next = new Set(known);
+    if (viewedId !== undefined) next.add(viewedId);
+    for (const row of chat.navigation) if (row.toolsOff) next.add(row.threadId);
+    return next.size === known.size ? known : next;
+  }, [chat.navigation, known, viewedId]);
+  if (ids !== known) setKnown(ids);
+  return ids;
+}
+
 function RemoteModeSurface(
   props: RemoteWorkspaceProps & {
     readonly selected: RemoteThreadReference | undefined;
@@ -428,11 +443,15 @@ function RemoteModeSurface(
     ...(props.hostName === undefined ? {} : { hostName: props.hostName }),
   };
   const code = useRemoteCodeController(codeProps, codeId);
+  const fullAccess = common.actsAsHostPerson && !common.readOnly;
+  const toolsOffChatIds = useToolsOffChatIds(chat);
+  const toolsOff = chatId !== undefined && toolsOffChatIds.has(chatId);
+  const canShareChat = chatId !== undefined && chat.activeView?.thread.id === chatId && !toolsOff;
   const threads = useMemo(
     () =>
       [
         ...chat.navigation
-          .filter((row) => row.toolsOff !== true || common.actsAsHostPerson)
+          .filter((row) => fullAccess || !toolsOffChatIds.has(row.threadId))
           .map((row) => ({ ...row, mode: "chat" as const })),
         ...work.navigation.map((row) => ({ ...row, mode: "work" as const })),
         ...code.navigation
@@ -443,7 +462,7 @@ function RemoteModeSurface(
           Number(b.pinned === true) - Number(a.pinned === true) ||
           (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""),
       ),
-    [chat.navigation, work.navigation, code.navigation, common.actsAsHostPerson],
+    [chat.navigation, work.navigation, code.navigation, fullAccess, toolsOffChatIds],
   );
   const current = threads.find(
     (row) => row.mode === props.mode && row.threadId === props.selected?.threadId,
@@ -495,12 +514,15 @@ function RemoteModeSurface(
     />
   );
   let surface = null;
-  if (chatId !== undefined) {
+  if (toolsOff && !fullAccess) {
+    surface = <OctantEmpty state="neutral" title="This conversation is unavailable" />;
+  } else if (chatId !== undefined) {
     surface = (
       <RemoteChatSurface
         {...common}
         controller={chat}
         activeThreadId={chatId}
+        toolsOff={toolsOff}
         providerGroups={groups.chat}
         {...(providerController.snapshot === undefined
           ? {}
@@ -529,10 +551,7 @@ function RemoteModeSurface(
             threads={threads}
             activeThreadId={props.selected?.threadId}
             shareSnapshot={
-              common.actsAsHostPerson &&
-              !common.readOnly &&
-              current !== undefined &&
-              !("toolsOff" in current && current.toolsOff)
+              fullAccess && current !== undefined && (current.mode !== "chat" || canShareChat)
                 ? props.clients.shareSnapshot
                 : undefined
             }
@@ -654,12 +673,10 @@ function RemoteChatSurface(
     readonly providerSnapshot?: ProviderRegistrySnapshot;
     readonly controller: ReturnType<typeof useChatController>;
     readonly activeThreadId: ChatThreadId;
+    readonly toolsOff: boolean;
   },
 ) {
-  const { controller, activeThreadId } = props;
-  const toolsOff =
-    controller.activeView?.thread.toolsOff === true ||
-    controller.navigation.some((row) => row.threadId === activeThreadId && row.toolsOff);
+  const { controller, activeThreadId, toolsOff } = props;
   // The host takes an HTML import only from a device its own person paired,
   // so only that session's Canvas tools offer it.
   const canvasClient = useMemo(
@@ -669,8 +686,6 @@ function RemoteChatSurface(
         : props.clients.canvas,
     [props.actsAsHostPerson, props.clients.canvas, props.clients.canvasImportHtml],
   );
-  if (toolsOff && !props.actsAsHostPerson)
-    return <OctantEmpty state="neutral" title="This conversation is unavailable" />;
   return (
     <OutsideContentProvider
       thread={

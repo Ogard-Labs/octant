@@ -1,5 +1,5 @@
 import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
-import { useEffect, useState, type CSSProperties } from "react";
+import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 import { MessageSquare } from "../../ui/icons";
 import {
   Bell,
@@ -107,6 +107,21 @@ export type Callouts = ReadonlyMap<string, number>;
  */
 export type MockupHotspots = ReadonlyMap<string, () => void>;
 
+/** A field a person types in on a click-through surface: what it holds and what a change does. */
+export interface MockupField {
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+}
+
+/**
+ * The fields a click-through surface lets a person fill in, by node id. Play
+ * passes a prototype's validated fields, so they are typed in on the screen
+ * itself; the document's drawing never does.
+ */
+export type MockupFields = ReadonlyMap<string, MockupField>;
+
+const MockupFieldsContext = createContext<MockupFields | undefined>(undefined);
+
 /**
  * Comment markers on a mockup's nodes: where the open threads are, and what
  * opens the block's comment drawer. The marker is the table row's — a reader
@@ -127,6 +142,7 @@ export function MockupFrame({
   frame,
   callouts,
   deviceDetail,
+  fields,
   hotspots,
   nodeComments,
 }: {
@@ -135,6 +151,8 @@ export function MockupFrame({
   readonly callouts: Callouts;
   /** The block's device detail, computed once by the surface that owns the block. */
   readonly deviceDetail: string;
+  /** The fields a person fills in on a click-through surface. */
+  readonly fields?: MockupFields;
   /** The flow's named controls, made navigable on a click-through surface. */
   readonly hotspots?: MockupHotspots;
   /** Where the open comment threads sit, drawn as a marker per node. */
@@ -148,23 +166,25 @@ export function MockupFrame({
         <span className="canvas-mockup__chrome-device">{deviceDetail}</span>
       </div>
       <div className="canvas-mockup__screen">
-        <ul
-          className="canvas-mockup__tree"
-          role="tree"
-          aria-label={
-            frame.label === undefined ? block.title : `${frame.label ?? ""}: ${block.title}`
-          }
-        >
-          {frame.roots.map((branch) => (
-            <MockupItem
-              branch={branch}
-              callouts={callouts}
-              key={String(branch.node.nodeId)}
-              {...(hotspots === undefined ? {} : { hotspots })}
-              {...(nodeComments === undefined ? {} : { nodeComments })}
-            />
-          ))}
-        </ul>
+        <MockupFieldsContext.Provider value={fields}>
+          <ul
+            className="canvas-mockup__tree"
+            role="tree"
+            aria-label={
+              frame.label === undefined ? block.title : `${frame.label ?? ""}: ${block.title}`
+            }
+          >
+            {frame.roots.map((branch) => (
+              <MockupItem
+                branch={branch}
+                callouts={callouts}
+                key={String(branch.node.nodeId)}
+                {...(hotspots === undefined ? {} : { hotspots })}
+                {...(nodeComments === undefined ? {} : { nodeComments })}
+              />
+            ))}
+          </ul>
+        </MockupFieldsContext.Provider>
       </div>
     </div>
   );
@@ -632,6 +652,7 @@ function MockupItem({
 }) {
   const { node } = branch;
   const hotspot = hotspots?.get(String(node.nodeId));
+  const field = useContext(MockupFieldsContext)?.get(String(node.nodeId));
   const openCount = nodeComments?.openCounts.get(String(node.nodeId)) ?? 0;
   const marker =
     nodeComments === undefined || openCount === 0 ? null : (
@@ -708,7 +729,17 @@ function MockupItem({
       {...common}
       style={style}
     >
-      {hotspot === undefined ? (
+      {field !== undefined ? (
+        <label className="canvas-mockup__field">
+          <CalloutMark number={callout} />
+          <span className="canvas-mockup__label">{node.label}</span>
+          <OctantInput
+            aria-label={node.label}
+            onChange={(event) => field.onChange(event.target.value)}
+            value={field.value}
+          />
+        </label>
+      ) : hotspot === undefined ? (
         CONTAINERS.has(node.component) && callout === undefined ? null : (
           <span className="canvas-mockup__face" aria-hidden="true">
             <CalloutMark number={callout} />

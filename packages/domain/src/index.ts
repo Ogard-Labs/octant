@@ -96,6 +96,7 @@ export * from "./canvasDeckPptx";
 export * from "./canvasLibraryKit";
 export * from "./canvasFlowSite";
 export * from "./canvasFlowLayout";
+export * from "./canvasFlowMotion";
 export * from "./canvasFlowRuntime";
 export * from "./canvasDirectionPolicy";
 export * from "./canvasDesignPolicy";

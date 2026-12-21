@@ -10,7 +10,7 @@ import type { WorkMutationClient } from "@octant/client-runtime/work-mutation-cl
 import type { WorkRequestClient } from "@octant/client-runtime/work-request-client";
 import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { WorkTurnClient } from "@octant/client-runtime/work-turn-client";
-import { decodeChatBootstrap, decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeChatBootstrap, decodeChatThreadView, type ChatThread } from "@octant/contracts/chat";
 import {
   decodeThreadExternalContentClearOutcome,
   decodeThreadExternalContentState,
@@ -2331,7 +2331,7 @@ describe("RemoteWorkspace", () => {
     );
   });
 
-  describe("outside-content taint mark and Review/Clear dialog", () => {
+  describe("paired thread access and outside content", () => {
     function markedOutsideContent(threadId: string, version = 4): ThreadExternalContentState {
       return decodeThreadExternalContentState({
         threadId,
@@ -2482,16 +2482,13 @@ describe("RemoteWorkspace", () => {
       expect(screen.queryByRole("region", { name: "Outside content" })).toBeNull();
     });
 
-    it("shows and clears the outside-content mark in host-person-paired Chat and Work threads", async () => {
-      const user = userEvent.setup();
-      const chatThreadId = "22000000-0000-4000-8000-000000000001";
-      const providerId = "10000000-0000-4000-8000-000000000001";
-      const chatView = decodeChatThreadView({
+    function pairedChatView(id: string, title: string) {
+      return decodeChatThreadView({
         thread: {
-          id: chatThreadId,
-          title: "Paired chat",
+          id,
+          title,
           lifecycle: "active",
-          providerInstanceId: providerId,
+          providerInstanceId: "10000000-0000-4000-8000-000000000001",
           modelId: "model-a",
           researchEnabled: false,
           researchRouting: "automatic",
@@ -2509,46 +2506,107 @@ describe("RemoteWorkspace", () => {
         followUpVersion: 0,
         workItems: [],
       });
-      const chatBootstrap = decodeChatBootstrap({
-        settings: {
-          defaultProviderInstanceId: providerId,
-          defaultModelId: "model-a",
-          defaultResearchEnabled: false,
-          defaultResearchRouting: "automatic",
-          defaultPersonalityInstructions: "Be calm.",
-          version: 1,
-          updatedAt: now,
-        },
-        threads: [chatView.thread],
-      });
-      const chatTaint = fakeOutsideContentClient(chatThreadId, 2);
+    }
+
+    function pairedChatClients(
+      threads: ReadonlyArray<ChatThread>,
+      thread: ChatClient["thread"],
+    ): RemoteProductClients {
       const baseClients = workClients({
         bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
         navigation: async () => ({ threads: [], runtime: [] }),
       });
-      const chatClients: RemoteProductClients = {
+      return {
         ...baseClients,
+        shareSnapshot: vi.fn(),
         project: {
-          ...unused<ProjectClient>("project"),
+          ...baseClients.project,
           bootstrap: async () => ({ active: [], archived: [], availability: [], memory: [] }),
-        } as unknown as ProjectClient,
+        },
         canvas: {
-          ...unused<RemoteProductClients["canvas"]>("canvas"),
+          ...baseClients.canvas,
           threadReferenceCards: async () => ({ cards: [] }) as never,
         },
         chat: {
-          ...unused<ChatClient>("chat"),
-          bootstrap: vi.fn(async () => chatBootstrap),
-          navigation: vi.fn(async () => ({ threads: [chatView.thread], runtime: [] })),
-          thread: vi.fn(async () => chatView),
-          threadWindow: undefined,
-          subscribe: vi.fn(async function* (_id: unknown, _cursor: unknown, signal: AbortSignal) {
+          ...baseClients.chat,
+          bootstrap: async () => ({ ...(await baseClients.chat.bootstrap()), threads }),
+          thread,
+          async *subscribe(_id, _cursor, signal) {
             await new Promise<void>((resolve) =>
               signal.addEventListener("abort", () => resolve(), { once: true }),
             );
-            yield* [];
-          }),
-        } as unknown as ChatClient,
+          },
+        },
+      };
+    }
+
+    const chatView = pairedChatView("22000000-0000-4000-8000-000000000001", "Paired chat");
+    const olderView = pairedChatView("22000000-0000-4000-8000-000000000002", "Private chat");
+    const restrictedView = decodeChatThreadView({
+      ...olderView,
+      thread: { ...olderView.thread, toolsOff: true, restartContinuationOff: true },
+    });
+
+    it("waits for the matching Chat view before offering sharing on an older list", async () => {
+      const user = userEvent.setup();
+      const pending = Promise.withResolvers<typeof restrictedView>();
+      const clients = pairedChatClients([chatView.thread, olderView.thread], async (id) =>
+        id === chatView.thread.id ? chatView : pending.promise,
+      );
+      render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />);
+
+      await user.click(await screen.findByRole("button", { name: "Paired chat" }));
+      expect(await screen.findByRole("button", { name: "Share as link" })).toBeEnabled();
+      await user.click(screen.getByRole("button", { name: "Private chat" }));
+      expect(screen.queryByRole("button", { name: "Share as link" })).toBeNull();
+      await act(async () => pending.resolve(restrictedView));
+      expect(await screen.findByText("Tools off")).toBeVisible();
+      expect(screen.getByText("Read only")).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Share as link" })).toBeNull();
+
+      await user.click(screen.getByRole("button", { name: "Paired chat" }));
+      expect(await screen.findByRole("button", { name: "Share as link" })).toBeEnabled();
+    });
+
+    it("keeps Tools off titles hidden across thread switches after access narrows", async () => {
+      const user = userEvent.setup();
+      const clients = pairedChatClients([chatView.thread, olderView.thread], async (id) =>
+        id === chatView.thread.id ? chatView : restrictedView,
+      );
+      const { rerender } = render(
+        <RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />,
+      );
+      await user.click(await screen.findByRole("button", { name: "Private chat" }));
+      expect(await screen.findByText("Tools off")).toBeVisible();
+
+      rerender(
+        <RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" readOnly />,
+      );
+      expect(screen.getByText("This conversation is unavailable")).toBeVisible();
+      expect(screen.queryByText("Private chat")).toBeNull();
+
+      rerender(<RemoteWorkspace clients={clients} connected mode="chat" />);
+      expect(screen.getByText("This conversation is unavailable")).toBeVisible();
+      expect(screen.queryByText("Private chat")).toBeNull();
+      await user.click(screen.getByRole("button", { name: "Paired chat" }));
+      expect(await screen.findByRole("heading", { name: "Paired chat" })).toBeInTheDocument();
+      expect(screen.queryByText("Private chat")).toBeNull();
+    });
+
+    it("keeps a listed Tools off chat unshareable when its view omits the flag", async () => {
+      const clients = pairedChatClients([restrictedView.thread], async () => olderView);
+      render(<RemoteWorkspace actsAsHostPerson clients={clients} connected mode="chat" />);
+      await userEvent.click(await screen.findByRole("button", { name: "Private chat" }));
+      expect(await screen.findByRole("heading", { name: "Private chat" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Share as link" })).toBeNull();
+    });
+
+    it("shows and clears the outside-content mark in host-person-paired Chat and Work threads", async () => {
+      const user = userEvent.setup();
+      const chatThreadId = chatView.thread.id;
+      const chatTaint = fakeOutsideContentClient(chatThreadId, 2);
+      const chatClients: RemoteProductClients = {
+        ...pairedChatClients([chatView.thread], async () => chatView),
         externalContent: chatTaint.externalContent,
         externalContentHostPerson: chatTaint.externalContentHostPerson,
       };

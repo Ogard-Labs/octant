@@ -31,6 +31,13 @@ export interface MobileDiffFocus {
   readonly requestId: string;
 }
 
+/** A design a window on the computer sent; the thread opens its Canvas once. */
+export interface MobileDesignFocus {
+  readonly canvasId: string;
+  readonly blockId: string;
+  readonly requestId: string;
+}
+
 export type MobileStackParams = {
   // Each place's first screen. Their names differ from the places that hold them.
   readonly threadsRoot: { readonly focusSearch: number } | undefined;
@@ -53,6 +60,7 @@ export type MobileStackParams = {
     readonly focusTurnId?: string | undefined;
     readonly focusMessage?: ContinuationMessage | undefined;
     readonly focusDiff?: MobileDiffFocus | undefined;
+    readonly focusDesign?: MobileDesignFocus | undefined;
   };
   readonly settings: {
     readonly notice?: string | undefined;

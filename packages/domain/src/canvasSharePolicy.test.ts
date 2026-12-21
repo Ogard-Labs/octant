@@ -1,6 +1,7 @@
 import {
   CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION,
   CANVAS_FILE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
   CANVAS_MAX_TEXT_LENGTH,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlock,
@@ -510,6 +511,61 @@ describe("Canvas share policy", () => {
       ],
     });
     expect(JSON.stringify(receipt.document)).not.toContain("Pause here");
+  });
+
+  it("shares a flow without its transitions' motion, at a block version the share names", () => {
+    const screen = (blockId: string, title: string) =>
+      decodeCanvasBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId,
+        kind: "mockup",
+        device: "phone",
+        title,
+        nodes: [{ nodeId: "next", component: "button", label: "Next" }],
+      });
+    const flow = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "signup",
+      kind: "flow",
+      title: "Sign up",
+      screens: [
+        { screenId: "welcome", blockId: "welcome-screen" },
+        { screenId: "done", blockId: "done-screen" },
+      ],
+      edges: [
+        {
+          edgeId: "go",
+          fromScreenId: "welcome",
+          toScreenId: "done",
+          fromNodeId: "next",
+          label: "Next",
+          transition: "push",
+        },
+      ],
+    });
+    const receipt = exportStaticDocument({
+      request,
+      current: decodeCanvasVersion({
+        ...current,
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        definition: {
+          ...current.definition,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          blocks: [screen("welcome-screen", "Welcome"), screen("done-screen", "Done"), flow],
+        },
+      }),
+      context,
+    });
+    expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
+    const shared = receipt.document.blocks.find((block) => block.blockId === "signup");
+    expect(shared).toMatchObject({
+      schemaVersion: CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+      // A flow that never named its layout leaves laid out automatically.
+      layout: "auto",
+      edges: [{ edgeId: "go", fromScreenId: "welcome", toScreenId: "done", label: "Next" }],
+    });
+    expect(JSON.stringify(shared)).not.toContain("push");
+    expect(decodeCanvasStaticExportDocument(receipt.document).blocks).toHaveLength(3);
   });
 
   it("shares a slide's builds but not the deck's transition or a table row's builds", () => {
@@ -1149,10 +1205,15 @@ describe("Canvas share policy", () => {
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
     expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(39);
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(56);
-    // Canvas version 57 names a Project's files, which every share writes as
-    // their names alone, and version 58 is the Canvas's own setting for how
-    // its agent edits, which no share carries; so a share still names blocks
-    // up to version 56.
+    // A share names blocks up to the newest Canvas version it carries
+    // anything of. Version 54 adds only a flow transition's motion, which
+    // stays behind; version 57 names a Project's files, which every share
+    // writes as their names alone; and version 58 is the Canvas's own setting
+    // for how its agent edits, which no share carries. So a share still names
+    // blocks up to version 56.
+    expect(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION).toBeLessThan(
+      CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
+    );
     expect(CANVAS_FILE_REFERENCES_SCHEMA_VERSION).toBe(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION + 1);
     expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_AGENT_SUGGESTIONS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.

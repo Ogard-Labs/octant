@@ -539,6 +539,108 @@ html:not([data-octant-theme-mode="light"]) .design-studio__viewport {
   cursor: ew-resize;
 }
 
+/* Prototype: the selected layer's link handle, a control at the control
+   radius, sits past the selection's lower right corner, with a gap, at the
+   app's size whatever the zoom. Beside the layer's middle it covered the
+   start of whatever sat next to it, as buttons in a row do. A link being
+   drawn runs from it to the pointer, every frame it may reach is ringed, and
+   the one under the pointer takes the accent. */
+.design-studio__connect-handle {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: calc(100% + 4px);
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-accent);
+  color: var(--oct-accent-on);
+  pointer-events: auto;
+  cursor: crosshair;
+  transform: scale(calc(1 / var(--design-studio-zoom, 1)));
+  transform-origin: top left;
+}
+
+.design-studio__connect-handle[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--oct-accent-soft);
+}
+
+.design-studio__viewport[data-connecting="true"] {
+  cursor: crosshair;
+}
+
+.design-studio__artboard-frame[data-connect="candidate"] .design-studio__frame-surface {
+  outline: 2px dashed var(--oct-accent);
+  outline-offset: 4px;
+}
+
+.design-studio__artboard-frame[data-connect="target"] .design-studio__frame-surface {
+  box-shadow:
+    0 0 0 3px var(--oct-accent),
+    var(--oct-shadow-float);
+}
+
+.design-studio__connect-here {
+  margin-left: var(--oct-space-2);
+}
+
+/* The motion a link moves into this frame with, beside its name. */
+.design-studio__frame-entrance {
+  margin-left: var(--oct-space-2);
+  padding: 0 var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-accent-soft);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  white-space: nowrap;
+}
+
+.design-studio__connect-line {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.design-studio__connect-line line {
+  stroke: var(--oct-accent);
+  stroke-width: 2;
+  stroke-dasharray: 6 4;
+}
+
+.design-studio__connect-line circle,
+.design-studio__connect-line path {
+  fill: var(--oct-accent);
+}
+
+.design-studio__connect-hint {
+  position: absolute;
+  top: var(--oct-space-3);
+  left: 50%;
+  z-index: 3;
+  max-width: calc(100% - var(--oct-space-8));
+  margin: 0;
+  padding: var(--oct-space-1) var(--oct-space-3);
+  overflow: hidden;
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-surface);
+  box-shadow: var(--oct-shadow-float);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
 .design-studio__guide {
   position: absolute;
   pointer-events: none;

@@ -310,6 +310,17 @@ export interface CanvasClient {
    * destination. A host without the route omits it.
    */
   htmlFile?(request: CanvasHtmlFileRequest): Promise<CanvasHtmlFileResult>;
+  /**
+   * One design frame as a PNG, drawn by the host's own browser through the
+   * HTML file route's `frame-png` form. The host draws it for this
+   * computer's own windows alone, so only a window's client carries it and
+   * a paired device is never offered what the host would refuse.
+   */
+  framePicture?(
+    request: Omit<CanvasHtmlFileRequest, "form" | "frame"> & {
+      readonly frame: NonNullable<CanvasHtmlFileRequest["frame"]>;
+    },
+  ): Promise<CanvasHtmlFileResult>;
   /** A person's one click: the host derives and journals a deck from the Canvas. */
   proposeDeck?(body: unknown): Promise<CanvasDiagramLayoutReviseResult>;
   /** The design systems of the Canvas's own Project, for the switch below. */
@@ -996,6 +1007,18 @@ export function createCanvasClient(
           method: "POST",
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify(body),
+        },
+        decodeHostAnswer(CanvasHtmlFileResult),
+      );
+    },
+    framePicture(body) {
+      return request(
+        options.fetch,
+        new URL("/api/canvas/html-file", options.baseUrl).toString(),
+        {
+          method: "POST",
+          headers: { ...headers, "content-type": "application/json" },
+          body: JSON.stringify({ ...body, form: "frame-png" }),
         },
         decodeHostAnswer(CanvasHtmlFileResult),
       );

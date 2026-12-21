@@ -14,6 +14,8 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { PickerGroup } from "@octant/domain";
 import type { CanvasSelectionWithoutId } from "../canvasCommentAgentTurn";
 import type { DesignStudioAgentOutcome, DesignStudioHost } from "./designStudioHost";
+import type { StudioMarksPictures } from "./studioMarksPicture";
+import type { StudioMark } from "./studioTypes";
 import {
   studioAskPrompt,
   studioBuildInCodePrompt,
@@ -33,7 +35,22 @@ export interface DesignStudioTurn {
   /** Names the send, so a retry of the same request is the same turn. */
   readonly attemptKey: string;
   readonly selections: ReadonlyArray<CanvasSelectionWithoutId>;
+  /** Pictures already staged on the owning thread, which the turn carries. */
+  readonly attachmentIds?: ReadonlyArray<string>;
 }
+
+/** An ask the host never answered: the message as it was sent, and the pictures it carries. */
+export interface HeldStudioAsk {
+  readonly turn: DesignStudioTurn;
+  readonly pictures?: StudioMarksPictures;
+}
+
+/**
+ * The most unanswered asks a window holds for a retry. Studio lets go of an
+ * ask when the person closes it or asks something else, so more than one is
+ * rare; past this, the oldest is dropped with its pictures.
+ */
+export const MAX_HELD_STUDIO_ASKS = 4;
 
 /** A page of a Studio Canvas: every block is a design that is not a document. */
 export function designStudioPages(
@@ -257,9 +274,29 @@ export interface DesignStudioHostInput {
       }
     | { readonly ok: false; readonly message: string }
   >;
+  /**
+   * Draws each marked frame of the version a turn names with the marks over
+   * it, and stages the pictures on the owning thread. Absent, or answering
+   * undefined, the marks travel as text alone.
+   */
+  readonly stageMarksPictures?: (request: {
+    readonly versionId: CanvasContextSelection["versionId"];
+    readonly block: CanvasDesignBlock;
+    readonly marks: ReadonlyArray<StudioMark>;
+  }) => Promise<StudioMarksPictures | undefined>;
+  /**
+   * Asks the host never confirmed, by ask id. The window keeps it across
+   * renders, so every retry of an ask resends the message the first press
+   * sent, with its pictures and the version it named, however far the head
+   * has moved since.
+   */
+  readonly heldAsks?: Map<string, HeldStudioAsk>;
   /** Opens a Code thread draft in the Canvas's Project; absent without one. */
   readonly startCodeThread?: (prompt: string) => void;
   readonly phoneLink?: string;
+  readonly sendToPhone?: DesignStudioHost["sendToPhone"];
+  readonly exportFrames?: DesignStudioHost["exportFrames"];
+  readonly copyFrame?: DesignStudioHost["copyFrame"];
   readonly lookName?: string;
   /** The Project design system's component catalog, when it declares one. */
   readonly systemComponents?: {
@@ -292,6 +329,9 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
       ...(input.onAddPage === undefined ? {} : { onAdd: input.onAddPage }),
     },
     ...(input.phoneLink === undefined ? {} : { phoneLink: input.phoneLink }),
+    ...(input.sendToPhone === undefined ? {} : { sendToPhone: input.sendToPhone }),
+    ...(input.exportFrames === undefined ? {} : { exportFrames: input.exportFrames }),
+    ...(input.copyFrame === undefined ? {} : { copyFrame: input.copyFrame }),
     ...(input.systemComponents === undefined || input.systemComponents.components.length === 0
       ? {}
       : { systemComponents: input.systemComponents }),
@@ -300,49 +340,128 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
     // Each turn is made against the version the agent will read: what the
     // person changed in Studio is saved first, and the prompt and its
     // selections name the version that save made.
+    type Head = {
+      readonly versionId: CanvasContextSelection["versionId"];
+      readonly sequence: number;
+    };
+    type Made = {
+      readonly prompt: string;
+      readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
+      /**
+       * Pictures staged for this turn, dropped again if the host refuses it,
+       * and held for a retry if the host never answered.
+       */
+      readonly pictures?: StudioMarksPictures;
+    };
+    const heldAsks = input.heldAsks;
+    const forget = (askId: string) => {
+      const held = heldAsks?.get(askId);
+      heldAsks?.delete(askId);
+      // A picture the host already took stays with its message; the thread
+      // refuses to discard it.
+      void held?.pictures?.discard();
+    };
+    const hold = (askId: string, held: HeldStudioAsk) => {
+      if (heldAsks === undefined) return;
+      heldAsks.delete(askId);
+      heldAsks.set(askId, held);
+      for (const oldest of heldAsks.keys()) {
+        if (heldAsks.size <= MAX_HELD_STUDIO_ASKS) break;
+        forget(oldest);
+      }
+    };
     const sendAbout = async (
       kind: string,
       blockId: string,
-      make: (canvas: StudioPromptCanvas) => {
-        readonly prompt: string;
-        readonly targets: ReadonlyArray<{ readonly frameId: string; readonly layerId?: string }>;
-      },
-      at?: { readonly versionId: CanvasContextSelection["versionId"]; readonly sequence: number },
+      make: (
+        canvas: StudioPromptCanvas,
+        head: Head,
+        block: CanvasDesignBlock,
+      ) => Made | Promise<Made>,
+      options: { readonly at?: Head; readonly askId?: string } = {},
     ): Promise<DesignStudioAgentOutcome> => {
       const block = blockOf(blockId);
       if (block === undefined) return missing;
-      let head = at ?? { versionId: input.versionId, sequence: input.sequence };
-      if (at === undefined && input.settle !== undefined) {
-        const settled = await input.settle();
-        if (!settled.ok) return { status: "refused", message: settled.message };
-        head = settled;
-      }
-      const made = make(
-        promptCanvas(input.definition, String(input.canvasId), head.sequence, block),
-      );
-      return send({
-        prompt: made.prompt,
-        attemptKey: [kind, String(input.canvasId), String(head.sequence), made.prompt].join("\n"),
-        selections: designStudioTurnSelections({
-          canvasId: input.canvasId,
-          versionId: head.versionId,
-          sequence: head.sequence,
-          displayName: input.definition.title,
+      const { at, askId } = options;
+      // A retry of an ask the host never answered resends that message as it
+      // was, so the host answers it as the same turn even after the head
+      // moved; a fresh one would queue the ask twice.
+      const held = askId === undefined ? undefined : heldAsks?.get(askId);
+      let turn = held?.turn;
+      let pictures = held?.pictures;
+      if (turn === undefined) {
+        let head = at ?? { versionId: input.versionId, sequence: input.sequence };
+        if (at === undefined && input.settle !== undefined) {
+          const settled = await input.settle();
+          if (!settled.ok) return { status: "refused", message: settled.message };
+          head = settled;
+        }
+        const made = await make(
+          promptCanvas(input.definition, String(input.canvasId), head.sequence, block),
+          head,
           block,
-          targets: made.targets,
-        }),
-      });
+        );
+        pictures = made.pictures;
+        turn = {
+          prompt: made.prompt,
+          attemptKey: (askId === undefined
+            ? [kind, String(input.canvasId), String(head.sequence), made.prompt]
+            : [kind, String(input.canvasId), askId]
+          ).join("\n"),
+          selections: designStudioTurnSelections({
+            canvasId: input.canvasId,
+            versionId: head.versionId,
+            sequence: head.sequence,
+            displayName: input.definition.title,
+            block,
+            targets: made.targets,
+          }),
+          ...(made.pictures === undefined ? {} : { attachmentIds: made.pictures.attachmentIds }),
+        };
+      }
+      const outcome = await send(turn);
+      // A send the host never answered may have been taken with its
+      // pictures, so the message and its pictures are kept for its retry
+      // rather than dropped.
+      const unconfirmed = outcome.status === "refused" && outcome.unconfirmed === true;
+      if (askId !== undefined) {
+        if (unconfirmed) hold(askId, { turn, ...(pictures === undefined ? {} : { pictures }) });
+        else heldAsks?.delete(askId);
+      }
+      if (outcome.status !== "sent" && !unconfirmed) await pictures?.discard();
+      return outcome;
     };
+    const stageMarksPictures = input.stageMarksPictures;
     host.ask = (request) =>
-      sendAbout("studio-ask", request.blockId, (canvas) => ({
-        prompt: studioAskPrompt({
-          canvas,
-          prompt: request.prompt,
-          picks: request.picks,
-          marks: request.marks,
-        }),
-        targets: studioPickedLayers(request.picks, request.marks),
-      }));
+      sendAbout(
+        "studio-ask",
+        request.blockId,
+        async (canvas, head, block) => {
+          // The picture is drawn from the version the agent will read, which
+          // holds what the person just changed in Studio.
+          const pictures =
+            request.marks.length === 0 || stageMarksPictures === undefined
+              ? undefined
+              : await stageMarksPictures({
+                  versionId: head.versionId,
+                  block,
+                  marks: request.marks,
+                }).catch(() => undefined);
+          return {
+            prompt: studioAskPrompt({
+              canvas,
+              prompt: request.prompt,
+              picks: request.picks,
+              marks: request.marks,
+              ...(pictures === undefined ? {} : { picturedFrameIds: pictures.frameIds }),
+            }),
+            targets: studioPickedLayers(request.picks, request.marks),
+            ...(pictures === undefined ? {} : { pictures }),
+          };
+        },
+        { askId: request.askId },
+      );
+    host.forgetAsk = forget;
     host.critique = (request) =>
       sendAbout("studio-critique", request.blockId, (canvas) => ({
         prompt: studioCritiquePrompt({ canvas, frameIds: request.frameIds }),
@@ -426,7 +545,7 @@ export function buildDesignStudioHost(input: DesignStudioHostInput): DesignStudi
               }),
               targets: [],
             }),
-            branched,
+            { at: branched },
           );
         },
       };

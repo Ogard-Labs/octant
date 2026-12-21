@@ -367,8 +367,11 @@ export const CANVAS_SHARE_SHEET_ROWS_REQUIREMENT = `The rows behind a metric or 
 
 export const CANVAS_SHARE_SCHEMA_VERSION = 39 as const;
 // The newest Canvas block version a share at this version names: sheet
-// readings. The Canvas versions after it, a Project file named inline and the
-// Canvas's own setting for how its agent edits, add nothing a share carries.
+// readings. Canvas schema version 54 adds only a flow transition's motion,
+// which stays behind as a deck's does: the share drops it from every edge, so
+// a flow leaves without it whatever version it names. The Canvas versions
+// after sheet readings, a Project file named inline and the Canvas's own
+// setting for how its agent edits, add nothing a share carries.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = CANVAS_SHEET_READINGS_SCHEMA_VERSION;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
