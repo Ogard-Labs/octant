@@ -324,9 +324,11 @@ the ordinary face: one value face per card), **Capabilities** and the **Data
 map** with every path. Versions and Readiness are the ordinary
 rows This computer draws its facts with, the label in the row label's 14px ink
 at the start and the value at the end, because small grey labels here and dark
-ones there read as two kinds of fact. Capabilities have no value, so they are
+ones there read as two kinds of fact; the data map's facts read the same way
+inside its folds, for the same reason. Capabilities have no value, so they are
 one row of tags in one card: as a row each, six names took six 52px rows with
-nothing at their end. These moved from This computer and Data & storage (maintainer decision,
+nothing at their end. Its lines are balanced, as the On this page row's are,
+so no tag sits alone under a full line. These moved from This computer and Data & storage (maintainer decision,
 2026-12-17), so This computer keeps what it is and does: workflows, resources,
 the service, its policy, memory, lifecycle, automation and maintenance. Its **Connected computers** names each computer's state in
 plain words (Connected, Can't be reached, Not allowed), never its host id or a
@@ -349,9 +351,10 @@ quiet **Names** disclosure, which opens in the value's own column (a chevron
 fold there was a third left edge for folds); a label stands on its value's
 first line, not halfway down a tall one; a subhead (Artifacts, Caches) or a
 Project starts after a hairline, 12px down, like a row; service names are in the code face, and a path is read, not
-copied, so it is in the ordinary face on one line, from the data folder down
-("data/chat/scratch"), with the whole path in its tooltip (a full path wrapped
-mid-word); and every Project sits in one **Projects** fold, so the On this
+copied, so it is in the ordinary face, from the data folder down
+("data/chat/scratch"), with the whole path in its tooltip; one too long for its
+line breaks after a slash, never inside a name (a full path wrapped mid-word,
+and cut with an ellipsis a bound folder's path was shown whole nowhere); and every Project sits in one **Projects** fold, so the On this
 page row names only the page's own sections. The Data map is reference
 material: one section whose group holds two fold rows, **Octant's own files**
 and **Projects**, each closed line saying what it holds ("25 places on This
