@@ -5,6 +5,7 @@ import {
 } from "./canvasSpreadsheetFormula";
 import {
   canvasCarriesNoLaterFloor,
+  canvasDesignMarkupHasJsx,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_BAR_LIST_ROWS,
@@ -79,6 +80,11 @@ import {
   decodeCanvasVersion,
   type CanvasSourceId,
 } from "@octant/contracts/canvas";
+import {
+  designComponentRefusal,
+  designInstancesRefusal,
+  redrawDesignComponentInstances,
+} from "./canvasDesignComponents";
 import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canvasDesignPolicy";
 import { canvasDeckBuildAnchors } from "./canvasDeckKit";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
@@ -1276,6 +1282,16 @@ function validateDesignBrand(block: Extract<CanvasBlock, { readonly kind: "desig
  */
 function validateDesignLibraries(block: Extract<CanvasBlock, { readonly kind: "design" }>): void {
   const libraries = block.libraries ?? [];
+  // JSX turns into calls to React, so a design written in it names React.
+  if (
+    block.frames.some((frame) => canvasDesignMarkupHasJsx(frame.html)) &&
+    (block.runsScript !== true || !libraries.includes("react"))
+  ) {
+    reject(
+      "design-library-refused",
+      `Canvas design ${block.blockId} has a script written as JSX; set runsScript and name "react" in libraries to run it.`,
+    );
+  }
   if (libraries.length === 0) return;
   if (block.runsScript !== true) {
     reject(
@@ -1418,6 +1434,41 @@ function validateDesign(
     const refusal = canvasDesignMarkupRefusal(frame.html, assetIds, runsScript);
     if (refusal !== undefined) {
       reject("design-markup-refused", `Canvas design ${block.blockId} frame ${id} ${refusal}`);
+    }
+  }
+  validateDesignComponents(block, assetIds);
+}
+
+/**
+ * A design's components are static markup with one root and named slots, and
+ * every instance in its frames names one of them, never inside another.
+ */
+function validateDesignComponents(
+  block: Extract<CanvasBlock, { readonly kind: "design" }>,
+  assetIds: ReadonlySet<string>,
+): void {
+  const componentIds = new Set<string>();
+  for (const component of block.components ?? []) {
+    const id = String(component.componentId);
+    if (componentIds.has(id)) {
+      reject(
+        "design-markup-refused",
+        `Canvas design ${block.blockId} defines the component ${id} twice.`,
+      );
+    }
+    componentIds.add(id);
+    const refusal = designComponentRefusal(component, assetIds);
+    if (refusal !== undefined) {
+      reject("design-markup-refused", `Canvas design ${block.blockId} component ${id} ${refusal}`);
+    }
+  }
+  for (const frame of block.frames) {
+    const refusal = designInstancesRefusal(frame.html, componentIds);
+    if (refusal !== undefined) {
+      reject(
+        "design-markup-refused",
+        `Canvas design ${block.blockId} frame ${String(frame.frameId)} ${refusal}`,
+      );
     }
   }
 }
@@ -3047,7 +3098,19 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
     reject("payload-budget-exceeded", `Canvas payload exceeds ${CANVAS_MAX_PAYLOAD_BYTES} bytes.`);
   }
 
-  const definition = decodeDefinitionOrReject(input);
+  const decoded = decodeDefinitionOrReject(input);
+  // A design's instances are stored as drawn from its components, so an edit
+  // to a component reaches every instance whoever made it.
+  const definition = decoded.blocks.some(
+    (block) => block.kind === "design" && block.components !== undefined,
+  )
+    ? {
+        ...decoded,
+        blocks: decoded.blocks.map((block) =>
+          block.kind === "design" ? redrawDesignComponentInstances(block) : block,
+        ),
+      }
+    : decoded;
   const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
   const normalizedBlocks = hasSpreadsheet
     ? definition.blocks.map((block) =>

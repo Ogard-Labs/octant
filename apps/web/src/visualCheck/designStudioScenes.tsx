@@ -3,16 +3,19 @@ import {
   decodeCanvasBlock,
   type CanvasDesignBlock,
 } from "@octant/contracts/canvas";
+import { redrawDesignComponentInstances } from "@octant/domain";
 import type { ReactNode } from "react";
 import { DesignBlock } from "../canvas/blocks/DesignBlock";
 import { DesignStudio } from "../canvas/studio/DesignStudio";
 import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
 import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
 import { StudioAskBar } from "../canvas/studio/StudioAskBar";
+import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
 import {
   DESIGN_STUDIO_AGENT_MENU_SCENE,
   DESIGN_STUDIO_ASK_SCENE,
   DESIGN_STUDIO_ASSETS_SCENE,
+  DESIGN_STUDIO_COMPONENTS_SCENE,
   DESIGN_STUDIO_EXPLORE_SCENE,
   DESIGN_STUDIO_PHONE_SCENE,
   DESIGN_STUDIO_RESPONSIVE_SCENE,
@@ -137,6 +140,59 @@ function AskScene() {
   );
 }
 
+/** The landing page with its features and button placed as instances of the design's components. */
+function withComponents(): CanvasDesignBlock {
+  const placed = LANDING.replace(
+    /<div data-octant-id="(f\d)" class="oct-feature">/g,
+    '<div data-octant-id="$1" data-octant-component="feature" class="oct-feature">',
+  ).replace('<a data-octant-id="cta"', '<a data-octant-id="cta" data-octant-component="button"');
+  return redrawDesignComponentInstances(
+    block({
+      frames: [
+        {
+          frameId: "landing",
+          title: "Landing",
+          customSize: { width: 1200, height: 760 },
+          html: placed,
+        },
+      ],
+      components: [
+        {
+          componentId: "feature",
+          name: "Feature",
+          html: '<div class="oct-feature"><h3 class="oct-feature__title" data-octant-slot="title">Shared</h3><p data-octant-slot="body">Everyone edits one plan.</p></div>',
+          exposes: ["background-color", "color"],
+        },
+        {
+          componentId: "button",
+          name: "Button",
+          html: '<a class="oct-button oct-button--primary" href="#pricing">Start a plan</a>',
+        },
+      ],
+    }),
+  );
+}
+
+function ComponentsScene() {
+  return (
+    <div className="visual-check__tool">
+      <div className="design-studio design-studio--inline" data-testid="design-studio">
+        <div className="design-studio__workspace">
+          <StudioAssetsPanel
+            block={withComponents()}
+            onDetachInstance={noop}
+            onInsert={noop}
+            onMakeComponent={noop}
+            onPlaceComponent={noop}
+            selectedInstance={{ instanceId: "f2", componentId: "feature" }}
+            selectedLayerId="f2.1"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_AGENT_MENU_SCENE,
@@ -154,6 +210,7 @@ export const DESIGN_STUDIO_RENDERERS = [
     render: () => <StudioScene />,
     settled: drawn('[data-studio-frame="landing"] iframe'),
   },
+  { id: DESIGN_STUDIO_COMPONENTS_SCENE, render: () => <ComponentsScene /> },
   {
     id: DESIGN_STUDIO_RUN_SCENE,
     render: () => {

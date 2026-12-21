@@ -177,6 +177,7 @@ import {
   type CanvasConnectorAppRunGrant,
   type CanvasDesignRunTickets,
 } from "./canvas/canvasDesignPage";
+import { loadCanvasJsxTransform } from "./canvas/canvasDesignJsx";
 import type { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
 import {
   canvasNetworkPreflightResponse,
@@ -4137,6 +4138,7 @@ async function serveDesignPage(
     dependencies.resolveDesignFonts !== undefined
       ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance)
       : undefined;
+  await loadCanvasJsxTransform([grant.block]);
   return new Response(
     renderCanvasDesignPage(
       grant.block,

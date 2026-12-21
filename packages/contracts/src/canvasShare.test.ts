@@ -10,6 +10,7 @@ import {
   CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
+  CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
   CANVAS_SHARE_SCHEMA_VERSION,
   CanvasStaticExportBlock,
   decodeCanvasStaticExportDocument,
@@ -756,6 +757,9 @@ describe("Canvas share contracts", () => {
       /(?:^|\.)sourceIds?$/.test(path) ||
       flattened.has(`${kind}.${path}`) ||
       (kind === "design" && /^(?:assets|fonts)(?:$|\[|\.)/.test(path)) ||
+      // A design's frames hold its instances as drawn, so a share leaves
+      // without the components they were drawn from.
+      (kind === "design" && /^components(?:$|\[|\.)/.test(path)) ||
       // A generated image or video, a kept copy, and a Browser capture
       // resolve only under this host's authority; the picture leaves as one
       // of the share's images, and a title and badge fold into the caption.
@@ -827,6 +831,49 @@ describe("Canvas share contracts", () => {
     const { runsScript: _runsScript, ...still } = branded;
     expect(() =>
       decodeCanvasStaticExportDocument({ ...document, schemaVersion: 23, blocks: [still] }),
+    ).not.toThrow();
+  });
+
+  it("carries React from the kit from share version 26", () => {
+    const prototype = {
+      blockId: "counter",
+      schemaVersion: 44,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<b>1</b>);</script>',
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION).toBe(26);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
+      blocks: [prototype],
+    });
+    expect(shared.blocks).toEqual([prototype]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({ ...document, schemaVersion: 25, blocks: [prototype] }),
+    ).toThrow("React in the kit requires Canvas share version 26.");
+    // The other kit libraries keep their earlier floor.
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 25,
+        blocks: [
+          {
+            ...prototype,
+            libraries: ["three"],
+            frames: [{ ...prototype.frames[0], html: "<canvas></canvas>" }],
+          },
+        ],
+      }),
     ).not.toThrow();
   });
 
@@ -1213,7 +1260,7 @@ describe("Canvas share contracts", () => {
       "font-body": "Geist, sans-serif",
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(24);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(26);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

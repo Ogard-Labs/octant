@@ -229,9 +229,16 @@ export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas s
 // it says such a design cannot run there rather than running it without.
 export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
 export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 24 as const;
+// Version 25 belongs to the office work.
+// Version 26 accompanies Canvas schema version 44: a shared running design may
+// name React from the kit. Its JSX leaves as written, as the rest of its
+// markup does, and a design's components stay behind, because their
+// instances are already drawn in its frames.
+export const CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION = 26;
+export const CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT = `React in the kit requires Canvas share version ${String(CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 26 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 38 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 44 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -256,6 +263,8 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   21,
   22,
   23,
+  24,
+  25,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1637,6 +1646,10 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareRunningKitIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_RUNNING_KIT_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareReactPrototypesIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT },
+    ),
   );
 
 /** Whether a share's blocks fit its version: a running design's brand or libraries need share version 24. */
@@ -1651,6 +1664,17 @@ export function canvasShareRunningKitIsAdmitted(
         block.kind === "design" &&
         (block.libraries !== undefined || (block.runsScript === true && block.brand !== undefined)),
     )
+  );
+}
+
+/** Whether a share's blocks fit its version: React from the kit needs share version 26. */
+export function canvasShareReactPrototypesIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "design" && block.libraries?.includes("react") === true)
   );
 }
 

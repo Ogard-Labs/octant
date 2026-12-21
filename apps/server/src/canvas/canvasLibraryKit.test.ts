@@ -57,6 +57,25 @@ describe("the offline library kit on this host", () => {
     expect(typeof animeGlobal.animate).toBe("function");
   });
 
+  it("joins React's modules into one script that defines React and ReactDOM with its client", () => {
+    const kit = loadCanvasLibraryKit(["react"]);
+    if (kit.status !== "ready") throw new Error(`${kit.library}: ${kit.reason}`);
+    const [script = ""] = kit.scripts;
+    expect(script).toContain("React 19.3.1, from Octant's library kit");
+    for (const name of ["react (MIT)", "react-dom (MIT)", "scheduler (MIT)"]) {
+      expect(script).toContain(name);
+    }
+    const context = globals(script);
+    const React = context.React as Record<string, unknown>;
+    const ReactDOM = context.ReactDOM as Record<string, unknown>;
+    expect(React.version).toBe("19.3.1");
+    expect(typeof React.createElement).toBe("function");
+    expect(typeof React.useState).toBe("function");
+    expect(typeof ReactDOM.createRoot).toBe("function");
+    expect(typeof ReactDOM.flushSync).toBe("function");
+    expect(Object.isFrozen(ReactDOM)).toBe(true);
+  });
+
   it("writes nothing for a design that names no library", () => {
     expect(loadCanvasLibraryKit(undefined)).toEqual({ status: "ready", scripts: [] });
   });
@@ -106,7 +125,7 @@ describe("the offline library kit on this host", () => {
       .map(([, from = "", to = ""]) => [from, to] as const)
       .filter(([, to]) => to.startsWith("dist/canvas-kit"));
     const pinned = Object.values(CANVAS_LIBRARY_KIT).flatMap((entry) => [
-      ...entry.files.map((file) => [entry.packageName, file] as const),
+      ...entry.files.map((file) => [file.packageName ?? entry.packageName, file] as const),
       ...entry.notices.map((notice) => [notice.packageName, notice.file] as const),
     ]);
     expect(copies.map(([from, to]) => `${to}/${basename(from)}`).sort()).toEqual(

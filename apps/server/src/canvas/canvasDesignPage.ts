@@ -28,6 +28,7 @@ import {
   type DesignFrameThemeValues,
 } from "@octant/domain";
 import { getDefaultToken } from "@octant/theme";
+import { canvasDesignWithoutJsx } from "./canvasDesignJsx";
 import { loadCanvasLibraryKit } from "./canvasLibraryKit";
 
 /**
@@ -568,13 +569,15 @@ function renderDesignFontFaceStyles(
  * without the library it was written for.
  */
 export function renderCanvasDesignPage(
-  block: CanvasDesignBlock,
+  design: CanvasDesignBlock,
   startFrameId: string,
   assets: ReadonlyArray<CanvasDesignAssetResolution>,
   networkBase?: string,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
   frameTheme?: DesignFrameThemeValues,
 ): string {
+  // Scripts written as JSX are written into the page as plain script.
+  const block = canvasDesignWithoutJsx(design);
   const isDocument = block.size === "document";
   const startFrame =
     block.frames.find((frame) => String(frame.frameId) === startFrameId) ?? block.frames[0];
@@ -698,11 +701,13 @@ export interface CanvasDesignExportFrame {
  * has no host to report to.
  */
 export function renderCanvasDesignExportFrames(
-  block: CanvasDesignBlock,
+  design: CanvasDesignBlock,
   theme?: DesignFrameThemeValues,
   images?: CanvasExportImages,
   fonts?: ReadonlyArray<CanvasDesignFontFaceResolution>,
 ): ReadonlyArray<CanvasDesignExportFrame> | undefined {
+  // An exported page runs where no host can turn its JSX into script later.
+  const block = canvasDesignWithoutJsx(design);
   const chosen = block.theme ?? (block.size === "document" ? "workspace" : "none");
   const themed = chosen === "workspace";
   if (themed && theme === undefined) return undefined;

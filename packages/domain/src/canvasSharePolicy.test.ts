@@ -795,6 +795,7 @@ describe("Canvas share policy", () => {
       brand: { "color-primary": "#1a73e8", "radius-card": "8px" },
       frames: [{ ...onboardingFlowExample.frames[0], notes: "Open with the demo." }],
       assets: [{ assetId: "shot", source: { kind: "browser-capture", captureId } }],
+      components: [{ componentId: "chip", name: "Chip", html: '<span class="chip">New</span>' }],
     };
     const diagram = {
       blockId: "arch",
@@ -827,11 +828,12 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(24);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(38);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(26);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(44);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
-    const { assets: _assets, ...withoutAssets } = design;
+    // A design's instances leave as drawn, so its components stay behind.
+    const { assets: _assets, components: _components, ...withoutAssets } = design;
     expect(receipt.document.blocks).toEqual([
       {
         ...withoutAssets,
@@ -842,6 +844,7 @@ describe("Canvas share policy", () => {
     ]);
     expect(JSON.stringify(receipt.document)).not.toContain(captureId);
     expect(JSON.stringify(receipt.document)).not.toContain("Open with the demo.");
+    expect(JSON.stringify(receipt.document)).not.toContain('class=\\"chip\\"');
   });
 
   it("refuses a brand value that could load something, and never lets private notes block or leave with a share", () => {

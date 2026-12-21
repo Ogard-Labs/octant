@@ -346,6 +346,12 @@ and a video's `posterAt` (see
 [Slides in a layout](#slides-in-a-layout-builds-and-the-presenter-view) and
 [Image block](#image-block)), and at version 38 (share version 24) a running
 design's `brand` and its kit `libraries` (see
+[The library kit](#the-library-kit)), and at version 43 a design's
+`components` (see
+[Design Studio](#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing); a share drops
+them, because a frame holds its instances as drawn, and needs no new share
+version), and at version 44 (share version 26) `react` among a running
+design's libraries and a script written as JSX (see
 [The library kit](#the-library-kit)), so a document that declares an earlier version and
 carries one is refused as a declared future version. A share keeps share
 version 20 for pre-map documents and advances to share version 21 (blocks up to
@@ -3068,9 +3074,10 @@ Canvas, Play, Present, the preview's stills, an HTML export's running frames,
 and a public link's running frame draw the same tokens; the public link's
 policy loads no font, so there a face falls back to its generic family.
 
-**Libraries.** `libraries` names one to three of `three` (three.js 0.187.0,
-MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), and `anime` (anime.js
-5.1.0, MIT, global `anime`), each once, on a design with `runsScript: true`
+**Libraries.** `libraries` names one to four of `three` (three.js 0.187.0,
+MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), `anime` (anime.js
+5.1.0, MIT, global `anime`), and, from version 44, `react` (React 19.3.1, MIT,
+globals `React` and `ReactDOM`), each once, on a design with `runsScript: true`
 only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
 each by package, version, licence, global, files, byte length, and SHA-256. The
 host reads the files from its own install, never the network: the packaged
@@ -3083,11 +3090,17 @@ page as an inline classic `<script>` right after the bridge and the network
 script, in kit order and before the design's markup, so its global is set
 before the author's script runs. three.js ships only as modules, so the kit
 joins its two pinned module files into one strict classic script that sets a
-frozen `THREE` and refuses files whose shape is not the pinned one. A library
+frozen `THREE` and refuses files whose shape is not the pinned one. React
+ships only as CommonJS, so the kit joins the production files of `react`,
+`scheduler` (MIT), `react-dom`, and `react-dom/client` in that order, each
+given a `require` that answers only the modules before it; `React` is the
+`react` module and `ReactDOM` a frozen merge of `react-dom` and
+`react-dom/client`, so `ReactDOM.createRoot` is there. A library
 file that could end its element (`</script` or `<!--`) is refused. Each library
 is written in after a comment holding its licence notices, its own and those
 of the packages its file bundles (D3 bundles `delaunator`, ISC, and
-`robust-predicates`, the Unlicense), which the kit pins and copies beside the
+`robust-predicates`, the Unlicense; React's carries `react`, `react-dom`, and
+`scheduler`), which the kit pins and copies beside the
 packaged server as it does the library; a notice that is missing or differs
 refuses the page as the library would, so an HTML export that holds a library
 holds its notices. A library loads nothing and adds no API the page lacked,
@@ -3098,8 +3111,26 @@ a page whose markup and libraries alone pass the cap is refused whole, with a
 note that says so, rather than served cut short. The public
 share service holds no kit, so a public link draws a design that names a
 library as its title and a note that the link cannot run it, and serves no
-running frame for it. The
-[Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+running frame for it.
+
+**JSX.** From version 44 a running design that names `react` may write a
+script as `<script type="text/jsx">`; any other design that does is refused
+(`design-library-refused`). The stored design keeps its JSX, so it stays the
+source a person or an agent edits. When the host draws the page, on every
+surface that draws one (Run, Play, Present, the preview's stills, and an HTML
+export), it turns each such script into a plain classic script with Sucrase
+3.35.1 (MIT), pinned in the server and bundled into a chunk that loads the
+first time a page holds JSX, never at start-up. The transform writes React's
+classic `React.createElement` calls and touches nothing but the JSX: the rest
+of the script keeps its own syntax, and the page its sandbox, policy, and
+containment. JSX that does not parse, or a page drawn before the transform has
+loaded, becomes a script that throws a `SyntaxError` saying why, which the
+bridge reports as the page's error; the design's own script never runs
+half-written. The written script is escaped so that no text in it ends its
+element or opens a comment. A public link holds no kit, so it draws such a
+design as it draws one with any other kit library, from share version 26.
+
+The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F23, F24) holds these rules. The `describe` guide for prototypes names the
 libraries and their globals, tells the agent never to load them itself, and
 says a running page reaches the screen at about 16 frames a second at
@@ -3714,6 +3745,29 @@ agent co-editing cues without widening frame isolation.
   sheet at its own size, with no script; starts a Code thread draft in the
   Canvas's Project with **Build in Code**; and shows **Open on phone**, a QR code
   of the owning thread's `octant://hosts/…/threads/…` address for the phone app.
+- **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
+  element of static markup, and the style properties an instance may set
+  (`exposes`, up to 8). Elements marked `data-octant-slot` hold the text an
+  instance may change. An instance is markup in a frame whose root names its
+  component in `data-octant-component`, and it is stored as drawn, so every
+  renderer, export, and share draws it with no knowledge of components. Every
+  write draws each instance again from its component
+  (`redrawDesignComponentInstances` in `validateCanvasDefinition`): it keeps
+  the instance's slot text and exposed styles, takes everything else from the
+  component, and numbers the layers inside it `<instance id>.<n>` in the
+  component's order. A component with more than one root, script or another
+  component in it, a slot root, or a slot named twice is refused, and so is an
+  instance of a component the design does not define or one inside another
+  (`design-markup-refused`). In Studio, **Assets** lists the design's
+  components and places one after the selected layer, makes the selected layer
+  a component (each element in it that holds only text becomes a slot, it
+  exposes the colours, size, and place Studio sets, and the layer becomes the
+  first instance), and detaches the selected instance into ordinary markup. An
+  edit inside an instance that is not its own, such as a padding or a layer
+  added, becomes its component's, so every instance takes it and Studio says
+  so; without that, the next write would draw it away. The `describe` guide
+  teaches agents to define components, place instances, and change a
+  component to change every instance.
 - **Working with the agent from Studio.** Where the Canvas can reach its owning
   thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a

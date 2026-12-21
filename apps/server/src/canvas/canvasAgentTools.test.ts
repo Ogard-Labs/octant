@@ -492,6 +492,10 @@ describe("createCanvasAgentTools", () => {
     expect(design.brandKit).toEqual(brandKit);
     expect(design.guidance?.design).toContain('"theme": "brand"');
     expect(design.guidance?.design).toContain("--brand-");
+    // Components and React prototypes are taught where a design is.
+    expect(design.guidance?.design).toContain('data-octant-component="card"');
+    expect(design.guidance?.design).toContain('<script type="text/jsx">');
+    expect(design.guidance?.design).toContain('"react" (React 19.3.1');
 
     const overview = (
       await set.execute({

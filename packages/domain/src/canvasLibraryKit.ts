@@ -11,6 +11,8 @@ import { CANVAS_DESIGN_KIT_LIBRARIES, type CanvasDesignKitLibrary } from "@octan
 
 /** One file a kit library is read from, exactly as its package publishes it. */
 export interface CanvasLibraryKitFile {
+  /** The package it is read from, when that is not the library's own. */
+  readonly packageName?: string;
   /** Its path inside the package. */
   readonly path: string;
   /** Its name beside the built server, where a packaged app keeps a copy. */
@@ -58,10 +60,16 @@ export interface CanvasLibraryKitEntry {
   /**
    * How its files become one classic script: `classic` is a file that is one
    * already; `module-pair` is an ES module and the one module it imports,
-   * joined in order (the second file imports the first).
+   * joined in order (the second file imports the first); `commonjs` is a set
+   * of CommonJS modules, each run in order with a `require` that hands it
+   * only the modules before it.
    */
-  readonly form: "classic" | "module-pair";
+  readonly form: "classic" | "module-pair" | "commonjs";
   readonly files: ReadonlyArray<CanvasLibraryKitFile>;
+  /** For `commonjs`: the name each file is required by, in the order of `files`. */
+  readonly modules?: ReadonlyArray<string>;
+  /** For `commonjs`: each global it defines, and the modules whose exports it holds. */
+  readonly globals?: Readonly<Record<string, ReadonlyArray<string>>>;
   /** Its own licence first, then those of the packages its file bundles. */
   readonly notices: ReadonlyArray<CanvasLibraryKitNotice>;
 }
@@ -186,6 +194,82 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
       },
     ],
   },
+  react: {
+    library: "react",
+    name: "React",
+    packageName: "react",
+    version: "19.3.1",
+    licence: "MIT",
+    global: "React",
+    form: "commonjs",
+    files: [
+      {
+        path: "cjs/react.production.js",
+        copy: "react.production.js",
+        bytes: 18_040,
+        sha256: "0b5529981841afa1b58c76ba85c29bb681ff5f07cd8cde6a10b967d3915b8e1c",
+      },
+      {
+        packageName: "scheduler",
+        path: "cjs/scheduler.production.js",
+        copy: "scheduler.production.js",
+        bytes: 10_181,
+        sha256: "679adff761d31e9426604f80c0e99be44a3e6f4c6834b0218ecf0312a67c171f",
+      },
+      {
+        packageName: "react-dom",
+        path: "cjs/react-dom.production.js",
+        copy: "react-dom.production.js",
+        bytes: 7_326,
+        sha256: "7a05d7f7bb2b02aae84018a88d4815a2181eef48d2cb8172d403eaa2b131eefd",
+      },
+      {
+        packageName: "react-dom",
+        path: "cjs/react-dom-client.production.js",
+        copy: "react-dom-client.production.js",
+        bytes: 625_168,
+        sha256: "a319b413b7a19ee34422d9a12a8e7afd003c07846716d278ba1a0898e8cb6251",
+      },
+    ],
+    modules: ["react", "scheduler", "react-dom", "react-dom/client"],
+    // `ReactDOM` holds the client too, so `ReactDOM.createRoot` is there.
+    globals: { React: ["react"], ReactDOM: ["react-dom", "react-dom/client"] },
+    notices: [
+      {
+        packageName: "react",
+        licence: "MIT",
+        bundled: false,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/react/LICENSE",
+          bytes: 1_088,
+          sha256: "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        },
+      },
+      {
+        packageName: "react-dom",
+        licence: "MIT",
+        bundled: false,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/react-dom/LICENSE",
+          bytes: 1_088,
+          sha256: "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        },
+      },
+      {
+        packageName: "scheduler",
+        licence: "MIT",
+        bundled: false,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/scheduler/LICENSE",
+          bytes: 1_088,
+          sha256: "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+        },
+      },
+    ],
+  },
 };
 
 /** The libraries a design names, once each, in the order the kit writes them. */
@@ -228,7 +312,11 @@ export function canvasLibraryKitScript(
     return { kind: "refused", reason: `${entry.name} has a licence that could end its comment.` };
   }
   const text =
-    entry.form === "classic" ? texts[0] : joinModulePair(entry.global, texts[0], texts[1]);
+    entry.form === "classic"
+      ? texts[0]
+      : entry.form === "module-pair"
+        ? joinModulePair(entry.global, texts[0], texts[1])
+        : joinCommonJs(entry.modules ?? [], entry.globals ?? {}, texts);
   if (text === undefined) {
     return { kind: "refused", reason: `${entry.name} is not in the shape the kit reads.` };
   }
@@ -346,4 +434,56 @@ function joinModulePair(
     `globalThis[${JSON.stringify(global)}] = Object.freeze(Object.assign({ ${passOn} }, __octantKitSecond));`,
     "})();",
   ].join("\n");
+}
+
+const MODULE_NAME = /^[a-z][a-z0-9-]*(?:\/[a-z][a-z0-9-]*)?$/;
+
+/**
+ * CommonJS modules as one classic script that sets each global to the
+ * exports of the modules it names. Each module runs once, in order, in its own
+ * function scope, and its `require` hands it only a module that ran before it.
+ */
+function joinCommonJs(
+  modules: ReadonlyArray<string>,
+  globals: Readonly<Record<string, ReadonlyArray<string>>>,
+  texts: ReadonlyArray<string>,
+): string | undefined {
+  if (modules.length !== texts.length || modules.length === 0) return undefined;
+  if (!modules.every((name) => MODULE_NAME.test(name))) return undefined;
+  const named = new Set(modules);
+  const entries = Object.entries(globals);
+  if (entries.length === 0) return undefined;
+  for (const [global, from] of entries) {
+    if (!IDENTIFIER.test(global) || from.length === 0) return undefined;
+    if (!from.every((name) => named.has(name))) return undefined;
+  }
+  if (texts.some((text) => /\bimport\s*\.\s*meta\b|\bimport\s*\(/.test(text))) return undefined;
+  const parts = [
+    "(function () {",
+    '"use strict";',
+    "var __octantKitModules = {};",
+    "var __octantKitRequire = function (name) {",
+    "  if (Object.prototype.hasOwnProperty.call(__octantKitModules, name)) return __octantKitModules[name];",
+    '  throw new Error("Octant\'s library kit has no module " + name + " here.");',
+    "};",
+  ];
+  modules.forEach((name, index) => {
+    parts.push(
+      `__octantKitModules[${JSON.stringify(name)}] = (function (require) {`,
+      "var module = { exports: {} };",
+      "var exports = module.exports;",
+      texts[index] ?? "",
+      "return module.exports;",
+      "})(__octantKitRequire);",
+    );
+  });
+  for (const [global, from] of entries) {
+    const value =
+      from.length === 1
+        ? `__octantKitModules[${JSON.stringify(from[0])}]`
+        : `Object.freeze(Object.assign({}, ${from.map((name) => `__octantKitModules[${JSON.stringify(name)}]`).join(", ")}))`;
+    parts.push(`globalThis[${JSON.stringify(global)}] = ${value};`);
+  }
+  parts.push("})();");
+  return parts.join("\n");
 }

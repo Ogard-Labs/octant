@@ -223,6 +223,48 @@ describe("Design Studio with the agent", () => {
     expect(html.indexOf("oct-hero")).toBeLessThan(html.indexOf('data-octant-id="cta"'));
   });
 
+  it("makes a component from a layer, places an instance, and detaches one", () => {
+    let current = design();
+    const onUpdateBlock = vi.fn((next: CanvasDesignBlock) => {
+      current = next;
+    });
+    const studio = () => (
+      <DesignStudio assetUrls={new Map()} block={current} onUpdateBlock={onUpdateBlock} />
+    );
+    const view = render(studio());
+    fireEvent.click(screen.getByTestId("design-layer-select-cta"));
+    fireEvent.click(screen.getByTestId("design-studio-assets-toggle"));
+    fireEvent.change(screen.getByTestId("design-studio-component-name"), {
+      target: { value: "Link button" },
+    });
+    fireEvent.click(screen.getByTestId("design-studio-make-component"));
+    expect(current.components?.[0]).toMatchObject({
+      componentId: "link-button",
+      name: "Link button",
+      html: '<a href="#pricing">Pricing</a>',
+    });
+    expect(current.frames[0]?.html).toContain(
+      '<a href="#pricing" data-octant-id="cta" data-octant-component="link-button">',
+    );
+    view.rerender(studio());
+    expect(screen.getByTestId("design-studio-instance-note").textContent).toContain(
+      "This layer is an instance of Link button.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Place Link button" }));
+    expect(current.frames[0]?.html).toContain(
+      '<a href="#pricing" data-octant-id="link-button-1" data-octant-component="link-button">Pricing</a>',
+    );
+    view.rerender(studio());
+    fireEvent.click(screen.getByTestId("design-layer-select-cta"));
+    fireEvent.click(screen.getByTestId("design-studio-detach-instance"));
+    expect(current.frames[0]?.html).toContain(
+      '<a href="#pricing" data-octant-id="cta">Pricing</a>',
+    );
+    expect(current.frames[0]?.html).toContain(
+      'data-octant-id="link-button-1" data-octant-component',
+    );
+  });
+
   it("lists the links that move between frames in Prototype", () => {
     render(<DesignStudio assetUrls={new Map()} block={design()} onUpdateBlock={vi.fn()} />);
     fireEvent.click(screen.getByTestId("design-studio-prototype-toggle"));

@@ -8,6 +8,8 @@ export const DESIGN_STUDIO_ASK_SCENE = "design-studio-ask";
 export const DESIGN_STUDIO_RESPONSIVE_SCENE = "design-studio-responsive";
 /** Assets: page sections, icons, and a generated image. */
 export const DESIGN_STUDIO_ASSETS_SCENE = "design-studio-assets";
+/** Assets with the design's components, and the selected layer an instance of one. */
+export const DESIGN_STUDIO_COMPONENTS_SCENE = "design-studio-components";
 /** A running design switched to Run. */
 export const DESIGN_STUDIO_RUN_SCENE = "design-studio-run";
 /** Explore: directions, each with its own brief and model. */
@@ -37,6 +39,7 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     open: '[data-testid="design-studio-assets-toggle"]',
     waitFor: '[data-testid="design-studio-assets"]',
   },
+  { id: DESIGN_STUDIO_COMPONENTS_SCENE, waitFor: '[data-testid="design-studio-instance-note"]' },
   {
     id: DESIGN_STUDIO_RUN_SCENE,
     open: '[data-testid="design-studio-stage-run"]',

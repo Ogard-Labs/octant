@@ -98,6 +98,8 @@ export * from "./canvasFlowRuntime";
 export * from "./canvasDirectionPolicy";
 export * from "./canvasDesignPolicy";
 export * from "./canvasDesignLayerPolicy";
+export * from "./canvasDesignComponents";
+export * from "./canvasDesignJsx";
 export * from "./canvasDesignFrameKit";
 export * from "./canvasLooks";
 export * from "./canvasLibraryPolicy";

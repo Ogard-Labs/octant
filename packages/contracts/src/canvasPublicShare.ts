@@ -19,6 +19,8 @@ import {
   CANVAS_SHARE_DECK_KIT_REQUIREMENT,
   canvasShareRunningKitIsAdmitted,
   CANVAS_SHARE_RUNNING_KIT_REQUIREMENT,
+  canvasShareReactPrototypesIsAdmitted,
+  CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -170,6 +172,11 @@ export const CanvasPublicShareDocument = Schema.Struct({
   Schema.makeFilter(
     (document) => canvasShareRunningKitIsAdmitted(document.blocks, document.shareSchemaVersion),
     { message: CANVAS_SHARE_RUNNING_KIT_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) =>
+      canvasShareReactPrototypesIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

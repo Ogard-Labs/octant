@@ -558,7 +558,7 @@ as a single running design, shown with Play, for a person who brings one.
 Design Studio edits frames on an artboard with layers, an inspector, fonts,
 comments, agent presence, and restore before a turn
 ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
-Phase 11 built its first part, marked below. The aim is one studio where a
+Phases 11 and 12 built its first two parts, marked below. The aim is one studio where a
 person mocks up, designs, and prototypes with agents, from a first sketch to a
 clickable app and a handoff to code.
 
@@ -603,9 +603,10 @@ clickable app and a handoff to code.
   placed as instances that name it in a
   `data-octant-component` attribute. Editing a component
   updates every instance, an instance may override slot text and the styles its
-  component exposes, and an instance can be detached. The Project's design
-  system components and the frame kit's appear in an **Assets** panel, and
-  `describe` teaches agents to use them.
+  component exposes, and an instance can be detached. The design's own
+  components appear in the **Assets** panel, which also makes a layer a
+  component, and `describe` teaches agents to use them (built). Components
+  from the Project's design system remain.
 - **Page sections in the kit.** The frame kit gains token-only section patterns
   for pages: hero, feature grid, testimonial, pricing, FAQ, and footer, so a
   landing page starts from the same rhythm a deck does.
@@ -628,7 +629,7 @@ clickable app and a handoff to code.
   components in JSX, because that is what agents write best. The host turns the
   JSX into plain script with a pinned transform (Sucrase, MIT) when it serves the
   page, and React (MIT) comes from the library kit. The running tier, its
-  policy, and its containment are unchanged.
+  policy, and its containment are unchanged (built).
 - **Preview on a phone.** **Open on phone** sends the prototype to a paired
   phone, or shows a QR code that the phone app reads, using the installed QR
   library. The phone already opens a design page by single-use ticket in its
@@ -777,8 +778,11 @@ that changes what people can do links a user guide PR.
     Build in Code, and one PDF of chosen frames. No new dependency and no schema
     change. A picture of the marks, dragging to connect and flow transitions,
     sending to a paired phone, and PNGs of chosen frames remain.
-12. **Design Studio, second part.** Components and instances, and React
-    prototypes with their pinned transform.
+12. **Design Studio, second part (built).** Components and instances at Canvas
+    schema 43, and React prototypes with their pinned transform at Canvas
+    schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the
+    library kit, with `react-dom` and `scheduler`, and Sucrase 3.35.1 (MIT) in
+    the server. Components from the Project's design system remain.
 13. **Whiteboards, more charts, data stories, and sheet tools.** The
     `whiteboard` block, waterfall, bullet, and slope charts, data stories, the
     formula bar, named ranges, summaries, and chart from a selection.

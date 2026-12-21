@@ -347,7 +347,8 @@ function sharedDesign(
 ): CanvasStaticExportBlock {
   // A share carries no declared face, so a brand that names one falls back
   // to the faces after it in each stack, as a reader without it would see.
-  const { assets: declared, fonts, ...unfaced } = block;
+  // Components stay behind: their instances are already drawn in the frames.
+  const { assets: declared, fonts, components: _components, ...unfaced } = block;
   const design =
     unfaced.brand === undefined || fonts === undefined
       ? unfaced

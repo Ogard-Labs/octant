@@ -58,6 +58,8 @@ import {
   CANVAS_LOOKS_SCHEMA_VERSION,
   CANVAS_DECK_KIT_SCHEMA_VERSION,
   CANVAS_RUNNING_KIT_SCHEMA_VERSION,
+  CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION,
+  CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -2390,12 +2392,17 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_MAP_SCHEMA_VERSION).toBe(34);
     expect(CANVAS_LOOKS_SCHEMA_VERSION).toBe(35);
     expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBeGreaterThan(CANVAS_LOOKS_SCHEMA_VERSION);
-    // The deck kit and the running kit follow the choice candidates, in turn,
-    // and the newest is the current version.
+    // The deck kit and the running kit follow the choice candidates, in turn.
+    // Design components and React prototypes come later, and the newest is
+    // the current version.
     expect(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION).toBe(36);
     expect(CANVAS_DECK_KIT_SCHEMA_VERSION).toBe(CANVAS_CHOICE_CANDIDATES_SCHEMA_VERSION + 1);
     expect(CANVAS_RUNNING_KIT_SCHEMA_VERSION).toBe(CANVAS_DECK_KIT_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_RUNNING_KIT_SCHEMA_VERSION);
+    expect(CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION).toBe(43);
+    expect(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION).toBe(
+      CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION + 1,
+    );
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION);
   });
 
   it("gates a running design's brand and kit libraries at version 38", () => {
@@ -2432,6 +2439,64 @@ describe("tabs and columns layout groups", () => {
       decodeCanvasDefinition(
         document({ ...still, theme: "brand", brand: { "color-primary": "#1a73e8" } }, 37),
       ),
+    ).not.toThrow();
+  });
+
+  it("gates design components at version 43 and React prototypes at version 44", () => {
+    const site = {
+      blockId: "site",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "design",
+      title: "Site",
+      size: "desktop",
+      frames: [{ frameId: "home", title: "Home", html: "<h1>Home</h1>" }],
+    };
+    const document = (block: Record<string, unknown>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: [{ ...block, schemaVersion }],
+    });
+    const components = {
+      ...site,
+      components: [
+        { componentId: "card", name: "Card", html: "<article>Card</article>", exposes: ["color"] },
+      ],
+    };
+    expect(decodeCanvasDefinition(document(components, 43)).blocks[0]).toMatchObject(components);
+    expect(() => decodeCanvasDefinition(document(components, 42))).toThrow(
+      "Design components require Canvas schema version 43.",
+    );
+    expect(() =>
+      decodeCanvasDefinition(
+        document(
+          { ...components, components: [{ ...components.components[0], exposes: ["Color"] }] },
+          43,
+        ),
+      ),
+    ).toThrow();
+    const running = { ...site, runsScript: true };
+    for (const block of [
+      { ...running, libraries: ["react"] },
+      {
+        ...running,
+        libraries: ["d3"],
+        frames: [
+          {
+            frameId: "home",
+            title: "Home",
+            html: '<div id="root"></div><script type="text/jsx">render(<b>1</b>);</script>',
+          },
+        ],
+      },
+    ]) {
+      expect(decodeCanvasDefinition(document(block, 44)).blocks[0]).toMatchObject(block);
+      expect(() => decodeCanvasDefinition(document(block, 43))).toThrow(
+        "React in the kit and scripts written as JSX require Canvas schema version 44.",
+      );
+    }
+    // The other kit libraries keep their earlier floor.
+    expect(() =>
+      decodeCanvasDefinition(document({ ...running, libraries: ["three"] }, 43)),
     ).not.toThrow();
   });
 

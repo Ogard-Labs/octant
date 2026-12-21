@@ -797,6 +797,12 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
   gap: var(--oct-space-1);
 }
 
+.design-studio__component-make {
+  display: flex;
+  flex-direction: column;
+  gap: var(--oct-space-1);
+}
+
 .design-studio__icon-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(24px, 1fr));

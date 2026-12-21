@@ -24,6 +24,7 @@ import {
   Users,
 } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantInput } from "../../ui/base/OctantInput";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { designFrameTheme } from "../blocks/designDocument";
@@ -53,23 +54,46 @@ const STUDIO_ICONS = [
   { label: "New", icon: Sparkles },
 ] as const;
 
+/** The instance the selected layer is or sits in. */
+export interface StudioSelectedInstance {
+  readonly instanceId: string;
+  readonly componentId: string;
+}
+
 /**
- * The Assets panel: the app's own icons and the kit's page sections, placed
- * into the frame as layers, and Generate image for a selected layer through
- * the thread's image generator.
+ * The Assets panel: the design's own components, placed as instances and
+ * made from the selected layer; the app's own icons and the kit's page
+ * sections, placed into the frame as layers; and Generate image for a
+ * selected layer through the thread's image generator.
  */
 export function StudioAssetsPanel({
   block,
   selectedLayerId,
+  selectedInstance,
   onInsert,
+  onPlaceComponent,
+  onMakeComponent,
+  onDetachInstance,
   onGenerateImage,
 }: {
   readonly block: CanvasDesignBlock;
   readonly selectedLayerId?: string;
+  readonly selectedInstance?: StudioSelectedInstance;
   readonly onInsert: (html: string, label: string) => void;
+  readonly onPlaceComponent: (componentId: string) => void;
+  readonly onMakeComponent: (layerId: string, name: string) => void;
+  readonly onDetachInstance: (instanceId: string) => void;
   readonly onGenerateImage?: (layerId: string, prompt: string) => Promise<DesignStudioAgentOutcome>;
 }) {
   const promptId = useId();
+  const [componentName, setComponentName] = useState("");
+  const components = block.components ?? [];
+  const instanceOf =
+    selectedInstance === undefined
+      ? undefined
+      : (components.find(
+          (component) => String(component.componentId) === selectedInstance.componentId,
+        )?.name ?? selectedInstance.componentId);
   const [imagePrompt, setImagePrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
@@ -85,6 +109,73 @@ export function StudioAssetsPanel({
       className="design-studio__panel design-studio__panel--right"
       data-testid="design-studio-assets"
     >
+      <section className="design-studio__section" data-testid="design-studio-components">
+        <div className="design-studio__section-header">
+          <span className="design-studio__section-title">Components</span>
+          <span className="design-studio__section-count">{components.length}</span>
+        </div>
+        {components.length === 0 ? (
+          <p className="design-studio__panel-note">
+            Make a layer a component to place copies of it that change together.
+          </p>
+        ) : (
+          <div className="design-studio__asset-grid">
+            {components.map((component) => (
+              <OctantButton
+                aria-label={`Place ${component.name}`}
+                data-testid={`design-studio-component-${String(component.componentId)}`}
+                key={String(component.componentId)}
+                onClick={() => onPlaceComponent(String(component.componentId))}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                {component.name}
+              </OctantButton>
+            ))}
+          </div>
+        )}
+        {selectedInstance !== undefined && instanceOf !== undefined ? (
+          <>
+            <p className="design-studio__panel-note" data-testid="design-studio-instance-note">
+              {`${selectedInstance.instanceId === selectedLayerId ? "This layer is" : "This layer sits in"} an instance of ${instanceOf}. Its slots' text and the styles ${instanceOf} lets it set are its own; any other change reaches every instance.`}
+            </p>
+            <OctantButton
+              data-testid="design-studio-detach-instance"
+              onClick={() => onDetachInstance(selectedInstance.instanceId)}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Detach instance
+            </OctantButton>
+          </>
+        ) : selectedLayerId === undefined ? null : (
+          <div className="design-studio__component-make">
+            <OctantInput
+              aria-label="Component name"
+              data-testid="design-studio-component-name"
+              maxLength={80}
+              onChange={(event) => setComponentName(event.target.value)}
+              placeholder="Name the component"
+              value={componentName}
+            />
+            <OctantButton
+              data-testid="design-studio-make-component"
+              disabled={componentName.trim() === ""}
+              onClick={() => {
+                onMakeComponent(selectedLayerId, componentName.trim());
+                setComponentName("");
+              }}
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Make component
+            </OctantButton>
+          </div>
+        )}
+      </section>
       <section className="design-studio__section">
         <div className="design-studio__section-header">
           <span className="design-studio__section-title">Page sections</span>

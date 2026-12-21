@@ -20,7 +20,13 @@ import {
 import { Schema } from "effect";
 import {
   applyDesignFrameLayerOps,
+  designComponentInstanceHtml,
+  designInstanceId,
+  designLayerInstance,
+  detachDesignInstance,
   ensureDesignLayerIds,
+  keepDesignInstanceEdits,
+  makeDesignComponent,
   readDesignFrameLayers,
   type CanvasDesignLayerOp,
 } from "@octant/domain";
@@ -546,16 +552,32 @@ export function DesignStudio({
         setNotice(result.message);
         return undefined;
       }
-      setNotice(undefined);
-      onUpdateBlock(
+      // An edit inside an instance that is not its own becomes its
+      // component's, so every instance takes it rather than losing it.
+      const kept = keepDesignInstanceEdits(
         {
           ...block,
           frames: block.frames.map((frame) =>
             String(frame.frameId) === frameId ? result.frame : frame,
           ),
         },
-        coalesceKey,
+        frameId,
       );
+      if (!kept.ok) {
+        setNotice(kept.message);
+        return undefined;
+      }
+      const changed = kept.componentIds.map(
+        (componentId) =>
+          kept.block.components?.find((component) => String(component.componentId) === componentId)
+            ?.name ?? componentId,
+      );
+      setNotice(
+        changed.length === 0
+          ? undefined
+          : `Changed ${changed.join(" and ")} and every instance of ${changed.length === 1 ? "it" : "them"}. Detach an instance to change it alone.`,
+      );
+      onUpdateBlock(kept.block, coalesceKey);
       return { createdIds: result.createdIds, duplicatedIdMap: result.duplicatedIdMap };
     },
     [block, onUpdateBlock],
@@ -1098,6 +1120,75 @@ export function DesignStudio({
       if (created !== undefined) setSelection({ frameId: activeFrameId, layerId: created });
     },
     [activeFrameId, commitFrameOps, layers, selectedLayer],
+  );
+
+  const selectedInstance = useMemo(
+    () =>
+      selection.layerId === undefined
+        ? undefined
+        : designLayerInstance(normalizedFrameHtml, selection.layerId),
+    [normalizedFrameHtml, selection.layerId],
+  );
+
+  const handlePlaceComponent = useCallback(
+    (componentId: string) => {
+      const component = block.components?.find(
+        (entry) => String(entry.componentId) === componentId,
+      );
+      const html =
+        component === undefined
+          ? undefined
+          : designComponentInstanceHtml(
+              component,
+              designInstanceId(normalizedFrameHtml, componentId),
+            );
+      if (html !== undefined) handleInsertAsset(html);
+    },
+    [block.components, handleInsertAsset, normalizedFrameHtml],
+  );
+
+  /** The design with its active frame's layers named, as the layer list shows them. */
+  const withNamedLayers = useCallback(
+    (): CanvasDesignBlock => ({
+      ...block,
+      frames: block.frames.map((frame) =>
+        String(frame.frameId) === activeFrameId ? { ...frame, html: normalizedFrameHtml } : frame,
+      ),
+    }),
+    [activeFrameId, block, normalizedFrameHtml],
+  );
+
+  const handleMakeComponent = useCallback(
+    (layerId: string, name: string) => {
+      const made = makeDesignComponent(withNamedLayers(), {
+        frameId: activeFrameId,
+        layerId,
+        name,
+      });
+      if (!made.ok) {
+        setNotice(made.message);
+        return;
+      }
+      setNotice(undefined);
+      onUpdateBlock(made.block);
+    },
+    [activeFrameId, onUpdateBlock, withNamedLayers],
+  );
+
+  const handleDetachInstance = useCallback(
+    (instanceId: string) => {
+      const detached = detachDesignInstance(withNamedLayers(), {
+        frameId: activeFrameId,
+        layerId: instanceId,
+      });
+      if (!detached.ok) {
+        setNotice(detached.message);
+        return;
+      }
+      setNotice(undefined);
+      onUpdateBlock(detached.block);
+    },
+    [activeFrameId, onUpdateBlock, withNamedLayers],
   );
 
   const handleLinkLayer = useCallback(
@@ -1932,8 +2023,12 @@ export function DesignStudio({
         {inspectorOpen && stage === "design" && !readOnly && sideTab === "assets" ? (
           <StudioAssetsPanel
             block={block}
+            onDetachInstance={handleDetachInstance}
             onInsert={(html) => handleInsertAsset(html)}
+            onMakeComponent={handleMakeComponent}
+            onPlaceComponent={handlePlaceComponent}
             {...(selection.layerId === undefined ? {} : { selectedLayerId: selection.layerId })}
+            {...(selectedInstance === undefined ? {} : { selectedInstance })}
             {...(host?.generateImage === undefined
               ? {}
               : {

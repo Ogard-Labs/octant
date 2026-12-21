@@ -4,6 +4,7 @@ import { UtcTimestamp } from "./events";
 import {
   CanvasActor,
   CanvasBlockId,
+  CanvasDesignComponentId,
   CanvasDesignFrameId,
   CanvasEdgeId,
   CanvasId,
@@ -357,6 +358,16 @@ export const CANVAS_DECK_KIT_SCHEMA_VERSION = 37;
 // into the page it serves, and name the libraries of the offline kit, which
 // the host writes in ahead of its script.
 export const CANVAS_RUNNING_KIT_SCHEMA_VERSION = 38;
+// Versions 39 to 42 belong to the office work: documents, sheets, and
+// dashboards.
+// Version 43 lets a design define components: markup an instance in a frame
+// names in its `data-octant-component` attribute. Instances are stored as
+// drawn, so a reader that knows nothing of components still draws them.
+export const CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION = 43;
+// Version 44 adds React prototypes: React in the offline kit, and a running
+// design's scripts written as JSX (`<script type="text/jsx">`), which the host
+// turns into plain script when it serves the page.
+export const CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION = 44;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -2885,12 +2896,44 @@ export type CanvasDesignFont = typeof CanvasDesignFont.Type;
 
 /**
  * The libraries of the offline kit a running design may name, in the order
- * the host writes them into its page: three.js (`THREE`), D3 (`d3`), and
- * anime.js (`anime`), each a global its script reads.
+ * the host writes them into its page: three.js (`THREE`), D3 (`d3`),
+ * anime.js (`anime`), and, from version 44, React (`React` and `ReactDOM`),
+ * each a global its script reads.
  */
-export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime"] as const;
+export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime", "react"] as const;
 export const CanvasDesignKitLibrary = Schema.Literals(CANVAS_DESIGN_KIT_LIBRARIES);
 export type CanvasDesignKitLibrary = typeof CanvasDesignKitLibrary.Type;
+
+/** The script type a running design writes JSX in, from version 44. */
+export const CANVAS_DESIGN_JSX_SCRIPT_TYPE = "text/jsx";
+const JSX_SCRIPT = /<script\b[^>]*\btype\s*=\s*["']?text\/jsx\b/i;
+
+/** Whether markup holds a script written as JSX. */
+export function canvasDesignMarkupHasJsx(markup: string): boolean {
+  return JSX_SCRIPT.test(markup);
+}
+
+export const CANVAS_MAX_DESIGN_COMPONENTS = 24;
+export const CANVAS_MAX_DESIGN_COMPONENT_EXPOSES = 8;
+
+/**
+ * A component of a design, from version 43: markup with named slots
+ * (`data-octant-slot`), which instances in the frames repeat. `exposes` names
+ * the style properties an instance may set for itself; an edit to the
+ * component keeps those and each slot's text in every instance.
+ */
+export const CanvasDesignComponent = Schema.Struct({
+  componentId: CanvasDesignComponentId,
+  name: CanvasMockupText,
+  html: CanvasDesignMarkup,
+  exposes: Schema.optional(
+    Schema.Array(Schema.String.check(Schema.isPattern(/^-?[a-z][a-z-]{0,39}$/))).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_DESIGN_COMPONENT_EXPOSES),
+    ),
+  ),
+});
+export type CanvasDesignComponent = typeof CanvasDesignComponent.Type;
 
 export const CanvasDesignBlock = Schema.Struct({
   ...CanvasBlockFields,
@@ -2913,6 +2956,13 @@ export const CanvasDesignBlock = Schema.Struct({
   ),
   fonts: Schema.optional(
     Schema.Array(CanvasDesignFont).check(Schema.isMaxLength(CANVAS_MAX_DESIGN_FONTS)),
+  ),
+  /** The design's components, from version 43. */
+  components: Schema.optional(
+    Schema.Array(CanvasDesignComponent).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(CANVAS_MAX_DESIGN_COMPONENTS),
+    ),
   ),
   frames: Schema.Array(CanvasDesignFrame).check(
     Schema.isMinLength(1),
@@ -4544,7 +4594,40 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: (definition) => definition.blocks.some(canvasDesignUsesRunningKit),
     requirement: `Running brands and kit libraries require Canvas schema version ${String(CANVAS_RUNNING_KIT_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesComponents),
+    requirement: `Design components require Canvas schema version ${String(CANVAS_DESIGN_COMPONENTS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesReactPrototype),
+    requirement: `React in the kit and scripts written as JSX require Canvas schema version ${String(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a design defines components, which schema version 43 introduced. */
+export function canvasDesignUsesComponents(block: Record<string, unknown>): boolean {
+  return block.kind === "design" && block.components !== undefined;
+}
+
+/**
+ * Whether a design uses what schema version 44 introduced: React from the kit,
+ * or a script written as JSX.
+ */
+export function canvasDesignUsesReactPrototype(block: Record<string, unknown>): boolean {
+  if (block.kind !== "design") return false;
+  if (Array.isArray(block.libraries) && block.libraries.includes("react")) return true;
+  if (!Array.isArray(block.frames)) return false;
+  return block.frames.some(
+    (frame: unknown) =>
+      typeof frame === "object" &&
+      frame !== null &&
+      "html" in frame &&
+      typeof frame.html === "string" &&
+      canvasDesignMarkupHasJsx(frame.html),
+  );
+}
 
 /** Whether a design uses what schema version 38 introduced: a brand while it runs script, or kit libraries. */
 export function canvasDesignUsesRunningKit(block: Record<string, unknown>): boolean {

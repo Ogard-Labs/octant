@@ -76,6 +76,7 @@ import { renderArtifactDocument, type ArtifactDocumentRender } from "./artifactD
 import type { CanvasDesignFontResolutionTarget } from "./canvasFontCatalogService";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import { renderCanvasDesignExportFrames, renderCanvasDesignPage } from "./canvasDesignPage";
+import { loadCanvasJsxTransform } from "./canvasDesignJsx";
 import { CanvasExportEventStore } from "./canvasExportEventStore";
 import type {
   CanvasExportPictureFrame,
@@ -412,6 +413,9 @@ export class CanvasExportService {
     // the theme of the window that asked.
     const frameTheme =
       canvasLookFrameTheme(document.definition?.designSystem) ?? request.frameTheme;
+    // A running design written in JSX is drawn as plain script, from a
+    // transform that loads only for one.
+    await loadCanvasJsxTransform(document.blocks);
     const rendered = isCanvasExportPictureFormat(request.format)
       ? await this.#renderPictures(document, request.format, frameTheme)
       : renderText(
