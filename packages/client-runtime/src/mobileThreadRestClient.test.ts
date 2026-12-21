@@ -77,6 +77,32 @@ describe("changing a thread's place in the list from the phone", () => {
     });
   });
 
+  it("marks the Undo of a Settle, and sends the plain reopen when an older host refuses the mark", async () => {
+    const { transport, sent } = recordingTransport(
+      () => new Response(JSON.stringify({ message: "This thread is archived." }), { status: 400 }),
+    );
+    const result = await setMobileThreadRest({
+      transport,
+      row: { mode: "code", threadId, version: 3 },
+      action: { kind: "reopen", undoesSettle: true },
+    });
+    expect(sent.map((entry) => entry.body)).toEqual([
+      { kind: "reopen-code-thread", undoesSettle: true, threadId, expectedVersion: 3 },
+      { kind: "reopen-code-thread", threadId, expectedVersion: 3 },
+    ]);
+    expect(result).toEqual({ status: "refused", message: "This thread is archived." });
+
+    const plain = recordingTransport(() => new Response("{}", { status: 400 }));
+    await setMobileThreadRest({
+      transport: plain.transport,
+      row: { mode: "chat", threadId, version: 1 },
+      action: { kind: "reopen" },
+    });
+    expect(plain.sent.map((entry) => entry.body)).toEqual([
+      { kind: "reopen-chat-thread", threadId, expectedVersion: 1 },
+    ]);
+  });
+
   it("says the thread changed when the host answers that the version is stale", async () => {
     const { transport } = recordingTransport(() => new Response("{}", { status: 409 }));
     const result = await setMobileThreadRest({

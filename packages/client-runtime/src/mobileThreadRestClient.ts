@@ -25,7 +25,8 @@ export type MobileThreadRestAction =
   | { readonly kind: "snooze"; readonly until: string }
   | { readonly kind: "wake" }
   | { readonly kind: "put-away" }
-  | { readonly kind: "reopen" }
+  /** `undoesSettle`: the Undo of a Settle, which leaves the row's place and age alone. */
+  | { readonly kind: "reopen"; readonly undoesSettle?: true }
   | { readonly kind: "pin"; readonly pinned: boolean }
   | { readonly kind: "auto-settle"; readonly autoSettle: "default" | "never" }
   | { readonly kind: "rename"; readonly title: string }
@@ -80,8 +81,10 @@ export async function setMobileThreadRest(input: {
       message: "Only a Code thread can be marked done from the phone. Settle this one instead.",
     };
   }
-  return postThreadCommand(input.transport, input.row, {
+  const undoesSettle = input.action.kind === "reopen" && input.action.undoesSettle === true;
+  const result = await postThreadCommand(input.transport, input.row, {
     kind,
+    ...(undoesSettle ? { undoesSettle: true } : {}),
     ...(input.action.kind === "snooze" ? { until: input.action.until } : {}),
     ...(input.action.kind === "pin" ? { pinned: input.action.pinned } : {}),
     ...(input.action.kind === "auto-settle" ? { autoSettle: input.action.autoSettle } : {}),
@@ -89,6 +92,12 @@ export async function setMobileThreadRest(input: {
     ...(input.action.kind === "archive" ? { lifecycle: "archived" } : {}),
     ...(input.action.kind === "unarchive" ? { lifecycle: "active" } : {}),
   });
+  // A host that predates `undoesSettle` refuses a reopen that carries it, so
+  // the plain reopen follows: the thread still comes back, as activity. A
+  // refusal for any other reason is refused again in its words.
+  return undoesSettle && result.status === "refused"
+    ? postThreadCommand(input.transport, input.row, { kind })
+    : result;
 }
 
 /**
