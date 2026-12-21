@@ -11,6 +11,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { readableModelId } from "./providerModelLabel";
 import "./composer-pool-control.css";
 
 export interface ComposerPoolControlProps {
@@ -45,6 +46,9 @@ function initialSelection(
 
 export function ComposerPoolControl(props: ComposerPoolControlProps) {
   const [open, setOpen] = useState(false);
+  // Turning the switch on opens the editor that asks for the models; the
+  // switch shows that choice while the editor is open and goes back on cancel.
+  const [turningOn, setTurningOn] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedKeys, setSelectedKeys] = useState<ReadonlySet<string>>(new Set());
   const [mixedVendorAllowed, setMixedVendorAllowed] = useState(false);
@@ -54,6 +58,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
   const statusId = useId();
   const applyHintId = useId();
   const higherCostHintId = useId();
+  const titleId = useId();
 
   // A local binding narrows where the property does not, and a narrowed value
   // is the answer here: asserting past `undefined` claims knowledge the
@@ -63,7 +68,10 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
 
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (!next) return;
+    if (!next) {
+      setTurningOn(false);
+      return;
+    }
     // Reopening always starts from the persisted pool (or the current route),
     // so a prior draft never leaks into a fresh editing session.
     setSelectedKeys(initialSelection(props.model, props.pool));
@@ -134,6 +142,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
       const accepted = await props.onApply(pool);
       if (accepted) {
         setOpen(false);
+        setTurningOn(false);
       } else {
         setError(
           pool === undefined
@@ -182,7 +191,7 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
         onOpenChange={handleOpenChange}
         open={open}
         side="top"
-        title="Multi-model pool editor"
+        titledBy={titleId}
         trigger={
           <>
             <Layers aria-hidden="true" size={16} />
@@ -199,6 +208,9 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
         triggerLabel="Use multiple models"
         {...(disabledReason === undefined ? {} : { triggerTooltip: disabledReason })}
       >
+        <h2 className="composer-pool-control__title" id={titleId}>
+          Use multiple models
+        </h2>
         {ready === undefined ? null : (
           <>
             <label className="composer-pool-control__search">
@@ -216,6 +228,8 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
                 const key = candidateKey(view.candidate);
                 const gatedByMixedVendor = view.requiresMixedVendor && !mixedVendorAllowed;
                 const checkboxDisabled = !view.selectable || gatedByMixedVendor || applying;
+                // Named as the picker and the composer's pill name it.
+                const name = `${view.providerName} — ${readableModelId(view.modelName)}`;
                 return (
                   <li className="composer-pool-control__option" key={key}>
                     <label
@@ -224,14 +238,14 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
                       }`}
                     >
                       <OctantCheckbox
-                        aria-label={`${view.providerName} — ${view.modelName}`}
+                        aria-label={name}
                         checked={selectedKeys.has(key)}
                         className="window-no-drag"
                         disabled={checkboxDisabled}
                         onChange={(event) => toggleCandidate(view, event.currentTarget.checked)}
                       />
-                      <span>
-                        {view.providerName} — {view.modelName}
+                      <span title={String(view.candidate.modelId)}>
+                        {name}
                         {view.isCurrent
                           ? view.hiddenCurrent
                             ? " (current · hidden in Settings)"
@@ -302,7 +316,6 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
                 aria-describedby={applyHintId}
                 disabled={selectedCount < 2 || applying}
                 onClick={applySelection}
-                size="sm"
                 type="button"
               >
                 Apply pool
@@ -314,7 +327,6 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
                 <OctantButton
                   disabled={applying}
                   onClick={() => void apply(undefined)}
-                  size="sm"
                   type="button"
                   variant="secondary"
                 >
@@ -328,11 +340,14 @@ export function ComposerPoolControl(props: ComposerPoolControlProps) {
       {/* On asks which models share the turns, since a pool of one is no
           pool; off goes back to the thread's one model at once. */}
       <OctantSwitch
-        checked={active}
+        checked={active || turningOn}
         disabled={switchDisabled || applying}
         label="Multiple models"
         onCheckedChange={(checked) => {
-          if (checked) handleOpenChange(true);
+          if (checked) {
+            handleOpenChange(true);
+            setTurningOn(true);
+          } else if (turningOn && !active) handleOpenChange(false);
           else void apply(undefined);
         }}
       />
