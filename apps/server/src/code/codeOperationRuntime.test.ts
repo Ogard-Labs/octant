@@ -26617,6 +26617,56 @@ describe("continuing a Code turn a restart cut off", () => {
     }
   });
 
+  it.each([
+    ["leaves a turn the shutdown cut off open for the harness, as a crash does", false, []],
+    [
+      "still tells the harness a turn its person stopped before the shutdown ended",
+      true,
+      ["ended"],
+    ],
+  ] as const)("%s", async (_, stoppedFirst, expected) => {
+    const first = provider();
+    const settled = Promise.withResolvers<void>();
+    const harness: string[] = [];
+    const host = runtimeFixture({
+      provider: providerDriver(first.connection),
+      onProjectHookTurnSettled: async () => settled.resolve(),
+      nativeHarness: {
+        contextFor: () => [],
+        turnStarted: () => undefined,
+        turnCompleted: async () => undefined,
+        turnEnded: () => harness.push("ended"),
+      },
+    });
+    try {
+      await host.runtime.execute(windowId, start(61));
+      await vi.waitFor(() => expect(first.connection.send).toHaveBeenCalledOnce());
+      if (stoppedFirst) {
+        await host.runtime.execute(windowId, {
+          kind: "cancel-provider-turn",
+          operationId: operationId(62),
+          threadId,
+          checkoutId,
+        });
+      }
+      // The driver answers the shutdown's interrupt at once, while the
+      // journal is still open: the turn's end reaches the harness in time.
+      vi.mocked(first.connection.interrupt).mockImplementation(() =>
+        Queue.offer(
+          first.queue,
+          providerEvent({ kind: "interrupted", message: "The provider request was cancelled." }),
+        ),
+      );
+      await host.runtime.close();
+      await settled.promise;
+      // A cut-off turn stays open for the harness, as a crash leaves it, so
+      // the next start asks for recovery; a person's Stop still ended it.
+      expect(harness).toEqual(expected);
+    } finally {
+      host.close();
+    }
+  });
+
   it("still reads a turn as cut off when its provider reports the shutdown's cancellation", async () => {
     const first = provider();
     // The turn's settlement has run to its end, the provider's event included.
