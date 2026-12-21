@@ -256,6 +256,41 @@ describe("canvasSpreadsheetIo", () => {
     ]);
   });
 
+  it("keeps a date column's dates under a range in a number format of its own", () => {
+    const block = decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "orders",
+      kind: "spreadsheet",
+      title: "Orders",
+      sheets: [
+        {
+          sheetId: "s1",
+          name: "Orders",
+          columns: [
+            { id: "c1", label: "Placed", type: "date" },
+            { id: "c2", label: "Amount", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["2026-01-01", 1200] },
+            { id: "r2", cells: ["2026-02-15", 980.5] },
+          ],
+          // The range covers every date in the column as well as the amounts.
+          cellFormats: [{ range: "A1:B2", format: "compact" }],
+        },
+      ],
+    });
+    const xlsx = buildCanvasSpreadsheetXlsx(block);
+
+    const reopened = parseCanvasSpreadsheetXlsx(xlsx, { blockId: "orders", title: "Orders" });
+    expect(reopened.ok).toBe(true);
+    if (!reopened.ok) return;
+    const sheet = reopened.block.sheets[0];
+    expect(sheet?.columns[0]).toMatchObject({ type: "date" });
+    expect(sheet?.rows.map((row) => row.cells[0])).toEqual(["2026-01-01", "2026-02-15"]);
+    expect(sheet?.rows.map((row) => row.cells[1])).toEqual([1200, 980.5]);
+    expect(sheet?.cellFormats).toEqual([{ range: "A1:B2", format: "compact" }]);
+  });
+
   it("works out a workbook's date arithmetic from its dates", () => {
     const cell = (ref: string, inner: string, style = "") =>
       `<c r="${ref}"${style === "" ? "" : ` s="${style}"`}>${inner}</c>`;

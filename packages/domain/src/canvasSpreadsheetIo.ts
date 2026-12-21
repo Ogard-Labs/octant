@@ -1190,7 +1190,9 @@ function sharedColumnFormat(
   for (let row = firstRow; row <= lastRow; row += 1) {
     const entry = grid.get(row)?.get(col);
     if (entry === undefined || entry.hasFormula || entry.cell === null) continue;
-    if (ownFormat(row, col)) continue;
+    // A range's format reaches only numbers, so a date under one still wears
+    // its column's date style and says what the column is.
+    if (ownFormat(row, col) && entry.format?.kind !== "date") continue;
     if (typeof entry.cell !== "number" || entry.format === undefined) return undefined;
     if (shared === undefined) shared = entry.format;
     else if (!sameFormat(shared, entry.format)) return undefined;

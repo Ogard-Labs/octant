@@ -293,6 +293,9 @@ function wholeNumbersIn(sheet: CanvasSpreadsheetSheet, col: number): boolean {
 /**
  * Each cell a range gives its own format, by `row:col`, with the Excel number
  * format it is drawn in; a later range wins where two overlap, as in the grid.
+ * Only a cell that reads as a number takes it, as only a number changes in
+ * the grid: a date, text, or an error keeps its column's style, so a date
+ * column under a range still opens as dates.
  */
 function cellNumberFormats(sheet: CanvasSpreadsheetSheet): ReadonlyMap<string, string | undefined> {
   const codes = new Map<string, string | undefined>();
@@ -304,8 +307,11 @@ function cellNumberFormats(sheet: CanvasSpreadsheetSheet): ReadonlyMap<string, s
     for (let row = range.startRow; row <= lastRow; row += 1) {
       for (let col = range.startCol; col <= lastCol; col += 1) {
         const value = spreadsheetCellDisplayValue(sheet.rows[row]?.cells[col]);
-        const whole = typeof value !== "number" || Number.isInteger(value);
-        codes.set(`${String(row)}:${String(col)}`, xlsxCellNumberFormat(entry, whole));
+        if (typeof value !== "number") continue;
+        codes.set(
+          `${String(row)}:${String(col)}`,
+          xlsxCellNumberFormat(entry, Number.isInteger(value)),
+        );
       }
     }
   }
