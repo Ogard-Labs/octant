@@ -1,4 +1,6 @@
 import {
+  decodeCodeCheckoutId,
+  decodeCodeOperationResult,
   decodeCodeProjectPullRequestDetailView,
   decodeCodeProjectPullRequestSwitchesView,
   decodeCodeProjectPullRequestView,
@@ -61,6 +63,9 @@ function detailView(
     readonly diffTruncated?: boolean;
     readonly linkedThreads?: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
     readonly headSha?: string;
+    readonly pullRequestState?: CodeProjectPullRequestDetailObserved["pullRequestState"];
+    readonly bodySha256?: string;
+    readonly updatedAt?: string;
   } = {},
 ) {
   return decodeCodeProjectPullRequestDetailView({
@@ -74,7 +79,9 @@ function detailView(
       number: 12,
       url: "https://github.com/octant/octant/pull/12",
       title: "List active pull requests",
-      pullRequestState: "open",
+      pullRequestState: overrides.pullRequestState ?? "open",
+      ...(overrides.bodySha256 === undefined ? {} : { bodySha256: overrides.bodySha256 }),
+      ...(overrides.updatedAt === undefined ? {} : { updatedAt: overrides.updatedAt }),
       baseRepository: "octant/octant",
       baseBranch: "development",
       headRepository: "octant/octant",
@@ -132,6 +139,112 @@ const actionContext = async () =>
     repositoryLabels: ["bug"],
     reviewThreads: [],
   }) as const;
+
+describe("redrafting a pull request description", () => {
+  const checkoutId = decodeCodeCheckoutId("30000000-0000-4000-8000-000000000001");
+  const opener = { ...linkedThreadOne, openedByPerson: { checkoutId } };
+  const bodySha256 = "a".repeat(64);
+  const updatedAt = "2026-08-22T07:00:00.000Z";
+  const eligible = { linkedThreads: [linkedThreadTwo, opener], bodySha256, updatedAt };
+  const button = { name: "Redraft description" };
+  const replace = { name: "Replace description" };
+  const drafted = decodeCodeOperationResult({
+    kind: "git-draft-state",
+    purpose: "pull-request",
+    operationId: "40000000-0000-4000-8000-000000000001",
+    state: "completed",
+    title: "Never send this title",
+    body: "Drafted body.",
+  });
+
+  it.each([
+    { ...eligible, linkedThreads: [linkedThreadOne] },
+    { ...eligible, pullRequestState: "merged" as const },
+    { ...eligible, pullRequestState: "closed" as const },
+    { linkedThreads: [opener] },
+  ])("hides Redraft without an open, person-created pull request and a write token", async (options) => {
+    const view = detailView("Existing body.", options);
+    const draftDescription = vi.fn(async () => drafted);
+    renderPage({ load: async () => view, refresh: async () => view, draftDescription, act: vi.fn() });
+    expect(await screen.findByText("Existing body.")).toBeVisible();
+    expect(screen.queryByRole("button", button)).toBeNull();
+    expect(draftDescription).not.toHaveBeenCalled();
+  });
+
+  it("drafts once on request and replaces only the edited body against the original hash", async () => {
+    const user = userEvent.setup();
+    const initial = detailView("Original body.", eligible);
+    const newer = detailView("Changed body.", { ...eligible, bodySha256: "b".repeat(64) });
+    const refresh = vi.fn(async () => newer).mockResolvedValueOnce(initial);
+    const draftDescription = vi.fn(async () => drafted);
+    const send = vi.fn(async () => ({ status: "done" as const }));
+    renderPage({ load: async () => initial, refresh, draftDescription, act: send });
+    const start = await screen.findByRole("button", button);
+    expect(draftDescription).not.toHaveBeenCalled();
+    await user.click(start);
+    expect(draftDescription).toHaveBeenCalledWith({ threadId: opener.threadId, checkoutId });
+    expect(send).not.toHaveBeenCalled();
+    expect(await screen.findByText("Current")).toBeVisible();
+    const draft = screen.getByRole("textbox", { name: "Draft" });
+    expect(draft).toHaveValue("Drafted body.");
+    await user.clear(draft);
+    await user.type(draft, "My edits.");
+    await user.click(screen.getByRole("tab", { name: "Timeline" }));
+    await user.click(screen.getByRole("tab", { name: "Summary" }));
+    await refreshDetail(user);
+    expect(draftDescription).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("Original body.")).toBeVisible();
+    await user.click(screen.getByRole("button", replace));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenCalledWith({ kind: "edit", ...query, body: "My edits.", expectedBodySha256: bodySha256 });
+    expect(await screen.findByText("Replaced the description.")).toBeVisible();
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["dock", "side-panel"] as const)("cancels without a write in the %s", async (layout) => {
+    const user = userEvent.setup();
+    const view = detailView("", { ...eligible, pullRequestState: "draft" });
+    const send = vi.fn();
+    const draftDescription = vi.fn(async () => drafted);
+    renderPage({ layout, load: async () => view, refresh: async () => view, draftDescription, act: send });
+    await user.click(await screen.findByRole("button", button));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("button", replace)).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(draftDescription).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the timestamp without a hash and explains a stale replacement", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Original.", { linkedThreads: [opener], updatedAt });
+    const send = vi.fn(async () => ({ status: "refused", reason: "stale" } as const));
+    renderPage({ load: async () => view, refresh: async () => view, draftDescription: async () => drafted, act: send });
+    await user.click(await screen.findByRole("button", button));
+    await user.click(await screen.findByRole("button", replace));
+    expect(send).toHaveBeenCalledWith({ kind: "edit", ...query, body: "Drafted body.", expectedUpdatedAt: updatedAt });
+    expect(await screen.findByText("The description changed on GitHub since you opened it. Refresh, then redraft.")).toBeVisible();
+  });
+
+  it("disables the pending request and reports a missing draft without writing", async () => {
+    const user = userEvent.setup();
+    const view = detailView("Original.", eligible);
+    const send = vi.fn();
+    const pending = Promise.withResolvers<typeof drafted>();
+    const draftDescription = vi.fn(() => pending.promise);
+    renderPage({ load: async () => view, refresh: async () => view, draftDescription, act: send });
+    await user.click(await screen.findByRole("button", button));
+    expect(await screen.findByRole("button", { name: "Drafting…" })).toBeDisabled();
+    pending.resolve(decodeCodeOperationResult({
+      kind: "git-draft-state",
+      purpose: "pull-request",
+      operationId: "40000000-0000-4000-8000-000000000002",
+      state: "unavailable",
+    }));
+    expect(await screen.findByText("No description was drafted. Try again, or edit it on GitHub.")).toBeVisible();
+    expect(send).not.toHaveBeenCalled();
+    expect(draftDescription).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe("the checks summary", () => {
   const of = (

@@ -10,7 +10,19 @@ import type {
   CodeThreadId,
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
+import { decodeCodeOperationId } from "@octant/contracts/code-operations";
+import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
+
+export function pullRequestDescriptionDraft(codeClient: CodeClient) {
+  return (scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId }) =>
+    codeClient.executeOperation({
+      kind: "draft-git-text",
+      operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),
+      purpose: "pull-request",
+      ...scope,
+    });
+}
 
 /**
  * The host's optional pull-request review methods, bound so a review view
@@ -38,6 +50,7 @@ export function projectPullRequestReviewActions(input: {
       : {
           loadActionContext: codeClient.readProjectPullRequestActionContext.bind(codeClient),
           act: codeClient.actOnProjectPullRequest.bind(codeClient),
+          draftDescription: pullRequestDescriptionDraft(codeClient),
         }),
     ...(codeClient.setProjectPullRequestMergeWhenReady === undefined
       ? {}

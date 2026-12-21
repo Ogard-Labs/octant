@@ -1378,17 +1378,34 @@ const SCENE_PULL_REQUEST_ACTIONS: PullRequestActions = {
  * A pull request opened beside a thread in its own `#42` side-panel tab,
  * showing the styled GFM prose (table, blockquote, inline code, task list).
  */
-function PullRequestSidePanelScene() {
+function PullRequestSidePanelScene({ redraft = false }: { readonly redraft?: boolean } = {}) {
   const detail = SCENE_PULL_REQUEST_DETAIL_VIEW.detail;
   if (detail.state !== "observed") return null;
   return (
     <PullRequestActionsContext.Provider value={SCENE_PULL_REQUEST_ACTIONS}>
       <ToolPane label="#42">
         <ProjectPullRequestReviewPane
-          detail={detail}
+          detail={redraft ? {
+            ...detail,
+            bodySha256: "a".repeat(64),
+            description: "## Summary\n\nGroup Environment into five sections in work order.",
+          } : detail}
           freshness={SCENE_PULL_REQUEST_DETAIL_VIEW.freshness}
           layout="side-panel"
-          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads}
+          linkedThreads={SCENE_PULL_REQUEST_DETAIL_VIEW.linkedThreads.map((thread) => redraft
+            ? { ...thread, openedByPerson: { checkoutId: SURFACE_IDS.checkout } }
+            : thread)}
+          {...(redraft ? {
+            onAct: async () => ({ status: "done" as const }),
+            onRedraftDescription: async () => ({
+              kind: "git-draft-state" as const,
+              operationId: SURFACE_IDS.operation,
+              purpose: "pull-request" as const,
+              state: "completed" as const,
+              title: detail.title,
+              body: "## Summary\n\nGroup Environment in work order and open pull requests beside the thread.\n\n## Checks\n\n- [x] Verify the side panel layout",
+            }),
+          } : {})}
           onMerge={async () => ({
             status: "refused",
             reason: "not-open",
@@ -1928,6 +1945,11 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "pull-request-side-panel",
     render: () => <PullRequestSidePanelScene />,
     settled: drawn(".pr-detail__prose table"),
+  },
+  {
+    id: "pull-request-redraft",
+    render: () => <PullRequestSidePanelScene redraft />,
+    settled: drawn(".pr-redraft__actions button"),
   },
   {
     id: "pull-request-menu",

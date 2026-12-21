@@ -41,7 +41,7 @@ import {
 import type { CodeThreadRestOutcome } from "../code/useCodeController";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import type { ProjectPullRequestPersonAction } from "../code/ProjectPullRequestActions";
-import { ProjectPullRequestReviewPane } from "../code/ProjectPullRequestReviewPane";
+import { ProjectPullRequestReviewPane, type ProjectPullRequestReviewPaneProps } from "../code/ProjectPullRequestReviewPane";
 import { OctantAlert } from "../ui/base/OctantAlert";
 
 export interface DockProjectPullRequestReviewToolProps {
@@ -79,6 +79,7 @@ export interface DockProjectPullRequestReviewToolProps {
   readonly loadActionContext?: (
     query: CodeProjectPullRequestActionContextQuery,
   ) => Promise<CodeProjectPullRequestActionContext>;
+  readonly draftDescription?: ProjectPullRequestReviewPaneProps["onRedraftDescription"];
   readonly act?: (
     command: CodeProjectPullRequestActionCommand,
   ) => Promise<CodeProjectPullRequestActionOutcome>;
@@ -844,10 +845,11 @@ function PullRequestReviewTool(props: DockProjectPullRequestReviewToolProps) {
                 );
               },
             })}
-        {...(props.loadActionContext === undefined || props.act === undefined
+        {...(props.draftDescription === undefined ? {} : { onRedraftDescription: props.draftDescription })}
+        {...(props.act === undefined
           ? {}
           : {
-              onLoadActionContext: readActionContext,
+              ...(props.loadActionContext === undefined ? {} : { onLoadActionContext: readActionContext }),
               onAct: (action: ProjectPullRequestPersonAction) => {
                 const act = props.act;
                 return act === undefined
