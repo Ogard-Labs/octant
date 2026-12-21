@@ -484,10 +484,18 @@ device, on by default. When the person hides developer tools, the
 overview shows **Folders** and keeps the same Git repository. It omits
 Project actions and review settings. Drafts omit routine branch controls.
 Environment hides checkout details, changes and pull requests.
-The dock stops suggesting Review, Pull requests, Tests, Debug and simulator
-tools. An explicit branch or managed worktree choice remains visible so the
-person can see where the work will run. Open tabs and sessions keep running.
+The side and bottom panels stop suggesting Review, Pull requests, Tests, Debug
+and simulator tools. Neither panel suggests Review for a plain folder without
+linked repositories. An explicit branch or managed worktree choice remains
+visible so the person can see where the work will run. Open tabs and sessions keep running.
 The setting grants or revokes no permission and leaves other devices alone.
+
+When the host confirms a plain folder with no linked repository, start in
+that folder even if the Project remembers a managed worktree by default.
+Omit worktree and multi-model worktree controls. Ask the person to revisit
+an explicit branch or worktree request before sending. Environment still shows
+the working folder and offers changes where the thread allows them. Missing
+or failed Git information alone does not confirm a plain folder.
 
 A Work Project keeps its existing host setting, off by default, set only
 by a person. It controls saved Project actions. The thread's tools still

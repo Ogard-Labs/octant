@@ -4097,6 +4097,11 @@ export class CodeService {
           kind: "worktree-remote-facts-retrieved",
           projectId: command.projectId,
           facts: prepared.worktreeRemoteFacts ?? { remotes: [] },
+          ...(prepared.checkout.kind === "plain-folder" &&
+          prepared.checkout.availability === "available" &&
+          !prepared.linkedCheckouts?.length
+            ? { plainFolder: true as const }
+            : {}),
         };
       }
       if (command.kind === "list-code-worktree-refs") {

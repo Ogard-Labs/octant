@@ -367,6 +367,7 @@ export function normalizeEnvironmentPresentationState(
 
 export interface EnvironmentSectionCapabilities {
   readonly hasBoundRoot: boolean;
+  readonly hasGitCheckout?: boolean;
   readonly hasAuthoritativeContext?: boolean;
   readonly hasProjectMemory?: boolean;
 }
@@ -423,35 +424,21 @@ export function filterEnvironmentSections(
       section("recap", "Recap", true),
     ];
   }
+  const hasGitCheckout = capabilities.hasBoundRoot && capabilities.hasGitCheckout !== false;
   return [
-    section(
-      "git",
-      "Git",
-      capabilities.hasBoundRoot,
-      "Open a repository Project to view Git facts.",
-    ),
-    section(
-      "changes",
-      "Changes",
-      capabilities.hasBoundRoot,
-      "Open a repository Project to view changes.",
-    ),
+    section("git", "Git", hasGitCheckout, "Open a repository Project to view Git facts."),
+    section("changes", "Changes", hasGitCheckout, "Open a repository Project to view changes."),
     section(
       "checkout",
       "Checkout",
-      capabilities.hasBoundRoot,
+      hasGitCheckout,
       "Open a repository Project to view the checkout.",
     ),
-    section(
-      "branch",
-      "Branch",
-      capabilities.hasBoundRoot,
-      "Open a repository Project to view the branch.",
-    ),
+    section("branch", "Branch", hasGitCheckout, "Open a repository Project to view the branch."),
     section(
       "commit-readiness",
       "Commit readiness",
-      capabilities.hasBoundRoot,
+      hasGitCheckout,
       "Open a repository Project to view commit readiness.",
     ),
     section(
@@ -463,7 +450,7 @@ export function filterEnvironmentSections(
     section(
       "repository",
       "Repository",
-      capabilities.hasBoundRoot,
+      hasGitCheckout,
       "Open a repository Project to view the repository.",
     ),
     section(
@@ -616,6 +603,7 @@ export interface CodeEnvironmentProjectionInput {
 export interface CodeEnvironmentProjection {
   readonly identity: EnvironmentCompactIdentity;
   readonly sections: ReadonlyArray<EnvironmentSectionDescriptor>;
+  readonly verifiedPlainFolder: boolean;
 }
 
 /**
@@ -631,9 +619,14 @@ export function deriveCodeEnvironmentProjection(
   input: CodeEnvironmentProjectionInput,
 ): CodeEnvironmentProjection {
   const identity = deriveCodeEnvironmentIdentity(input);
-  const hasBoundRoot = input.observation?.status === "ready";
-  const sections = filterEnvironmentSections("code", { hasBoundRoot });
-  return { identity, sections };
+  const hasGitCheckout = input.observation?.status === "ready";
+  const verifiedPlainFolder =
+    input.observation?.status === "unavailable" && input.observation.verifiedPlainFolder === true;
+  const sections = filterEnvironmentSections("code", {
+    hasBoundRoot: hasGitCheckout || verifiedPlainFolder,
+    hasGitCheckout,
+  });
+  return { identity, sections, verifiedPlainFolder };
 }
 
 export interface WorkEnvironmentProjectionInput {
@@ -717,8 +710,8 @@ function deriveCodeEnvironmentIdentity(
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
       label: projectName,
-      detail: "Environment unavailable",
-      status: "unavailable",
+      detail: observation.verifiedPlainFolder ? "Plain folder" : "Environment unavailable",
+      status: observation.verifiedPlainFolder ? "available" : "unavailable",
     });
   }
   if (observation.status === "failed") {

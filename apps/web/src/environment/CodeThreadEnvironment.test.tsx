@@ -4,6 +4,7 @@ import {
   decodeBindingRevisionId,
   decodeCodeAttachmentReference,
   decodeCodeCheckoutId,
+  decodeCodeEnvironmentObservation,
   decodeCodeProjectPullRequestView,
   decodeCodeOperationId,
   decodeCodeThreadId,
@@ -865,6 +866,105 @@ describe("CodeThreadEnvironment", () => {
         }),
       { timeout: 5_000 },
     );
+  });
+
+  it("changes a plain folder's working directory without Git or delivery controls", async () => {
+    const user = userEvent.setup();
+    const observation = {
+      status: "unavailable",
+      verifiedPlainFolder: true,
+      reason: "This thread uses a folder without a Git checkout.",
+      projectId: codeProjectId,
+      projectName: "Octant",
+      threadId: codeThreadId,
+      checkoutId: "00000000-0000-4000-8000-000000000702",
+      workingDirectory: ".",
+      threadVersion: 7,
+      observedAt: "2026-07-23T20:00:00.000Z",
+    };
+    const client = projectClient(
+      decodeCodeEnvironmentObservation({
+        ...observation,
+        workingDirectory: "docs",
+        threadVersion: 8,
+      }),
+    );
+    vi.mocked(client.environmentForThread).mockResolvedValueOnce(
+      decodeCodeEnvironmentObservation(observation),
+    );
+    const onExecute = vi.fn().mockResolvedValue({ kind: "thread-updated" });
+    const queryProjectPullRequests = vi.fn();
+    const project = {
+      ...codeProject(),
+      connectedRepository: { host: "github.com", owner: "acme", repository: "repo" },
+    };
+    render(
+      <CodeThreadEnvironment
+        deliveryOutcome="opened-pr"
+        environmentOpen
+        onCreatePullRequest={vi.fn()}
+        onExecute={onExecute}
+        onOpenGit={vi.fn()}
+        onOpenPullRequests={vi.fn()}
+        project={project}
+        projectClient={client}
+        pullRequestClient={{ queryProjectPullRequests, refreshProjectPullRequests: vi.fn() }}
+        shipClient={{ targets: vi.fn(), execute: vi.fn() }}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+
+    const folder = await screen.findByRole("button", { name: "Working folder Project folder" });
+    const panel = screen.getByRole("region", { name: "Environment details" });
+    expect(panel).toHaveAttribute("data-environment-status", "available");
+    expect(panel).not.toHaveTextContent(/unavailable|Changes|Delivers|pull request/i);
+    await user.click(folder);
+    await user.click(screen.getByRole("button", { name: "Change working folder" }));
+    const field = await screen.findByDisplayValue(".");
+    await user.clear(field);
+    await user.type(field, "docs");
+    await user.click(screen.getByRole("button", { name: "Apply working folder" }));
+    expect(await screen.findByRole("button", { name: "Working folder docs" })).toBeVisible();
+    expect(onExecute).toHaveBeenCalledWith({
+      kind: "change-code-thread-working-directory",
+      threadId: codeThreadId,
+      expectedVersion: 7,
+      workingDirectory: "docs",
+    });
+    expect(queryProjectPullRequests).not.toHaveBeenCalled();
+  });
+
+  it("keeps an unverified plain folder read-only even with a thread version", async () => {
+    const client = projectClient(
+      decodeCodeEnvironmentObservation({
+        status: "unavailable",
+        reason: "Git is not initialized or the Code thread checkout is unavailable.",
+        projectId: codeProjectId,
+        projectName: "Octant",
+        threadId: codeThreadId,
+        checkoutId: "00000000-0000-4000-8000-000000000702",
+        workingDirectory: "docs",
+        threadVersion: 7,
+        observedAt: "2026-07-23T20:00:00.000Z",
+      }),
+    );
+    render(
+      <CodeThreadEnvironment
+        checkoutKind="plain-folder"
+        environmentOpen
+        onExecute={vi.fn()}
+        project={codeProject()}
+        projectClient={client}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>,
+    );
+    expect(await screen.findByText("Environment unavailable")).toBeVisible();
+    expect(screen.getByText("docs")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Working folder/ })).toBeNull();
   });
 
   it("changes what the task delivers from one Delivers row's menu, with the version it read", async () => {

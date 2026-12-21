@@ -7199,6 +7199,41 @@ describe("CodeService managed thread creation", () => {
     });
   });
 
+  it("reports a plain folder only for an available checkout without linked repositories", async () => {
+    const plain = decodeCodeCheckoutIdentity({
+      ...checkout,
+      kind: "plain-folder",
+      head: { kind: "none" },
+    });
+    const fixture = serviceFixture({ threads: [], observedCheckout: plain });
+    const read = async () =>
+      decodeCodeCommandResult(
+        await fixture.service.execute(ids.window, {
+          kind: "get-worktree-remote-facts",
+          projectId: ids.project,
+        }),
+      );
+
+    expect(await read()).toEqual({
+      kind: "worktree-remote-facts-retrieved",
+      projectId: ids.project,
+      facts: { remotes: [] },
+      plainFolder: true,
+    });
+    const linked = {
+      bindingRevisionId: ids.binding,
+      checkout: plain,
+      linkedCheckouts: [{ label: "app", checkout }],
+    };
+    fixture.checkouts.observe.mockResolvedValueOnce(linked);
+    expect(await read()).not.toHaveProperty("plainFolder");
+    fixture.checkouts.observe.mockResolvedValueOnce({
+      bindingRevisionId: ids.binding,
+      checkout: { ...plain, availability: "unavailable" },
+    });
+    expect(await read()).not.toHaveProperty("plainFolder");
+  });
+
   it("D3: get-worktree-remote-facts fails closed with empty remotes when the repository is unavailable", async () => {
     const fixture = serviceFixture({ threads: [] });
     (fixture.checkouts.observe as ReturnType<typeof vi.fn>).mockRejectedValue(
@@ -7210,7 +7245,7 @@ describe("CodeService managed thread creation", () => {
       projectId: ids.project,
     });
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       kind: "worktree-remote-facts-retrieved",
       projectId: ids.project,
       facts: { remotes: [] },
@@ -7225,7 +7260,7 @@ describe("CodeService managed thread creation", () => {
       projectId: ids.project,
     });
 
-    expect(result).toMatchObject({
+    expect(result).toEqual({
       kind: "worktree-remote-facts-retrieved",
       projectId: ids.project,
       facts: { remotes: [] },
