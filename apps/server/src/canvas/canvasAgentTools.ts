@@ -2255,7 +2255,7 @@ function canvasToolSet(options: {
         if (String(current.version.definition.provenance.threadId) !== options.originThreadId) {
           return {
             result: {
-              error: "Only the thread that made this Canvas, and its helpers, can comment on it.",
+              error: "Only the thread that made this Canvas, and its agents, can comment on it.",
             },
             isError: true,
           };
