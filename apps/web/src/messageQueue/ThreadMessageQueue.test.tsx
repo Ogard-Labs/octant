@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
@@ -623,6 +624,65 @@ describe("message queue controls", () => {
     render(<Harness />);
     expect(await screen.findByRole("button", { name: "Edit queued message 1" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Send queued message 1 now" })).toBeVisible();
+  });
+
+  it("folds under a card behind one 28px disclosure whose list keeps a height of its own", async () => {
+    const user = userEvent.setup();
+    const host = queueTestHost();
+    for (const [index, prompt] of ["First", "Second"].entries())
+      host.apply(
+        decodeThreadMessageQueueCommand({
+          kind: "enqueue",
+          scope: { mode: "chat", threadId },
+          requestId: crypto.randomUUID(),
+          messageId: crypto.randomUUID(),
+          expectedVersion: index,
+          payload: { mode: "chat", prompt },
+        }),
+      );
+    function Harness() {
+      return (
+        <ThreadMessageQueue
+          foldUnderCard
+          queue={useThreadMessageQueue({ mode: "chat", threadId, client: host })}
+        />
+      );
+    }
+    render(<Harness />);
+    const show = await screen.findByRole("button", { name: "Show queued messages" });
+    expect(show).toHaveAttribute("aria-expanded", "false");
+    expect(show).toHaveTextContent("Show");
+    // The answers' height, not the 24px of a caption, with the chevron that turns.
+    expect(show.className).toContain("h-[round(2rem,2px)]");
+    expect(show.querySelector("svg")?.getAttribute("class")).toContain(
+      "[[aria-expanded=true]>&]:rotate-90",
+    );
+    expect(screen.getByText("First")).not.toBeVisible();
+    expect(screen.getByText("2 messages in queue")).toBeVisible();
+
+    await user.click(show);
+    const hide = screen.getByRole("button", { name: "Hide queued messages" });
+    expect(hide).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("First")).toBeVisible();
+    // Every waiting message's Send now is reached from the keyboard.
+    hide.focus();
+    const reached: string[] = [];
+    for (let step = 0; step < 12; step += 1) {
+      await user.tab();
+      const name = document.activeElement?.getAttribute("aria-label");
+      if (name != null) reached.push(name);
+    }
+    expect(reached).toEqual(
+      expect.arrayContaining(["Send queued message 1 now", "Send queued message 2 now"]),
+    );
+
+    // In the card the open list scrolls inside a few messages' height and
+    // fades at the edge it scrolls past, instead of growing the card.
+    const css = readFileSync(new URL("./thread-message-queue.css", import.meta.url), "utf8");
+    const rule = /\.ask-card__tail \.thread-message-queue ol \{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toContain("max-height: min(17rem, 30vh);");
+    expect(rule).toContain("mask-image: linear-gradient(");
+    expect(rule).toContain("animation-timeline: scroll(self block), scroll(self block);");
   });
 
   it("Alt+Up with the caret at the start of the prompt edits the last queued message", async () => {

@@ -700,7 +700,7 @@ describe("Chat questions", () => {
         controller={controllerFixture({ activeView: view })}
       />,
     );
-    const show = await screen.findByRole("button", { name: "Show" });
+    const show = await screen.findByRole("button", { name: "Show queued messages" });
     expect(show).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByText("Later")).not.toBeVisible();
     await user.click(show);

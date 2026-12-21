@@ -1,5 +1,5 @@
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
-import { ArrowUp, ChevronDown, ChevronUp, Pencil, X } from "../ui/icons";
+import { ArrowUp, ChevronDown, ChevronRight, ChevronUp, Pencil, X } from "../ui/icons";
 import type { ThreadMessageQueueHoldReason } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -241,13 +241,21 @@ export function ThreadMessageQueue({
               </OctantButton>
             ) : null}
             {foldable ? (
+              // The card's quiet disclosure at the 28px of its answers, its
+              // chevron turning as every disclosure's does (maintainer
+              // decision, 2026-12-21): bare grey text at 24px read as a label.
               <OctantButton
                 aria-expanded={!folded}
+                aria-label={folded ? "Show queued messages" : "Hide queued messages"}
                 type="button"
                 variant="ghost"
-                size="sm"
                 onClick={() => setUnfolded(folded)}
               >
+                <ChevronRight
+                  aria-hidden="true"
+                  className="shrink-0 [[aria-expanded=true]>&]:rotate-90"
+                  data-icon="inline-start"
+                />
                 {folded ? "Show" : "Hide"}
               </OctantButton>
             ) : null}
