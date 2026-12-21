@@ -940,7 +940,14 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
-          : { activeDestination: activeSidebarDestination })}
+          : {
+              // The Image generator is no place of its own: its page is
+              // Artifacts', so Artifacts is marked while it shows.
+              activeDestination:
+                activeSidebarDestination === "image-library"
+                  ? "artifact-library"
+                  : activeSidebarDestination,
+            })}
         imageLibraryAvailable={imageLibraryAvailable}
         {...(federatedHostStates.length < 2
           ? {}

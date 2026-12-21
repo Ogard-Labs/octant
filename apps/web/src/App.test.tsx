@@ -9339,6 +9339,12 @@ describe("App", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Artifacts" }));
     await user.click(await screen.findByRole("button", { name: "Image generator" }));
     expect(await screen.findByRole("region", { name: "Image generator" })).toBeVisible();
+    // The generator is no place of its own; More, which holds Artifacts,
+    // keeps the mark while it shows.
+    expect(screen.getByRole("button", { name: "More destinations" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Archive" }));
     expect(await screen.findByRole("region", { name: "Archive" })).toBeVisible();
