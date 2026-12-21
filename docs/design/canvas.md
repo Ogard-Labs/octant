@@ -1102,7 +1102,8 @@ and the envelope, refused every sheet with a cell.
   beside its value, which stays set to the right at full contrast: no bar ever
   covers a number.
 - **Cell formats.** From Canvas schema version 52 a sheet's `cellFormats` (up
-  to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, in a
+  to 32) each read a range of its own sheet, such as `B2` or `B2:D9`, within
+  the 52 columns and 1,000 rows a sheet holds, in a
   number, compact, percentage, bytes, duration, or currency format over its
   column's, and only a currency format names a currency. A later range wins
   where two overlap. **Format** beside **Summarize** sets the selection's

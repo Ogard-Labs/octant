@@ -4655,9 +4655,15 @@ describe("a range of cells in a format of its own at version 52", () => {
     expect(() =>
       decodeCanvasDefinition(document(52, [{ range: "Other!B2", format: "number" }])),
     ).toThrow("A cell format names cells of its own sheet, such as B2 or B2:D9.");
-    expect(() => decodeCanvasDefinition(document(52, [{ range: "B0", format: "number" }]))).toThrow(
-      "A cell format names cells of its own sheet, such as B2 or B2:D9.",
-    );
+    // A row or a column past what a sheet holds names a cell never drawn.
+    for (const range of ["B0", "B1001", "B2:B100000", "BA2", "A1:B2:C3"]) {
+      expect(() => decodeCanvasDefinition(document(52, [{ range, format: "number" }]))).toThrow(
+        "A cell format names cells of its own sheet, such as B2 or B2:D9.",
+      );
+    }
+    expect(
+      decodeCanvasDefinition(document(52, [{ range: "AZ1:AZ1000", format: "number" }])).blocks,
+    ).toHaveLength(1);
     expect(() =>
       decodeCanvasDefinition(
         document(52, [{ range: "B2", format: "number", currencyCode: "EUR" }]),

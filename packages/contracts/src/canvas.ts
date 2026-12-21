@@ -4742,15 +4742,34 @@ export const CanvasSpreadsheetCellFormat = Schema.Struct({
 });
 export type CanvasSpreadsheetCellFormat = typeof CanvasSpreadsheetCellFormat.Type;
 
-/** A cell address or a range of them on the sheet itself, such as `B2` or `B2:D9`. */
-const SHEET_RANGE_ADDRESS = /^[A-Z]{1,3}[1-9]\d{0,6}(?::[A-Z]{1,3}[1-9]\d{0,6})?$/u;
+/** A cell address on the sheet itself, such as `B2`. */
+const SHEET_CELL_ADDRESS = /^([A-Z]{1,2})([1-9]\d{0,3})$/u;
+
+/**
+ * Whether a cell address or a range of them, such as `B2` or `B2:D9`, falls
+ * within the columns and rows a sheet can hold, so no part of it names a
+ * cell the grid can never draw.
+ */
+function sheetRangeAddressFits(range: string): boolean {
+  const corners = range.split(":");
+  if (corners.length > 2) return false;
+  return corners.every((corner) => {
+    const match = SHEET_CELL_ADDRESS.exec(corner);
+    if (match === null) return false;
+    let column = 0;
+    for (const letter of match[1] ?? "") column = column * 26 + letter.charCodeAt(0) - 64;
+    return (
+      column <= CANVAS_MAX_SPREADSHEET_COLUMNS && Number(match[2]) <= CANVAS_MAX_SPREADSHEET_ROWS
+    );
+  });
+}
 
 /** Why a sheet's cell formats do not fit it, or undefined when they do. */
 export function canvasSpreadsheetCellFormatsIssue(sheet: {
   readonly cellFormats?: ReadonlyArray<CanvasSpreadsheetCellFormat> | undefined;
 }): string | undefined {
   for (const entry of sheet.cellFormats ?? []) {
-    if (!SHEET_RANGE_ADDRESS.test(entry.range)) {
+    if (!sheetRangeAddressFits(entry.range)) {
       return "A cell format names cells of its own sheet, such as B2 or B2:D9.";
     }
     if (entry.currencyCode !== undefined && entry.format !== "currency") {
