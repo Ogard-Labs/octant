@@ -692,7 +692,7 @@ describe("message queue controls", () => {
       "utf8",
     );
     const rule = /\.ask-card__tail \.thread-message-queue ol \{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(rule).toContain("max-height: min(17rem, 30vh);");
+    expect(rule).toContain("max-height: max(5rem, min(17rem, 60vh - 23rem));");
     expect(rule).toContain("mask-image: linear-gradient(");
     expect(rule).toContain("animation-timeline: scroll(self block), scroll(self block);");
     // Without scroll timelines the 0s fade would rest on its end frame and

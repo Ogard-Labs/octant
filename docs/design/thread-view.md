@@ -2179,8 +2179,9 @@ stacked blocks at the foot of the thread, and now they are two. **Show** and
 with the fold, named "Show queued messages" or "Hide queued messages" and
 saying whether it is expanded; **Pause queue** in that line takes the same
 28px (above the composer it keeps its 24px). Open inside the card, the bubbles scroll within
-about three one-line messages with their Send now row (17rem), at most 30% of
-the window, with the scrolled edge fading, and every message and its
+about three one-line messages with their Send now row (17rem), less in a short
+window (60% of the window less 23rem, at least 5rem, so the card neither
+scrolls nor squeezes the request), with the scrolled edge fading, and every message and its
 **Send now** stays reachable from the keyboard (maintainer decision,
 2026-12-21: opening two messages took the card from 229px to 420px and moved
 the request up the thread). A held queue never folds. With nothing asking above it,

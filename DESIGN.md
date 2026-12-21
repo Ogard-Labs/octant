@@ -3280,8 +3280,9 @@ pass or redesign leaves these rules intact. If the lock in
   messages" and saying whether it is expanded; **Pause queue** in that line
   takes the same 28px, so the line is one height. Open, the messages scroll
   inside a height of their own, about three one-line messages with their
-  Send now row (17rem) and at most 30% of the window, and the edge they
-  scroll past fades (maintainer decision, 2026-12-21: a 24px button of bare
+  Send now row (17rem) and less in a short window (60% of the window less
+  23rem, at least 5rem), so the card neither scrolls nor squeezes the
+  request; the edge they scroll past fades (maintainer decision, 2026-12-21: a 24px button of bare
   grey text read as a label, and opening two messages took the card from
   229px to 420px, which moved the request up the thread).
 - **Answers.** One button family: full buttons at least 28px tall, 8px
