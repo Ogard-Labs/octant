@@ -1108,26 +1108,23 @@ export function parseCanvasSpreadsheetXlsx(
       }));
     // Cell formats come back in the sheet's own rows, under the header. A
     // range running past what a sheet holds is cut to fit, and one wholly
-    // past it is left out, each with a warning, as rows past the limit are.
+    // past it is left out, with a warning each, as rows past the limit are.
+    // The limit on formats counts only those kept, so formats left out never
+    // crowd out one the sheet can hold.
     const limit = `${String(CANVAS_MAX_SPREADSHEET_ROWS)}-row, ${String(CANVAS_MAX_SPREADSHEET_COLUMNS)}-column limit`;
+    let leftOut = false;
+    let cut = false;
     const cellFormats = ownFormats
-      .slice(0, CANVAS_MAX_SPREADSHEET_CELL_FORMATS)
       .flatMap((entry): CanvasSpreadsheetCellFormat[] => {
         const row = (workbookRow: number) => Math.max(1, workbookRow - headerRows);
         const lastCol = CANVAS_MAX_SPREADSHEET_COLUMNS - 1;
         if (entry.startCol > lastCol || row(entry.startRow) > CANVAS_MAX_SPREADSHEET_ROWS) {
-          warnings.push(
-            `Sheet "${rawSheet.name}": a cell format wholly past the sheet's ${limit} left out.`,
-          );
+          leftOut = true;
           return [];
         }
         const endCol = Math.min(entry.endCol, lastCol);
         const endRow = Math.min(row(entry.endRow), CANVAS_MAX_SPREADSHEET_ROWS);
-        if (endCol < entry.endCol || endRow < row(entry.endRow)) {
-          warnings.push(
-            `Sheet "${rawSheet.name}": a cell format running past the sheet's ${limit} cut to fit.`,
-          );
-        }
+        if (endCol < entry.endCol || endRow < row(entry.endRow)) cut = true;
         const start = `${indexToColumnLetters(entry.startCol)}${String(row(entry.startRow))}`;
         const end = `${indexToColumnLetters(endCol)}${String(endRow)}`;
         return [
@@ -1137,7 +1134,18 @@ export function parseCanvasSpreadsheetXlsx(
             ...(entry.currencyCode === undefined ? {} : { currencyCode: entry.currencyCode }),
           },
         ];
-      });
+      })
+      .slice(0, CANVAS_MAX_SPREADSHEET_CELL_FORMATS);
+    if (cut) {
+      warnings.push(
+        `Sheet "${rawSheet.name}": a cell format running past the sheet's ${limit} cut to fit.`,
+      );
+    }
+    if (leftOut) {
+      warnings.push(
+        `Sheet "${rawSheet.name}": a cell format wholly past the sheet's ${limit} left out.`,
+      );
+    }
     // A tone rule Octant wrote comes back as the rule, its tone read from its fill.
     const conditionalFormats = parts.toneRules
       .flatMap((rule) => {
