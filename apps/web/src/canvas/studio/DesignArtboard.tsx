@@ -277,6 +277,7 @@ const RESIZE_HANDLES: ReadonlyArray<ResizeHandle> = ["nw", "n", "ne", "e", "se",
 
 const NO_PICKS: ReadonlyArray<StudioPick> = [];
 const NO_MARKS: ReadonlyArray<StudioMark> = [];
+const NO_RECTS: ReadonlyMap<string, StudioElementRect> = new Map();
 const NO_WIDTHS: ReadonlyArray<number> = [];
 
 /** The most layers one region or mark names; past this the agent gets the region alone. */
@@ -765,6 +766,19 @@ function StudioFrameCanvas({
   const [selectedRect, setSelectedRect] = useState<StudioElementRect | undefined>(undefined);
   const [selectedResizable, setSelectedResizable] = useState(true);
   const [hoveredRect, setHoveredRect] = useState<StudioElementRect | undefined>(undefined);
+  // Each picked layer's box is read from the frame's layout with the other
+  // overlays, so it is drawn once the page has loaded, not only if something
+  // happens to draw the artboard again after that.
+  const [pickRects, setPickRects] = useState<ReadonlyMap<string, StudioElementRect>>(NO_RECTS);
+  const pickedLayerKey = JSON.stringify(
+    picks.flatMap((pick) => (pick.kind === "layer" ? [pick.layerId] : [])),
+  );
+  const pickedLayerIds = useMemo(
+    () => JSON.parse(pickedLayerKey) as ReadonlyArray<string>,
+    [pickedLayerKey],
+  );
+  // The page whose layout the overlays were last read from, once it loaded.
+  const [measuredPage, setMeasuredPage] = useState<string | undefined>(undefined);
   const [inlineEdit, setInlineEdit] = useState<
     | { readonly layerId: string; readonly value: string; readonly rect: StudioElementRect }
     | undefined
@@ -844,7 +858,13 @@ function StudioFrameCanvas({
         : readLayerTransform(iframeRef.current, selectedLayerId).resizeSupported,
     );
     setHoveredRect(measureLayer(hoveredLayerId));
-  }, [hoveredLayerId, measureLayer, selectedLayerId]);
+    const rects = new Map<string, StudioElementRect>();
+    for (const layerId of pickedLayerIds) {
+      const rect = measureLayer(layerId);
+      if (rect !== undefined) rects.set(layerId, rect);
+    }
+    setPickRects(rects);
+  }, [hoveredLayerId, measureLayer, pickedLayerIds, selectedLayerId]);
 
   useEffect(() => {
     refreshOverlays();
@@ -1328,6 +1348,7 @@ function StudioFrameCanvas({
           onLoad={(event) => {
             const iframe = event.currentTarget;
             refreshOverlays();
+            setMeasuredPage(srcDoc);
             void installFrameFonts(iframe, resolvedFonts).then((loaded) => {
               if (loaded && iframeRef.current === iframe) refreshOverlays();
             });
@@ -1341,6 +1362,9 @@ function StudioFrameCanvas({
         />
         <div
           className="design-studio__overlay"
+          // Set once this page has loaded and its layers' boxes were read, so
+          // a check can wait for the outlines drawn from them.
+          data-measured={measuredPage === srcDoc ? "true" : undefined}
           data-testid={`design-studio-overlay-${frameId}`}
           onClick={handleOverlayClick}
           onDoubleClick={handleOverlayDoubleClick}
@@ -1423,7 +1447,7 @@ function StudioFrameCanvas({
           ))}
           {picks.map((pick) => {
             if (pick.kind === "frame") return null;
-            const box = pick.kind === "region" ? pick.rect : measureLayer(pick.layerId);
+            const box = pick.kind === "region" ? pick.rect : pickRects.get(pick.layerId);
             if (box === undefined) return null;
             return (
               <div

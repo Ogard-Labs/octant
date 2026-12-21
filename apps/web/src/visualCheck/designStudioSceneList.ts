@@ -34,7 +34,9 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: DESIGN_STUDIO_RESPONSIVE_SCENE,
     open: '[data-testid="design-studio-responsive"]',
-    waitFor: '[data-studio-responsive-width="820"] iframe',
+    // Both widths, each once its page has loaded and been measured.
+    waitFor:
+      'body:has([data-studio-responsive-width="390"] [data-measured="true"]):has([data-studio-responsive-width="820"] [data-measured="true"])',
   },
   {
     id: DESIGN_STUDIO_ASSETS_SCENE,

@@ -445,22 +445,30 @@ const desktopRun: DesignRunRuntime = {
   runsOnOpen: true,
 };
 
+/** The landing frame once its page has loaded and its layers were measured. */
+const LANDING_MEASURED = '[data-studio-frame="landing"] [data-measured="true"]';
+
 export const DESIGN_STUDIO_RENDERERS = [
   {
     id: DESIGN_STUDIO_AGENT_MENU_SCENE,
     render: () => <StudioScene />,
-    settled: drawn('[data-studio-frame="landing"] iframe'),
+    settled: drawn(LANDING_MEASURED),
   },
-  { id: DESIGN_STUDIO_ASK_SCENE, render: () => <AskScene /> },
+  {
+    id: DESIGN_STUDIO_ASK_SCENE,
+    render: () => <AskScene />,
+    // The picked headline's outline, drawn from the loaded page's layout.
+    settled: drawn(`${LANDING_MEASURED} [data-testid="design-studio-pick-layer"]`),
+  },
   {
     id: DESIGN_STUDIO_RESPONSIVE_SCENE,
     render: () => <StudioScene />,
-    settled: drawn('[data-studio-frame="landing"] iframe'),
+    settled: drawn(LANDING_MEASURED),
   },
   {
     id: DESIGN_STUDIO_ASSETS_SCENE,
     render: () => <StudioScene />,
-    settled: drawn('[data-studio-frame="landing"] iframe'),
+    settled: drawn(LANDING_MEASURED),
   },
   { id: DESIGN_STUDIO_COMPONENTS_SCENE, render: () => <ComponentsScene /> },
   {
@@ -471,7 +479,7 @@ export const DESIGN_STUDIO_RENDERERS = [
         runView={<DesignBlock block={RUNNING} runRuntime={sceneRun} />}
       />
     ),
-    settled: drawn('[data-studio-frame="landing"] iframe'),
+    settled: drawn(LANDING_MEASURED),
   },
   {
     id: DESIGN_STUDIO_EXPLORE_SCENE,
