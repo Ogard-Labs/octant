@@ -90,11 +90,8 @@
 }
 
 /* A link is a control where the board can link: a wider stroke no one sees
-   takes the pointer, and the chosen link draws in the accent. */
-.canvas-flow-board__link {
-  cursor: pointer;
-}
-
+   takes the pointer, which keeps the default arrow, and a link under it or
+   chosen draws wider, the chosen one in the accent. */
 .canvas-flow-board__link-hit {
   fill: none;
   stroke: transparent;
