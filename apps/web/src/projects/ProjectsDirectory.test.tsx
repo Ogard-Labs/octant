@@ -29,7 +29,10 @@ describe("ProjectsDirectory", () => {
       within(directory).getByRole("searchbox", { name: "Search Projects" }),
       "missing",
     );
-    expect(within(directory).getByRole("status")).toHaveTextContent("No Projects match.");
+    const noMatch = within(directory).getByRole("status");
+    expect(noMatch).toHaveTextContent("No Projects match.");
+    // Where the rows would be, under the search, not centred in the page's box.
+    expect(noMatch.parentElement).toHaveClass("projects-directory__no-match");
     await user.click(within(directory).getByRole("button", { name: "Clear search" }));
     expect(within(directory).getByRole("button", { name: /Octant, Code Project/ })).toBeVisible();
   });
