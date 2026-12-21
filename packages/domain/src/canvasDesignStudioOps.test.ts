@@ -105,6 +105,53 @@ describe("responsive styles", () => {
     expect(cleared).toBe(page);
   });
 
+  it("gives a duplicated layer, and every layer inside it, its original's rule for each width", () => {
+    const phone = applyDesignFrameLayerOps({
+      frame: frame(page),
+      ops: [
+        {
+          op: "set-style",
+          targetId: "title",
+          styles: { "font-size": "32px" },
+          media: { maxWidth: 390 },
+        },
+      ],
+    });
+    if (!phone.ok) throw new Error(phone.message);
+
+    const copied = applyDesignFrameLayerOps({
+      frame: phone.frame,
+      ops: [{ op: "duplicate", targetId: "title" }],
+    });
+    if (!copied.ok) throw new Error(copied.message);
+    const copy = copied.duplicatedIdMap.title;
+    expect(copy).toBeDefined();
+    // The copy keeps the 64px it was drawn with, and is 32px on a phone.
+    expect(readDesignFrameLayers(copied.frame.html).map((layer) => layer.id)).toContain(copy);
+    expect(copied.frame.html.match(/font-size: 64px/g)).toHaveLength(2);
+    expect(readDesignResponsiveRules(copied.frame.html)).toEqual(
+      expect.arrayContaining([
+        { maxWidth: 390, layerId: "title", styles: { "font-size": "32px" } },
+        { maxWidth: 390, layerId: String(copy), styles: { "font-size": "32px" } },
+      ]),
+    );
+
+    // Copying the page twice copies the heading's rule into each copy.
+    const pages = applyDesignFrameLayerOps({
+      frame: phone.frame,
+      ops: [{ op: "duplicate", targetId: "root", count: 2 }],
+    });
+    if (!pages.ok) throw new Error(pages.message);
+    const rules = readDesignResponsiveRules(pages.frame.html);
+    const layers = new Set(readDesignFrameLayers(pages.frame.html).map((layer) => layer.id));
+    expect(rules).toHaveLength(3);
+    expect(new Set(rules.map((rule) => rule.layerId)).size).toBe(3);
+    for (const rule of rules) {
+      expect(rule).toMatchObject({ maxWidth: 390, styles: { "font-size": "32px" } });
+      expect(layers.has(rule.layerId)).toBe(true);
+    }
+  });
+
   it("refuses a value that could leave its declaration, a width out of range, and a missing layer", () => {
     for (const value of [
       "red; } body { color: blue",

@@ -1925,10 +1925,15 @@ export function applyDesignFrameLayerOps(input: {
 
     if (op.op === "duplicate") {
       const count = Math.min(12, Math.max(1, Math.trunc(op.count ?? 1)));
+      // Each copy's own ids, original to fresh, so its responsive rules follow it.
+      const copiedIds: Array<Record<string, string>> = [];
       const mapped = mapElementById(tree, op.targetId, (el) => {
         const copies: DesignHtmlNode[] = [el];
         for (let c = 0; c < count; c += 1) {
-          const clone = cloneWithFreshIds(el, usedIds, duplicatedIdMap);
+          const ids: Record<string, string> = {};
+          const clone = cloneWithFreshIds(el, usedIds, ids);
+          Object.assign(duplicatedIdMap, ids);
+          copiedIds.push(ids);
           if (clone.kind === "element") {
             const id = getAttr(clone, "data-octant-id");
             if (id !== undefined) createdIds.push(id);
@@ -1940,7 +1945,7 @@ export function applyDesignFrameLayerOps(input: {
       if (!mapped.matched) {
         return { ok: false, message: `${step} refused: layer "${op.targetId}" was not found.` };
       }
-      tree = mapped.nodes;
+      tree = copyResponsiveRules(mapped.nodes, copiedIds);
       continue;
     }
 
@@ -2204,6 +2209,34 @@ function writeResponsiveStyles(
     children: [{ kind: "text", text: serializeResponsiveRules(rules) }],
   };
   return { ok: true, nodes: [element, ...rest] };
+}
+
+/**
+ * The frame with each copied layer given its original's responsive rules. A
+ * rule sits in the frame's own stylesheet, keyed by layer id, so a copy with
+ * fresh ids would otherwise draw at every width as the original does only at
+ * its widest. A stylesheet Studio did not write is left as it is.
+ */
+function copyResponsiveRules(
+  tree: ReadonlyArray<DesignHtmlNode>,
+  copies: ReadonlyArray<Readonly<Record<string, string>>>,
+): ReadonlyArray<DesignHtmlNode> {
+  const existing = responsiveStyleElement(tree);
+  if (existing === undefined) return tree;
+  const parsed = parseResponsiveRules(rawElementText(existing));
+  if ("unreadable" in parsed) return tree;
+  const added = copies.flatMap((ids) =>
+    parsed.flatMap((rule) => {
+      const layerId = Object.hasOwn(ids, rule.layerId) ? ids[rule.layerId] : undefined;
+      return layerId === undefined ? [] : [{ ...rule, layerId }];
+    }),
+  );
+  if (added.length === 0) return tree;
+  const element: DesignHtmlNode = {
+    ...existing,
+    children: [{ kind: "text", text: serializeResponsiveRules([...parsed, ...added]) }],
+  };
+  return tree.map((node) => (node === existing ? element : node));
 }
 
 function findParentElement(
