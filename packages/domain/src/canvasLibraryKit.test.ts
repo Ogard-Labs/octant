@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { runInNewContext } from "node:vm";
 import { CANVAS_DESIGN_KIT_LIBRARIES } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
@@ -79,6 +80,11 @@ describe("the offline library kit", () => {
         expect(notice.file.sha256).toMatch(/^[0-9a-f]{64}$/);
         expect(notice.file.copy).toMatch(/^licenses\/[\w./-]+$/);
       }
+      for (const file of entry.stylesheets ?? []) {
+        expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(file.bytes).toBeGreaterThan(0);
+        expect(file.copy).toMatch(/^[\w.-]+\.css$/);
+      }
     }
     // D3's published file bundles the Delaunay packages, so it carries their licences too.
     expect(
@@ -95,6 +101,7 @@ describe("the offline library kit", () => {
       ["d3", "d3"],
       ["animejs", "anime"],
       ["react", "React"],
+      ["reveal.js", "Reveal"],
     ]);
     // React's modules come from three packages, and it carries each licence.
     expect(CANVAS_LIBRARY_KIT.react.notices.map((notice) => notice.packageName)).toEqual([
@@ -102,6 +109,32 @@ describe("the offline library kit", () => {
       "react-dom",
       "scheduler",
     ]);
+    // reveal.js's file bundles fitty, which it does not install, so the kit keeps that licence.
+    expect(
+      CANVAS_LIBRARY_KIT.reveal.notices.map((notice) => [
+        notice.packageName,
+        notice.licence,
+        notice.bundled,
+        notice.text !== undefined,
+      ]),
+    ).toEqual([
+      ["reveal.js", "MIT", false, false],
+      ["fitty", "MIT", true, true],
+    ]);
+  });
+
+  it("keeps a licence's text only for a bundled package, matched to its pin", () => {
+    const kept = Object.values(CANVAS_LIBRARY_KIT).flatMap((entry) =>
+      entry.notices.filter((notice) => notice.text !== undefined),
+    );
+    expect(kept.map((notice) => notice.packageName)).toEqual(["fitty"]);
+    for (const notice of kept) {
+      expect(notice.bundled).toBe(true);
+      const bytes = new TextEncoder().encode(notice.text);
+      expect(bytes.byteLength).toBe(notice.file.bytes);
+      expect(createHash("sha256").update(bytes).digest("hex")).toBe(notice.file.sha256);
+    }
+    expect(CANVAS_LIBRARY_KIT.reveal.notices[1]?.text).toContain("Rik Schennink");
   });
 
   it("writes each named library once, in the kit's order", () => {
@@ -151,6 +184,126 @@ describe("the offline library kit", () => {
     }
     // Every licence the entry lists is carried, or the library is not written.
     expect(canvasLibraryKitScript(d3, ["this.d3 = 1;"], ["a", "b"]).kind).toBe("refused");
+  });
+
+  it("writes a library's stylesheet after the same licences, with its frame rules last", () => {
+    const reveal = CANVAS_LIBRARY_KIT.reveal;
+    const script = canvasLibraryKitScript(
+      reveal,
+      ["this.Reveal = 1;"],
+      ["MIT, Hakim El Hattab", "MIT, Rik Schennink"],
+      [".reveal { color: red; }"],
+    );
+    // Its own licence, then that of fitty, which its file bundles.
+    const licences = [
+      "",
+      "reveal.js (MIT):",
+      "",
+      "MIT, Hakim El Hattab",
+      "",
+      "fitty (MIT, bundled in reveal.js):",
+      "",
+      "MIT, Rik Schennink",
+      "*/",
+    ];
+    // Its file, then the glue that answers Present's steps for it.
+    expect(reveal.frameScript).toContain('"octant-step"');
+    expect(script).toEqual({
+      kind: "script",
+      text: [
+        "/*! reveal.js 6.0.2, from Octant's library kit, with the licences its file carries.",
+        ...licences,
+        "this.Reveal = 1;",
+        reveal.frameScript ?? "",
+      ].join("\n"),
+      style: [
+        "/*! reveal.js 6.0.2's stylesheet, from Octant's library kit, with the licences its file carries.",
+        ...licences,
+        ".reveal { color: red; }",
+        ":where(.octant-frame, .octant-frame > div) > .reveal { height: 100vh; }",
+      ].join("\n"),
+    });
+    // A stylesheet or licence that could end its style element is refused, and
+    // so is a library whose stylesheet, or one of whose licences, is missing.
+    for (const css of [".a{}</style><script>go()</script>", "</STYLE"]) {
+      expect(canvasLibraryKitScript(reveal, ["x"], ["MIT", "MIT"], [css]).kind).toBe("refused");
+    }
+    expect(canvasLibraryKitScript(reveal, ["x"], ["a </style> b", "MIT"], [".a{}"]).kind).toBe(
+      "refused",
+    );
+    expect(canvasLibraryKitScript(reveal, ["x"], ["MIT", "MIT"]).kind).toBe("refused");
+    expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"], [".a{}"]).kind).toBe("refused");
+    // A library with no stylesheet has no style.
+    expect(canvasLibraryKitScript(bare, ["self.d3 = {};"], [])).not.toHaveProperty("style");
+  });
+
+  it("answers Present's steps for a reveal.js page that does not answer them itself", () => {
+    // reveal.js's kit script, its file standing in for the slideshow, in a
+    // window whose events are real: the bridge's question is a cancelable
+    // event, and the page used the step when one of its listeners cancelled it.
+    const page = (deck: {
+      readonly ready?: boolean;
+      readonly fragments: { readonly prev: boolean; readonly next: boolean };
+      readonly routes: Readonly<Record<"left" | "right" | "up" | "down", boolean>>;
+    }) => {
+      const events = new EventTarget();
+      const moved: string[] = [];
+      const context: Record<string, unknown> = {
+        addEventListener: events.addEventListener.bind(events),
+        removeEventListener: events.removeEventListener.bind(events),
+        slideshow: {
+          isReady: () => deck.ready ?? true,
+          availableFragments: () => deck.fragments,
+          availableRoutes: () => deck.routes,
+          next: () => moved.push("next"),
+          prev: () => moved.push("previous"),
+        },
+      };
+      context.window = context;
+      const script = canvasLibraryKitScript(
+        CANVAS_LIBRARY_KIT.reveal,
+        ["window.Reveal = window.slideshow;"],
+        ["MIT", "MIT"],
+        [".reveal {}"],
+      );
+      runInNewContext(script.kind === "script" ? script.text : "", context);
+      const used = (step: string) =>
+        !events.dispatchEvent(
+          new CustomEvent("octant-step", { cancelable: true, detail: { step } }),
+        );
+      return { context, moved, used };
+    };
+    const none = { left: false, right: false, up: false, down: false };
+    // A fragment or a slide still to go to that way is a step the page takes.
+    const middle = page({
+      fragments: { prev: true, next: false },
+      routes: { ...none, right: true },
+    });
+    expect(middle.used("next")).toBe(true);
+    expect(middle.used("previous")).toBe(true);
+    expect(middle.used("sideways")).toBe(false);
+    expect(middle.moved).toEqual(["next", "previous"]);
+    // At its last slide's last fragment, and at its first, the deck moves.
+    const ends = page({ fragments: { prev: false, next: false }, routes: none });
+    expect(ends.used("next")).toBe(false);
+    expect(ends.used("previous")).toBe(false);
+    expect(ends.moved).toEqual([]);
+    // A slideshow that has not started takes nothing.
+    const early = page({ ready: false, fragments: { prev: true, next: true }, routes: none });
+    expect(early.used("next")).toBe(false);
+    expect(early.moved).toEqual([]);
+    // A page that listens for the step itself decides: its listener leaves this
+    // one, and the glue stands aside until it stops listening.
+    const own = page({ fragments: { prev: true, next: true }, routes: none });
+    runInNewContext(
+      ["var decide = function () {};", 'addEventListener("octant-step", decide);'].join("\n"),
+      own.context,
+    );
+    expect(own.used("next")).toBe(false);
+    expect(own.moved).toEqual([]);
+    runInNewContext('window.removeEventListener("octant-step", decide);', own.context);
+    expect(own.used("next")).toBe(true);
+    expect(own.moved).toEqual(["next"]);
   });
 
   it("joins an ES module to the module it imports as one strict classic script", () => {

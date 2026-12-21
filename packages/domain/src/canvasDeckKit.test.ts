@@ -11,6 +11,7 @@ import {
   canvasDeckDefaultLayout,
   canvasDeckRevealState,
   canvasDeckRevealTargets,
+  canvasDeckShapeRevealTargets,
   canvasDeckSlideBlocks,
   canvasDeckSlideLabel,
   canvasDeckSlideLabelStyle,
@@ -111,6 +112,36 @@ describe("deck builds", () => {
     expect(targets.get("data-node-id:cache")).toMatchObject({ step: 3 });
     expect(targets.get("data-edge-id:api-db")).toMatchObject({ step: 3 });
     expect(targets.get("data-edge-id:api-cache")).toMatchObject({ step: 3 });
+  });
+
+  it("reveals a shape read from any block, such as a share's, as it reveals the block", () => {
+    const builds: ReadonlyArray<CanvasDeckBuild> = [
+      { anchor: "web" },
+      { anchor: "api", entrance: "fade" },
+      { anchor: "data", entrance: "rise" },
+    ];
+    const shape = canvasDeckShapeRevealTargets(
+      {
+        kind: "graph",
+        nodes: [
+          { id: "web" },
+          { id: "api" },
+          { id: "db", within: "data" },
+          { id: "cache", within: "fast" },
+        ],
+        edges: [
+          { id: "web-api", from: "web", to: "api" },
+          { id: "api-db", from: "api", to: "db" },
+          { id: "api-cache", from: "api", to: "cache" },
+        ],
+        groups: [{ id: "data" }, { id: "fast", parent: "data" }],
+      },
+      builds,
+    );
+    expect(byId(shape)).toEqual(byId(canvasDeckRevealTargets(diagram, builds)));
+    expect(
+      canvasDeckShapeRevealTargets({ kind: "series", series: ["a", "b"] }, [{ anchor: "b" }]),
+    ).toEqual([{ attribute: "data-series-id", id: "b", step: 1, entrance: "appear" }]);
   });
 
   it("leaves everything no build reaches drawn from the start", () => {

@@ -5,7 +5,7 @@ import {
   loadCanvasJsxTransform,
   transformCanvasJsx,
 } from "./canvasDesignJsx";
-import { rewriteDesignJsxScripts } from "@octant/domain";
+import { designJsxAsPlainScript, rewriteDesignJsxScripts } from "@octant/domain";
 import { renderCanvasDesignPage } from "./canvasDesignPage";
 
 const COUNTER = [
@@ -142,5 +142,47 @@ describe("React prototypes", () => {
         new Set(["hero"]),
       ),
     ).toContain("<script>transformed();</script>");
+  });
+});
+
+describe("JSX turned into script for a page nothing transforms", () => {
+  it("writes the scripts as React.createElement calls and keeps the rest of the page", async () => {
+    await loadCanvasJsxTransform([prototype(COUNTER)]);
+    const script = designJsxAsPlainScript(COUNTER, transformCanvasJsx);
+    expect(script).toContain('<div id="root"></div>');
+    expect(script).toContain("React.createElement");
+    expect(script).not.toContain("text/jsx");
+    // Markup without JSX has nothing to stand in for.
+    expect(designJsxAsPlainScript("<p>Plain</p><script>go();</script>", transformCanvasJsx)).toBe(
+      undefined,
+    );
+  });
+
+  it("gives nothing for JSX that does not parse, a page the policy refuses, or one too long", () => {
+    expect(
+      designJsxAsPlainScript('<script type="text/jsx">x</script>', () => ({
+        ok: false,
+        message: "Unexpected token",
+      })),
+    ).toBeUndefined();
+    expect(
+      designJsxAsPlainScript(
+        '<img src="octant-asset:hero" alt=""><script type="text/jsx">x</script>',
+        () => ({ ok: true, code: "transformed();" }),
+      ),
+    ).toBeUndefined();
+    expect(
+      designJsxAsPlainScript('<script type="text/jsx">x</script>', () => ({
+        ok: true,
+        code: "x".repeat(70_000),
+      })),
+    ).toBeUndefined();
+    // Script that writes the JSX type again would read as JSX: none is kept.
+    expect(
+      designJsxAsPlainScript('<script type="text/jsx">x</script>', () => ({
+        ok: true,
+        code: "document.body.innerHTML = '<script type=\"text/jsx\">';",
+      })),
+    ).toBeUndefined();
   });
 });

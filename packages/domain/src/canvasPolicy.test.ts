@@ -5325,41 +5325,48 @@ describe("flow callouts", () => {
 });
 
 describe("deck slide design tiers", () => {
-  it("refuses a deck slide that names a running design frame", () => {
-    const chart = {
-      blockId: "chart",
-      schemaVersion: 1,
-      kind: "chart",
-      chartType: "line",
-      series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
-    };
+  const chart = {
+    blockId: "chart",
+    schemaVersion: 1,
+    kind: "chart",
+    chartType: "line",
+    series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+  };
+  const runner = {
+    blockId: "runner",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Runner",
+    size: "phone" as const,
+    runsScript: true,
+    frames: [{ frameId: "app", title: "App", html: '<button id="go">Go</button>' }],
+  };
+  const deck = (first: Record<string, unknown> = {}) => ({
+    blockId: "deck",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "deck" as const,
+    title: "Launch deck",
+    slides: [
+      { slideId: "a", blockId: "runner", frameId: "app", ...first },
+      { slideId: "b", blockId: "chart" },
+    ],
+  });
+
+  it("admits a slide that shows a running design's frame, an interactive slide", () => {
+    expect(() => validateCanvasDefinition(withBlocks([chart, runner, deck()]))).not.toThrow();
+  });
+
+  it("refuses a running slide's builds and a frame it does not hold", () => {
     expectPolicyCode(
       () =>
         validateCanvasDefinition(
-          withBlocks([
-            chart,
-            {
-              blockId: "runner",
-              schemaVersion: CANVAS_SCHEMA_VERSION,
-              kind: "design" as const,
-              title: "Runner",
-              size: "phone" as const,
-              runsScript: true,
-              frames: [{ frameId: "app", title: "App", html: "<button>Go</button>" }],
-            },
-            {
-              blockId: "deck",
-              schemaVersion: CANVAS_SCHEMA_VERSION,
-              kind: "deck" as const,
-              title: "Launch deck",
-              slides: [
-                { slideId: "a", blockId: "runner", frameId: "app" },
-                { slideId: "b", blockId: "chart" },
-              ],
-            },
-          ]),
+          withBlocks([chart, runner, deck({ builds: [{ anchor: "go", entrance: "fade" }] })]),
         ),
-      "deck-slide-design-refused",
+      "deck-build-running-slide",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([chart, runner, deck({ frameId: "missing" })])),
+      "deck-slide-frame-missing",
     );
   });
 });

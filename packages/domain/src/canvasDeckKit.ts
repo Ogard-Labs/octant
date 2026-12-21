@@ -169,23 +169,44 @@ function graphTargets(
 }
 
 /**
- * The elements of a typed slide a reveal manages, each with the build that
- * shows it. An element no build reaches is always shown, so a slide with
- * three builds over a dozen nodes reveals three and draws the rest at once.
+ * A drawn block reduced to what a reveal reads: its nodes (each with the
+ * group it sits in), the edges between them, and its groups (each with the
+ * group around it), or the series or branches a build shows on its own. A
+ * shared block, which carries the same ids in its own shape, is read
+ * through this too, so a share reveals exactly what Present does.
  */
-export function canvasDeckRevealTargets(
-  block: CanvasBlock,
+export type CanvasDeckRevealShape =
+  | {
+      readonly kind: "graph";
+      readonly nodes: ReadonlyArray<{ readonly id: string; readonly within?: string }>;
+      readonly edges: ReadonlyArray<{
+        readonly id: string;
+        readonly from: string;
+        readonly to: string;
+      }>;
+      readonly groups?: ReadonlyArray<{ readonly id: string; readonly parent?: string }>;
+    }
+  | { readonly kind: "branches"; readonly nodes: ReadonlyArray<string> }
+  | { readonly kind: "series"; readonly series: ReadonlyArray<string> };
+
+/**
+ * The elements a reveal manages in a block of this shape, each with the
+ * build that shows it. A group shown by a build shows what it holds and the
+ * groups inside it; an edge no build names is shown once both its ends are;
+ * a mind map's branch arrives with its topic.
+ */
+export function canvasDeckShapeRevealTargets(
+  shape: CanvasDeckRevealShape,
   builds: ReadonlyArray<CanvasDeckBuild>,
 ): ReadonlyArray<CanvasDeckRevealTarget> {
   const steps = buildSteps(builds);
   const never = { step: 0, entrance: "appear" as const };
-  switch (block.kind) {
-    case "diagram": {
-      const groups = block.groups ?? [];
+  switch (shape.kind) {
+    case "graph": {
+      const groups = shape.groups ?? [];
       const parentOf = new Map<string, string | undefined>(
-        groups.map((group) => [String(group.groupId), group.parentGroupId]),
+        groups.map((group) => [group.id, group.parent]),
       );
-      // A group shown by a build shows what it holds, and the groups inside it.
       const groupStep = (groupId: string | undefined) => {
         let current = groupId;
         for (let depth = 0; current !== undefined && depth < 8; depth += 1) {
@@ -195,89 +216,134 @@ export function canvasDeckRevealTargets(
         }
         return never;
       };
+      const targets: CanvasDeckRevealTarget[] = [
+        ...graphTargets(shape.nodes, shape.edges, steps, groupStep),
+      ];
+      for (const group of groups) {
+        const reveal = groupStep(group.id);
+        if (reveal.step > 0) targets.push({ attribute: "data-group-id", id: group.id, ...reveal });
+      }
+      return targets;
+    }
+    case "branches": {
+      const targets: CanvasDeckRevealTarget[] = [];
+      for (const id of shape.nodes) {
+        const reveal = steps.get(id);
+        if (reveal === undefined) continue;
+        targets.push({ attribute: "data-node-id", id, ...reveal });
+        targets.push({ attribute: "data-edge-id", id, ...reveal });
+      }
+      return targets;
+    }
+    case "series":
+      return shape.series.flatMap((id) => {
+        const reveal = steps.get(id);
+        return reveal === undefined
+          ? []
+          : [{ attribute: "data-series-id" as const, id, ...reveal }];
+      });
+  }
+}
+
+/**
+ * The elements of a typed slide a reveal manages, each with the build that
+ * shows it. An element no build reaches is always shown, so a slide with
+ * three builds over a dozen nodes reveals three and draws the rest at once.
+ */
+export function canvasDeckRevealTargets(
+  block: CanvasBlock,
+  builds: ReadonlyArray<CanvasDeckBuild>,
+): ReadonlyArray<CanvasDeckRevealTarget> {
+  const steps = buildSteps(builds);
+  switch (block.kind) {
+    case "diagram": {
+      const groups = block.groups ?? [];
       const groupOf = new Map<string, string>();
       for (const group of groups)
         for (const nodeId of group.nodeIds) groupOf.set(nodeId, group.groupId);
-      const targets: CanvasDeckRevealTarget[] = [
-        ...graphTargets(
-          block.nodes.map((node) => {
+      return canvasDeckShapeRevealTargets(
+        {
+          kind: "graph",
+          nodes: block.nodes.map((node) => {
             const within = groupOf.get(node.nodeId);
             return within === undefined ? { id: node.nodeId } : { id: node.nodeId, within };
           }),
-          block.edges.map((edge) => ({ id: edge.edgeId, from: edge.source, to: edge.target })),
-          steps,
-          groupStep,
-        ),
-      ];
-      for (const group of groups) {
-        const reveal = groupStep(group.groupId);
-        if (reveal.step > 0)
-          targets.push({ attribute: "data-group-id", id: group.groupId, ...reveal });
-      }
-      return targets;
+          edges: block.edges.map((edge) => ({
+            id: edge.edgeId,
+            from: edge.source,
+            to: edge.target,
+          })),
+          groups: groups.map((group) =>
+            group.parentGroupId === undefined
+              ? { id: group.groupId }
+              : { id: group.groupId, parent: group.parentGroupId },
+          ),
+        },
+        builds,
+      );
     }
     case "sequence":
-      return graphTargets(
-        block.participants.map((participant) => ({ id: participant.participantId })),
-        block.messages.map((message) => ({
-          id: message.messageId,
-          from: message.from,
-          to: message.to,
-        })),
-        steps,
-        () => never,
+      return canvasDeckShapeRevealTargets(
+        {
+          kind: "graph",
+          nodes: block.participants.map((participant) => ({ id: participant.participantId })),
+          edges: block.messages.map((message) => ({
+            id: message.messageId,
+            from: message.from,
+            to: message.to,
+          })),
+        },
+        builds,
       );
     case "state":
-      return graphTargets(
-        block.states.map((state) => ({ id: state.stateId })),
-        block.transitions.map((transition) => ({
-          id: transition.transitionId,
-          from: transition.source,
-          to: transition.target,
-        })),
-        steps,
-        () => never,
+      return canvasDeckShapeRevealTargets(
+        {
+          kind: "graph",
+          nodes: block.states.map((state) => ({ id: state.stateId })),
+          edges: block.transitions.map((transition) => ({
+            id: transition.transitionId,
+            from: transition.source,
+            to: transition.target,
+          })),
+        },
+        builds,
       );
     case "er":
-      return graphTargets(
-        block.entities.map((entity) => ({ id: entity.entityId })),
-        block.relationships.map((relationship) => ({
-          id: relationship.relationshipId,
-          from: relationship.source,
-          to: relationship.target,
-        })),
-        steps,
-        () => never,
+      return canvasDeckShapeRevealTargets(
+        {
+          kind: "graph",
+          nodes: block.entities.map((entity) => ({ id: entity.entityId })),
+          edges: block.relationships.map((relationship) => ({
+            id: relationship.relationshipId,
+            from: relationship.source,
+            to: relationship.target,
+          })),
+        },
+        builds,
       );
     case "swimlane":
-      return graphTargets(
-        block.steps.map((step) => ({ id: step.stepId })),
-        block.connections.map((connection) => ({
-          id: connection.connectionId,
-          from: connection.source,
-          to: connection.target,
-        })),
-        steps,
-        () => never,
+      return canvasDeckShapeRevealTargets(
+        {
+          kind: "graph",
+          nodes: block.steps.map((step) => ({ id: step.stepId })),
+          edges: block.connections.map((connection) => ({
+            id: connection.connectionId,
+            from: connection.source,
+            to: connection.target,
+          })),
+        },
+        builds,
       );
-    case "mindmap": {
-      // A branch arrives with its topic: the line to a topic is shown with it.
-      const targets: CanvasDeckRevealTarget[] = [];
-      for (const node of block.nodes) {
-        const reveal = steps.get(node.nodeId);
-        if (reveal === undefined) continue;
-        targets.push({ attribute: "data-node-id", id: node.nodeId, ...reveal });
-        targets.push({ attribute: "data-edge-id", id: node.nodeId, ...reveal });
-      }
-      return targets;
-    }
+    case "mindmap":
+      return canvasDeckShapeRevealTargets(
+        { kind: "branches", nodes: block.nodes.map((node) => node.nodeId) },
+        builds,
+      );
     case "chart":
-      return block.series.flatMap((series) => {
-        const reveal = steps.get(series.seriesId);
-        return reveal === undefined
-          ? []
-          : [{ attribute: "data-series-id" as const, id: series.seriesId, ...reveal }];
-      });
+      return canvasDeckShapeRevealTargets(
+        { kind: "series", series: block.series.map((series) => series.seriesId) },
+        builds,
+      );
     case "table":
       return block.rows.flatMap((row) => {
         const id = canvasTableRowId(row);

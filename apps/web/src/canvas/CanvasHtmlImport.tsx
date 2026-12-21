@@ -150,6 +150,11 @@ export function CanvasHtmlImport(props: CanvasHtmlImportProps) {
               ? "It runs its own script, contained like any Canvas prototype: it starts when you open it in the sidebar, or when you press Run in the thread."
               : "It is drawn as a static page and runs no script."}
           </p>
+          {(imported.kitLibraries?.length ?? 0) > 0 ? (
+            <p className="canvas-html-import__line" data-testid="canvas-import-html-kit">
+              {kitLibrariesLine(imported.kitLibraries ?? [])}
+            </p>
+          ) : null}
         </OctantAlert>
         <DroppedSummary dropped={imported.dropped} />
       </section>
@@ -292,4 +297,16 @@ export function DroppedSummary(props: { readonly dropped: ReadonlyArray<CanvasHt
       </ul>
     </div>
   );
+}
+
+/**
+ * Which kit libraries an imported page uses in place of its own copies: one
+ * library may have been several files (React and its DOM), so the line names
+ * each library once, and a copy for each.
+ */
+function kitLibrariesLine(libraries: ReadonlyArray<string>): string {
+  const names = new Intl.ListFormat("en", { type: "conjunction" }).format(libraries);
+  return `It uses ${names} from Octant's library kit, not the ${
+    libraries.length === 1 ? "copy" : "copies"
+  } the page loaded.`;
 }

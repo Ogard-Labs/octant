@@ -80,6 +80,160 @@ describe("a running design's page", () => {
   });
 });
 
+describe("a running page's bridge asked for Present's step", () => {
+  /**
+   * The bridge written first in a page, run against a window of its own: the
+   * parent it posts to, the listeners the page adds, and the events it
+   * dispatches, so the test sees exactly what the bridge answers.
+   */
+  function bridgeIn(pageTakes: (step: string) => boolean) {
+    const html = renderCanvasDesignPage(checkout("<p>Cart</p>"), "cart", []);
+    // The bridge is the page's first script, read out by position.
+    const opens = html.indexOf("<script>");
+    const closes = html.indexOf("</script>", opens);
+    expect(opens).toBeGreaterThanOrEqual(0);
+    expect(closes).toBeGreaterThan(opens);
+    const script = html.slice(opens + "<script>".length, closes);
+    const posted: Array<Record<string, unknown>> = [];
+    const listeners = new Map<string, Array<(event: unknown) => void>>();
+    class Asked {
+      readonly type: string;
+      readonly cancelable: boolean;
+      readonly detail: { readonly step: string };
+      defaultPrevented = false;
+      constructor(type: string, init: { cancelable: boolean; detail: { step: string } }) {
+        this.type = type;
+        this.cancelable = init.cancelable;
+        this.detail = init.detail;
+      }
+      preventDefault() {
+        if (this.cancelable) this.defaultPrevented = true;
+      }
+    }
+    const parent = { postMessage: (message: Record<string, unknown>) => posted.push(message) };
+    const page = {
+      parent,
+      CustomEvent: Asked,
+      setInterval: () => 0,
+      addEventListener: (type: string, listener: (event: unknown) => void) => {
+        listeners.set(type, [...(listeners.get(type) ?? []), listener]);
+      },
+      dispatchEvent: (event: Asked) => {
+        for (const listener of listeners.get(event.type) ?? []) listener(event);
+        return !event.defaultPrevented;
+      },
+    };
+    const document = { addEventListener: () => undefined, documentElement: null };
+    new Function("window", "document", script)(page, document);
+    // The page's own script listens after the bridge, as it is written after it.
+    page.addEventListener("octant-step", (event) => {
+      const asked = event as Asked;
+      if (pageTakes(asked.detail.step)) asked.preventDefault();
+    });
+    const heard: unknown[] = [];
+    page.addEventListener("message", (event) => {
+      heard.push((event as { readonly data: unknown }).data);
+    });
+    const ask = (data: unknown, source: unknown = parent) => {
+      let stopped = false;
+      const event = {
+        source,
+        data,
+        stopImmediatePropagation: () => {
+          stopped = true;
+        },
+      };
+      for (const listener of listeners.get("message") ?? []) {
+        if (stopped) break;
+        listener(event);
+      }
+    };
+    const answers = () => posted.filter((message) => message.type === "step-result");
+    return { ask, answers, heard, page, parent };
+  }
+  const channel = "octant-design-frame@1";
+
+  it("answers that the page used the step when its listener took it, and not otherwise", () => {
+    const { ask, answers } = bridgeIn((step) => step === "next");
+    ask({ channel, type: "step", step: "next", id: 1 });
+    ask({ channel, type: "step", step: "previous", id: 2 });
+    expect(answers()).toEqual([
+      { channel, type: "step-result", id: 1, used: true },
+      { channel, type: "step-result", id: 2, used: false },
+    ]);
+  });
+
+  it("lets only its holder, the page, and the page's own frames message the page", () => {
+    const { ask, heard, page, parent } = bridgeIn(() => false);
+    const child = { parent: page };
+    const grandchild = { parent: child };
+    // Another page beside it in the same window, as another running prototype is.
+    const beside = { parent };
+    ask("from the holder");
+    ask("from the page", page);
+    ask("from its frame", child);
+    ask("from its frame's frame", grandchild);
+    ask("from no window", null);
+    ask("from beside it", beside);
+    ask("from a window of its own", { postMessage: () => undefined });
+    expect(heard).toEqual([
+      "from the holder",
+      "from the page",
+      "from its frame",
+      "from its frame's frame",
+      "from no window",
+    ]);
+  });
+
+  it("answers nothing to a step it does not know, a malformed id, or a message from elsewhere", () => {
+    const { ask, answers } = bridgeIn(() => true);
+    ask({ channel, type: "step", step: "reload", id: 1 });
+    ask({ channel, type: "step", step: "next", id: -1 });
+    ask({ channel, type: "step", step: "next", id: 1.5 });
+    ask({ channel: "elsewhere", type: "step", step: "next", id: 1 });
+    ask({ channel, type: "step", step: "next", id: 1 }, { postMessage: () => undefined });
+    expect(answers()).toEqual([]);
+  });
+});
+
+describe("a running document design drawn from a named frame", () => {
+  const report = {
+    blockId: "report",
+    kind: "design",
+    title: "Report",
+    size: "document",
+    runsScript: true,
+    frames: [
+      { frameId: "summary", title: "Summary", html: "<h1>Summary</h1>" },
+      { frameId: "detail", title: "Detail", html: '<p id="detail">Detail</p>' },
+    ],
+  } as unknown as CanvasDesignBlock;
+  const rule = ".octant-frame:not([data-start]) { display: none; }";
+
+  it("shows that frame alone, as a deck slide does, and every frame otherwise", () => {
+    const sole = renderCanvasDesignPage(
+      report,
+      "detail",
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true,
+    );
+    expect(sole).toContain(rule);
+    expect(sole).toContain('<div class="octant-frame" id="detail" data-start>');
+    expect(sole).toContain('<div class="octant-frame" id="summary">');
+    // The design's own Run names no frame: the document reads whole.
+    expect(renderCanvasDesignPage(report, "summary", [])).not.toContain(rule);
+    // A device size already shows one frame at a time and is left as it was.
+    const phone = { ...report, size: "phone" } as unknown as CanvasDesignBlock;
+    expect(
+      renderCanvasDesignPage(phone, "detail", [], undefined, undefined, undefined, undefined, true),
+    ).not.toContain(rule);
+  });
+});
+
 describe("a running design's brand and kit libraries", () => {
   const scene = (overrides: Record<string, unknown>): CanvasDesignBlock =>
     ({
@@ -146,6 +300,23 @@ describe("a running design's brand and kit libraries", () => {
     const plain = renderCanvasDesignPage(scene({}), "start", []);
     expect(plain).not.toContain("THREE");
     expect(plain).not.toContain("d3js.org");
+  });
+
+  it("writes reveal.js's stylesheet after its script and ahead of the design's own styles", () => {
+    const talk = scene({ libraries: ["reveal"], styles: ".own { color: teal; }" });
+    const page = renderCanvasDesignPage(talk, "start", []);
+    const script = page.indexOf("reveal.js 6.0.2, from Octant's library kit");
+    const style = page.indexOf("<style>/*! reveal.js 6.0.2's stylesheet");
+    expect(script).toBeGreaterThan(-1);
+    expect([script < style, style < page.indexOf(".own {")]).toEqual([true, true]);
+    expect(page).toContain("> .reveal { height: 100vh; }");
+    // An exported page carries it too, as it carries the script.
+    const [frame] = renderCanvasDesignExportFrames(talk) ?? [];
+    expect(frame?.page).toContain("reveal.js 6.0.2's stylesheet");
+    // A design that names no library with a stylesheet has none.
+    expect(renderCanvasDesignPage(scene({ libraries: ["d3"] }), "start", [])).not.toContain(
+      "stylesheet, from Octant's library kit",
+    );
   });
 
   it("carries the libraries and the brand into an exported running page", () => {
@@ -584,8 +755,15 @@ describe("a shared prototype's page", () => {
     // A share never carries the sharer's "Allow network": a reader's page
     // can ask this host to fetch nothing.
     expect(grant?.network).toBeUndefined();
+    // A frame the reader named is drawn alone, as a deck slide shows it.
+    expect(grant?.soleFrame).toBe(true);
     // The ticket opened once.
     expect(tickets.redeem(page?.split("ticket=")[1] ?? "")).toBeUndefined();
+    // Without a named frame the page opens on the first, with the others.
+    const first = issueSharedDesignRun(tickets, document, { blockId: "cart" as never });
+    expect(
+      designGrant(tickets.redeem(first?.split("ticket=")[1] ?? ""))?.soleFrame,
+    ).toBeUndefined();
   });
 
   it("draws a shared prototype's images from the bytes the snapshot carries, never a live read", () => {
@@ -877,6 +1055,8 @@ describe("a brand design's export", () => {
     const fakeWindow = {
       parent: fakeHost,
       setInterval: () => 1,
+      // The bridge keeps its own dispatch, as a window has, for Present's steps.
+      dispatchEvent: () => true,
       addEventListener: (type: string, fn: (event: unknown) => void) => {
         const list = listeners.get(type) ?? [];
         list.push(fn);

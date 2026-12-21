@@ -43,6 +43,7 @@ import {
 } from "@octant/contracts/connector-apps";
 import {
   type CanvasId,
+  type CanvasVersionId,
   decodeUtcTimestamp,
   decodeCanvasActionResult,
   decodeCanvasBlockId,
@@ -328,6 +329,7 @@ export interface CanvasRouteDependencies {
    */
   readonly resolveShareImages?: (
     definition: Pick<CanvasDefinition, "blocks" | "provenance">,
+    version?: { readonly canvasId: CanvasId; readonly versionId: CanvasVersionId },
   ) => Promise<CanvasShareResolvedImages>;
   /**
    * Single-use tickets for running designs' pages. Absent on a host that does
@@ -2051,7 +2053,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             ? []
             : canvasShareImagesFor(
                 current.definition,
-                await dependencies.resolveShareImages(current.definition),
+                await dependencies.resolveShareImages(current.definition, {
+                  canvasId: current.canvasId,
+                  versionId: current.versionId,
+                }),
               );
         return jsonResponse(
           decodeCanvasShareOverview(images.length === 0 ? overview : { ...overview, images }),
@@ -2140,7 +2145,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         const images =
           shared === undefined || dependencies.resolveShareImages === undefined
             ? undefined
-            : await dependencies.resolveShareImages(shared.version.definition);
+            : await dependencies.resolveShareImages(shared.version.definition, {
+                canvasId: shared.version.canvasId,
+                versionId: shared.version.versionId,
+              });
         // The bytes are kept before the snapshot is recorded, so a recorded
         // snapshot never names an image that was not kept; a host that stops
         // in between leaves only unnamed bytes, which the next start removes.
@@ -3685,6 +3693,40 @@ async function renderCanvasHtmlFileForReader(
     };
   }
   const definition = read.version.definition;
+  // One slide as a picture goes back to the reader that asked, as the other
+  // forms do: drawn in the host's browser as the PNG export draws it, under
+  // the read check above, naming no destination and journaling nothing.
+  if (input.form === "slide-png" && input.slide !== undefined) {
+    const exporter = dependencies.canvasExportService;
+    if (exporter === undefined) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message: "This computer cannot draw slides.",
+      };
+    }
+    const drawn = await exporter.slidePicture({
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      deckBlockId: input.slide.deckBlockId,
+      slideId: String(input.slide.slideId),
+      frameTheme: input.frameTheme,
+    });
+    if (drawn.kind !== "drawn") {
+      return { kind: "refused", code: "unavailable", message: drawn.message };
+    }
+    if (drawn.png.byteLength > CANVAS_HTML_FILE_MAX_BYTES) {
+      return { kind: "refused", code: "too-large", message: "This slide's picture is too large." };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(definition.title)}-slide-${String(drawn.position)}.png`,
+      mimeType: "image/png",
+      base64: Buffer.from(drawn.png).toString("base64"),
+    };
+  }
   // The TSX handoff names no destination and journals nothing, exactly as the
   // document form: the file goes back to the window that asked, generated
   // from the share-filtered mockups as the HTML form is.
@@ -3894,6 +3936,8 @@ async function issueDesignRun(
     versionId: read.version.versionId,
     blockId: block.blockId,
     startFrameId: String(startFrameId),
+    // A frame the reader named is drawn alone, as a deck slide shows it.
+    ...(input.frameId === undefined ? {} : { soleFrame: true as const }),
     block,
     provenance: definition.provenance,
     // The tables and sheets it reads come from this same version, which the
@@ -4240,6 +4284,7 @@ async function serveDesignPage(
       fonts,
       grant.frameTheme,
       grant.data,
+      grant.soleFrame === true,
     ),
     {
       status: 200,

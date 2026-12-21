@@ -2,7 +2,13 @@
 // workspace packages. The service reads the same share format and draws blocks
 // with the same layout code as the app that publishes, because both import this
 // one file. Add a name here when the service needs more of the app.
-export { CANVAS_DESIGN_VIEWPORT, CanvasDesignAssetMediaType } from "@octant/contracts/canvas";
+export {
+  CANVAS_DESIGN_VIEWPORT,
+  CANVAS_MAX_DECK_BUILDS,
+  CanvasDesignAssetMediaType,
+  canvasDesignMarkupHasJsx,
+  type CanvasDesignKitLibrary,
+} from "@octant/contracts/canvas";
 export {
   CANVAS_SHARE_SCHEMA_VERSION,
   type CanvasShareDocumentSetup,
@@ -39,7 +45,17 @@ export {
   withDrawnDesignAssetAddresses,
 } from "@octant/domain/canvas-design-frame-kit";
 export { CANVAS_LOOK_FACE_FILES, canvasLookFaceRules } from "@octant/domain/canvas-looks";
-export { CANVAS_LIBRARY_KIT } from "@octant/domain/canvas-library-kit";
+export {
+  canvasDeckBuildStyles,
+  canvasDeckShapeRevealTargets,
+  type CanvasDeckRevealShape,
+} from "@octant/domain/canvas-deck-kit";
+export {
+  CANVAS_LIBRARY_KIT,
+  canvasLibraryKitOrder,
+  canvasLibraryKitScript,
+  type CanvasLibraryKitFile,
+} from "@octant/domain/canvas-library-kit";
 export { layoutCanvasBarList } from "@octant/domain/canvas-bar-list-layout";
 export {
   COMPARISON_MATRIX_GLYPH_LABEL,

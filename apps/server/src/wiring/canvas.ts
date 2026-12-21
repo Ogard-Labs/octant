@@ -58,7 +58,7 @@ import type { VideoRouteHandler } from "../video/videoRoutes";
 import { CanvasShareEventStore } from "../canvas/canvasShareEventStore";
 import { CanvasShareService } from "../canvas/canvasShareService";
 import { CanvasExportEventStore } from "../canvas/canvasExportEventStore";
-import { CanvasExportService } from "../canvas/canvasExportService";
+import { CanvasExportService, type CanvasShareImagesVersion } from "../canvas/canvasExportService";
 import { CanvasPublicShareService } from "../canvas/canvasPublicShareService";
 import { createHttpCanvasPublicShareServicePort } from "../canvas/canvasPublicShareServicePort";
 import { makeCanvasPublicShareSecretBrokerClient } from "../providers/credentialBrokerClient";
@@ -603,8 +603,20 @@ export function wireCanvas(deps: CanvasDependencies) {
       clientSupportsMarks: version.legacyClient !== true,
     });
   };
-  const resolveShareImages = (definition: Pick<CanvasDefinition, "blocks" | "provenance">) =>
-    resolveCanvasShareImages(definition, canvasDesignAssetPorts);
+  // A slide that runs script leaves as the still the export service draws
+  // of it, from the version being shared; the service is made further down.
+  let drawShareStills: CanvasExportService["shareStills"] | undefined;
+  const resolveShareImages = (
+    definition: Pick<CanvasDefinition, "blocks" | "provenance">,
+    version?: CanvasShareImagesVersion,
+  ) =>
+    resolveCanvasShareImages(
+      definition,
+      canvasDesignAssetPorts,
+      version === undefined || drawShareStills === undefined
+        ? undefined
+        : (stills) => drawShareStills?.(version, stills) ?? Promise.resolve(new Map()),
+    );
 
   const artifactMirrorEvents = new ArtifactMirrorEventStore({
     journal: persistence.journal,
@@ -1383,6 +1395,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     resolveDesignFonts,
     planMode: (document) => isCanvasInPlanMode(document.canvasId, document.definition),
   });
+  drawShareStills = (version, stills) => canvasExportService.shareStills(version, stills);
   // Settle exports a previous run cut off mid-delivery before any new one is
   // decided: recorded as unconfirmed for the person, never sent again.
   canvasExportService.settleUnconfirmed({ kind: "system", actorId: OCTANT_LOCAL_ACTOR_ID });

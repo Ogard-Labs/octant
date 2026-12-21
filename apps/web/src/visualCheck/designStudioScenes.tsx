@@ -32,6 +32,7 @@ import {
   DESIGN_STUDIO_RUN_SCENE,
 } from "./designStudioSceneList";
 import { modelPickerGroups } from "./fixtures";
+import { RUNNING_PAGE_HEARTBEAT } from "./runningPageStub";
 import { drawn } from "./surfaceScenes";
 
 const noop = (): void => undefined;
@@ -371,20 +372,6 @@ const RUNNING = block({
   ],
 });
 
-/** What the stand-in page says every second, as a running design's page must. */
-const HEARTBEAT = `const beat = () => parent.postMessage(${scriptLiteral({
-  channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
-  type: "heartbeat",
-})}, "*"); beat(); setInterval(beat, 1000);`;
-
-/** A value written into script text, with nothing in it that could end the script or a line. */
-function scriptLiteral(value: unknown): string {
-  return JSON.stringify(value).replace(
-    /[<>\u2028\u2029]/g,
-    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-}
-
 /**
  * The computer's run host, as much as the run scene needs: it answers with the
  * design's own page, its scripts allowed and nothing else, beating every
@@ -395,7 +382,7 @@ const sceneRun: DesignRunRuntime = {
   start: async (_blockId, _frameId, frameTheme) => {
     const page = designDocument(RUNNING, frameTheme === undefined ? {} : { theme: frameTheme })
       .replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';")
-      .replace("</body>", `<script>${HEARTBEAT}</script></body>`);
+      .replace("</body>", `<script>${RUNNING_PAGE_HEARTBEAT}</script></body>`);
     return { kind: "ready", url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` };
   },
   contained: true,
