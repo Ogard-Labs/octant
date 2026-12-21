@@ -252,11 +252,8 @@ export function DeckPlayer(props: {
     >
       <div
         className="canvas-deck-player__body"
-        // A look's style names its scheme; the mark sets the look's faces.
-        data-look={props.designSystemStyle?.colorScheme}
         data-presenter={presenting ? "true" : undefined}
         ref={fullscreen.ref}
-        style={props.designSystemStyle}
       >
         <header className="canvas-deck-player__bar">
           <span className="canvas-deck-player__title">{props.title}</span>
@@ -365,7 +362,16 @@ export function DeckPlayer(props: {
           role="group"
           tabIndex={-1}
         >
-          <div className="canvas-deck-player__slide" ref={slideRef}>
+          {/* The slides wear the deck's look, its scheme and faces; the bar,
+              the stage around them, the presenter's panel and the notes are
+              the app's own and follow its theme, so neither mixes the other's
+              ground with its inks. */}
+          <div
+            className="canvas-deck-player__slide"
+            data-look={props.designSystemStyle?.colorScheme}
+            ref={slideRef}
+            style={props.designSystemStyle}
+          >
             {current === undefined || stageWidth === 0 ? null : (
               <TransitionStage
                 at={at}
@@ -392,7 +398,15 @@ export function DeckPlayer(props: {
               <PresenterClock />
               <section aria-label="Next slide" className="canvas-deck-player__next">
                 <h3>{next === undefined ? "End of deck" : "Next"}</h3>
-                {next === undefined ? null : slideView(320, next, index + 2)}
+                {next === undefined ? null : (
+                  <div
+                    className="canvas-deck-player__next-slide"
+                    data-look={props.designSystemStyle?.colorScheme}
+                    style={props.designSystemStyle}
+                  >
+                    {slideView(320, next, index + 2)}
+                  </div>
+                )}
               </section>
               <section aria-label="Notes" className="canvas-deck-player__presenter-notes">
                 <h3>Notes</h3>

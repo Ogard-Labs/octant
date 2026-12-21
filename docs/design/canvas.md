@@ -571,8 +571,12 @@ exactly as brands did before looks.
   and the faces. Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
-  look's faces from the app's own files. A deck's Present view and pinned
-  blocks follow, and typed text takes the article's heading ladder
+  look's faces from the app's own files. A deck's slides in Present, in the
+  presenter's next-slide view and in the audience's window, and pinned
+  blocks, follow; Present's bar, the stage around its slide, the presenter's
+  panel and the notes are the app's own and follow its theme, so a light look
+  in the dark theme no longer paints the bar light under the theme's light
+  inks. Typed text takes the article's heading ladder
   ([Canvas visuals](canvas-visuals.md#design-frame-kit)).
 - **Charts.** Every chart type draws its series in the look's chart colours,
   in the order [Canvas visuals](canvas-visuals.md#data-visualisation) sets:

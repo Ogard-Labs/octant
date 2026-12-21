@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
+import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { DeckBlock } from "./DeckBlock";
@@ -461,6 +462,45 @@ describe("deck presenter view", () => {
     // Turning it off closes the audience's window.
     await user.click(within(player).getByRole("button", { name: "Presenter view" }));
     expect(audience.close).toHaveBeenCalled();
+  });
+
+  it("dresses only the slides in the deck's look, and leaves its bar, stage and presenter's panel to the app", async () => {
+    const user = userEvent.setup();
+    const audience = audienceWindow();
+    vi.spyOn(window, "open").mockReturnValue(audience as unknown as Window);
+    const look = canvasLookDesignSystem("technical", "light");
+    render(
+      <CanvasDocument
+        definition={{
+          ...canvasFixture,
+          ...(look === undefined ? {} : { designSystem: look }),
+          blocks: [chart, mockup, dressedDeck],
+        }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: /Present/ }));
+    const player = await screen.findByRole("dialog", { name: "Presenting Launch deck" });
+    // The look's ground under the dark theme's inks left the bar unreadable:
+    // what wears the look is the slide frames, and nothing of the app's around them.
+    const dressed = () =>
+      [...player.querySelectorAll<HTMLElement>("[data-look]")]
+        .filter(
+          (element) =>
+            element.parentElement?.closest(
+              ".canvas-deck-player__slide, .canvas-deck-player__next-slide",
+            ) == null,
+        )
+        .map((element) => element.className);
+    expect(dressed()).toEqual(["canvas-deck-player__slide"]);
+    const slide = player.querySelector<HTMLElement>(".canvas-deck-player__slide");
+    expect(slide).toHaveAttribute("data-look", "light");
+    expect(slide?.style.colorScheme).toBe("light");
+    await user.click(within(player).getByRole("button", { name: "Presenter view" }));
+    expect(dressed()).toEqual(["canvas-deck-player__slide", "canvas-deck-player__next-slide"]);
+    expect(audience.document.querySelector(".canvas-deck-audience")).toHaveAttribute(
+      "data-look",
+      "light",
+    );
   });
 
   it("leaves the arrows to a field in the audience's window, though it is another window's element", async () => {

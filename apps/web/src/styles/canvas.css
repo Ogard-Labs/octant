@@ -82,7 +82,9 @@
 
 :is(
   .canvas-view,
-  .canvas-deck-player__body,
+  .canvas-deck-player__slide,
+  .canvas-deck-player__next-slide,
+  .canvas-deck-audience,
   .home-canvas-block,
   .canvas-share__snapshot-document
 )[data-look] {
@@ -91,7 +93,9 @@
 
 :is(
     .canvas-view,
-    .canvas-deck-player__body,
+    .canvas-deck-player__slide,
+    .canvas-deck-player__next-slide,
+    .canvas-deck-audience,
     .home-canvas-block,
     .canvas-share__snapshot-document
   )[data-look]
@@ -3879,7 +3883,11 @@
 
 /* Present fills the window: the bar, a stage holding the largest 16:9 slide
    it can, then the presenter's notes. It opened as a 420px dialog with the
-   slide small in its middle. */
+   slide small in its middle. The bar, the stage around the slide, the
+   presenter's panel and the notes follow the app's theme; only the slides
+   wear the deck's look. With the look on the whole player, a light look in
+   the dark theme painted the bar light while its title and buttons kept the
+   dark theme's light inks. */
 
 .octant-dialog__viewport:has(.canvas-deck-player) {
   padding: 0;
@@ -4068,7 +4076,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.canvas-deck-player__next > .canvas-deck-slide {
+.canvas-deck-player__next-slide > .canvas-deck-slide {
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
 }
