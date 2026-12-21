@@ -1249,14 +1249,8 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         } catch {
           return malformed();
         }
-        const context = await resolvePersonCanvasContext(
-          dependencies,
-          principal,
-          authenticatedWindowId,
-          canvasId,
-        );
-        if (context.kind === "unauthorized") {
-          return jsonResponse(
+        const unauthorized = () =>
+          jsonResponse(
             decodeCanvasDiagramLayoutReviseResult({
               kind: "denied",
               denialCode: "unauthorized",
@@ -1265,7 +1259,18 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             200,
             origin,
           );
+        // How the agent edits is the person's alone, settled before anything
+        // about the Canvas is, as for its suggestions.
+        if (route === "agent-edits" && !principalActsAsHostPerson(principal)) {
+          return unauthorized();
         }
+        const context = await resolvePersonCanvasContext(
+          dependencies,
+          principal,
+          authenticatedWindowId,
+          canvasId,
+        );
+        if (context.kind === "unauthorized") return unauthorized();
         if (context.kind === "unavailable") {
           return jsonResponse(
             decodeCanvasDiagramLayoutReviseResult({
@@ -1499,19 +1504,21 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         } catch {
           return failureResponse("Canvas ID is invalid.", 400, origin);
         }
+        const unauthorized = () =>
+          jsonResponse(
+            decodeCanvasSuggestionsOutcome({ kind: "unauthorized", canvasId }),
+            200,
+            origin,
+          );
+        // Who may read is settled before anything about the Canvas is.
+        if (!principalActsAsHostPerson(principal)) return unauthorized();
         const context = await resolvePersonCanvasContext(
           dependencies,
           principal,
           authenticatedWindowId,
           canvasId,
         );
-        if (context.kind === "unauthorized" || !principalActsAsHostPerson(principal)) {
-          return jsonResponse(
-            decodeCanvasSuggestionsOutcome({ kind: "unauthorized", canvasId }),
-            200,
-            origin,
-          );
-        }
+        if (context.kind === "unauthorized") return unauthorized();
         if (context.kind === "unavailable") {
           return jsonResponse(
             decodeCanvasSuggestionsOutcome({

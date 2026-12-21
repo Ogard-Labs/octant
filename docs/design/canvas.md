@@ -3475,8 +3475,10 @@ can only be rejected: the review says the Canvas changed since and offers
 leaves a waiting suggestion open to accept. That version differs from the head
 only in `agentEdits`, which a suggestion never changes, so the host moves the
 suggestion onto it, with the decisions made so far, in the same transaction
-(`canvas.suggestion-rebased@1`). Read-only and approve-and-steer devices,
-shares, public links, exports, the mirror, and artifact sync never read the
+(`canvas.suggestion-rebased@1`). A device paired Read only or Approve and
+steer, a device only the hub introduced, and an agent's grant are refused the
+setting, the read, and the decision before anything about the Canvas is read.
+Shares, public links, exports, the mirror, and artifact sync never read the
 suggestion aggregate, so they carry only what was accepted (threat model row
 A18). A replay rebuilds the pending suggestion from the journal, and each
 frame applies once. Erasing the Canvas erases its suggestions.
