@@ -9091,6 +9091,10 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             requestCreate: (commands, signal) =>
               this.#askPullRequestCreateApproval(active, commands, signal),
           },
+          pullRequestTemplate: async (signal) =>
+            active.serverTools !== undefined || active.serverPlacement !== undefined
+              ? { status: "unavailable", reason: "unreadable" }
+              : threadPullRequestTemplate(this.#options, this.#git, active, signal),
           // A server thread's Git runs on its server, which this host's Git
           // cannot read; `create` then pushes and lets Git answer.
           remoteBranchHead: async (input, signal) =>

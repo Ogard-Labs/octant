@@ -43,6 +43,14 @@ the diff supplies no answer. Drafts include a `Fixes` line for each linked
 issue they do not already name. Create sends the person's edited text. Neither
 Create nor a push requests a draft. Commit messages read no template.
 
+The agent reads the same template through `octant_pull_request` with
+`operation: "template"`, including in Plan. After pushing to a pull request
+its thread opened, it updates an outdated description in the same turn with
+`update`, keeping the template structure. This uses no separate draft call.
+Create and unnumbered body updates include missing linked issue lines before
+Strict approval, even with reviewer changes. A numbered update sends the body
+as written.
+
 ### Local actions
 
 **Git and pull requests.** Pull requests a thread delivers also feed the host's
@@ -67,7 +75,8 @@ hold for every action in it:
   applies); a stacked pull
   request may only target
   the branch of the thread or linked thread it stacks on.
-- **Refusals.** Plan mode refuses every action except `unwatch` and `guide`, and revoked
+- **Refusals.** Plan mode allows `read`, `list`, `list-linked`, `template`, `unwatch`
+  and `guide`, and revoked
   forge access refuses every action that reaches the forge. `guide` only reads
   a review guide the host already holds, so Plan allows it. `unwatch` stops the thread's own watch,
   which only takes reach away, so Plan allows it and it never asks (see
