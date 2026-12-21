@@ -1970,11 +1970,30 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
     // `/deck` and its kin open the thread's artifact, or become a plain
     // request, before anything else reads the draft.
-    const step = await artifactStep(draft);
-    if (step.kind === "opened") {
-      setDraft("");
-      props.controller.setPendingDraft?.("");
-      return true;
+    // A bare command empties the composer at once, and its draft comes back
+    // when the thread's artifacts cannot be read.
+    const holdOrigin = String(props.threadId);
+    const revisionNow = () =>
+      props.controller.readDraftRevision?.(holdOrigin) ?? draftRevisionRef.current;
+    let cleared: number | undefined;
+    const step = await artifactStep(draft, {
+      clear: () => {
+        draftRevisionRef.current += 1;
+        setDraft("");
+        props.controller.setPendingDraft?.("");
+        cleared = revisionNow();
+      },
+      restore: () => {
+        if (revisionNow() !== cleared) return;
+        draftRevisionRef.current += 1;
+        setDraft(draft);
+        props.controller.setPendingDraft?.(draft);
+      },
+    });
+    if (step.kind === "opened") return true;
+    if (step.kind === "refused") {
+      setSendNotice(step.message);
+      return false;
     }
     const written = step.text;
     const retireStashRecovery = stashSubmission.current?.();

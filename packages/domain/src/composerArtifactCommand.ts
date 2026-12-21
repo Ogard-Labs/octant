@@ -62,6 +62,15 @@ export function composerArtifactCommandDetail(name: ComposerArtifactCommandName)
   return `Open this thread's newest ${noun}, or add words to ask for a new one`;
 }
 
+/**
+ * What a client and the host say when a bare command's artifact could not be
+ * looked up: nothing is sent, so no provider receives the command, and the
+ * person tries again.
+ */
+export function composerArtifactLookupFailure(name: ComposerArtifactCommandName): string {
+  return `This thread's ${MEANINGS[name].noun} could not be looked up, so /${name} was not sent. Try again.`;
+}
+
 /** Whether an artifact of this kind is one the command opens. */
 export function composerArtifactCommandOpens(
   name: ComposerArtifactCommandName,
@@ -120,7 +129,7 @@ export function admitComposerArtifactPrompt(
         kind: "refused",
         reason: "artifact-command",
         command: command.name,
-        message: `This thread's ${noun} could not be looked up, so /${command.name} was not sent. Try again.`,
+        message: composerArtifactLookupFailure(command.name),
         request,
       };
     }

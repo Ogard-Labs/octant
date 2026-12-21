@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   admitComposerArtifactPrompt,
   composerArtifactCommandOpens,
+  composerArtifactLookupFailure,
   composerArtifactRequest,
   readComposerArtifactCommand,
 } from "./composerArtifactCommand";
@@ -94,7 +95,12 @@ describe("Octant's composer commands for artifacts", () => {
     const unread = admitComposerArtifactPrompt("/doc", () => {
       throw new Error("unreadable");
     });
-    expect(unread).toMatchObject({ kind: "refused", reason: "artifact-command", command: "doc" });
+    expect(unread).toMatchObject({
+      kind: "refused",
+      reason: "artifact-command",
+      command: "doc",
+      message: composerArtifactLookupFailure("doc"),
+    });
     expect(unread).not.toHaveProperty("artifact");
     for (const prompt of ["/doc", "/sheet x", "/deck", "/design a landing page"]) {
       const admitted = admitComposerArtifactPrompt(prompt, none);

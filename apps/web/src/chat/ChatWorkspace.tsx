@@ -2706,12 +2706,29 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
             }
             onSend={async (written, opposite) => {
               // `/deck` and its kin open the thread's artifact, or become a
-              // plain request, before anything else reads the draft.
-              const step = await artifactStep(written);
-              if (step.kind === "opened") {
-                draftEditRevisionRef.current += 1;
-                props.controller.setPendingDraft("");
-                return true;
+              // plain request, before anything else reads the draft. A bare
+              // one empties the composer at once, and its draft comes back
+              // when the thread's artifacts cannot be read.
+              const holdOrigin = String(view.thread.id);
+              const revisionNow = () =>
+                props.controller.readDraftRevision?.(holdOrigin) ?? draftEditRevisionRef.current;
+              let cleared: number | undefined;
+              const step = await artifactStep(written, {
+                clear: () => {
+                  draftEditRevisionRef.current += 1;
+                  props.controller.setPendingDraft("");
+                  cleared = revisionNow();
+                },
+                restore: () => {
+                  if (revisionNow() !== cleared) return;
+                  draftEditRevisionRef.current += 1;
+                  props.controller.setPendingDraft(written);
+                },
+              });
+              if (step.kind === "opened") return true;
+              if (step.kind === "refused") {
+                setSendNotice(step.message);
+                return false;
               }
               const draft = step.text;
               // "Compact first" on a thread whose cache has expired: the

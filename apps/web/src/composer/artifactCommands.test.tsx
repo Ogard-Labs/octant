@@ -87,17 +87,46 @@ describe("Octant's artifact commands in a composer", () => {
     expect(host.open).not.toHaveBeenCalled();
   });
 
-  it("asks the agent when the host cannot answer", async () => {
-    const host = hostWith(async () => {
-      throw new Error("offline");
-    });
+  it("empties the composer while the host looks, and keeps the draft whole when it cannot answer", async () => {
+    let answer: (() => void) | undefined;
+    const host = hostWith(
+      () =>
+        new Promise((_resolve, reject) => {
+          answer = () => reject(new Error("offline"));
+        }),
+    );
     const { result } = renderHook(() => useArtifactCommandStep(thread, scope), {
       wrapper: withHost(host),
     });
-    expect(await result.current("/design")).toEqual({
-      kind: "send",
-      text: "Make a design in a new Canvas.",
+    const hold = { clear: vi.fn(), restore: vi.fn() };
+    const step = result.current("/design", hold);
+    // Cleared at once, before the host answers, as a send is.
+    await vi.waitFor(() => expect(hold.clear).toHaveBeenCalledTimes(1));
+    expect(hold.restore).not.toHaveBeenCalled();
+    answer?.();
+    // Nothing is sent on a guess, so no provider reads /design.
+    expect(await step).toEqual({
+      kind: "refused",
+      message: "This thread's design could not be looked up, so /design was not sent. Try again.",
     });
+    expect(hold.restore).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the composer empty once the command opens its artifact or is sent as a request", async () => {
+    const opens = hostWith(async () => boardReview);
+    const opened = renderHook(() => useArtifactCommandStep(thread, scope), {
+      wrapper: withHost(opens),
+    });
+    const hold = { clear: vi.fn(), restore: vi.fn() };
+    expect(await opened.result.current("/deck", hold)).toEqual({ kind: "opened" });
+    const none = renderHook(() => useArtifactCommandStep(thread, scope), {
+      wrapper: withHost(hostWith(async () => undefined)),
+    });
+    expect(await none.result.current("/sheet", hold)).toMatchObject({ kind: "send" });
+    // With words after it, the command never looks, so the send clears as usual.
+    expect(await none.result.current("/sheet budget", hold)).toMatchObject({ kind: "send" });
+    expect(hold.clear).toHaveBeenCalledTimes(2);
+    expect(hold.restore).not.toHaveBeenCalled();
   });
 
   it("sends any other draft, and every draft without a host, as written", async () => {

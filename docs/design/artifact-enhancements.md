@@ -292,7 +292,8 @@ any moment.
   words as a plain request (`Make a slide deck in a new Canvas: launch review
 for the board`), since a provider would otherwise receive `/deck` as a
   command of its own. A bare command with no such artifact, and any command in
-  a first-turn draft, asks too. The host applies the same reading at turn
+  a first-turn draft, asks too. A bare command whose artifacts cannot be read
+  sends nothing and gives the draft back. The host applies the same reading at turn
   admission and at a queued message's enqueue and edit, so a phone or an API
   client cannot pass a command to a provider either: a bare command that
   would open an artifact is refused there with its name, and one the host

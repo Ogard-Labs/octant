@@ -10,6 +10,7 @@ import {
 import {
   COMPOSER_ARTIFACT_COMMAND_NAMES,
   composerArtifactCommandDetail,
+  composerArtifactLookupFailure,
   composerArtifactRequest,
   readComposerArtifactCommand,
 } from "@octant/domain/composer-artifact-command";
@@ -46,10 +47,25 @@ export const ComposerArtifactHostContext = createContext<ComposerArtifactHost | 
   undefined,
 );
 
-/** What a send does with a draft: open an artifact instead, or send this text. */
+/**
+ * What a send does with a draft: open an artifact instead, send this text, or
+ * nothing, because the thread's artifacts could not be read. A bare command
+ * is never sent on a guess, so no provider receives it.
+ */
 export type ComposerArtifactStep =
   | { readonly kind: "opened" }
-  | { readonly kind: "send"; readonly text: string };
+  | { readonly kind: "send"; readonly text: string }
+  | { readonly kind: "refused"; readonly message: string };
+
+/**
+ * How a composer takes its draft out while a bare command looks for its
+ * artifact, as a send does at once, and puts it back when the look fails.
+ * The composer keeps anything written since rather than put the draft back.
+ */
+export interface ComposerArtifactDraftHold {
+  readonly clear: () => void;
+  readonly restore: () => void;
+}
 
 /** The four commands as `/` rows, each writing `/name ` into the draft. */
 export function useComposerArtifactCommands(): ReadonlyArray<OctantCommand> {
@@ -100,19 +116,20 @@ export function useArtifactCommandRequest(scope: string): (draft: string) => str
  * The step an open thread's composer takes before it sends. A leading
  * command with nothing after it opens the thread's newest artifact of its
  * kind beside the conversation and sends nothing; with words after it, or
- * with no such artifact, it becomes a plain request. Any other draft is sent
- * as written.
+ * with no such artifact, it becomes a plain request. When the thread's
+ * artifacts cannot be read, nothing is sent and the draft comes back. Any
+ * other draft is sent as written.
  */
 export function useArtifactCommandStep(
   thread: ComposerArtifactThread | undefined,
   scope: string,
-): (draft: string) => Promise<ComposerArtifactStep> {
+): (draft: string, hold?: ComposerArtifactDraftHold) => Promise<ComposerArtifactStep> {
   const host = useContext(ComposerArtifactHostContext);
   const mode = thread?.mode;
   const threadId = thread?.threadId;
   const projectId = thread?.projectId;
   return useCallback(
-    async (draft: string): Promise<ComposerArtifactStep> => {
+    async (draft: string, hold?: ComposerArtifactDraftHold): Promise<ComposerArtifactStep> => {
       if (host === undefined) return { kind: "send", text: draft };
       const command = readComposerArtifactCommand(draft);
       if (command === undefined) return { kind: "send", text: draft };
@@ -123,7 +140,15 @@ export function useArtifactCommandStep(
         projectId !== undefined
       ) {
         const at = { mode, threadId, projectId };
-        const newest = await host.newest(at, command.name).catch(() => undefined);
+        // The composer empties at once, as a send does, while the host looks.
+        hold?.clear();
+        let newest: ComposerArtifactCanvas | undefined;
+        try {
+          newest = await host.newest(at, command.name);
+        } catch {
+          hold?.restore();
+          return { kind: "refused", message: composerArtifactLookupFailure(command.name) };
+        }
         if (newest !== undefined) {
           host.open(at, newest);
           return { kind: "opened" };

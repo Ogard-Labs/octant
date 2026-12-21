@@ -68,7 +68,10 @@ typed alias. Octant's own `/doc`, `/sheet`, `/deck`, and `/design` stand
 under **Artifacts** in every composer (Chat, Work, Code, and a first-turn
 draft), and every composer reads a leading one before anything is sent.
 Alone, it opens the thread's newest artifact of its kind beside the
-conversation and sends nothing. With words after it, or with no such
+conversation and sends nothing; the composer empties at once, as a send does,
+while the host looks. When the thread's artifacts cannot be read, nothing is
+sent, the draft comes back, and the composer says the artifact could not be
+looked up, so a provider never receives the command on a guess. With words after it, or with no such
 artifact (always, in a first-turn draft, which has no thread yet), it becomes
 a plain request (`/deck launch review` becomes `Make a slide deck in a new
 Canvas: launch review`), so no provider ever receives `/deck`, even one with a
