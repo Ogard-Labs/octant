@@ -727,7 +727,25 @@ describe("Import HTML on the Create Canvas panel", () => {
     expect(dropped).toHaveTextContent("https://images.test/a.png, https://images.test/b.png, …");
     // A file that was a library of the kit is not missing: the page uses the kit's copy.
     expect(within(result).getByTestId("canvas-import-html-kit")).toHaveTextContent(
-      "It uses D3 from Octant's library kit in place of the file it loaded.",
+      "It uses D3 from Octant's library kit, not the copy the page loaded.",
+    );
+  });
+
+  it("names every kit library a page used in place of its own copies", async () => {
+    const user = userEvent.setup();
+    const importHtml = vi.fn().mockResolvedValue({ ...imported, kitLibraries: ["D3", "React"] });
+    const client = { create: vi.fn(), importHtml } as unknown as CanvasClient;
+    render(<CanvasCreatePanel client={client} context={chatContext} />);
+
+    await user.click(screen.getByRole("button", { name: "Import HTML…" }));
+    await user.upload(
+      screen.getByLabelText("HTML file"),
+      new File(["<!doctype html><title>Chart</title>"], "chart.html", { type: "text/html" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Import" }));
+
+    expect(await screen.findByTestId("canvas-import-html-kit")).toHaveTextContent(
+      "It uses D3 and React from Octant's library kit, not the copies the page loaded.",
     );
   });
 
