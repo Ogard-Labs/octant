@@ -769,6 +769,96 @@ describe("canvas export service", () => {
     connection.close();
   });
 
+  it("draws a share's stills from the blocks it carries, leaving a discarded direction behind", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "orbit",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Orbit",
+        size: "slide",
+        runsScript: true,
+        data: [{ name: "sales", blockId: "sales" }],
+        frames: [
+          {
+            frameId: "scene",
+            title: "Scene",
+            html: '<p id="total"></p><script>document.getElementById("total").textContent = "1";</script>',
+          },
+        ],
+      },
+      {
+        blockId: "sales",
+        schemaVersion: 1,
+        kind: "table",
+        columns: [
+          { id: "month", label: "Month", type: "text" },
+          { id: "revenue", label: "Revenue", type: "number" },
+        ],
+        rows: [["May", 987654]],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "orbit", frameId: "scene" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const definition = {
+      ...deckDefinition(blocks),
+      directions: [
+        {
+          directionId: "old-numbers",
+          name: "Old numbers",
+          status: "discarded",
+          origin: { versionId, sequence: 1, blockId: "sales" },
+          blockIds: ["sales"],
+        },
+      ],
+    } as unknown as CanvasDefinition;
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition,
+      },
+      renderer: fakeRenderer(requests),
+    });
+    const pageOf = (index: number) => {
+      const subject = requests[index]?.subject;
+      return subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
+    };
+    // A reader of the version draws the slide's page with the table it reads.
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "drawn", position: 1 });
+    expect(pageOf(0)).toContain("987654");
+    // A share leaves the discarded direction's table behind, and so does its still.
+    const stills = await service.shareStills({ canvasId, versionId }, [
+      { kind: "slide-still", deckBlockId: decodeCanvasBlockId("deck"), slideId: "a" as never },
+    ]);
+    expect([...stills.keys()]).toEqual(["slide-still:deck:a"]);
+    expect(requests).toHaveLength(2);
+    expect(pageOf(1)).not.toContain("987654");
+    const shared = requests[1]?.subject;
+    expect(
+      shared?.kind === "slides" ? shared.definition.blocks.map((block) => block.blockId) : [],
+    ).toEqual(["orbit", "churn", "deck"]);
+    connection.close();
+  });
+
   it("draws a document design's slide from the frame it names alone", async () => {
     const requests: CanvasExportPictureRequest[] = [];
     const blocks = [

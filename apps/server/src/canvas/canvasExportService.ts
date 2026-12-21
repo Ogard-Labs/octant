@@ -53,6 +53,7 @@ import {
 import type { CanvasPublicShareDocument } from "@octant/contracts/canvas-public-share";
 import {
   buildCanvasPublicShareDocument,
+  canvasShareActiveBlocks,
   canvasShareImageKey,
   CanvasSharePolicyRejected,
   type CanvasShareResolvedImages,
@@ -1043,12 +1044,20 @@ export class CanvasExportService {
       return drawn;
     }
     const frameTheme = canvasLookFrameTheme(definition.designSystem);
+    // A share leaves out a discarded direction's blocks, so its stills are
+    // drawn from the blocks it carries: a running page reads no table or
+    // sheet, and a deck shows no slide, that the share leaves behind.
+    const blocks = canvasShareActiveBlocks(definition);
+    const shared =
+      blocks.length === definition.blocks.length ? definition : { ...definition, blocks };
+    const sharedDocument =
+      shared === definition ? document : { ...document, blocks, definition: shared };
     const decks = new Set(stills.map((still) => String(still.deckBlockId)));
-    for (const deck of definition.blocks) {
+    for (const deck of shared.blocks) {
       if (deck.kind !== "deck" || !decks.has(String(deck.blockId))) continue;
-      const pictures = await this.#deckPictures(document, definition, deck.blockId, frameTheme);
+      const pictures = await this.#deckPictures(sharedDocument, shared, deck.blockId, frameTheme);
       if (pictures.kind !== "drawn") continue;
-      canvasDeckSlideBlocks(deck, definition.blocks).forEach((entry, index) => {
+      canvasDeckSlideBlocks(deck, shared.blocks).forEach((entry, index) => {
         const source: CanvasShareSlideStillSource = {
           kind: "slide-still",
           deckBlockId: deck.blockId,
@@ -1088,6 +1097,8 @@ export class CanvasExportService {
       String(document.versionId),
       String(deckBlockId),
       theme,
+      // A share's drawing leaves out a discarded direction's blocks.
+      definition.blocks.length,
     ]);
     const kept = this.#slidePictures.get(key);
     if (kept !== undefined) {

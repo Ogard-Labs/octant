@@ -262,7 +262,9 @@ uses:
   text;
 - a deck slide that shows a design that runs script at share version 34,
   with its `still`: a picture the host draws of the slide's running page
-  when the share is made, in the Canvas's look or in light, carried as one
+  when the share is made, in the Canvas's look or in light, from the blocks
+  the share carries, so it shows no table, sheet, or slide of a discarded
+  direction the share leaves behind, carried as one
   of the share's images and within their budget
   ([Interactive slides](canvas.md#interactive-slides)). A still past the
   budget, or one the host cannot draw, stays behind, and the slide reads as

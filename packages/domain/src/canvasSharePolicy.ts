@@ -888,7 +888,12 @@ export function canvasShareImagesFor(
 const THREAD_OWNED_SHARE_REFUSAL =
   "A Canvas that belongs to a Chat thread outside a Project cannot be shared.";
 
-function activeShareBlocks(
+/**
+ * The blocks a share carries: every block but those of a discarded
+ * direction. Anything drawn for a share, its slides' stills included, is
+ * drawn from these, so it shows nothing the share leaves behind.
+ */
+export function canvasShareActiveBlocks(
   definition: Pick<CanvasDefinition, "blocks" | "directions">,
 ): ReadonlyArray<CanvasBlock> {
   const directions = definition.directions;
@@ -986,7 +991,7 @@ export function buildCanvasStaticExportDocument(input: {
   const definition = input.current.definition;
   const markupAcknowledged = input.request.consent.acknowledgedMarkupSharedAsWritten === true;
   const images = new SharedImages(input.images ?? new Map());
-  const active = activeShareBlocks(definition);
+  const active = canvasShareActiveBlocks(definition);
   const prose = canvasDocumentProse(active);
   const readByDesigns = blocksReadByDesigns(active);
   const rowsWithoutIds = tablesOf(active);
@@ -1080,7 +1085,7 @@ export function buildCanvasPublicShareDocument(input: {
   readonly jsxTransform?: CanvasJsxTransform;
 }): CanvasPublicShareDocument {
   const definition = input.definition;
-  const activeBlocks = activeShareBlocks(definition);
+  const activeBlocks = canvasShareActiveBlocks(definition);
   for (const block of activeBlocks) {
     if (block.kind === "action") {
       reject(
