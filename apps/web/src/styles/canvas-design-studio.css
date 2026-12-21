@@ -282,17 +282,23 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 }
 
 .design-studio__row-meta {
+  flex: none;
   margin-left: auto;
   font-size: var(--oct-text-xs);
   font-family: var(--oct-font-mono);
   color: var(--oct-muted);
 }
 
+/* Until the row is pointed at, chosen, or focused, its actions take no width,
+   so the label has the whole row; they stay in the tab order, and focus on
+   one shows them. */
 .design-studio__row-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
+  width: 0;
+  overflow: hidden;
   opacity: 0;
   transition: opacity var(--oct-motion-fast) ease;
 }
@@ -301,6 +307,8 @@ html[data-octant-reduced-motion="true"] .design-studio__agent-dot {
 .design-studio__row:focus-within .design-studio__row-actions,
 .design-studio__row--selected .design-studio__row-actions,
 .design-studio__section-header .design-studio__row-actions {
+  width: auto;
+  overflow: visible;
   opacity: 1;
 }
 
