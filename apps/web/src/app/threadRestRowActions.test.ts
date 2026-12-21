@@ -41,7 +41,9 @@ function shellActions() {
       > => ({ status: "ok" }),
     ),
     completeChatThread: vi.fn(async () => ({ status: "ok" as const })),
-    reopenChatThread: vi.fn(async () => ({ status: "ok" as const })),
+    reopenChatThread: vi.fn(async (_id: string, _options?: { readonly undoesSettle?: true }) => ({
+      status: "ok" as const,
+    })),
     snoozeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     wakeChatThread: vi.fn(async () => ({ status: "ok" as const })),
     completeCodeThread: vi.fn(
@@ -54,6 +56,7 @@ function shellActions() {
     reopenCodeThread: vi.fn(
       async (
         _id: string,
+        _options?: { readonly undoesSettle?: true },
       ): Promise<
         { readonly status: "ok" } | { readonly status: "refused"; readonly message: string }
       > => ({ status: "ok" }),
@@ -113,7 +116,7 @@ describe("Undo after a sidebar state change", () => {
     await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
     expect(shell.offered[0]).toMatchObject({ title: "Settled", detail: "Controller foundation" });
 
-    shell.reopenCodeThread.mockResolvedValueOnce({
+    shell.reopenCodeThread.mockResolvedValue({
       status: "refused",
       message: "This thread is waiting on you.",
     });
@@ -123,10 +126,65 @@ describe("Undo after a sidebar state change", () => {
         couldNotDo("This thread is waiting on you."),
       ),
     );
-    expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID);
+    // One reopen, refused in the host's own words: nothing is sent again.
+    expect(shell.reopenCodeThread.mock.calls).toEqual([[CODE_ID, { undoesSettle: true }]]);
     // An Undo is itself a person's command, not a change that offers another Undo.
     expect(shell.offered).toHaveLength(1);
   });
+
+  it("asks the host to leave the row's age alone when it undoes a Settle, in every mode, and not for an Un-settle", async () => {
+    const shell = shellActions();
+    const actions = threadRestRowActions(shell);
+    actions.code.onCompleteThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+    shell.offered[0]?.undo();
+    await vi.waitFor(() =>
+      expect(shell.reopenCodeThread).toHaveBeenCalledWith(CODE_ID, { undoesSettle: true }),
+    );
+    actions.chat.onCompleteThread?.(CHAT_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(2));
+    shell.offered[1]?.undo();
+    await vi.waitFor(() =>
+      expect(shell.reopenChatThread).toHaveBeenCalledWith(CHAT_ID, { undoesSettle: true }),
+    );
+    actions.work.onCompleteThread?.(WORK_ID);
+    await vi.waitFor(() => expect(shell.offered).toHaveLength(3));
+    shell.offered[2]?.undo();
+    await vi.waitFor(() => expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2));
+    const undo = shell.tryWorkRestCommand.mock.calls[1]?.[1];
+    const recorded = { settledFrom: { at: "2026-12-21T10:00:00.000Z", activityAt: "x" } };
+    expect(undo?.(3 as never, recorded as never)).toMatchObject({
+      kind: "reopen-work-thread",
+      undoesSettle: true,
+    });
+    // A host that predates the mark recorded no Settle for it, and would refuse the field.
+    expect(undo?.(3 as never, {} as never)).not.toHaveProperty("undoesSettle");
+
+    actions.code.onReopenThread?.(CODE_ID);
+    await vi.waitFor(() => expect(shell.reopenCodeThread).toHaveBeenCalledTimes(2));
+    expect(shell.reopenCodeThread.mock.calls[1]).toEqual([CODE_ID]);
+  });
+
+  it.each([
+    ["a stale version", "This thread changed in another window. Try again."],
+    ["a forbidden answer", "This device may not change that thread."],
+    ["a lost answer", "This computer could not change this thread."],
+  ])(
+    "sends the Undo's reopen once after %s, and shows that refusal's own words",
+    async (_case, message) => {
+      const shell = shellActions();
+      threadRestRowActions(shell).work.onCompleteThread?.(WORK_ID);
+      await vi.waitFor(() => expect(shell.offered).toHaveLength(1));
+      shell.tryWorkRestCommand.mockResolvedValueOnce({ status: "refused", message });
+      shell.offered[0]?.undo();
+      await vi.waitFor(() =>
+        expect(shell.setWindowNotice).toHaveBeenCalledWith(couldNotDo(message)),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      // The settle, then the one reopen: a refused Undo is never sent again plain.
+      expect(shell.tryWorkRestCommand).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it("offers no Undo for a change the host refused", async () => {
     const shell = shellActions();
@@ -151,7 +209,10 @@ describe("Undo after a sidebar state change", () => {
       [CODE_ID, false],
     ]);
     const built = (shell.tryWorkRestCommand.mock.calls as unknown[][]).map(
-      (call) => (call[1] as (version: number) => { kind: string })(3).kind,
+      (call) =>
+        (call[1] as (version: number, thread: { title: string }) => { kind: string })(3, {
+          title: "T",
+        }).kind,
     );
     expect(built).toEqual(["complete-work-thread", "reopen-work-thread"]);
   });

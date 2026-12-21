@@ -121,7 +121,7 @@ describe("sandbox restrictions settings", () => {
     expect(screen.queryByText("127.0.0.1:5173")).not.toBeInTheDocument();
   });
   it("names every scope on two lines at most, cutting a long session after a whole word", () => {
-    expect(sandboxScopeLabel("Settings · Code")).toBe("Settings · Code");
+    expect(sandboxScopeLabel("General threads")).toBe("General threads");
     expect(sandboxScopeLabel("Session · repository")).toBe("Session · repository");
     expect(
       sandboxScopeLabel("Session · Keep the sidebar scroll position when switching modes."),

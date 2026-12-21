@@ -216,6 +216,34 @@ interface HeldReopen {
 const heldReopens = new Map<string, HeldReopen>();
 const heldReopenKey = (mode: string, threadId: unknown) => `${mode}:${String(threadId)}`;
 
+/**
+ * The address each page last failed to load, by page, with the page the
+ * failure was read on. The host's read of a page says only that an action
+ * failed, not that it was a load, so a tab shown again after another tool
+ * would fall back to the host's bare words and lose the address and Try again.
+ * The host keeps a failure on the page as it stood, so the address holds only
+ * while a read shows that same page: once the agent has moved the page on, a
+ * failure of its own never names the person's old address. Dropped by any read
+ * that does not show this failure, or by another action on the page.
+ */
+const failedLoads = new Map<string, { readonly address: string; readonly page: string }>();
+
+/** Which page a read shows, as far as a failure held on it can tell. */
+function failedPageOf(snapshot: BrowserAutomationSnapshot | undefined): string {
+  return JSON.stringify([snapshot?.observation?.revision, snapshot?.observation?.url]);
+}
+
+function rememberFailedLoad(
+  contextId: BrowserContextId | undefined,
+  failed: boolean,
+  address: string,
+  page: string,
+): void {
+  if (contextId === undefined) return;
+  if (failed) failedLoads.set(String(contextId), { address, page });
+  else failedLoads.delete(String(contextId));
+}
+
 export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [url, setUrl] = useState("");
   const [scope, setScope] = useState<BrowserThreadScope>();
@@ -1040,8 +1068,16 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             localFailure.current = false;
             localFailureRevision.current = undefined;
           }
+          if (failedLoadOf(next) === undefined) {
+            rememberFailedLoad(next.context?.contextId, false, "", "");
+          }
           setStatus(next.status);
-          setMessage(snapshotFailureNotice(next.failure, next.observation === undefined));
+          setMessage(
+            snapshotFailureNotice(
+              next.failure,
+              next.observation === undefined || failedLoadOf(next) !== undefined,
+            ),
+          );
         }
       } catch (error) {
         if (!active || controller.signal.aborted) return;
@@ -1147,6 +1183,10 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     const reserved = held;
     let reservedAttempted = false;
     let reservedOpened = false;
+    // The page the open made, so a navigation that throws is remembered as a
+    // failed load of that page.
+    let openedContextId: BrowserContextId | undefined;
+    let openedPage = failedPageOf(undefined);
     localFailure.current = false;
     setStarting(true);
     setStatus("waiting");
@@ -1208,6 +1248,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             : {}),
       });
       reservedOpened = next.failure === undefined && next.context?.state === "active";
+      openedContextId = next.context?.contextId;
+      openedPage = failedPageOf(next);
       if (!sameActionScope(generation)) return;
       // The host chose; the tab asks which page it now holds.
       if (props.startFresh === true) setOwnPage(undefined);
@@ -1256,13 +1298,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             target: targetUrl,
           });
           if (!sameActionScope(generation)) return;
-          update(navigated, true);
+          update(navigated, true, targetUrl);
         }
       }
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+      rememberFailedLoad(openedContextId, true, address, openedPage);
       applyFailure(error, setStatus, setMessage, true);
     } finally {
       reportOpened(undefined);
@@ -1306,7 +1349,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     setStatus("waiting");
     setMessage(undefined);
     setCaptureNotice(undefined);
+    let target: string | undefined;
     try {
+      target = kind === "navigate" ? (input.target ?? normalizeBrowserUrl(url)) : undefined;
       const next = await props.client.act({
         actionId: snapshot.context.actionId,
         contextId: snapshot.context.contextId,
@@ -1314,14 +1359,20 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         authority: scope.authority,
         kind,
         ...input,
-        ...(kind === "navigate" ? { target: input.target ?? normalizeBrowserUrl(url) } : {}),
+        ...(target === undefined ? {} : { target }),
       });
       if (!sameActionScope(generation)) return;
-      update(next, kind === "navigate");
+      update(next, kind === "navigate", target);
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+      rememberFailedLoad(
+        snapshot.context.contextId,
+        kind === "navigate",
+        target ?? url,
+        failedPageOf(snapshot),
+      );
       applyFailure(error, setStatus, setMessage, kind === "navigate");
     }
   }
@@ -1599,7 +1650,13 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
    * with the page as it stands, so after a load that failed the earlier page
    * is still drawn and only the action tells the two apart.
    */
-  function update(next: BrowserAutomationSnapshot, load = false): void {
+  function update(next: BrowserAutomationSnapshot, load = false, address = url): void {
+    rememberFailedLoad(
+      next.context?.contextId,
+      load && next.failure !== undefined,
+      address,
+      failedPageOf(next),
+    );
     localFailure.current = next.failure !== undefined;
     currentSnapshotRevision.current = snapshotRevision(next);
     currentObservationRevision.current = next.observation?.revision;
@@ -1608,7 +1665,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     unchangedPolls.current = 0;
     setSnapshot(next);
     setStatus(next.status);
-    setMessage(snapshotFailureNotice(next.failure, load || next.observation === undefined));
+    setMessage(
+      snapshotFailureNotice(
+        next.failure,
+        load || next.observation === undefined || failedLoadOf(next) !== undefined,
+      ),
+    );
     if (next.context?.state !== "active" || next.waitingForPerson === undefined) {
       setPairedLease(undefined);
     }
@@ -1654,17 +1716,17 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   }
 
   /** The address the person left on a suggested server still opens as that server. */
-  async function startFromAddress(): Promise<void> {
-    const server = serverSuggestions.find((suggestion) => suggestion.url === url);
-    await (server === undefined ? start() : openServer(server));
+  async function startFromAddress(address: string = url): Promise<void> {
+    const server = serverSuggestions.find((suggestion) => suggestion.url === address);
+    await (server === undefined ? start(address) : openServer(server));
   }
 
-  async function navigate(): Promise<void> {
+  async function navigate(address: string = url): Promise<void> {
     if (!activeContext) {
-      await startFromAddress();
+      await startFromAddress(address);
       return;
     }
-    const target = validTargetUrl(url);
+    const target = validTargetUrl(address);
     if (target === undefined) return;
     const page = snapshot?.context;
     // The headless Browser accepts a local server's own certificate by
@@ -1912,8 +1974,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     held === undefined &&
     !activeContext;
   const loadFailed = message === PAGE_DID_NOT_LOAD;
+  // The address the notice names is the one Try again asks for. Shown again
+  // after another tool, the field holds the page as the host reads it (the
+  // earlier page, or none), not the address that failed.
+  const failedAddress = loadFailed ? (failedLoadOf(snapshot) ?? url) : url;
   const notice =
-    (failedReopen ? undefined : loadFailed ? pageDidNotLoadNotice(url) : message) ??
+    (failedReopen ? undefined : loadFailed ? pageDidNotLoadNotice(failedAddress) : message) ??
     elementPicking.message ??
     captureNotice;
   // The line about a page a restart took takes the pane's one notice row, so it
@@ -2940,8 +3006,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
           action={
             message !== undefined && (loadFailed || isExpiredPageNotice(message)) ? (
               <OctantButton
-                disabled={starting || url.trim() === ""}
-                onClick={() => void (activeContext ? navigate() : startFromAddress())}
+                disabled={starting || failedAddress.trim() === ""}
+                onClick={() => {
+                  setUrl(failedAddress);
+                  void (activeContext ? navigate(failedAddress) : startFromAddress(failedAddress));
+                }}
                 size="sm"
                 type="button"
                 variant="ghost"
@@ -3133,17 +3202,21 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </p>
             </div>
           ) : (
-            // The pane's one empty state, as every tool draws it. It had a
-            // tile of its own and a filled Start button that was the heaviest
-            // thing in the pane while it could do nothing.
+            // The pane's one empty state, as every tool draws it, its one
+            // action the outline button every tool's state uses. It can always
+            // be pressed: with no address yet it takes the person to the
+            // address field, the one thing that helps.
             <OctantEmpty
               action={
                 <OctantButton
                   aria-describedby={startNoteId}
-                  disabled={starting || url.trim() === ""}
-                  onClick={() => void startFromAddress()}
+                  disabled={starting}
+                  onClick={() => {
+                    if (url.trim() === "") addressInput.current?.focus();
+                    else void startFromAddress();
+                  }}
                   type="button"
-                  variant="secondary"
+                  variant="outline"
                 >
                   {starting ? "Starting…" : "Start browser"}
                 </OctantButton>
@@ -3570,6 +3643,16 @@ function captureNotKeptNotice(
       : `There is nothing to draw on: the screenshot could not be kept, because ${why[reason]}.`;
   }
   return `This screenshot could not be kept: ${why[reason]}.`;
+}
+
+/**
+ * The address a read's page last failed to load, while the read still shows
+ * that failure on the page it was read on.
+ */
+function failedLoadOf(snapshot: BrowserAutomationSnapshot | undefined): string | undefined {
+  if (snapshot?.failure?.category !== "failed" || snapshot.context === undefined) return undefined;
+  const failed = failedLoads.get(String(snapshot.context.contextId));
+  return failed?.page === failedPageOf(snapshot) ? failed.address : undefined;
 }
 
 /** Whether a read of the thread shows its shared page open or opening. */

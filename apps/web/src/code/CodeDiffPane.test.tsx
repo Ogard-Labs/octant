@@ -313,7 +313,7 @@ describe("CodeDiffPane", () => {
       />,
     );
     const state = screen.getByRole("alert");
-    expect(state).toHaveTextContent("Changes can't be read");
+    expect(state).toHaveTextContent("This checkout can't be read");
     expect(state).toHaveTextContent("The checkout folder is missing.");
     // The one state is the whole pane: no file list and no second notice.
     expect(screen.queryByRole("navigation", { name: "Changed files" })).toBeNull();

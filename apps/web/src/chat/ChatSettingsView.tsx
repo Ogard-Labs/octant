@@ -156,7 +156,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
     const modelId =
       next.defaultModelId === "" ? undefined : (next.defaultModelId as ProviderModelId);
     if (providerInstanceId === undefined || modelId === undefined) {
-      setFormError("Choose a ready provider and model for new Chat threads.");
+      setFormError("Choose a ready provider and model for text conversations.");
       return;
     }
     const instructions = next.defaultPersonalityInstructions.trim();
@@ -194,10 +194,10 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
     setSaving(true);
     try {
       if (!(await props.onUpdate(command))) {
-        setFormError("Chat defaults were not saved. Review the values and try again.");
+        setFormError("Text conversation settings were not saved. Review the values and try again.");
       }
     } catch {
-      setFormError("Chat defaults were not saved. Review the values and try again.");
+      setFormError("Text conversation settings were not saved. Review the values and try again.");
     } finally {
       setSaving(false);
     }
@@ -206,11 +206,11 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
   return (
     <SettingsSection
       className="chat-settings"
-      description="These apply to new threads. Existing threads keep theirs."
-      title="Chat defaults"
+      description="New text conversations start with these defaults."
+      title="Text conversations"
     >
       <form
-        aria-label="Chat defaults"
+        aria-label="Text conversations"
         className="setgroup"
         noValidate
         onSubmit={(event) => {
@@ -221,7 +221,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
         }}
       >
         <SettingRow
-          description="The provider and model a new Chat thread starts with."
+          description="The provider and model for new text conversations."
           label="Default provider and model"
           scope="host"
           focused={props.focusedSetting === "chat-default-model"}
@@ -231,7 +231,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
             rememberChoice={false}
             menuSide="bottom"
             unselectedLabel="Choose model"
-            ariaLabel="Default Chat provider and model"
+            ariaLabel="Default provider and model for text conversations"
             groups={groups}
             onSelect={(selection) => {
               const change = {
@@ -260,7 +260,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
               rememberChoice={false}
               menuSide="bottom"
               unselectedLabel="None"
-              ariaLabel="Chat fallback provider and model"
+              ariaLabel="Fallback provider and model for text conversations"
               groups={fallbackGroups}
               onSelect={(selection) => {
                 const change = {
@@ -299,7 +299,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
           </div>
         </SettingRow>
         <SettingRow
-          description="New Chat threads start with research turned on."
+          description="Turns on research for new text conversations."
           label="Research by default"
           scope="host"
           focused={props.focusedSetting === "chat-research-enabled"}
@@ -348,9 +348,9 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
             instructions box on the page that behaved differently. */}
         <div className="octant-instructions-row">
           <SettingRow
-            description="The personality new Chat threads start with."
+            description="Sets the tone for new text conversations."
             htmlFor={personalityId}
-            label="Instructions for new Chat threads"
+            label="Instructions for text conversations"
             scope="host"
             focused={props.focusedSetting === "chat-personality"}
             settingId="chat-personality"
@@ -392,9 +392,9 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
           </SettingRow>
         </div>
         <SettingRow
-          description="A Chat thread that Octant stopped in the middle of an answer picks the answer up when Octant opens again."
-          more="Octant may have stopped from a crash, a quit, or a restart of this computer. This applies to every Chat thread, not only new ones. A thread can turn this off from its menu."
-          label="Continue Chat threads after restart"
+          description="Resumes an interrupted answer when Octant opens again."
+          more="This applies to all text conversations after a crash, quit or restart. You can turn it off in a conversation’s menu."
+          label="Continue text conversations after restart"
           scope="mode"
           focused={props.focusedSetting === "chat-restart-continuation"}
           settingId="chat-restart-continuation"
@@ -402,7 +402,7 @@ export function ChatSettingsView(props: ChatSettingsViewProps) {
           <OctantSwitch
             checked={draft.restartContinuation}
             disabled={busy}
-            label="Continue Chat threads after restart"
+            label="Continue text conversations after restart"
             onCheckedChange={(restartContinuation) => {
               setDraft((current) => ({ ...current, restartContinuation }));
               void commit({ restartContinuation });

@@ -10,7 +10,9 @@ header. Routines is everything below. Workflows is the page for scripted
 shell supplies that page, and the "New automation" control belongs to Routines
 alone. It stands before the switch, so the switch ends on the header's right
 edge on both tabs and stands still between them; on Workflows the control is
-absent. Held there unseen, it left a 150px hole after the switch.
+absent. Held there unseen, it left a 150px hole after the switch. The page
+title names the page the switch shows, Automations or Workflows: "Automations"
+over the Workflows page read as the wrong page.
 
 **Routines (Automation Center).** A routine is a host-owned, Project-bound
 definition that starts an ordinary Work or Code thread with a fixed task prompt

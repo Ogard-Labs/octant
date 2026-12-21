@@ -78,6 +78,7 @@ export const MOBILE_COPY = {
   threadEmpty: "Select a thread from Inbox.",
   threadStart: "Start the conversation with your host.",
   threadStartHelp: "Follow-ups stream on the paired host. Pick a model, then send.",
+  toolsOffReadOnly: "Tools off · Read only. Send messages from Octant on the host computer.",
   // One name for a turn's thinking in every mode, as the desktop names it.
   thinking: "Thinking",
   thoughtBriefly: "Thought briefly",
@@ -307,8 +308,6 @@ export const MOBILE_COPY = {
   attachPending: "Attached",
   attachUnnamed: "File",
   attachRemove: (name: string) => `Remove ${name}`,
-  newThreadCodeNoFiles:
-    "This Project takes files after the thread opens. Remove them or choose another Project.",
   threadEarlierPage: "Showing an earlier part of this thread",
   threadJumpToLatest: "Jump to latest",
   loadingList: "Loading",

@@ -37,8 +37,7 @@
 .settings-view .native-harness-panel__empty,
 .settings-view .extensions-settings__state,
 .settings-view .host-settings__note,
-.settings-view .linear-settings__note,
-.settings-view .github-settings__note {
+.settings-view .linear-settings__note {
   max-width: 68ch;
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-detail);
@@ -274,29 +273,6 @@
   gap: 0;
 }
 
-/* Reported capabilities are the rows of a card (the section's .setgroup), so
-   the hairline between them comes from the card, inset from its edges. */
-.settings-view .github-settings__capabilities {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.settings-view .github-settings__capabilities > li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 4px 16px;
-  align-items: center;
-  min-height: 52px;
-  padding: 12px 16px;
-}
-
-.settings-view .github-settings__capabilities > li > .github-settings__note {
-  grid-column: 1 / -1;
-}
-
 .settings-view .usage-dashboard,
 .settings-view .provider-usage-history-workspace {
   gap: 20px;
@@ -338,14 +314,6 @@
 
   .settings-view .image-generation-settings__sources > li > button {
     align-self: flex-start;
-  }
-
-  .settings-view .github-settings__capabilities > li {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .settings-view .github-settings__capabilities > li > .github-settings__capability-state {
-    grid-column: 1;
   }
 }
 
@@ -498,6 +466,16 @@
 
 .settings-view .sidebar-destinations__grip:active {
   cursor: grabbing;
+}
+
+/* Inbox's "Always shown" stands in a select's place, its words where the
+   selects' values start, in the row sentence's ink. */
+.settings-view .sidebar-destinations__fixed {
+  flex: none;
+  width: var(--oct-settings-control);
+  padding-inline: var(--oct-space-2);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
 }
 
 .settings-view .sidebar-destinations li[data-dragging="true"] {

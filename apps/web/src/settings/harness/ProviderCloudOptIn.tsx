@@ -54,8 +54,8 @@ export function ProviderCloudOptIn(props: {
           settingId={`endpoint-${String(props.instanceId)}-cloud-sessions`}
           label="Allow cloud sessions"
           scope="host"
-          description="Enable this provider's remote sandbox for separately reviewed Code tasks; this does not start a task."
-          more="Only text you review is sent. Remote commands have no local approval callbacks or tools on this computer; provider model and sandbox charges apply."
+          description="Allow this provider’s remote sandbox for separately reviewed tasks in general threads."
+          more="Turning this on starts no task. Only text you review is sent. Remote commands have no local approval callbacks or tools on this computer. Provider model and sandbox charges apply."
         >
           <OctantSwitch
             checked={profile?.enabled === true}

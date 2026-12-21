@@ -7,6 +7,7 @@ import type {
   WorkspacePane,
   WorkspaceTab,
 } from "@octant/contracts/shell";
+import { workspaceWelcomeSurface } from "@octant/domain/shell-policy";
 
 export function activeSurfaceTitle(
   layout: WorkspaceLayoutNode,
@@ -46,11 +47,16 @@ export function workspaceSurfaceTitle(
   ) {
     return liveThreadTitles?.get(String(surface.threadId)) ?? surface.title;
   }
-  return surface.kind === "welcome" &&
-    surface.mode === "code" &&
-    surface.title === "Welcome to Code"
-    ? "New thread"
-    : surface.title;
+  // Old layouts keep their original titles on disk. Only replace built-in
+  // welcome names, leaving named panes and actual thread titles alone.
+  if (
+    surface.kind === "welcome" &&
+    (surface.title === workspaceWelcomeSurface(surface.mode, surface.id).title ||
+      (surface.mode === "code" && surface.title === "Welcome to Code"))
+  ) {
+    return "New thread";
+  }
+  return surface.title;
 }
 
 export function activeChatThreadTabId(

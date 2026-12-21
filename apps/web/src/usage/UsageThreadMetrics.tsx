@@ -132,7 +132,6 @@ function ThreadRows(props: {
             aria-describedby={headingId}
             aria-expanded={props.open}
             onClick={props.onToggle}
-            size="sm"
             type="button"
             variant="ghost"
           >

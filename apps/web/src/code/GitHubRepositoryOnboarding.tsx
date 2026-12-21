@@ -22,6 +22,7 @@ import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialogFooter } from "../ui/base/OctantDialogParts";
+import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { GITHUB_VISIBILITY_LABELS, GitHubRepositoryPicker } from "./GitHubRepositoryPicker";
 import {
@@ -81,8 +82,9 @@ export interface GitHubRepositoryOnboardingFlowProps {
   /** Notifies the hosting dialog whenever the wider bulk layout is active. */
   readonly onBulkActiveChange?: (active: boolean) => void;
   /**
-   * Notifies the hosting dialog whether the picker, with its own footer and
-   * Cancel, is showing; the later steps draw their own answers.
+   * Notifies the hosting dialog whether the step in view has a way back or
+   * out among its own answers (the picker's Cancel, a step's Back), so the
+   * dialog draws no close mark beside them.
    */
   readonly onPickingChange?: (picking: boolean) => void;
   /** Puts the keyboard in the repository search when the picker shows. */
@@ -206,6 +208,9 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
 
   // Multi-repo bulk clone queue + target destination folders.
   const [queue, setQueue] = useState<ReadonlyArray<GithubBatchQueueItem>>([]);
+  // The queue cards whose folder name the person has left: a name that only
+  // stops short (a trailing dot) is said wrong once they leave it.
+  const [leftNames, setLeftNames] = useState<ReadonlySet<string>>(() => new Set());
   const [destinations, setDestinations] = useState<ReadonlyArray<NamedDestinationFolder>>([]);
   const [defaultDestinationId, setDefaultDestinationId] = useState<string>();
   const [useHostManagedFolder, setUseHostManagedFolder] = useState(chooseDestination === undefined);
@@ -269,10 +274,27 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
   }, [bulkActive, onBulkActiveChange]);
 
   const onPickingChange = props.onPickingChange;
-  const picking = phase.kind === "pick";
+  const picking =
+    phase.kind === "pick" ||
+    phase.kind === "destination" ||
+    phase.kind === "confirm" ||
+    phase.kind === "batch-confirm";
   useEffect(() => {
     onPickingChange?.(picking);
   }, [picking, onPickingChange]);
+
+  // A queue card's folder-name error comes into view with it, under the field
+  // being typed in, rather than standing below the queue's fold.
+  useEffect(() => {
+    const field = document.activeElement;
+    if (!(field instanceof HTMLInputElement) || field.getAttribute("aria-invalid") !== "true") {
+      return;
+    }
+    const error = document.getElementById(field.getAttribute("aria-describedby") ?? "");
+    if (error !== null && typeof error.scrollIntoView === "function") {
+      error.scrollIntoView({ block: "nearest" });
+    }
+  });
 
   // Discover all signed-in `gh` profiles on mount (optional on older mocks).
   useEffect(() => {
@@ -1037,6 +1059,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         {...(props.focusSearch === true ? { autoFocus: true } : {})}
         {...(props.searchRef === undefined ? {} : { searchRef: props.searchRef })}
         client={props.client}
+        framedSearch
         multiSelect={bulkActive}
         onSelect={(row) => {
           setSelection(row);
@@ -1093,6 +1116,12 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
     }
 
     const hasInvalidSubfolder = queue.some((item) => !isValidSubfolderName(item.folderName));
+    // A name that is wrong comes before anything still missing: the footer
+    // said "Choose a destination folder" while the card's name was the fault.
+    const wrongName = queue.find(
+      (item) => item.folderName.trim() !== "" && !isValidSubfolderName(item.folderName),
+    );
+    const unnamed = queue.find((item) => item.folderName.trim() === "");
     const needsFolderChoice =
       chooseDestination !== undefined &&
       queue.some((item) => {
@@ -1111,9 +1140,15 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
       ? undefined
       : queue.length === 0
         ? "Tick the repositories to clone."
-        : needsFolderChoice
-          ? "Choose a destination folder to continue."
-          : "Give each repository its own folder name to continue.";
+        : wrongName !== undefined
+          ? `Fix the folder name of ${wrongName.repository.owner}/${wrongName.repository.name}.`
+          : folderCollisions.size > 0
+            ? "Give each repository its own folder name to continue."
+            : needsFolderChoice
+              ? "Choose a destination folder to continue."
+              : unnamed !== undefined
+                ? `Give ${unnamed.repository.owner}/${unnamed.repository.name} a folder name.`
+                : "Give each repository its own folder name to continue.";
 
     return (
       <div className="github-onboarding__body github-bulk">
@@ -1240,7 +1275,14 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
               <ul aria-label="Selected repositories to clone" className="github-bulk__list">
                 {queue.map((item) => {
                   const hasCollision = folderCollisions.has(item.key);
-                  const invalidName = !isValidSubfolderName(item.folderName);
+                  // Said at once for a character a folder name can never hold,
+                  // else once the person leaves the field; an empty name is
+                  // missing, not wrong, and the footer asks for it.
+                  const invalidName =
+                    item.folderName.trim() !== "" &&
+                    !isValidSubfolderName(item.folderName) &&
+                    (leftNames.has(item.key) || /[^A-Za-z0-9_.-]/.test(item.folderName.trim()));
+                  const nameErrorId = `github-bulk-name-error-${item.key}`;
                   const itemDest =
                     item.destinationId === undefined
                       ? undefined
@@ -1274,7 +1316,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   return (
                     <li
                       className={
-                        hasCollision || invalidName || itemFolderSpent || defaultFolderSpent
+                        itemFolderSpent || defaultFolderSpent
                           ? "github-bulk__item github-bulk__item--error"
                           : "github-bulk__item"
                       }
@@ -1304,8 +1346,11 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                       </div>
                       <div className="github-bulk__item-controls">
                         <OctantInput
+                          aria-describedby={invalidName || hasCollision ? nameErrorId : undefined}
+                          aria-invalid={invalidName || hasCollision ? true : undefined}
                           aria-label={`Subfolder name for ${item.repository.owner}/${item.repository.name}`}
                           className="github-bulk__subfolder"
+                          onBlur={() => setLeftNames((current) => new Set(current).add(item.key))}
                           onChange={(event) => {
                             const nextName = event.target.value;
                             setQueue((current) =>
@@ -1319,6 +1364,16 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                           placeholder={item.repository.name}
                           value={item.folderName}
                         />
+                        {invalidName ? (
+                          <OctantFieldError id={nameErrorId}>
+                            Use 1–100 letters, numbers, dots, underscores, or hyphens (no trailing
+                            dot or .git).
+                          </OctantFieldError>
+                        ) : hasCollision ? (
+                          <OctantFieldError id={nameErrorId}>
+                            Another repository uses this name in the same folder.
+                          </OctantFieldError>
+                        ) : null}
                         {chooseDestination === undefined ? null : (
                           <div className="github-bulk__item-folders">
                             <OctantButton
@@ -1397,16 +1452,6 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                           </div>
                         )}
                       </div>
-                      {invalidName ? (
-                        <p className="github-onboarding__note">
-                          Use 1–100 letters, numbers, dots, underscores, or hyphens (no trailing dot
-                          or .git).
-                        </p>
-                      ) : hasCollision ? (
-                        <p className="github-onboarding__note">
-                          Conflicts with another repository in the same destination folder.
-                        </p>
-                      ) : null}
                     </li>
                   );
                 })}
@@ -1513,24 +1558,26 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             </li>
           ))}
         </ul>
-        <div className="github-onboarding__actions">
+        <OctantDialogFooter
+          reason={readyEntries.length === 0 ? "None of these can be cloned." : undefined}
+          reasonId="github-batch-confirm-reason"
+        >
           <OctantButton
+            onClick={() => backFromBatchConfirm(phase.entries)}
+            type="button"
+            variant="outline"
+          >
+            Back
+          </OctantButton>
+          <OctantButton
+            aria-describedby={readyEntries.length === 0 ? "github-batch-confirm-reason" : undefined}
             disabled={readyEntries.length === 0}
             onClick={() => void confirmBatch(phase.entries)}
-            size="sm"
             type="button"
           >
             {primaryLabel}
           </OctantButton>
-          <OctantButton
-            onClick={() => backFromBatchConfirm(phase.entries)}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Back
-          </OctantButton>
-        </div>
+        </OctantDialogFooter>
       </div>
     );
   }
@@ -1600,7 +1647,6 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                   <div className="github-onboarding__actions">
                     <OctantButton
                       onClick={() => cancelBatchItem(requestId)}
-                      size="sm"
                       type="button"
                       variant="ghost"
                     >
@@ -1612,35 +1658,33 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
             );
           })}
         </ul>
-        <div className="github-onboarding__actions">
+        <OctantDialogFooter>
           {settled ? (
             <>
-              <OctantButton onClick={props.onDone} size="sm" type="button">
-                Done
-              </OctantButton>
               <OctantButton
                 onClick={() => {
                   setQueue([]);
                   setPhase({ kind: "pick" });
                 }}
-                size="sm"
                 type="button"
-                variant="secondary"
+                variant="outline"
               >
                 Clone more
+              </OctantButton>
+              <OctantButton onClick={props.onDone} type="button">
+                Done
               </OctantButton>
             </>
           ) : (
             <OctantButton
               onClick={() => cancelRemainingBatch(phase.entries)}
-              size="sm"
               type="button"
-              variant="secondary"
+              variant="outline"
             >
               Cancel remaining
             </OctantButton>
           )}
-        </div>
+        </OctantDialogFooter>
       </div>
     );
   }
@@ -1747,16 +1791,15 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
             {phase.progressMessage ??
               `${PROGRESS_PHASE_LABELS[phase.operation.state] ?? "Working"}…`}
           </p>
-          <div className="github-onboarding__actions">
+          <OctantDialogFooter>
             <OctantButton
               onClick={() => props.onCancelClone(phase.operation)}
-              size="sm"
               type="button"
-              variant="secondary"
+              variant="outline"
             >
               Cancel clone
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </div>
       );
     case "refused":
@@ -1765,26 +1808,20 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
           <OctantAlert tone="warning">
             {phase.remediation ?? REFUSAL_FALLBACKS[phase.reason]}
           </OctantAlert>
-          <div className="github-onboarding__actions">
-            {props.onBackToDestination === undefined ? null : (
-              <OctantButton
-                onClick={props.onBackToDestination}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Change destination
-              </OctantButton>
-            )}
+          <OctantDialogFooter>
             <OctantButton
               onClick={props.onBackToPicker}
-              size="sm"
               type="button"
-              variant={props.onBackToDestination === undefined ? "secondary" : "ghost"}
+              variant={props.onBackToDestination === undefined ? "default" : "outline"}
             >
               Choose another repository
             </OctantButton>
-          </div>
+            {props.onBackToDestination === undefined ? null : (
+              <OctantButton onClick={props.onBackToDestination} type="button">
+                Change destination
+              </OctantButton>
+            )}
+          </OctantDialogFooter>
         </div>
       );
     case "failed":
@@ -1797,60 +1834,40 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
             Failure code: {phase.operation.failure?.code ?? "unavailable"}. No partial checkout was
             attached; any staging remains quarantined on this computer.
           </p>
-          <div className="github-onboarding__actions">
+          <OctantDialogFooter>
+            <OctantButton onClick={props.onBackToPicker} type="button" variant="outline">
+              Choose another repository
+            </OctantButton>
             {props.onBackToDestination === undefined ? (
-              <OctantButton
-                onClick={props.onRetryRequest}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
+              <OctantButton onClick={props.onRetryRequest} type="button">
                 Try again
               </OctantButton>
             ) : (
-              <OctantButton
-                onClick={props.onBackToDestination}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
+              <OctantButton onClick={props.onBackToDestination} type="button">
                 Change destination
               </OctantButton>
             )}
-            <OctantButton onClick={props.onBackToPicker} size="sm" type="button" variant="ghost">
-              Choose another repository
-            </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </div>
       );
     case "cancelled":
       return (
         <div className="github-onboarding__body">
           <p role="status">The clone was cancelled. Nothing was attached.</p>
-          <div className="github-onboarding__actions">
+          <OctantDialogFooter>
+            <OctantButton onClick={props.onBackToPicker} type="button" variant="outline">
+              Choose another repository
+            </OctantButton>
             {props.onBackToDestination === undefined ? (
-              <OctantButton
-                onClick={props.onRetryRequest}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
+              <OctantButton onClick={props.onRetryRequest} type="button">
                 Try again
               </OctantButton>
             ) : (
-              <OctantButton
-                onClick={props.onBackToDestination}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
+              <OctantButton onClick={props.onBackToDestination} type="button">
                 Change destination
               </OctantButton>
             )}
-            <OctantButton onClick={props.onBackToPicker} size="sm" type="button" variant="ghost">
-              Choose another repository
-            </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </div>
       );
     case "creating-project":
@@ -1866,16 +1883,14 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
             Project creation failed. The verified checkout remains on this computer and is never
             deleted; retry now or attach it again later.
           </OctantAlert>
-          <div className="github-onboarding__actions">
+          <OctantDialogFooter>
             <OctantButton
               onClick={() => props.onRetryProjectCreation(phase.receipt, phase.operation)}
-              size="sm"
               type="button"
-              variant="secondary"
             >
               Retry Project creation
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </div>
       );
     case "completed":
@@ -1886,11 +1901,11 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
               ? `The Code Project is ready. “${phase.projectName}” is bound to the verified checkout.`
               : `“${phase.projectName}” was cloned to disk on ${props.hostName}.`}
           </p>
-          <div className="github-onboarding__actions">
-            <OctantButton onClick={props.onDone} size="sm" type="button" variant="secondary">
+          <OctantDialogFooter>
+            <OctantButton onClick={props.onDone} type="button">
               Done
             </OctantButton>
-          </div>
+          </OctantDialogFooter>
         </div>
       );
   }
@@ -1923,6 +1938,12 @@ function DestinationStep(props: {
   };
 
   const valid = props.destination !== undefined && props.folderName.trim() !== "";
+  const heldReason =
+    props.destination === undefined
+      ? "Choose a folder to clone into."
+      : props.folderName.trim() === ""
+        ? "Give the new folder a name."
+        : undefined;
   return (
     <div className="github-onboarding__body">
       <h2 className="github-onboarding__heading">Where should it be cloned?</h2>
@@ -1935,12 +1956,13 @@ function DestinationStep(props: {
       </p>
       <OctantButton
         aria-describedby="github-clone-parent-label"
-        className="project-dialog__folder"
+        className="project-dialog__folder oct-field rounded-lg"
         data-chosen={props.destination === undefined ? "false" : "true"}
         disabled={choosing}
         onClick={() => void choose()}
         type="button"
-        variant="outline"
+        // Drawn as the shared field, not a button: it holds a value.
+        variant="bare"
       >
         <FolderOpen aria-hidden="true" size={16} />
         <span className="project-dialog__folder-name">
@@ -1960,14 +1982,21 @@ function DestinationStep(props: {
         placeholder={props.repository.name}
         value={props.folderName}
       />
-      <div className="github-onboarding__actions">
-        <OctantButton disabled={!valid} onClick={props.onContinue} size="sm" type="button">
-          Continue
-        </OctantButton>
-        <OctantButton onClick={props.onBack} size="sm" type="button" variant="ghost">
+      <OctantDialogFooter reason={heldReason} reasonId="github-clone-destination-reason">
+        <OctantButton onClick={props.onBack} type="button" variant="outline">
           Back
         </OctantButton>
-      </div>
+        <OctantButton
+          {...(heldReason === undefined
+            ? {}
+            : { "aria-describedby": "github-clone-destination-reason" })}
+          disabled={!valid}
+          onClick={props.onContinue}
+          type="button"
+        >
+          Continue
+        </OctantButton>
+      </OctantDialogFooter>
     </div>
   );
 }
@@ -2033,14 +2062,14 @@ function ConfirmationCard(props: {
           <span>Add as a Code Project</span>
         </label>
       ) : null}
-      <div className="github-onboarding__actions">
-        <OctantButton onClick={props.onConfirm} size="sm" type="button" variant="default">
-          {attach ? "Attach existing checkout" : "Clone repository"}
-        </OctantButton>
-        <OctantButton onClick={props.onBack} size="sm" type="button" variant="ghost">
+      <OctantDialogFooter>
+        <OctantButton onClick={props.onBack} type="button" variant="outline">
           Back
         </OctantButton>
-      </div>
+        <OctantButton onClick={props.onConfirm} type="button">
+          {attach ? "Attach existing checkout" : "Clone repository"}
+        </OctantButton>
+      </OctantDialogFooter>
     </div>
   );
 }

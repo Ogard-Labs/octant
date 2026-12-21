@@ -443,6 +443,30 @@ export function pullRequestAttention(
   return undefined;
 }
 
+/**
+ * The quiet chip of an open row that nothing else marks: its checks, in the
+ * words the filter uses. A draft and a row whose checks never reported had no
+ * chip, and so ended on their meta line, shorter than every row beside them.
+ */
+export function pullRequestChecksChip(row: CodeProjectPullRequestRow): {
+  readonly label: string;
+  readonly tone: "positive" | "negative" | "neutral";
+  readonly glyph?: "check-circle" | "x-circle" | "clock";
+} {
+  // GitLab runs one pipeline per merge request, and calls it that.
+  const checks = row.forge === "gitlab" ? "Pipeline" : "Checks";
+  if (row.checks === "passing") {
+    return { label: `${checks} passing`, tone: "positive", glyph: "check-circle" };
+  }
+  if (row.checks === "failing") {
+    return { label: `${checks} failing`, tone: "negative", glyph: "x-circle" };
+  }
+  if (row.checks === "pending") {
+    return { label: `${checks} pending`, tone: "neutral", glyph: "clock" };
+  }
+  return { label: row.forge === "gitlab" ? "No pipeline" : "No checks", tone: "neutral" };
+}
+
 export function reviewCopy(review: CodeProjectPullRequestRow["review"]): string {
   if (review === "changes-requested") return "changes requested";
   // The raw value reads as "Review none", which is not a sentence about a

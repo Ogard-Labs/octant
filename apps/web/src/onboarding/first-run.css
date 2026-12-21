@@ -62,6 +62,23 @@
   }
 }
 
+/* Scrolled down: the first 16px fade out under the card's top edge, as the
+   last fade in over the footer; the words ran up to the edge and were cut. */
+@container scroll-state(scrollable: top) {
+  .first-run__body::before {
+    content: "";
+    display: block;
+    position: sticky;
+    z-index: 1;
+    inset-block-start: 0;
+    block-size: var(--oct-space-4);
+    margin-block-end: calc(-1 * var(--oct-space-4));
+    margin-inline-start: var(--setup-rail-width);
+    background: linear-gradient(var(--oct-bg), transparent);
+    pointer-events: none;
+  }
+}
+
 .first-run__rail {
   position: absolute;
   inset: 0 auto 0 0;
@@ -307,6 +324,12 @@
 
 .first-run__intro .setrow-more {
   margin-top: 0;
+}
+
+/* The chevron starts on the text column: the summary's 2px inset and the
+   glyph's own 2px stood it 4px in from the sentence above. */
+.first-run__intro .setrow-more__summary {
+  margin-inline-start: calc(-1 * var(--oct-space-1));
 }
 
 .first-run__intro p {

@@ -778,9 +778,11 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
     active &&
     (surface.kind === "draft-thread" || (surface.kind === "welcome" && surface.mode !== "chat"));
   const [draftTools, setDraftTools] = useState<HTMLElement | null>(null);
-  // A Chat thread's menu stands in its header, before the panel toggles. The
-  // place is offered only while the header's lead is drawn.
-  const offersThreadActions = surface.kind === "chat-thread" && (showHeader || showTabs);
+  // A Chat or Code thread's menu stands in its header, before the panel
+  // toggles. The place is offered only while the header's lead is drawn.
+  const offersThreadActions =
+    (surface.kind === "chat-thread" || surface.kind === "code-overview") &&
+    (showHeader || showTabs);
   const [threadActions, setThreadActions] = useState<HTMLElement | null>(null);
   const title = titleOf(surface);
   // A Project's own views (its page, its conversation) are named by the
@@ -915,6 +917,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
         data-header={showHeader ? "true" : "false"}
         data-top-left-pane={props.isTopLeft === true ? "true" : undefined}
         data-surface-kind={surface.kind}
+        data-pane-title={title}
         data-workspace-can-split={canSplit ? "true" : "false"}
         data-workspace-pane-id={pane.paneId}
         tabIndex={-1}

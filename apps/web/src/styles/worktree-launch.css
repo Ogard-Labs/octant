@@ -61,8 +61,22 @@
 
 /* Move to a new worktree says its one decision in two lines; the rest of the
    move waits under What happens, in the dialog's secondary ink. */
+/* The top stands where the closed dialog's centre puts it, so opening What
+   happens or a branch name's error line grows the dialog downward: centred,
+   its top rose 34px under the pointer that had just opened the fold. */
+.octant-dialog__popup.move-to-worktree {
+  align-self: flex-start;
+  margin-top: max(0px, calc(50vh - 24px - 9rem));
+}
+
 .move-to-worktree__more {
   margin: calc(-1 * var(--oct-space-2)) 0 var(--oct-space-4);
+}
+
+/* The chevron's drawn mark starts on the field's edge, not 4px inside its
+   own box, so the fold does not read as indented under the field. */
+.move-to-worktree__more > summary > [data-slot="collapsible-chevron"] {
+  margin-inline-start: calc(-1 * var(--oct-space-1));
 }
 
 .move-to-worktree__more > p {

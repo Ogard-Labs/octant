@@ -231,6 +231,24 @@ describe("WorkThreadBoardService derivation", () => {
     expect(card.deliverySatisfaction).not.toBe("done");
   });
 
+  it("keeps a card's activity when a pin or an Undo of a Settle stamped the thread", async () => {
+    const stamped = "2026-07-22T12:00:00.000Z";
+    const earlier = "2026-07-20T09:00:00.000Z";
+    const board = service({
+      threads: [
+        boardThread({
+          thread: decodeWorkThread({
+            ...thread({ id: ids.ready }),
+            updatedAt: stamped,
+            quietUpdate: { at: stamped, activityAt: earlier },
+          }),
+        }),
+      ],
+    });
+    const view = await board.query(decodeWorkBoardQuery({ version: 1 }));
+    expect(cardFor(view.cards, ids.ready).lastMeaningfulActivityAt).toBe(earlier);
+  });
+
   it("keeps a marked thread Done when its supporting evidence goes stale", async () => {
     const board = service({
       threads: [boardThread({ thread: thread({ id: ids.done, completionConfirmed: true }) })],

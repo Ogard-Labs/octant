@@ -509,7 +509,9 @@ toast — and those controls are inert. The wireframe fidelity uses neutral ink,
 hairline, and surface, never a hue; a tone is drawn as emphasis (a filled or
 heavier outline). The styled fidelity draws the same tree with the active
 theme's accent, status roles, and surfaces, so it follows light, dark, and an
-imported theme. Variants sit side by side and wrap below 260px each. The library wave reads
+imported theme. The frame's title band stands one step off the screen's body in
+either scheme (an ink wash over the surface): in the page colour it drew a
+near-black band across a grey screen in dark. Variants sit side by side and wrap below 260px each. The library wave reads
 in the same neutral ink: a search is a field with the search glyph, a
 progress and a slider a track (the slider's knob at its reading, never a
 hue), a stepper a labelled track, pagination and a breadcrumb their labels, a
@@ -557,7 +559,8 @@ lists, quotes, rules, and captions, with its headings, paragraphs, lists,
 quotes, and captions held to a 72ch measure of the body face while tiles, tabs,
 tables, callouts, grids, and code span the page's width, so every box in a
 document shares one right edge),
-`oct-eyebrow`, `oct-lede`, `oct-muted`, `oct-grid`, `oct-card` with
+`oct-eyebrow`, `oct-lede` (wrapped so no word stands alone on its last line),
+`oct-muted`, `oct-grid`, `oct-card` with
 `oct-card__title`, `oct-metrics` of `oct-metric` tiles (`__label`, `__value`,
 `__delta--good` or `--bad`), `oct-badge` with an `--accent`, `--success`,
 `--warn`, or `--danger` tone, `oct-callout` (a quiet note: the card surface
@@ -620,7 +623,10 @@ typed document and a designed article read as the same kind of page. A deck's
 slides keep their own layout
 ([Canvas: Slides in a layout](canvas.md#slides-in-a-layout-builds-and-the-presenter-view)),
 in the look's faces and roles. Without a look, typed text keeps the
-transcript's prose recipe and the block's own measure.
+transcript's prose recipe and the block's own measure, and its heading blocks
+step down under the Canvas's 22px title as a reply's do (h1 at the title's
+`xl`, h2 at `lg`, the rest at `base`, in the strong weight): the page's own h2
+drew a section heading at 44px under that title.
 
 ## Flow boards
 
@@ -639,7 +645,8 @@ on a diagram edge, and always sits beside a label that says what it means.
 
 The board keeps the diagram board's interaction: zoom (0.25 to 4) about the
 centre, pan, fit, focusable screens with arrow-key nudge, and a finished drag
-journaled when the surface can. The screen's focus ring is the ordinary focus
+journaled when the surface can; Fit never draws the screens below their
+declared size, and a narrower column scrolls the board sideways. The screen's focus ring is the ordinary focus
 outline, and a screen the person can drag says so with the cursor. Under
 forced colours every edge falls to system ink and the arrowhead keeps the
 direction; the outline under the board lists each screen and each transition

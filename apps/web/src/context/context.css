@@ -193,10 +193,11 @@
 }
 
 /* The popover's heading: in the secondary ink it read as a caption, and the
-   popover had no title. It is the 14px of the other popovers' titles. */
+   popover had no title. It is the 14px of the other popovers' titles, the
+   menu row's size in medium weight (the small text step is 15px). */
 .context-window-popover__title {
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 

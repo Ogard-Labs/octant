@@ -35,6 +35,19 @@ describe("octantSettingsRegistry", () => {
     }
   });
 
+  it("finds the pane reset by its target without offering to reset the sidebar or dock", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    const reset = { sectionId: "host", settingId: "reset-layout", label: "Pane layout" };
+    for (const query of ["reset pane layout", "reset workspace", "restore splits"]) {
+      expect(searchSettings(sections, capabilities, query)[0]).toMatchObject(reset);
+    }
+    for (const query of ["reset sidebar", "reset dock", "active mode"]) {
+      expect(searchSettings(sections, capabilities, query)).not.toContainEqual(
+        expect.objectContaining({ settingId: "reset-layout" }),
+      );
+    }
+  });
+
   it("does not list retired switches in Settings search", () => {
     const sections = listAvailableSections(octantSettingsRegistry, capabilities);
     const ids = sections.flatMap((section) =>
@@ -474,6 +487,17 @@ describe("octantSettingsRegistry", () => {
       ["work-strict", "host"],
       ["work-restart-continuation", "mode"],
     ]);
+  });
+
+  it.each([
+    ["Chat model", "chat-default-model", "Default model for text conversations"],
+    ["Work access", "work-default-access", "Access for older folder threads"],
+    ["Code git", "code-require-git", "Require a Git repository"],
+  ])("finds the current preference by its earlier wording, %s", (query, settingId, label) => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, query)).toContainEqual(
+      expect.objectContaining({ kind: "setting", settingId, label }),
+    );
   });
 
   it("names two rows that share a page apart in search", () => {
@@ -925,6 +949,16 @@ const UNLISTED_SETTING_ROWS = new Set([
   "notifications-push-sender",
   // A bucket's addressing: search lands on the bucket's Save row, which closes its rows.
   "sync-bucket-addressing",
+  // The rows GitHub's Manage opens: search lands on the GitHub connection row
+  // above them, or on Log out.
+  "github-device-code",
+  "github-git-protocol",
+  "github-granted-scopes",
+  "github-revoke",
+  // The Project pickers over Safe networks' and Your servers' lists: search
+  // lands on the lists they choose between.
+  "safe-networks-project",
+  "shield-servers-project",
 ]);
 
 /**
@@ -935,6 +969,8 @@ const UNLISTED_SETTING_ROWS = new Set([
 const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "appearance.custom.*.*": "appearance.custom",
   "appearance.custom.*.contrast": "appearance.custom",
+  "github-read-*": "github-connection",
+  "github-profile-*": "github-connection",
   "resource-*": "resource-limits",
   "custom-image-source-*": "custom-image-sources",
   "agent-eligible-*": "agent-eligible-models",

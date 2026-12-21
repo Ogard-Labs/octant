@@ -1686,7 +1686,9 @@
       "head"
       "status"
       "content";
-    padding-inline: var(--oct-space-4);
+    /* The page gutter, as the wide layout keeps: at 16px the merge card ran
+       8px past the edge every other page's content ends on. */
+    padding-inline: var(--oct-space-6);
   }
 
   /* Folded, the facts sit under the title, still one label and value grid. */
@@ -1726,11 +1728,7 @@
 
   .pr-detail__bar {
     grid-template-columns: minmax(0, 1fr) auto;
-    padding-inline: var(--oct-space-4);
-  }
-
-  .pr-detail__notice {
-    margin-inline: var(--oct-space-4);
+    padding-inline: var(--oct-space-6);
   }
 }
 
@@ -1784,10 +1782,9 @@
   background-color: var(--oct-wash-pressed);
 }
 
+/* The shown row is the selection wash, flat, as Issues and Linear show theirs. */
 .pr-page__watch-row[data-selected="true"] {
   background-color: var(--oct-wash-selected);
-  background-image: var(--octant-depth-sheen, none);
-  box-shadow: var(--octant-depth-shadow, none);
 }
 
 .pr-page__watch-row > .work-list__row[aria-pressed] {
@@ -1815,7 +1812,7 @@
    last line. On a line of their own, hidden at rest, they left a 50px gap
    under the draft that no other row had. */
 .pr-page__row-controls:not(:has(> :not(.pr-page__row-actions))) {
-  margin-top: calc(-1 * max(24px, round(1.714rem, 2px)) - var(--oct-space-2));
+  margin-top: calc(-1 * round(2rem, 2px) - var(--oct-space-2));
   pointer-events: none;
 }
 
@@ -1873,25 +1870,6 @@
   background: var(--oct-fill-2);
 }
 
-.pr-page__row-more {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: max(24px, round(1.714rem, 2px));
-  height: max(24px, round(1.714rem, 2px));
-  padding: 0;
-  border: 0;
-  border-radius: var(--oct-radius-sm);
-  background: transparent;
-  color: var(--oct-meta);
-}
-
-.pr-page__row-more:hover {
-  background: var(--oct-wash-hover);
-  color: var(--oct-fg);
-}
-
 /* Reserve the controls even at rest. A watch needing action, a pin,
    a menu in use and touch targets stay visible. */
 @media (hover: hover) {
@@ -1928,17 +1906,15 @@
   overflow-wrap: anywhere;
 }
 
-/* The list of requests stands apart from the rules under it, which apply to
-   every request ticked: run together, the checks rule read as one more row. */
-/* The pull requests end on a hairline 12px above the rules for all of them,
-   so "Require all checks" does not read as one more pull request. */
+/* The list of requests stands 16px above the rules that apply to every
+   request ticked, with no hairline: it was the one rule inside a dialog's body
+   in this group of dialogs. */
 .pr-page__watch-choices {
   display: grid;
   gap: var(--oct-space-2);
   max-height: 40dvh;
   margin-block-end: var(--oct-space-1);
   padding-block-end: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-hairline);
   overflow-y: auto;
 }
 

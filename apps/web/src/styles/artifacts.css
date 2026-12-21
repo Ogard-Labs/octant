@@ -30,6 +30,27 @@
   gap: var(--oct-space-2);
 }
 
+/* Five buttons need about 58rem beside the title. In a narrower header the
+   four that are not New artifact fold into one "…" menu before it, so the
+   header keeps one row; wrapped, New artifact stood alone on a second line. */
+.surface-header:has(.artifact-library__header-actions) {
+  container: artifact-head / inline-size;
+}
+
+.artifact-library__header-fold {
+  display: none;
+}
+
+@container artifact-head (max-width: 58rem) {
+  .artifact-library__header-extra {
+    display: none;
+  }
+
+  .artifact-library__header-fold {
+    display: inline-flex;
+  }
+}
+
 .pane-bar.dock-artifacts__selection {
   justify-content: flex-start;
   min-height: 36px;
@@ -47,20 +68,20 @@
 }
 
 /* One bar at every width: the artifact's name, its version right after it,
-   then the Canvas's own tools on the same row where they fit and on a row of
-   their own, at its end, where they do not. The name leaves the version its
-   room, so the two always share the first row; it is cut only where it is
-   longer than the rest of the row, whole in its tooltip. The bar once drew
-   three ways (the version beside the name at 550px, under it at 480px, the
-   name gone at 360px). */
+   then the Canvas's own tools on the same row where they fit beside the name's
+   first six characters and on a row of their own, at its end, where they do
+   not: the name is cut before the tools leave the row, whole in its tooltip.
+   Kept whole, a long name sent the tools to a second row of their own, a lone
+   "…" in the narrow sheet. The bar once drew three ways (the version beside
+   the name at 550px, under it at 480px, the name gone at 360px). */
 .pane-bar.dock-artifacts__selection:has(> .dock-artifacts__tools) {
   flex-wrap: wrap;
 }
 
 .dock-artifacts__selection:has(> .dock-artifacts__tools) > .pane-bar__title {
-  flex: 0 1 auto;
+  flex: 1 1 0;
   min-width: 6ch;
-  max-width: calc(100% - 6rem);
+  max-width: max-content;
 }
 
 .dock-artifacts__tools {
@@ -75,7 +96,7 @@
 .artifact-library__grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: 0.75rem;
+  gap: var(--oct-space-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -87,7 +108,7 @@
 }
 
 .artifact-library__grid--grouped {
-  padding-top: 0.75rem;
+  padding-top: var(--oct-space-3);
 }
 
 /* Pages a thread published to claude.ai: one card per page, its facts and
@@ -127,9 +148,12 @@
   container-type: inline-size;
 }
 
+/* The name takes the room and the tags keep a fixed column, as the page table's
+   rule says: the tags taking it left a wide empty column on most lists. 8rem
+   holds "+ Tag" and a short tag; more tags scroll sideways in it. */
 .artifact-table__head,
 .artifact-table-row {
-  --surface-table-columns: minmax(0, 32rem) minmax(11rem, 1fr) 7rem 9rem 11rem;
+  --surface-table-columns: minmax(0, 1fr) 8rem 7rem 9rem 11rem;
 }
 
 /* The open button is the name column alone: the name over where it lives. */
@@ -338,8 +362,8 @@
 }
 
 .artifact-card--media {
-  gap: 0.35rem;
-  padding: 0.625rem;
+  gap: var(--oct-space-1);
+  padding: var(--oct-space-2);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-md);
   background: var(--oct-surface);
@@ -509,11 +533,12 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
   filter: brightness(0.5);
 }
 
+/* The 4px scale: 0.625rem drew a 9px inset, beside a 12px grid gap. */
 .artifact-card__body {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  padding: 0 0.625rem 0.625rem;
+  gap: var(--oct-space-1);
+  padding: 0 var(--oct-space-2) var(--oct-space-2);
 }
 
 /* Two lines before the cut: one cut "Cart prototype (phone …" where the

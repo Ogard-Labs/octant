@@ -4141,6 +4141,7 @@ export function startOctantServer(
       stopBackgroundTimers: stopRemoteBackgroundTimers,
       threadRetention,
     } = wireRemote({
+      navigatorThreadId: () => navigatorAssistantBindings.read(),
       personalMoveActivity: (threadId) => {
         const code = persistence.readCodeThread(decodeCodeThreadId(threadId));
         const work = code ? undefined : workThreadProjection.read(decodeWorkThreadId(threadId));

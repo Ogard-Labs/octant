@@ -44,6 +44,16 @@ export function useNewThreadAttachments(input: {
   // The files the send in flight took up. One added while it runs was never
   // uploaded, so it is not part of what that send clears.
   const taken = useRef<ReadonlySet<string>>(new Set());
+  // A retry can resolve to the same durable thread. The host already holds
+  // each accepted file, even if a later upload or the first turn failed.
+  const staged = useRef<
+    | {
+        readonly transport: MobileRemoteTransport;
+        readonly threadId: string;
+        readonly ids: Map<string, string>;
+      }
+    | undefined
+  >(undefined);
   useEffect(
     () => () => {
       for (const one of latest.current) if (one.uri !== undefined) discardPickedCopy(one.uri);
@@ -126,11 +136,20 @@ export function useNewThreadAttachments(input: {
     transport: MobileRemoteTransport,
     threadId: string,
     snapshot?: ReadonlyArray<HeldAttachment>,
+    destination = mode,
   ): Promise<ReadonlyArray<string>> => {
     const items = [];
     const sending = snapshot ?? latest.current;
-    taken.current = new Set(sending.map((one) => one.id));
-    for (const one of sending) {
+    if (
+      destination === "code" &&
+      (staged.current?.transport !== transport || staged.current.threadId !== threadId)
+    ) {
+      // A new connection can mean the host restarted and lost its staged bytes.
+      staged.current = { transport, threadId, ids: new Map() };
+    }
+    const accepted = destination === "code" ? staged.current?.ids : undefined;
+    const pending = sending.filter((one) => !accepted?.has(one.id));
+    for (const one of pending) {
       const read =
         one.bytes !== undefined
           ? ({ status: "ok", bytes: one.bytes } as const)
@@ -143,16 +162,33 @@ export function useNewThreadAttachments(input: {
       const named = one.displayName === MOBILE_COPY.attachUnnamed ? "" : one.displayName;
       items.push({ displayName: named, mediaType: one.mediaType, bytes: read.bytes });
     }
-    const result = await uploadStagedThreadAttachments({ mode, transport, threadId, items });
+    const result = await uploadStagedThreadAttachments({
+      mode: destination,
+      transport,
+      threadId,
+      items,
+      ...(accepted === undefined ? {} : { existingCount: sending.length - pending.length }),
+    });
+    result.uploaded?.forEach((file, index) => {
+      const local = pending[index];
+      if (local !== undefined) accepted?.set(local.id, file.id);
+    });
     if (result.status === "failed")
       throw new MobileInboxFailure(result.rejected ? "rejected" : "unavailable", result.message);
-    return result.uploaded.map((attachment) => attachment.id);
+    taken.current = new Set(sending.map((one) => one.id));
+    if (accepted === undefined) return result.uploaded.map((attachment) => attachment.id);
+    return sending.map((one) => {
+      const id = accepted.get(one.id);
+      if (id === undefined) throw new MobileInboxFailure("unavailable", MOBILE_COPY.attachFailed);
+      return id;
+    });
   };
 
   /** The first message went with them; the phone keeps no copy of those. */
   const sent = useCallback(() => {
     const went = taken.current;
     taken.current = new Set();
+    staged.current = undefined;
     for (const one of latest.current)
       if (went.has(one.id) && one.uri !== undefined) discardPickedCopy(one.uri);
     setHeld((current) => current.filter((one) => !went.has(one.id)));
@@ -165,6 +201,8 @@ export function useNewThreadAttachments(input: {
    */
   const takeAll = useCallback((): ReadonlyArray<HeldAttachment> => {
     const detached = latest.current;
+    staged.current = undefined;
+    taken.current = new Set();
     latest.current = [];
     setHeld([]);
     return detached;

@@ -651,6 +651,7 @@ export function wireChat(deps: ChatDependencies) {
       linearIssueContext: linearIssueContextService,
       reviewedModelManifest,
       hiddenThreadIds: chatHiddenThreadIds,
+      navigatorThreadId: () => navigatorAssistantBindings.read(),
       // A Side Chat sidecar is a lane *about* one source thread, so that
       // thread rides every one of its turns without the user having to add a
       // `#thread` chip. The host resolves it: the link comes from the sidecar

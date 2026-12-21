@@ -3766,6 +3766,133 @@ describe("completing and snoozing a Work thread", () => {
     expect(threadActivityTime(stored())).toBe(wokenAt);
   });
 
+  describe("an Undo of a Settle", () => {
+    const lastMoved = decodeUtcTimestamp("2026-07-24T08:00:00.000Z");
+    const settledAt = "2026-07-26T21:10:00.000Z";
+    const undoneAt = "2026-07-26T21:20:00.000Z";
+    const settleThenReopen = async (input: {
+      readonly undoesSettle?: true;
+      readonly between?: (fixture: ReturnType<typeof serviceFixture>) => void;
+    }) => {
+      let clock: string = settledAt;
+      const fixture = serviceFixture({
+        clock: () => clock,
+        threads: [thread({ createdAt: lastMoved, updatedAt: lastMoved })],
+      });
+      await fixture.service.execute(ids.window, {
+        kind: "complete-work-thread",
+        threadId: ids.thread,
+        expectedVersion: 1,
+      });
+      clock = "2026-07-26T21:15:00.000Z";
+      input.between?.(fixture);
+      clock = undoneAt;
+      const current = fixture.projection.read(ids.thread);
+      if (current === undefined) throw new Error("Expected the Work thread.");
+      await fixture.service.execute(ids.window, {
+        kind: "reopen-work-thread",
+        threadId: ids.thread,
+        expectedVersion: current.version,
+        ...(input.undoesSettle === undefined ? {} : { undoesSettle: input.undoesSettle }),
+      });
+      const reopened = fixture.projection.read(ids.thread);
+      if (reopened === undefined) throw new Error("Expected the Work thread.");
+      return reopened;
+    };
+
+    it("puts the thread back where it was, with updatedAt still stamped", async () => {
+      const reopened = await settleThenReopen({ undoesSettle: true });
+      expect(reopened).not.toHaveProperty("completedAt");
+      expect(reopened).not.toHaveProperty("settledFrom");
+      expect(reopened.updatedAt).toBe(undoneAt);
+      expect(reopened.quietUpdate).toEqual({ at: undoneAt, activityAt: lastMoved });
+      expect(threadActivityTime(reopened)).toBe(lastMoved);
+    });
+
+    it("counts a reopen without the marker as activity, as a deliberate Un-settle and an older client send it", async () => {
+      const reopened = await settleThenReopen({});
+      expect(threadActivityTime(reopened)).toBe(undoneAt);
+    });
+
+    it("counts the Undo as activity once a message reached the thread after the Settle", async () => {
+      const reopened = await settleThenReopen({
+        undoesSettle: true,
+        between: (fixture) => fixture.service.noteTurnRequested(ids.thread),
+      });
+      expect(threadActivityTime(reopened)).toBe(undoneAt);
+    });
+
+    it("rebuilds the same activity time from the journal", async () => {
+      const directory = mkdtempSync(join(tmpdir(), "octant-work-undo-settle-"));
+      const connection = openSqlite(join(directory, "events.sqlite3"));
+      try {
+        applyMigrations(connection, MIGRATIONS, () => now);
+        const registries = createPhase1RuntimeRegistries();
+        const journal = new Journal({
+          connection,
+          registry: registries.events,
+          projections: registries.projections,
+          clock: () => now,
+        });
+        const created = thread({ createdAt: lastMoved, updatedAt: lastMoved });
+        journal.append({
+          aggregate: { aggregateType: "work-thread", aggregateId: ids.thread },
+          expectedVersion: 0,
+          events: [
+            {
+              eventId: ids.project,
+              eventName: "work.thread-created@1",
+              eventVersion: 1,
+              correlationId: ids.project,
+              actor: { kind: "system", actorId: ids.project },
+              occurredAt: lastMoved,
+              payload: { kind: "thread-created", thread: created },
+            },
+          ],
+        });
+        let sequence = 100;
+        let clock: string = settledAt;
+        const fixture = serviceFixture({
+          clock: () => clock,
+          threads: [created],
+          uuid: () => `72000000-0000-4000-8000-${String(sequence++).padStart(12, "0")}`,
+        });
+        fixture.persistence.journal.append.mockImplementation((input) => {
+          journal.append(input);
+        });
+        await fixture.service.execute(ids.window, {
+          kind: "complete-work-thread",
+          threadId: ids.thread,
+          expectedVersion: 1,
+        });
+        clock = undoneAt;
+        await fixture.service.execute(ids.window, {
+          kind: "reopen-work-thread",
+          threadId: ids.thread,
+          expectedVersion: 2,
+          undoesSettle: true,
+        });
+
+        const recovered = new WorkThreadProjection();
+        const replay = () =>
+          hydrateWorkThreadProjectionFromJournal({
+            replay: ({ afterSequence, limit }) =>
+              journal.replay(Schema.decodeUnknownSync(ReplayCursor)({ afterSequence, limit })),
+            projection: recovered,
+          });
+        replay();
+        replay();
+        const rebuilt = recovered.read(ids.thread);
+        if (rebuilt === undefined) throw new Error("Expected the rebuilt Work thread.");
+        expect(rebuilt).toEqual(fixture.projection.read(ids.thread));
+        expect(threadActivityTime(rebuilt)).toBe(lastMoved);
+      } finally {
+        connection.close();
+        rmSync(directory, { recursive: true, force: true });
+      }
+    });
+  });
+
   it("archives a completed thread on the host's timer as the system, only once it is old enough", () => {
     const completedAt = new Date(Date.parse(now) - 7 * 24 * 60 * 60 * 1_000).toISOString();
     const fixture = serviceFixture({ threads: [thread({ completedAt: completedAt as never })] });

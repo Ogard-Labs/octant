@@ -436,7 +436,14 @@ describe("SplitWorkspace", () => {
     expect(screen.queryByRole("tab", { name: "Closed file" })).not.toBeInTheDocument();
   });
 
-  it("labels a restored Code welcome pane as New task", () => {
+  it.each([
+    ["chat", "Welcome to Chat", "New thread"],
+    ["work", "Welcome to Work", "New thread"],
+    ["code", "Welcome to Code", "New thread"],
+    ["code", "New task", "New thread"],
+    ["work", "Welcome to Code", "Welcome to Code"],
+    ["chat", "Second", "Second"],
+  ])("presents the %s welcome pane %s as %s", (mode, title, label) => {
     const layout = decodeWorkspaceLayoutNode({
       kind: "pane",
       nodeId: "00000000-0000-4000-8000-000000000611",
@@ -444,8 +451,8 @@ describe("SplitWorkspace", () => {
       surface: {
         kind: "welcome",
         id: "00000000-0000-4000-8000-000000000613",
-        mode: "code",
-        title: "Welcome to Code",
+        mode,
+        title,
       },
     });
     render(
@@ -455,8 +462,8 @@ describe("SplitWorkspace", () => {
         renderSurface={() => <p>Composer</p>}
       />,
     );
-    expect(screen.getByRole("region", { name: "Workspace pane: New thread" })).toBeVisible();
-    expect(screen.queryByText("Welcome to Code")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: `Workspace pane: ${label}` })).toBeVisible();
+    if (title !== label) expect(screen.queryByText(title)).not.toBeInTheDocument();
   });
 
   it.each([false, true])(
@@ -1015,7 +1022,7 @@ describe("SplitWorkspace", () => {
     expect(tools.onTogglePanel).toHaveBeenCalledWith(firstPaneId, "side", side, false);
   });
 
-  it("offers a Chat thread a place in its header for its own menu, before the panel toggles, and a Code thread none", () => {
+  it("offers a Chat thread and a Code thread a place in their header for their own menu, before the panel toggles", () => {
     function ThreadMenu() {
       const place = useContext(ThreadHeaderActionsContext);
       if (place === undefined) return <span>No place offered</span>;
@@ -1063,8 +1070,16 @@ describe("SplitWorkspace", () => {
         />
       </PaneDockToolsContext.Provider>,
     );
-    expect(screen.getByText("No place offered")).toBeVisible();
-    expect(document.querySelector(".workspace-pane__thread-actions")).toBeNull();
+    // A Code thread's Share as link, Export and Hand off stand in the same place.
+    expect(screen.queryByText("No place offered")).toBeNull();
+    const codePane = screen.getByRole("region", { name: "Workspace pane: Code task" });
+    const codePlace = within(codePane)
+      .getByRole("button", { name: "Thread actions" })
+      .closest(".workspace-pane__thread-actions");
+    expect(codePlace?.parentElement).toBe(codePane.querySelector(".workspace-pane__lead"));
+    expect(codePlace?.nextElementSibling).toBe(
+      codePane.querySelector(".workspace-pane__header-tools"),
+    );
   });
 
   it("gives a resting thread of a split its own controls, which show its panels and never hide them", async () => {

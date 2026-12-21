@@ -19,6 +19,7 @@ import {
 import type {
   ChatAttachment,
   ChatAttempt,
+  ChatContentReference,
   ReplyDetailLevel,
   WorkTurnState,
 } from "@octant/contracts";
@@ -60,6 +61,8 @@ export interface ThreadTranscriptProps {
   readonly workTurns: ReadonlyArray<WorkTurnState> | undefined;
   readonly codeConversation: MobileCodeConversation | undefined;
   readonly chat: ChatThread;
+  /** A list row can identify a Tools off conversation before the view arrives. */
+  readonly toolsOff?: boolean;
   readonly onContinueOnDesktop?:
     | ((turnId: string, message: ContinuationMessage) => void)
     | undefined;
@@ -234,7 +237,8 @@ export function useThreadTranscriptRows(
   const modelOptions = props.modelOptions ?? EMPTY_MODEL_OPTIONS;
   const providerDirectory = props.providerDirectory ?? EMPTY_PROVIDER_DIRECTORY;
   const codeTurns = codeConversation?.turns;
-  const view = chat.view;
+  const history = props.toolsOff || chat.view?.thread.toolsOff ? chat.view : undefined;
+  const view = history ? undefined : chat.view;
   const chatActionsRef = useRef({
     retry: chat.retry,
     completeWorkItem: chat.completeWorkItem,
@@ -349,9 +353,9 @@ export function useThreadTranscriptRows(
     props.focus?.message?.role === "assistant" ? props.focus.onReplyOffset : undefined;
   const focusContentId =
     props.focus?.message?.contentId ??
-    (focusTurnId === undefined || view === undefined
+    (focusTurnId === undefined || chat.view === undefined
       ? undefined
-      : view.turns
+      : chat.view.turns
           .find((turn) => String(turn.id) === focusTurnId)
           ?.userMessageRef.contentId.toString());
   const { allowProductMutations, replyDetail, turnActionsFor, onContinueOnDesktop } = props;
@@ -436,6 +440,62 @@ export function useThreadTranscriptRows(
         "earlier",
         <LoadEarlier state={earlierState} onPress={() => onLoadEarlierRef.current?.()} />,
       );
+    }
+
+    // Only committed text belongs here. Ordinary Chat also draws loose content,
+    // tool activity, prompt links and actions that can start another turn.
+    if (history) {
+      const byId = new Map(history.contents.map((body) => [body.contentId, body]));
+      const textFor = (ref: ChatContentReference, role: "user" | "assistant") => {
+        const content = byId.get(ref.contentId);
+        return content?.role === role && content.digest === ref.digest ? content.body : undefined;
+      };
+      if (history.turns.length === 0)
+        row("chat-empty", <Text style={styles.metaText}>No messages yet</Text>);
+      for (const turn of history.turns) {
+        const prompt = turn.userMessageRef;
+        const attempt = turn.attempts.at(-1);
+        const reply = attempt?.outcome === "completed" ? attempt.responseRefs[0] : undefined;
+        const answer = reply ? (textFor(reply, "assistant") ?? "Reply unavailable.") : undefined;
+        const pending = attempt?.outcome === "queued" || attempt?.outcome === "streaming";
+        const focusReply = reply !== undefined && reply.contentId === focusContentId;
+        const focused = prompt.contentId === focusContentId || focusReply;
+        row(
+          `chat:${prompt.contentId}`,
+          <View style={styles.transcript} {...focusMark(focused, "mobile-thread-focused-message")}>
+            <MessageBubble
+              role="user"
+              body={textFor(prompt, "user") ?? "Message content is unavailable."}
+              at={turn.createdAt}
+              testID={`mobile-message-${prompt.contentId}`}
+            />
+            {reply && answer !== undefined ? (
+              <MessageBubble
+                onReplyLayout={
+                  focusReply && onReplyOffset
+                    ? (event) => onReplyOffset(event.nativeEvent.layout.y)
+                    : undefined
+                }
+                role="assistant"
+                body={answer}
+                parts={[{ kind: "markdown", text: answer }]}
+                testID={`mobile-message-${reply.contentId}`}
+              />
+            ) : (
+              <Text accessibilityLiveRegion="polite" style={styles.metaText}>
+                {pending
+                  ? "Waiting for a reply…"
+                  : attempt?.outcome === "cancelled"
+                    ? "The reply was cancelled."
+                    : "No reply was received."}
+              </Text>
+            )}
+          </View>,
+          focused,
+          { status: attempt?.outcome ?? "message" },
+        );
+      }
+      return rows;
     }
 
     if (workTurns !== undefined) {
@@ -986,6 +1046,7 @@ export function useThreadTranscriptRows(
     hasEarlier,
     hasOpenCitedFile,
     hasOpenReview,
+    history,
     looseAttachments,
     messages,
     pendingFailure,

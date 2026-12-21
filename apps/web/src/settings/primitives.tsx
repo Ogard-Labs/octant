@@ -18,7 +18,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {
   app: "This app",
   host: "This computer",
-  mode: "Mode",
+  mode: "Thread type",
   project: "Project",
   thread: "Thread",
 };

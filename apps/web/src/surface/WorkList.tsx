@@ -177,7 +177,7 @@ export function WorkListGroup(props: {
 /**
  * A header icon button that opens a menu, with a tooltip. `active` puts a dot
  * on it: a narrowing filter or a permission that is on says so while the menu
- * is closed. With `word` it is a small word button after its glyph, as the
+ * is closed. With `word` it is a 28px word button after its glyph, as the
  * Inbox writes its Filter, and the word names it so no tooltip repeats it.
  */
 export function WorkListMenuTrigger(props: {
@@ -191,7 +191,7 @@ export function WorkListMenuTrigger(props: {
     return (
       <OctantMenuTrigger
         aria-label={props.label}
-        className={`${octantButtonClassName({ variant: "ghost", size: "sm" })} work-list__icon-button`}
+        className={`${octantButtonClassName({ variant: "ghost", size: "default" })} work-list__icon-button`}
       >
         {props.children}
         <span>{props.word}</span>

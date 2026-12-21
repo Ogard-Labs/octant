@@ -1312,7 +1312,6 @@ function IssueDetailPane(props: {
             </span>
             {startThread === undefined ? null : (
               <OctantButton
-                aria-label="Start a Code thread"
                 className="github-issue-browser__start"
                 onClick={() =>
                   startThread({

@@ -1424,6 +1424,55 @@ describe("useChatController", () => {
     expect(execute.mock.calls[1]?.[0]).toMatchObject({ until: "2026-09-08T09:00:00.000Z" });
   });
 
+  it("marks an Undo of a Settle from the thread the host holds now, and sends it plain without the host's record", async () => {
+    const settledAt = "2026-09-07T10:30:00.000Z";
+    // This window's list still holds the copy from before the Settle; the
+    // host's copy, read just before the reopen, decides.
+    let held: Record<string, unknown> = {
+      ...bootstrap().threads[0]!,
+      updatedAt: settledAt,
+      completedAt: settledAt,
+      settledFrom: { at: settledAt, activityAt: now },
+      version: 2,
+    };
+    const execute = vi.fn(
+      async (_command: { readonly kind: string }) =>
+        ({ kind: "thread-updated", thread: bootstrap().threads[0]! }) as never,
+    );
+    const client = createMockClient({
+      bootstrap: vi.fn(async () => bootstrap()),
+      thread: vi.fn(async () => decodeChatThreadView({ ...threadView(1), thread: held })),
+      subscribe: vi.fn(async function* () {}),
+      execute,
+    });
+    const { result } = renderHook(() =>
+      useChatController({ client, serverUrl: "http://127.0.0.1", windowCapability: capability }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    await act(async () => {
+      await result.current.reopenThread(threadId, { undoesSettle: true });
+    });
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "reopen-chat-thread",
+      threadId,
+      expectedVersion: 2,
+      undoesSettle: true,
+    });
+
+    // A host that predates the mark recorded nothing, and would refuse the field.
+    const { settledFrom: _settledFrom, ...unrecorded } = held;
+    held = unrecorded;
+    await act(async () => {
+      await result.current.reopenThread(threadId, { undoesSettle: true });
+    });
+    expect(execute).toHaveBeenLastCalledWith({
+      kind: "reopen-chat-thread",
+      threadId,
+      expectedVersion: 2,
+    });
+  });
+
   it("answers a refused snooze with the host's reason without disturbing the open thread", async () => {
     const execute = vi.fn(async () => {
       throw new ChatClientFailure({
@@ -2717,7 +2766,7 @@ describe("useChatController", () => {
 
     await waitFor(() => expect(result.current.bootstrap?.settings).toEqual(updated.settings));
     expect(result.current.settingsMessage).toMatch(
-      /changed elsewhere.*review them and save again/i,
+      /changed elsewhere.*review the updated values and save again/i,
     );
   });
 

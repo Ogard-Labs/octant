@@ -284,11 +284,12 @@
 }
 
 /* A disclosure's line (More providers, Advanced) keeps its text on the
-   labels' edge and rings it with room on the control's own rounded shape;
-   drawn tight, the ring touched the last letter. */
+   labels' edge and rings it with room on the control's own rounded shape:
+   8px inside, so 6px clear the 2px inset ring. At 4px the ring sat 2px from
+   the last letter. */
 .add-provider-wizard .settings-disclosure > summary {
-  margin-inline: calc(-1 * var(--oct-space-1));
-  padding-inline: var(--oct-space-1);
+  margin-inline: calc(-1 * var(--oct-space-2));
+  padding-inline: var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
 }
 

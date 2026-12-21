@@ -585,16 +585,33 @@ describe("the shell's edges and gaps", () => {
     expect(home).toMatch(/height:\s*var\(--oct-composer-cell\)/);
     expect(home).toMatch(/flex:\s*none/);
   });
-  it("stands an Inbox card's rows, group heads and notes on the 16px its label and filters stand on", () => {
+  it("stands an Inbox card's rows, group heads and notes on 16px, and its filters under the tabs", () => {
     // The card's body takes 8px and each row 8px more; a row at 12px put its
-    // glyph and text 4px right of the label above it.
+    // glyph and text 4px right of the label above it. The filter chips are the
+    // tabs' kind of choice and start on the tabs' edge: 16px in, they stood
+    // off the line the tabs above them start on.
     expect(rule(inbox, ".inbox-card__body")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
-    expect(rule(inbox, ".inbox-card__head")).toMatch(/padding:\s*0 var\(--oct-space-4\)/);
+    expect(rule(inbox, ".inbox-card__head")).toMatch(
+      /padding:\s*0 var\(--oct-space-4\) var\(--oct-space-2\) 0;/,
+    );
     expect(rule(inbox, ".inbox-view__row")).toMatch(/padding:\s*var\(--oct-space-2\);/);
     expect(rule(inbox, ".inbox-card .inbox-row:has(> :not(.inbox-view__row))")).toMatch(
       /padding:\s*var\(--oct-space-2\);/,
     );
     expect(rule(inbox, ".inbox-group__head")).toMatch(/padding:\s*0 var\(--oct-space-2\)/);
+  });
+
+  it("starts the open automation card's name where the suggested cards' names start", () => {
+    // The suggested cards draw their hairline inside as a shadow; the open
+    // card's dashed edge is a real 1px border, and on the same padding its
+    // name stood 1px right of and below the names beside it.
+    const automation = read("automation.css");
+    expect(rule(automation, ".automation-center__suggestion")).toMatch(
+      /padding:\s*var\(--oct-space-3\);/,
+    );
+    const open = rule(automation, ".automation-center__suggestion--new");
+    expect(open).toMatch(/border:\s*1px dashed/);
+    expect(open).toMatch(/padding:\s*calc\(var\(--oct-space-3\) - 1px\);/);
   });
 
   it("ends the To-dos card on the edge the Inbox's cards end on, at every window width", () => {

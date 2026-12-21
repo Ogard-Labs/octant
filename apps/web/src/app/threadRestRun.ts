@@ -1,6 +1,7 @@
 import { decodeUtcTimestamp, decodeWorkThreadId } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
+import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
 import { couldNotDo } from "../shell/windowNotice";
 import type {
@@ -48,8 +49,11 @@ export function inverseThreadRestChange(
       return [{ kind: "unpin" }];
     case "unpin":
       return [{ kind: "pin" }];
-    case "settle":
-      return before?.pinned === true ? [{ kind: "reopen" }, { kind: "pin" }] : [{ kind: "reopen" }];
+    case "settle": {
+      // The host leaves the row's place and age as they were before the Settle.
+      const reopen = { kind: "reopen", undoesSettle: true } as const;
+      return before?.pinned === true ? [reopen, { kind: "pin" }] : [reopen];
+    }
     case "mark-done":
       if (before?.completedAt === undefined) return [{ kind: "reopen" }];
       return before.pinned === true
@@ -91,7 +95,9 @@ function senders(actions: ThreadRestShellActions) {
       case "mark-done":
         return actions.markCodeThreadDone(id);
       case "reopen":
-        return actions.reopenCodeThread(id);
+        return change.undoesSettle === true
+          ? actions.reopenCodeThread(id, { undoesSettle: true })
+          : actions.reopenCodeThread(id);
       case "snooze":
         return actions.snoozeCodeThread(id, change.until);
       case "wake":
@@ -111,7 +117,9 @@ function senders(actions: ThreadRestShellActions) {
       case "settle":
         return actions.completeChatThread(id);
       case "reopen":
-        return actions.reopenChatThread(id);
+        return change.undoesSettle === true
+          ? actions.reopenChatThread(id, { undoesSettle: true })
+          : actions.reopenChatThread(id);
       case "snooze":
         return actions.snoozeChatThread(id, change.until);
       case "wake":
@@ -123,7 +131,7 @@ function senders(actions: ThreadRestShellActions) {
       // No Chat row offers Mark done, so nothing sends this; it is refused
       // here rather than sent as some other command.
       case "mark-done":
-        return { status: "refused", message: "A Chat thread has no Done mark." };
+        return { status: "refused", message: "Text conversations can’t be marked Done." };
     }
   };
   // Work has no controller of its own for thread metadata: a rest command
@@ -147,10 +155,13 @@ function senders(actions: ThreadRestShellActions) {
           expectedVersion,
         }));
       case "reopen":
-        return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
+        return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
           kind: "reopen-work-thread",
           threadId: workThreadId,
           expectedVersion,
+          ...(change.undoesSettle === true && reopenMayMarkSettleUndo(thread)
+            ? { undoesSettle: true as const }
+            : {}),
         }));
       // Marks Done again the way the Done banner does, naming the thread as
       // its delivery target; the host checks that against its own record.

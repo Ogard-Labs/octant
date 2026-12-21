@@ -369,7 +369,13 @@ Web search opens Settings › Integrations, in the Tools group
   statements, and its state (Ready, Needs key, Not eligible under this policy
   with the reason);
 - Add backend, which asks for the kind, then the address, key, region, and
-  statements the kind takes;
+  statements the kind takes. An address the host would refuse keeps what the
+  person typed and gets one red line under the add line, with the field marked
+  invalid: said when the person leaves the field or presses Add, checked as the
+  host checks it, and gone as soon as the address is one the host takes. A
+  refusal of an add by the host is said on the same line. An emptied field
+  with a notice under the group lost what was typed and stayed after the field
+  was left;
 - no Save of its own: each change (the policy, a switch, a statement, a move,
   a removal, an added backend) is saved as it is made, as every other Settings
   row is, and a refusal puts the saved list back with the host's reason. A lone

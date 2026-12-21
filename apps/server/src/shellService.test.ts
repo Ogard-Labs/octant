@@ -52,6 +52,45 @@ const now = "2026-07-13T12:00:00.000Z";
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000205");
 
 describe("ShellService", () => {
+  it("starts fresh windows on the general composer and preserves saved windows", () => {
+    const saved = defaultWindowWorkspace(ids.otherWindow);
+    const { persistence, append } = persistenceStub({
+      workspaceFor: (id) =>
+        id === ids.otherWindow ? { workspace: saved, aggregateVersion: saved.version } : undefined,
+    });
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const fresh = service.bootstrap(ids.window);
+    expect(fresh.workspace).toMatchObject({
+      activeMode: "code",
+      contextByMode: { code: { projectId: null } },
+      layouts: { code: { surface: { kind: "welcome", mode: "code" } } },
+    });
+    expect(service.bootstrap(ids.otherWindow).workspace).toEqual(saved);
+    expect(append).not.toHaveBeenCalled();
+    expect(
+      service.execute({
+        kind: "apply-workspace-operation",
+        windowId: ids.window,
+        expectedVersion: fresh.workspaceVersion,
+        operation: { kind: "focus-pane", mode: "code", paneId: fresh.workspace.activePaneIds.code },
+      }),
+    ).toMatchObject({ kind: "workspace-replaced", workspace: { activeMode: "code" } });
+  });
+
+  it("lets a fresh window turn off text conversations before saving its first layout", () => {
+    const { persistence } = persistenceStub();
+    const service = new ShellService({ persistence, uuid: uuidSequence(), clock: () => now });
+    const fresh = service.bootstrap(ids.window);
+    expect(
+      service.execute({
+        kind: "replace-settings",
+        windowId: ids.window,
+        expectedVersion: fresh.settingsVersion,
+        settings: { ...defaultShellSettings(), chatEnabled: false },
+      }),
+    ).toMatchObject({ kind: "settings-replaced", settings: { chatEnabled: false } });
+  });
+
   it("keeps read-only bootstrap from registering a window and revokes registered access", () => {
     const { persistence } = persistenceStub();
     const service = new ShellService({
@@ -1803,7 +1842,7 @@ describe("ShellService", () => {
     expect(service.bootstrap(ids.window)).toEqual({
       // The default folder is a host fact filled in on read, never stored.
       settings: { ...defaultShellSettings(), defaultFolder: "/Users/ada/Octant" },
-      workspace,
+      workspace: { ...workspace, activeMode: "code" },
       availableSurfaces: {
         chat: resolveSurfaceDescriptors(workspace.contextByMode.chat),
         work: resolveSurfaceDescriptors(workspace.contextByMode.work),

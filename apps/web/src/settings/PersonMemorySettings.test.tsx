@@ -57,7 +57,9 @@ describe("PersonMemorySettings", () => {
     const { client } = fakeClient(view());
     render(<PersonMemorySettings client={client} projectNames={projectNames} />);
     expect(await screen.findByText("Prefers CSV over spreadsheets.")).toBeVisible();
-    expect(screen.getByText(/From “Invoices” \(Work, Shop, 2026-11-01\)/)).toBeVisible();
+    expect(
+      screen.getByText(/From “Invoices” \(Older folder thread, Shop, 2026-11-01\)/),
+    ).toBeVisible();
     expect(screen.getByText(PERSON_MEMORY_FACT)).toBeVisible();
     expect(screen.getByText(PERSON_MEMORY_PROVIDER_NOTE)).toBeVisible();
   });

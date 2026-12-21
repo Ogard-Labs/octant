@@ -25,6 +25,62 @@
   overflow-y: auto;
   overscroll-behavior: contain;
 }
+/* Open in the card that asks, the list keeps a height of its own: about three
+   one-line messages with their Send now row (17rem), less in a short window,
+   so the card stays inside the stack's 60% and neither scrolls nor squeezes
+   the request (60vh less the 23rem a permission card and its line take, at
+   least 5rem, about one message). Capped at 30vh, at 900 by 700 the card
+   scrolled under its own list and the request's well shrank (maintainer
+   decision, 2026-12-21: two open messages took the card from 229px to 420px
+   and moved the request up the thread). Its scrolled edges fade as the app's
+   scrolling lists do, and a focused row clears the fade. */
+@property --queue-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --queue-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.ask-card__tail .thread-message-queue ol {
+  max-height: max(5rem, min(17rem, 60vh - 23rem));
+  scroll-padding-block: var(--oct-space-6);
+  mask-image: linear-gradient(
+    transparent,
+    var(--oct-fg) var(--queue-fade-top),
+    var(--oct-fg) calc(100% - var(--queue-fade-bottom)),
+    transparent
+  );
+  animation:
+    queue-fade-top linear both,
+    queue-fade-bottom linear both;
+  animation-range:
+    0 var(--oct-space-6),
+    calc(100% - var(--oct-space-6)) 100%;
+  animation-timeline: scroll(self block), scroll(self block);
+}
+@keyframes queue-fade-top {
+  to {
+    --queue-fade-top: var(--oct-space-6);
+  }
+}
+@keyframes queue-fade-bottom {
+  from {
+    --queue-fade-bottom: var(--oct-space-6);
+  }
+  to {
+    --queue-fade-bottom: 0px;
+  }
+}
+/* Without scroll timelines the fade would rest on its end frame and mask the
+   top of a list at its top: such a browser scrolls the list with no fade. */
+@supports not (animation-timeline: scroll()) {
+  .ask-card__tail .thread-message-queue ol {
+    mask-image: none;
+  }
+}
 /* Folded while a card asks above the composer: the state line alone. */
 .thread-message-queue ol:is(:empty, [hidden]) {
   display: none;

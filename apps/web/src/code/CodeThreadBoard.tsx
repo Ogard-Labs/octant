@@ -555,7 +555,6 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
               setFilters(DEFAULT_FILTERS);
               firstStatusRef.current?.focus();
             }}
-            size="sm"
             type="button"
             variant="ghost"
           >

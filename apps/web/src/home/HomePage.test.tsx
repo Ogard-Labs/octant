@@ -530,7 +530,14 @@ describe("Home's widget gallery", () => {
 
     await user.clear(within(gallery).getByRole("searchbox", { name: "Search widgets" }));
     await user.type(within(gallery).getByRole("searchbox", { name: "Search widgets" }), "zzz");
-    expect(within(gallery).getByText("No widget matches “zzz”.")).toBeVisible();
+    expect(within(gallery).getByText("No widgets match.")).toBeVisible();
+
+    // The way back empties the field and leaves focus in it.
+    await user.click(within(gallery).getByRole("button", { name: "Clear search" }));
+    const search = within(gallery).getByRole("searchbox", { name: "Search widgets" });
+    expect(search).toHaveValue("");
+    expect(search).toHaveFocus();
+    expect(within(gallery).getByRole("list", { name: "Octant" })).toBeVisible();
   });
 
   it("refuses another widget once Home holds as many as it can", async () => {

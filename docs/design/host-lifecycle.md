@@ -209,7 +209,11 @@ in an isolated world of its own (the page's script stays off), so nothing
 stands empty under the closed fold and opening it grows the window. At a fixed
 260px a short reason left an 80px band. A focused button or fold line shows the app's one focus edge
 (2px of the ink at 62%, the solid button's in the page colour) in both schemes,
-where the system ring was orange in light and blue in dark. The running text writes a folder in the home
+where the system ring was orange in light and blue in dark, once a key has been
+pressed: as in the app, the edge follows the keyboard, and on the window's
+first focus Quit drew it before anyone touched a key. A window that shows this
+page and runs nothing in it (moving the data folder) hears no key, so it draws
+the edge from its first focus. The running text writes a folder in the home
 folder from `~`, because the whole absolute path filled its first lines, and
 the command under the fold writes it the same way, with `~/` left outside the
 quotes so the shell expands it: the whole path there and `~` a few lines above

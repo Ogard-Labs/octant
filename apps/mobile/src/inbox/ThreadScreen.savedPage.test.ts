@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
+import type {
+  MobileInboxRow,
+  MobileRemoteTransport,
+  RemoteSessionStanding,
+} from "@octant/client-runtime";
+import type { ThreadShortcutActions } from "../navigation/keyboardShortcuts";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadScreen } from "./ThreadScreen";
@@ -14,7 +19,13 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
   vi.hoisted(() => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
     return {
-      context: { current: undefined as unknown },
+      context: {
+        current: undefined as unknown,
+        standing: undefined as RemoteSessionStanding | undefined,
+        shortcuts: {} as ThreadShortcutActions,
+        chatTail: vi.fn(),
+        noteToolsOff: vi.fn(),
+      },
       cachedFiles: new Map<string, number>(),
       nothing: () => null,
       kept: {
@@ -31,6 +42,7 @@ const { context, cachedFiles, nothing, kept, transcriptCalls, header, workReads,
 // The Work thread's two reads; the computer answers them only while it can be reached.
 vi.mock("@octant/client-runtime", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("@octant/client-runtime")),
+  loadMobileChatTail: context.chatTail,
   loadMobileWorkThread: async (transport: MobileRemoteTransport) => {
     await transport.authenticatedFetch({ method: "GET", path: "/thread" });
     return { id: "e4000000-0000-4000-8000-000000000002", projectId: "project-1", version: 1 };
@@ -111,8 +123,10 @@ vi.mock("./MobileThreadsContext", async () => {
       drafts,
       readingPositions,
       keptPages,
-      lastStanding: () => undefined,
+      lastStanding: () => context.standing,
       noteStanding: () => undefined,
+      noteToolsOff: context.noteToolsOff,
+      knownToolsOff: () => false,
       projectName: () => undefined,
     }),
   };
@@ -130,7 +144,14 @@ vi.mock("../session/usePlacementHostModels", () => ({
   usePlacementHostModels: () => ({ options: [], providerDirectory: [] }),
 }));
 vi.mock("./useRemoteSessionStanding", () => ({
-  useRemoteSessionStanding: () => ({ actsAsHostPerson: true, accessLevel: "full" }),
+  useRemoteSessionStanding: () =>
+    context.standing ?? { actsAsHostPerson: true, accessLevel: "full" },
+}));
+vi.mock("./thread/chatEventLoop", () => ({ runChatEventLoop: async () => undefined }));
+vi.mock("../navigation/keyboardShortcuts", () => ({
+  useThreadKeyboardShortcuts: (actions: ThreadShortcutActions) => {
+    context.shortcuts = actions;
+  },
 }));
 vi.mock("../voice/useVoiceDictation", () => ({ useVoiceDictation: () => undefined }));
 vi.mock("../surfaces/CodeApprovalCards", () => ({ CodeApprovalCards: nothing }));
@@ -171,7 +192,10 @@ vi.mock("../review/PullRequestReviewPanel", () => ({ PullRequestReviewPanel: not
 vi.mock("../review/CoordinatorProposalsPanel", () => ({ CoordinatorProposalsPanel: nothing }));
 vi.mock("../review/ThreadRoutinesPanel", () => ({ ThreadRoutinesPanel: nothing }));
 vi.mock("../ui/AttachSourceSheet", () => ({ AttachSourceSheet: nothing }));
-vi.mock("../ui/FloatingComposer", () => ({ FloatingComposer: nothing }));
+vi.mock("../ui/FloatingComposer", () => ({
+  FloatingComposer: (props: { readonly editable: boolean }) =>
+    createElement("div", { "data-testid": "composer", "data-editable": props.editable }),
+}));
 vi.mock("../ui/IconButton", () => ({ IconButton: nothing }));
 // The list's own windowing needs a laid-out screen; here it draws every part.
 vi.mock("@legendapp/list/react-native", async () => {
@@ -305,6 +329,9 @@ function keepWorkPage() {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  context.standing = undefined;
+  context.chatTail.mockReset();
+  context.noteToolsOff.mockReset();
   cachedFiles.clear();
   kept.pages.clear();
   kept.noted.length = 0;
@@ -315,6 +342,90 @@ beforeEach(() => {
   workReads.turns = [{ turnId: "turn-live", status: "completed" }];
 });
 afterEach(() => vi.useRealTimers());
+
+const chatRow: MobileInboxRow = { ...row, mode: "chat", status: "active" };
+const toolsOffView = {
+  thread: { id: threadId, toolsOff: true, modelId: "fixed-model", providerInstanceId: "provider" },
+  turns: [{ id: "first", attempts: [{ outcome: "failed" }] }],
+  lastSequence: 1,
+};
+
+it("keeps Tools off history at Full without a composer or thread actions", async () => {
+  context.standing = { actsAsHostPerson: true, accessLevel: "full" };
+  context.chatTail.mockResolvedValue({ view: toolsOffView, hasEarlier: true });
+  const { transport, state } = computer();
+  state.away = false;
+  const { node, root, reach } = await openScreen(transport, { selected: chatRow });
+  try {
+    expect(node.textContent).toContain("Tools off");
+    expect(node.textContent).toContain("Read only");
+    expect(node.textContent).toContain("host computer");
+    expect(node.textContent).toContain("fixed-model");
+    expect(context.noteToolsOff).toHaveBeenCalledWith(hostId, threadId);
+    expect(node.querySelector('[data-testid="composer"]')).toBeNull();
+    expect(node.querySelector('[data-testid="mobile-thread-resume-action"]')).toBeNull();
+    expect(header.actions).toEqual([]);
+    expect(context.shortcuts.send).toBeUndefined();
+    expect(context.shortcuts.stopTurn).toBeUndefined();
+    expect(context.shortcuts.toggleInspector).toBeUndefined();
+    const transcript = transcriptCalls.at(-1);
+    expect(transcript?.chat).toMatchObject({ view: toolsOffView });
+    expect(transcript?.earlier).toMatchObject({ state: "idle" });
+    expect(transcript?.allowProductMutations).toBe(false);
+    expect(transcript?.onContinueOnDesktop).toBeUndefined();
+    expect(transcript?.onOpenCitedFile).toBeUndefined();
+    const actions = transcript?.turnActionsFor;
+    expect(typeof actions === "function" ? actions() : undefined).toEqual([]);
+    // A new standing outranks a view already on screen.
+    context.standing = { actsAsHostPerson: false, accessLevel: "read-only" };
+    await reach("ready");
+    expect(node.textContent).toContain("This conversation is unavailable.");
+    expect(node.textContent).not.toContain("fixed-model");
+    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: undefined });
+    expect(transcriptCalls.at(-1)?.earlier).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("keeps a saved Tools off page out of the offline composer even with an older list", async () => {
+  context.standing = { actsAsHostPerson: true, accessLevel: "full" };
+  kept.pages.set(`${hostId}:chat:${threadId}`, {
+    page: { mode: "chat", view: toolsOffView },
+    savedAt: new Date().toISOString(),
+  });
+  const { node, root } = await openScreen(undefined, { selected: chatRow });
+  try {
+    expect(transcriptCalls.at(-1)?.chat).toMatchObject({ view: toolsOffView });
+    expect(context.noteToolsOff).toHaveBeenCalledWith(hostId, threadId);
+    expect(node.textContent).toContain("Tools off");
+    expect(node.textContent).not.toContain("Read-only until");
+    expect(node.querySelector('[data-testid="composer"]')).toBeNull();
+    expect(context.shortcuts.send).toBeUndefined();
+  } finally {
+    act(() => root.unmount());
+  }
+});
+
+it.each([true, false])("honors Tools off offline without a saved page (%s)", async (off) => {
+  context.standing = { actsAsHostPerson: true, accessLevel: "full" };
+  const { node, root } = await openScreen(undefined, {
+    selected: off ? { ...chatRow, toolsOff: true } : chatRow,
+  });
+  try {
+    const composer = node.querySelector('[data-testid="composer"]');
+    if (off) {
+      expect(composer).toBeNull();
+      expect(node.textContent).toContain("Tools off");
+      expect(context.shortcuts.send).toBeUndefined();
+    } else {
+      expect(composer?.getAttribute("data-editable")).toBe("true");
+      expect(context.shortcuts.send).toBeTypeOf("function");
+    }
+  } finally {
+    act(() => root.unmount());
+  }
+});
 
 it("shows the last read transcript page read-only when the computer cannot be reached", async () => {
   kept.pages.set(`${hostId}:work:${threadId}`, {

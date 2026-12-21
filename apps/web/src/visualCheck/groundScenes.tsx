@@ -531,7 +531,7 @@ function Column(props: {
       >
         <div className="workspace-root">
           <section
-            aria-label="Workspace pane: New task"
+            aria-label="Workspace pane: New thread"
             className="workspace-pane"
             data-active="true"
             data-focused="false"

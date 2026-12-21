@@ -475,6 +475,7 @@ export function ThreadRowMenu(props: {
                         props.actions.onHandOffThread?.(
                           String(props.thread.threadId),
                           props.thread.title,
+                          props.thread.projectId,
                         )
                       }
                     >

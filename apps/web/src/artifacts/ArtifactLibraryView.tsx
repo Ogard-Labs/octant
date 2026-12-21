@@ -10,9 +10,19 @@ import type {
   ArtifactLibraryVideoEntry,
 } from "@octant/contracts/artifact-library";
 import type { CanvasId, MediaArtifactTagTarget, OctantMode, ProjectId } from "@octant/contracts";
-import { Images, Layers, LayoutTemplate, Palette, Plus, Search, SquarePen } from "../ui/icons";
+import {
+  Ellipsis,
+  Images,
+  Layers,
+  LayoutTemplate,
+  Palette,
+  Plus,
+  Search,
+  SquarePen,
+} from "../ui/icons";
 import { SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
+import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantInput } from "../ui/base/OctantInput";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
@@ -129,6 +139,51 @@ export function ArtifactLibraryHeader(
     "onClose" | "onCreate" | "onOpenImageStudio" | "onNewDesign" | "onNewLook" | "onNewTemplate"
   >,
 ) {
+  // The ways to start that are not New artifact. In a header too narrow for
+  // all five buttons they fold into one menu beside New artifact; wrapped,
+  // New artifact stood alone on a second line.
+  const extras: ReadonlyArray<OctantMenuItem & { readonly onSelect: () => void }> = [
+    ...(props.onNewDesign === undefined
+      ? []
+      : [
+          {
+            value: "design",
+            label: "Design Studio",
+            icon: <SquarePen size={16} />,
+            onSelect: props.onNewDesign,
+          },
+        ]),
+    ...(props.onOpenImageStudio === undefined
+      ? []
+      : [
+          {
+            value: "image",
+            label: "Image generator",
+            icon: <Images size={16} />,
+            onSelect: props.onOpenImageStudio,
+          },
+        ]),
+    ...(props.onNewLook === undefined
+      ? []
+      : [
+          {
+            value: "look",
+            label: "New look…",
+            icon: <Palette size={16} />,
+            onSelect: props.onNewLook,
+          },
+        ]),
+    ...(props.onNewTemplate === undefined
+      ? []
+      : [
+          {
+            value: "template",
+            label: "New template…",
+            icon: <LayoutTemplate size={16} />,
+            onSelect: props.onNewTemplate,
+          },
+        ]),
+  ];
   return (
     <SurfaceHeader
       title="Artifacts"
@@ -144,6 +199,7 @@ export function ArtifactLibraryHeader(
               <div className="artifact-library__header-actions">
                 {props.onNewDesign === undefined ? null : (
                   <OctantButton
+                    className="artifact-library__header-extra"
                     data-testid="artifact-library-new-design"
                     onClick={props.onNewDesign}
                     title="Open a blank Design Studio artboard beside a new thread."
@@ -155,13 +211,19 @@ export function ArtifactLibraryHeader(
                   </OctantButton>
                 )}
                 {props.onOpenImageStudio === undefined ? null : (
-                  <OctantButton onClick={props.onOpenImageStudio} type="button" variant="outline">
+                  <OctantButton
+                    className="artifact-library__header-extra"
+                    onClick={props.onOpenImageStudio}
+                    type="button"
+                    variant="outline"
+                  >
                     <Images aria-hidden="true" size={16} />
                     Image generator
                   </OctantButton>
                 )}
                 {props.onNewLook === undefined ? null : (
                   <OctantButton
+                    className="artifact-library__header-extra"
                     onClick={props.onNewLook}
                     title="An agent makes a look in a new thread. You save it when it is right."
                     type="button"
@@ -173,6 +235,7 @@ export function ArtifactLibraryHeader(
                 )}
                 {props.onNewTemplate === undefined ? null : (
                   <OctantButton
+                    className="artifact-library__header-extra"
                     onClick={props.onNewTemplate}
                     title="An agent makes a template in a new thread. You save it when it is right."
                     type="button"
@@ -181,6 +244,23 @@ export function ArtifactLibraryHeader(
                     <LayoutTemplate aria-hidden="true" size={16} />
                     New template…
                   </OctantButton>
+                )}
+                {extras.length === 0 ? null : (
+                  <span className="artifact-library__header-fold">
+                    <OctantMenu
+                      align="end"
+                      items={extras}
+                      onValueChange={(value) =>
+                        extras.find((extra) => extra.value === value)?.onSelect()
+                      }
+                      selectionMode="action"
+                      trigger={<Ellipsis aria-hidden="true" size={16} />}
+                      triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+                      triggerLabel="More ways to start"
+                      triggerTooltip="More ways to start"
+                      value=""
+                    />
+                  </span>
                 )}
                 {props.onCreate === undefined ? null : (
                   <OctantButton

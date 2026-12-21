@@ -27,13 +27,12 @@ import {
 } from "react";
 import { thisComputerName, useHostPlatform } from "../platform";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
-import { SettingsFold, SettingsSection } from "../settings/primitives";
+import { SettingsEmptyRow, SettingsFold, SettingsSection } from "../settings/primitives";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -223,6 +222,8 @@ export function LibraryView(props: LibraryViewProps) {
     filter.kind !== "all" ||
     filter.state !== "all" ||
     filter.provider !== ALL_PROVIDERS;
+  const onlySearch =
+    filter.kind === "all" && filter.state === "all" && filter.provider === ALL_PROVIDERS;
   const [lastFiltering, setLastFiltering] = useState(filtering);
   if (lastFiltering !== filtering) {
     setLastFiltering(filtering);
@@ -443,46 +444,44 @@ export function LibraryView(props: LibraryViewProps) {
             ))}
           </ul>
         ) : shown.length === 0 ? (
-          <OctantEmpty
-            action={
-              filtering ? (
-                <OctantButton
-                  onClick={() =>
-                    setFilter({ query: "", kind: "all", state: "all", provider: ALL_PROVIDERS })
-                  }
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                >
-                  Clear search and filters
-                </OctantButton>
-              ) : undefined
-            }
-            className="library__empty"
-            icon={<Search aria-hidden="true" size={20} />}
-            message={
-              filtering
-                ? "Try another word, or clear the filters to see everything."
-                : "Connectors you can add, and anything installed, will show here."
-            }
-            role="status"
-            title={filtering ? "Nothing matches" : "Nothing here yet"}
-          />
+          // No match is the Settings empty line with its one way back, as every
+          // Settings list says it; a 480px card with an icon, a title, a
+          // sentence and an outlined button was a look of its own.
+          <div className="library__none">
+            <SettingsEmptyRow>
+              {filtering ? (
+                <>
+                  No tools match.{" "}
+                  <OctantButton
+                    onClick={() =>
+                      setFilter({ query: "", kind: "all", state: "all", provider: ALL_PROVIDERS })
+                    }
+                    type="button"
+                    variant="link"
+                  >
+                    {onlySearch ? "Clear search" : "Clear filters"}
+                  </OctantButton>
+                </>
+              ) : (
+                "Nothing here yet. Connectors you can add, and anything installed, will show here."
+              )}
+            </SettingsEmptyRow>
+          </div>
         ) : (
           <div className="library__groups">
             {lead.length === 0 ? null : (
-              <section aria-label="Featured" className="library__group library__group--lead">
+              <section aria-label={FEATURED} className="library__group library__group--lead">
                 <SettingsFold
                   onOpenChange={(nextOpen) => setGroupOpen("featured", nextOpen)}
                   open={groupOpenOverrides["featured"] ?? filtering}
                   state={lead.length}
-                  title="Featured"
+                  title={FEATURED}
                   titleAs="h3"
                 >
                   <p className="library__note">
                     Picked for everyday agent work; the list ships with Octant.
                   </p>
-                  {renderList("featured", lead, "Featured")}
+                  {renderList("featured", lead, FEATURED)}
                 </SettingsFold>
               </section>
             )}
@@ -604,13 +603,19 @@ function visibleRows(
   return { shown, hidden: ordered.length - shown.length };
 }
 
+const FEATURED = "Featured";
+
 function libraryGroupOpen(key: string, filtering: boolean): boolean {
   return filtering || key === "installed" || key === "results";
 }
 
 interface LibraryRowProps {
   readonly item: LibraryItem;
-  /** The fold the row is listed under; its category is not repeated on the row. */
+  /**
+   * The fold the row is listed under; its category is not repeated on the row.
+   * Under Featured the row names its source, as the category folds do: the
+   * featured picks are mostly Popular, and the word stood on nearly every row.
+   */
   readonly groupTitle: string;
   readonly onOpen: (element: HTMLElement) => void;
   readonly onAct: (element: HTMLElement) => void;
@@ -652,7 +657,9 @@ function LibraryRow(props: LibraryRowProps) {
         {item.name}
       </OctantButton>
       <span className="library__row-source">
-        {item.category === undefined || item.category === props.groupTitle
+        {item.category === undefined ||
+        item.category === props.groupTitle ||
+        props.groupTitle === FEATURED
           ? item.source
           : item.category}
         {item.provider === "Every provider" ? "" : ` · ${item.provider}`}

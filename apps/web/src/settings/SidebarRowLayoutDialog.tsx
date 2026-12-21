@@ -1153,7 +1153,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     <OctantButton
       onClick={() => updateActive(copySidebarRowLayout(props.layouts[otherView], view))}
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       {otherView === "activity" ? "Copy from List" : "Copy from Project tree"}
     </OctantButton>
@@ -1162,7 +1162,7 @@ export function SidebarRowLayoutEditor(props: SidebarRowLayoutEditorProps) {
     <OctantButton
       onClick={() => updateActive(resetSidebarRowLayout(view))}
       type="button"
-      variant="outline"
+      variant="secondary"
     >
       Reset
     </OctantButton>

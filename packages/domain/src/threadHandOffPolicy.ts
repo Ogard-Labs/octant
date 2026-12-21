@@ -159,86 +159,178 @@ function boundedTranscript(bundle: ThreadExportBundle): {
 
 /**
  * Markdown from the provider becomes the closed Canvas catalog: `#` lines are
- * headings, blank lines separate paragraphs, list items keep their bullet as
- * text. Inline emphasis marks are dropped rather than rendered, because a
- * rich-text block shows its text as written. Nothing else — no HTML and no
- * links — reaches the document.
+ * headings, a fenced block is a code excerpt, and everything between them is
+ * one rich-text block that keeps its Markdown, so lists, numbered steps,
+ * emphasis and inline code read in the document as they did in the thread. A
+ * rich-text block renders Markdown: flattening it here ran a list into one
+ * line and a code block into prose.
  *
- * A fence the provider was told not to write loses its markers and keeps its
- * text. The document is a summary a person reads, so prose the provider
- * wrongly fenced is worth more inside it than dropped from it.
+ * The document's title is its only first-level heading, so the provider's
+ * shallowest heading becomes the second level and deeper ones keep their
+ * distance from it; a `#` from the provider was set larger than the title.
+ * A Markdown link keeps its words and loses its address, as it did when the
+ * document was plain text; raw HTML is never rendered in a rich-text block.
  */
 export function threadHandOffDocumentBlocks(markdown: string): ReadonlyArray<CanvasBlock> {
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const fences = fenceSpans(lines);
+  // One reading of the lines for both passes: a line inside a fence is code,
+  // whatever it looks like, and a fence that never closes is no fence.
+  const levels: number[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const close = fences.get(index);
+    if (close !== undefined) {
+      index = close;
+      continue;
+    }
+    const heading = headingOf(lines[index] ?? "");
+    if (heading !== undefined) levels.push(heading.level);
+  }
+  const shift = 2 - (levels.length === 0 ? 2 : Math.min(...levels));
   const blocks: CanvasBlock[] = [];
   let paragraph: string[] = [];
   let counter = 0;
-  const push = (block: CanvasBlock) => {
-    blocks.push(block);
-  };
   const nextId = () => {
     counter += 1;
     return `hand-off-${String(counter)}`;
   };
   const flush = () => {
-    if (paragraph.length === 0) return;
     const text = paragraph.join("\n").trim();
     paragraph = [];
     if (text.length === 0) return;
-    push({
+    blocks.push({
       blockId: nextId(),
       schemaVersion: 1,
       kind: "rich-text",
-      text: text.slice(0, MAX_BLOCK_CHARS),
+      text: bounded(text),
     } as CanvasBlock);
   };
-  for (const raw of markdown.replace(/\r\n?/g, "\n").split("\n")) {
-    const line = raw.replace(/```.*$/, "").trimEnd();
-    const heading = /^(#{1,6})\s+(.+)$/.exec(line);
-    if (heading !== null) {
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = (lines[index] ?? "").trimEnd();
+    const close = fences.get(index);
+    if (close !== undefined) {
       flush();
-      const text = inlineText(heading[2] ?? "");
-      if (text.length > 0) {
-        push({
+      const code = dedented(lines.slice(index + 1, close));
+      if (code.length > 0) {
+        blocks.push({
           blockId: nextId(),
           schemaVersion: 1,
-          kind: "heading",
-          level: Math.min(6, Math.max(1, heading[1]?.length ?? 2)),
-          text: text.slice(0, MAX_BLOCK_CHARS),
+          kind: "code-excerpt",
+          language: (FENCE.exec(line)?.[2] ?? "text").replace(/\+/g, "p").slice(0, 64),
+          code: bounded(code),
         } as CanvasBlock);
       }
+      index = close;
       continue;
     }
-    if (line.trim().length === 0) {
+    // A fence the provider never closed loses its marker and keeps its text,
+    // headings included, so the document keeps its sections.
+    if (FENCE.test(line)) continue;
+    const heading = headingOf(line);
+    if (heading !== undefined) {
       flush();
+      blocks.push({
+        blockId: nextId(),
+        schemaVersion: 1,
+        kind: "heading",
+        level: Math.min(6, Math.max(2, heading.level + shift)),
+        text: bounded(heading.text),
+      } as CanvasBlock);
       continue;
     }
-    const item = /^\s*(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
-    if (item !== null) {
-      // A list item is its own line of the paragraph, bullet kept as text.
-      paragraph.push(`• ${inlineText(item[1] ?? "")}`);
-      continue;
-    }
-    paragraph.push(inlineText(line.trim()));
+    paragraph.push(withoutLinks(line));
   }
   flush();
   if (blocks.length <= MAX_DOCUMENT_BLOCKS) return blocks;
   const head = blocks.slice(0, MAX_DOCUMENT_BLOCKS - 1);
   const tail = blocks
     .slice(MAX_DOCUMENT_BLOCKS - 1)
-    .map((block) => ("text" in block ? block.text : ""))
-    .join("\n")
-    .slice(0, MAX_BLOCK_CHARS);
+    .map((block) => ("text" in block ? block.text : "code" in block ? block.code : ""))
+    .join("\n\n");
   return [
     ...head,
-    { blockId: "hand-off-tail", schemaVersion: 1, kind: "rich-text", text: tail } as CanvasBlock,
+    {
+      blockId: "hand-off-tail",
+      schemaVersion: 1,
+      kind: "rich-text",
+      text: bounded(tail),
+    } as CanvasBlock,
   ];
 }
 
-function inlineText(text: string): string {
-  return text
+/** A fence line: its run of three or more backticks or tildes, then a language. */
+const FENCE = /^\s*(`{3,}|~{3,})\s*([A-Za-z0-9][A-Za-z0-9._+-]*)?/;
+
+/**
+ * Where each fence opens and closes, by line. A fence closes on a line that is
+ * only a run of its own character, at least as long as the one that opened
+ * it, so a ```ts line inside a ~~~ block is code and a longer closing run
+ * still closes. A fence with no closing line is left out.
+ */
+function fenceSpans(lines: ReadonlyArray<string>): ReadonlyMap<number, number> {
+  const spans = new Map<number, number>();
+  for (let index = 0; index < lines.length; index += 1) {
+    const run = FENCE.exec(lines[index] ?? "")?.[1];
+    if (run === undefined) continue;
+    const close = lines.findIndex((line, at) => at > index && closesFence(line, run));
+    if (close === -1) continue;
+    spans.set(index, close);
+    index = close;
+  }
+  return spans;
+}
+
+function closesFence(line: string, opening: string): boolean {
+  const run = /^\s*(`{3,}|~{3,})\s*$/.exec(line)?.[1];
+  return run !== undefined && run.charAt(0) === opening.charAt(0) && run.length >= opening.length;
+}
+
+/** A Markdown heading line with words in it, at its own level. */
+function headingOf(line: string): { readonly level: number; readonly text: string } | undefined {
+  const heading = /^(#{1,6})\s+(.+)$/.exec(line.trimEnd());
+  if (heading === null) return undefined;
+  const text = headingText(heading[2] ?? "");
+  return text.length === 0 ? undefined : { level: heading[1]?.length ?? 2, text };
+}
+
+/**
+ * Code keeps its shape: the indentation all its lines share goes, so a
+ * snippet from inside a function starts at the margin, and what is left is
+ * trimmed, since a Canvas text never starts or ends with whitespace.
+ */
+function dedented(lines: ReadonlyArray<string>): string {
+  const indents = lines
+    .filter((line) => line.trim().length > 0)
+    .map((line) => /^[ \t]*/.exec(line)?.[0] ?? "");
+  // Shared character for character: a tab and two spaces are not one
+  // indentation, and counted alike a line lost what was not shared.
+  let shared = indents[0] ?? "";
+  for (const indent of indents) {
+    while (!indent.startsWith(shared)) shared = shared.slice(0, -1);
+  }
+  return lines
+    .map((line) => (line.trim().length === 0 ? "" : line.slice(shared.length).trimEnd()))
+    .join("\n")
+    .trim();
+}
+
+/** Within a block's length, and cut where no whitespace is left at the end. */
+function bounded(text: string): string {
+  return text.slice(0, MAX_BLOCK_CHARS).trimEnd();
+}
+
+/** A link's words without its address; an image keeps its alternative text. */
+function withoutLinks(text: string): string {
+  return text.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1");
+}
+
+/** A heading block shows its text as written, so its inline marks go. */
+function headingText(text: string): string {
+  return withoutLinks(text)
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
     .replace(/`([^`]+)`/g, "$1")
     .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/\s+#+\s*$/, "")
     .trim();
 }

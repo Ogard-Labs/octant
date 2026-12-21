@@ -22,6 +22,7 @@ import {
   SettingsSection,
   SettingRow,
   SettingsCompactRow,
+  SettingsEmptyRow,
   SettingsState,
 } from "./primitives";
 
@@ -37,8 +38,8 @@ export interface SandboxRestrictionsSettingsProps {
   readonly focusedSetting?: string | undefined;
 }
 const defaultScopes: ReadonlyArray<SandboxSettingsScope> = [
-  { id: "code", label: "Settings · Code", scope: { kind: "settings", mode: "code" } },
-  { id: "work", label: "Settings · Work", scope: { kind: "settings", mode: "work" } },
+  { id: "code", label: "General threads", scope: { kind: "settings", mode: "code" } },
+  { id: "work", label: "Older folder threads", scope: { kind: "settings", mode: "work" } },
 ];
 /**
  * The characters of a scope's name that two lines of its 180px list hold.
@@ -639,10 +640,15 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                   label="Recently blocked actions"
                   description="What Strict refused lately, to allow or keep blocked."
                 >
-                  <span className="oct-meta">
-                    {snapshot.denials.length === 0 ? "None" : `${snapshot.denials.length} waiting`}
-                  </span>
+                  {snapshot.denials.length === 0 ? null : (
+                    <span className="oct-meta">{`${snapshot.denials.length} waiting`}</span>
+                  )}
                 </SettingRow>
+                {/* Nothing refused is the page's one grey line where the
+                    refusals would be, not a word at the row's end. */}
+                {snapshot.denials.length === 0 ? (
+                  <SettingsEmptyRow>Nothing has been blocked lately.</SettingsEmptyRow>
+                ) : null}
                 {snapshot.denials.map((denial) => (
                   <div key={denial.id} className="sandbox-policy__denial">
                     <p>

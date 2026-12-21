@@ -53,6 +53,7 @@ import type {
 import { createShellClient, type ShellClient } from "@octant/client-runtime/shell-client";
 import { confirmFilesClose, filesCloseScope, filesCloseTabScope } from "../code/filesCloseGuard";
 import type { OctantMode } from "@octant/contracts/modes";
+import { THREAD_TYPE_LABELS } from "./threadTypeLabels";
 import {
   ShellPolicyRejected,
   applyWorkspaceOperation,
@@ -1595,18 +1596,18 @@ function createWorkspaceMutation(
       if (!enabledModes(latest.settings).includes(intent.mode)) {
         throw {
           category: "unsupported",
-          message: `${modeLabel(intent.mode)} mode is disabled.`,
+          message: `${THREAD_TYPE_LABELS[intent.mode]} are turned off in Settings.`,
         };
       }
       return {
         operation: { kind: "set-active-mode", mode: intent.mode },
-        message: `${modeLabel(intent.mode)} workspace selected.`,
+        message: "Workspace selected.",
       };
     case "open-draft-thread": {
       if (intent.mode !== mode) {
         throw {
           category: "invalid",
-          message: `Draft mode ${intent.mode} does not match the active workspace.`,
+          message: "This draft belongs to another workspace.",
         };
       }
       // A new task takes the whole window. Started from a split, it would
@@ -1655,7 +1656,7 @@ function createWorkspaceMutation(
     }
     case "open-chat-thread": {
       if (mode !== "chat") {
-        throw { category: "invalid", message: "Chat threads are valid only in Chat mode." };
+        throw { category: "invalid", message: "This thread belongs to another workspace." };
       }
       const surface: WorkspaceTab = {
         kind: "chat-thread",
@@ -1703,7 +1704,7 @@ function createWorkspaceMutation(
     }
     case "open-code-thread": {
       if (mode !== "code") {
-        throw { category: "invalid", message: "Code threads are valid only in Code mode." };
+        throw { category: "invalid", message: "This thread belongs to another workspace." };
       }
       const surface: WorkspaceTab = {
         kind: "code-overview",
@@ -1754,7 +1755,7 @@ function createWorkspaceMutation(
     }
     case "open-work-thread": {
       if (mode !== "work") {
-        throw { category: "invalid", message: "Work threads are valid only in Work mode." };
+        throw { category: "invalid", message: "This thread belongs to another workspace." };
       }
       const surface: WorkspaceTab = {
         kind: "work-thread",
@@ -1805,7 +1806,10 @@ function createWorkspaceMutation(
     }
     case "open-code-surface": {
       if (mode !== "code") {
-        throw { category: "invalid", message: "Code surfaces are valid only in Code mode." };
+        throw {
+          category: "invalid",
+          message: "This tool is unavailable in the current workspace.",
+        };
       }
       // A second terminal for the same thread would otherwise arrive with the
       // same title as the first, leaving two panes nobody can tell apart.
@@ -1832,7 +1836,7 @@ function createWorkspaceMutation(
     }
     case "open-project": {
       if (intent.mode !== mode) {
-        throw { category: "invalid", message: "Project mode does not match the active workspace." };
+        throw { category: "invalid", message: "This Project belongs to another workspace." };
       }
       const surface: WorkspaceTab = {
         kind: "project",
@@ -1865,7 +1869,7 @@ function createWorkspaceMutation(
       if (intent.tab.mode !== mode) {
         throw {
           category: "invalid",
-          message: "Preview surface mode does not match the active workspace.",
+          message: "This preview belongs to another workspace.",
         };
       }
       const surface: WorkspaceTab = {
@@ -1900,7 +1904,7 @@ function createWorkspaceMutation(
       if (intent.tab.mode !== mode) {
         throw {
           category: "invalid",
-          message: "Canvas surface mode does not match the active workspace.",
+          message: "This Canvas belongs to another workspace.",
         };
       }
       const surface: WorkspaceTab = {
@@ -1928,7 +1932,7 @@ function createWorkspaceMutation(
       if (intent.tab.mode !== mode) {
         throw {
           category: "invalid",
-          message: "This agent belongs to a different mode than the active workspace.",
+          message: "This agent belongs to another workspace.",
         };
       }
       const surface: WorkspaceTab = {
@@ -1980,7 +1984,7 @@ function createWorkspaceMutation(
       if (intent.sidecar.sourceMode !== mode) {
         throw {
           category: "invalid",
-          message: "Side Chat surface mode does not match the active workspace.",
+          message: "This Side Chat belongs to another workspace.",
         };
       }
       const existing = findSideChatPane(layout, intent.sidecar.sourceThreadId);
@@ -2171,7 +2175,7 @@ function createWorkspaceMutation(
     case "reset-layout":
       return {
         operation: { kind: "reset-mode", mode },
-        message: `${modeLabel(mode)} layout reset.`,
+        message: "Pane layout reset.",
       };
   }
 }
@@ -2530,10 +2534,6 @@ function previewWorkspaceOperation(
   }
 }
 
-function modeLabel(mode: OctantMode): string {
-  return mode === "chat" ? "Chat" : mode === "work" ? "Work" : "Code";
-}
-
 function isDifferentProject(
   workspace: WindowWorkspace,
   mode: OctantMode,
@@ -2558,7 +2558,7 @@ function refuseCrossAuthority(
   if ("mode" in surface && surface.mode !== mode) {
     throw {
       category: "cross-context",
-      message: "This surface belongs to a different mode. Open it in a new window to switch modes.",
+      message: "This item belongs to another workspace. Open it in a new window.",
       ...offer,
     };
   }

@@ -57,8 +57,8 @@ import {
   MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
 } from "@octant/contracts/product-feedback";
 import { OctantNumberStepper } from "../ui/base/OctantNumberStepper";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 
@@ -210,7 +210,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "coordinators-per-project",
           label: "Coordinators per Project",
           description:
-            "How many coordinator threads one Code Project may have, including the coordinator designated for board surveys.",
+            "How many coordinators a Project for general threads can have, including the one that surveys the board.",
           more: "Lowering it stops no coordinator that already exists.",
           defaultValue: MAX_COORDINATORS_PER_PROJECT,
           max: MAX_COORDINATORS_PER_PROJECT_SETTING,
@@ -454,7 +454,7 @@ export function OctantLimitsSettings(props: {
             atDefault={
               props.settings.browserRecordingFrameRate === DEFAULT_BROWSER_RECORDING_FRAME_RATE
             }
-            defaultValue={String(DEFAULT_BROWSER_RECORDING_FRAME_RATE)}
+            defaultValue={`${String(DEFAULT_BROWSER_RECORDING_FRAME_RATE)} fps`}
             description="How many frames a second a Browser recording keeps."
             more="60 shows quick movement more smoothly and makes the video about twice as large."
             focused={props.focusedSetting === settingId("browser-recording-frame-rate")}
@@ -462,18 +462,21 @@ export function OctantLimitsSettings(props: {
             scope="host"
             settingId="browser-recording-frame-rate"
           >
-            <OctantSelectField
+            {/* The recording takes these rates and sizes only, so they are
+                choices on view rather than number fields; as selects among
+                the page's number fields they read as numbers held back. */}
+            <OctantToggleGroup<"30" | "60">
               aria-label="Browser recording, frames a second"
-              className="settings-view__select"
-              onValueChange={(value) =>
-                props.onSettingsChange({ browserRecordingFrameRate: value === "60" ? 60 : 30 })
-              }
-              options={[
-                { id: "30", label: "30" },
-                { id: "60", label: "60" },
-              ]}
-              value={String(props.settings.browserRecordingFrameRate)}
-            />
+              onValueChange={(value) => {
+                const chosen = value[0];
+                if (chosen === undefined) return;
+                props.onSettingsChange({ browserRecordingFrameRate: chosen === "60" ? 60 : 30 });
+              }}
+              value={[props.settings.browserRecordingFrameRate === 60 ? "60" : "30"]}
+            >
+              <OctantToggleGroupItem value="30">30 fps</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="60">60 fps</OctantToggleGroupItem>
+            </OctantToggleGroup>
           </SettingRow>
           <SettingRow
             atDefault={
@@ -488,22 +491,28 @@ export function OctantLimitsSettings(props: {
             scope="host"
             settingId="browser-recording-size-limit"
           >
-            <OctantSelectField
+            <OctantToggleGroup<"50" | "100" | "200">
               aria-label="Browser recording, size limit"
-              className="settings-view__select"
-              onValueChange={(value) =>
+              onValueChange={(value) => {
+                const chosen = value[0];
+                if (chosen === undefined) return;
                 props.onSettingsChange({
                   browserRecordingSizeLimitMegabytes:
-                    value === "200" ? 200 : value === "100" ? 100 : 50,
-                })
-              }
-              options={[
-                { id: "50", label: "50 MiB" },
-                { id: "100", label: "100 MiB" },
-                { id: "200", label: "200 MiB" },
+                    chosen === "200" ? 200 : chosen === "100" ? 100 : 50,
+                });
+              }}
+              value={[
+                props.settings.browserRecordingSizeLimitMegabytes === 200
+                  ? "200"
+                  : props.settings.browserRecordingSizeLimitMegabytes === 100
+                    ? "100"
+                    : "50",
               ]}
-              value={String(props.settings.browserRecordingSizeLimitMegabytes)}
-            />
+            >
+              <OctantToggleGroupItem value="50">50 MiB</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="100">100 MiB</OctantToggleGroupItem>
+              <OctantToggleGroupItem value="200">200 MiB</OctantToggleGroupItem>
+            </OctantToggleGroup>
           </SettingRow>
         </div>
       </SettingsSection>
@@ -511,7 +520,7 @@ export function OctantLimitsSettings(props: {
         <div className="setgroup">
           <SettingRow
             description="An automation an agent suggests while its thread runs at Full access starts enabled, with no card."
-            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on. Outside Strict, one asked for in a Chat that has read outside content waits for your card. Below Full access a suggested one starts paused, or waits for your card under Strict."
+            more="Off, it is created paused and waits for you to turn it on. An automation you asked for starts enabled; under Strict or once its thread has read outside content, it starts paused unless its thread runs at Full access with this switch on. Outside Strict, one requested in a text conversation that has read outside content waits for your card. Below Full access a suggested one starts paused, or waits for your card under Strict."
             focused={props.focusedSetting === settingId("agent-routines-start-active")}
             label="Start agent-created automations active at Full access"
             scope="host"

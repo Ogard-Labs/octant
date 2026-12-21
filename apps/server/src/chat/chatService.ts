@@ -227,7 +227,7 @@ import {
   withoutThreadPin,
 } from "@octant/domain/thread-completion-policy";
 import { readChatThreadActivityTime, snoozeActivity } from "../inactiveThreadActivity";
-import { quietUpdate } from "../threadQuietUpdate";
+import { quietUpdate, reopenUpdate, settledFrom } from "../threadQuietUpdate";
 import type { InactiveSettleInput, InactiveSettleOutcome } from "../inactiveThreadSettleSweep";
 import type {
   CompletedThreadArchiveInput,
@@ -1093,6 +1093,8 @@ export interface ChatServiceOptions {
    * id from its Side Chat tab. Absent means nothing is hidden.
    */
   readonly hiddenThreadIds?: () => ReadonlySet<string>;
+  /** Unlike a Side Chat, Navigator owns its conversation across ordinary cleanup. */
+  readonly navigatorThreadId?: () => ChatThreadId | undefined;
   /**
    * Resolves the source-thread context a Side Chat sidecar's turn runs with.
    *
@@ -1395,11 +1397,18 @@ const CHAT_SNOOZE_REFUSALS = {
  * dropped rather than stored as "not any more", so a thread that was never
  * put away and one that came back are the same record.
  */
-function withoutThreadRest<T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy">>(
-  thread: T,
-): Omit<T, "completedAt" | "snooze" | "settledBy"> {
-  // The cause goes with the settle it explains; Never is a standing choice, so it stays.
-  const { completedAt: _completedAt, snooze: _snooze, settledBy: _settledBy, ...rest } = thread;
+function withoutThreadRest<
+  T extends Pick<ChatThread, "completedAt" | "snooze" | "settledBy" | "settledFrom">,
+>(thread: T): Omit<T, "completedAt" | "snooze" | "settledBy" | "settledFrom"> {
+  // The cause and the time an Undo puts back go with the settle they belong
+  // to; Never is a standing choice, so it stays.
+  const {
+    completedAt: _completedAt,
+    snooze: _snooze,
+    settledBy: _settledBy,
+    settledFrom: _settledFrom,
+    ...rest
+  } = thread;
   return rest;
 }
 
@@ -1526,6 +1535,7 @@ export class ChatService {
   readonly #markTurnTyped?: ChatServiceOptions["markTurnTyped"];
   readonly #octantInstructionBlocks?: ChatServiceOptions["octantInstructionBlocks"];
   readonly #hiddenThreadIds: () => ReadonlySet<string>;
+  readonly #navigatorThreadId: ChatServiceOptions["navigatorThreadId"];
   readonly #resolveSideChatReturns: SideChatReturnResolver | undefined;
   readonly #onUsageLimitHandedOff: ChatServiceOptions["onUsageLimitHandedOff"];
   readonly #resolveSideChatSourceContext?: ChatServiceOptions["resolveSideChatSourceContext"];
@@ -1642,6 +1652,7 @@ export class ChatService {
     this.#providerChangeProbeSettleMs = options.providerChangeProbeSettleMs ?? 1_500;
     this.#stopConfirmationMs = options.stopConfirmationMs ?? STOP_CONFIRMATION_MS;
     this.#hiddenThreadIds = options.hiddenThreadIds ?? (() => EMPTY_HIDDEN_THREAD_IDS);
+    this.#navigatorThreadId = options.navigatorThreadId;
     this.#resolveSideChatReturns = options.resolveSideChatReturns;
     this.#onUsageLimitHandedOff = options.onUsageLimitHandedOff;
     if (options.resolveSideChatSourceContext !== undefined) {
@@ -3536,6 +3547,7 @@ export class ChatService {
         ...withoutThreadPin(withoutThreadRest(current)),
         completedAt: timestamp,
         settledBy: "person",
+        ...settledFrom(current, timestamp),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -3553,6 +3565,10 @@ export class ChatService {
         ...withoutThreadRest(current),
         // The inactivity window restarts from the person's return.
         unsettledAt: timestamp,
+        // An Undo of the Settle just made leaves the row where it was.
+        ...(command.kind === "reopen-chat-thread"
+          ? reopenUpdate(current, timestamp, command.undoesSettle)
+          : {}),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,
       };
@@ -10055,6 +10071,7 @@ export class ChatService {
     threadId: ChatThreadId,
     input: CompletedThreadArchiveInput,
   ): CompletedThreadArchiveOutcome {
+    if (threadId === this.#navigatorThreadId?.()) return { status: "skipped", reason: "not-found" };
     const thread = this.#persistence.readChatThread(threadId);
     if (thread === undefined || thread.lifecycle === "deleted") {
       return { status: "skipped", reason: "not-found" };
@@ -10096,6 +10113,7 @@ export class ChatService {
    * message and an armed resume keep the thread too.
    */
   settleInactiveThread(threadId: ChatThreadId, input: InactiveSettleInput): InactiveSettleOutcome {
+    if (threadId === this.#navigatorThreadId?.()) return { status: "skipped", reason: "not-found" };
     const thread = this.#persistence.readChatThread(threadId);
     if (thread === undefined) return { status: "skipped", reason: "not-found" };
     if (thread.toolsOff === true) return { status: "skipped", reason: "tools-off" };

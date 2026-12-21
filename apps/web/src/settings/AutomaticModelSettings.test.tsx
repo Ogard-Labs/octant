@@ -279,6 +279,10 @@ describe("Automatic model calls", () => {
     );
     expect(await screen.findByText(/goes to Team key\./)).toBeVisible();
     expect(screen.getByText(/goes to Local\./)).toBeVisible();
+    // The section's note is one line; that nothing switches waits behind the
+    // first row's More.
+    expect(screen.getByText(/never moves a job to another account by itself/)).not.toBeVisible();
+    await userEvent.setup().click(screen.getByLabelText("More about Octant Shield's Judge"));
     expect(screen.getByText(/never moves a job to another account by itself/)).toBeVisible();
   });
 

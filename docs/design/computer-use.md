@@ -138,7 +138,9 @@ an existing setting or permission. Pending setup returns to the first-run
 readiness view after relaunch while onboarding remains unfinished. After a
 completed or skipped onboarding, the local desktop instead opens Computer use
 Settings once on launch, without changing that onboarding outcome. Settings exposes plugin enablement, separate
-Accessibility and Screen Recording shortcuts, the driver version and update
+Accessibility and Screen Recording shortcuts (each sentence naming its place in
+System Settings as one unbroken unit, since beside the status and the button
+it broke inside "Privacy & Security"), the driver version and update
 controls. Both surfaces refresh permissions on focus and visibility changes.
 If Octant cannot load its native permission checker, Settings reports that it
 couldn’t check either permission and computer control remains unavailable.

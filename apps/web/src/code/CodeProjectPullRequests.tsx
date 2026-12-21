@@ -55,7 +55,7 @@ import { RowWatchHandoff } from "./PullRequestHandoff";
 import { BulkBabysitDialog } from "./BulkBabysitDialog";
 import { pullRequestControlsLoadMessage } from "./ProjectPullRequestSupport";
 import { OverviewBabysitDialog, type BabysitClient } from "./PullRequestBabysitDialog";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import {
   OctantMenuCheckboxItem,
@@ -110,6 +110,7 @@ import {
   groupPullRequestsByRepository,
   mergeabilityCopy,
   pullRequestAttention,
+  pullRequestChecksChip,
   pullRequestLabel,
   pullRequestReference,
   pullRequestStatusParts,
@@ -509,7 +510,6 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             <RowWatchHandoff row={row} client={babysitClient} onUpdated={reloadCached} />
             <OctantIconButton
               type="button"
-              size="icon-sm"
               className="pr-page__row-watch"
               data-watching={row.babysit && !row.babysit.stoppedAt ? "true" : undefined}
               variant={row.babysit && !row.babysit.stoppedAt ? "secondary" : "ghost"}
@@ -657,10 +657,22 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
   // With no Project on GitHub there is nothing to count or refresh: the state
   // says so, and "Refresh to load pull requests" in the bar above it pointed
   // at a refresh the pane does not have.
+  // A search keeps the count at what the list holds without it and says how
+  // many match: "0 pull requests" during a search read as a Project with none.
+  const searching = normalizedSearch !== "" || pastedLink !== undefined;
+  const unsearched = dock
+    ? scopedRows
+    : filterPullRequests(
+        filterByRepositories(scopedRows, repositories),
+        filters,
+        props.viewerLogin,
+      );
   const countCopy =
     view === undefined || !onGitHub || (recovering && visibleRows.length === 0)
       ? undefined
-      : pullRequestCountCopy(listFreshness ?? view.freshness, visibleRows.length);
+      : searching
+        ? searchCountCopy(listFreshness ?? view.freshness, unsearched.length, visibleRows.length)
+        : pullRequestCountCopy(listFreshness ?? view.freshness, visibleRows.length);
 
   // The count is status, so a bar hosts it beside the tool's name; the search
   // field is content and keeps the one 32px row under it. Shown alone there is
@@ -1948,6 +1960,14 @@ function PullRequestRows(props: {
           !row.draft && row.state === "open" && attention === undefined && checkInfo === undefined;
         const showPassed = resolved && row.checks === "passing";
         const showMergeable = resolved && !showPassed && row.mergeability === "mergeable";
+        const quietChip =
+          row.state === "open" &&
+          attention === undefined &&
+          checkInfo === undefined &&
+          !showPassed &&
+          !showMergeable
+            ? pullRequestChecksChip(row)
+            : undefined;
         const prAddress = pullRequestActions?.addressOf(identity);
         const watch =
           row.state === "closed" || row.state === "merged" ? undefined : props.onBabysit?.(row);
@@ -1967,7 +1987,7 @@ function PullRequestRows(props: {
               selected={selected}
               stack={props.stackPlaces.get(row)}
             />
-            {hasActions || checkInfo || attention || showPassed || showMergeable ? (
+            {hasActions || checkInfo || attention || showPassed || showMergeable || quietChip ? (
               <div className="pr-page__row-controls">
                 {attention && !checksAttention ? (
                   <StatusChip
@@ -1987,6 +2007,14 @@ function PullRequestRows(props: {
                       : "Mergeable"}
                   </OctantStatusChip>
                 ) : null}
+                {quietChip === undefined ? null : (
+                  <OctantStatusChip
+                    {...(quietChip.glyph === undefined ? {} : { glyph: quietChip.glyph })}
+                    tone={quietChip.tone}
+                  >
+                    {quietChip.label}
+                  </OctantStatusChip>
+                )}
                 {checkRuns !== undefined && checkInfo !== undefined ? (
                   <PullRequestChecksPopover
                     align="start"
@@ -2019,7 +2047,6 @@ function PullRequestRows(props: {
                         data-pinned={pinned ? "true" : undefined}
                         label={pinned ? `Unpin ${label}` : `Pin ${label}`}
                         onClick={() => props.onTogglePin?.(rowKey)}
-                        size="icon-sm"
                         variant={pinned ? "secondary" : "ghost"}
                       >
                         <Pin aria-hidden="true" size={16} />
@@ -2030,7 +2057,7 @@ function PullRequestRows(props: {
                       <PullRequestMoreMenu
                         pullRequest={identity}
                         title={row.title}
-                        triggerClassName="pr-page__row-more"
+                        triggerClassName={ROW_MORE_TRIGGER}
                         triggerLabel={`More for ${label}`}
                       />
                     )}
@@ -2067,6 +2094,9 @@ function PullRequestRows(props: {
     </WorkList>
   );
 }
+
+/** "…" is a row action like Pin and Babysit beside it: the 28px ghost icon button. */
+const ROW_MORE_TRIGGER = `${octantButtonClassName({ variant: "ghost", size: "icon" })} pr-page__row-more`;
 
 function stateGlyph(row: CodeProjectPullRequestRow): WorkListState {
   return pullRequestRowStateMark(row);
@@ -2399,6 +2429,16 @@ export function freshnessCopy(freshness: CodeProjectPullRequestFreshness): strin
     return `GitHub access is unavailable. Check the GitHub CLI connection, then refresh.${last}${retry}`;
   }
   return `${reason}.${last}${retry} Cached results remain visible until a refresh succeeds.`;
+}
+
+/** The list's own count, then how many rows a search left of it. */
+export function searchCountCopy(
+  freshness: CodeProjectPullRequestFreshness,
+  total: number,
+  matching: number,
+): string {
+  const matches = matching === 0 ? "none match" : `${String(matching)} match`;
+  return `${pullRequestCountCopy(freshness, total)} · ${matches}`;
 }
 
 export function pullRequestCountCopy(

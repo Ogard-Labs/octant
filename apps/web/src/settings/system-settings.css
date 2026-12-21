@@ -1,17 +1,54 @@
 /* Diagnostics: rules only this Settings page uses, loaded with Settings
    rather than at start-up. */
 
-/* A place in the data map is read, not copied: the ordinary face on one line,
-   from the data folder down, the whole path in its tooltip. */
+/* A place in the data map is read, not copied: the ordinary face, from the
+   data folder down, the whole path in its tooltip. One too long for its line
+   breaks after a slash, never inside a name: cut with an ellipsis, a bound
+   folder's path was shown whole nowhere on the page. */
 #settings-diagnostics .settings-fact-list__row > dd {
   min-width: 0;
 }
 
-#settings-diagnostics .host-data-map__place {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#settings-diagnostics .host-data-map__segment {
   white-space: nowrap;
+}
+
+/* The data map's facts read as the page's other facts (Versions, Readiness):
+   the label in the row label's ink and size at the start, the value at the
+   row's end. Grey 13px labels over a value column of their own were a second
+   fact look on one page. */
+@media (min-width: 721px) {
+  #settings-diagnostics .host-data-map .settings-fact-list__row {
+    grid-template-columns: max-content minmax(0, 1fr);
+  }
+}
+
+#settings-diagnostics .host-data-map .settings-fact-list dt {
+  color: var(--octant-text-primary);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-label);
+}
+
+#settings-diagnostics .host-data-map .settings-fact-list dd {
+  line-height: var(--oct-line-label);
+  text-align: end;
+}
+
+/* What leaves this computer is a sentence, not a value: it reads under its
+   label as a row's detail does. Wrapped at the row's end it stood ragged on
+   the left over two lines. */
+#settings-diagnostics .host-data-map__outbound .settings-fact-list__row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+#settings-diagnostics .host-data-map__outbound .settings-fact-list dd {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-detail);
+  text-align: start;
 }
 
 /* A label stands on its value's first line: centred, "Credentials" sat
@@ -53,16 +90,28 @@
   list-style: none;
 }
 
-/* Capabilities are one row of tags in one card, at the rows' inset. */
+/* Capabilities are one row of tags in one card, at the rows' inset. The tags
+   are laid as words on lines, as the page outline's chips are, so the lines
+   are balanced: a wrapping flex row left "Service manager" alone under five. */
 #settings-diagnostics .host-settings__capability-tags {
-  display: flex;
+  display: block;
   min-height: 52px;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
+  align-content: center;
   margin: 0;
   padding: var(--oct-space-3) var(--oct-settings-row-inset);
+  line-height: 0;
   list-style: none;
+  text-wrap: balance;
+}
+
+#settings-diagnostics .host-settings__capability-tags > li {
+  display: inline-block;
+  margin-block: var(--oct-space-1);
+  vertical-align: top;
+}
+
+#settings-diagnostics .host-settings__capability-tags > li:not(:last-child) {
+  margin-inline-end: var(--oct-space-2);
 }
 
 /* Journal growth's rows are Settings rows: the row label's size, with the
@@ -171,4 +220,42 @@
    in the wider group too: 240, 180 and 140px fields read as three forms. */
 #settings-permissions .sandbox-policy .setadd {
   --oct-settings-control: 180px;
+}
+
+/* Safe networks' empty list is the page's one grey line where the places
+   would be, under a hairline like them; the list already pads to the
+   content edge, so the line adds no inset of its own. */
+#settings-permissions .safe-networks__list > .setempty {
+  min-height: 0;
+  padding: var(--oct-space-3) 0 0;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+/* A list's name with no line under it spans its row, so it stands level with
+   Save; in the row's first grid line it sat 8px above Save's middle. */
+#settings-permissions .safe-networks__list > .setrow:not(:has(> .setrow-hint)) > .setrow-label {
+  grid-row: 1 / -1;
+  align-self: center;
+}
+
+/* A Project picker is a row in a fold that also holds that Project's list:
+   the fold pads both once, so the select ends on the list's edge. */
+#settings-permissions .safe-networks__picker > .setrow,
+#settings-permissions .shield-servers__picker > .setrow {
+  padding: 0;
+}
+
+/* Computer use: rules only this Settings page uses. */
+
+/* A place in System Settings is one unit of its sentence: beside the status
+   and the button it broke as "Privacy &" / "Security → Accessibility". */
+#settings-computer-use .computer-use-setup__path {
+  white-space: nowrap;
+}
+
+/* This computer: rules only this Settings page uses. */
+
+/* A hyphenated word in a host's sentence stays on one line ("per-user"). */
+#settings-host .host-settings__word {
+  white-space: nowrap;
 }

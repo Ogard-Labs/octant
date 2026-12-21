@@ -107,42 +107,53 @@ export function DesktopSpendCapSettings(props: {
               it does not answer has nothing to change, and the line under
               the row says why. */}
           {summary === undefined ? null : (
-            <div className="settings-view__actions">
-              <OctantNumberStepper
-                field
-                label="Monthly cap in US dollars"
-                max={999_999}
-                min={0}
-                onChange={setDollars}
-                suffix="USD"
-                value={dollars}
-              />
-              <OctantButton
-                type="button"
-                size="sm"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void save(dollars * 100)}
-              >
-                Set cap
-              </OctantButton>
-              {summary.monthlyCapUsdCents === undefined ? null : (
-                <OctantButton
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => void save(undefined)}
-                >
-                  Turn off
-                </OctantButton>
-              )}
-            </div>
+            <OctantNumberStepper
+              field
+              label="Monthly cap in US dollars"
+              max={999_999}
+              min={0}
+              onChange={setDollars}
+              suffix="USD"
+              value={dollars}
+            />
           )}
         </SettingRow>
         {/* The month's count belongs to the cap's group; under it, outside
-            any card, it read as loose text (review, 2026-12-18). */}
-        <OctantAlert layout="row">{status}</OctantAlert>
+            any card, it read as loose text (review, 2026-12-18). Set cap and
+            Turn off stand at the count's end, so the field alone ends the cap's
+            row on the content edge as every number field in Settings does;
+            beside it they pushed the field 75px in. */}
+        <OctantAlert
+          layout="row"
+          action={
+            summary === undefined ? undefined : (
+              <>
+                <OctantButton
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => void save(dollars * 100)}
+                >
+                  Set cap
+                </OctantButton>
+                {summary.monthlyCapUsdCents === undefined ? null : (
+                  <OctantButton
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void save(undefined)}
+                  >
+                    Turn off
+                  </OctantButton>
+                )}
+              </>
+            )
+          }
+        >
+          {status}
+        </OctantAlert>
       </div>
       {problem === undefined ? null : <OctantFieldError>{problem}</OctantFieldError>}
     </SettingsSection>

@@ -68,14 +68,13 @@
   text-align: start;
 }
 
-/* Most of the row for the role, so its line of meaning is not wrapped into a
-   narrow column; a model chooser needs only its name. Where the choice came
-   from sits under its models. */
-.model-roles-table thead th:first-child {
-  width: 60%;
-}
-
+/* The model column is the chooser's own 288px and the role takes the rest,
+   so its line of meaning is not wrapped into a narrow column. As 40% of the
+   table it was 282px in Other roles' fold, a step narrower than the table
+   above it, and the 288px chooser ran 6px past the content edge. Where the
+   choice came from sits under its models. */
 .model-roles-table thead th:last-child {
+  width: calc(1.6 * var(--oct-settings-control));
   padding-inline-end: 0;
   text-align: end;
 }

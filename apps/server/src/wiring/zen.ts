@@ -338,6 +338,14 @@ export function wireZen(deps: ZenDependencies) {
           return undefined;
         }
       },
+      restore: async ({ threadId, expectedVersion }) => {
+        await chatService.execute({
+          kind: "change-chat-thread-lifecycle",
+          threadId,
+          expectedVersion,
+          lifecycle: "active",
+        });
+      },
       selectModel: async ({ threadId, expectedVersion, providerInstanceId, modelId }) => {
         await chatService.execute({
           kind: "change-chat-provider",

@@ -835,20 +835,22 @@ function DiffSection(props: { readonly found: WorkflowFoundDefinition }) {
       ) : (
         <div className="workflow-sheet__diff">
           <p className="workflow-sheet__note">{`First changed line: ${String(diff.firstLine)}`}</p>
-          <pre
-            aria-label="Removed lines"
-            className="workflow-sheet__code workflow-sheet__code--removed"
-            tabIndex={0}
-          >
-            <DiffLines lines={diff.removed} />
-          </pre>
-          <pre
-            aria-label="Added lines"
-            className="workflow-sheet__code workflow-sheet__code--added"
-            tabIndex={0}
-          >
-            <DiffLines lines={diff.added} />
-          </pre>
+          <div className="workflow-sheet__diff-block">
+            <pre
+              aria-label="Removed lines"
+              className="workflow-sheet__code workflow-sheet__code--removed"
+              tabIndex={0}
+            >
+              <DiffLines lines={diff.removed} />
+            </pre>
+            <pre
+              aria-label="Added lines"
+              className="workflow-sheet__code workflow-sheet__code--added"
+              tabIndex={0}
+            >
+              <DiffLines lines={diff.added} />
+            </pre>
+          </div>
         </div>
       )}
     </section>
