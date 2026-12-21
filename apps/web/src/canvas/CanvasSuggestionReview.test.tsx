@@ -193,6 +193,9 @@ describe("canvas suggestion review", () => {
     expect(changes).toHaveLength(5);
     expect(changes[0]).toHaveAttribute("data-decision", "rejected");
     expect(within(changes[0] as HTMLElement).getByText("Rejected")).toBeInTheDocument();
+    // The Canvas's own row says what happened as every row does.
+    expect(within(changes[0] as HTMLElement).getByText("Changed")).toBeInTheDocument();
+    expect(within(changes[0] as HTMLElement).queryByText("Canvas")).toBeNull();
     const text = changes[1] as HTMLElement;
     expect(text.querySelector("del")?.textContent).toBe("Removed: quick ");
     expect(text.querySelector("ins")?.textContent).toBe("Added: slow ");

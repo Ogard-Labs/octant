@@ -19,12 +19,15 @@ import {
 export const CANVAS_SUGGESTION_REVIEW_TITLE_ID = "canvas-suggestion-review-title";
 export const CANVAS_SUGGESTION_REVIEW_DESCRIPTION_ID = "canvas-suggestion-review-description";
 
+// What happened, in the same three words on every row: a new order of the
+// blocks and the Canvas's own fields are changes too, and the row's title
+// already says which.
 const CHANGE_WORDS: Readonly<Record<CanvasSuggestionChange["kind"], string>> = {
   added: "Added",
   removed: "Removed",
   changed: "Changed",
-  order: "Order",
-  canvas: "Canvas",
+  order: "Changed",
+  canvas: "Changed",
 };
 
 function changeCount(count: number): string {
