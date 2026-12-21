@@ -279,10 +279,7 @@ export function AutomaticModelSettings(props: AutomaticModelSettingsProps) {
   return (
     // The no-switch rule closes the intro: as a grey box after the last
     // group it read as a notice about Second opinion alone.
-    <SettingsSection
-      description={AUTOMATIC_MODEL_INTRO}
-      title="Automatic model calls"
-    >
+    <SettingsSection description={AUTOMATIC_MODEL_INTRO} title="Automatic model calls">
       <div className="setgroup">
         {props.onThreadTitlesChange === undefined ? null : (
           <ThreadTitleRows

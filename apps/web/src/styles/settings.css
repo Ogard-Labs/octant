@@ -5875,9 +5875,7 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
 /* Its switch steps back with it: one that is on keeps its place on a faint
    track, so it never reads as on while the row above is off. Only dimmed,
    it looked like an on switch in a window behind another. */
-.settings-view
-  .setrow[data-dependent="inactive"]
-  .octant-switch[data-slot="switch"][data-checked] {
+.settings-view .setrow[data-dependent="inactive"] .octant-switch[data-slot="switch"][data-checked] {
   --oct-accent: color-mix(in srgb, var(--octant-text-secondary) 36%, var(--octant-control));
 }
 

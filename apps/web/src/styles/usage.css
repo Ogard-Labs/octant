@@ -1199,10 +1199,7 @@ p.provider-limits__warning {
    group's edge, as every Settings control does; they ended on the group's
    outer edge, 15px past the controls below them. */
 .settings-view .settings-usage-stack .surface-section__head > .surface-section__actions,
-.settings-view
-  .settings-usage-stack
-  .usage-dashboard__section-header
-  > [data-slot="toggle-group"] {
+.settings-view .settings-usage-stack .usage-dashboard__section-header > [data-slot="toggle-group"] {
   margin-inline-end: var(--oct-settings-row-inset);
 }
 

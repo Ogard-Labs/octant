@@ -1384,17 +1384,15 @@ function CommandWords({ text }: { readonly text: string }) {
 function UnbrokenWords({ text }: { readonly text: string }) {
   return (
     <>
-      {text
-        .split(/(\S+-\S+)/)
-        .map((part, index) =>
-          index % 2 === 1 ? (
-            <span className="host-settings__word" key={index}>
-              {part}
-            </span>
-          ) : (
-            <Fragment key={index}>{part}</Fragment>
-          ),
-        )}
+      {text.split(/(\S+-\S+)/).map((part, index) =>
+        index % 2 === 1 ? (
+          <span className="host-settings__word" key={index}>
+            {part}
+          </span>
+        ) : (
+          <Fragment key={index}>{part}</Fragment>
+        ),
+      )}
     </>
   );
 }

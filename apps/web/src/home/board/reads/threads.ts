@@ -112,10 +112,7 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           tone: "neutral",
           label: "Thread",
           title: thread.title,
-          meta: [
-            project ?? "",
-            threadRowShortAge(thread.updatedAt, now) ?? "",
-          ],
+          meta: [project ?? "", threadRowShortAge(thread.updatedAt, now) ?? ""],
           ...(thread.updatedAt === undefined ? {} : { at: thread.updatedAt }),
           onOpen: () => source.onOpenThread(entry),
         };

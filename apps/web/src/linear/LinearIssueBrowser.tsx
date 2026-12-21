@@ -648,7 +648,6 @@ function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
   return { label: state.name, tone: forge === "open" ? "open" : "unknown", Icon };
 }
 
-
 /**
  * The shared work-list row, drawn here because a Linear issue has an
  * identifier instead of a number and may carry no date.

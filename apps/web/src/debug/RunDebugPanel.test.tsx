@@ -518,10 +518,11 @@ describe("Run and debug panel", () => {
     const state = line.closest<HTMLElement>("[role=status]") ?? line;
     expect(state).toHaveTextContent("Switch one on in Skills & Extensions, then check again.");
     // One button, the place the sentence names; Check again is the sentence's link.
-    expect(within(state).getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "check again",
-      "Open Skills & Extensions",
-    ]);
+    expect(
+      within(state)
+        .getAllByRole("button")
+        .map((button) => button.textContent),
+    ).toEqual(["check again", "Open Skills & Extensions"]);
     await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
     expect(onOpenExtensions).toHaveBeenCalledTimes(1);
     const before = vi.mocked(client.configurations).mock.calls.length;

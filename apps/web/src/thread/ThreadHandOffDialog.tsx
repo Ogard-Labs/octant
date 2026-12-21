@@ -110,8 +110,8 @@ function HandOffNeedsProject(props: {
         {props.title}
       </h2>
       <p className="octant-confirmation__description" id={descriptionId}>
-        A hand-off document is kept in the {props.noun}&apos;s Project. Move the {props.noun} into
-        a Project first.
+        A hand-off document is kept in the {props.noun}&apos;s Project. Move the {props.noun} into a
+        Project first.
       </p>
       <div className="octant-dialog__actions">
         {/* Two looks: the way out outlined and the one step that leads on
