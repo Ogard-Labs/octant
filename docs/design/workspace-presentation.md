@@ -1988,8 +1988,10 @@ whole address in the row's tooltip: "bun · server on port 47861" over
 the renderer a listener's process name, inferred framework, working folder,
 Project label and port, never its command line or script. Both lists draw a plain 16px
 mark, as the Pull requests list does, not a raised tile. Recent pages pair a title and address with the
-age at the trailing edge. With neither list the page centres **Start browser**,
-disabled until an address is entered. The address and start action both name
+age at the trailing edge. With neither list the page centres **Start browser**.
+Pressed before an address is entered it puts the caret in the address field and
+opens nothing: an empty state's one action is never a dead, disabled button.
+The address and start action both name
 the visible note about thread isolation and who shares the page as their
 accessible description. Opening the tool or a blank page starts no session.
 
@@ -1999,6 +2001,12 @@ page, at the toolbar's
 height, inset and hairline: the thread's find field ("Find on page", up to 512
 characters), "n of m" or "No matches" as a polite live line, **Previous
 match**, **Next match** and **Close find**. Reserve the count's width so
+A page that did not load says so in the notice row under the toolbar with its
+address, the likely reason and **Try again** ("Nothing answered at
+127.0.0.1:9. Check the address, or that its server is running.") for as long as
+the page shows that failure, the tab shown again after another tool included.
+The host's read of the page says only that an action failed, so the window
+remembers which page's load failed and where it was going.
 the controls stay put. At narrow widths or large text sizes the field takes
 its own line. Typing searches the page in front and emptying the field ends
 the search. Enter and Shift+Enter step like the buttons. Neither steps when

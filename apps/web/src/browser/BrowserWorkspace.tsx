@@ -216,6 +216,25 @@ interface HeldReopen {
 const heldReopens = new Map<string, HeldReopen>();
 const heldReopenKey = (mode: string, threadId: unknown) => `${mode}:${String(threadId)}`;
 
+/**
+ * The address each page last failed to load, by page. The host's read of a
+ * page says only that an action failed, not that it was a load, so a tab shown
+ * again after another tool would fall back to the host's bare words and lose
+ * the address and Try again. Kept until a read of that page shows no failure
+ * or another action on it fails.
+ */
+const failedLoads = new Map<string, string>();
+
+function rememberFailedLoad(
+  contextId: BrowserContextId | undefined,
+  failed: boolean,
+  address: string,
+): void {
+  if (contextId === undefined) return;
+  if (failed) failedLoads.set(String(contextId), address);
+  else failedLoads.delete(String(contextId));
+}
+
 export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const [url, setUrl] = useState("");
   const [scope, setScope] = useState<BrowserThreadScope>();
@@ -1040,8 +1059,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             localFailure.current = false;
             localFailureRevision.current = undefined;
           }
+          if (next.failure === undefined) rememberFailedLoad(next.context?.contextId, false, "");
           setStatus(next.status);
-          setMessage(snapshotFailureNotice(next.failure, next.observation === undefined));
+          setMessage(
+            snapshotFailureNotice(
+              next.failure,
+              next.observation === undefined || failedLoadOf(next) !== undefined,
+            ),
+          );
         }
       } catch (error) {
         if (!active || controller.signal.aborted) return;
@@ -1147,6 +1172,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     const reserved = held;
     let reservedAttempted = false;
     let reservedOpened = false;
+    // The page the open made, so a navigation that throws is remembered as a
+    // failed load of that page.
+    let openedContextId: BrowserContextId | undefined;
     localFailure.current = false;
     setStarting(true);
     setStatus("waiting");
@@ -1208,6 +1236,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             : {}),
       });
       reservedOpened = next.failure === undefined && next.context?.state === "active";
+      openedContextId = next.context?.contextId;
       if (!sameActionScope(generation)) return;
       // The host chose; the tab asks which page it now holds.
       if (props.startFresh === true) setOwnPage(undefined);
@@ -1256,13 +1285,14 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
             target: targetUrl,
           });
           if (!sameActionScope(generation)) return;
-          update(navigated, true);
+          update(navigated, true, targetUrl);
         }
       }
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+      rememberFailedLoad(openedContextId, true, address);
       applyFailure(error, setStatus, setMessage, true);
     } finally {
       reportOpened(undefined);
@@ -1306,7 +1336,9 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     setStatus("waiting");
     setMessage(undefined);
     setCaptureNotice(undefined);
+    let target: string | undefined;
     try {
+      target = kind === "navigate" ? (input.target ?? normalizeBrowserUrl(url)) : undefined;
       const next = await props.client.act({
         actionId: snapshot.context.actionId,
         contextId: snapshot.context.contextId,
@@ -1314,14 +1346,15 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         authority: scope.authority,
         kind,
         ...input,
-        ...(kind === "navigate" ? { target: input.target ?? normalizeBrowserUrl(url) } : {}),
+        ...(target === undefined ? {} : { target }),
       });
       if (!sameActionScope(generation)) return;
-      update(next, kind === "navigate");
+      update(next, kind === "navigate", target);
     } catch (error) {
       if (!sameActionScope(generation)) return;
       localFailure.current = true;
       localFailureRevision.current = currentSnapshotRevision.current ?? snapshotRevision(snapshot);
+      rememberFailedLoad(snapshot.context.contextId, kind === "navigate", target ?? url);
       applyFailure(error, setStatus, setMessage, kind === "navigate");
     }
   }
@@ -1599,7 +1632,8 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
    * with the page as it stands, so after a load that failed the earlier page
    * is still drawn and only the action tells the two apart.
    */
-  function update(next: BrowserAutomationSnapshot, load = false): void {
+  function update(next: BrowserAutomationSnapshot, load = false, address = url): void {
+    rememberFailedLoad(next.context?.contextId, load && next.failure !== undefined, address);
     localFailure.current = next.failure !== undefined;
     currentSnapshotRevision.current = snapshotRevision(next);
     currentObservationRevision.current = next.observation?.revision;
@@ -1608,7 +1642,12 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     unchangedPolls.current = 0;
     setSnapshot(next);
     setStatus(next.status);
-    setMessage(snapshotFailureNotice(next.failure, load || next.observation === undefined));
+    setMessage(
+      snapshotFailureNotice(
+        next.failure,
+        load || next.observation === undefined || failedLoadOf(next) !== undefined,
+      ),
+    );
     if (next.context?.state !== "active" || next.waitingForPerson === undefined) {
       setPairedLease(undefined);
     }
@@ -1913,7 +1952,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
     !activeContext;
   const loadFailed = message === PAGE_DID_NOT_LOAD;
   const notice =
-    (failedReopen ? undefined : loadFailed ? pageDidNotLoadNotice(url) : message) ??
+    (failedReopen
+      ? undefined
+      : loadFailed
+        ? pageDidNotLoadNotice(failedLoadOf(snapshot) ?? url)
+        : message) ??
     elementPicking.message ??
     captureNotice;
   // The line about a page a restart took takes the pane's one notice row, so it
@@ -3133,15 +3176,18 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
               </p>
             </div>
           ) : (
-            // The pane's one empty state, as every tool draws it. It had a
-            // tile of its own and a filled Start button that was the heaviest
-            // thing in the pane while it could do nothing.
+            // The pane's one empty state, as every tool draws it. Its one
+            // action can always be pressed: with no address yet it takes the
+            // person to the address field, the one thing that helps.
             <OctantEmpty
               action={
                 <OctantButton
                   aria-describedby={startNoteId}
-                  disabled={starting || url.trim() === ""}
-                  onClick={() => void startFromAddress()}
+                  disabled={starting}
+                  onClick={() => {
+                    if (url.trim() === "") addressInput.current?.focus();
+                    else void startFromAddress();
+                  }}
                   type="button"
                   variant="secondary"
                 >
@@ -3570,6 +3616,12 @@ function captureNotKeptNotice(
       : `There is nothing to draw on: the screenshot could not be kept, because ${why[reason]}.`;
   }
   return `This screenshot could not be kept: ${why[reason]}.`;
+}
+
+/** The address a read's page last failed to load, while the read still shows that failure. */
+function failedLoadOf(snapshot: BrowserAutomationSnapshot | undefined): string | undefined {
+  if (snapshot?.failure?.category !== "failed" || snapshot.context === undefined) return undefined;
+  return failedLoads.get(String(snapshot.context.contextId));
 }
 
 /** Whether a read of the thread shows its shared page open or opening. */
