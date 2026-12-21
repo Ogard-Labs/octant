@@ -1170,15 +1170,17 @@ edges, routed from the layout's boxes, join it at every zoom: a phone frame
 the full device height stood four fifths empty under a search field. A board's zoom row is named icon buttons (Zoom out,
 Zoom in) either side of the zoom it reads, then Fit. The reading is the
 scale the picture draws at, a board pixel to a screen pixel ("56%" when a
-fitted flow's screens draw at about half their size), so it changes as the
+fitted diagram draws at about half its size), so it changes as the
 board's box does; counted from Fit, it read "100%" whatever size the screens
 were drawn at. The row is the toolbar's 28px: its segments are 28px buttons
-under one hairline edge, 4px stand between the reading and the buttons beside
-it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
+under one hairline edge, 8px stand between the reading and the buttons beside
+it, so their focus edges never touch it, and Fit and Play carry tooltips as the zoom buttons do. A flow board's box
 is as tall as its drawn screens, edges and labels with a 24px margin, at the
 scale a 16:9 box draws the whole layout: a phone screen's layout box is a
 whole phone tall while its mockup is as tall as its content, which left about
-200px empty above and below the cards.
+200px empty above and below the cards. Fit never draws a flow's screens below their
+declared size: in a narrower column the board scrolls sideways (at 900 wide
+they drew at 64%, their words about 8px).
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's

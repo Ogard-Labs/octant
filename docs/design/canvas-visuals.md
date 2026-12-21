@@ -533,10 +533,8 @@ on a diagram edge, and always sits beside a label that says what it means.
 
 The board keeps the diagram board's interaction: zoom (0.25 to 4) about the
 centre, pan, fit, focusable screens with arrow-key nudge, and a finished drag
-journaled when the surface can. Fit never draws the screens below their
-declared size: in a column narrower than that the board scrolls sideways (at
-900 wide they drew at 64%, their words about 8px). The zoom reading keeps 8px
-clear on each side, so the buttons' focus edges never touch it. The screen's focus ring is the ordinary focus
+journaled when the surface can; Fit never draws the screens below their
+declared size, and a narrower column scrolls the board sideways. The screen's focus ring is the ordinary focus
 outline, and a screen the person can drag says so with the cursor. Under
 forced colours every edge falls to system ink and the arrowhead keeps the
 direction; the outline under the board lists each screen and each transition
