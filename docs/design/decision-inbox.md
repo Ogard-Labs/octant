@@ -37,8 +37,13 @@ across all threads, alongside other requests for attention.
 ## Cards
 
 **Open** holds structured requests in the panel. Inbox groups those requests
-by Project. On the active card show the origin, question and numbered choices
-together. Mark the recommendation without selecting it. **Summary** expands
+by Project. Give each decision a thread icon and a prominent thread title
+above its question, even when another card is open. Keep the same label on
+suggestions and paired requests. A Project heading applies to the whole group,
+so the active card need not repeat it. Keep the full title available on hover.
+
+On the active card show the question and numbered choices together.
+Mark the recommendation without selecting it. **Summary** expands
 in place to show the recommendation, the agent's reason when supplied, and
 what follows from the proposed choice. Ask agents for a concrete next step
 and its effect or tradeoff when known. Selecting another option updates

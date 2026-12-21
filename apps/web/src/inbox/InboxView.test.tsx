@@ -287,6 +287,36 @@ describe("InboxView Project icon", () => {
 });
 
 describe("InboxView triage", () => {
+  it("keeps the source thread visible when two threads ask the same question", async () => {
+    const user = userEvent.setup();
+    const other = decodeThreadPendingRequest({ ...workDecision(), text: decision.text });
+    const access = decisionsFixture({ requests: [decision, other] });
+    const onOpenThread = vi.fn();
+    render(
+      <InboxView
+        attentionItems={[]}
+        decisionAccess={{ ...access, decisions: { ...access.decisions, onOpenThread } }}
+        onClose={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    );
+    const project = within(screen.getByRole("region", { name: "Octant" }));
+    expect(project.getAllByText("Octant")).toHaveLength(1);
+    expect(project.getByRole("button", { name: decision.threadTitle })).toBeVisible();
+    const folded = project.getByRole("button", { name: /Quarterly report/, expanded: false });
+    expect(within(folded).getByText(other.threadTitle)).toBeVisible();
+    expect(folded).toHaveTextContent(decision.text);
+    await user.click(folded);
+    const title = project.getByRole("button", { name: other.threadTitle });
+    expect(title).toHaveFocus();
+    expect(project.getByRole("button", { name: /Fix the parser/, expanded: false })).toBeVisible();
+    await user.click(title);
+    expect(onOpenThread).toHaveBeenCalledWith(other);
+    const suggested = within(screen.getByRole("region", { name: "Suggested" }));
+    expect(suggested.getByText(suggestion.threadTitle)).toBeVisible();
+    expect(suggested.getByText("Octant")).toBeVisible();
+  });
+
   it("gathers earlier and current choices alongside threads that need attention", async () => {
     const earlier = decodeThreadPendingRequest({
       ...decision,

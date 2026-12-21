@@ -37,6 +37,7 @@ import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { choiceIndexForKey } from "./choiceKey";
 import { DecisionReminder } from "./DecisionReminder";
+import { DecisionThreadLabel } from "./DecisionThreadLabel";
 import {
   approvedOnlyInThread,
   childRequestHeadline,
@@ -394,6 +395,35 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       />
     );
   }
+  const decisionThread = <DecisionThreadLabel title={request.threadTitle} agentName={agentName} />;
+  const status = (
+    <>
+      {decision?.urgent === true ? (
+        <span className="oct-meta pending-request__urgent">Urgent</span>
+      ) : null}
+      {decisions && decision?.historical ? <span className="oct-meta">Earlier turn</span> : null}
+      {differs ? (
+        <span className="oct-meta pending-request__differs">Second opinion differs</span>
+      ) : null}
+      {props.outcome === undefined ? (
+        <span className="oct-meta pending-request__wait">
+          {inbox ? (
+            <Clock aria-hidden="true" size={16} />
+          ) : (
+            <CirclePause aria-hidden="true" size={12} />
+          )}
+          {inbox
+            ? elapsedLabel(request.requestedAt, props.now)
+            : `Waiting ${elapsedLabel(request.requestedAt, props.now)}`}
+        </span>
+      ) : (
+        <span className="oct-meta pending-request__outcome" role="status">
+          <CircleCheck aria-hidden="true" size={12} />
+          {props.outcome}
+        </span>
+      )}
+    </>
+  );
   if (props.onShowChoices !== undefined) {
     return (
       <OctantButton
@@ -406,11 +436,17 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         type="button"
         variant="bare"
       >
-        <span className="oct-meta">
-          {threadLabel}
-          {decisions && decision?.historical ? " · Earlier turn" : ""}
-          {decision?.urgent ? " · Urgent" : ""}
-        </span>
+        {decisions ? (
+          <span className="pending-request__head">
+            {decisionThread}
+            <span className="decision-status">{status}</span>
+          </span>
+        ) : (
+          <span className="oct-meta">
+            {threadLabel}
+            {decision?.urgent ? " · Urgent" : ""}
+          </span>
+        )}
         <span className="oct-row-label">{request.text}</span>
         {notice === undefined ? null : <span role="status">{notice}</span>}
       </OctantButton>
@@ -516,7 +552,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               </>
             ) : null}
             {confirmChoice &&
-            props.projectName !== undefined &&
+            (decisions || props.projectName !== undefined) &&
             props.coordinatorTitle === undefined
               ? null
               : mark}
@@ -528,7 +564,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
               type="button"
               variant="bare"
             >
-              {threadLabel}
+              {decisions && confirmChoice ? decisionThread : threadLabel}
             </OctantButton>
             {props.coordinatorTitle === undefined ? null : (
               <span className="oct-meta pending-request__via" title={props.coordinatorTitle}>
@@ -537,30 +573,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
             )}
           </>
         )}
-        {decision?.urgent === true ? (
-          <span className="oct-meta pending-request__urgent">Urgent</span>
-        ) : null}
-        {decisions && decision?.historical ? <span className="oct-meta">Earlier turn</span> : null}
-        {differs ? (
-          <span className="oct-meta pending-request__differs">Second opinion differs</span>
-        ) : null}
-        {props.outcome === undefined ? (
-          <span className="oct-meta pending-request__wait">
-            {inbox ? (
-              <Clock aria-hidden="true" size={16} />
-            ) : (
-              <CirclePause aria-hidden="true" size={12} />
-            )}
-            {inbox
-              ? elapsedLabel(request.requestedAt, props.now)
-              : `Waiting ${elapsedLabel(request.requestedAt, props.now)}`}
-          </span>
-        ) : (
-          <span className="oct-meta pending-request__outcome" role="status">
-            <CircleCheck aria-hidden="true" size={12} />
-            {props.outcome}
-          </span>
-        )}
+        {decisions && confirmChoice ? <span className="decision-status">{status}</span> : status}
       </div>
       {embedded || confirmChoice || props.projectName === undefined ? null : (
         <span className="oct-meta pending-request__project">{props.projectName}</span>

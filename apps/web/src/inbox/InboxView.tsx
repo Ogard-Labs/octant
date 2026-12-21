@@ -578,6 +578,7 @@ export function InboxView(props: InboxViewProps) {
                           <DecisionRequestCard
                             {...access}
                             entry={item.entry}
+                            projectInHeading={group.items.length > 1}
                             rows={rows}
                             onShowChoices={
                               item.key !== current && choices.has(item.key)

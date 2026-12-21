@@ -12,6 +12,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import { useMinuteNow } from "../polling/useMinuteTick";
 import { elapsedLabel } from "../lib/relativeTime";
 import { DecisionReminder } from "../pendingRequests/DecisionReminder";
+import { DecisionThreadLabel } from "../pendingRequests/DecisionThreadLabel";
 import { PendingRequestRow } from "../pendingRequests/PendingRequestRow";
 import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingAskRow";
 import {
@@ -152,9 +153,12 @@ export function PairedDecisionCards({
         const until = "deferredUntil" in request ? request.deferredUntil : undefined;
         return (
           <OctantCard key={hostId + ":" + id} className="inbox-card decisions-view__card">
-            <p className="oct-meta">
-              {computer} · {request.threadTitle}
-            </p>
+            <div className="decisions-view__origin oct-meta">
+              <DecisionThreadLabel title={request.threadTitle} />
+              <span className="decisions-view__context" title={computer}>
+                {computer}
+              </span>
+            </div>
             {readOnly ? (
               <p className="oct-meta">Not connected</p>
             ) : (
@@ -258,6 +262,7 @@ function useDecisionChange(refresh: () => void) {
 export function DecisionRequestCard(
   props: ItemProps & {
     readonly entry: PendingRequestRowEntry;
+    readonly projectInHeading?: boolean;
     readonly onShowChoices?: (() => void) | undefined;
   },
 ) {
@@ -274,7 +279,7 @@ export function DecisionRequestCard(
         now={decisions.now}
         coordinatorTitle={decisions.coordinatorTitles?.get(request.threadId)}
         projectName={
-          request.projectId === undefined
+          props.projectInHeading || request.projectId === undefined
             ? undefined
             : decisions.projectNames.get(request.projectId)
         }
@@ -401,7 +406,6 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
     suggestion.projectId === undefined
       ? undefined
       : decisions.projectNames.get(suggestion.projectId);
-  const origin = [project, agentName, suggestion.threadTitle].filter(Boolean).join(" · ");
   // An excerpt may end in the same question that already heads the card.
   const context = suggestion.excerpt.endsWith(suggestion.text)
     ? suggestion.excerpt
@@ -425,7 +429,12 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
   return (
     <>
       <div className="decisions-view__origin oct-meta">
-        <span title={origin}>{origin}</span>
+        <DecisionThreadLabel title={suggestion.threadTitle} agentName={agentName} />
+        {project ? (
+          <span className="decisions-view__context" title={project}>
+            {project}
+          </span>
+        ) : null}
         <Clock aria-hidden="true" size={16} />
         {elapsedLabel(suggestion.requestedAt, decisions.now)}
       </div>

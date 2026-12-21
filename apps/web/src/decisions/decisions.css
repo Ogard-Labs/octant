@@ -23,12 +23,52 @@
 }
 
 .decisions-view__card {
+  /* Let the thread title truncate instead of widening the entire Inbox grid. */
+  min-width: 0;
   padding: var(--oct-space-2) var(--oct-space-3);
   gap: var(--oct-space-1);
 }
 
 .decisions-view__card :is(p, h3, .pending-request__text) {
   overflow-wrap: anywhere;
+}
+
+.decision-thread {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-meta);
+}
+
+.decision-thread > svg {
+  flex: none;
+  color: var(--oct-fg-2);
+}
+
+.decision-thread > span,
+.decisions-view__context {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.decisions-view__card .pending-request__head > .decision-thread {
+  flex: 1 1 10rem;
+}
+
+.decision-status {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--oct-space-2);
+}
+
+.decisions-view__card .inbox-view__row .pending-request__head {
+  margin-bottom: var(--oct-space-1);
 }
 
 .decisions-view__card .pending-request,
@@ -178,11 +218,13 @@
   gap: var(--oct-space-1);
 }
 
-.decisions-view__origin > span {
+.decisions-view__origin > .decision-thread {
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.decisions-view__context {
+  max-width: 36%;
+  margin-inline-end: var(--oct-space-1);
 }
 
 .decisions-view__actions {

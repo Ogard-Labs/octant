@@ -158,7 +158,8 @@ describe("the window's decisions", () => {
     const { rerender } = render(
       <DecisionsModule subject={subject} decisionAccess={{ ...access, paired }} />,
     );
-    expect(screen.getByText(/Office · Fix the parser/)).toBeVisible();
+    expect(screen.getByText("Office")).toBeVisible();
+    expect(screen.getByText(decision.threadTitle)).toBeVisible();
     expect(screen.queryByText("Reply")).toBeNull();
     expect(screen.queryByText(suggestion.text)).toBeNull();
     await user.click(screen.getByRole("button", { name: "Open thread" }));
