@@ -1833,8 +1833,10 @@ share version 32, naming a version 52 block as version 51.
 **Linking on the board.** Where the surface can edit the Canvas (the board
 can be dragged and the person's document revision is offered), each screen
 carries a link handle just past its right side, at the height its links
-leave from. It shows while the screen is hovered or holds focus, and always
-on a screen nothing hovers. Dragged onto another screen and released, it
+leave from. It is hidden until the pointer is over its screen or the screen
+holds focus, stays while its Link here choice is open, and always shows on
+a device whose pointer cannot hover, such as a touch screen
+(`hover: none`). Dragged onto another screen and released, it
 writes a link from one to the other; pressed, or reached from the keyboard,
 it offers Link here on every other screen, focus moves to the first, and Esc
 ends the choice and returns to the handle. The board writes a screen-level
@@ -3571,9 +3573,11 @@ markup, so their card sets `drawsDesignFrames` for the person to acknowledge,
 and a themed design needs the window's `frameTheme` as in HTML export.
 A picture of a design frame draws the declared images its frame names,
 resolved under the version's provenance, and the host resolves only those.
-Each page drawn has the HTML file's image budget of its own, and every page
-of one export together at most four pages' worth; an image past either draws
-the labelled placeholder, and the card says how many did (`imagesLeftOut`).
+Each page drawn has the HTML file's image budget of its own, 4 MiB of image
+data (`CANVAS_HTML_FILE_IMAGES_MAX_BYTES`, counted as the base64 it is
+written in), and every page of one export together at most four pages'
+worth, 16 MiB (that budget × 4); an image past either draws the labelled
+placeholder, and the card says how many did (`imagesLeftOut`).
 The export approval card says when the document writes design markup
 (`writesDesignMarkup`), so approving it is the person's acknowledgement that
 markup leaves as written. In a destination's Markdown or HTML export a

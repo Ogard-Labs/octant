@@ -22,9 +22,10 @@
 
 /* Linking. Past each screen's right side, just under the line its links
    leave along, a handle draws a link to another screen: dragged to one, or
-   pressed to offer Link here on the rest. It shows while the screen is
-   hovered or holds focus, and always where nothing hovers. Its box keeps room
-   for the pressed ring, so the handle sits a ring's width in. */
+   pressed to offer Link here on the rest. It is hidden until the pointer is
+   over its screen or the screen holds focus, stays while its choice is open,
+   and always shows where the pointer cannot hover. Its box keeps room for
+   the pressed ring, so the handle sits a ring's width in. */
 .canvas-flow-board__link-handle {
   display: grid;
   place-items: center;
