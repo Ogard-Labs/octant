@@ -2328,10 +2328,7 @@ export class WorkThreadService {
                       unsettledAt: updatedAt,
                       // An Undo of the Settle just made leaves the row where it was.
                       ...(command.kind === "reopen-work-thread"
-                        ? reopenUpdate(current, updatedAt, {
-                            undoesSettle: command.undoesSettle,
-                            lastActivityAt: this.#latestTurn(current.id)?.updatedAt,
-                          })
+                        ? reopenUpdate(current, updatedAt, command.undoesSettle)
                         : {}),
                       version: command.expectedVersion + 1,
                       updatedAt,

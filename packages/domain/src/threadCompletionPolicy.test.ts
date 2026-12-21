@@ -25,6 +25,7 @@ import {
   threadActivityTime,
   threadSettledFrom,
   settleUndoActivityTime,
+  reopenMayMarkSettleUndo,
 } from "./threadCompletionPolicy";
 
 const now = "2026-09-07T10:00:00.000Z";
@@ -560,25 +561,19 @@ describe("an Undo of a Settle", () => {
 
   it("puts the row back where it was when nothing happened since the Settle", () => {
     expect(settleUndoActivityTime(settled, { undoesSettle: true })).toBe(earlier);
-    expect(settleUndoActivityTime(settled, { undoesSettle: true, lastActivityAt: earlier })).toBe(
-      earlier,
-    );
+  });
+
+  it("lets a client mark its Undo only for a thread whose host recorded the Settle for it", () => {
+    expect(reopenMayMarkSettleUndo(settled)).toBe(true);
+    // A host that predates the mark records nothing, and refuses a field it does not know.
+    expect(reopenMayMarkSettleUndo({ completedAt: now })).toBe(false);
   });
 
   it("counts a deliberate Un-settle and a reopen without the marker as activity", () => {
     expect(settleUndoActivityTime(settled, { undoesSettle: false })).toBeUndefined();
   });
 
-  it("counts the Undo as activity once a turn or a message moved after the Settle", () => {
-    expect(
-      settleUndoActivityTime(settled, { undoesSettle: true, lastActivityAt: later }),
-    ).toBeUndefined();
-    expect(
-      settleUndoActivityTime(settled, { undoesSettle: true, lastActivityAt: "unreadable" }),
-    ).toBeUndefined();
-  });
-
-  it("counts the Undo as activity once another command stamped the thread or it is no longer settled", () => {
+  it("counts the Undo as activity once a message, a turn or another command changed the thread", () => {
     expect(
       settleUndoActivityTime({ ...settled, updatedAt: later }, { undoesSettle: true }),
     ).toBeUndefined();

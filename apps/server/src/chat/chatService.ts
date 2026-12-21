@@ -3487,10 +3487,7 @@ export class ChatService {
         unsettledAt: timestamp,
         // An Undo of the Settle just made leaves the row where it was.
         ...(command.kind === "reopen-chat-thread"
-          ? reopenUpdate(current, timestamp, {
-              undoesSettle: command.undoesSettle,
-              lastActivityAt: readChatThreadActivityTime(this.#persistence.connection, current.id),
-            })
+          ? reopenUpdate(current, timestamp, command.undoesSettle)
           : {}),
         version: (command.expectedVersion + 1) as AggregateVersion,
         updatedAt: timestamp,

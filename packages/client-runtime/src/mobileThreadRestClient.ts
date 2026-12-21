@@ -10,6 +10,7 @@ import {
   type MobileInboxRow,
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
+import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 
 /**
  * What the phone may do to a thread's place in the list, through the same
@@ -71,7 +72,7 @@ function commandKind(
 
 export async function setMobileThreadRest(input: {
   readonly transport: MobileRemoteTransport;
-  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version">;
+  readonly row: Pick<MobileInboxRow, "mode" | "threadId" | "version" | "settledFrom">;
   readonly action: MobileThreadRestAction;
 }): Promise<MobileThreadRestResult> {
   const kind = commandKind(input.action, input.row.mode);
@@ -81,8 +82,13 @@ export async function setMobileThreadRest(input: {
       message: "Only a Code thread can be marked done from the phone. Settle this one instead.",
     };
   }
-  const undoesSettle = input.action.kind === "reopen" && input.action.undoesSettle === true;
-  const result = await postThreadCommand(input.transport, input.row, {
+  // Marked only where the computer recorded the Settle: one that predates the
+  // mark records none and refuses a field it does not know.
+  const undoesSettle =
+    input.action.kind === "reopen" &&
+    input.action.undoesSettle === true &&
+    reopenMayMarkSettleUndo(input.row);
+  return postThreadCommand(input.transport, input.row, {
     kind,
     ...(undoesSettle ? { undoesSettle: true } : {}),
     ...(input.action.kind === "snooze" ? { until: input.action.until } : {}),
@@ -92,12 +98,6 @@ export async function setMobileThreadRest(input: {
     ...(input.action.kind === "archive" ? { lifecycle: "archived" } : {}),
     ...(input.action.kind === "unarchive" ? { lifecycle: "active" } : {}),
   });
-  // A host that predates `undoesSettle` refuses a reopen that carries it, so
-  // the plain reopen follows: the thread still comes back, as activity. A
-  // refusal for any other reason is refused again in its words.
-  return undoesSettle && result.status === "refused"
-    ? postThreadCommand(input.transport, input.row, { kind })
-    : result;
 }
 
 /**

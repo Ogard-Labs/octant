@@ -160,6 +160,12 @@ export interface MobileInboxRow {
   readonly completedAt?: string;
   /** What settled the thread, as the host recorded it; absent for an older settle. */
   readonly settledBy?: ThreadSettledBy;
+  /**
+   * What the Settle recorded for its Undo; absent from a computer that
+   * predates the record, whose Undo then reopens without asking to keep the
+   * row's age.
+   */
+  readonly settledFrom?: { readonly at: string; readonly activityAt: string };
   /** The person's choice that the host never settles this thread on its own. */
   readonly autoSettle?: "never";
   readonly snooze?: { readonly until: string; readonly at: string; readonly duringTurn?: boolean };
@@ -173,15 +179,20 @@ function restFields(thread: {
   readonly version: number;
   readonly completedAt?: string | undefined;
   readonly settledBy?: ThreadSettledBy | undefined;
+  readonly settledFrom?: { readonly at: string; readonly activityAt: string } | undefined;
   readonly autoSettle?: "never" | undefined;
   readonly snooze?:
     | { readonly until: string; readonly at: string; readonly duringTurn?: boolean | undefined }
     | undefined;
-}): Pick<MobileInboxRow, "version" | "completedAt" | "settledBy" | "autoSettle" | "snooze"> {
+}): Pick<
+  MobileInboxRow,
+  "version" | "completedAt" | "settledBy" | "settledFrom" | "autoSettle" | "snooze"
+> {
   return {
     version: thread.version,
     ...(thread.completedAt === undefined ? {} : { completedAt: thread.completedAt }),
     ...(thread.settledBy === undefined ? {} : { settledBy: thread.settledBy }),
+    ...(thread.settledFrom === undefined ? {} : { settledFrom: thread.settledFrom }),
     ...(thread.autoSettle === undefined ? {} : { autoSettle: thread.autoSettle }),
     ...(thread.snooze === undefined
       ? {}

@@ -30,6 +30,7 @@ interface Seed {
   readonly completedAt?: UtcTimestamp;
   readonly snoozeUntil?: UtcTimestamp;
   readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
+  readonly settledFrom?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
   readonly failed?: boolean;
@@ -100,6 +101,7 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
       ? {}
       : { snooze: { until: seed.snoozeUntil, at: seed.updatedAt } }),
     ...(seed.quietUpdate === undefined ? {} : { quietUpdate: seed.quietUpdate }),
+    ...(seed.settledFrom === undefined ? {} : { settledFrom: seed.settledFrom }),
   });
   const runtime = (seed: Seed) => ({
     threadId: seed.id,
@@ -342,6 +344,32 @@ describe("thread list", () => {
     expect(keys(page)).toEqual(["chat:chat-pinned", "work:work-untouched"]);
     expect(page.rows[0]?.quietUpdate).toEqual({ at: pinnedAt, activityAt: lastMoved });
     expect(page.rows[1]).not.toHaveProperty("quietUpdate");
+  });
+
+  it("carries what a Settle recorded for its Undo, so a phone may ask to keep the row's age", async () => {
+    const settledAt = iso(NOW - HOUR);
+    const lastMoved = iso(NOW - 72 * HOUR);
+    const seeds: Seed[] = [
+      {
+        id: "code-settled",
+        mode: "code",
+        lifecycle: "active",
+        updatedAt: settledAt,
+        completedAt: settledAt,
+        settledFrom: { at: settledAt, activityAt: lastMoved },
+      },
+      {
+        id: "work-settled-before",
+        mode: "work",
+        lifecycle: "active",
+        updatedAt: settledAt,
+        completedAt: settledAt,
+      },
+    ];
+    const page = await read(await route(seeds)(localRequest("?shelf=settled")));
+    const row = (id: string) => page.rows.find((entry) => entry.threadId === id);
+    expect(row("code-settled")?.settledFrom).toEqual({ at: settledAt, activityAt: lastMoved });
+    expect(row("work-settled-before")).not.toHaveProperty("settledFrom");
   });
 
   it("fills review state and branch for Code threads of the current shelf and leaves them out when the board fails", async () => {

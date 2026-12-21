@@ -208,14 +208,24 @@ mode's reopen command (`reopen-chat-thread`, `reopen-work-thread`,
 `reopen-code-thread`) takes an optional `undoesSettle: true`, which a client
 sends only from the Undo of a Settle. The host's domain rule
 (`settleUndoActivityTime`) then writes `quietUpdate: { at, activityAt }` with
-the stamp it makes and `settledFrom.activityAt`, only while the thread is
-still settled at `settledFrom.at`, `updatedAt` still equals it and no turn or
-message has moved since; otherwise, and for a reopen without the field, it
-writes nothing and the reopen is activity. Both records are part of the
-whole-thread event, so a replay gives the same ages. Commands are decoded
-strictly, so a host that predates the field refuses a reopen that carries it;
-the desktop and the phone then send the plain reopen once. A client that
-predates the field sends none and gets a reopen that counts as activity.
+the stamp it makes and `settledFrom.activityAt`, only while `completedAt` and
+`updatedAt` both still equal `settledFrom.at`. The rule reads the thread
+record alone: every message and turn on a settled thread rewrites it (a
+person's or an agent's turn and an admitted report clear `completedAt`, a
+usage-limit resume and Chat's limit recovery stamp `updatedAt`), and an event
+the host only records beside a past turn does not count. Otherwise, and for a
+reopen without the field, it writes nothing and the reopen is activity. Both records are part of the
+whole-thread event, so a replay gives the same ages. The reads that list a
+thread carry `settledFrom` as they carry `quietUpdate`, the
+[thread list for paired devices](#thread-list-for-paired-devices) included.
+Commands are decoded strictly, and a host that predates the field answers one
+that carries it as it answers any malformed command (Chat and Code with
+`invalid`, Work with `unavailable`), so no refusal tells it apart. A client
+therefore sends the field only when the thread it holds carries `settledFrom`
+(`reopenMayMarkSettleUndo`), which only a host that understands the field
+writes; elsewhere it sends the plain reopen, and it never resends a refused
+one. A client that predates the field sends none and gets a reopen that counts
+as activity.
 
 Restore is Archive's own command with `active`, so the host admits it exactly
 where it admits Archive, before anything is written: a window on this computer,

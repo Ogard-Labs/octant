@@ -6,6 +6,7 @@ import type {
 } from "@octant/contracts";
 import type { CodeCommand, CodeThread, CodeThreadId } from "@octant/contracts/code";
 import type { ProjectId } from "@octant/contracts/projects";
+import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 
 export function findCodeThread(
   threads: ReadonlyArray<CodeThread> | undefined,
@@ -68,7 +69,11 @@ export function completeCodeThread(thread: CodeThread): CodeCommand {
   };
 }
 
-/** `undoesSettle` marks the Undo of a Settle, which leaves the row's age as it was. */
+/**
+ * `undoesSettle` marks the Undo of a Settle, which leaves the row's age as it
+ * was. It is sent only when the thread carries the host's record of that
+ * Settle: a host that predates the mark records none and refuses the field.
+ */
 export function reopenCodeThread(
   thread: CodeThread,
   options: { readonly undoesSettle?: true } = {},
@@ -77,7 +82,9 @@ export function reopenCodeThread(
     kind: "reopen-code-thread",
     threadId: thread.id,
     expectedVersion: thread.version,
-    ...(options.undoesSettle === true ? { undoesSettle: true } : {}),
+    ...(options.undoesSettle === true && reopenMayMarkSettleUndo(thread)
+      ? { undoesSettle: true }
+      : {}),
   };
 }
 

@@ -1196,12 +1196,17 @@ person returning to it. The host knows an Undo because the reopen says so
 (`undoesSettle`), never from timing, and decides from its own record. A Settle
 records `settledFrom: { at, activityAt }` beside the `updatedAt` it stamps,
 in the shape of a quiet update, and a marked reopen writes that `activityAt`
-back as its `quietUpdate`, only while the thread is still settled at `at` and
-no turn or message has moved since. Otherwise, or without the mark, the
-reopen is activity. The Undo still stamps `updatedAt` and restarts the
-inactivity window, as every reopen does. A host that predates the mark
-refuses a reopen that carries it; the client then sends the plain reopen, so
-the Undo still brings the thread back, as activity.
+back as its `quietUpdate`, only while the thread is still settled at `at`. A
+message or a turn changes that record (it brings the thread back, or, for a
+usage-limit resume, stamps it), as does every other command, so either makes
+the Undo activity; what the host only records beside a past turn (a terminal
+closing, usage arriving) does not. Otherwise, or without the mark, the reopen
+is activity. The Undo still stamps `updatedAt` and restarts the
+inactivity window, as every reopen does. A client marks its Undo only when the
+thread it holds carries `settledFrom`, since a host that predates the mark
+writes none and would refuse a field it does not know; there the Undo sends the
+plain reopen and brings the thread back as activity. A refused Undo is never
+sent again unmarked, so a stale or lost answer cannot turn it into activity.
 
 **One way to word a thread's age.** The sidebar row and its card, Home's Recent
 work and Pinned threads, Active work, the Board's cards, the dock's running

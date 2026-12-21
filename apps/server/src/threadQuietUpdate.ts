@@ -36,7 +36,7 @@ export function settledFrom(
 
 /**
  * What a reopen writes beside the `updatedAt` it stamps. The Undo of the
- * Settle just made, with nothing moved since, puts back the activity time
+ * Settle just made, with nothing changed since, puts back the activity time
  * from before that Settle as a pin would keep it; every other reopen is
  * activity and writes nothing. The command only says it is an Undo: the host
  * decides from its own record whether the time may come back.
@@ -47,14 +47,8 @@ export function reopenUpdate(
     readonly settledFrom?: ThreadQuietUpdate | undefined;
   },
   at: UtcTimestamp,
-  input: {
-    readonly undoesSettle: true | undefined;
-    readonly lastActivityAt: UtcTimestamp | undefined;
-  },
+  undoesSettle: true | undefined,
 ): { readonly quietUpdate?: ThreadQuietUpdate } {
-  const activityAt = settleUndoActivityTime(current, {
-    undoesSettle: input.undoesSettle === true,
-    lastActivityAt: input.lastActivityAt,
-  });
+  const activityAt = settleUndoActivityTime(current, { undoesSettle: undoesSettle === true });
   return activityAt === undefined ? {} : { quietUpdate: { at, activityAt } };
 }

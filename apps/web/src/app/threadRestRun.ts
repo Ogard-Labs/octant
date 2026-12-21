@@ -1,6 +1,7 @@
 import { decodeUtcTimestamp, decodeWorkThreadId } from "@octant/contracts";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
+import { reopenMayMarkSettleUndo } from "@octant/domain/thread-completion-policy";
 import type { OctantMode } from "@octant/contracts/modes";
 import { couldNotDo } from "../shell/windowNotice";
 import type {
@@ -154,11 +155,13 @@ function senders(actions: ThreadRestShellActions) {
           expectedVersion,
         }));
       case "reopen":
-        return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
+        return actions.tryWorkRestCommand(threadId, (expectedVersion, thread) => ({
           kind: "reopen-work-thread",
           threadId: workThreadId,
           expectedVersion,
-          ...undoesSettle(change),
+          ...(change.undoesSettle === true && reopenMayMarkSettleUndo(thread)
+            ? { undoesSettle: true as const }
+            : {}),
         }));
       // Marks Done again the way the Done banner does, naming the thread as
       // its delivery target; the host checks that against its own record.
@@ -192,29 +195,11 @@ function senders(actions: ThreadRestShellActions) {
         }));
     }
   };
-  type Send = (threadId: string, change: ThreadRestChange) => Promise<RestOutcome>;
-  // A host that predates `undoesSettle` refuses a reopen that carries it, so
-  // the Undo then sends the plain reopen: the thread still comes back, as
-  // activity. A refusal for any other reason is refused again in its words.
-  const withPlainReopen =
-    (sendOnce: Send): Send =>
-    async (threadId, change) => {
-      const outcome = await sendOnce(threadId, change);
-      return outcome.status === "refused" && change.kind === "reopen" && change.undoesSettle
-        ? sendOnce(threadId, { kind: "reopen" })
-        : outcome;
-    };
-  const send: Record<OctantMode, Send> = {
-    code: withPlainReopen(sendCode),
-    chat: withPlainReopen(sendChat),
-    work: withPlainReopen(sendWork),
-  };
+  const send: Record<
+    OctantMode,
+    (threadId: string, change: ThreadRestChange) => Promise<RestOutcome>
+  > = { code: sendCode, chat: sendChat, work: sendWork };
   return send;
-}
-
-/** The marker a reopen carries when it undoes a Settle, as the commands spell it. */
-function undoesSettle(change: ThreadRestChange): { readonly undoesSettle?: true } {
-  return change.kind === "reopen" && change.undoesSettle === true ? { undoesSettle: true } : {};
 }
 
 /**

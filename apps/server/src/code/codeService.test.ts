@@ -9349,12 +9349,14 @@ describe("completing and snoozing a Code thread", () => {
       expect(threadActivityTime(await reopen(undefined))).toBe(undoneAt);
     });
 
-    it("counts the Undo as activity once a turn moved after the Settle", async () => {
+    it("puts the thread back although the host recorded something beside a past turn since the Settle", async () => {
       const { fixture, reopen } = await settledThread();
+      // A terminal closing or usage arriving journals an operation event of
+      // the thread's last turn without changing the thread itself.
       fixture.persistence.readCodeThreadActivityTime.mockReturnValue(
         decodeUtcTimestamp(answeredAt),
       );
-      expect(threadActivityTime(await reopen(true))).toBe(undoneAt);
+      expect(threadActivityTime(await reopen(true))).toBe(lastMoved);
     });
 
     it("counts the Undo as activity once a message brought the thread back after the Settle", async () => {

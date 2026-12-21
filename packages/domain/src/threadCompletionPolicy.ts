@@ -479,13 +479,32 @@ export function threadSettledFrom<T extends string>(
 }
 
 /**
+ * Whether a client's Undo of a Settle may say so in its reopen. Only a host
+ * that understands the mark records `settledFrom` with a Settle, and a host
+ * that predates it refuses a command that carries a field it does not know, so
+ * a client marks the reopen only when the thread it holds carries the record.
+ * Without the record the mark could put nothing back anyway: the reopen is
+ * then the plain one and counts as activity.
+ */
+export function reopenMayMarkSettleUndo(thread: {
+  readonly settledFrom?: { readonly at: string; readonly activityAt: string } | undefined;
+}): boolean {
+  return thread.settledFrom !== undefined;
+}
+
+/**
  * The activity time a reopen puts back, or `undefined` when the reopen is
  * activity of its own (maintainer decision, 2026-12-21). Only a reopen that
  * says it undoes a Settle restores the time, and only while that Settle is the
- * last thing that happened to the thread: it is still settled at the update
- * time the Settle recorded, and no turn or message has moved since. A
- * deliberate Un-settle, a reopen from a client that predates the marker, and
- * an Undo after anything else touched the thread all count as activity.
+ * last thing that changed the thread: it is still settled at the update time
+ * the Settle recorded. Every message and turn on a settled thread changes that
+ * record (a person's or an agent's turn and an admitted report bring the
+ * thread back; a usage-limit resume and Chat's limit recovery stamp it), and
+ * so does every other command. What the host records beside a turn without
+ * touching the thread (a terminal closing, usage arriving, a session ending, a
+ * review read) is not activity and leaves the Undo free. A deliberate
+ * Un-settle, a reopen from a client that predates the marker, and an Undo
+ * after anything changed the thread all count as activity.
  */
 export function settleUndoActivityTime<T extends string>(
   thread: {
@@ -493,20 +512,12 @@ export function settleUndoActivityTime<T extends string>(
     readonly completedAt?: string | undefined;
     readonly settledFrom?: { readonly at: string; readonly activityAt: T } | undefined;
   },
-  input: {
-    readonly undoesSettle: boolean;
-    /** When a turn or message in the thread last moved, as the host reads it. */
-    readonly lastActivityAt?: string | undefined;
-  },
+  input: { readonly undoesSettle: boolean },
 ): T | undefined {
   const settle = thread.settledFrom;
   if (!input.undoesSettle || settle === undefined) return undefined;
   if (thread.completedAt !== settle.at || thread.updatedAt !== settle.at) return undefined;
-  if (input.lastActivityAt === undefined) return settle.activityAt;
-  const lastActivity = parseInstant(input.lastActivityAt);
-  const settledAt = parseInstant(settle.at);
-  if (lastActivity === undefined || settledAt === undefined) return undefined;
-  return lastActivity > settledAt ? undefined : settle.activityAt;
+  return settle.activityAt;
 }
 
 /** What settled a thread, as the settled notice and the phone row say it. */

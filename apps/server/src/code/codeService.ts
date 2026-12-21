@@ -5027,12 +5027,7 @@ export class CodeService {
                       unsettledAt: updatedAt,
                       // An Undo of the Settle just made leaves the row where it was.
                       ...(command.kind === "reopen-code-thread"
-                        ? reopenUpdate(current, updatedAt, {
-                            undoesSettle: command.undoesSettle,
-                            lastActivityAt: this.#persistence.readCodeThreadActivityTime(
-                              current.id,
-                            ),
-                          })
+                        ? reopenUpdate(current, updatedAt, command.undoesSettle)
                         : {}),
                       version: command.expectedVersion + 1,
                       updatedAt,
