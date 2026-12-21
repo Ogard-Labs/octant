@@ -720,8 +720,9 @@ clickable app and a handoff to code.
   canvas the desktop paints. Play, and Run in a browser, whose sandboxed frame
   the window cannot read, record the browser's capture of this tab once the
   person picks it in the share prompt, cropped to the player with Region
-  Capture; only a Chromium-based browser, or the desktop app, can crop, and
-  elsewhere Record is off and says why.
+  Capture; only a Chromium-based browser, or the desktop app, can crop.
+  Elsewhere there is no Record, and a line under the player's bar says why:
+  "Recording is off: this browser can't limit a recording to the frame."
 
 **Handing off**
 

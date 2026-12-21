@@ -1702,23 +1702,21 @@ describe("recording a prototype running in a browser frame", () => {
     expect(screen.getByRole("button", { name: "Record" })).toBeEnabled();
   });
 
-  it("keeps Record off, and says why, in a browser that cannot record just the frame", async () => {
+  it("offers no Record, and says why, in a browser that cannot record just the frame", async () => {
     runInBrowser(fakeTabCapture({ crops: false }));
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     await screen.findByTitle("Checkout, running prototype");
-    const record = screen.getByRole("button", { name: "Record" });
-    expect(record).toBeDisabled();
-    expect(record).toHaveAccessibleDescription(TAB_RECORDING_UNAVAILABLE.noCrop);
+    expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
+    expect(screen.getByText(TAB_RECORDING_UNAVAILABLE.noCrop)).toBeInTheDocument();
   });
 
-  it("keeps Record off where the browser cannot capture a tab at all", async () => {
+  it("offers no Record where the browser cannot capture a tab at all", async () => {
     // jsdom, like a browser without the share prompt, has no display capture.
     runInBrowser(undefined);
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     await screen.findByTitle("Checkout, running prototype");
-    const record = screen.getByRole("button", { name: "Record" });
-    expect(record).toBeDisabled();
-    expect(record).toHaveAccessibleDescription(TAB_RECORDING_UNAVAILABLE.noCapture);
+    expect(screen.queryByRole("button", { name: "Record" })).toBeNull();
+    expect(screen.getByText(TAB_RECORDING_UNAVAILABLE.noCapture)).toBeInTheDocument();
   });
 });
 

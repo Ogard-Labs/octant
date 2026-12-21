@@ -520,13 +520,13 @@ describe("recording Play", () => {
     expect(FakeMediaRecorder.made).toEqual([]);
   });
 
-  it("keeps Record off, and says why, in a browser that cannot record just the player", async () => {
+  it("offers no Record, and says why under the bar, in a browser that cannot record just the player", async () => {
     const capture = fakeTabCapture({ crops: false });
-    const { player, user } = await play(capture);
-    const record = within(player).getByRole("button", { name: "Record" });
-    expect(record).toBeDisabled();
-    expect(record).toHaveAccessibleDescription(TAB_RECORDING_UNAVAILABLE.noCrop);
-    await user.click(record);
+    const { player } = await play(capture);
+    expect(within(player).queryByRole("button", { name: "Record" })).toBeNull();
+    expect(within(player).getByTestId("tab-record-note")).toHaveTextContent(
+      TAB_RECORDING_UNAVAILABLE.noCrop,
+    );
     expect(capture.asked).toEqual([]);
   });
 });

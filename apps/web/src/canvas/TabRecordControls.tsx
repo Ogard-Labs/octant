@@ -130,14 +130,14 @@ export function useTabRecording(title: string): TabRecorder {
 
 /**
  * Record, or Stop recording, for a player. Where the browser cannot record
- * just the player the button is off, and `TabRecordNote` says why.
+ * just the player there is no button, and `TabRecordNote` says why under the
+ * player's bar: an off button read as one that was on.
  */
 export function TabRecordButton(props: {
   readonly recorder: TabRecorder;
   readonly onRecord: () => void;
   readonly label?: string;
   readonly variant?: "ghost" | "secondary";
-  readonly noteId?: string;
   /** Whether the button says Recording beside itself; a host that says so already passes false. */
   readonly showStatus?: boolean;
 }) {
@@ -164,14 +164,11 @@ export function TabRecordButton(props: {
       </>
     );
   }
-  const unavailable = recorder.support.kind === "unavailable";
+  if (recorder.support.kind === "unavailable") return null;
   return (
     <OctantButton
-      {...(unavailable && props.noteId !== undefined ? { "aria-describedby": props.noteId } : {})}
       data-testid="tab-record"
-      disabled={
-        unavailable || recorder.state.kind === "asking" || recorder.state.kind === "captured"
-      }
+      disabled={recorder.state.kind === "asking" || recorder.state.kind === "captured"}
       onClick={props.onRecord}
       size="sm"
       type="button"
@@ -184,26 +181,24 @@ export function TabRecordButton(props: {
 }
 
 /**
- * Why Record is off, said beside it for as long as it is off, or how the
- * last recording ended, said as it ends; nothing otherwise.
+ * Why there is no Record, said in its place for as long as the browser cannot
+ * record, or how the last recording ended, said as it ends; nothing otherwise.
  */
 export function TabRecordNote(props: {
   readonly recorder: TabRecorder;
   readonly className: string;
-  readonly id?: string;
 }) {
   const { recorder } = props;
-  const id = props.id === undefined ? {} : { id: props.id };
   if (recorder.support.kind === "unavailable") {
     return (
-      <p className={props.className} data-testid="tab-record-note" {...id}>
+      <p className={props.className} data-testid="tab-record-note">
         {recorder.support.reason}
       </p>
     );
   }
   if (recorder.state.kind !== "done") return null;
   return (
-    <p className={props.className} data-testid="tab-record-note" {...id} role="status">
+    <p className={props.className} data-testid="tab-record-note" role="status">
       {recorder.state.message}
     </p>
   );

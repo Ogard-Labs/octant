@@ -194,8 +194,8 @@
 }
 
 /* A player recorded through the browser's capture of this tab: the word
-   beside Stop recording, and below the player why Record is off or how the
-   last recording ended. */
+   beside Stop recording, and under the player's bar why there is no Record
+   or how the last recording ended. */
 .canvas-record__status {
   display: inline-flex;
   align-items: center;
@@ -207,10 +207,13 @@
 
 .canvas-record__note {
   margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-4);
-  border-top: 1px solid var(--oct-border);
   color: var(--oct-muted);
   font-size: var(--oct-text-xs);
+}
+
+.canvas-design-player__body > .canvas-record__note {
+  padding: var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border);
 }
 
 .canvas-design__errors {
@@ -256,8 +259,8 @@
 }
 
 .canvas-design-player__body {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   height: 100%;
 }
 
@@ -314,6 +317,7 @@
 
 .canvas-design-player__stage {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   min-height: 0;

@@ -13,8 +13,8 @@ import { designRecordingFormat, recordDesignStream, type DesignRecording } from 
  * tab. The runtime's media recorder records what the crop leaves, video
  * alone, and the file is saved on this computer and sent nowhere.
  *
- * Only a browser that can crop offers it; elsewhere Record is off and says
- * why. In the desktop app the window's session answers the prompt itself,
+ * Only a browser that can crop offers it; elsewhere there is no Record, and
+ * a line says why in its place. In the desktop app the window's session answers the prompt itself,
  * granting the window's own page alone, as video, on the press.
  */
 
@@ -84,11 +84,11 @@ export type TabRecordingSupport =
   | { readonly kind: "available" }
   | { readonly kind: "unavailable"; readonly reason: string };
 
-/** Why Record is off, in the words the player shows beside it. */
+/** Why there is no Record, in the words the player shows in its place. */
 export const TAB_RECORDING_UNAVAILABLE = {
-  noCapture: "Recording is off in this browser: it cannot record a tab.",
-  noCrop: "Recording is off in this browser: it cannot record just this player.",
-  noFormat: "Recording is off in this browser: it records no video Octant can save.",
+  noCapture: "Recording is off: this browser can't record a tab.",
+  noCrop: "Recording is off: this browser can't limit a recording to the frame.",
+  noFormat: "Recording is off: this browser records no video Octant can save.",
 } as const;
 
 /** Whether this window can record a player, or why not. */

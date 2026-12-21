@@ -4091,9 +4091,10 @@ browser shows its own sharing mark; the browser's **Stop sharing**, **Stop
 recording**, the end of the run, closing the player, or five minutes end it,
 and the video is saved as above. Only a browser with the share prompt, Region
 Capture, and a recorder that writes MP4 or WebM offers it, which today means a
-Chromium-based one; elsewhere **Record** is off, with the reason below the
-player: the browser cannot record a tab, cannot record just this player, or
-records no video Octant can save. In the desktop app the window's own session
+Chromium-based one. Elsewhere there is no **Record**: a line under the
+player's bar says why in its place, "Recording is off: this browser can't
+limit a recording to the frame." (or can't record a tab, or records no video
+Octant can save). An off button read as one that was on. In the desktop app the window's own session
 answers the prompt without the system picker: it grants the asking app
 window's own page, as video, on the person's press, and refuses a frame inside
 the page, any other page, an ask without a press, and any ask for sound, with

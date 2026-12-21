@@ -34,7 +34,7 @@ export const FLOW_BOARD_LINKING_SCENE = "flow-board-linking";
 export const FLOW_BOARD_LINK_MOTION_SCENE = "flow-board-link-motion";
 /** Play in a browser that can record just the player: Record beside Restart. */
 export const FLOW_PLAY_RECORD_SCENE = "flow-play-record";
-/** Play in a browser that cannot crop to the player: Record off, and why at the player's foot. */
+/** Play in a browser that cannot crop to the player: no Record, and why under the bar. */
 export const FLOW_PLAY_RECORD_OFF_SCENE = "flow-play-record-off";
 
 /**

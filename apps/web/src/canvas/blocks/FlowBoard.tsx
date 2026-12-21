@@ -1106,7 +1106,6 @@ function FlowPlayer(props: {
     [stageRef],
   );
   const recorder = useTabRecording(block.title);
-  const recordNoteId = useId();
   const recordPlay = () => {
     void recorder
       .capture()
@@ -1332,7 +1331,7 @@ function FlowPlayer(props: {
               <RotateCcw aria-hidden="true" size={16} />
               Restart
             </OctantButton>
-            <TabRecordButton noteId={recordNoteId} onRecord={recordPlay} recorder={recorder} />
+            <TabRecordButton onRecord={recordPlay} recorder={recorder} />
             <FullscreenButton fullscreen={fullscreen} />
             <OctantButton
               aria-label="Close"
@@ -1345,6 +1344,7 @@ function FlowPlayer(props: {
             </OctantButton>
           </div>
         </header>
+        <TabRecordNote className="canvas-record__note" recorder={recorder} />
         {runtime.statusMessage === undefined ? null : (
           <div
             className="canvas-flow-player__status"
@@ -1474,7 +1474,6 @@ function FlowPlayer(props: {
             </nav>
           )}
         </div>
-        <TabRecordNote className="canvas-record__note" id={recordNoteId} recorder={recorder} />
       </div>
     </OctantDialog>
   );

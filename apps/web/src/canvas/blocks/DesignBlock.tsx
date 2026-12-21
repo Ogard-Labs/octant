@@ -5,7 +5,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -830,7 +829,6 @@ function DesignPlayer({
     [stageRef],
   );
   const recorder = useTabRecording(block.title);
-  const recordNoteId = useId();
   const recordPlay = () => {
     void recorder
       .capture()
@@ -954,9 +952,7 @@ function DesignPlayer({
                 Restart
               </OctantButton>
             )}
-            {slides ? null : (
-              <TabRecordButton noteId={recordNoteId} onRecord={recordPlay} recorder={recorder} />
-            )}
+            {slides ? null : <TabRecordButton onRecord={recordPlay} recorder={recorder} />}
             <FullscreenButton fullscreen={fullscreen} />
             <OctantButton
               aria-label="Close"
@@ -969,6 +965,7 @@ function DesignPlayer({
             </OctantButton>
           </div>
         </header>
+        {slides ? null : <TabRecordNote className="canvas-record__note" recorder={recorder} />}
         <div className="canvas-design-player__stage" ref={holdStage}>
           <div
             className="canvas-design-player__screen"
@@ -1026,9 +1023,6 @@ function DesignPlayer({
             )}
           </aside>
         ) : null}
-        {slides ? null : (
-          <TabRecordNote className="canvas-record__note" id={recordNoteId} recorder={recorder} />
-        )}
       </div>
     </OctantDialog>
   );
@@ -1541,7 +1535,6 @@ function RunningDesignBlock({
   const [recordable] = useState(designRecordingSupported);
   const canRecord = onDesktopSurface && recordable;
   const tabRecorder = useTabRecording(block.title);
-  const tabRecordNoteId = useId();
   // An animation recorded in a browser is captured on the press, then run
   // again from its start, and recorded for its length once its frame is up.
   const tabRecordOnStart = useRef<
@@ -1728,7 +1721,6 @@ function RunningDesignBlock({
           {onDesktopSurface ? null : (
             <TabRecordButton
               label={block.motion === undefined ? "Record" : "Record video"}
-              noteId={tabRecordNoteId}
               onRecord={recordTab}
               recorder={tabRecorder}
               showStatus={false}
@@ -1840,15 +1832,11 @@ function RunningDesignBlock({
           {recording.message}
         </p>
       ) : null}
-      {/* In a browser: why Record is off while the page runs, or how the
+      {/* In a browser: why there is no Record while the page runs, or how the
           last recording ended. */}
       {onDesktopSurface ||
       (state.kind !== "running" && tabRecorder.state.kind !== "done") ? null : (
-        <TabRecordNote
-          className="canvas-design__notice"
-          id={tabRecordNoteId}
-          recorder={tabRecorder}
-        />
+        <TabRecordNote className="canvas-design__notice" recorder={tabRecorder} />
       )}
       {state.kind === "stopped" ? (
         <p className="canvas-design__notice" role="status">
