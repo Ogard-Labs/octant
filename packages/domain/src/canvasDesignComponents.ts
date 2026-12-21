@@ -421,12 +421,13 @@ const STUDIO_COMPONENT_EXPOSES = [
 ];
 
 function componentIdFor(name: string, taken: ReadonlySet<string>): string {
-  const slug =
-    name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 32) || "component";
+  // The first pass leaves at most one dash at either end, so trimming needs no pattern.
+  const dashed = name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  const trimmed = dashed.slice(
+    dashed.startsWith("-") ? 1 : 0,
+    dashed.endsWith("-") ? -1 : undefined,
+  );
+  const slug = trimmed.slice(0, 32) || "component";
   let id = slug;
   for (let index = 2; taken.has(id); index += 1) id = `${slug}-${String(index)}`;
   return id;

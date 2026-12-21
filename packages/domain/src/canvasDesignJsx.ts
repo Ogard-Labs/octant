@@ -27,7 +27,7 @@ function keptInItsElement(code: string): string {
   return code
     .replace(/<\/(script)/gi, "<\\/$1")
     .replace(/<!--/g, "<\\u0021--")
-    .replace(/-->/g, "--\\x3E");
+    .replace(/--(!?)>/g, "--$1\\x3E");
 }
 
 function failedScript(message: string): string {

@@ -372,10 +372,18 @@ const RUNNING = block({
 });
 
 /** What the stand-in page says every second, as a running design's page must. */
-const HEARTBEAT = `const beat = () => parent.postMessage(${JSON.stringify({
+const HEARTBEAT = `const beat = () => parent.postMessage(${scriptLiteral({
   channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
   type: "heartbeat",
 })}, "*"); beat(); setInterval(beat, 1000);`;
+
+/** A value written into script text, with nothing in it that could end the script or a line. */
+function scriptLiteral(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
 
 /**
  * The computer's run host, as much as the run scene needs: it answers with the

@@ -116,6 +116,16 @@ describe("React prototypes", () => {
     expect(script).not.toContain("-->");
   });
 
+  it("writes the other comment end, --!>, so that no browser reads it as one either", async () => {
+    await loadCanvasJsxTransform([prototype(COUNTER)]);
+    const html =
+      canvasDesignWithoutJsx(
+        prototype(`<script type="text/jsx">const y = <i>--!&gt;</i>;</script>`),
+      ).frames[0]?.html ?? "";
+    expect(html).toContain("--!\\x3E");
+    expect(html).not.toContain("--!>");
+  });
+
   it("keeps no transformed script when the page it writes is one the design policy refuses", () => {
     // Here the page names an asset the design does not declare.
     const html = rewriteDesignJsxScripts(
