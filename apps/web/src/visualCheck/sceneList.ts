@@ -358,7 +358,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     narrow: true,
     open: ".pr-redraft__actions button",
     waitFor: ".pr-redraft__comparison textarea",
-    scrollTo: ".pr-redraft__comparison",
+    scrollTo: ".pr-redraft",
   },
   { id: "pull-request-menu", open: 'button[aria-label="More pull request actions"]' },
   // A pull request on the Project's Enterprise host, with the menu that holds
