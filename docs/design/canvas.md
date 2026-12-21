@@ -3555,7 +3555,13 @@ until the person decides on the new one. When no change is left undecided,
 the accepted ones are composed onto the head and written as one version stamped
 `agent-turn` with the agent as its author, checked whole as any version is;
 the rejected ones are never written. If every change is rejected, nothing is
-written.
+written. A chart, metric, or table accepted without the sheet it reads,
+because the person rejected the sheet or accepted its removal, would keep old
+values and a reference to nothing, so the decision that leaves it so is
+refused before anything is written, naming both: "Revenue reads the sheet
+Pipeline, which you rejected. Accept both or reject both." A reference the
+agent itself left without its sheet is the agent's, and Accept all keeps it
+as written.
 
 Only the Canvas's person decides: the window or a person-paired Full device,
 checked on the host before anything is written (threat model row T23).

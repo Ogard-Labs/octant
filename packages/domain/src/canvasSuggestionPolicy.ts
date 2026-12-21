@@ -453,6 +453,84 @@ function refuse(
   return { kind: "rejected", code, message };
 }
 
+interface SheetReference {
+  readonly blockId: string;
+  readonly sheetId: string;
+}
+
+/** The sheet a chart, metric, or table reads, if it reads one. */
+function sheetReadBy(block: CanvasBlock): SheetReference | undefined {
+  if (block.kind !== "chart" && block.kind !== "metric" && block.kind !== "table") {
+    return undefined;
+  }
+  const source = block.sourceSheet;
+  return source === undefined
+    ? undefined
+    : { blockId: String(source.blockId), sheetId: String(source.sheetId) };
+}
+
+function sheetNamed(
+  blocks: ReadonlyArray<CanvasBlock>,
+  reference: SheetReference,
+): string | undefined {
+  for (const block of blocks) {
+    if (block.kind !== "spreadsheet" || String(block.blockId) !== reference.blockId) continue;
+    return block.sheets.find((sheet) => String(sheet.sheetId) === reference.sheetId)?.name;
+  }
+  return undefined;
+}
+
+/** What the review calls a block that reads a sheet. */
+function readerName(block: CanvasBlock): string {
+  if (block.kind === "metric") return String(block.label);
+  if (block.kind === "chart") return block.title ?? block.figure?.caption ?? "A chart";
+  if (block.kind === "table") return block.figure?.caption ?? "A table";
+  return "A block";
+}
+
+/**
+ * Why the accepted set would leave a chart, metric, or table reading a sheet
+ * it no longer holds, or undefined when every reader finds its sheet. A
+ * reader whose sheet is gone keeps the values it last read and a reference to
+ * nothing, so the person decides the two together. Only a decision of the
+ * person's can do this: a reader taken from the agent's side whose sheet the
+ * person rejected, or one kept from the head whose sheet's removal they
+ * accepted. A reference the agent itself left without its sheet is its own,
+ * and Accept all keeps it as the agent wrote it.
+ */
+function sheetLeftOut(
+  base: CanvasDefinition,
+  proposed: CanvasDefinition,
+  accepted: ReadonlySet<string>,
+): string | undefined {
+  const composed = composeBlocks(base.blocks, proposed.blocks, (changeId) =>
+    accepted.has(changeId),
+  );
+  const blocks = composed.map(({ block }) => block);
+  for (const { block, from } of composed) {
+    const reference = sheetReadBy(block);
+    if (reference === undefined || sheetNamed(blocks, reference) !== undefined) continue;
+    const sheet = sheetNamed((from === "base" ? base : proposed).blocks, reference);
+    if (sheet === undefined) continue;
+    if (from === "base") {
+      const agents = proposed.blocks.find(
+        (candidate) => String(candidate.blockId) === String(block.blockId),
+      );
+      const agentsReference = agents === undefined ? undefined : sheetReadBy(agents);
+      if (
+        agentsReference !== undefined &&
+        agentsReference.blockId === reference.blockId &&
+        agentsReference.sheetId === reference.sheetId
+      ) {
+        continue;
+      }
+    }
+    const decided = from === "proposed" ? "you rejected" : "you accepted removing";
+    return `${readerName(block)} reads the sheet ${sheet}, which ${decided}. Accept both or reject both.`;
+  }
+  return undefined;
+}
+
 /**
  * Admit the person's decision on the pending suggestion. Accepting anything,
  * and deciding one change, needs the head the suggestion was made against, so
@@ -460,7 +538,8 @@ function refuse(
  * always open, so a stale suggestion can be cleared. When the decision leaves
  * no change undecided and at least one accepted, the accepted set becomes one
  * `agent-turn` version of the head, the agent's own, checked whole as any
- * revision is.
+ * revision is. A chart, metric, or table the set keeps without the sheet it
+ * reads is refused first, naming both, so the person decides them together.
  */
 export function admitCanvasSuggestionDecision(input: {
   readonly command: unknown;
@@ -518,6 +597,8 @@ export function admitCanvasSuggestionDecision(input: {
     decisions.filter((entry) => entry.decision === "accepted").map((entry) => entry.changeId),
   );
   if (!closed || accepted.size === 0) return { kind: "accepted", decided, closed };
+  const leftOut = sheetLeftOut(head.definition, pending.definition, accepted);
+  if (leftOut !== undefined) return refuse("sheet-left-out", leftOut);
   let version: CanvasVersion;
   try {
     const definition = validateCanvasDefinition(

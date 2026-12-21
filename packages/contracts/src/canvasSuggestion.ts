@@ -223,6 +223,11 @@ export const CanvasSuggestionDenialCode = Schema.Literals([
   "unknown-change",
   /** The accepted changes do not make a Canvas on their own. */
   "invalid-result",
+  /**
+   * An accepted chart, metric, or table reads a sheet the person's decisions
+   * leave out: one they rejected, or whose removal they accepted.
+   */
+  "sheet-left-out",
 ]);
 export type CanvasSuggestionDenialCode = typeof CanvasSuggestionDenialCode.Type;
 

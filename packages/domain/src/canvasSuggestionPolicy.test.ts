@@ -299,6 +299,125 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     });
   });
 
+  const trend = {
+    blockId: "trend",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "bar",
+    title: "Spend by team",
+    series: [],
+    sourceSheet: {
+      blockId: "book",
+      sheetId: "spend",
+      categoryRange: "A1",
+      series: [{ label: "Cost", valueRange: "B1" }],
+    },
+  };
+  /** Decide each change in turn, answering with the last decision's result. */
+  const decideEach = (
+    state: CanvasSuggestionState,
+    from: CanvasDefinition,
+    decisions: ReadonlyArray<readonly [string, "accepted" | "rejected"]>,
+  ) => {
+    let current = state;
+    for (const [changeId, decision] of decisions.slice(0, -1)) {
+      current = applied(
+        current,
+        decide(current, { kind: "change", changeId }, decision, head(from)),
+      );
+    }
+    const [changeId, decision] = decisions.at(-1) ?? ["", "accepted"];
+    return decide(current, { kind: "change", changeId }, decision, head(from));
+  };
+  // DESIGN.md, Voice: the words the interface never uses, as the web's plain
+  // words contract reads them; the review shows a refusal's message as it stands.
+  const notPlain =
+    /\b(hosts?|machines?|servers?|(re)?target(s|ed|ing)?|helpers?|subagents?|tasks?|authoritative)\b/i;
+
+  it("refuses a metric or a chart accepted without the sheet it reads, naming both", () => {
+    const from = definition([text("a", "Alpha")]);
+    const to = validateCanvasDefinition(
+      definition([text("a", "Alpha"), book(100), total("Design cost"), trend], {}, agent),
+    );
+    expect(canvasSuggestionChanges(from, to).map((change) => change.changeId)).toEqual([
+      "block:book",
+      "block:total",
+      "block:trend",
+    ]);
+    const pending = pendingState(to, from);
+    const metricAlone = decideEach(pending, from, [
+      ["block:book", "rejected"],
+      ["block:trend", "rejected"],
+      ["block:total", "accepted"],
+    ]);
+    expect(metricAlone).toEqual({
+      kind: "rejected",
+      code: "sheet-left-out",
+      message: "Design cost reads the sheet Spend, which you rejected. Accept both or reject both.",
+    });
+    const chartAlone = decideEach(pending, from, [
+      ["block:book", "rejected"],
+      ["block:total", "rejected"],
+      ["block:trend", "accepted"],
+    ]);
+    expect(chartAlone).toEqual({
+      kind: "rejected",
+      code: "sheet-left-out",
+      message:
+        "Spend by team reads the sheet Spend, which you rejected. Accept both or reject both.",
+    });
+    for (const refused of [metricAlone, chartAlone]) {
+      expect(refused.kind === "rejected" ? refused.message : "").not.toMatch(notPlain);
+    }
+    // Both accepted, or both rejected, closes it; so does Accept all.
+    expect(
+      decideEach(pending, from, [
+        ["block:book", "accepted"],
+        ["block:trend", "rejected"],
+        ["block:total", "accepted"],
+      ]),
+    ).toMatchObject({ kind: "accepted", closed: true });
+    expect(
+      decideEach(pending, from, [
+        ["block:book", "rejected"],
+        ["block:trend", "rejected"],
+        ["block:total", "rejected"],
+      ]),
+    ).toMatchObject({ kind: "accepted", closed: true });
+    expect(decide(pending, { kind: "all" }, "accepted", head(from))).toMatchObject({
+      kind: "accepted",
+      closed: true,
+    });
+  });
+
+  it("refuses a reader kept from the head whose sheet's removal was accepted, but not the agent's own", () => {
+    const from = validateCanvasDefinition(
+      definition([text("a", "Alpha"), book(100), total("Design cost")]),
+    );
+    // The agent removes the sheet and the metric that reads it.
+    const both = definition([text("a", "Alpha")], {}, agent);
+    const refused = decideEach(pendingState(both, from), from, [
+      ["block:book", "accepted"],
+      ["block:total", "rejected"],
+    ]);
+    expect(refused).toEqual({
+      kind: "rejected",
+      code: "sheet-left-out",
+      message:
+        "Design cost reads the sheet Spend, which you accepted removing. Accept both or reject both.",
+    });
+    expect(refused.kind === "rejected" ? refused.message : "").not.toMatch(notPlain);
+    // The agent removes the sheet and leaves the metric reading it: that
+    // reference is the agent's own, so Accept all keeps it as written.
+    const sheetOnly = definition([text("a", "Alpha"), total("Design cost")], {}, agent);
+    expect(canvasSuggestionChanges(from, sheetOnly)).toEqual([
+      { changeId: "block:book", kind: "removed", blockId: "book" },
+    ]);
+    expect(
+      decide(pendingState(sheetOnly, from), { kind: "all" }, "accepted", head(from)),
+    ).toMatchObject({ kind: "accepted", closed: true });
+  });
+
   const acme = { name: "Acme", source: "DESIGN.md", brand: { "color-primary": "#1a73e8" } };
   const site = {
     name: "Site",
