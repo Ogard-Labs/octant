@@ -987,6 +987,70 @@ describe("admitCanvasDocumentRevision and applyCanvasBlockEdits", () => {
     expect(accepted.next.sequence).toBe(2);
     expect(accepted.next.definition.title).toBe("Updated Launch Review");
   });
+
+  it("refuses a flow link to the screen itself, to a screen the flow lacks, or under a taken id, before any version", () => {
+    const head = deckVersion();
+    const second = {
+      blockId: "second" as never,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "mockup" as const,
+      device: "phone" as const,
+      title: "Second",
+      nodes: [{ nodeId: "window" as never, component: "window" as const, label: "Second" }],
+    };
+    const revise = (edges: ReadonlyArray<Record<string, string>>) =>
+      admitCanvasDocumentRevision(
+        {
+          kind: "canvas-document-revise",
+          canvasId: ids.canvas,
+          versionId: ids.nextVersion,
+          blocks: [
+            ...head.definition.blocks,
+            second,
+            {
+              blockId: "app-flow",
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "flow",
+              title: "App flow",
+              screens: [
+                { screenId: "s1", blockId: "screen" },
+                { screenId: "s2", blockId: "second" },
+              ],
+              edges,
+            },
+          ],
+          actor,
+          expectedSequence: 1,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          issuedAt: now,
+        },
+        head,
+        ids.nextVersion,
+        "2026-08-01T21:00:01.000Z" as never,
+      );
+
+    const linked = revise([
+      { edgeId: "link-1", fromScreenId: "s1", toScreenId: "s2", transition: "push" },
+    ]);
+    expect(linked.kind).toBe("accepted");
+    expect(revise([{ edgeId: "link-1", fromScreenId: "s1", toScreenId: "s1" }])).toMatchObject({
+      kind: "rejected",
+      message: expect.stringContaining("from a screen to itself"),
+    });
+    expect(revise([{ edgeId: "link-1", fromScreenId: "s1", toScreenId: "s9" }])).toMatchObject({
+      kind: "rejected",
+      message: expect.stringContaining("to a screen it does not hold"),
+    });
+    expect(
+      revise([
+        { edgeId: "link-1", fromScreenId: "s1", toScreenId: "s2" },
+        { edgeId: "link-1", fromScreenId: "s2", toScreenId: "s1" },
+      ]),
+    ).toMatchObject({
+      kind: "rejected",
+      message: expect.stringContaining("two edges with the id link-1"),
+    });
+  });
 });
 
 function deckVersion(): CanvasVersion {

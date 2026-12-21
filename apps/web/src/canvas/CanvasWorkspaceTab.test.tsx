@@ -403,6 +403,78 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => expect(client.get).toHaveBeenCalledTimes(2));
   });
 
+  it("writes a link drawn on a flow's board as the person's document revision", async () => {
+    const mockup = (blockId: string, title: string) =>
+      decodeCanvasBlock({
+        schemaVersion: CANVAS_SCHEMA_VERSION,
+        blockId,
+        kind: "mockup",
+        device: "phone",
+        title,
+        nodes: [{ nodeId: "window", component: "window", label: title }],
+      });
+    const flowVersion = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: {
+          ...readyVersion.version.definition,
+          blocks: [
+            mockup("search", "Search"),
+            mockup("results", "Results"),
+            decodeCanvasBlock({
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              blockId: "app-flow",
+              kind: "flow",
+              title: "Search flow",
+              screens: [
+                { screenId: "s1", blockId: "search" },
+                { screenId: "s2", blockId: "results" },
+              ],
+              edges: [],
+            }),
+          ],
+        },
+      },
+    };
+    const reviseDocument = vi.fn<NonNullable<CanvasClient["reviseDocument"]>>(async (request) => ({
+      kind: "accepted" as const,
+      canvasId: quarterlyCanvasId,
+      versionId: request.versionId,
+      sequence: quarterlyInventoryEntry.currentSequence + 1,
+    }));
+    const client = createCanvasClient(flowVersion, undefined, {
+      reviseDiagramLayout: vi.fn(),
+      reviseDocument,
+    });
+    const user = userEvent.setup();
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Link Search to a screen" }));
+    await user.click(screen.getByRole("button", { name: "Link Search to Results" }));
+
+    await waitFor(() => expect(reviseDocument).toHaveBeenCalledTimes(1));
+    const command = reviseDocument.mock.calls[0]?.[0];
+    expect(command).toMatchObject({
+      kind: "canvas-document-revise",
+      canvasId: quarterlyCanvasId,
+      expectedSequence: quarterlyInventoryEntry.currentSequence,
+      // The person's edit, never the creating agent's provenance.
+      actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+    });
+    const written = command?.blocks.find((block) => block.kind === "flow");
+    expect(
+      written?.kind === "flow"
+        ? written.edges.map((edge) => [String(edge.fromScreenId), String(edge.toScreenId)])
+        : [],
+    ).toEqual([["s1", "s2"]]);
+    // Every other block is written as it was.
+    expect(command?.blocks.map((block) => String(block.blockId))).toEqual([
+      "search",
+      "results",
+      "app-flow",
+    ]);
+  });
+
   it("keeps a board read-only while an older version is selected", async () => {
     const reviseDiagramLayout = vi.fn();
     const olderVersionId = "45454545-4545-4545-8545-454545454545";

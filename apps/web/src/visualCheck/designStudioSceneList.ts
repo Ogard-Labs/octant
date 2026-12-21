@@ -28,6 +28,10 @@ export const DESIGN_STUDIO_SEND_TO_PHONE_SCENE = "design-studio-send-to-phone";
 export const DESIGN_STUDIO_CONNECT_SCENE = "design-studio-connect";
 /** Prototype: a button linked to a frame that pushes in, named on the frame and in the panel. */
 export const DESIGN_STUDIO_TRANSITION_SCENE = "design-studio-transition";
+/** A flow board choosing where a screen's link goes: Link here on every other screen. */
+export const FLOW_BOARD_LINKING_SCENE = "flow-board-linking";
+/** A flow board's chosen link, with the motion Play moves along it in with. */
+export const FLOW_BOARD_LINK_MOTION_SCENE = "flow-board-link-motion";
 
 /**
  * Design Studio's ways to work with the agent and hand a design on, kept apart
@@ -77,4 +81,15 @@ export const DESIGN_STUDIO_SCENES: ReadonlyArray<SceneMeta> = [
     hover: '[data-testid="design-studio-overlay-pricing"]',
   },
   { id: DESIGN_STUDIO_TRANSITION_SCENE, waitFor: '[data-testid="design-studio-link-motion"]' },
+  {
+    id: FLOW_BOARD_LINKING_SCENE,
+    open: '[aria-label="Link Search to a screen"]',
+    waitFor: "[data-link-to]",
+  },
+  {
+    id: FLOW_BOARD_LINK_MOTION_SCENE,
+    // The link's caption: a click on it chooses the link, as one on its line does.
+    open: '[data-edge-id="open"] text',
+    waitFor: '[data-testid="canvas-flow-link-panel"]',
+  },
 ];

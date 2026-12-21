@@ -3,11 +3,11 @@
 **Status: accepted as direction (maintainer, 2026-12-19). Phases 1, looks,
 2, decks and the kit, 3, the generator and library, 4, finished documents,
 5, the document editor, 6, sheets, 7, dashboards, 8, PowerPoint export and
-PDF for every artifact with selectable slides and design frames, and 13,
-whiteboards, more charts, data stories, and sheet tools, are built, and so are
-parts of 9 (the library kit and brand on running designs), of 10 (quick
-starts, imports, addressing comments, and copying out), of 11 and 12 (Design
-Studio, all but linking a flow's screens from Studio), and of 14 (motion,
+PDF for every artifact with selectable slides and design frames, 11 and 12,
+Design Studio, and 13, whiteboards, more charts, data stories, and sheet
+tools, are built, and so are parts of 9 (the library kit and brand on running
+designs), of 10 (quick starts, imports, addressing comments, and copying
+out), and of 14 (motion,
 recording in the desktop app, and running designs that read the Canvas's own
 tables and sheets); nothing else here is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
@@ -694,9 +694,12 @@ clickable app and a handoff to code.
   (cut, fade, or push) on a frame's link and, at Canvas schema version 52, on
   a flow's edge, which Play, the flow's exported site, and the board draw
   ([Canvas: Flow blocks](canvas.md#flow-blocks)). A share drops the motion as
-  it drops a deck's transition, so it needs no share version. Linking a flow's
-  screens from Studio remains: a design a flow places is drawn by that flow
-  and never opens in Studio, so the agent sets a flow's edges. Play runs it.
+  it drops a deck's transition, so it needs no share version. A design a flow
+  places is drawn by that flow and never opens in Studio, so a flow's screens
+  are linked on the flow's own board (built): a handle beside each screen is
+  dragged to another, or pressed to choose one with Link here, and a chosen
+  link takes its motion or is removed, written as the person's document
+  revision. Play runs it.
 - **React prototypes.** An agent may write a running design as React
   components in JSX, because that is what agents write best. The host turns the
   JSX into plain script with a pinned transform (Sucrase, MIT) when it serves the
@@ -800,6 +803,7 @@ public share service without script ([Public links](#public-links)).
 | Whiteboards                         | Yes                  | Yes                                           | Yes                                           | Yes, drawn without script         | Yes                         | Yes                         | No                                   |
 | Studio components and interactions  | Yes                  | As drawn frames                               | As drawn frames                               | As drawn frames                   | Yes                         | Yes                         | PPTX pictures                        |
 | Flow and frame transitions          | Yes, in Play         | Cuts                                          | Cuts                                          | Cuts                              | A flow's site alone         | Still                       | Still                                |
+| Linking flow screens                | Yes, where editable  | The links, as drawn                           | The links, as drawn                           | The links, as drawn               | The site's links            | The links, as drawn         | Still                                |
 | React prototypes, motion, data apps | After Run, contained | Still                                         | Still, or Run where the viewer runs that tier | Still, then Run                   | The running page, sandboxed | Still; motion also as video | Still                                |
 | Generated looks and templates       | Yes                  | Their artifacts, as above                     | As above                                      | As above                          | As above                    | As above                    | As above                             |
 
@@ -895,7 +899,8 @@ that changes what people can do links a user guide PR.
     Sending a design to a paired phone through Continue on phone is built
     since, with no schema change. Dragging to connect, and transitions on a
     frame's link and on a flow's edge at Canvas schema 52 with no new share
-    version, are built since. Linking a flow's screens from Studio remains.
+    version, are built since. Linking a flow's screens, on the flow's own
+    board rather than in Studio, is built since with no schema change.
 12. **Design Studio, second part (built).** Components and instances at Canvas
     schema 43, and React prototypes with their pinned transform at Canvas
     schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the

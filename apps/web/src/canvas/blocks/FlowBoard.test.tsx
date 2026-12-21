@@ -8,7 +8,7 @@ import {
 import { describe, expect, it, vi } from "vitest";
 import { CanvasDocument } from "../CanvasDocument";
 import { canvasFixture } from "../test-fixtures";
-import { FlowBoard, flowDesignHotspotTarget } from "./FlowBoard";
+import { FlowBoard, flowDesignHotspotTarget, linkFlowScreens, retimeFlowEdge } from "./FlowBoard";
 import type { DiagramBoardLayoutRuntime } from "./DiagramBoard";
 
 const base = { schemaVersion: canvasFixture.schemaVersion };
@@ -166,6 +166,200 @@ describe("flow board", () => {
       .map((part) => Number(part.trim()));
     expect(width).toBeGreaterThan(0);
     expect(height).toBeGreaterThan(width ?? 0);
+  });
+});
+
+describe("linking flow screens on the board", () => {
+  const accepted = () => Promise.resolve({ kind: "accepted" as const });
+
+  function linkRuntime(
+    onReviseFlowEdges: NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>,
+  ): DiagramBoardLayoutRuntime {
+    return { onRevise: vi.fn(accepted), onReviseFlowEdges };
+  }
+
+  function withEdges(edges: ReadonlyArray<Record<string, unknown>>): CanvasFlowBlock {
+    const decoded = decodeCanvasBlock({
+      ...base,
+      blockId: "app-flow",
+      kind: "flow",
+      title: "Search flow",
+      screens: [
+        { screenId: "s1", blockId: "search" },
+        { screenId: "s2", blockId: "results" },
+      ],
+      edges,
+    });
+    if (decoded.kind !== "flow") throw new Error("expected a flow block");
+    return decoded;
+  }
+
+  it("links one screen to another from its handle with the keyboard alone", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    const user = userEvent.setup();
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    screen.getByRole("button", { name: "Link Results to a screen" }).focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Link Results to a screen: drop it on one, or choose Link here. Esc cancels.",
+    );
+    // Choosing starts on the first other screen's Link here.
+    const here = screen.getByRole("button", { name: "Link Results to Search" });
+    expect(here).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(1));
+    const [blockId, edges] = onReviseFlowEdges.mock.calls[0] ?? [];
+    expect(String(blockId)).toBe("app-flow");
+    expect(
+      edges?.map((edge) => [
+        String(edge.edgeId),
+        String(edge.fromScreenId),
+        String(edge.toScreenId),
+      ]),
+    ).toEqual([
+      ["run", "s1", "s2"],
+      ["link-1", "s2", "s1"],
+    ]);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("ends the choice with Esc and returns to the handle, writing nothing", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    const user = userEvent.setup();
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    const handle = screen.getByRole("button", { name: "Link Search to a screen" });
+    await user.click(handle);
+    expect(screen.getByRole("button", { name: "Link Search to Results" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("button", { name: "Link Search to Results" })).toBeNull();
+    expect(handle).toHaveFocus();
+    expect(onReviseFlowEdges).not.toHaveBeenCalled();
+  });
+
+  it("links a handle dragged onto another screen", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    render(
+      <FlowBoard
+        block={withEdges([])}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    const results = screen.getByRole("button", { name: "Results screen" });
+    Object.defineProperty(document, "elementFromPoint", {
+      configurable: true,
+      value: () => results,
+    });
+    try {
+      const handle = screen.getByRole("button", { name: "Link Search to a screen" });
+      fireEvent.pointerDown(handle, { button: 0, clientX: 10, clientY: 10, pointerId: 1 });
+      fireEvent.pointerMove(handle, { clientX: 200, clientY: 40, pointerId: 1 });
+      expect(screen.getByRole("status")).toBeTruthy();
+      fireEvent.pointerUp(handle, { clientX: 200, clientY: 40, pointerId: 1 });
+      await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(1));
+      const edges = onReviseFlowEdges.mock.calls[0]?.[1];
+      expect(edges?.map((edge) => [String(edge.fromScreenId), String(edge.toScreenId)])).toEqual([
+        ["s1", "s2"],
+      ]);
+    } finally {
+      Reflect.deleteProperty(document, "elementFromPoint");
+    }
+  });
+
+  it("chooses the motion a link moves in with, a cut writing none, and removes a link", async () => {
+    const onReviseFlowEdges =
+      vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(accepted);
+    const user = userEvent.setup();
+    const block = withEdges([
+      { edgeId: "next", fromScreenId: "s1", toScreenId: "s2", transition: "push" },
+    ]);
+    render(
+      <FlowBoard
+        block={block}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    const link = screen.getByRole("button", { name: "Link from Search to Results" });
+    expect(link).toHaveAttribute("aria-pressed", "false");
+    // A link is chosen from the keyboard as from the pointer.
+    fireEvent.keyDown(link, { key: "Enter" });
+    expect(link).toHaveAttribute("aria-pressed", "true");
+    const panel = screen.getByRole("group", { name: "Link from Search to Results" });
+    await user.click(within(panel).getByRole("combobox", { name: "How Play moves to Results" }));
+    await user.click(await screen.findByRole("option", { name: "Cut" }));
+    await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(1));
+    const cut = onReviseFlowEdges.mock.calls[0]?.[1]?.[0];
+    expect(String(cut?.edgeId)).toBe("next");
+    expect(cut !== undefined && "transition" in cut).toBe(false);
+
+    await user.click(within(panel).getByRole("button", { name: "Remove link" }));
+    await waitFor(() => expect(onReviseFlowEdges).toHaveBeenCalledTimes(2));
+    expect(onReviseFlowEdges.mock.calls[1]?.[1]).toEqual([]);
+  });
+
+  it("says why the host refused a link and keeps the board as it was", async () => {
+    const onReviseFlowEdges = vi.fn<NonNullable<DiagramBoardLayoutRuntime["onReviseFlowEdges"]>>(
+      () =>
+        Promise.resolve({
+          kind: "denied" as const,
+          message: "The flow changed on this computer and was reloaded. Link it again.",
+        }),
+    );
+    const user = userEvent.setup();
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={linkRuntime(onReviseFlowEdges)}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Link Results to a screen" }));
+    await user.click(screen.getByRole("button", { name: "Link Results to Search" }));
+    expect(
+      await screen.findByText("The flow changed on this computer and was reloaded. Link it again."),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("canvas-flow-link-panel")).toBeNull();
+  });
+
+  it("offers no link handles or link controls where the host cannot write the flow", () => {
+    render(
+      <FlowBoard
+        block={flow}
+        blocks={[searchMockup, resultsMockup]}
+        layoutRuntime={{ onRevise: vi.fn(accepted) }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /to a screen$/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Link from/ })).toBeNull();
+  });
+
+  it("selects the flow's own link between two screens rather than writing a second", () => {
+    const block = withEdges([
+      { edgeId: "link-1", fromScreenId: "s1", toScreenId: "s2" },
+      { edgeId: "tap", fromScreenId: "s1", toScreenId: "s2", fromNodeId: "go" },
+    ]);
+    expect(linkFlowScreens(block, "s1", "s2")).toEqual({ kind: "existing", edgeId: "link-1" });
+    const added = linkFlowScreens(block, "s2", "s1");
+    expect(added.kind === "added" ? added.edgeId : undefined).toBe("link-2");
+    expect(linkFlowScreens(block, "s1", "s1").kind).toBe("refused");
+    expect(retimeFlowEdge(block, "link-1", "fade")[0]?.transition).toBe("fade");
+    expect(retimeFlowEdge(block, "tap", "push")[0]).toBe(block.edges[0]);
   });
 });
 

@@ -1,4 +1,8 @@
-import type { CanvasDiagramBlock } from "@octant/contracts/canvas";
+import type {
+  CanvasDiagramBlock,
+  CanvasFlowBlock,
+  CanvasFlowEdge,
+} from "@octant/contracts/canvas";
 import type { CanvasDiagramNodePosition } from "@octant/contracts/canvas-board";
 import {
   CANVAS_DIAGRAM_ICON_PATHS,
@@ -31,6 +35,17 @@ export interface DiagramBoardLayoutRuntime {
   readonly onRevise: (
     blockId: CanvasDiagramBlock["blockId"],
     positions: ReadonlyArray<CanvasDiagramNodePosition>,
+  ) => Promise<
+    { readonly kind: "accepted" } | { readonly kind: "denied"; readonly message: string }
+  >;
+  /**
+   * Writes a flow's links as the person drew them on its board, as their own
+   * document edit; the host refuses links the flow cannot hold before it
+   * writes anything. Absent where the board cannot change the flow.
+   */
+  readonly onReviseFlowEdges?: (
+    blockId: CanvasFlowBlock["blockId"],
+    edges: ReadonlyArray<CanvasFlowEdge>,
   ) => Promise<
     { readonly kind: "accepted" } | { readonly kind: "denied"; readonly message: string }
   >;

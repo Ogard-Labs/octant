@@ -40,6 +40,8 @@ import {
   DESIGN_STUDIO_RUN_SCENE,
   DESIGN_STUDIO_SEND_TO_PHONE_SCENE,
   DESIGN_STUDIO_TRANSITION_SCENE,
+  FLOW_BOARD_LINK_MOTION_SCENE,
+  FLOW_BOARD_LINKING_SCENE,
 } from "./designStudioSceneList";
 import { modelPickerGroups } from "./fixtures";
 import { drawn } from "./surfaceScenes";
@@ -594,6 +596,85 @@ const desktopRun: DesignRunRuntime = {
   runsOnOpen: true,
 };
 
+/**
+ * A trip app's three phone screens as a flow the person can link on its
+ * board: Search to Results through its button, Results to Trip by a plain
+ * link that pushes in.
+ */
+const linkFlow = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Trip app",
+  provenance: chatProvenance,
+  sourceManifest: [],
+  blocks: [
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "search",
+      kind: "mockup",
+      device: "phone",
+      title: "Search",
+      nodes: [
+        { nodeId: "window", component: "window", label: "Search" },
+        { nodeId: "where", parentId: "window", component: "form-field", label: "Where to?" },
+        { nodeId: "when", parentId: "window", component: "form-field", label: "When" },
+        { nodeId: "go", parentId: "window", component: "button", label: "Find trips" },
+      ],
+    },
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "results",
+      kind: "mockup",
+      device: "phone",
+      title: "Results",
+      nodes: [
+        { nodeId: "window", component: "window", label: "Results" },
+        { nodeId: "list", parentId: "window", component: "list", label: "Trips" },
+        { nodeId: "lisbon", parentId: "list", component: "list-row", label: "Lisbon, 4 nights" },
+        { nodeId: "porto", parentId: "list", component: "list-row", label: "Porto, 3 nights" },
+      ],
+    },
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "trip",
+      kind: "mockup",
+      device: "phone",
+      title: "Trip",
+      nodes: [
+        { nodeId: "window", component: "window", label: "Lisbon" },
+        { nodeId: "photo", parentId: "window", component: "image-placeholder", label: "Lisbon" },
+        { nodeId: "book", parentId: "window", component: "button", label: "Book" },
+      ],
+    },
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "trip-flow",
+      kind: "flow",
+      title: "Trip flow",
+      screens: [
+        { screenId: "search", blockId: "search" },
+        { screenId: "results", blockId: "results" },
+        { screenId: "trip", blockId: "trip" },
+      ],
+      edges: [
+        {
+          edgeId: "find",
+          fromScreenId: "search",
+          toScreenId: "results",
+          fromNodeId: "go",
+          label: "Find trips",
+        },
+        { edgeId: "open", fromScreenId: "results", toScreenId: "trip", transition: "push" },
+      ],
+    },
+  ],
+});
+
+/** A host that writes nothing: the scenes stop at the choice the person makes. */
+const linkRuntime = {
+  onRevise: async () => ({ kind: "accepted" as const }),
+  onReviseFlowEdges: async () => ({ kind: "accepted" as const }),
+};
+
 /** The landing frame once its page has loaded and its layers were measured. */
 const LANDING_MEASURED = '[data-studio-frame="landing"] [data-measured="true"]';
 /** Both frames measured, and the selected button's link handle drawn from its box. */
@@ -685,6 +766,14 @@ export const DESIGN_STUDIO_RENDERERS = [
       />
     ),
     settled: drawn(PROTOTYPE_MEASURED),
+  },
+  {
+    id: FLOW_BOARD_LINKING_SCENE,
+    render: () => <CanvasDocument definition={linkFlow} layoutRuntime={linkRuntime} />,
+  },
+  {
+    id: FLOW_BOARD_LINK_MOTION_SCENE,
+    render: () => <CanvasDocument definition={linkFlow} layoutRuntime={linkRuntime} />,
   },
   {
     id: DESIGN_RECORDING_SCENE,

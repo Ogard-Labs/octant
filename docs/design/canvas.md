@@ -1826,6 +1826,29 @@ journals nothing beyond the edge, and a share drops it with the deck's
 transition, so a shared or public flow moves as cuts and the share keeps
 share version 32, naming a version 52 block as version 51.
 
+**Linking on the board.** Where the surface can edit the Canvas (the board
+can be dragged and the person's document revision is offered), each screen
+carries a link handle just past its right side, at the height its links
+leave from. It shows while the screen is hovered or holds focus, and always
+on a screen nothing hovers. Dragged onto another screen and released, it
+writes a link from one to the other; pressed, or reached from the keyboard,
+it offers Link here on every other screen, focus moves to the first, and Esc
+ends the choice and returns to the handle. The board writes a screen-level
+edge named by the first free `link-<n>`, or chooses the flow's own plain
+link between the two screens rather than writing a second; a hotspot's link
+is written where the hotspot lives, in its mockup or design frame. Each link
+is a control: chosen with a click or Enter, it draws in the accent, and a row
+under the board names it and offers **Moves in with** Cut, Fade, or Push (a
+cut writes no `transition`) and Remove link; Esc lets it go. The write is the
+person's whole-document revision (`canvas-document-revise`), which the
+policy admits as any person's edit and refuses whole, before anything is
+journaled, for a link from a screen to itself, to a screen the flow does not
+hold, under an id the flow already uses, past 96 links, or on a stale
+sequence; the board says why and keeps the flow as it was, and a stale write
+reloads the Canvas first. Linking grants nothing a document edit does not: a
+paired browser offers it only where it already offers the person's document
+edits, and a shared snapshot or a public page draws the links as lines.
+
 A design frame's link carries its motion in its own markup:
 `data-octant-transition="fade"` or `"push"` on the `<a href="#frameId">`.
 Older readers ignore the attribute and cut, so it needs no Canvas version.

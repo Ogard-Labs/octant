@@ -19,3 +19,118 @@
   min-width: 0;
   min-height: 0;
 }
+
+/* Linking. Beside each screen, at the height its links leave from, a handle
+   draws a link to another screen: dragged to one, or pressed to offer Link
+   here on the rest. It shows while the screen is hovered or holds focus, and
+   always where nothing hovers. */
+.canvas-flow-board__link-handle {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px;
+  min-height: 20px;
+  padding: 0;
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-accent);
+  color: var(--oct-accent-on);
+  cursor: crosshair;
+  opacity: 0;
+}
+
+.canvas-flow-board__node:hover .canvas-flow-board__link-handle,
+.canvas-flow-board__node:focus-within .canvas-flow-board__link-handle,
+.canvas-flow-board__link-handle[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.canvas-flow-board__link-handle[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--oct-accent-soft);
+}
+
+@media (hover: none) {
+  .canvas-flow-board__link-handle {
+    opacity: 1;
+  }
+}
+
+.canvas-flow-board[data-linking="true"] .canvas-board__svg {
+  cursor: crosshair;
+}
+
+/* Every screen a link could end on is marked around what it draws. */
+.canvas-flow-board__node[data-link-candidate="true"] .canvas-flow-board__screen > :first-child {
+  outline: 2px dashed var(--oct-accent);
+  outline-offset: 3px;
+}
+
+.canvas-flow-board__link-target {
+  display: grid;
+  place-items: center;
+  height: 100%;
+}
+
+.canvas-flow-board__link-line {
+  stroke: var(--oct-accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  pointer-events: none;
+}
+
+.canvas-flow-board__link-hint {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A link is a control where the board can link: a wider stroke no one sees
+   takes the pointer, and the chosen link draws in the accent. */
+.canvas-flow-board__link {
+  cursor: pointer;
+}
+
+.canvas-flow-board__link-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 12;
+  pointer-events: stroke;
+}
+
+.canvas-flow-board__link:hover .canvas-flow-board__edge,
+.canvas-flow-board__link[data-selected="true"] .canvas-flow-board__edge {
+  stroke-width: 2.5;
+}
+
+.canvas-flow-board__link[data-selected="true"] .canvas-flow-board__edge {
+  stroke: var(--oct-accent);
+}
+
+.canvas-flow-board__link-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--oct-space-2) var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-sm);
+  background: var(--oct-surface);
+}
+
+.canvas-flow-board__link-name {
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+}
+
+.canvas-flow-board__link-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-xs);
+}

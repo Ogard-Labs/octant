@@ -926,6 +926,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // drags the version that exists.
   const layoutRuntime = useMemo<DiagramBoardLayoutRuntime | undefined>(() => {
     const reviseDiagramLayout = props.client?.reviseDiagramLayout;
+    const reviseFlowDocument = props.client?.reviseDocument;
     if (
       reviseDiagramLayout === undefined ||
       reviseBase === null ||
@@ -981,6 +982,63 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         }
         return { kind: "denied", message: result.message };
       },
+      // A link drawn on a flow's board is the person's own document edit:
+      // the host checks the flow still holds every screen it joins, and
+      // refuses the edit before it writes anything.
+      ...(reviseFlowDocument === undefined
+        ? {}
+        : {
+            onReviseFlowEdges: async (blockId, edges) => {
+              const commitClient = props.client;
+              const commitCanvasId = props.tab.canvasId;
+              const baseDefinition = definitionRef.current;
+              if (baseDefinition === undefined) {
+                return { kind: "denied", message: "The Canvas is still loading. Try again." };
+              }
+              const blocks = baseDefinition.blocks.map((block) =>
+                String(block.blockId) === String(blockId) && block.kind === "flow"
+                  ? { ...block, edges: [...edges] }
+                  : block,
+              );
+              const nextVersionId = decodeCanvasVersionId(globalThis.crypto.randomUUID());
+              noteLocalVersionId(String(nextVersionId));
+              const result = await reviseFlowDocument({
+                kind: "canvas-document-revise",
+                canvasId: commitCanvasId,
+                versionId: nextVersionId,
+                blocks,
+                actor: LOCAL_PERSON,
+                expectedSequence,
+                schemaVersion: CANVAS_SCHEMA_VERSION,
+                issuedAt: decodeUtcTimestamp(new Date().toISOString()),
+              });
+              if (result.kind === "accepted") {
+                await reloadOrReconcileAcceptedVersion({
+                  client: commitClient,
+                  canvasId: commitCanvasId,
+                  versionId: result.versionId,
+                  sequence: result.sequence,
+                  savedDefinition: { ...baseDefinition, blocks },
+                });
+                return { kind: "accepted" };
+              }
+              if (result.denialCode === "stale-version") {
+                const loaded = await loadCanvas();
+                if (loaded.kind !== "unavailable") {
+                  await loadHistory();
+                  await loadExportOffers();
+                }
+                return {
+                  kind: "denied",
+                  message:
+                    loaded.kind === "ready"
+                      ? "The flow changed on this computer and was reloaded. Link it again."
+                      : "The flow changed on this computer, but reloading it failed. Try again.",
+                };
+              }
+              return { kind: "denied", message: result.message };
+            },
+          }),
     };
   }, [
     expectedSequence,
