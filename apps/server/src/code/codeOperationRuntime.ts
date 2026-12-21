@@ -2052,11 +2052,7 @@ export function createCodeOperationRuntime(
   const gitService = new GitService(observation, mutation);
   const git = {
     ...codeOperationGitPort(gitService),
-    draft: (input: {
-      readonly thread: CodeThread;
-      readonly checkoutRoot: string;
-      readonly purpose: "commit-message" | "pull-request";
-    }) => draftDeliveryText(options, gitService, input),
+    draft: (input) => draftDeliveryText(options, gitService, input),
   } satisfies CodeOperationGitPort;
   const pullRequests = options.pullRequestPort ?? createPullRequestPort(options);
   const reviewFindings = new ReviewFindingService({
@@ -12116,14 +12112,18 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
 async function draftDeliveryText(
   options: CodeOperationRuntimeOptions,
   git: GitService,
-  input: {
-    readonly thread: CodeThread;
-    readonly checkoutRoot: string;
-    readonly purpose: "commit-message" | "pull-request";
-  },
+  input: GitDraftInput,
 ): Promise<CodeGitDraftResult> {
   const observed = await git.observe(input.checkoutRoot);
   if (observed.status !== "ready") return { status: "unavailable" };
+  const review = input.reviewedPullRequest;
+  if (
+    review !== undefined &&
+    (observed.head.kind !== "branch" ||
+      observed.head.name !== review.headBranch ||
+      observed.head.oid !== review.headSha)
+  )
+    return { status: "unavailable" };
   // Each purpose gets the changes it is actually about. The working-tree diff
   // is neither: it would let a commit message describe unstaged work that the
   // commit will not carry, and it would call a branch whose changes are already
@@ -12176,10 +12176,22 @@ async function draftDeliveryText(
   return body.length === 0 ? draft : { ...draft, body };
 }
 
+type GitDraftInput = Parameters<NonNullable<CodeOperationGitPort["draft"]>>[0];
+
+function draftTarget({
+  thread,
+  reviewedPullRequest,
+}: Pick<GitDraftInput, "thread" | "reviewedPullRequest">) {
+  // A stack or a retarget can change the base after the thread was created.
+  return reviewedPullRequest === undefined
+    ? thread.deliveryTarget
+    : { ...thread.deliveryTarget, proposedBaseBranch: reviewedPullRequest.baseBranch };
+}
+
 async function threadPullRequestTemplate(
   options: CodeOperationRuntimeOptions,
   git: GitService,
-  input: { readonly thread: CodeThread; readonly checkoutRoot: string },
+  input: Omit<GitDraftInput, "purpose">,
   signal?: AbortSignal,
 ): Promise<PullRequestTemplateRead> {
   // The usual tool lookup can contact GitLab. Template discovery stays local.
@@ -12191,7 +12203,7 @@ async function threadPullRequestTemplate(
     git,
     {
       checkoutRoot: input.checkoutRoot,
-      target: input.thread.deliveryTarget,
+      target: draftTarget(input),
       admittedHosts: options.admittedGithubHosts?.() ?? new Set(),
     },
     signal,
@@ -12210,21 +12222,27 @@ async function threadPullRequestTemplate(
 async function readDraftDiff(
   git: GitService,
   observed: Extract<GitObservationResult, { readonly status: "ready" }>,
-  input: {
-    readonly thread: CodeThread;
-    readonly checkoutRoot: string;
-    readonly purpose: "commit-message" | "pull-request";
-  },
+  input: GitDraftInput,
   admittedHosts: ReadonlySet<string>,
 ): Promise<GitScopedDiffResult> {
   const checkoutRoot = observed.checkoutRoot;
   if (input.purpose === "commit-message")
     return await git.readDiff({ checkoutRoot, scope: { kind: "staged" } });
-  const target = input.thread.deliveryTarget;
+  const target = draftTarget(input);
   // A fork may push to origin but fetch the base only from upstream.
   // Use the same repository and remote precedence as template discovery.
   for (const baseRef of templateBaseRefs(target, observed.remotes, admittedHosts)) {
-    const result = await git.readDiff({ checkoutRoot, scope: { kind: "branch", baseRef } });
+    // Keep both Git reads on the reviewed commit even if HEAD moves after observation.
+    const result = await git.readDiff({
+      checkoutRoot,
+      scope: {
+        kind: "branch",
+        baseRef,
+        ...(input.reviewedPullRequest === undefined
+          ? {}
+          : { headOid: input.reviewedPullRequest.headSha }),
+      },
+    });
     if (result.status === "ready") return result;
   }
   return { status: "unavailable" };

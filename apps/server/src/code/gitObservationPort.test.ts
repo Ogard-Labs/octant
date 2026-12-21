@@ -39,6 +39,26 @@ afterEach(() => {
 });
 
 describe("GitObservationPort", () => {
+  it("keeps the reviewed paths and diff on the pinned commit after a branch switch", async () => {
+    const checkoutRoot = createRepository();
+    const port = new GitObservationPort(confinedOptions());
+    git(checkoutRoot, "checkout", "-b", "feature/upper");
+    writeFileSync(join(checkoutRoot, "upper.md"), "upper change\n");
+    git(checkoutRoot, "add", "upper.md");
+    git(checkoutRoot, "commit", "-m", "upper");
+    const headOid = gitOutput(checkoutRoot, "rev-parse", "HEAD").trim();
+    git(checkoutRoot, "checkout", "main");
+    const scope = { kind: "branch", baseRef: "refs/heads/main", headOid } as const;
+    await expect(port.readDiff({ checkoutRoot, scope })).resolves.toMatchObject({
+      status: "ready",
+      paths: ["upper.md"],
+      diff: { text: expect.stringContaining("+upper change") },
+    });
+    await expect(
+      port.readDiff({ checkoutRoot, scope: { ...scope, headOid: "HEAD" } }),
+    ).resolves.toMatchObject({ status: "unavailable" });
+  });
+
   describe("reading committed text", () => {
     function setup() {
       const checkoutRoot = createRepository();

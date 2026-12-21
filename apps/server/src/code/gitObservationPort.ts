@@ -446,13 +446,19 @@ export class GitObservationPort {
       readonly scope:
         | { readonly kind: "staged" }
         | { readonly kind: "unstaged" }
-        | { readonly kind: "branch"; readonly baseRef: string };
+        | { readonly kind: "branch"; readonly baseRef: string; readonly headOid?: string };
       readonly ignoreWhitespace?: boolean;
       /** Exact native bytes/header identities for hunk mutation; never whitespace-normalized. */
       readonly canonicalHunks?: boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitScopedDiffResult> {
+    if (
+      input.scope.kind === "branch" &&
+      input.scope.headOid !== undefined &&
+      !GIT_OBJECT_ID.test(input.scope.headOid)
+    )
+      return { status: "unavailable" };
     if (input.canonicalHunks === true && input.ignoreWhitespace === true)
       return { status: "unavailable" };
     if (!Number.isSafeInteger(this.#maxDiffBytes) || this.#maxDiffBytes < 1)
@@ -471,7 +477,7 @@ export class GitObservationPort {
         ? ["--cached"]
         : input.scope.kind === "unstaged"
           ? []
-          : [`${input.scope.baseRef}...HEAD`];
+          : [`${input.scope.baseRef}...${input.scope.headOid ?? "HEAD"}`];
     const run = (args: readonly string[]) => this.#run(["-C", checkoutRoot, ...args], signal);
     try {
       const base = [

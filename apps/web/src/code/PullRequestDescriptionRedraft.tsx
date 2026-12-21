@@ -33,14 +33,21 @@ export function PullRequestDescriptionRedraft({
     !onRedraftDescription ||
     !onAct ||
     !opener?.openedByPerson ||
+    !detail.headSha ||
     !guard ||
     (detail.pullRequestState !== "open" && detail.pullRequestState !== "draft")
   )
     return children;
   const { checkoutId } = opener.openedByPerson;
+  const { baseBranch, headBranch, headSha } = detail;
+  const scope = {
+    threadId: opener.threadId,
+    checkoutId,
+    reviewedPullRequest: { baseBranch, headBranch, headSha },
+  };
   return (
     <DescriptionEditor
-      key={JSON.stringify([detail.url, opener.threadId, checkoutId])}
+      key={JSON.stringify([detail.url, scope])}
       act={onAct}
       current={detail.description}
       draftDescription={onRedraftDescription}
@@ -51,7 +58,7 @@ export function PullRequestDescriptionRedraft({
           : "code-pr-review__prose"
       }
       refresh={review.onRefresh}
-      scope={{ threadId: opener.threadId, checkoutId }}
+      scope={scope}
     >
       {children}
     </DescriptionEditor>

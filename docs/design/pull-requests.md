@@ -1432,16 +1432,23 @@ repository, the number, the action, the label names, the length of a comment
 
 **Redraft description** appears in Description for open or draft GitHub
 pull requests the person opened with Create from a linked thread's primary
-checkout. The pane needs the recorded opener, a body hash or update timestamp,
-and both draft and edit actions. It uses the first eligible linked thread.
+checkout. The pane needs the recorded opener, the reviewed head commit,
+a body hash or update timestamp, and both draft and edit actions. It uses
+the first eligible linked thread.
 Pull requests opened by an agent, outside Octant or before opener recording
 have no button.
 
-Each press runs `draft-git-text` once as a read on that thread. It uses the
-thread's provider and model in a single-use Plan session with no tools, at
-most 24,000 bytes of branch diff, 16 KiB of template, 100 paths, 64 events
-and 30 seconds. A provider that refuses background calls cannot draft. No
-draft runs on open, tab switch, refresh, push or update.
+Each press runs `draft-git-text` once as a read on that thread. The checkout
+must still be on the reviewed branch at the reviewed commit before any model
+call. Both the path list and diff use that commit even if the checkout moves.
+The comparison and template use the pull request's current base branch,
+including a lower stack layer or a retargeted base. Refreshing to a different
+head or base clears the draft.
+
+The draft uses the thread's provider and model in a single-use Plan session
+with no tools, at most 24,000 bytes of branch diff, 16 KiB of template,
+100 paths, 64 events and 30 seconds. A provider that refuses background
+calls cannot draft. No draft runs on open, tab switch, refresh, push or update.
 
 The person compares the current description with an editable draft. Cancel
 sends nothing. **Replace description** sends only the edited body through

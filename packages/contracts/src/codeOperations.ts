@@ -727,6 +727,13 @@ const UnstageGit = Schema.Struct({
   ),
   expectedStateToken: GitStateToken,
 });
+/** The branches and exact head commit shown in the open pull request. */
+export const CodeGitDraftReview = Schema.Struct({
+  baseBranch: GitBranchName,
+  headBranch: GitBranchName,
+  headSha: GitObjectId,
+});
+export type CodeGitDraftReview = typeof CodeGitDraftReview.Type;
 /**
  * Ask this thread's own provider to draft delivery text from the change the
  * checkout already shows.
@@ -739,7 +746,12 @@ const DraftGitText = Schema.Struct({
   kind: Schema.Literal("draft-git-text"),
   ...OperationScope,
   purpose: Schema.Literals(["commit-message", "pull-request"]),
-});
+  reviewedPullRequest: Schema.optional(CodeGitDraftReview),
+}).check(
+  Schema.makeFilter(
+    (draft) => draft.reviewedPullRequest === undefined || draft.purpose === "pull-request",
+  ),
+);
 /**
  * Throw away uncommitted work in the checkout. This is the one Git command
  * here that destroys content instead of recording it: what it removes was

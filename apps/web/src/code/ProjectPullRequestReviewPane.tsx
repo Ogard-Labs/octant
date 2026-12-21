@@ -16,6 +16,7 @@ import {
   type CodeThreadId,
   type PullRequestReviewTarget,
 } from "@octant/contracts";
+import type { CodeGitDraftReview } from "@octant/contracts/code-operations";
 import { Activity, GitBranch, MessageSquare, RefreshCw } from "../ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -69,6 +70,7 @@ export interface ProjectPullRequestReviewPaneProps {
   readonly onRedraftDescription?: (scope: {
     readonly threadId: CodeThreadId;
     readonly checkoutId: CodeCheckoutId;
+    readonly reviewedPullRequest: CodeGitDraftReview;
   }) => Promise<CodeOperationResult>;
   /**
    * The person's own labels, comment, review reply, close, and reopen; absent

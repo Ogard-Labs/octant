@@ -62,6 +62,8 @@ function detailView(
     readonly diff?: string;
     readonly diffTruncated?: boolean;
     readonly linkedThreads?: ReadonlyArray<CodeProjectPullRequestLinkedThread>;
+    readonly baseBranch?: string;
+    readonly headBranch?: string;
     readonly headSha?: string;
     readonly pullRequestState?: CodeProjectPullRequestDetailObserved["pullRequestState"];
     readonly bodySha256?: string;
@@ -83,9 +85,9 @@ function detailView(
       ...(overrides.bodySha256 === undefined ? {} : { bodySha256: overrides.bodySha256 }),
       ...(overrides.updatedAt === undefined ? {} : { updatedAt: overrides.updatedAt }),
       baseRepository: "octant/octant",
-      baseBranch: "development",
+      baseBranch: overrides.baseBranch ?? "development",
       headRepository: "octant/octant",
-      headBranch: "feature/manual-refresh",
+      headBranch: overrides.headBranch ?? "feature/manual-refresh",
       headSha: overrides.headSha ?? "9".repeat(40),
       author: "octocat",
       mergeability: "mergeable",
@@ -159,11 +161,12 @@ describe("redrafting a pull request description", () => {
 
   it.each([
     { ...eligible, linkedThreads: [linkedThreadOne] },
+    { ...eligible, headSha: "" },
     { ...eligible, pullRequestState: "merged" as const },
     { ...eligible, pullRequestState: "closed" as const },
     { linkedThreads: [opener] },
   ])(
-    "hides Redraft without an open, person-created pull request and a write token",
+    "hides Redraft without an open, person-created pull request, a known head and a write token",
     async (options) => {
       const view = detailView("Existing body.", options);
       const draftDescription = vi.fn(async () => drafted);
@@ -190,7 +193,15 @@ describe("redrafting a pull request description", () => {
     const start = await screen.findByRole("button", button);
     expect(draftDescription).not.toHaveBeenCalled();
     await user.click(start);
-    expect(draftDescription).toHaveBeenCalledWith({ threadId: opener.threadId, checkoutId });
+    expect(draftDescription).toHaveBeenCalledWith({
+      threadId: opener.threadId,
+      checkoutId,
+      reviewedPullRequest: {
+        baseBranch: "development",
+        headBranch: "feature/manual-refresh",
+        headSha: "9".repeat(40),
+      },
+    });
     expect(send).not.toHaveBeenCalled();
     expect(await screen.findByText("Current")).toBeVisible();
     const draft = screen.getByRole("textbox", { name: "Draft" });
@@ -212,6 +223,31 @@ describe("redrafting a pull request description", () => {
     });
     expect(await screen.findByText("Replaced the description.")).toBeVisible();
     expect(refresh).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    { baseBranch: "feature/lower" },
+    { headBranch: "feature/other" },
+    { headSha: "8".repeat(40) },
+  ])("ignores a pending draft when refresh changes the comparison to %o", async (change) => {
+    const user = userEvent.setup();
+    const initial = detailView("Original.", eligible);
+    const newer = detailView("Original.", { ...eligible, ...change });
+    const refresh = vi.fn(async () => newer).mockResolvedValueOnce(initial);
+    const pending = Promise.withResolvers<typeof drafted>();
+    const draftDescription = vi.fn(() => pending.promise);
+    renderPage({ load: async () => initial, refresh, draftDescription, act: vi.fn() });
+    await user.click(await screen.findByRole("button", button));
+    await refreshDetail(user);
+    await act(async () => pending.resolve(drafted));
+    expect(screen.queryByRole("button", replace)).toBeNull();
+    expect(draftDescription).toHaveBeenCalledTimes(1);
+    await user.click(await screen.findByRole("button", button));
+    expect(draftDescription).toHaveBeenLastCalledWith({
+      threadId: opener.threadId,
+      checkoutId,
+      reviewedPullRequest: expect.objectContaining(change),
+    });
   });
 
   it.each(["dock", "side-panel"] as const)("cancels without a write in the %s", async (layout) => {

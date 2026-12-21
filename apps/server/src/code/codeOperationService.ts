@@ -94,6 +94,7 @@ import {
   type CodeEvidenceReference,
   type CodeEvidenceContentId,
   type CodeFailure,
+  type CodeGitDraftReview,
   type CodeOperationFailure,
   type CodeOperationEvent,
   type CodeOperationEventFrame,
@@ -997,6 +998,7 @@ export interface CodeOperationGitPort {
     readonly thread: CodeThread;
     readonly checkoutRoot: string;
     readonly purpose: "commit-message" | "pull-request";
+    readonly reviewedPullRequest?: CodeGitDraftReview;
   }) => Promise<
     | { readonly status: "drafted"; readonly title: string; readonly body?: string }
     | { readonly status: "unavailable" | "failed" }
@@ -7286,7 +7288,14 @@ export class CodeOperationService {
     const result =
       draft === undefined
         ? ({ status: "unavailable" } as const)
-        : await draft({ thread, checkoutRoot, purpose: command.purpose });
+        : await draft({
+            thread,
+            checkoutRoot,
+            purpose: command.purpose,
+            ...(command.reviewedPullRequest === undefined
+              ? {}
+              : { reviewedPullRequest: command.reviewedPullRequest }),
+          });
     return decodeCodeOperationResult({
       kind: "git-draft-state",
       operationId: command.operationId,

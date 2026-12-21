@@ -11,11 +11,13 @@ import type {
   ThreadBoardPullRequestIdentity,
 } from "@octant/contracts";
 import { decodeCodeOperationId } from "@octant/contracts/code-operations";
-import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeLineNotesSendResult } from "../code/CodeLineNotes";
+import type { ProjectPullRequestReviewPaneProps } from "../code/ProjectPullRequestReviewPane";
 
-export function pullRequestDescriptionDraft(codeClient: CodeClient) {
-  return (scope: { readonly threadId: CodeThreadId; readonly checkoutId: CodeCheckoutId }) =>
+export function pullRequestDescriptionDraft(
+  codeClient: CodeClient,
+): NonNullable<ProjectPullRequestReviewPaneProps["onRedraftDescription"]> {
+  return (scope) =>
     codeClient.executeOperation({
       kind: "draft-git-text",
       operationId: decodeCodeOperationId(globalThis.crypto.randomUUID()),

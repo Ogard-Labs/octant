@@ -87,6 +87,29 @@ const definition = {
 } as const;
 
 describe("Code operation contracts", () => {
+  it("accepts an exact review head and base only when drafting a pull request", () => {
+    const reviewedPullRequest = {
+      headBranch: "feature/upper",
+      baseBranch: "feature/lower",
+      headSha: "a".repeat(40),
+    };
+    const command = {
+      ...scope,
+      kind: "draft-git-text",
+      purpose: "pull-request",
+      reviewedPullRequest,
+    };
+    expect(decodeCodeOperationCommand(command)).toEqual(command);
+    expect(() => decodeCodeOperationCommand({ ...command, purpose: "commit-message" })).toThrow();
+    for (const invalid of [{ headSha: "HEAD" }, { baseBranch: "main~1" }, { headBranch: "a...b" }])
+      expect(() =>
+        decodeCodeOperationCommand({
+          ...command,
+          reviewedPullRequest: { ...reviewedPullRequest, ...invalid },
+        }),
+      ).toThrow();
+  });
+
   it.each(["stale-state", "unlisted-path", "untracked-path"] as const)(
     "preserves a discard refusal for %s through the result contract",
     (reason) => {

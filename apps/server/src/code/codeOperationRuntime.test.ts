@@ -12152,7 +12152,8 @@ describe("CodeOperationRuntime", () => {
         asked.push(input.scope);
         if (
           input.scope.kind === "branch" &&
-          input.scope.baseRef !== "refs/remotes/upstream/development"
+          input.scope.baseRef !== "refs/remotes/upstream/development" &&
+          input.scope.baseRef !== "refs/remotes/upstream/feature/lower"
         )
           return { status: "unavailable" };
         return {
@@ -12213,6 +12214,46 @@ describe("CodeOperationRuntime", () => {
     expect(prompts).toHaveLength(3);
     expect(prompts[2]).not.toContain("template");
     expect(prompts[2]).toContain("Describe only what the diff shows");
+
+    const review = {
+      headBranch: "feature/runtime",
+      headSha: "a".repeat(40),
+      baseBranch: "feature/lower",
+    };
+    const redraft = (id: number, reviewedPullRequest: typeof review) =>
+      fixture.runtime.execute(windowId, {
+        kind: "draft-git-text",
+        operationId: operationId(id),
+        threadId,
+        checkoutId,
+        purpose: "pull-request",
+        reviewedPullRequest,
+      });
+    templates.mockResolvedValueOnce({
+      status: "found",
+      path: "pull_request_template.md",
+      text: "## Upper layer",
+    });
+    await expect(redraft(36, review)).resolves.toMatchObject({ state: "completed" });
+    expect(asked.at(-1)).toEqual({
+      kind: "branch",
+      baseRef: "refs/remotes/upstream/feature/lower",
+      headOid: review.headSha,
+    });
+    expect(templates.mock.calls.at(-1)?.[0].ref).toBe("refs/remotes/upstream/feature/lower");
+    expect(prompts[3]).toContain("## Upper layer");
+
+    // Neither a different branch at the same commit nor a moved tip is the reviewed head.
+    templates.mockClear();
+    await expect(redraft(37, { ...review, headBranch: "other" })).resolves.toMatchObject({
+      state: "unavailable",
+    });
+    await expect(redraft(38, { ...review, headSha: "f".repeat(40) })).resolves.toMatchObject({
+      state: "unavailable",
+    });
+    expect(asked).toHaveLength(4);
+    expect(templates).not.toHaveBeenCalled();
+    expect(prompts).toHaveLength(4);
     fixture.close();
   });
 
