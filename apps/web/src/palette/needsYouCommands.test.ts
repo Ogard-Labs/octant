@@ -22,6 +22,7 @@ const NOW = Date.parse("2026-10-06T08:04:30.000Z");
 function sources(overrides: Partial<NeedsYouSources> = {}): NeedsYouSources {
   return {
     requests: [],
+    projectNames: new Map([[pendingIds.project, "Library"]]),
     nowMs: NOW,
     onOpenThread: vi.fn(),
     onAnswerApproval: vi.fn(),
@@ -37,7 +38,7 @@ function run(command: OctantCommand | undefined): void {
 }
 
 describe("the Needs you commands", () => {
-  it("lists one row per waiting thread with its mode, what it waits on, and how long", () => {
+  it("lists one row per waiting thread with its Project, what it waits on, and how long", () => {
     const commands = buildNeedsYouCommands(
       sources({ requests: [workApproval(), codeApproval(), codeQuestion(), chatQuestion()] }),
     );
@@ -47,9 +48,9 @@ describe("the Needs you commands", () => {
         .filter((command) => command.id.startsWith("needs-you:thread:"))
         .map((command) => [command.title, command.detail]),
     ).toEqual([
-      ["Quarterly report", "Work · waiting on approval · 4m"],
-      ["Fix the parser", "Code · waiting on approval and your answer · 3m"],
-      ["Trip plan", "Chat · waiting on your answer · 1m"],
+      ["Quarterly report", "Library · waiting on approval · 4m"],
+      ["Fix the parser", "Library · waiting on approval and your answer · 3m"],
+      ["Trip plan", "No Project · waiting on your answer · 1m"],
     ]);
     expect(commands.every((command) => command.group === "Needs you")).toBe(true);
   });
@@ -62,6 +63,7 @@ describe("the Needs you commands", () => {
     const commands = buildNeedsYouCommands(
       sources({
         workflowQuestions: { questions: [question], commands: workflowQuestionCommands },
+        projectNames: new Map([[question.projectId, "Support"]]),
         nowMs: Date.parse("2026-12-14T12:00:00.000Z"),
         workflowRuns: { openRun, answerQuestion },
         refresh,
@@ -73,7 +75,7 @@ describe("the Needs you commands", () => {
       "triage asks: Send the reply?",
       "Send: triage asks: Send the reply?",
     ]);
-    expect(commands[0]?.detail).toBe("Work · 30m");
+    expect(commands[0]?.detail).toBe("Support · 30m");
     run(commands[0]);
     expect(openRun).toHaveBeenCalledExactlyOnceWith({
       runId: String(question.runId),
@@ -148,7 +150,7 @@ describe("the Needs you commands", () => {
     expect(onAnswerApproval).toHaveBeenNthCalledWith(1, work, "approved");
     expect(onAnswerApproval).toHaveBeenNthCalledWith(2, code, "denied");
     expect(commands.find((command) => command.title === "Approve: Fix the parser")?.detail).toBe(
-      "Code · Allow `bun test`?",
+      "Library · Allow `bun test`?",
     );
   });
 
@@ -164,14 +166,14 @@ describe("the Needs you commands", () => {
     const commands = buildNeedsYouCommands(sources({ requests: [decision], onAnswerDecision }));
 
     expect(commands.map((command) => [command.title, command.detail])).toEqual([
-      ["Fix the parser", "Code · waiting on your decision · <1m"],
+      ["Fix the parser", "Library · waiting on your decision · <1m"],
       [
         "Wait for review: Fix the parser",
-        "Code · The fix is ready. Should I open the pull request now?",
+        "Library · The fix is ready. Should I open the pull request now?",
       ],
       [
         "Open it: Fix the parser",
-        "Recommended · Code · The fix is ready. Should I open the pull request now?",
+        "Recommended · Library · The fix is ready. Should I open the pull request now?",
       ],
     ]);
     expect(filterOctantCommands(commands, "open it").map((command) => command.title)[0]).toBe(
@@ -193,7 +195,7 @@ describe("the Needs you commands", () => {
       }),
     );
     expect(commands.find((command) => command.title.startsWith("Open it"))?.detail).toBe(
-      "Recommended · Rollback is ready · Code · The fix is ready. Should I open the pull request now?",
+      "Recommended · Rollback is ready · Library · The fix is ready. Should I open the pull request now?",
     );
   });
 
@@ -207,10 +209,10 @@ describe("the Needs you commands", () => {
     );
 
     expect(commands.map((command) => [command.title, command.detail])).toEqual([
-      ["Quarterly report", "Work · waiting on an agent · <1m"],
+      ["Quarterly report", "Library · waiting on an agent · <1m"],
       [
         "Review request: Quarterly report",
-        "Work · Research agent needs your approval · shell: bun run collect",
+        "Library · Research agent needs your approval · shell: bun run collect",
       ],
     ]);
     expect(commands.some((command) => /Approve|Deny/.test(command.title))).toBe(false);
@@ -230,7 +232,7 @@ describe("the Needs you commands", () => {
     );
 
     expect(commands.map((command) => [command.title, command.detail])).toEqual([
-      ["Quarterly report", "Work · waiting on approval · <1m"],
+      ["Quarterly report", "Library · waiting on approval · <1m"],
     ]);
     run(commands[0]);
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
@@ -264,7 +266,7 @@ describe("the Needs you commands", () => {
     );
 
     expect(commands.map((command) => [command.title, command.detail])).toEqual([
-      ["Quarterly report", "Work · waiting on your answer · <1m"],
+      ["Quarterly report", "Library · waiting on your answer · <1m"],
     ]);
     run(commands[0]);
     expect(onOpenThread).toHaveBeenCalledExactlyOnceWith({
@@ -287,7 +289,7 @@ describe("the Needs you commands", () => {
     );
 
     const row = commands.find((command) => command.id.startsWith("needs-you:thread:"));
-    expect(row?.detail).toBe("Code · waiting on approval and an agent · 3m");
+    expect(row?.detail).toBe("Library · waiting on approval and an agent · 3m");
     run(row);
     expect(onOpenThread).toHaveBeenCalledOnce();
     expect(onOpenSubagentRequest).not.toHaveBeenCalled();
@@ -300,9 +302,9 @@ describe("the Needs you commands", () => {
   it("shows Needs you first for an empty query and still ranks across groups for a search", () => {
     const others: ReadonlyArray<OctantCommand> = [
       {
-        id: "mode:chat",
-        title: "Switch to Chat",
-        group: "Modes",
+        id: "destination:inbox",
+        title: "Go to Inbox",
+        group: "Go to",
         action: { kind: "run", run: vi.fn() },
       },
       {
@@ -316,7 +318,7 @@ describe("the Needs you commands", () => {
 
     expect(groupOctantCommands(filterOctantCommands(all, "")).map((group) => group.group)).toEqual([
       "Needs you",
-      "Modes",
+      "Go to",
       "Threads",
     ]);
     expect(filterOctantCommands(all, "approve").map((command) => command.title)).toEqual([

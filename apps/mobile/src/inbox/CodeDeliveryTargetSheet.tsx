@@ -121,7 +121,7 @@ export function CodeDeliveryTargetSheet(props: CodeDeliveryTargetSheetProps) {
     <BottomSheet
       onClose={props.onClose}
       size="full"
-      title="Confirm Code delivery"
+      title="Confirm delivery"
       visible={props.proposal !== undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

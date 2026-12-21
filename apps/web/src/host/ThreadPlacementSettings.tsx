@@ -23,7 +23,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
   return (
     <SettingsSection
       title="Load balancing"
-      description="New Code threads favor computers with free CPU and memory that are usually reachable. Availability is estimated from connections observed on this device while the window is visible."
+      description="New threads favor computers with free CPU and memory that are usually reachable. Availability is estimated from connections observed on this device while the window is visible."
     >
       <div className="setgroup">
         <SettingRow

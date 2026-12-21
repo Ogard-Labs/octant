@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { createDesktopComputerUsePort } from "../computerUse/desktopComputerUsePort";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
 import {
@@ -584,7 +585,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
               );
             const current =
               owner.mode === "chat"
-                ? persistence.readChatThread(decodeChatThreadId(owner.threadId))
+                ? readToolEnabledChatThread(persistence, decodeChatThreadId(owner.threadId))
                 : owner.mode === "code"
                   ? persistence.readCodeThread(decodeCodeThreadId(owner.threadId))
                   : workThreadProjection.read(decodeWorkThreadId(owner.threadId));
@@ -669,7 +670,7 @@ export function wireComputerUse(deps: ComputerUseDependencies) {
             const threadId = threadOf(owner);
             const title =
               owner.mode === "chat"
-                ? persistence.readChatThread(decodeChatThreadId(threadId))?.title
+                ? readToolEnabledChatThread(persistence, decodeChatThreadId(threadId))?.title
                 : owner.mode === "code"
                   ? persistence.readCodeThread(decodeCodeThreadId(threadId))?.title
                   : workThreadProjection.read(decodeWorkThreadId(threadId))?.title;

@@ -1,4 +1,3 @@
-import type { OctantMode } from "@octant/contracts/modes";
 import {
   Archive,
   BellRing,
@@ -7,6 +6,7 @@ import {
   Clock,
   Folders,
   House,
+  MessageSquare,
   Palette,
   PanelLeft,
   Pin,
@@ -21,19 +21,11 @@ import {
   type IconComponent,
 } from "../ui/icons";
 import { dockToolIcon } from "../shell/dockToolIcons";
-import { modeIcons } from "../shell/ModeSwitcher";
 import { RIGHT_UTILITY_DOCK_SURFACES } from "../shell/rightUtilityDockModel";
 import { settingsPageIcon } from "../shell/SettingsNavigation";
 import { navigationIcon } from "../shell/SidebarNavigation";
 import type { SidebarNavigationDescriptorId } from "../shell/navigationModel";
 import type { OctantCommand } from "./commandModel";
-
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
-
-function modeIcon(mode: string | undefined): IconComponent | undefined {
-  const known = MODES.find((candidate) => candidate === mode);
-  return known === undefined ? undefined : modeIcons[known];
-}
 
 function dockIcon(id: string): IconComponent | undefined {
   const surface = RIGHT_UTILITY_DOCK_SURFACES.find((candidate) => candidate.id === id);
@@ -60,16 +52,12 @@ function frontThreadIcon(action: string): IconComponent | undefined {
 }
 
 /**
- * The glyph a palette row leads with: the one the rail, the Settings rail, the
- * dock or the mode switcher already draws for the same place or tool, so a
- * command reads as the control it stands for. A command with no such glyph
- * keeps the column empty, and its words stay on the others' edge.
+ * Use the same glyph as the rail, Settings or the dock for a place or tool.
+ * A command with no such glyph keeps the column empty so its words align.
  */
 export function commandIcon(command: OctantCommand): IconComponent | undefined {
   const [kind = "", first = "", second = ""] = command.id.split(":");
   switch (kind) {
-    case "mode":
-      return modeIcon(first);
     case "destination":
       return destinationIcon(first);
     case "settings-page":
@@ -100,7 +88,8 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       // Review lists finished threads to settle, so it takes Settle's glyph.
       if (first === "review") return ListChecks;
       if (first === "front") return frontThreadIcon(second);
-      return modeIcon(first);
+      if (first === "chat" || first === "work" || first === "code") return MessageSquare;
+      return undefined;
     default:
       return undefined;
   }

@@ -26,6 +26,8 @@ import {
 import { ExtensionProviderFamily } from "@octant/contracts/extensions";
 import { Effect, Schema } from "effect";
 import { ChatService } from "../chat/chatService";
+import { readToolEnabledChatThread, readToolEnabledChatView } from "../chat/chatToolAuthority";
+import { createToolsOffChatHost } from "../chat/toolsOffChatService";
 import { createChatRouteHandler } from "../chatRoutes";
 import { CitedHostContentStore } from "../fileImagePreview";
 import { createScaffoldRouteHandler } from "../scaffoldRoutes";
@@ -196,7 +198,7 @@ export type ChatDependencies = Pick<ServerStart, "options" | "persistence"> & {
   Pick<WorkRequestStateWiring, "workRequestRuntime"> &
   Pick<CodeWiring, "environmentService"> &
   Partial<Pick<FoundationsWiring, "browserAuthority">> &
-  Pick<FoundationsWiring, "usageLimitHandoffContinuation"> &
+  Pick<FoundationsWiring, "usageLimitHandoffContinuation" | "hostDrain"> &
   Partial<Pick<AuthorityWiring, "browserModelBindings">> &
   Partial<Pick<BrowserWiring, "browserAutomationService" | "browserToolApprovalService">> &
   Pick<
@@ -499,7 +501,7 @@ export function wireChat(deps: ChatDependencies) {
     // routine's host-run turn reads them without a window too.
     const chatImageSourcesFor = (thread: { readonly id: ChatThreadId }) => ({
       latestAttachments: () => {
-        const view = persistence.readChatThreadView(thread.id);
+        const view = readToolEnabledChatView(persistence, thread.id);
         const latest = view?.turns.findLast((turn) => turn.delivery === undefined);
         if (view === undefined || latest === undefined) return [];
         return attachedImageSources(
@@ -727,6 +729,7 @@ export function wireChat(deps: ChatDependencies) {
         threadMentionIds,
         coordinationDepth,
       }) => {
+        if (thread.toolsOff) return undefined;
         const sideChat = sideChatSidecars.findBySidecarThread(thread.id) !== undefined;
         const chatImageSources = chatImageSourcesFor(thread);
         const chatImagePortInput = {
@@ -761,11 +764,9 @@ export function wireChat(deps: ChatDependencies) {
           imageJobs: imageJobService,
         };
         const chatAttachmentReader = async (attachmentId: string) => {
-          const attachment = persistence
-            .readChatThreadView(thread.id)
-            ?.attachments.find(
-              (item) => String(item.id) === attachmentId && item.status === "finalized",
-            );
+          const attachment = readToolEnabledChatView(persistence, thread.id)?.attachments.find(
+            (item) => String(item.id) === attachmentId && item.status === "finalized",
+          );
           if (attachment === undefined) return undefined;
           const bytes = await chatAttachmentStore.read({
             chatThreadId: thread.id,
@@ -825,7 +826,8 @@ export function wireChat(deps: ChatDependencies) {
                           mode: "chat",
                           modelId: String(thread.modelId),
                           resolveModelId: (threadId) => {
-                            const current = persistence.readChatThread(
+                            const current = readToolEnabledChatThread(
+                              persistence,
                               decodeChatThreadId(String(threadId)),
                             );
                             return current === undefined ? undefined : String(current.modelId);
@@ -909,7 +911,8 @@ export function wireChat(deps: ChatDependencies) {
                         unattended: false,
                         inPlan: () => false,
                         allowed: () =>
-                          persistence.readChatThread(thread.id)?.lifecycle === "active" &&
+                          readToolEnabledChatThread(persistence, thread.id)?.lifecycle ===
+                            "active" &&
                           (deps.isPairedDeviceScope(windowId)
                             ? !deps.isRestrictedDeviceScope(windowId)
                             : windowAuthorityStore.listWindowIds().includes(windowId)),
@@ -941,7 +944,7 @@ export function wireChat(deps: ChatDependencies) {
                   // model may quote to have it remembered at once, and only
                   // when the host marked it typed.
                   turnMessages: () => {
-                    const view = persistence.readChatThreadView(thread.id);
+                    const view = readToolEnabledChatView(persistence, thread.id);
                     const own = view?.turns.find((turn) => String(turn.id) === String(turnId));
                     if (view === undefined || own === undefined) return [];
                     const body = view.contents.find(
@@ -1036,14 +1039,17 @@ export function wireChat(deps: ChatDependencies) {
       },
       projectLabel: projectMentionLabel,
     });
+    // These readers need the same aggregate-head version as Open, but none
+    // may turn a person's permission to view text into a tool's permission.
+    const readOrdinaryChat = (threadId: ChatThreadId) => {
+      try {
+        return chatService.readForTools(threadId);
+      } catch {
+        return undefined;
+      }
+    };
     const threadMentionService = new ThreadMentionService({
-      readSidecar: (threadId) => {
-        try {
-          return chatService.read(threadId);
-        } catch {
-          return undefined;
-        }
-      },
+      readSidecar: readOrdinaryChat,
       // Every mode contributes its own already-authorized listing, because a
       // mention resolves exactly what the principal can Open —
       // Chat alone would make a Work or Code thread unmentionable from any
@@ -1051,7 +1057,7 @@ export function wireChat(deps: ChatDependencies) {
       directories: [
         createChatThreadMentionDirectory({
           bootstrap: () => chatService.bootstrap(),
-          read: (threadId) => chatService.read(threadId),
+          read: (threadId) => chatService.readForTools(threadId),
           projectLabel: projectMentionLabel,
         }),
         createWorkThreadMentionDirectory({
@@ -1075,13 +1081,7 @@ export function wireChat(deps: ChatDependencies) {
         // A thread Chat refuses to open — missing, deleting, or deleted — is
         // absent for this purpose, so the claimed id is (re)created rather
         // than adopted as an existing sidecar.
-        read: (threadId) => {
-          try {
-            return chatService.read(threadId);
-          } catch {
-            return undefined;
-          }
-        },
+        read: readOrdinaryChat,
       }),
       clock: () => new Date().toISOString(),
       uuid: randomUUID,
@@ -1093,39 +1093,47 @@ export function wireChat(deps: ChatDependencies) {
       // reach is unchanged. A paired device holds no workspace and keeps its
       // reach.
       admitsMention: ({ windowId, readerThreadId, thread }) => {
+        // Check both ends before the Work and workspace shortcuts. A sidecar
+        // also needs the authority of the thread it sits beside.
+        let chatReader;
+        let chatTarget;
+        try {
+          if (readerThreadId !== undefined) {
+            const readerId = decodeChatThreadId(readerThreadId);
+            chatReader = persistence.readChatThread(readerId);
+            if (chatReader?.toolsOff) return false;
+            const sidecar = sideChatSidecars.findBySidecarThread(readerId);
+            if (sidecar?.sourceMode === "chat") {
+              chatReader = readToolEnabledChatThread(
+                persistence,
+                decodeChatThreadId(String(sidecar.sourceThreadId)),
+              );
+              if (chatReader === undefined) return false;
+            } else if (sidecar !== undefined) {
+              chatReader = undefined;
+            }
+          }
+          if (thread.mode === "chat") {
+            chatTarget = readToolEnabledChatThread(
+              persistence,
+              decodeChatThreadId(String(thread.threadId)),
+            );
+            if (chatTarget === undefined) return false;
+          }
+        } catch {
+          return false;
+        }
         if (thread.mode === "work") return true;
         const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
         if (workspace === undefined) return true;
         if (thread.mode === "chat") {
-          let target;
-          let reader;
-          try {
-            target = persistence.readChatThread(decodeChatThreadId(String(thread.threadId)));
-            // A Side Chat holds no Project of its own; it reads with the reach
-            // of the thread it sits beside.
-            const sidecar =
-              readerThreadId === undefined
-                ? undefined
-                : sideChatSidecars.findBySidecarThread(decodeChatThreadId(readerThreadId));
-            const readerChatId =
-              sidecar === undefined
-                ? readerThreadId
-                : sidecar.sourceMode === "chat"
-                  ? String(sidecar.sourceThreadId)
-                  : undefined;
-            reader =
-              readerChatId === undefined
-                ? undefined
-                : persistence.readChatThread(decodeChatThreadId(readerChatId));
-          } catch {
-            return false;
-          }
           return (
-            target !== undefined &&
+            chatTarget !== undefined &&
             chatMentionWithinReach({
               workspace,
-              readerChatProjectId: reader === undefined ? undefined : (reader.projectId ?? null),
-              mentionedProjectId: target.projectId ?? null,
+              readerChatProjectId:
+                chatReader === undefined ? undefined : (chatReader.projectId ?? null),
+              mentionedProjectId: chatTarget.projectId ?? null,
             })
           );
         }
@@ -1156,8 +1164,9 @@ export function wireChat(deps: ChatDependencies) {
       strict: deps.resolveThreadStrict,
       resolveChatTargets: (windowId, threadIds) =>
         threadMentionService.chatDialogueTargets(windowId, threadIds),
-      readChatThread: (threadId) => chatService.read(threadId),
-      isChatThread: (threadId) => persistence.readChatThread(threadId as never) !== undefined,
+      readChatThread: (threadId) => chatService.readForTools(threadId),
+      isChatThread: (threadId) =>
+        readToolEnabledChatThread(persistence, decodeChatThreadId(threadId)) !== undefined,
       executeChat: (command, context) => chatService.execute(command, context),
       // Unfinished claims count as sidecars too: the thread they name is
       // already a Side Chat, even before its selection is confirmed.
@@ -1225,13 +1234,7 @@ export function wireChat(deps: ChatDependencies) {
     const linkedThreadService = createLinkedThreadRuntime({
       actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
       chat: chatService,
-      readChatThreadView: (threadId) => {
-        try {
-          return chatService.read(threadId);
-        } catch {
-          return undefined;
-        }
-      },
+      readChatThreadView: readOrdinaryChat,
     });
     const linkedThreadRoutes = createLinkedThreadRouteHandler({
       service: linkedThreadService,
@@ -1242,6 +1245,18 @@ export function wireChat(deps: ChatDependencies) {
     deps.onWindowRevoked((windowId) => chatCitedHostContent.revokeWindow(windowId));
     const chatRoutes = createChatRouteHandler({
       service: chatService,
+      toolsOff: createToolsOffChatHost({
+        persistence,
+        credentialResolver: configuredDriverOptions.credentialResolver,
+        admittedDriverKinds: configuredDriverOptions.admittedDriverKinds,
+        fetch: configuredDriverOptions.fetch,
+        capacityScheduler,
+        spendCeiling,
+        hostDrain: deps.hostDrain,
+        hiddenThreadIds: chatHiddenThreadIds,
+        clock: () => new Date().toISOString(),
+        uuid: randomUUID,
+      }),
       attachmentPictures: hostAttachmentPicturesUnder(persistence.dataDirectory),
       windowAuthorityStore,
       maxJsonBodySize: MAX_JSON_REQUEST_BODY_SIZE,
@@ -1268,8 +1283,8 @@ export function wireChat(deps: ChatDependencies) {
         }
       },
       chat: createCheckpointChatPort({
-        readChatThread: (threadId) => persistence.readChatThread(threadId),
-        readChatThreadView: (threadId) => persistence.readChatThreadView(threadId),
+        readChatThread: (threadId) => readToolEnabledChatThread(persistence, threadId),
+        readChatThreadView: (threadId) => readToolEnabledChatView(persistence, threadId),
         readProject: (projectId) => persistence.readProject(projectId),
         execute: (command) => chatService.execute(command),
       }),

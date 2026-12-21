@@ -659,16 +659,23 @@ export function createChatHelperQuestionDeliveryPort(input: {
   readonly chat: Pick<ChatService, "read" | "execute">;
 }): HelperQuestionDeliveryModePort {
   const told = (parentThreadId: string, requestIds: ReadonlyArray<string>) =>
-    toldIn(
-      () => input.chat.read(decodeChatThreadId(parentThreadId)).turns.map((turn) => turn.delivery),
-      requestIds,
-    );
+    toldIn(() => {
+      const id = decodeChatThreadId(parentThreadId);
+      const thread = input.readThread(id);
+      if (thread === undefined || thread.toolsOff === true) return undefined;
+      return input.chat.read(id).turns.map((turn) => turn.delivery);
+    }, requestIds);
   return {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
     dispatch: async (parentThreadId, mark) => {
       const threadId = decodeChatThreadId(parentThreadId);
       const parent = input.readThread(threadId);
-      if (parent === undefined || parent.lifecycle === "deleting" || parent.lifecycle === "deleted")
+      if (
+        parent === undefined ||
+        parent.toolsOff === true ||
+        parent.lifecycle === "deleting" ||
+        parent.lifecycle === "deleted"
+      )
         return { kind: "refused", detail: "The parent Chat thread is gone." };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread. An archived thread takes no turn until it is

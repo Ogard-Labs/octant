@@ -131,6 +131,17 @@ func controlName(title: String, description: String) -> String? {
     return description.isEmpty || description == title ? title : nil
 }
 
+let preferenceTitle = "Keep Browser available without windows"
+let revealTitles: Set<String> = [
+    "Browser", preferenceTitle, "Providers & Models", "Add endpoint",
+    "OpenAI-compatible",
+    "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.",
+    "Advanced", "It takes no key",
+    "It takes no key Only for a server on this computer, such as one at 127.0.0.1.",
+    "Check and add", "Continue and verify tools (1 request)", "Back to app",
+    "New thread", "Choose a folder"
+]
+
 // Owned-runner native UI QA. Never requests a TCC permission or reads text-field
 // values or credentials. Dock reads retain only the exact staged bundle icon.
 guard (3...6).contains(CommandLine.arguments.count),
@@ -156,7 +167,6 @@ if fillsFixtureField {
 guard ["diagnostic", "read", "click", "reveal", "dock-read", "quit-hint", "dock-click", "bundle-census", "bundle-cleanup", "fill-name", "fill-address", "picker-metadata", "picker-location-prompt"].contains(mode) || fixesOwnedFolder,
       (mode == "click" || mode == "reveal" || mode == "dock-click" || fillsFixtureField || mode == "picker-metadata" || mode == "picker-location-prompt" || fixesOwnedFolder) == !requestedTitle.isEmpty,
       requestedTitle.count <= 256 else { exit(2) }
-let preferenceTitle = "Keep Browser available without windows"
 // Leave time for the matching mouse-up before the owned six-second command bound.
 let dispatchDeadline = Date().addingTimeInterval(4)
 let expectedBundle = URL(fileURLWithPath: CommandLine.arguments[2]).resolvingSymlinksInPath().standardizedFileURL.path
@@ -1660,7 +1670,7 @@ if mode == "click" || mode == "reveal" || fillsFixtureField {
         action["availableActions"] = availableActions.prefix(32).map { String($0.prefix(256)) }
         action["actionNamesTruncated"] = actionNamesTruncated
         if targetIdentityRead == .success, targetPid == processId {
-            if mode == "reveal", ["Browser", preferenceTitle, "Providers & Models", "Add endpoint", "OpenAI-compatible", "OpenAI-compatible Any service that speaks the OpenAI API: a gateway, a router, or a local server.", "Advanced", "It takes no key", "It takes no key Only for a server on this computer, such as one at 127.0.0.1.", "Check and add", "Continue and verify tools (1 request)", "Back to app", "Work", "In a folder", "Home", "Choose a folder…", "Choose a folder"].contains(requestedTitle),
+            if mode == "reveal", revealTitles.contains(requestedTitle),
                enabledRead == .success, binary(enabledValue) == true,
                namesRead == .success, !actionNamesTruncated,
                availableActions.contains("AXScrollToVisible"), live?.isActive == true,

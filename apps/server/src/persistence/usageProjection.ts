@@ -16,6 +16,8 @@ import {
   PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE,
   THREAD_TITLE_REQUEST_SHAPE,
   THREAD_TITLE_USAGE_AGGREGATE_TYPE,
+  TOOLS_OFF_CHAT_REQUEST_SHAPE,
+  TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE,
   BACKGROUND_SUMMARY_REQUEST_SHAPE,
   BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE,
   WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE,
@@ -84,6 +86,7 @@ export class UsageProjection implements Projection {
       event.aggregateType !== REPO_LESSON_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== THREAD_TITLE_USAGE_AGGREGATE_TYPE &&
+      event.aggregateType !== TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== WORKTREE_BRANCH_SUGGESTION_USAGE_AGGREGATE_TYPE &&
       event.aggregateType !== PULL_REQUEST_REVIEW_USAGE_AGGREGATE_TYPE
@@ -128,6 +131,7 @@ export class UsageProjection implements Projection {
                     event.aggregateType === REPO_LESSON_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === PROMPT_PREDICTION_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === THREAD_TITLE_USAGE_AGGREGATE_TYPE ||
+                    event.aggregateType === TOOLS_OFF_CHAT_USAGE_AGGREGATE_TYPE ||
                     event.aggregateType === BACKGROUND_SUMMARY_USAGE_AGGREGATE_TYPE
                   ? distilledThreadType(connection, event.aggregateId)
                   : event.aggregateType,
@@ -252,6 +256,7 @@ export class UsageProjection implements Projection {
           reconciliation.requestShape === IMAGE_DESCRIPTION_REQUEST_SHAPE ||
           reconciliation.requestShape === PROMPT_PREDICTION_REQUEST_SHAPE ||
           reconciliation.requestShape === THREAD_TITLE_REQUEST_SHAPE ||
+          reconciliation.requestShape === TOOLS_OFF_CHAT_REQUEST_SHAPE ||
           reconciliation.requestShape === BACKGROUND_SUMMARY_REQUEST_SHAPE ||
           reconciliation.requestShape === WORKTREE_BRANCH_SUGGESTION_REQUEST_SHAPE ||
           reconciliation.requestShape === PULL_REQUEST_REVIEW_REQUEST_SHAPE

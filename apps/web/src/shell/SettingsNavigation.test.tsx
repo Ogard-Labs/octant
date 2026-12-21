@@ -8,12 +8,12 @@ import { SettingsNavigation, type SettingsNavigationItem } from "./SettingsNavig
 const settingsStyles = readFileSync(resolve(process.cwd(), "src/styles/settings.css"), "utf8");
 
 describe("SettingsNavigation", () => {
-  it("lists only implemented visible sections, grouped, with a model's page before a mode's", () => {
+  it("lists only implemented visible sections, grouped, with providers before instructions", () => {
     const sections: SettingsNavigationItem[] = [
       { id: "general", label: "General" },
       { id: "appearance", label: "Appearance" },
       { id: "keybindings", label: "Keybindings" },
-      { id: "chat-work", label: "Chat & Work" },
+      { id: "chat-work", label: "Instructions & replies" },
       { id: "providers", label: "Providers" },
     ];
     render(
@@ -27,7 +27,7 @@ describe("SettingsNavigation", () => {
       "Appearance",
       "Keybindings",
       "Providers",
-      "Chat & Work",
+      "Instructions & replies",
     ]);
     expect(screen.queryByRole("button", { name: /theme|typography|extensions/i })).toBeNull();
   });

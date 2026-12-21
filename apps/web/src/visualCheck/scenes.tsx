@@ -1,3 +1,10 @@
+import { ToolsOffStartContext, toolsOffGroups } from "../composer/toolsOffStart";
+import {
+  createNewTaskDrafts,
+  NewTaskDraftsContext,
+  NewTaskDraftScopeContext,
+  newThreadDraftScope,
+} from "../composer/useNewTaskPrompt";
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
@@ -292,6 +299,31 @@ function NewThreadScene(props: { readonly prompt?: string }) {
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
       />
     </PlanUsageProvider>
+  );
+}
+
+function FolderlessDraftScene() {
+  const [drafts] = useState(() => createNewTaskDrafts());
+  const groups = modelPickerGroups();
+  return (
+    <NewTaskDraftsContext.Provider value={drafts}>
+      <NewTaskDraftScopeContext.Provider value={newThreadDraftScope("code")}>
+        <ToolsOffStartContext.Provider
+          value={{ groups: toolsOffGroups(groups), onCreate: async () => false }}
+        >
+          <DraftThreadWorkspace
+            codeScratchFolders
+            mode="code"
+            projects={[CODE_PROJECT]}
+            providerGroups={groups}
+            onCancel={noop}
+            onSelectProvider={noop}
+            onCreateThread={noop}
+            onCreateCodeThread={noop}
+          />
+        </ToolsOffStartContext.Provider>
+      </NewTaskDraftScopeContext.Provider>
+    </NewTaskDraftsContext.Provider>
   );
 }
 
@@ -787,6 +819,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-no-project", render: () => <FolderlessDraftScene /> },
+  { id: "new-thread-tools-off", render: () => <FolderlessDraftScene /> },
   { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },
   { id: "new-thread-environment", render: () => <NewThreadEnvironmentScene /> },
   { id: "new-thread-model-picker", render: () => <NewThreadScene /> },

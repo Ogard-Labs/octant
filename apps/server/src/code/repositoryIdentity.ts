@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { decodeCodeCheckoutId, type CodeCheckoutId } from "@octant/contracts";
+import { sameHostPath } from "./hostPaths";
 
 export type GitWorktreeLockState = true | string;
 
@@ -104,7 +105,7 @@ async function requireGit(
   return result.stdout;
 }
 
-function opaqueRepositoryId(
+export function opaqueRepositoryId(
   common: FileSystemIdentity,
   objects: FileSystemIdentity,
 ): `repo_${string}` {
@@ -154,6 +155,7 @@ export async function observeRepositoryIdentity(
   root: string,
   dependencies: RepositoryIdentityDependencies,
   signal: AbortSignal,
+  scope?: "selected-root",
 ): Promise<RepositoryIdentityObservation> {
   let repositoryRoot: string;
   try {
@@ -205,6 +207,9 @@ export async function observeRepositoryIdentity(
     );
     const worktrees: ObservedGitWorktree[] = [];
     for (const record of parsed) {
+      // Inventory can name unrelated worktrees. An exact selection does not
+      // authorize resolving those paths on the host.
+      if (scope === "selected-root" && !sameHostPath(record.reportedPath, repositoryRoot)) continue;
       try {
         worktrees.push({
           ...record,

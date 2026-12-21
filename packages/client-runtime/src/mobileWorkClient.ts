@@ -1,3 +1,4 @@
+import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
 import {
   APPROVAL_ANSWERS_READ,
@@ -110,10 +111,10 @@ export function listMobileWorkProjects(
     }));
 }
 
-export type MobileScratchProjectCreateResult =
+export type MobileScratchProjectCreateResult<Option = MobileWorkProjectOption> =
   | {
       readonly status: "created";
-      readonly project: MobileWorkProjectOption;
+      readonly project: Option;
       readonly warning?: string;
     }
   | {
@@ -125,13 +126,28 @@ export type MobileScratchProjectCreateResult =
 export type MobileScratchProjectPromoteResult =
   | {
       readonly status: "promoted";
-      readonly project: MobileWorkProjectOption;
+      readonly project: MobileWorkProjectOption | MobileCodeProjectOption;
     }
   | {
       readonly status: "refused";
       readonly reason: "unauthorized" | "conflict" | "invalid" | "unavailable";
       readonly message: string;
     };
+
+function scratchOptionFromProject(
+  project: Project,
+): MobileWorkProjectOption | MobileCodeProjectOption | undefined {
+  if (project.type === "code") {
+    return {
+      projectId: String(project.id),
+      name: project.name,
+      root: project.binding.canonicalRoot,
+      version: project.version,
+      ...(project.origin === "scratch" ? { origin: "scratch" } : {}),
+    };
+  }
+  return workOptionFromProject(project);
+}
 
 function workOptionFromProject(project: Project): MobileWorkProjectOption | undefined {
   if (project.type !== "work") return undefined;
@@ -221,22 +237,36 @@ export async function clearMobileProjectGenerationChoice(
 }
 
 /**
- * Ask the host to make a scratch folder and a Work Project bound to it for one
- * thread started with No project. The host checks platform, symlink/owner rules,
- * Strict mode, and that this device acts as the host's own person.
+ * Ask the host for a private folder. The legacy command remains the default
+ * for callers that need the Work binding, including first-message attachments.
  */
+interface MobileScratchInput {
+  readonly title: string;
+  readonly projectId?: string;
+}
+
+export function createMobileScratchProject(
+  transport: MobileRemoteTransport,
+  input: MobileScratchInput & { readonly projectType: "code" },
+): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>>;
+export function createMobileScratchProject(
+  transport: MobileRemoteTransport,
+  input: MobileScratchInput & { readonly projectType?: never },
+): Promise<MobileScratchProjectCreateResult>;
 export async function createMobileScratchProject(
   transport: MobileRemoteTransport,
-  input: { readonly title: string; readonly projectId?: string },
-): Promise<MobileScratchProjectCreateResult> {
+  input: MobileScratchInput & { readonly projectType?: "code" },
+): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>> {
   const trimmed = input.title.replace(/\s+/g, " ").trim();
   const title = trimmed.length === 0 ? "New work" : trimmed.slice(0, 200);
+  const projectId = decodeProjectId(input.projectId ?? globalThis.crypto.randomUUID());
   const command = decodeProjectCommand({
     kind: "create-scratch-project",
-    projectId: decodeProjectId(input.projectId ?? globalThis.crypto.randomUUID()),
+    projectId,
     expectedVersion: 0,
     hostId: LOCAL_HOST_ID,
     title,
+    ...(input.projectType === "code" ? { projectType: "code" } : {}),
   });
   const response = await transport.authenticatedFetch({
     method: "POST",
@@ -246,6 +276,21 @@ export async function createMobileScratchProject(
   const body = await response.json().catch(() => undefined);
   if (!response.ok) {
     const failure = projectFailureParts(body);
+    // Older hosts reject the extra command field at decode time, before
+    // attempting creation. Never retry a policy refusal or ambiguous response.
+    if (
+      input.projectType === "code" &&
+      response.status === 400 &&
+      typeof body === "object" &&
+      body !== null &&
+      Object.keys(body).length === 2 &&
+      "category" in body &&
+      "message" in body &&
+      body.category === "invalid" &&
+      body.message === "Project command is invalid."
+    ) {
+      return createMobileScratchProject(transport, { title, projectId });
+    }
     return {
       status: "refused",
       reason:
@@ -269,12 +314,17 @@ export async function createMobileScratchProject(
       message: "The host returned an unexpected response when creating the thread's folder.",
     };
   }
-  const project = workOptionFromProject(decoded.project);
-  if (project === undefined) {
+  const project = scratchOptionFromProject(decoded.project);
+  if (
+    project === undefined ||
+    project.origin !== "scratch" ||
+    project.projectId !== projectId ||
+    decoded.project.type !== (input.projectType ?? "work")
+  ) {
     return {
       status: "refused",
       reason: "unavailable",
-      message: "The host did not return a Work project for this thread's folder.",
+      message: "The host did not return the requested private folder.",
     };
   }
   return {
@@ -285,7 +335,7 @@ export async function createMobileScratchProject(
 }
 
 /**
- * Promote a scratch-folder Work Project into a regular Work Project in place.
+ * Promote a scratch folder into a regular Project in place.
  * The host re-checks that the Project is a scratch folder, validates the folder
  * if Git is initialized, and verifies that this device acts as the host's person.
  */
@@ -342,12 +392,16 @@ export async function promoteMobileScratchProject(
       message: "The host returned an unexpected response when promoting the Project.",
     };
   }
-  const project = workOptionFromProject(decoded.project);
-  if (project === undefined) {
+  const project = scratchOptionFromProject(decoded.project);
+  if (
+    project === undefined ||
+    project.projectId !== input.projectId ||
+    project.origin === "scratch"
+  ) {
     return {
       status: "refused",
       reason: "unavailable",
-      message: "The host did not return a Work project.",
+      message: "The host did not return the promoted Project.",
     };
   }
   return { status: "promoted", project };

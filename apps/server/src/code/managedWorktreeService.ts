@@ -37,7 +37,11 @@ export type ManagedWorktreeRefObservation =
   | Readonly<{ status: "missing" | "ambiguous" | "failed" }>;
 
 export interface ManagedWorktreeRepositoryPort {
-  observe(root: string, signal: AbortSignal): Promise<RepositoryIdentityObservation>;
+  observe(
+    root: string,
+    signal: AbortSignal,
+    scope?: "selected-root",
+  ): Promise<RepositoryIdentityObservation>;
 }
 
 export interface ManagedWorktreeFileSystemPort {

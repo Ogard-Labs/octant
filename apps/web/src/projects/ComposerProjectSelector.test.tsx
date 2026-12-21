@@ -47,7 +47,7 @@ describe("ComposerProjectSelector", () => {
       />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Project: Choose a Project" }));
-    const row = screen.getByRole("option", { name: /^No Project/ });
+    const row = screen.getByRole("option", { name: /^No project/ });
     expect(row).toHaveTextContent("~/Octant/Work");
     await userEvent.click(row);
     expect(onSelect).toHaveBeenCalledWith({
@@ -59,7 +59,7 @@ describe("ComposerProjectSelector", () => {
   it("shows Code's refused default folder with its whole reason, dimmed, and refuses the start", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
-    const reason = "Code needs a Git repository. Change this in Code settings.";
+    const reason = "A Git repository is required. Change this in Settings › Threads & files.";
     render(
       <ComposerProjectSelector
         entries={[
@@ -76,7 +76,7 @@ describe("ComposerProjectSelector", () => {
       />,
     );
     await user.click(openTrigger());
-    const row = screen.getByRole("option", { name: "No Project" });
+    const row = screen.getByRole("option", { name: "No project" });
     // Native `disabled` drops the option from keyboard/activedescendant
     // discovery; aria-disabled keeps the reason reachable without hover.
     expect(row).toHaveAttribute("aria-disabled", "true");
@@ -208,7 +208,7 @@ describe("ComposerProjectSelector", () => {
     expect(onSelect).toHaveBeenCalledWith(all[0]);
   });
 
-  it("keeps the numbered and No Project shortcuts while the Project menu is open", async () => {
+  it("keeps the numbered and No project shortcuts while the Project menu is open", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     const entries = [...manyProjects(2), { kind: "unfiled" as const }];
@@ -258,16 +258,16 @@ describe("ComposerProjectSelector", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Project: No Project" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project: No Project" }));
-    const row = screen.getByRole("option", { name: /No Project/ });
+    expect(screen.getByRole("button", { name: "Project: No project" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Project: No project" }));
+    const row = screen.getByRole("option", { name: /No project/ });
     expect(row).toHaveTextContent("Start an unfiled thread");
     expect(row).toHaveAttribute("aria-selected", "true");
     await user.click(row);
     expect(onSelect).toHaveBeenCalledWith({ kind: "unfiled" });
   });
 
-  it("offers a scratch folder option under No Project and selects it when no Project is chosen", async () => {
+  it("offers a scratch folder option under No project and selects it when no Project is chosen", async () => {
     const user = userEvent.setup();
     const onSelect = vi.fn();
     render(
@@ -278,9 +278,9 @@ describe("ComposerProjectSelector", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Project: No Project" })).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Project: No Project" }));
-    const row = screen.getByRole("option", { name: /No Project/ });
+    expect(screen.getByRole("button", { name: "Project: No project" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Project: No project" }));
+    const row = screen.getByRole("option", { name: /No project/ });
     expect(row).toHaveTextContent("Start in a new folder for this thread");
     expect(row).toHaveAttribute("aria-selected", "true");
     await user.click(row);

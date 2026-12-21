@@ -1,4 +1,3 @@
-import type { OctantMode } from "@octant/contracts/modes";
 import { memo } from "react";
 import { WindowControls } from "../shell/WindowControls";
 import type { WindowHistory } from "../shell/windowHistory";
@@ -9,7 +8,6 @@ export interface WindowControlsContainerProps {
     ShellActions,
     "openThreadSearch" | "recoverZen" | "startNewCoordinator" | "startNewThread"
   >;
-  readonly activeMode: OctantMode;
   readonly presentedSidebarCollapsed: boolean;
   /** The side panel is shown (the sheet in a narrow window). */
   readonly sidePanelOpen: boolean;
@@ -27,12 +25,12 @@ export interface WindowControlsContainerProps {
 export const WindowControlsContainer = memo(function WindowControlsContainer(
   props: WindowControlsContainerProps,
 ) {
-  const { actions, activeMode, presentedSidebarCollapsed, setSidebarCollapsed } = props;
+  const { actions, presentedSidebarCollapsed, setSidebarCollapsed } = props;
   return (
     <WindowControls
       history={props.windowHistory}
-      newThreadLabel={activeMode === "chat" ? "New chat" : "New thread"}
-      onNewCoordinator={activeMode === "code" ? actions.startNewCoordinator : undefined}
+      newThreadLabel="New thread"
+      onNewCoordinator={actions.startNewCoordinator}
       onNewThread={actions.startNewThread}
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}

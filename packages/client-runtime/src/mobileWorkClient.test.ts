@@ -210,6 +210,122 @@ describe("mobile work create", () => {
     });
   });
 
+  it("requests and promotes a private Code folder by ID and refuses a mismatched binding", async () => {
+    const { bindingRevisionId, ...fields } = workSummary;
+    const project = {
+      ...fields,
+      type: "code",
+      codeAccessPersistence: "current-session",
+      bindingHistory: [
+        {
+          revisionId: bindingRevisionId,
+          revision: 1,
+          currentBinding: fields.binding,
+          actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000002" },
+          changedAt: now,
+        },
+      ],
+    };
+    const commands: Array<Record<string, unknown>> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ body }) => {
+        const command = JSON.parse(String(body)) as Record<string, unknown>;
+        commands.push(command);
+        return command.kind === "promote-scratch-project"
+          ? Response.json({ kind: "scratch-project-promoted", project })
+          : Response.json({
+              kind: "scratch-project-created",
+              project: { ...project, origin: "scratch" },
+            });
+      },
+    };
+    const created = await createMobileScratchProject(transport, {
+      title: "Trip",
+      projectId,
+      projectType: "code",
+    });
+    expect(commands[0]).toMatchObject({
+      kind: "create-scratch-project",
+      projectType: "code",
+      projectId,
+      expectedVersion: 0,
+    });
+    expect(created).toMatchObject({
+      status: "created",
+      project: { projectId, root: "/tmp/atlas", origin: "scratch" },
+    });
+    const promoted = await promoteMobileScratchProject(transport, {
+      projectId,
+      expectedVersion: 1,
+      name: "Travel",
+    });
+    expect(promoted).toMatchObject({
+      status: "promoted",
+      project: { projectId, root: "/tmp/atlas" },
+    });
+    await expect(
+      createMobileScratchProject(transport, {
+        title: "Trip",
+        projectId: chatSummary.id,
+        projectType: "code",
+      }),
+    ).resolves.toMatchObject({ status: "refused" });
+    await expect(
+      createMobileScratchProject(transport, { title: "Trip", projectId }),
+    ).resolves.toMatchObject({ status: "refused" });
+  });
+
+  it("uses the older private folder request only after a strict command decode refusal", async () => {
+    const commands: Array<Record<string, unknown>> = [];
+    const transport: MobileRemoteTransport = {
+      hostId,
+      authenticatedFetch: async ({ body }) => {
+        commands.push(JSON.parse(String(body)) as Record<string, unknown>);
+        return commands.length === 1
+          ? Response.json(
+              { category: "invalid", message: "Project command is invalid." },
+              { status: 400 },
+            )
+          : Response.json({ category: "unauthorized", message: "Not allowed" }, { status: 403 });
+      },
+    };
+    const input = { title: "Trip", projectId, projectType: "code" as const };
+    expect(await createMobileScratchProject(transport, input)).toMatchObject({
+      status: "refused",
+      reason: "unauthorized",
+    });
+    expect(commands).toHaveLength(2);
+    expect(commands[1]).toMatchObject({ projectId, title: "Trip", kind: "create-scratch-project" });
+    expect(commands[1]).not.toHaveProperty("projectType");
+    expect(await createMobileScratchProject(transport, input)).toMatchObject({
+      status: "refused",
+      reason: "unauthorized",
+    });
+    expect(commands).toHaveLength(3);
+  });
+
+  it.each([
+    [400, { category: "invalid", message: "Unexpected field." }],
+    [400, { category: "invalid", error: "Project command is invalid." }],
+    [400, { category: "invalid", message: "Project command is invalid.", projectId }],
+    [403, { category: "invalid", message: "Project command is invalid." }],
+    [400, { category: "unsupported", message: "Repository required." }],
+    [503, { category: "unavailable", message: "Try again." }],
+  ] as const)(
+    "does not switch private folder requests after a denied or ambiguous response (%i, %j)",
+    async (status, body) => {
+      const authenticatedFetch = vi.fn(async () => Response.json(body, { status }));
+      await expect(
+        createMobileScratchProject(
+          { hostId, authenticatedFetch },
+          { title: "Trip", projectId, projectType: "code" },
+        ),
+      ).resolves.toMatchObject({ status: "refused" });
+      expect(authenticatedFetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("fetches projects, creates a work thread on the host, and sends the prompt as its first turn", async () => {
     const startedTurns: Array<{ prompt?: string; threadId?: string; authority?: unknown }> = [];
     const thread = {

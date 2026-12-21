@@ -16,7 +16,7 @@ import type {
   ThreadSearchRows,
   ThreadSearchVisibleThread,
 } from "./persistence/threadSearchProjection";
-import { authenticateRouteWindowId } from "./principalRouteContext";
+import { authenticateRouteWindowId, boundPrincipalIsThePerson } from "./principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "./shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
@@ -27,6 +27,7 @@ export interface SearchableThread {
   readonly id: string;
   readonly title: string;
   readonly lifecycle: string;
+  readonly toolsOff?: boolean | undefined;
   readonly projectId?: string | undefined;
   readonly updatedAt: string;
 }
@@ -99,8 +100,18 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
     }
     const parsed = parseSearchRequest(url);
     if (parsed.status === "refused") return failure("invalid", parsed.message, 400, origin);
+    // Constrain both global search and find before querying the index. Even
+    // a hit limit or an empty query must not disclose a private conversation.
+    const { chat } = dependencies.sources;
+    const sources =
+      chat === undefined || boundPrincipalIsThePerson(request)
+        ? dependencies.sources
+        : {
+            ...dependencies.sources,
+            chat: (id: WindowId) => chat(id).filter((thread) => !thread.toolsOff),
+          };
     if (parsed.thread !== undefined) {
-      const found = await findInThread(dependencies.sources, windowId, parsed, parsed.thread);
+      const found = await findInThread(sources, windowId, parsed, parsed.thread);
       if (found === undefined) {
         return failure("invalid", "Search thread is not available.", 404, origin);
       }
@@ -109,7 +120,7 @@ export function createThreadSearchRouteHandler(dependencies: ThreadSearchRouteDe
         headers: corsHeaders(origin),
       });
     }
-    const answer = await searchAcrossModes(dependencies.sources, windowId, parsed);
+    const answer = await searchAcrossModes(sources, windowId, parsed);
     return Response.json(decodeThreadSearch(answer), { status: 200, headers: corsHeaders(origin) });
   };
 }

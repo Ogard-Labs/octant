@@ -14,7 +14,7 @@ import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import type { MobileProjectRecord } from "./MobileThreadsContext";
 import { MOBILE_THREAD_ARRANGEMENTS, type MobileThreadArrangement } from "./threadArrangement";
-import type { MobileThreadFilter } from "./threadFilters";
+import type { MobileThreadFilter, ThreadRoleFilter } from "./threadFilters";
 import type { SavedThreadFilter, useThreadViews } from "./useThreadViews";
 import { CollectionSection, ThreadCollectionEditor } from "./ThreadCollectionEditor";
 import type { CollectionMember, ThreadCollection } from "./threadCollections";
@@ -23,7 +23,6 @@ import { NotificationProfileEditor } from "./NotificationProfileEditor";
 const DETAILS: ReadonlyArray<readonly [MobileThreadDetail, string]> = [
   ["project", "Project icon"],
   ["computer", "Computer"],
-  ["mode", "Mode"],
   ["provider", "Provider"],
   ["age", "Last updated"],
   ["branch", "Branch"],
@@ -40,7 +39,7 @@ export function ThreadViewsSheet(props: {
   readonly shared: ReturnType<typeof useThreadViews>;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (value: MobileThreadArrangement) => void;
-  readonly mode: MobileThreadFilter["mode"];
+  readonly role: ThreadRoleFilter;
   readonly hostId: string;
   readonly projects: ReadonlyArray<MobileProjectRecord>;
   readonly project: MobileThreadFilter["project"];
@@ -112,7 +111,7 @@ export function ThreadViewsSheet(props: {
   const layout = props.arrangement === "projects" ? "projects" : "activity";
   const views = source?.views;
   const editing = edit?.transport === source?.transport && views !== undefined ? edit : undefined;
-  const mode = editing?.filter?.mode ?? props.mode;
+  const mode = editing?.filter?.mode ?? props.role;
   const projects = props.projects.filter(
     (p) =>
       p.hostId === hostId &&
@@ -325,7 +324,7 @@ export function ThreadViewsSheet(props: {
                       key={filter.id ?? filter.name}
                       label={formatScreenshotSafeLabel(filter.name)}
                       icon="bookmark-outline"
-                      detail={`${filter.projectIds.length || "All"} ${filter.projectIds.length === 1 ? "project" : "projects"} · ${filter.mode === "all" ? "All modes" : filter.mode}`}
+                      detail={`${filter.projectIds.length || "All"} ${filter.projectIds.length === 1 ? "project" : "projects"}${filter.mode === "coordinators" ? " · Coordinators" : ""}`}
                       accessory="chevron"
                       onPress={() => props.onApply(source.transport.hostId, filter)}
                       longPressLabel="Edit or remove filter"
@@ -473,11 +472,11 @@ export function ThreadViewsSheet(props: {
                 />
                 {duplicate ? <ListNote text="Choose a different filter name." last /> : null}
                 <ListSection
-                  title={`Projects · ${mode === "all" ? "All modes" : mode}`}
+                  title={mode === "coordinators" ? "Projects · Coordinators" : "Projects"}
                   footer={
                     selected.length && mode !== "coordinators"
                       ? "This view also appears in the matching sidebar on your computer."
-                      : "Saves this mode and selection on your paired devices."
+                      : "Saves this selection on your paired devices."
                   }
                 >
                   <ListRow

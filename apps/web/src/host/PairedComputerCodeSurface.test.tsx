@@ -83,6 +83,23 @@ describe("a paired computer's Code start screen", () => {
     expect(latest?.connected).toBe(true);
   });
 
+  it("forwards the paired computer's read-only grant to the thread surface", async () => {
+    surfaces.length = 0;
+    const bridge = await readyPairedBridge([], {
+      actsAsHostPerson: false,
+      accessLevel: "read-only",
+    });
+    render(
+      <PairedComputerCodeSurface
+        bridge={bridge}
+        hosts={hosts}
+        selectedHostId={LAPTOP}
+        onSelectHost={() => undefined}
+      />,
+    );
+    await waitFor(() => expect(surfaces.at(-1)?.readOnly).toBe(true));
+  });
+
   it("keeps a desktop draft aimed at the paired computer when cloning from its start form", async () => {
     surfaces.length = 0;
     const bridge = await readyPairedBridge([], { actsAsHostPerson: true });

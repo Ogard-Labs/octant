@@ -441,6 +441,40 @@ describe("Project command contracts", () => {
     ).toThrow();
   });
 
+  it("admits Code scratch folders only by type, with no caller-supplied path or grants", () => {
+    const command = {
+      kind: "create-scratch-project",
+      projectId: ids.project,
+      expectedVersion: 0,
+      hostId: "local",
+      title: "Prototype",
+      projectType: "code",
+    };
+    expect(decodeProjectCommand(command)).toEqual(command);
+    for (const change of [
+      { projectType: "chat" },
+      { canonicalRoot: "/tmp/elsewhere" },
+      { initializeGit: true },
+      { codeAccessPersistence: "project-default" },
+      { extraFolders: [] },
+    ]) {
+      expect(() => decodeProjectCommand({ ...command, ...change })).toThrow();
+    }
+    for (const project of [workProject, codeProject]) {
+      const created = {
+        kind: "scratch-project-created",
+        project: { ...project, origin: "scratch" },
+      };
+      const promoted = { kind: "scratch-project-promoted", project };
+      expect(decodeProjectCommandResult(created)).toEqual(created);
+      expect(decodeProjectCommandResult(promoted)).toEqual(promoted);
+      expect(decodeScratchProjectPromoted({ project })).toEqual({ project });
+    }
+    for (const kind of ["scratch-project-created", "scratch-project-promoted"]) {
+      expect(() => decodeProjectCommandResult({ kind, project: chatProject })).toThrow();
+    }
+  });
+
   it("rejects a colour outside the theme palette roles", () => {
     expect(() =>
       decodeProjectCommand({

@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import {
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
 import type {
   ThreadFolder,
   ThreadFolderColour,
@@ -12,6 +20,7 @@ import type {
   ThreadFolderRule,
   ThreadFolderRulePreviewResponse,
 } from "@octant/contracts/thread-folders";
+import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
 import type { SidebarActivityThread } from "../shell/activityViewModel";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import {
@@ -59,7 +68,11 @@ import { OctantStatusDot } from "../ui/base/OctantStatusDot";
 import { OctantToast } from "../ui/base/OctantToast";
 import { ProjectThreadRows, SimilarTitlesContext, useSimilarTitles } from "./ProjectThreadList";
 import { ThreadRenameField } from "./ThreadRenameField";
-import type { ThreadRowActions } from "./ThreadRowMenu";
+import {
+  threadCanUseFolders,
+  type SelectSidebarThread,
+  type ThreadListActions,
+} from "./mergeThreadRowActions";
 import { ThreadFolderCustomizeDialog } from "./ThreadFolderCustomizeDialog";
 import { ThreadFolderMark } from "./threadFolderIcons";
 import { ThreadFolderProposalCard } from "./ThreadFolderProposalCard";
@@ -88,8 +101,8 @@ export interface ThreadFolderListProps {
   readonly collapsedLimit: number;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
-  readonly threadActions: ThreadRowActions;
-  readonly onSelectThread: (threadId: string) => void;
+  readonly threadActions: ThreadListActions;
+  readonly onSelectThread: SelectSidebarThread;
   readonly onRenameThread?: (threadId: string, title: string) => void;
   readonly onCreateFolder: (input: {
     readonly name: string;
@@ -157,6 +170,18 @@ export function ThreadFolderList(props: ThreadFolderListProps) {
 }
 
 function ThreadFolders(props: ThreadFolderListProps) {
+  const draggingRow = useContext(SidebarThreadDragContext)?.draggingRow;
+  const { folderMode } = props.threadActions;
+  const allowsFolderDrop = !draggingRow || threadCanUseFolders(draggingRow, folderMode);
+  const fileableTitles = useMemo(
+    () =>
+      new Map(
+        props.threads
+          .filter((thread) => threadCanUseFolders(thread, folderMode))
+          .map((thread) => [thread.threadId, thread.title]),
+      ),
+    [folderMode, props.threads],
+  );
   const containerRef = useRef<HTMLDivElement>(null);
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [renamingFolderId, setRenamingFolderId] = useState<ThreadFolderId | undefined>(undefined);
@@ -177,11 +202,6 @@ function ThreadFolders(props: ThreadFolderListProps) {
     [props.memberships],
   );
 
-  const threadTitleById = useMemo(
-    () => new Map(props.threads.map((thread) => [thread.threadId, thread.title])),
-    [props.threads],
-  );
-
   const pinnedThreads = useMemo(
     () => props.threads.filter((thread) => thread.pinned === true),
     [props.threads],
@@ -194,7 +214,9 @@ function ThreadFolders(props: ThreadFolderListProps) {
     const folderIds = new Set(props.folders.map((folder) => String(folder.id)));
 
     for (const thread of props.threads) {
-      const assignedFolderId = folderIdByThreadId.get(thread.threadId);
+      const assignedFolderId = threadCanUseFolders(thread, folderMode)
+        ? folderIdByThreadId.get(thread.threadId)
+        : undefined;
       const validFolderId =
         assignedFolderId !== undefined && folderIds.has(assignedFolderId)
           ? assignedFolderId
@@ -223,9 +245,9 @@ function ThreadFolders(props: ThreadFolderListProps) {
       allAssignedByFolderId: allByFolder,
       unfiledThreads: unfiled,
     };
-  }, [folderIdByThreadId, props.folders, props.threads]);
+  }, [folderIdByThreadId, folderMode, props.folders, props.threads]);
 
-  const enrichedThreadActions = useMemo<ThreadRowActions>(
+  const enrichedThreadActions = useMemo<ThreadListActions>(
     () => ({
       ...props.threadActions,
       folderMove: {
@@ -397,6 +419,15 @@ function ThreadFolders(props: ThreadFolderListProps) {
     [props],
   );
 
+  // A native drag carries only the ID. Another kind in the same list can
+  // share it, even when only one of those rows can use this folder.
+  const canDropThread = useCallback(
+    (id: string) =>
+      fileableTitles.has(id) &&
+      props.threads.filter((thread) => thread.threadId === id).length === 1,
+    [fileableTitles, props.threads],
+  );
+
   const handleFolderDrop = useCallback(
     (event: DragEvent<HTMLElement>, targetFolder: ThreadFolder) => {
       event.preventDefault();
@@ -418,11 +449,11 @@ function ThreadFolders(props: ThreadFolderListProps) {
         return;
       }
       const draggedThreadId = event.dataTransfer.getData(THREAD_DRAG_MIME);
-      if (draggedThreadId !== "") {
+      if (canDropThread(draggedThreadId)) {
         props.onAssignThread(draggedThreadId, targetFolder.id);
       }
     },
-    [props],
+    [canDropThread, props],
   );
 
   const handleUnfiledDrop = useCallback(
@@ -430,11 +461,11 @@ function ThreadFolders(props: ThreadFolderListProps) {
       event.preventDefault();
       setDragOverUnfiled(false);
       const draggedThreadId = event.dataTransfer.getData(THREAD_DRAG_MIME);
-      if (draggedThreadId !== "") {
+      if (canDropThread(draggedThreadId)) {
         props.onUnassignThread(draggedThreadId);
       }
     },
-    [props],
+    [canDropThread, props],
   );
 
   const projectNameForThread = useCallback(
@@ -474,15 +505,17 @@ function ThreadFolders(props: ThreadFolderListProps) {
         />
       )}
 
-      {props.proposals.map((proposal) => (
-        <ThreadFolderProposalCard
-          key={String(proposal.proposalId)}
-          onApprove={(groups) => props.onApproveProposal(proposal, groups)}
-          onDismiss={() => props.onDismissProposal(proposal)}
-          proposal={proposal}
-          threadTitleById={threadTitleById}
-        />
-      ))}
+      {props.proposals.map((proposal) =>
+        proposal.groups.every((group) => group.threadIds.every((id) => fileableTitles.has(id))) ? (
+          <ThreadFolderProposalCard
+            key={String(proposal.proposalId)}
+            onApprove={(groups) => props.onApproveProposal(proposal, groups)}
+            onDismiss={() => props.onDismissProposal(proposal)}
+            proposal={proposal}
+            threadTitleById={fileableTitles}
+          />
+        ) : null,
+      )}
 
       {pinnedThreads.length === 0 ? null : (
         <section aria-label="Pinned" className="activity-group" data-sidebar-row-drop="pinned">
@@ -511,8 +544,8 @@ function ThreadFolders(props: ThreadFolderListProps) {
         <div className="thread-folders__empty" data-testid="thread-folders-empty">
           <h3 className="thread-folders__empty-title">Organize open threads into folders</h3>
           <p className="thread-folders__empty-copy">
-            Group threads across Projects for this mode. Each thread belongs to at most one folder,
-            and deleting a folder returns its threads to Not in a folder.
+            Group threads across Projects. Each thread belongs to at most one folder, and deleting a
+            folder returns its threads to Not in a folder.
           </p>
           <div className="thread-folders__empty-actions">
             {props.agentProposalsEnabled && props.onAskAgentToOrganize !== undefined ? (
@@ -595,7 +628,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
                 className="thread-folder"
                 data-drag-over={dragOverFolderId === key ? "true" : undefined}
                 data-folder-state={collapsed ? "closed" : "open"}
-                data-sidebar-row-drop={`folder:${key}`}
+                data-sidebar-row-drop={allowsFolderDrop ? `folder:${key}` : "blocked"}
                 data-sidebar-row-drop-label={folder.name}
                 data-thread-folder-id={key}
                 key={key}
@@ -887,7 +920,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
         aria-label="Not in a folder"
         className="thread-folder"
         data-drag-over={dragOverUnfiled ? "true" : undefined}
-        data-sidebar-row-drop="unfiled-folder"
+        data-sidebar-row-drop={allowsFolderDrop ? "unfiled-folder" : "blocked"}
         onDragLeave={() => setDragOverUnfiled(false)}
         onDragOver={(event) => {
           event.preventDefault();
@@ -950,7 +983,7 @@ function ThreadFolders(props: ThreadFolderListProps) {
           }}
           open
           projects={props.projects}
-          threadTitleById={threadTitleById}
+          threadTitleById={fileableTitles}
         />
       )}
 
@@ -959,12 +992,17 @@ function ThreadFolders(props: ThreadFolderListProps) {
           folder={relatedTarget}
           onClose={() => setRelatedTarget(undefined)}
           onConfirmAdd={(threadIds) => {
-            props.onAssignThreads(threadIds, relatedTarget.id);
+            const allowed = threadIds.filter((id) => fileableTitles.has(id));
+            if (allowed.length > 0) props.onAssignThreads(allowed, relatedTarget.id);
             setRelatedTarget(undefined);
           }}
-          onLoadSuggestions={() => props.onSuggestRelated(relatedTarget.id)}
+          onLoadSuggestions={async () =>
+            (await props.onSuggestRelated(relatedTarget.id)).filter((row) =>
+              fileableTitles.has(row.threadId),
+            )
+          }
           open
-          threadTitleById={threadTitleById}
+          threadTitleById={fileableTitles}
         />
       )}
     </div>

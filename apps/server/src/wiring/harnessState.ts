@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { randomUUID } from "node:crypto";
 import { decodeChatThreadId, decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
 import { approvalPostureOf, workApprovalPostureOf } from "@octant/domain";
@@ -116,7 +117,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
           return thread === undefined ? undefined : workApprovalPostureOf(thread);
         }
         // A Chat thread holds no posture a person can change.
-        return persistence.readChatThread(decodeChatThreadId(threadId)) === undefined
+        return readToolEnabledChatThread(persistence, decodeChatThreadId(threadId)) === undefined
           ? undefined
           : "chat";
       } catch {
@@ -147,7 +148,7 @@ export function wireHarnessState(deps: HarnessStateDependencies) {
       const id = String(run.parentThreadId);
       const parent =
         run.routingReceipt.mode === "chat"
-          ? persistence.readChatThread(decodeChatThreadId(id))
+          ? readToolEnabledChatThread(persistence, decodeChatThreadId(id))
           : run.routingReceipt.mode === "work"
             ? workThreadProjection.read(decodeWorkThreadId(id))
             : persistence.readCodeThread(decodeCodeThreadId(id));

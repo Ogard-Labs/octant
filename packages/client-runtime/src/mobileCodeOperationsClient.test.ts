@@ -4,6 +4,7 @@ import {
   MOBILE_CODE_CONVERSATION_TURNS,
   loadMobileCodeConversation,
   loadMobileCodeThread,
+  loadMobileCodeThreadView,
   followMobileCodeOperation,
   loadMobileCoordinatorProposals,
   loadMobilePullRequestMergeState,
@@ -1142,6 +1143,19 @@ describe("mobile Code follow-through", () => {
     expect(requests.map((request) => `${request.method} ${request.path}`)).toEqual([
       `GET /api/code/threads/${threadId}`,
     ]);
+  });
+
+  it("reads the checkout with the thread and refuses unrelated checkout metadata", async () => {
+    const requests: Array<{ method: string; path: string }> = [];
+    const view = await loadMobileCodeThreadView(transport(requests), threadId);
+    expect(view.checkout).toMatchObject({ id: checkoutId, kind: "existing-worktree" });
+    expect(requests).toHaveLength(1);
+    await expect(
+      loadMobileCodeThreadView(
+        transport([], {}, { checkoutId: "85000000-0000-4000-8000-000000000002" }),
+        threadId,
+      ),
+    ).rejects.toMatchObject({ category: "unavailable" });
   });
 
   it("sends a follow-up after reading that thread alone", async () => {

@@ -80,11 +80,6 @@ export interface FirstRunHandoffInput {
   };
 }
 
-const MODE_LABEL: Record<FirstRunTaskMode, string> = {
-  work: "Work",
-  code: "Code",
-};
-
 /**
  * The first model this mode can actually start a thread with.
  *
@@ -186,10 +181,7 @@ function providerFact(input: FirstRunHandoffInput): FirstRunHandoffFact {
   };
 }
 
-function projectFact(
-  mode: FirstRunTaskMode,
-  project: FirstRunHandoffProject | undefined,
-): FirstRunHandoffFact {
+function projectFact(project: FirstRunHandoffProject | undefined): FirstRunHandoffFact {
   if (project !== undefined) {
     return {
       id: "project",
@@ -203,30 +195,24 @@ function projectFact(
     label: "Project",
     ready: false,
     // One line, as its neighbours are: two sentences wrapped the row to two.
-    detail: `No Project for a ${MODE_LABEL[mode]} thread yet.`,
+    detail: "No folder selected yet.",
   };
 }
 
-function modelFact(
-  mode: FirstRunTaskMode,
-  model: FirstRunHandoffModelChoice | undefined,
-): FirstRunHandoffFact {
+function modelFact(model: FirstRunHandoffModelChoice | undefined): FirstRunHandoffFact {
   if (model !== undefined) {
-    // Each mode keeps its own default, so the summary names the one it set:
-    // a bare model name read as the composer's, and Chat's composer showed a
-    // different model straight after.
     return {
       id: "model",
       label: "Model",
       ready: true,
-      detail: `${model.label}, for new ${MODE_LABEL[mode]} threads`,
+      detail: `${model.label}, for your first thread`,
     };
   }
   return {
     id: "model",
     label: "Model",
     ready: false,
-    detail: `No model this computer can use in ${MODE_LABEL[mode]} yet.`,
+    detail: "No model available for this thread yet.",
   };
 }
 
@@ -255,7 +241,7 @@ export function resolveFirstRunHandoff(input: FirstRunHandoffInput): FirstRunHan
   const project = projectForMode(input.projects, input.mode, input.preferredProjectId);
   const provider = providerFact(input);
   const model = provider.ready ? resolveModeModel(input.groups, input.preferredDefault) : undefined;
-  const facts = [provider, projectFact(input.mode, project), modelFact(input.mode, model)] as const;
+  const facts = [provider, projectFact(project), modelFact(model)] as const;
   const ready = facts.every((fact) => fact.ready);
   return {
     mode: input.mode,

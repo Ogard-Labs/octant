@@ -3,7 +3,8 @@ import type { MobileThreadViews } from "@octant/contracts";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { KeptPairing } from "./keptThreads";
 import type { MobileProjectRecord } from "./MobileThreadsContext";
-import { filterThreads } from "./threadFilters";
+import { threadRowKey } from "./threadArrangement";
+import { matchesSavedThread } from "./threadFilters";
 
 export interface CollectionMember {
   readonly hostId: string;
@@ -114,25 +115,22 @@ export function activityViews(
   ];
 }
 
-/** Project IDs, filter IDs and even thread IDs can coincide on two computers.
- * Use the original row objects so overlapping filters count a thread only once. */
+/** Keep list order and the first copy of a thread across overlapping pages and views. */
 export function collectionRows(
   rows: ReadonlyArray<MobileInboxRow>,
   collection: ThreadCollection | undefined,
   views: ReadonlyMap<string, MobileThreadViews>,
 ) {
-  const matches = new Set<MobileInboxRow>();
-  for (const member of collection?.members ?? []) {
+  if (!collection) return [];
+  const scopes = collection.members.flatMap((member) => {
     const view = memberView(member, views);
-    if (!view) continue;
-    const hostId = member.hostId;
-    for (const row of filterThreads(rows, {
-      hostId,
-      mode: view.mode,
-      project: "all",
-      saved: { hostId, projectIds: view.projectIds },
-    }))
-      matches.add(row);
-  }
-  return rows.filter((row) => matches.has(row));
+    return view ? [{ ...view, hostId: member.hostId }] : [];
+  });
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const key = threadRowKey(row);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return scopes.some((scope) => matchesSavedThread(row, scope));
+  });
 }

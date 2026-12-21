@@ -14,18 +14,7 @@ import { ChoicePill } from "../ui/ChoicePill";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
-import { SegmentedControl } from "../ui/SegmentedControl";
-import type { MobileCreateMode } from "./createModePresentation";
-import { useNewThreadPage, type NewCodeOutcome } from "./NewThreadContext";
-
-const MOBILE_CREATE_MODES: ReadonlyArray<{
-  readonly id: MobileCreateMode;
-  readonly label: string;
-}> = [
-  { id: "chat", label: "No folder" },
-  { id: "work", label: "In a folder" },
-  { id: "code", label: "Code" },
-];
+import { NO_PROJECT_OPTION_ID, useNewThreadPage, type NewCodeOutcome } from "./NewThreadContext";
 
 const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
   { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
@@ -56,12 +45,6 @@ const THREAD_ROLES: ReadonlyArray<{
 // The question is large already, and shares what the keyboard leaves with the
 // message, which follows the system size as far as it goes.
 const QUESTION_TEXT_SCALE = 1.3;
-
-function placeholderFor(mode: MobileCreateMode): string {
-  if (mode === "work") return MOBILE_COPY.composerWork;
-  if (mode === "code") return MOBILE_COPY.composerCode;
-  return MOBILE_COPY.composerHome;
-}
 
 /**
  * New thread, a page of its own: the question in the middle of the room the
@@ -114,9 +97,6 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
         // The column a thread's transcript and composer keep.
         foot: { width: "100%", maxWidth: 760, alignSelf: "center" },
         above: { paddingHorizontal: space.md, paddingBottom: space.xs, gap: space.sm },
-        // As wide as a phone at most: across a tablet's stage three short
-        // words stood a hand's width apart.
-        modes: { width: "100%", maxWidth: 360 },
         // A pill's glass casts past the strip, which would cut it off.
         deliveryRow: { flexGrow: 0, overflow: "visible" },
         delivery: { gap: space.sm },
@@ -193,7 +173,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
   );
 
   const projectLabel =
-    page.mode === "chat" ? MOBILE_COPY.newConversation : (page.projectLabel ?? "Choose on host");
+    page.projectLabel ?? (page.mode === "chat" ? "No working folder" : "Choose project");
   const hostChosen = page.hosts.length > 1 && page.selectedHostId !== undefined;
   return (
     <ScreenBody style={styles.page} testID="mobile-new-thread-screen">
@@ -210,54 +190,37 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           style={styles.fill}
         >
           <View style={styles.question} testID="mobile-home-composer-context">
-            {page.mode === "chat" ? (
-              <Text
-                accessibilityLabel={projectLabel}
-                accessibilityRole="header"
-                maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
-                style={styles.headline}
-                testID="mobile-home-composer-project-label"
-              >
+            <Text
+              accessibilityRole="header"
+              maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
+              style={styles.headline}
+            >
+              {page.coordinator?.enabled === true
+                ? "New coordinator"
+                : "What would you like to do?"}
+            </Text>
+            {page.coordinator?.enabled === true ? (
+              <Text style={styles.contextText}>
+                One thread plans the work and hands it to workers.
+              </Text>
+            ) : null}
+            {page.projects.length === 0 ? (
+              <Text style={styles.contextText} testID="mobile-home-composer-project-label">
                 {projectLabel}
               </Text>
             ) : (
-              <>
-                <Text
-                  accessibilityRole="header"
-                  maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
-                  style={styles.headline}
-                >
-                  {page.coordinator?.enabled === true
-                    ? "New coordinator"
-                    : page.mode === "code"
-                      ? MOBILE_COPY.newCodeQuestion
-                      : MOBILE_COPY.newWorkQuestion}
-                </Text>
-                {page.coordinator?.enabled === true ? (
-                  <Text style={styles.contextText}>
-                    One thread plans the work and hands it to workers.
-                  </Text>
-                ) : null}
-                {page.projects.length === 0 || page.selectedProjectId === undefined ? (
-                  <Text
-                    maxFontSizeMultiplier={QUESTION_TEXT_SCALE}
-                    style={styles.headline}
-                    testID="mobile-home-composer-project-label"
-                  >
-                    {projectLabel}
-                  </Text>
-                ) : (
-                  <ChoicePill
-                    look="title"
-                    onSelect={page.onSelectProject}
-                    options={page.projects}
-                    selected={page.selectedProjectId}
-                    testID="mobile-home-composer-project-label"
-                    title={MOBILE_COPY.projects}
-                  />
-                )}
-              </>
+              <ChoicePill
+                look="title"
+                onSelect={page.onSelectProject}
+                options={page.projects}
+                selected={page.selectedProjectId ?? ""}
+                testID="mobile-home-composer-project-label"
+                title={page.selectedProjectId === undefined ? projectLabel : MOBILE_COPY.projects}
+              />
             )}
+            {page.selectedProjectId === NO_PROJECT_OPTION_ID ? (
+              <Text style={styles.contextText}>A private folder is created when you send.</Text>
+            ) : null}
             <View style={styles.host}>
               {hostChosen || page.placementLabel !== undefined ? (
                 <Text style={styles.contextText}>{MOBILE_COPY.newThreadOn}</Text>
@@ -290,14 +253,6 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             keyboard left the question no room. */}
         <View style={styles.foot}>
           <View style={styles.above}>
-            <View style={styles.modes}>
-              <SegmentedControl
-                onSelect={page.onSelectMode}
-                optionTestID={(id) => `mobile-home-composer-mode-${id}`}
-                options={MOBILE_CREATE_MODES}
-                selected={page.mode}
-              />
-            </View>
             {page.delivery === undefined ? null : (
               <ScrollView
                 contentContainerStyle={styles.delivery}
@@ -542,7 +497,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     mode: page.mode,
                     prompt: page.prompt,
                     ...(page.selectedProjectId !== undefined &&
-                    page.selectedProjectId !== "__octant_no_project__"
+                    page.selectedProjectId !== NO_PROJECT_OPTION_ID
                       ? { projectId: page.selectedProjectId }
                       : {}),
                   });
@@ -586,7 +541,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
               : { onPressAttach: page.attachments.onPressAttach })}
             onPressModel={page.onPressModel}
             onSubmit={page.onSubmit}
-            placeholder={placeholderFor(page.mode)}
+            placeholder={MOBILE_COPY.composerHome}
             slashCommands={page.slashCommands}
             slashProviderLabel={page.slashProviderLabel}
             testID="mobile-new-thread-composer"

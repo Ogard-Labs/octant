@@ -2,6 +2,8 @@ import {
   boundPrincipalIsRestricted,
   boundPrincipalIsAgent,
   boundPrincipalIsHubIntroduced,
+  authenticateRoutePrincipal,
+  retainRouteAdmissionCurrent,
 } from "./principalRouteContext";
 import { hubActRefusal, type HubActScopePort } from "./hub/hubActScope";
 import { isAgentGrantSession, principalActsAsHostPerson } from "./clientPrincipal";
@@ -219,7 +221,10 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
       if (isSearch)
         return response(
           (await dependencies.service.search(url.searchParams.get("q") ?? "")).filter(
-            (project) => !outsideAct(project),
+            // Bootstrap and internal policy reads still need the binding.
+            // Project suggestions must never offer another thread's folder.
+            (project) =>
+              !outsideAct(project) && (project.type === "chat" || project.origin !== "scratch"),
           ),
           200,
           origin,
@@ -753,25 +758,22 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
           origin,
         );
       }
-      const personPairedScratch =
-        (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") &&
-        principal !== undefined &&
-        principal.kind === "remote-device" &&
-        principalActsAsHostPerson(principal) &&
-        !isAgentGrantSession(principal);
+      const actor = eventActorForPrincipal(principal);
+      if (command.kind === "create-scratch-project" || command.kind === "promote-scratch-project") {
+        const store = dependencies.windowAuthorityStore;
+        const context = authenticateRoutePrincipal({ request, store, now: now() });
+        const admissionCurrent = retainRouteAdmissionCurrent({ request, context, store, now });
+        return response(
+          await dependencies.service.executeProject(windowId, command, actor, {
+            actsAsHostPerson: true,
+            admissionCurrent,
+          }),
+          200,
+          origin,
+        );
+      }
       return response(
-        personPairedScratch
-          ? await dependencies.service.executeProject(
-              windowId,
-              command,
-              eventActorForPrincipal(principal),
-              { actsAsHostPerson: true },
-            )
-          : await dependencies.service.executeProject(
-              windowId,
-              command,
-              eventActorForPrincipal(principal),
-            ),
+        await dependencies.service.executeProject(windowId, command, actor),
         200,
         origin,
       );

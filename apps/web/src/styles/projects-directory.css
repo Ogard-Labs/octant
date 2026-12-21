@@ -21,9 +21,9 @@
 }
 
 /* The Projects page is the page table (surface-table.css): the Project (its
-   mark, name and folder), its mode, and how many threads it holds. */
+   mark, name and folder), and how many threads it holds. */
 .projects-table {
-  --surface-table-columns: minmax(0, 1fr) 8rem 6rem;
+  --surface-table-columns: minmax(0, 1fr) 6rem;
 
   container-type: inline-size;
   /* The rows' words stand on the content's edge, under the search field's,
@@ -76,11 +76,6 @@
   color: var(--oct-fg-2);
 }
 
-.projects-table__mode {
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-detail);
-}
-
 .projects-table__figure {
   color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
@@ -88,13 +83,9 @@
   text-align: end;
 }
 
-/* Narrow, the mode goes first so the name keeps the room. */
+/* Let long folder names keep the space on narrow screens. */
 @container (max-width: 520px) {
   .projects-table :is(.surface-table__head, .surface-table__row) {
     --surface-table-columns: minmax(0, 1fr) 4rem;
-  }
-
-  .projects-table :is(.surface-table__head > :nth-child(2), .projects-table__mode) {
-    display: none;
   }
 }

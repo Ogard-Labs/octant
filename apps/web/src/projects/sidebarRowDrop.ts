@@ -12,6 +12,8 @@ export type SidebarRowDropZone =
   | "snoozed"
   | "completed"
   | "list"
+  // A folder outside this row's scope covers the list behind it.
+  | "blocked"
   | "unfiled-folder"
   | `folder:${string}`;
 

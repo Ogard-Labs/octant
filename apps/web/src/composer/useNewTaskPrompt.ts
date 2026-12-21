@@ -99,7 +99,14 @@ export function mentionChipsFromDraft(chips: ReadonlyArray<NewTaskMentionChip>):
   return restored;
 }
 
+/** A restricted draft must never resume with ordinary execution enabled. */
+export interface ToolsOffDraft {
+  readonly selection?: ModelPickerSelection;
+}
+
 export interface NewTaskDrafts {
+  readonly readToolsOff: (scope: string) => ToolsOffDraft | undefined;
+  readonly writeToolsOff: (scope: string, draft: ToolsOffDraft | undefined) => void;
   /** Drafts' + uses the active composer so it saves linked selections too. */
   readonly saveActive: React.RefObject<(() => void) | null>;
   readonly windowId: string | undefined;
@@ -173,6 +180,7 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
   const codeCheckouts = new Map<string, NewTaskCodeCheckoutDraft>();
   const mentionChips = new Map<string, ReadonlyArray<NewTaskMentionChip>>();
   const extensionReceipts = new Map<string, ReadonlyArray<ComposerExtensionSelection>>();
+  const toolsOff = new Map<string, ToolsOffDraft>();
   const environmentOpen = new Set<string>();
   const generations = new Map<string, number>();
   const listeners = new Set<() => void>();
@@ -241,6 +249,14 @@ export function createNewTaskDrafts(windowId?: string): NewTaskDrafts {
       if (receipts.length === 0) extensionReceipts.delete(scope);
       else extensionReceipts.set(scope, receipts);
     },
+    readToolsOff: (scope) => toolsOff.get(scope),
+    writeToolsOff: (scope, draft) => {
+      if (draft === toolsOff.get(scope)) return;
+      if (draft === undefined) toolsOff.delete(scope);
+      else toolsOff.set(scope, draft);
+      bump(scope);
+      notify();
+    },
     readEnvironmentOpen: (scope) => environmentOpen.has(scope),
     writeEnvironmentOpen: (scope, open) => {
       if (environmentOpen.has(scope) === open) return;
@@ -275,6 +291,7 @@ function discardNewTaskDraftScope(
   drafts.writeCodeCheckout(scope, undefined);
   drafts.writeMentionChips(scope, []);
   drafts.writeExtensionReceipts(scope, []);
+  drafts.writeToolsOff(scope, undefined);
   drafts.writeEnvironmentOpen(scope, false);
 }
 
@@ -296,6 +313,7 @@ export function newThreadDraftHasContent(
   if (drafts === undefined) return false;
   const scope = newThreadDraftScope(mode);
   return (
+    drafts.readToolsOff(scope) !== undefined ||
     drafts.read(scope).trim().length > 0 ||
     drafts.readImages(scope).length > 0 ||
     drafts.readCreateFrom(scope) !== undefined ||

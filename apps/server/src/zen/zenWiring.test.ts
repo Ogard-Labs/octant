@@ -135,6 +135,7 @@ function createHarness(
       id,
       displayName: String(id) === String(providerA) ? "Provider A" : "Provider B",
     }),
+    readChatThread: (id: ChatThreadId) => threads.get(String(id)),
     readChatThreads: () => [...threads.values()],
     readCodeThreads: () => [],
     readCodeCheckout: () => undefined,

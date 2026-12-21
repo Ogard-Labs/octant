@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import {
   decodeChatThreadId,
   decodeCodeThreadId,
@@ -271,6 +272,7 @@ function authorizeParentThread(
   }
   if (
     chatThread !== undefined &&
+    chatThread.toolsOff !== true &&
     chatThread.lifecycle === "active" &&
     chatContext.mode === "chat" &&
     windowAdmitsProject(workspace, "chat", chatThread.projectId ?? null) &&
@@ -404,7 +406,7 @@ function authorizeParentThread(
 
 export function boundAgentRunLiveAuthority(
   input: {
-    readonly persistence: Pick<PersistenceService, "readCodeThread">;
+    readonly persistence: Pick<PersistenceService, "readCodeThread" | "readChatThread">;
     readonly run: Pick<AgentRun, "requestId" | "parentThreadId"> & {
       readonly routingReceipt: Pick<AgentRun["routingReceipt"], "mode">;
       readonly authority?: AgentRunAuthority;
@@ -460,7 +462,7 @@ export function boundAgentRunLiveAuthority(
  */
 export function scheduledAgentRunLiveAuthority(
   input: {
-    readonly persistence: Pick<PersistenceService, "readCodeThread">;
+    readonly persistence: Pick<PersistenceService, "readCodeThread" | "readChatThread">;
     readonly run: Pick<AgentRun, "parentThreadId"> & {
       readonly routingReceipt: Pick<AgentRun["routingReceipt"], "mode">;
       /** The run's own authority; absent, the parent's grant is returned whole. */
@@ -484,8 +486,17 @@ export function scheduledAgentRunLiveAuthority(
       ? grant
       : agentRunHelperCeiling({ grant, parentReviewed, helper: authority });
   switch (input.run.routingReceipt.mode) {
-    case "chat":
-      return chatParentLiveGrant();
+    case "chat": {
+      try {
+        const thread = readToolEnabledChatThread(
+          input.persistence,
+          decodeChatThreadId(String(input.run.parentThreadId)),
+        );
+        return thread?.lifecycle === "active" ? chatParentLiveGrant() : undefined;
+      } catch {
+        return undefined;
+      }
+    }
     case "work": {
       let thread: Pick<WorkThread, "access" | "fullAccessSandbox"> = {
         access: DEFAULT_WORK_ACCESS,

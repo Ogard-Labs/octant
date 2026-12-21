@@ -132,7 +132,7 @@ const config: ExpoConfig = {
       UIApplicationShortcutItems: [
         {
           UIApplicationShortcutItemType: "octant.quick-action.new-chat",
-          UIApplicationShortcutItemTitle: "New chat",
+          UIApplicationShortcutItemTitle: "New thread",
           UIApplicationShortcutItemIconSymbolName: "square.and.pencil",
           UIApplicationShortcutItemUserInfo: { url: "octant://new-chat" },
         },

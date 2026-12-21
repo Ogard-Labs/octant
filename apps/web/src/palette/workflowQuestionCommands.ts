@@ -8,12 +8,7 @@ import {
 } from "../automation/workflows/workflowRunLabel";
 import { couldNotDo } from "../shell/windowNotice";
 import type { OctantCommand } from "./commandModel";
-import {
-  MODE_LABEL,
-  waited,
-  type NeedsYouSources,
-  type NeedsYouWorkflowQuestions,
-} from "./needsYouCommands";
+import { waited, type NeedsYouSources, type NeedsYouWorkflowQuestions } from "./needsYouCommands";
 
 /** One choice of a workflow question as a row words it. */
 export interface WorkflowQuestionChoice {
@@ -55,7 +50,7 @@ export function workflowQuestionCommands(
   const key = `${String(question.runId)}:${question.requestId}:${String(question.attempt)}`;
   const detail = [
     ...(confirmation ? ["Review in run"] : []),
-    MODE_LABEL[question.mode],
+    sources.projectNames.get(question.projectId) ?? "Workflow",
     waited(sources.nowMs - Date.parse(question.requestedAt)),
   ].join(" · ");
   const target = { runId: String(question.runId), projectId: String(question.projectId) };

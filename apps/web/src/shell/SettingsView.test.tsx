@@ -235,7 +235,7 @@ describe("SettingsView", () => {
   it("lets the reader choose to wait for finished replies from Chat settings", async () => {
     const onSettingsChange = vi.fn();
     renderSettings({ onSettingsChange });
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     const control = screen.getByRole("switch", { name: "Stream replies" });
     expect(control).toHaveAttribute("aria-checked", "true");
     await userEvent.setup().click(control);
@@ -817,8 +817,8 @@ describe("SettingsView", () => {
   });
 
   it.each([
-    ["chat", "Chat & Work"],
-    ["work", "Chat & Work"],
+    ["chat", "Instructions & replies"],
+    ["work", "Instructions & replies"],
     ["device-tools", "Computer use"],
     ["github", "Integrations"],
     ["linear", "Integrations"],
@@ -833,7 +833,16 @@ describe("SettingsView", () => {
         "aria-current",
         "page",
       );
-      for (const folded of ["Chat", "Work", "Device tools", "GitHub", "Linear", "To-dos"]) {
+      for (const folded of [
+        "Chat",
+        "Work",
+        "Chat & Work",
+        "Code",
+        "Device tools",
+        "GitHub",
+        "Linear",
+        "To-dos",
+      ]) {
         expect(within(rail).queryByRole("button", { name: folded })).toBeNull();
       }
     },
@@ -849,7 +858,7 @@ describe("SettingsView", () => {
         update: vi.fn(async () => true),
       } as never,
     });
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     expect(
       within(screen.getByRole("main"))
         .getAllByRole("heading", { level: 2 })
@@ -862,7 +871,7 @@ describe("SettingsView", () => {
       chatController: chatControllerFixture(),
       initialDeepLink: { section: "chat", setting: "chat-research-backend" },
     });
-    expect(screen.getByRole("heading", { level: 1, name: "Chat & Work" })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: "Instructions & replies" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveFocus();
   });
 
@@ -1538,7 +1547,7 @@ describe("SettingsView", () => {
   it("keeps the active Chat field and draft when another default is saved", () => {
     const controller = chatControllerFixture();
     const { props, rerender } = renderSettings({ chatController: controller });
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     const field = screen.getByLabelText("Instructions for new Chat threads");
     field.focus();
     fireEvent.change(field, { target: { value: "An unfinished draft" } });
@@ -1565,7 +1574,7 @@ describe("SettingsView", () => {
     } as ChatController;
     renderSettings({ chatController });
 
-    navigateTo("Chat & Work");
+    navigateTo("Instructions & replies");
     expect(screen.getByRole("heading", { name: "Chat defaults" })).toBeVisible();
     expect(screen.getByRole("combobox", { name: "Default research backend" })).toHaveTextContent(
       "Automatic",
@@ -1988,7 +1997,7 @@ describe("SettingsView", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
   });
 
-  it("keeps search and the existing mode-switcher mutation wired", async () => {
+  it("replaces the active settings page with search results", async () => {
     const { onSearchChange } = renderSettingsWithSearch("");
     navigateTo("Appearance");
 
@@ -2000,7 +2009,7 @@ describe("SettingsView", () => {
     expect(
       await screen.findByRole("listbox", { name: "Settings search results" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Mode switcher" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Transparency" })).not.toBeInTheDocument();
   });
 
   it("lets the person show plan usage at the rail's foot as a ring, a button or not at all", () => {
@@ -2018,9 +2027,9 @@ describe("SettingsView", () => {
     expect(props.onSettingsChange).toHaveBeenCalledWith({ sidebarUsagePresentation: "hidden" });
   });
 
-  it("changes the project view switcher presentation from Code settings", () => {
+  it("changes the project view switcher presentation from Threads & files", () => {
     const { props } = renderSettings();
-    navigateTo("Code");
+    navigateTo("Threads & files");
 
     fireEvent.click(
       within(screen.getByRole("group", { name: "Project view switcher" })).getByRole("button", {
@@ -2038,16 +2047,16 @@ describe("SettingsView", () => {
     navigateTo("Appearance");
 
     const searchbox = screen.getByRole("searchbox", { name: "Search settings" });
-    await user.type(searchbox, "mode switcher");
+    await user.type(searchbox, "plan usage");
     const listbox = await screen.findByRole("listbox", { name: "Settings search results" });
+    await within(listbox).findByRole("option", { name: /Plan usage/ });
     listbox.focus();
-    fireEvent.keyDown(listbox, { key: "ArrowDown" });
+    fireEvent.keyDown(listbox, { key: "Home" });
     fireEvent.keyDown(listbox, { key: "Enter" });
     // Selecting the result clears the search and focuses the control.
     expect(onSearchChange).toHaveBeenLastCalledWith("");
-    const modeSwitcher = screen.getByRole("group", { name: "Mode switcher" });
-    expect(modeSwitcher).toBeInTheDocument();
-    expect(within(modeSwitcher).getByRole("button", { name: "Buttons" })).toHaveFocus();
+    const usage = screen.getByRole("group", { name: "Plan usage" });
+    expect(within(usage).getByRole("button", { name: "Ring" })).toHaveFocus();
   });
 
   it.each([
@@ -2114,17 +2123,19 @@ describe("SettingsView", () => {
     );
   });
 
-  it("applies an initial deep link on mount to open a section and focus a setting", () => {
-    // Mode switcher moved from Appearance to Sidebar; its old link still lands.
-    renderSettings({ initialDeepLink: { section: "appearance", setting: "mode-switcher" } });
+  it.each(["appearance", "sidebar"] as const)(
+    "opens Sidebar for a retired %s mode switcher link without changing saved settings",
+    (section) => {
+      const { props } = renderSettings({
+        initialDeepLink: { section, setting: "mode-switcher" },
+        settings: { ...defaultShellSettings(), modeSwitcherPresentation: "dropdown" },
+      });
 
-    expect(screen.getByRole("heading", { level: 1, name: "Sidebar" })).toBeInTheDocument();
-    expect(
-      within(screen.getByRole("group", { name: "Mode switcher" })).getByRole("button", {
-        name: "Buttons",
-      }),
-    ).toHaveFocus();
-  });
+      expect(screen.getByRole("heading", { level: 1, name: "Sidebar" })).toBeVisible();
+      expect(screen.queryByRole("group", { name: "Mode switcher" })).toBeNull();
+      expect(props.onSettingsChange).not.toHaveBeenCalled();
+    },
+  );
 
   it("lands an old Appearance link to one thread-row detail on that list's rows in Sidebar settings", () => {
     renderSettings({
@@ -3285,7 +3296,7 @@ describe("SettingsView", () => {
     expect(screen.getAllByRole("heading", { name: "General" })).toHaveLength(1);
 
     expect(screen.queryByText("Saved")).toBeNull();
-    await user.click(screen.getByRole("switch", { name: "Enable Chat" }));
+    await user.click(screen.getByRole("switch", { name: "Show text conversations" }));
     expect(props.onSettingsChange).toHaveBeenCalledWith({ chatEnabled: false });
     expect(await screen.findByText("Saved")).toBeVisible();
   });
@@ -3294,7 +3305,7 @@ describe("SettingsView", () => {
     const user = userEvent.setup();
     renderSettings({ onSettingsChange: vi.fn(async () => false) });
 
-    await user.click(screen.getByRole("switch", { name: "Enable Chat" }));
+    await user.click(screen.getByRole("switch", { name: "Show text conversations" }));
 
     await waitFor(() => expect(screen.queryByText("Saved")).toBeNull());
   });
@@ -3389,7 +3400,7 @@ describe("SettingsView", () => {
     const links = within(outline).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "Your identity",
-      "Available modes",
+      "Available features",
       "Composer",
       "Updates",
       "Files",
@@ -3483,18 +3494,14 @@ describe("SettingsView", () => {
     expect(screen.getByRole("searchbox", { name: "Search settings" })).toHaveClass(
       "settings-view__text-input",
     );
-    expect(screen.getByRole("switch", { name: "Enable Chat" })).toHaveClass("octant-switch");
+    expect(screen.getByRole("switch", { name: "Show text conversations" })).toHaveClass(
+      "octant-switch",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Sidebar" }));
     expect(screen.getByRole("slider", { name: "Sidebar width" })).toHaveClass(
       "settings-view__range",
     );
-    const modeSwitcher = screen.getByRole("group", { name: "Mode switcher" });
-    expect(within(modeSwitcher).getByRole("button", { name: "Buttons" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    fireEvent.click(within(modeSwitcher).getByRole("button", { name: "Dropdown" }));
-    expect(onSettingsChange).toHaveBeenCalledWith({ modeSwitcherPresentation: "dropdown" });
+    expect(screen.queryByRole("group", { name: "Mode switcher" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "This computer" }));
     expect(screen.getByRole("button", { name: "Reset this mode's layout" })).toHaveClass(
       "settings-view__action",

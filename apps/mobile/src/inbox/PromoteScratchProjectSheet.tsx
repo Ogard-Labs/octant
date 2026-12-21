@@ -22,7 +22,7 @@ export interface PromoteScratchProjectSheetProps {
 }
 
 /**
- * Turns a scratch-folder Work thread into a named Work Project in place,
+ * Turns a thread with a private folder into a named Project in place,
  * keeping its folder and threads while removing the scratch mark and
  * optionally initializing Git. Only reachable for host-person sessions; the
  * server independently enforces `actsAsHostPerson` and validates the folder.

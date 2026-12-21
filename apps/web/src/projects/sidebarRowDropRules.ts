@@ -1,4 +1,7 @@
 import type { ThreadRowActions } from "./ThreadRowMenu";
+import type { SidebarThreadDragRow } from "../shell/useWorkspaceTabDrag";
+import { threadCanUseFolders } from "./mergeThreadRowActions";
+import type { ThreadFoldersController } from "./useThreadFolders";
 import type {
   SidebarRowDropAction,
   SidebarRowDropState,
@@ -47,6 +50,7 @@ export function sidebarRowDropAction(input: {
     case "completed":
       return row.shelf === "completed" ? null : "settle";
     case "snoozed":
+    case "blocked":
       return null;
     case "list":
       if (row.shelf === "completed") return "reopen";
@@ -133,6 +137,7 @@ export function measureSidebarRowDropZones(root: ParentNode = document): Readonl
       zone !== "snoozed" &&
       zone !== "completed" &&
       zone !== "list" &&
+      zone !== "blocked" &&
       zone !== "unfiled-folder" &&
       !(zone !== undefined && zone.startsWith("folder:") && zone.length > "folder:".length)
     ) {
@@ -173,12 +178,14 @@ export function sidebarRowDropDestination(input: {
  */
 export function runSidebarRowDrop(
   action: SidebarRowDropAction,
-  rowId: string,
+  row: Pick<SidebarThreadDragRow, "mode" | "rowId" | "threadId">,
   actions: Pick<
     ThreadRowActions,
-    "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread" | "folderMove"
+    "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread"
   >,
+  folders?: Pick<ThreadFoldersController, "state" | "assignThread" | "unassignThread">,
 ): void {
+  const { rowId } = row;
   switch (action) {
     case "pin":
       return actions.onPinThread?.(rowId, true);
@@ -190,12 +197,14 @@ export function runSidebarRowDrop(
       return actions.onReopenThread?.(rowId);
     case "wake":
       return actions.onWakeThread?.(rowId);
-    case "remove-from-folder":
-      return actions.folderMove?.onRemoveFromFolder(rowId);
-    default:
-      if (action.startsWith("move-to-folder:")) {
-        const folderId = action.slice("move-to-folder:".length);
-        if (folderId.length > 0) actions.folderMove?.onAssignFolder(rowId, folderId);
-      }
   }
+  // A pane change can replace the folder list after the target was measured.
+  if (folders === undefined || !threadCanUseFolders(row, folders.state.mode)) return;
+  if (action === "remove-from-folder") {
+    void folders.unassignThread(row.threadId);
+    return;
+  }
+  const folderId = action.slice("move-to-folder:".length);
+  const target = folders.state.folders.find((folder) => folder.id === folderId);
+  if (target !== undefined) void folders.assignThread(row.threadId, target.id);
 }

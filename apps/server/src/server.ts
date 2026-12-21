@@ -1,3 +1,4 @@
+import { readToolEnabledChatView } from "./chat/chatToolAuthority";
 import { AGENT_OAUTH_ROUTES } from "@octant/contracts/agent-access";
 import { createConversationInputRoutes } from "./attachments/conversationInputRoutes";
 import type { ConversationInputOwner } from "./attachments/conversationInputTransfer";
@@ -1862,6 +1863,7 @@ export function startOctantServer(
       threadNotesRoutes,
       workspacePresetRoutes,
     } = yield* wireChat({
+      hostDrain,
       newThreadOfferIds,
       connectorOff,
       threadRuntimeScratch,
@@ -3683,7 +3685,12 @@ export function startOctantServer(
       | undefined
     > => {
       if (query.mode === "chat") {
-        const view = chatService.read(decodeChatThreadId(query.threadId));
+        const view = readToolEnabledChatView(
+          persistence,
+          decodeChatThreadId(query.threadId),
+          chatService,
+        );
+        if (view === undefined) return undefined;
         const attempt = view.turns
           .flatMap((turn) => turn.attempts)
           .find((item) => String(item.id) === query.admissionId);
@@ -3860,6 +3867,7 @@ export function startOctantServer(
         const { mode, threadId, turnId, diff, message } = target;
         if (mode === "chat") {
           const thread = assertReadableChatThread(persistence, decodeChatThreadId(threadId));
+          if (thread.toolsOff === true) return undefined;
           if (turnId !== undefined) {
             const page = readChatThreadWindow(persistence.connection, thread.id, {
               limit: 1,

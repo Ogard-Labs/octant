@@ -229,6 +229,7 @@ export function PairedComputerCodeSurface(props: PairedComputerCodeSurfaceProps)
             <RemoteCodeSurface
               clients={clients}
               actsAsHostPerson={standing.actsAsHostPerson}
+              readOnly={standing.accessLevel === "read-only"}
               extensionClient={extensionClient}
               hostName={hostName}
               {...(canOpenConnect ? { onConnectToReply: () => setConnectOpen(true) } : {})}

@@ -77,7 +77,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   return (
     <>
       <Pressable
-        accessibilityLabel={`${props.title}, ${chosen?.label ?? ""}`}
+        accessibilityLabel={chosen === undefined ? props.title : `${props.title}, ${chosen.label}`}
         accessibilityRole="button"
         onPress={() => setOpen(true)}
         style={({ pressed }) => [

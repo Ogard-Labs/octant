@@ -12,7 +12,6 @@ import type {
 } from "@octant/contracts";
 import type { AutomationNotificationClient } from "@octant/client-runtime/automation-notification-client";
 import type { CodeClient } from "@octant/client-runtime/code-client";
-import type { WorkThreadClient } from "@octant/client-runtime/work-thread-client";
 import type { ArtifactLibraryEntry } from "@octant/contracts/artifact-library";
 import type { OctantMode } from "@octant/contracts/modes";
 import type { ImageGenerationClient } from "@octant/client-runtime/image-generation-client";
@@ -29,7 +28,7 @@ import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullReques
 import type { CodeThreadOpenTarget } from "../code/CodeThreadBoard";
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";
 import { resolveUnconfirmedStep } from "../code/resolveUnconfirmedStep";
-import type { CodeBoardCoordinators, CodeBoardProjectRef } from "../code/codeBoardGrouping";
+import type { CodeBoardCoordinators } from "../code/codeBoardGrouping";
 import type { GithubCatalogueReadResponse } from "@octant/contracts";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { InboxAttentionItem } from "../inbox/inboxModel";
@@ -37,7 +36,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { ThreadAttentionSignal } from "../notifications/threadAttention";
 import type { ThreadBoardProjectRef } from "../threadBoard/threadBoardGrouping";
 import type { BoardPendingRequestSource } from "../threadBoard/useBoardPendingRequests";
-import type { WorkThreadOpenTarget } from "../work/WorkThreadBoard";
+import type { WorkThreadBoardProps, WorkThreadOpenTarget } from "../work/WorkThreadBoard";
 import type { ReviewPageProps } from "../review/ReviewPage";
 import type { TodosPageProps } from "../todos/TodosView";
 import type { ArchivedThreadEntry, ArchiveProject, ArchiveViewProps } from "./ArchiveView";
@@ -89,32 +88,27 @@ const LinearIssueBrowser = lazy(() =>
 const CodeThreadBoard = lazy(() =>
   import("../code/CodeThreadBoard").then((module) => ({ default: module.CodeThreadBoard })),
 );
-const WorkThreadBoard = lazy(() =>
-  import("../work/WorkThreadBoard").then((module) => ({ default: module.WorkThreadBoard })),
-);
 
 export interface WorkspaceRailLayersProps {
   readonly railPlaceholder?: { readonly title: string; readonly message: string };
   /** Home, present while its page is open. */
   readonly homePage?: HomePageContainerProps;
   readonly onDismissRailPlaceholder: () => void;
-  readonly codeBoardOpen: boolean;
-  /** Off when the Board plugin is switched off: neither board layer renders. */
+  readonly threadBoardOpen: boolean;
+  /** Off when the Board plugin is switched off: the board closes. */
   readonly threadBoardAvailable: boolean;
   readonly codePullRequestsOpen: boolean;
   readonly linearIssuesOpen: boolean;
   readonly linearClient: IntegrationClient;
   readonly onCloseLinearIssues: () => void;
   readonly onStartLinearThread?: (issue: LinearIssueThreadStart) => void;
-  readonly workBoardOpen: boolean;
   readonly activeMode: OctantMode;
   readonly codeClient: CodeClient;
-  readonly workThreadClient: WorkThreadClient;
-  readonly codeBoardProjects: ReadonlyArray<CodeBoardProjectRef>;
-  readonly workBoardProjects: ReadonlyArray<ThreadBoardProjectRef>;
-  readonly onCloseCodeBoard: () => void;
+  /** Omitted if this host has disabled its existing Work threads. */
+  readonly workBoard?: Pick<WorkThreadBoardProps, "loadBoard" | "unreadThreadIds">;
+  readonly boardProjects: ReadonlyArray<ThreadBoardProjectRef>;
+  readonly onCloseThreadBoard: () => void;
   readonly onCloseCodePullRequests: () => void;
-  readonly onCloseWorkBoard: () => void;
   readonly onOpenCodeBoardThread: (target: CodeThreadOpenTarget) => void;
   readonly onOpenWorkBoardThread: (target: WorkThreadOpenTarget) => void;
   readonly onSelectProjectPullRequest?: (row: CodeProjectPullRequestRow) => void;
@@ -240,7 +234,7 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               <SurfaceLoading variant="board" {...homeBoardOutline(props.homePage.sources)} />
             }
           >
-            <HomePage key={props.homePage.sources.activeMode} {...props.homePage} />
+            <HomePage {...props.homePage} />
           </Suspense>
         </div>
       )}
@@ -339,17 +333,21 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
           </LazyRailSurface>
         </div>
       ) : null}
-      {props.threadBoardAvailable && props.codeBoardOpen && props.activeMode === "code" ? (
+      {props.threadBoardAvailable && props.threadBoardOpen ? (
         <div className="code-board-layer">
           <LazyRailSurface label="Thread board">
             <CodeThreadBoard
+              key={props.workBoard === undefined ? "code" : "combined"}
               isNarrow={props.isNarrow}
               loadBoard={(query) => props.codeClient.queryBoard(query)}
               resolveUnconfirmedStep={(card, workId, outcome) =>
                 resolveUnconfirmedStep(props.codeClient, card, workId, outcome)
               }
-              projects={props.codeBoardProjects}
-              onClose={props.onCloseCodeBoard}
+              {...(props.workBoard === undefined
+                ? {}
+                : { work: { ...props.workBoard, onOpenThread: props.onOpenWorkBoardThread } })}
+              projects={props.boardProjects}
+              onClose={props.onCloseThreadBoard}
               onStartThread={props.onStartThread}
               onOpenThread={props.onOpenCodeBoardThread}
               {...(props.onSelectBoardPullRequest === undefined
@@ -368,32 +366,6 @@ export function WorkspaceRailLayers(props: WorkspaceRailLayersProps) {
               {...(props.codeBoardCoordinators === undefined
                 ? {}
                 : { coordinators: props.codeBoardCoordinators })}
-            />
-          </LazyRailSurface>
-        </div>
-      ) : null}
-      {props.threadBoardAvailable && props.workBoardOpen && props.activeMode === "work" ? (
-        <div className="code-board-layer">
-          <LazyRailSurface label="Thread board">
-            <WorkThreadBoard
-              isNarrow={props.isNarrow}
-              loadBoard={(query) => props.workThreadClient.queryBoard(query)}
-              projects={props.workBoardProjects}
-              onClose={props.onCloseWorkBoard}
-              onOpenThread={props.onOpenWorkBoardThread}
-              {...(props.onSelectBoardPullRequest === undefined
-                ? {}
-                : { onSelectPullRequest: props.onSelectBoardPullRequest })}
-              {...(props.unreadThreadIds === undefined
-                ? {}
-                : { unreadThreadIds: props.unreadThreadIds })}
-              {...(props.providerLabels === undefined
-                ? {}
-                : { providerLabels: props.providerLabels })}
-              {...(props.providerKinds === undefined ? {} : { providerKinds: props.providerKinds })}
-              {...(props.boardPendingRequests === undefined
-                ? {}
-                : { pendingRequests: props.boardPendingRequests })}
             />
           </LazyRailSurface>
         </div>

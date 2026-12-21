@@ -121,12 +121,15 @@ export function createPublicLinkExportTarget(
         choice: confirmed.link,
       });
       if (outcome.kind === "refused") return refused(outcome.code, outcome.message);
+      // The URL always carries the full base64url id. The optional remote id
+      // on a generic export receipt requires an alphanumeric first character.
+      const { url, publicShareId } = outcome.record;
       return decodeCanvasExportDelivery({
         kind: "receipt",
         receipt: decodeCanvasExportReceipt({
           kind: "link",
-          href: outcome.record.url,
-          remoteId: String(outcome.record.publicShareId),
+          href: url,
+          ...(/^[A-Za-z0-9]/.test(publicShareId) ? { remoteId: publicShareId } : {}),
         }),
       });
     },

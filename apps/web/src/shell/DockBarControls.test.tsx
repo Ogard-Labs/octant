@@ -1128,9 +1128,7 @@ describe("the focused pane's bar controls for the command palette", () => {
   const paletteSources = (
     focusedToolCommands: ReturnType<ReturnType<typeof createFocusedDockTool>["get"]>,
   ): OctantCommandSources => ({
-    activeMode: "code",
-    modes: ["chat", "work", "code"],
-    onSelectMode: vi.fn(),
+    projectNames: new Map(),
     onNewThread: vi.fn(),
     onOpenSearch: vi.fn(),
     onOpenSettings: vi.fn(),

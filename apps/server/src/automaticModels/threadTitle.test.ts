@@ -119,6 +119,7 @@ function planTitleStream(): Response {
 function fixture(
   plan?: { readonly usageGranted?: boolean; readonly plainKey?: boolean },
   workProject?: WorkProject,
+  toolsOff = false,
 ) {
   const directory = mkdtempSync(join(tmpdir(), "octant-thread-title-"));
   const connection = openSqlite(join(directory, "journal.sqlite"));
@@ -164,6 +165,7 @@ function fixture(
     verification: "unverified",
   });
   const thread = decodeChatThread({
+    ...(toolsOff ? { toolsOff: true, restartContinuationOff: true } : {}),
     id: randomUUID(),
     title: prompt,
     lifecycle: "active",
@@ -352,6 +354,16 @@ function fixture(
 }
 
 describe("Model-backed thread titles", () => {
+  it("does not send a Tools off message to a title model, even on regeneration", async () => {
+    const test = fixture(undefined, undefined, true);
+    await test.generate();
+    expect(await test.regenerate()).toBeUndefined();
+    expect(test.resolveCredentials).not.toHaveBeenCalled();
+    expect(test.fetch).not.toHaveBeenCalled();
+    expect(test.readUsage()).toEqual([]);
+    expect(test.readTitle()).toBe(prompt);
+  });
+
   it("uses the selected API endpoint and records usage under the thread", async () => {
     const test = fixture();
     await test.generate();

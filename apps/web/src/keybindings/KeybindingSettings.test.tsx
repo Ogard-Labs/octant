@@ -45,6 +45,18 @@ describe("KeybindingSettings", () => {
     ).toHaveTextContent("Not set");
   });
 
+  it("keeps the saved thread and coordinator chords separate without mode shortcuts", () => {
+    renderSettings(memoryStore('{"new-thread":"Mod+Alt+J","new-coordinator":"Mod+Alt+K"}'));
+
+    expect(
+      screen.getByRole("button", { name: "Change the chord for Start a new thread" }),
+    ).toHaveTextContent("J");
+    expect(
+      screen.getByRole("button", { name: /Change the chord for .*coordinator/ }),
+    ).toHaveTextContent("K");
+    expect(screen.queryByRole("button", { name: /Switch to (Chat|Work|Code)/ })).toBeNull();
+  });
+
   it("finds a shortcut by what it does or by its keys, and says when nothing matches", async () => {
     const user = userEvent.setup();
     renderSettings(memoryStore());

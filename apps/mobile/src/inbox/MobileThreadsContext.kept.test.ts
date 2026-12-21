@@ -42,7 +42,12 @@ const phone = vi.hoisted(() => {
     /** Settled threads a computer holds back, and the page it gives when asked. */
     older: undefined as
       | undefined
-      | { readonly count: number; readonly rows: ReadonlyArray<unknown> },
+      | {
+          readonly count: number;
+          readonly rows: ReadonlyArray<unknown>;
+          readonly before?: string;
+          readonly next?: string;
+        },
     /** A computer's answer is held until its gate opens, as a slow one is. */
     gates: new Map<string, Promise<void>>(),
     /** An older settled page is held until this opens, as a slow computer holds it. */
@@ -168,7 +173,12 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
                 // mode bootstraps list every thread.
                 ...(phone.older === undefined || options?.threadListHosts?.has(hostId) !== true
                   ? {}
-                  : { olderSettled: { count: phone.older.count, before: "cursor-1" } }),
+                  : {
+                      olderSettled: {
+                        count: phone.older.count,
+                        before: phone.older.before ?? "cursor-1",
+                      },
+                    }),
               };
           options?.onHost?.(answer);
           return answer;
@@ -205,13 +215,21 @@ vi.mock("@octant/client-runtime", async (importOriginal) => {
         modes: options.modes ?? "all",
         ...(phone.older === undefined || !options.threadList
           ? {}
-          : { olderSettled: { count: phone.older.count, before: "cursor-1" } }),
+          : {
+              olderSettled: { count: phone.older.count, before: phone.older.before ?? "cursor-1" },
+            }),
       };
     },
-    readMobileThreadPage: async () => {
+    readMobileThreadPage: async (
+      _transport: MobileRemoteTransport,
+      options: { readonly before: string },
+    ) => {
       phone.reads.older += 1;
+      const page = phone.older;
       await phone.pageGate;
-      return { rows: phone.older?.rows ?? [] };
+      return page && options.before === (page.before ?? "cursor-1")
+        ? { rows: page.rows, next: page.next }
+        : { rows: [] };
     },
     fetchMobileServerProjects: async () => {
       phone.reads.server += 1;
@@ -974,7 +992,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     });
     phone.standing = { answered: true, standing: { actsAsHostPerson: false } };
     const app = await launch();
-    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(4));
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(4));
     expect(phone.listedThrough[0]).toEqual([studio]);
 
     await act(async () => answer());
@@ -996,7 +1014,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
       app.threads().follow();
     });
     const feed = await feedOf(studio);
-    expect(app.threads().olderSettled).toBe(0);
+    expect(app.threads().olderSettledByHost.size).toBe(0);
 
     // A thread settled on the computer pushed an older one past the bound.
     phone.older = { count: 1, rows: [] };
@@ -1004,8 +1022,114 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
       feed.onOpen();
       feed.onChange({ modes: new Set(["code"]), projects: false });
     });
-    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(1));
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(1));
     expect(phone.reads.host).toEqual([studio, studio]);
+    app.quit();
+  });
+
+  const settledCode = (
+    threadId: string,
+    completedAt = "2026-01-01T00:00:00.000Z",
+  ): MobileInboxRow => ({
+    hostId: studio,
+    mode: "code",
+    status: "active",
+    threadId,
+    title: threadId,
+    freshness: completedAt,
+    completedAt,
+  });
+
+  it("keeps a displaced thread reachable when one mode moves the shared settled boundary", async () => {
+    pairedWith("key-1");
+    const displaced = settledCode("same", "2026-01-02T00:00:00.000Z");
+    const earlier = {
+      ...displaced,
+      mode: "work" as const,
+      completedAt: "2026-01-01T00:00:00.000Z",
+    };
+    phone.inbox = { rows: [displaced], reachable: true, offline: [] };
+    phone.standing = { answered: true, standing };
+    phone.older = { count: 1, rows: [earlier] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(1));
+    await act(async () => {
+      app.threads().follow();
+    });
+    const feed = await feedOf(studio);
+    phone.inbox.rows = [settledCode("newest", "2026-01-03T00:00:00.000Z")];
+    phone.older = { count: 2, before: "cursor-2", rows: [displaced, earlier] };
+    await act(async () => {
+      feed.onOpen();
+      feed.onChange({ modes: new Set(["code"]), projects: false });
+    });
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(2));
+    expect(phone.reads.host).toEqual([studio]);
+    await act(async () => app.threads().loadOlderSettled());
+    expect(app.threads().rows.map((item) => [item.mode, item.threadId])).toEqual(
+      expect.arrayContaining([
+        ["code", "newest"],
+        ["code", "same"],
+        ["work", "same"],
+      ]),
+    );
+    expect(app.threads().rows).toHaveLength(3);
+    expect(app.threads().olderSettledByHost.size).toBe(0);
+    app.quit();
+  });
+
+  it("rejects a pending page when the count changes behind the same cursor", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 1, rows: [settledCode("removed")] };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(1));
+    const gate = Promise.withResolvers<void>();
+    phone.pageGate = gate.promise;
+    const loading = app.threads().loadOlderSettled();
+    phone.older = { count: 2, rows: [settledCode("second"), settledCode("third")] };
+    await act(async () => app.threads().refresh());
+    await act(async () => {
+      gate.resolve();
+      await loading;
+    });
+    expect(app.threads().olderSettledByHost.get(studio)).toBe(2);
+    expect(app.threads().rows.map((item) => item.threadId)).toEqual(["first"]);
+    await act(async () => app.threads().loadOlderSettled());
+    expect(app.threads().rows).toHaveLength(3);
+    app.quit();
+  });
+
+  it("keeps a loaded page across an unchanged refresh and displays overlapping pages once", async () => {
+    pairedWith("key-1");
+    phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
+    phone.older = { count: 4, rows: [settledCode("second")], next: "cursor-2" };
+    const app = await launch();
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(4));
+    await act(async () => app.threads().loadOlderSettled());
+    await act(async () => app.threads().refresh());
+    expect(app.threads().olderSettledByHost.get(studio)).toBe(3);
+    phone.older = {
+      count: 4,
+      before: "cursor-2",
+      rows: [settledCode("second"), settledCode("third")],
+      next: "cursor-3",
+    };
+    await act(async () => app.threads().loadOlderSettled());
+    expect(app.threads().olderSettledByHost.get(studio)).toBe(2);
+    phone.older = {
+      count: 4,
+      before: "cursor-3",
+      rows: [settledCode("fourth"), settledCode("fifth")],
+    };
+    await act(async () => app.threads().loadOlderSettled());
+    expect(
+      app
+        .threads()
+        .rows.map((item) => item.threadId)
+        .sort(),
+    ).toEqual(["fifth", "first", "fourth", "second", "third"]);
+    expect(app.threads().olderSettledByHost.size).toBe(0);
     app.quit();
   });
 
@@ -1019,7 +1143,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
     phone.older = { count: 3, rows: [older] };
     const app = await launch();
-    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(3));
     expect(app.threads().rows.map((entry) => entry.threadId)).toEqual(["first"]);
 
     await act(async () => app.threads().loadOlderSettled());
@@ -1047,7 +1171,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
     phone.older = { count: 3, rows: [older] };
     const app = await launch();
-    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(3));
     let open: () => void = () => undefined;
     phone.pageGate = new Promise<void>((resolve) => {
       open = resolve;
@@ -1078,7 +1202,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
     phone.older = { count: 3, rows: [older] };
     const app = await launch();
-    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(3));
     await act(async () => app.threads().loadOlderSettled());
     expect(app.threads().rows).toHaveLength(2);
 
@@ -1086,7 +1210,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     pairedWith("key-2");
     await app.again();
     expect(app.threads().rows).toEqual([]);
-    expect(app.threads().olderSettled).toBe(0);
+    expect(app.threads().olderSettledByHost.size).toBe(0);
     app.quit();
   });
 
@@ -1096,7 +1220,7 @@ describe("the thread list while it is in front", { timeout: 60_000 }, () => {
     phone.inbox = { rows: [code("first")], reachable: true, offline: [] };
     phone.older = { count: 3, rows: [older] };
     const app = await launch();
-    await vi.waitFor(() => expect(app.threads().olderSettled).toBe(3));
+    await vi.waitFor(() => expect(app.threads().olderSettledByHost.get(studio)).toBe(3));
     let open: () => void = () => undefined;
     phone.pageGate = new Promise<void>((resolve) => {
       open = resolve;

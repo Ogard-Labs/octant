@@ -69,9 +69,40 @@ function workClients(
   replyDetailRead: RemoteProductClients["replyDetail"]["read"] = async () => undefined,
 ): RemoteProductClients {
   return {
-    chat: unused<ChatClient>("chat"),
+    chat: {
+      ...unused<ChatClient>("chat"),
+      bootstrap: async () =>
+        decodeChatBootstrap({
+          settings: {
+            defaultProviderInstanceId: "10000000-0000-4000-8000-000000000001",
+            defaultModelId: "model-a",
+            defaultResearchEnabled: false,
+            defaultResearchRouting: "automatic",
+            defaultPersonalityInstructions: "Be calm.",
+            version: 1,
+            updatedAt: now,
+          },
+          threads: [],
+        }),
+      navigation: async () => ({ threads: [] }),
+      toolsOffReadOnly: true,
+    } as unknown as ChatClient,
     canvas: unused<RemoteProductClients["canvas"]>("canvas"),
-    code: unused<CodeClient>("code"),
+    code: {
+      ...unused<CodeClient>("code"),
+      bootstrap: async () => ({
+        threads: [],
+        checkouts: [],
+        runtime: [],
+        activity: [],
+        settings: {
+          defaultExecutionPolicy: "plan",
+          defaultPermissionPersistence: "current-session",
+          requireGitRepository: false,
+        },
+      }),
+      navigation: async () => ({ threads: [], runtime: [], activity: [] }),
+    } as unknown as CodeClient,
     syncStatus: unused<ReplicaSyncStatusClient>("syncStatus"),
     project: unused<ProjectClient>("project"),
     folderBrowse: unused<RemoteProductClients["folderBrowse"]>("folderBrowse"),
@@ -235,6 +266,23 @@ function coordinatorFixture() {
 }
 
 describe("RemoteWorkspace", () => {
+  it("selects just the intended thread when two kinds share the same id", async () => {
+    const { clients, coordinator, code } = coordinatorFixture();
+    const work = decodeWorkThread({ ...hostCreatedThread(), id: coordinator.id });
+    const workThread = {
+      ...clients.workThread,
+      bootstrap: async () => decodeWorkThreadBootstrap({ threads: [work] }),
+    };
+    render(<RemoteWorkspace clients={{ ...clients, workThread }} connected mode="code" readOnly />);
+    const list = within(await screen.findByRole("navigation", { name: "Thread list" }));
+    const other = await list.findByRole("button", { name: work.title });
+    const target = await list.findByRole("button", { name: coordinator.title });
+    await userEvent.click(target);
+    expect(target).toHaveAttribute("aria-current", "true");
+    expect(other).not.toHaveAttribute("aria-current");
+    await waitFor(() => expect(code.thread).toHaveBeenCalled());
+  });
+
   it("offers a device only the hub introduced the Code start form for the Projects its host lists, and none without them", async () => {
     // The host lists such a device only the Code Projects the member's Act item names.
     const actProject = {
@@ -274,6 +322,7 @@ describe("RemoteWorkspace", () => {
         mode="code"
       />,
     );
+    await userEvent.click(await screen.findByRole("button", { name: "New thread" }));
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeInTheDocument();
     // Making a Project from a folder stays with the host's own person.
     expect(screen.queryByRole("button", { name: /New Project from a folder/ })).toBeNull();
@@ -284,6 +333,7 @@ describe("RemoteWorkspace", () => {
       <RemoteWorkspace clients={{ ...none.clients, project: listing([]) }} connected mode="code" />,
     );
     await screen.findByRole("button", { name: "Backlog coordinator" });
+    expect(screen.queryByRole("button", { name: "New thread" })).toBeNull();
     expect(screen.queryByRole("textbox", { name: "First message" })).toBeNull();
   });
 
@@ -299,7 +349,7 @@ describe("RemoteWorkspace", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByText(/No Work threads on this computer yet/i)).toBeInTheDocument();
+    expect(screen.getByText(/No threads yet/i)).toBeInTheDocument();
     expect(bootstrap).toHaveBeenCalledTimes(1);
     expect(navigation).not.toHaveBeenCalled();
 
@@ -454,6 +504,9 @@ describe("RemoteWorkspace", () => {
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Files" }));
     const files = await screen.findByRole("region", { name: "Files" });
+    await act(async () => {
+      await import("../code/CodeFilesViewer");
+    });
     expect(await within(files).findByRole("treeitem", { name: "README.md" })).toBeVisible();
     expect(list).toHaveBeenCalledWith(
       expect.objectContaining({ threadId: coordinator.id, checkoutId: coordinator.checkoutId }),
@@ -939,7 +992,7 @@ describe("RemoteWorkspace", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
     await screen.findByText("No messages yet");
-    const workspace = await screen.findByRole("region", { name: "Code thread" });
+    const workspace = await screen.findByRole("region", { name: "Thread conversation" });
     expect(within(workspace).queryByRole("textbox")).not.toBeInTheDocument();
     const proposal = await screen.findByRole("article", {
       name: "Proposed worker: Fix the flaky test",
@@ -1747,6 +1800,9 @@ describe("RemoteWorkspace", () => {
     const { unmount } = render(
       <RemoteWorkspace actsAsHostPerson clients={handoffClients} connected mode="code" />,
     );
+    const opener = await screen.findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
     await user.click(await screen.findByRole("button", { name: "Start from a terminal session" }));
     await waitFor(() => expect(list).toHaveBeenCalledWith(localProject.id));
     await user.click(await screen.findByRole("button", { name: /Handoff from terminal/ }));
@@ -1778,6 +1834,10 @@ describe("RemoteWorkspace", () => {
           readOnly={props.readOnly}
         />,
       );
+      if (!props.readOnly) {
+        await user.click(await screen.findByRole("button", { name: "New thread" }));
+        await screen.findByRole("textbox", { name: "First message" });
+      }
       await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
       expect(screen.queryByRole("button", { name: "Start from a terminal session" })).toBeNull();
       expect(list).not.toHaveBeenCalled();
@@ -2618,7 +2678,7 @@ describe("RemoteWorkspace", () => {
         );
 
         await user.click(await screen.findByRole("button", { name: "Backlog coordinator" }));
-        await screen.findByRole("region", { name: "Code thread" });
+        await screen.findByRole("region", { name: "Thread conversation" });
         await act(async () => {
           await Promise.resolve();
         });
@@ -3014,11 +3074,6 @@ describe("RemoteWorkspace", () => {
         bootstrap: async () => decodeWorkThreadBootstrap({ threads: [] }),
         navigation: async () => ({ threads: [], runtime: [] }),
       }),
-      chat: {
-        ...unused<ChatClient>("chat"),
-        bootstrap: async () => ({ threads: [], runtime: [] }),
-        navigation: async () => ({ threads: [], runtime: [] }),
-      } as unknown as ChatClient,
       project: {
         ...unused<ProjectClient>("project"),
         bootstrap: async () => ({
@@ -3040,7 +3095,7 @@ describe("RemoteWorkspace", () => {
     render(
       <RemoteWorkspace actsAsHostPerson={false} clients={chatClients} connected mode="chat" />,
     );
-    await waitFor(() => expect(screen.getByText("No Chat threads yet")).toBeVisible());
+    await waitFor(() => expect(screen.getByText("No threads yet")).toBeVisible());
     expect(screen.queryByRole("button", { name: "Ask again" })).toBeNull();
   });
 

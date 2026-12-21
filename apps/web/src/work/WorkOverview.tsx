@@ -242,10 +242,10 @@ export function WorkOverview(props: WorkOverviewProps) {
   }
 
   return (
-    <section aria-label="Work overview" className="project-overview work-overview">
+    <section aria-label="Project overview" className="project-overview work-overview">
       {props.model.status === undefined ? null : <WorkStatusCard status={props.model.status} />}
       <section
-        aria-label="Work quick start"
+        aria-label="Project quick start"
         className="work-overview__composer work-overview__quick-start"
       >
         <div aria-label="Thread context" className="work-overview__context-strip">
@@ -394,7 +394,7 @@ export function WorkOverview(props: WorkOverviewProps) {
         <SurfaceSection
           className="work-overview__composer work-overview__starter"
           label="Starter note"
-          note="A first Markdown file this Project's threads and the Code handover can build on."
+          note="Create a Markdown file for threads in this Project."
         >
           <form noValidate onSubmit={(event) => void submitStarterArtifact(event)}>
             <div className="work-overview__starter-fields">

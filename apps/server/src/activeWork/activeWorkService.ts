@@ -6,7 +6,11 @@ import {
   compareThreadBoardActivityDescending,
   threadBoardProjectStatusRank,
 } from "@octant/domain/thread-board-policy";
-import { principalIsHubIntroduced, type ClientPrincipal } from "../clientPrincipal";
+import {
+  principalActsAsHostPerson,
+  principalIsHubIntroduced,
+  type ClientPrincipal,
+} from "../clientPrincipal";
 import { hubActRefusal, type HubActScopePort } from "../hub/hubActScope";
 import { activeWorkRow, subagentBoard, type ActiveWorkFacts } from "./activeWorkRow";
 
@@ -33,7 +37,7 @@ export interface ActiveWorkSources {
   readonly code: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   readonly work: (windowId: WindowId) => Promise<ReadonlyArray<ActiveWorkFacts>>;
   /** Every active Chat thread, idle ones included: an idle Chat may hold a running subagent. */
-  readonly chat: () => ReadonlyArray<{
+  readonly chat: (visibility: { readonly excludeToolsOff: boolean }) => ReadonlyArray<{
     readonly threadId: string;
     readonly title: string;
     readonly project?: NonNullable<ActiveWorkFacts["project"]>;
@@ -64,7 +68,9 @@ export class ActiveWorkService {
       modes.includes("work") ? this.#sources.work(windowId) : [],
       modes.includes("code") ? this.#sources.code(windowId) : [],
     ]);
-    const chat = modes.includes("chat") ? this.#sources.chat() : [];
+    const chat = modes.includes("chat")
+      ? this.#sources.chat({ excludeToolsOff: !principalActsAsHostPerson(principal) })
+      : [];
     const code = this.#insideAct(allCode, principal);
 
     const routineThreadIds = this.#sources.routineThreadIds();

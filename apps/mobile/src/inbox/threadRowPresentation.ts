@@ -1,4 +1,3 @@
-import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   ASK_PRESENTATION,
   REVIEW_PRESENTATION,
@@ -7,18 +6,8 @@ import {
   type StatusTone,
 } from "@octant/theme/status-presentation";
 import type { ThemeColors } from "../../design-system";
-import type { MobileIconName } from "../ui/IconButton";
 import { statusInk } from "../ui/statusPresentation";
 import type { ThreadRowKind } from "./threadRowState";
-
-export function threadModeLabel(mode: MobileInboxRow["mode"]): string {
-  return mode === "code" ? "Code" : mode === "work" ? "Work" : "Chat";
-}
-
-export function threadModeIcon(mode: MobileInboxRow["mode"]): MobileIconName {
-  if (mode === "work") return "briefcase-outline";
-  return mode === "code" ? "code-slash" : "chatbubble-outline";
-}
 
 /**
  * Each row state's tone and glyph, from the shared status table so a thread

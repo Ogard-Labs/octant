@@ -203,6 +203,71 @@ stay read-only.
 
 ## Repository identity
 
+On desktop, open **Environment → Thread repositories** in an active Code
+thread with an available plain-folder checkout, including one started with
+**No project**. The control requires the desktop folder picker and disappears
+once the thread is completed or marked Done. **Attach repository** asks for
+one root. Repeat for a second repository without changing the thread's
+working folder or creating a named Project. Cancelling the picker leaves
+the selection untouched.
+
+An owner can select repositories for one active plain-folder thread through
+the host. Each selection spends a Code folder picker receipt for the current
+window or owner-paired device. The host checks the current thread and selection
+versions, binding, checkout, Strict setting and folder policy. The Project's
+extra folders and the thread's linked checkouts count toward their respective
+limits. A private folder belongs to its first thread even after archival.
+Preparing that folder never discovers nested repositories for the thread.
+
+Selection permits the owner to inspect the exact repository identity and
+current HEAD. Only ordinary local Git roots qualify. A shared parent, a
+workspace file and other worktrees confer no authority. The host compares
+the canonical folder's device and inode, repository identity and checkout
+identity on inspection. A replaced or inaccessible selection has no current
+HEAD. Removing a selection never opens its folder.
+
+An explicit owner request changes file access for one selected checkout.
+The default is **Inspect**. **Read** adds opening existing text files and
+requesting a staged or unstaged diff. **Edit** adds manual saves. Every
+request names the thread, current thread and selection versions, and one
+checkout. A response identifies the same checkout so changes from different
+repositories can be grouped without confusing identical paths. The host
+rechecks the effective posture. Plan permits reads and refuses edits,
+including a request to grant Edit. Older selections remain Inspect.
+
+The dialog groups results under each checkout's canonical root and shows its
+branch or detached revision and abbreviated commit when available. With
+Read or Edit, **Staged changes** and **Unstaged changes** request separate
+diffs for that checkout. A truncated result is labelled partial. Enter a
+relative path and choose **Open file** to inspect an existing file. With
+Edit, change the text and save it there. Save or discard an unsaved edit
+before closing, refreshing or changing the selection. Refresh reads the
+current grant and checkout state. **Remove** withdraws that selection
+without deleting files or changing the other repositories.
+
+A file request uses a checkout-relative path, a verified local root and
+the native Code file helper. It accepts regular UTF-8 text up to 512 KiB
+within the command size limit. A save requires the expected file identity
+and digest. No links, nested checkouts, Git metadata or protected files
+are admitted. Those boundaries hold even with Strict off because a file
+grant covers just the work in the selected checkout. Contents stay local
+to the request and never receive a reusable content reference.
+
+The host journals removal or a narrower grant without reopening the
+folder. It immediately rejects requests from the old selection version,
+cancels pending work and checks authority again before each file helper
+step. A native write already dispatched may finish. The host waits for
+acknowledgement and reports `stopping` after two seconds if a request
+has yet to finish. Further access waits for confirmation. A stale save
+must be reconciled with a fresh open if access is restored.
+
+These owner commands never change Project folders or linked checkouts.
+They grant no Git mutations or managed worktrees on a selected root.
+They give no additional access to a terminal, provider, delegate or
+reusable session. Extending access to such work requires cancellation of
+the affected runs and approvals and invalidation of session reuse before
+another run can start.
+
 A repository is identified by an opaque digest of its canonical Git common
 directory, never by a path. File, terminal, test, and Git operations are
 server-owned services; panes are their clients. Managed worktrees (single-repo,

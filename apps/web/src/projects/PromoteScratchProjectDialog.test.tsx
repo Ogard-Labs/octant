@@ -19,6 +19,7 @@ describe("PromoteScratchProjectDialog", () => {
 
     const nameInput = screen.getByLabelText("Project name");
     expect(nameInput).toHaveValue("Draft brief");
+    expect(screen.getByText(/as a Project/)).toBeVisible();
     expect(screen.getByText(/~\/Octant\/Work\/2026-12-11-draft-brief/)).toBeVisible();
     const gitCheckbox = screen.getByRole("checkbox", { name: "Initialise Git" });
     expect(gitCheckbox).not.toBeChecked();
@@ -31,15 +32,23 @@ describe("PromoteScratchProjectDialog", () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it("passes initializeGit true when Initialise Git is checked", async () => {
+  it("keeps a Code folder as Code and requests Git only when checked", async () => {
     const user = userEvent.setup();
     const onClose = vi.fn();
     const onPromote = vi.fn(async () => ({ status: "promoted" as const }));
     render(
-      <PromoteScratchProjectDialog initialName="Notes" onClose={onClose} onPromote={onPromote} />,
+      <PromoteScratchProjectDialog
+        initialName="Notes"
+        projectType="code"
+        onClose={onClose}
+        onPromote={onPromote}
+      />,
     );
 
-    await user.click(screen.getByRole("checkbox", { name: "Initialise Git" }));
+    expect(screen.getByText("Keep this folder and its history as a Project.")).toBeVisible();
+    const gitCheckbox = screen.getByRole("checkbox", { name: "Initialise Git" });
+    expect(gitCheckbox).not.toBeChecked();
+    await user.click(gitCheckbox);
     await user.click(screen.getByRole("button", { name: "Turn into project" }));
 
     await waitFor(() => expect(onPromote).toHaveBeenCalledWith("Notes", true));

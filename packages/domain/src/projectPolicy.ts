@@ -193,21 +193,22 @@ export function createProject(input: CreateProjectInput): Project {
     bindingHistory,
     ...origin,
     codeAccessPersistence: "current-session",
+    // An unset choice normally lets other Projects' agents work with these
+    // threads. A new private folder has no such grant, even after promotion.
+    ...(input.origin === "scratch" ? { crossProjectThreadReads: "disabled" as const } : {}),
   };
 }
 
 /**
- * Turns a scratch Project into an ordinary Work Project where it stands: the
- * folder, its binding history, the threads and every setting stay, so what
- * its threads may do does not change. Only the scratch mark goes and the name
- * changes. Project types never convert, so it stays a Work Project.
+ * Promotion keeps the Project type, binding history and every setting. The
+ * threads keep their folder and authority through the same binding revision.
  */
 export function promoteScratchProject(
   project: Project,
   name: string,
   updatedAt: UtcTimestamp,
-): WorkProject {
-  if (project.type !== "work" || project.origin !== "scratch") {
+): BoundProject {
+  if (project.type === "chat" || project.origin !== "scratch") {
     reject("binding-not-allowed", "Only a scratch folder can be turned into a Project");
   }
   if (project.lifecycle !== "active") {

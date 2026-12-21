@@ -26,6 +26,7 @@ import {
 } from "../projects/projectAuthorityCopy";
 import { ProjectPermissionModeSection } from "../projects/ProjectPermissionModeSection";
 import { KeptGenerationChoice } from "../projects/KeptGenerationChoice";
+import { listedProjects } from "../projects/scratchProject";
 import { useProjectController } from "../projects/useProjectController";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -56,11 +57,13 @@ export interface RemoteAccessDefaultsProps {
  */
 export function RemoteAccessDefaults(props: RemoteAccessDefaultsProps) {
   const projects = useProjectController({ activeMode: props.mode, client: props.projectClient });
-  const boundProjects = projects.projects.filter((project) => project.type !== "chat");
+  const boundProjects = listedProjects(projects.projects).filter(
+    (project) => project.type !== "chat",
+  );
 
   return (
-    <section aria-label="Default modes" className="remote-shell__device-panel">
-      <h2 className="remote-shell__section-title">Default modes</h2>
+    <section aria-label="Default access" className="remote-shell__device-panel">
+      <h2 className="remote-shell__section-title">Default access</h2>
       <span className="text-xs text-muted-foreground">New threads on this computer</span>
       {props.mode === "code" ? (
         <CodeDefaultMode client={props.codeClient} connected={props.connected} />
@@ -261,7 +264,7 @@ function DefaultModeSelect(props: {
   return (
     <>
       <OctantSelectField
-        aria-label="Default mode for new threads"
+        aria-label="Default access for new threads"
         disabled={props.disabled || props.value === undefined}
         onValueChange={(next) => {
           const option = props.options.find((candidate) => candidate.id === next);
@@ -318,7 +321,7 @@ function CodeDefaultMode(props: {
         if (current) setSettings(bootstrap.settings);
       })
       .catch(() => {
-        if (current) setMessage("The default mode could not be read from that computer.");
+        if (current) setMessage("Default access could not be read from that computer.");
       });
     return () => {
       current = false;
@@ -343,12 +346,12 @@ function CodeDefaultMode(props: {
           : { externalEditor: settings.externalEditor }),
       });
       if (result.kind === "settings-updated") setSettings(result.settings);
-      else setMessage("That computer did not change the default mode.");
+      else setMessage("That computer did not change default access.");
     } catch {
       // A refusal, or a version another window moved on from: read what the
       // host holds now, so the select shows the truth and the next pick is
       // sent against it.
-      setMessage("That computer did not change the default mode.");
+      setMessage("That computer did not change default access.");
       await client
         .bootstrap()
         .then((bootstrap) => setSettings(bootstrap.settings))

@@ -181,6 +181,7 @@ export interface ThreadExportServiceOptions {
    * window-scoped `exportThread` or `readToolCallRecords`.
    */
   readonly hostExport?: {
+    readonly chat?: ThreadExportChatPort;
     readonly work?: ThreadExportHostWorkPort;
     readonly code?: ThreadExportHostCodePort;
   };
@@ -220,6 +221,7 @@ export class ThreadExportService {
   readonly #chat: ThreadExportChatPort;
   readonly #work: ThreadExportWorkPort;
   readonly #code: ThreadExportCodePort;
+  readonly #hostExportChat: ThreadExportChatPort | undefined;
   readonly #hostExportWork: ThreadExportHostWorkPort | undefined;
   readonly #hostExportCode: ThreadExportHostCodePort | undefined;
   readonly #canvases: Pick<CanvasProjection, "byThread">;
@@ -233,6 +235,7 @@ export class ThreadExportService {
     this.#chat = options.chat;
     this.#work = options.work;
     this.#code = options.code;
+    this.#hostExportChat = options.hostExport?.chat;
     this.#hostExportWork = options.hostExport?.work;
     this.#hostExportCode = options.hostExport?.code;
     this.#canvases = options.canvases;
@@ -374,15 +377,21 @@ export class ThreadExportService {
     withCaptures: boolean,
     hostExportScope: boolean,
   ): Promise<ThreadExportSource | undefined> {
-    if (request.mode === "chat") return this.#assembleChat(request.threadId, withCaptures);
+    if (request.mode === "chat")
+      return this.#assembleChat(request.threadId, withCaptures, hostExportScope);
     if (request.mode === "work") {
       return this.#assembleWork(windowId, request.threadId, withCaptures, hostExportScope);
     }
     return this.#assembleCode(windowId, request.threadId, withCaptures, hostExportScope);
   }
 
-  #assembleChat(threadId: ThreadExportId, withCaptures: boolean): ThreadExportSource | undefined {
-    const view = this.#chat.read(threadId);
+  #assembleChat(
+    threadId: ThreadExportId,
+    withCaptures: boolean,
+    hostExportScope = false,
+  ): ThreadExportSource | undefined {
+    const chat = hostExportScope ? (this.#hostExportChat ?? this.#chat) : this.#chat;
+    const view = chat.read(threadId);
     const access = decideThreadExportAccess({
       exists: view !== undefined && view.thread.lifecycle !== "deleted",
       readable:

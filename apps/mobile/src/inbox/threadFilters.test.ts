@@ -55,9 +55,20 @@ describe("Threads", () => {
 });
 
 it("scopes a saved set of Projects to its own computer", () => {
-  expect(ids({ saved: { hostId: "studio", projectIds: ["notes", "octant"] } })).toEqual([
+  expect(
+    ids({ saved: { hostId: "studio", mode: "all", projectIds: ["notes", "octant"] } }),
+  ).toEqual(["work", "code"]);
+  expect(ids({ saved: { hostId: "studio", mode: "all", projectIds: [] } })).toEqual([
+    "chat",
     "work",
     "code",
   ]);
-  expect(ids({ saved: { hostId: "studio", projectIds: [] } })).toEqual(["chat", "work", "code"]);
+});
+
+it("keeps a legacy view's scope when the list spans every kind of thread", () => {
+  const saved = { hostId: "studio", mode: "work", projectIds: [] } as const;
+  expect(ids({ saved })).toEqual(["work"]);
+  expect(ids({ saved, mode: "code" })).toEqual([]);
+  expect(ids({ saved: { ...saved, mode: "code" } })).toEqual(["code"]);
+  expect(ids({ saved: { ...saved, mode: "coordinators" } })).toEqual([]);
 });

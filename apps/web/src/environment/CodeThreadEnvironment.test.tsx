@@ -24,6 +24,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CodeCheckoutBar } from "../code/CodeCheckoutBar";
 import { worktreeMoveRefusalMessage } from "../shell/WorkspaceView";
 import { CodeThreadEnvironment } from "./CodeThreadEnvironment";
+import { setProjectDeveloperControls } from "../projects/projectDeveloperControls";
 import { ThreadActivityPreviewContext } from "../threadActivity/ThreadActivityEnvironment";
 import {
   ComposerContextMeterGate,
@@ -172,6 +173,35 @@ function codeGoal(criteria: unknown) {
 }
 
 describe("CodeThreadEnvironment", () => {
+  it("hides developer controls per Project without changing the checkout or its authority", async () => {
+    const client = projectClient(readyObservation());
+    const execute = vi.fn();
+    render(
+      <CodeThreadEnvironment
+        environmentOpen
+        onExecute={execute}
+        onOpenGit={vi.fn()}
+        project={codeProject()}
+        projectClient={client}
+        tab={codeTab()}
+      >
+        <div>Transcript</div>
+      </CodeThreadEnvironment>,
+    );
+    expect(await screen.findByText("Commit or push")).toBeVisible();
+    await act(async () => {
+      await setProjectDeveloperControls(codeProjectId, false);
+    });
+    expect(screen.queryByText("Commit or push")).toBeNull();
+    expect(screen.queryByText("feature/issue-204")).toBeNull();
+    expect(screen.getByText("Transcript")).toBeVisible();
+    await act(async () => {
+      await setProjectDeveloperControls(codeProjectId, true);
+    });
+    expect(await screen.findByText("Commit or push")).toBeVisible();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("defers Git observation until the transcript is display-ready", async () => {
     const client = projectClient(readyObservation());
     const { rerender } = render(
@@ -1536,19 +1566,25 @@ describe("CodeThreadEnvironment branch and move actions", () => {
     await user.keyboard("{Escape}");
   });
 
-  it("offers no current-thread switch on a remote root or a plain folder, but still opens a new task from either", async () => {
-    for (const checkoutKind of ["remote-root", "plain-folder"] as const) {
-      const { unmount, user } = await openBranchMenuClicked({ checkoutKind });
-      expect(
-        await screen.findByRole("menuitem", { name: "New thread on another branch…" }),
-      ).toBeEnabled();
-      expect(screen.queryByRole("menuitem", { name: "Switch branch…" })).toBeNull();
-      // Neither kind has a local worktree set to manage, so Worktrees stays
-      // out of the menu too; the new task is the only thing still offered.
-      expect(screen.queryByRole("menuitem", { name: "Worktrees" })).toBeNull();
-      await user.keyboard("{Escape}");
-      unmount();
-    }
+  it("offers a new branch on a remote root without changing its current checkout", async () => {
+    const { user } = await openBranchMenuClicked({ checkoutKind: "remote-root" });
+    expect(
+      await screen.findByRole("menuitem", { name: "New thread on another branch…" }),
+    ).toBeEnabled();
+    expect(screen.queryByRole("menuitem", { name: "Switch branch…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Worktrees" })).toBeNull();
+    await user.keyboard("{Escape}");
+  });
+
+  it("hides Git controls on a plain folder even if a previous observation included a branch", async () => {
+    await openBranchMenu({
+      checkoutKind: "plain-folder",
+      goalClient: goalClientFor(codeGoal(goalCriteria)) as never,
+    });
+    expect(await screen.findByTestId("goal-objective")).toHaveTextContent("Ship the parser");
+    expect(screen.queryByRole("button", { name: "Branch feature/issue-204" })).toBeNull();
+    expect(screen.queryByText("Commit or push")).toBeNull();
+    expect(screen.queryByText("Pull requests")).toBeNull();
   });
 
   it("moves a thread on a shared checkout into a new worktree and says its changes were copied", async () => {

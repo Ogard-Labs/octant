@@ -1,9 +1,12 @@
 import {
+  LOCAL_HOST_ID,
+  decodeBindingRevisionId,
   decodeMemoryEntryId,
   decodeProject,
   decodeProjectId,
   decodeProviderInstanceId,
   decodeProviderModelId,
+  type AggregateVersion,
   type MemoryCommandResult,
   type ProjectBootstrap,
   type ProjectCommand,
@@ -11,7 +14,11 @@ import {
   type ProjectId,
   type ProjectSummary,
 } from "@octant/contracts";
-import type { ProjectClient, ProjectClientFailure } from "@octant/client-runtime/project-client";
+import type {
+  CreateScratchProjectInput,
+  ProjectClient,
+  ProjectClientFailure,
+} from "@octant/client-runtime/project-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useProjectController } from "./useProjectController";
@@ -19,6 +26,7 @@ import { useProjectController } from "./useProjectController";
 const chatId = decodeProjectId("00000000-0000-4000-8000-000000000801");
 const codeId = decodeProjectId("00000000-0000-4000-8000-000000000802");
 const memoryId = decodeMemoryEntryId("00000000-0000-4000-8000-000000000821");
+const revisionId = decodeBindingRevisionId("00000000-0000-4000-8000-000000000822");
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -70,6 +78,25 @@ function bootstrap(): ProjectBootstrap {
     ],
     memory: [],
   };
+}
+
+function boundProject(id: ProjectId, type: "work" | "code") {
+  const summary = project(id, type);
+  if (summary.type === "chat") throw new Error("Expected a folder.");
+  const bound = decodeProject({
+    ...summary,
+    bindingHistory: [
+      {
+        revisionId,
+        revision: 1,
+        currentBinding: summary.binding,
+        actor: { kind: "local-user", actorId: "00000000-0000-4000-8000-000000000001" },
+        changedAt: summary.createdAt,
+      },
+    ],
+  });
+  if (bound.type === "chat") throw new Error("Expected a bound Project.");
+  return bound;
 }
 
 function client(initial = bootstrap()) {
@@ -747,6 +774,139 @@ describe("useProjectController", () => {
       "canonicalRoot",
     );
   });
+
+  it("requests a fresh Code scratch Project for each thread without reusing the active Project", async () => {
+    const { api } = client();
+    vi.mocked(api.executeProject).mockImplementation(async (command) => {
+      if (command.kind !== "create-scratch-project") throw new Error("Unexpected command.");
+      return {
+        kind: "scratch-project-created",
+        project: { ...boundProject(command.projectId, "code"), origin: "scratch" },
+      };
+    });
+    const { result } = renderHook(() =>
+      useProjectController({ activeMode: "code", activeProjectId: codeId, client: api }),
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+
+    const ids = new Set<ProjectId>();
+    for (const title of ["  Prototype  ", " "]) {
+      const outcome = await act(async () => result.current.createCodeScratch(title, LOCAL_HOST_ID));
+      if (outcome.status !== "created") throw new Error(outcome.message);
+      expect(outcome.project.codeAccessPersistence).toBe("current-session");
+      expect(outcome.project.id).not.toBe(codeId);
+      ids.add(outcome.project.id);
+      expect(api.executeProject).toHaveBeenLastCalledWith({
+        kind: "create-scratch-project",
+        expectedVersion: 0,
+        projectId: outcome.project.id,
+        projectType: "code",
+        hostId: LOCAL_HOST_ID,
+        title: title.trim() || "Untitled thread",
+      });
+    }
+    expect(ids.size).toBe(2);
+    expect(api.executeProject).toHaveBeenCalledTimes(2);
+    expect(api.bootstrap).toHaveBeenCalledTimes(3);
+  });
+
+  it.each(["id", "type", "origin"])(
+    "withholds a Code scratch result and warning when the supplied client returns the wrong %s",
+    async (mismatch) => {
+      const { api } = client();
+      api.createScratchProject = vi.fn(async ({ projectId }: CreateScratchProjectInput) => ({
+        project: {
+          ...boundProject(
+            mismatch === "id" ? codeId : projectId,
+            mismatch === "type" ? "work" : "code",
+          ),
+          ...(mismatch === "origin" ? {} : { origin: "scratch" as const }),
+        },
+        warning: "Another Project's folder",
+      }));
+      const { result } = renderHook(() =>
+        useProjectController({ activeMode: "code", client: api }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      const outcome = await act(async () => result.current.createCodeScratch("Prototype"));
+      expect(outcome).toEqual({
+        status: "refused",
+        message: "Octant Project service is unavailable.",
+      });
+      expect(api.createScratchProject).toHaveBeenCalledExactlyOnceWith({
+        projectId: expect.any(String),
+        projectType: "code",
+        hostId: LOCAL_HOST_ID,
+        title: "Prototype",
+      });
+      expect(api.executeProject).not.toHaveBeenCalled();
+      expect(api.bootstrap).toHaveBeenCalledOnce();
+    },
+  );
+
+  it("promotes a Code scratch Project at its current version without enabling Work Developer tools", async () => {
+    const scratch = project(codeId, "code", { origin: "scratch", bindingRevisionId: revisionId });
+    const { api } = client({ ...bootstrap(), active: [scratch] });
+    const promoted = {
+      ...boundProject(codeId, "code"),
+      name: "Prototype",
+      version: 2 as AggregateVersion,
+    };
+    vi.mocked(api.executeProject).mockResolvedValue({
+      kind: "scratch-project-promoted",
+      project: promoted,
+    });
+    const { result } = renderHook(() => useProjectController({ activeMode: "code", client: api }));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    const outcome = await act(async () =>
+      result.current.promoteScratch(codeId, " Prototype ", true),
+    );
+    expect(outcome).toEqual({ status: "promoted", project: promoted });
+    expect(api.executeProject).toHaveBeenCalledExactlyOnceWith({
+      kind: "promote-scratch-project",
+      projectId: codeId,
+      expectedVersion: scratch.version,
+      name: "Prototype",
+      initializeGit: true,
+    });
+    expect(api.bootstrap).toHaveBeenCalledTimes(2);
+    expect(result.current.announcement).toBe("Prototype is now a Code Project.");
+  });
+
+  it.each(["type", "binding"])(
+    "refuses a changed %s on promotion before a follow-up command or announcement",
+    async (mismatch) => {
+      const scratch = project(codeId, "code", {
+        origin: "scratch",
+        bindingRevisionId:
+          mismatch === "binding"
+            ? decodeBindingRevisionId("00000000-0000-4000-8000-000000000823")
+            : revisionId,
+      });
+      const { api } = client({ ...bootstrap(), active: [scratch] });
+      api.promoteScratchProject = vi.fn(async () =>
+        boundProject(codeId, mismatch === "type" ? "work" : "code"),
+      );
+      const { result } = renderHook(() =>
+        useProjectController({ activeMode: "code", client: api }),
+      );
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      const outcome = await act(async () =>
+        result.current.promoteScratch(codeId, "Prototype", true),
+      );
+      expect(outcome.status).toBe("refused");
+      expect(api.promoteScratchProject).toHaveBeenCalledExactlyOnceWith({
+        projectId: codeId,
+        projectType: "code",
+        expectedVersion: scratch.version,
+        name: "Prototype",
+        initializeGit: true,
+      });
+      expect(api.executeProject).not.toHaveBeenCalled();
+      expect(api.bootstrap).toHaveBeenCalledOnce();
+      expect(result.current.announcement).toBe("");
+    },
+  );
 
   it("adds each chosen folder as a Code Project, asks the host to skip ones already added, and reports every folder", async () => {
     const server = client();

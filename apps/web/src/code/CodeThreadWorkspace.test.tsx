@@ -4438,7 +4438,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
 
-    const transcript = screen.getByRole("region", { name: "Code thread" });
+    const transcript = screen.getByRole("region", { name: "Thread conversation" });
     expect(transcript.textContent).toMatch(
       /First pass done\.[\s\S]*Context handoff[\s\S]*Model One[\s\S]*Model Two[\s\S]*Take over on provider two\.[\s\S]*Second pass done\./,
     );
@@ -5514,7 +5514,7 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Loading Code thread" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Loading thread" })).toBeVisible();
     // A loading state is its title alone: no sentence repeats it underneath.
     expect(document.querySelector('[data-slot="empty-description"]')).toBeNull();
 
@@ -5528,7 +5528,7 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Reloading Code thread" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Reloading thread" })).toBeVisible();
     expect(document.querySelector('[data-slot="empty-description"]')).toBeNull();
 
     rerender(
@@ -5543,7 +5543,7 @@ describe("CodeThreadWorkspace", () => {
         threadId={threadId}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Code is disconnected" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Connection lost" })).toBeVisible();
   });
 
   it("leaves a paired computer's lost connection to the thread's own notice, not the window's", () => {
@@ -5562,7 +5562,7 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.getByTestId("thread-connection-notice")).toHaveTextContent(
       "Can't reach this computer",
     );
-    expect(screen.getByRole("region", { name: "Code thread" })).not.toHaveAttribute(
+    expect(screen.getByRole("region", { name: "Thread conversation" })).not.toHaveAttribute(
       "data-connection-lost",
     );
   });

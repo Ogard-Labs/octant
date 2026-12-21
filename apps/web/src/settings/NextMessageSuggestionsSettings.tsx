@@ -11,9 +11,9 @@ const MODE_ROWS: ReadonlyArray<{
   readonly label: string;
   readonly settingId: string;
 }> = [
-  { mode: "chat", label: "In Chat", settingId: "next-message-suggestions-chat" },
-  { mode: "work", label: "In Work", settingId: "next-message-suggestions-work" },
-  { mode: "code", label: "In Code", settingId: "next-message-suggestions-code" },
+  { mode: "chat", label: "In text conversations", settingId: "next-message-suggestions-chat" },
+  { mode: "work", label: "In older folder threads", settingId: "next-message-suggestions-work" },
+  { mode: "code", label: "In general threads", settingId: "next-message-suggestions-code" },
 ];
 
 export interface NextMessageSuggestionsSettingsProps {
@@ -39,7 +39,7 @@ export function NextMessageSuggestionsSettings(props: NextMessageSuggestionsSett
   return (
     <>
       <SettingRow
-        description="“Prefer provider” may add to your plan or API usage."
+        description="Suggestions are unavailable with Tools off, and “Prefer provider” may add to your plan or API usage."
         more="A supported provider can make an extra request on the same account. In reply works with every provider and stays available as a fallback. Use Alt or Option with Up or Down to switch suggestions. Tab or Right Arrow fills your draft without sending. Escape hides the suggestions."
         focused={props.focusedSetting === "next-message-suggestions"}
         label="Suggest my next message"

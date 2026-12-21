@@ -3,10 +3,8 @@ import { matchesSidebarSearch, type SidebarActivityMode } from "./activityViewMo
 export type ThreadSearchLifecycle = "active" | "archived" | "deleting" | "deleted";
 
 /**
- * One thread the host already listed for this window. The caller maps the
- * current mode's server-authoritative thread list into this shape; title Search
- * never discovers threads of its own, so it can only ever show what the host
- * listed. Message-body hits arrive separately from the host transcript search.
+ * One thread the host already listed for this window. The caller supplies
+ * the lists for enabled kinds. Message hits arrive separately from the host.
  */
 export interface ThreadSearchThread {
   readonly mode: SidebarActivityMode;
@@ -66,13 +64,10 @@ export interface ThreadSearchHit {
 /** Where in a thread the host matched the text. */
 export type ThreadSearchField = "title" | "prompt" | "reply" | "tool" | "canvas";
 
-/** Which modes the overlay searches: every mode, or one. */
-export type ThreadSearchScope = "all" | SidebarActivityMode;
-
 /** One authorized hit from the host's search. */
 export interface ThreadSearchContentHit {
-  /** The hit's own mode; absent means the mode the overlay searches. */
-  readonly mode?: SidebarActivityMode;
+  /** Opening a hit always uses the source thread's kind. */
+  readonly mode: SidebarActivityMode;
   readonly threadId: string;
   readonly title: string;
   readonly projectId?: string;
@@ -108,13 +103,6 @@ export interface ThreadSearchResults {
 export const THREAD_SEARCH_GROUP_LIMIT = 50;
 
 export interface BuildThreadSearchResultsInput {
-  readonly mode: SidebarActivityMode;
-  /**
-   * The modes searched. The listed threads belong to `mode`, so their title
-   * matches show only when the scope includes it; the host's hits carry
-   * their own mode. Defaults to `mode` alone.
-   */
-  readonly scope?: ThreadSearchScope;
   readonly query: string;
   readonly threads: ReadonlyArray<ThreadSearchThread>;
   readonly projects: ReadonlyArray<ThreadSearchProject>;
@@ -125,12 +113,8 @@ export interface BuildThreadSearchResultsInput {
 }
 
 /**
- * Thread search, in the current mode or across every mode.
- *
- * Title matches use only the threads the host already listed for this window.
- * The host's hits (titles, messages, and tool text, each in its own mode) join
- * the same live/archived groups with snippets and turn deep-links. Project,
- * `Recents`, and `No Project` remain folder words on a hit, never filters.
+ * Full search groups listed titles and authorized host hits by lifecycle.
+ * Keep the source kind and Project for routing, even across Project views.
  */
 export function buildThreadSearchResults(
   input: BuildThreadSearchResultsInput,
@@ -140,24 +124,20 @@ export function buildThreadSearchResults(
   const projectNames = new Map(input.projects.map((project) => [project.id, project.name]));
   const unfiledLabel = input.unfiledLabel ?? "No Project";
 
-  const scope = input.scope ?? input.mode;
   const titleMatches = input.threads
-    .filter((thread) => thread.mode === input.mode && (scope === "all" || scope === input.mode))
     .filter((thread) => thread.lifecycle === "active" || thread.lifecycle === "archived")
     .filter((thread) => needle === "" || normalize(thread.title).includes(needle))
     .sort(compareThreads);
 
   // A host title match for a thread the listed titles already matched would
   // print the same row twice.
-  const listedTitles = new Set(titleMatches.map((thread) => `${thread.mode}:${thread.threadId}`));
+  const listedTitles = new Set(titleMatches.map((thread) => rowKey(thread.mode, thread.threadId)));
   const contentMatches =
     needle !== ""
       ? (input.contentHits ?? []).filter(
           (hit) =>
             (hit.lifecycle === "active" || hit.lifecycle === "archived") &&
-            !(
-              hit.field === "title" && listedTitles.has(`${hit.mode ?? input.mode}:${hit.threadId}`)
-            ),
+            !(hit.field === "title" && listedTitles.has(rowKey(hit.mode, hit.threadId))),
         )
       : [];
 
@@ -167,19 +147,11 @@ export function buildThreadSearchResults(
   const archivedContent = contentMatches.filter((hit) => hit.lifecycle === "archived");
 
   const groups: ThreadSearchGroup[] = [];
-  const liveHits = mergeGroupHits(
-    input.mode,
-    liveTitle,
-    liveContent,
-    projectNames,
-    unfiledLabel,
-    limit,
-  );
+  const liveHits = mergeGroupHits(liveTitle, liveContent, projectNames, unfiledLabel, limit);
   if (liveHits.hits.length > 0) {
     groups.push({ id: "threads", label: "Threads", hits: liveHits.hits });
   }
   const archivedHits = mergeGroupHits(
-    input.mode,
     archivedTitle,
     archivedContent,
     projectNames,
@@ -207,7 +179,6 @@ export function flattenThreadSearchHits(
 }
 
 function mergeGroupHits(
-  mode: SidebarActivityMode,
   titleThreads: ReadonlyArray<ThreadSearchThread>,
   contentHits: ReadonlyArray<ThreadSearchContentHit>,
   projectNames: ReadonlyMap<string, string>,
@@ -215,9 +186,7 @@ function mergeGroupHits(
   limit: number,
 ): { readonly hits: ReadonlyArray<ThreadSearchHit>; readonly truncated: boolean } {
   const titleHits = titleThreads.map((thread) => toTitleHit(thread, projectNames, unfiledLabel));
-  const bodyHits = contentHits.map((hit) =>
-    toContentHit(hit.mode ?? mode, hit, projectNames, unfiledLabel),
-  );
+  const bodyHits = contentHits.map((hit) => toContentHit(hit, projectNames, unfiledLabel));
   // Title rows first so a known thread stays easy to open; content rows follow
   // with their snippets rather than replacing the title match.
   const merged = [...titleHits, ...bodyHits];
@@ -245,7 +214,6 @@ function toTitleHit(
 }
 
 function toContentHit(
-  mode: SidebarActivityMode,
   hit: ThreadSearchContentHit,
   projectNames: ReadonlyMap<string, string>,
   unfiledLabel: ThreadSearchUnfiledLabel,
@@ -254,7 +222,7 @@ function toContentHit(
     hit.projectId === undefined ? unfiledLabel : (projectNames.get(hit.projectId) ?? unfiledLabel);
   return {
     threadId: hit.threadId,
-    mode,
+    mode: hit.mode,
     title: hit.title,
     ...(hit.projectId === undefined ? {} : { projectId: hit.projectId }),
     folderLabel,
@@ -382,9 +350,8 @@ export function buildSidebarSearchResults(
 
   for (const hit of input.contentHits ?? []) {
     if (hit.lifecycle !== "active" && hit.lifecycle !== "archived") continue;
-    const mode = hit.mode ?? "chat";
-    const key = rowKey(mode, hit.threadId);
-    const content = toContentHit(mode, hit, projectNames, unfiledLabel);
+    const key = rowKey(hit.mode, hit.threadId);
+    const content = toContentHit(hit, projectNames, unfiledLabel);
     let row = rows.get(key);
     if (row === undefined) {
       row = {

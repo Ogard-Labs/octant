@@ -272,10 +272,9 @@
     reads, before any route runs; a narrowed device can never raise itself.
     Read only keeps eligible pending Work, harness and MCP tool requests
     visible on the phone. The cards omit decisions and editable answers.
-    On the phone's start screens, the selected computer's standing disables
-    new Chat, Work and Code threads with a watching-only explanation. Existing
-    threads remain openable, and new threads wait for standing to be confirmed
-    whenever the phone switches its selected computer.
+    On the phone, Read only disables **New thread** with an explanation.
+    Existing threads remain openable. When the person chooses another
+    computer, creation waits for that computer to confirm access.
     The phone refreshes standing while its start or thread screen is in the
     foreground and when it returns, so host-side changes reach open screens; a
     refresh that meets a read still running is owed once that read settles. A
@@ -393,12 +392,19 @@
     asks first and is confirmed on the phone), and shows nothing to any other
     session.
   - **Follows and reads the host's lists.** A person-paired device follows the host's Machine change feed while a list or a thread is in front (`GET /api/machine/changes`), and reads its bounded thread list with older settled and archived pages on request (`GET /api/thread-list`) (maintainer decision, 2026-12-13); a device paired below Full, a hub-introduced device and an agent grant are refused both.
-  - **What a person-paired device does.** As a local window does, with no
-    owner unlock: sets a thread, a Project, or the default to Full access and
-    starts a Work or Code thread there (not yet one with No project: making or
-    promoting a [scratch folder](workspace.md#scratch-folders) is a local
-    window's for now); changes a Project's access, actions,
-    Developer tools, desktop recipe, provider trust, "Agents may merge",
+  - **Private folders on a paired device.** A writable device acting as
+    the host's person can request **No project** or **Turn into project**
+    through the [scratch folder commands](workspace.md#scratch-folders).
+    The host rechecks the device and records it as the actor. A restricted
+    session, a hub introduction alone or an agent grant cannot create or
+    promote a scratch folder. Even a fully paired device cannot create
+    or send a [Tools off](thread-lifecycle.md#tools-off-for-a-folderless-conversation)
+    conversation.
+  - **What a person-paired device does.** As at a local window, a person
+    can set a thread, a Project or the default to Full access and start
+    a Work or Code thread there without an owner unlock. The same device
+    changes a Project's access, actions, Work Developer tools, desktop
+    recipe, provider trust, "Agents may merge",
     coordinator and wake switches, and Shield model; remembers a tool approval
     and reads and revokes remembered ones; installs, updates, trusts, enables,
     and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); searches, previews, installs, updates, and removes skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a

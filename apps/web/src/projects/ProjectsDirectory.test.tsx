@@ -31,7 +31,7 @@ describe("ProjectsDirectory", () => {
     );
     expect(within(directory).getByRole("status")).toHaveTextContent("No Projects match.");
     await user.click(within(directory).getByRole("button", { name: "Clear search" }));
-    expect(within(directory).getByRole("button", { name: /Octant, Code Project/ })).toBeVisible();
+    expect(within(directory).getByRole("button", { name: /Octant, Project/ })).toBeVisible();
   });
 
   it("shows where each Project lives and how many threads it holds, 0 included, naming only a state that needs the person", () => {
@@ -64,12 +64,12 @@ describe("ProjectsDirectory", () => {
         threadCountByProject={new Map([[String(project.id), 3]])}
       />,
     );
-    expect(
-      screen.getByRole("button", { name: /^Harbor, Code Project/ }),
-    ).toHaveAccessibleDescription("/opaque/harbor 3 threads");
+    expect(screen.getByRole("button", { name: /^Harbor, Project/ })).toHaveAccessibleDescription(
+      "/opaque/harbor 3 threads",
+    );
     expect(screen.queryByText("Available")).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Moved, Code Project, Relink required" }),
+      screen.getByRole("button", { name: "Moved, Project, Relink required" }),
     ).toHaveAccessibleDescription(
       "/Volumes/Data/Builds/run-1/qa/moved · Relink required 0 threads",
     );

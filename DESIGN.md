@@ -66,9 +66,9 @@ same stylesheets and described in
    composer) grows away from it instead of pushing it. Data still on its way
    never places what is already drawn: New thread's column stands a fixed
    distance from the sheet's top whatever is under it, Home loads with sections in their
-   reading order and preserves the position of pending decisions, and a mode switch
-   draws the target mode's list whole on its first frame, its pictures asked for
-   before any row shows them. A placeholder stays until its content can paint, in the
+   reading order and preserves the position of pending decisions. The sidebar
+   keeps the same list when a thread opens, with pictures requested before
+   any row shows them. A placeholder stays until its content can paint, in the
    same box: a first read is never drawn as an empty section, and the content
    replaces the placeholder without a frame of neither. A popup opens at its final size and keeps it: data
    arriving, a choice made inside it or a toggle that reveals detail never
@@ -1406,9 +1406,8 @@ it, and it stands at the same window coordinates in both sidebar states and
 under every Icon rail choice
 ([Workspace](docs/design/workspace-presentation.md#icon-rail-and-window-controls)). While
 the sidebar is hidden, Search and New thread follow Forward in that order,
-because the list whose head offers them is away; mode switching stays in the
-expanded sidebar header and command palette rather than floating in a collapsed
-top bar (maintainer request, 2026-12-11).
+because the list whose head offers them is away. Both controls keep the same
+scope when the sidebar is hidden.
 The Zen recovery notice is the cluster's last item in both states: one icon button
 in the warning ink, "Recover Zen", in a status region that says "Zen needs
 recovery." The cluster comes before the rail and the list in the document, so focus
@@ -1514,8 +1513,7 @@ it on the same grid. The current face takes the borderless
 `--oct-wash-selected`, strong ink and the glyph's Filled drawing (`weight="fill"`), while the pointed-at face takes `--oct-wash-hover` and the reading ink (`--oct-fg`).
 A control whose menu is open keeps the active face treatment. An unread/waiting indicator is a 6px accent dot (`--octant-accent`)
 tucked cleanly inside the face's top right (`top: 4px; right: 4px`) with no opaque ground cutout ring so hovered, selected, and translucent faces never show a mismatched halo, while the exact count stays in the hover tooltip and accessible name. The
-rail holds no mode switch: Home is its first face, and the switch stands in the
-list's head. The foot is Navigator over a divider, then the person's
+rail starts with Home. The foot is Navigator over a divider, then the person's
 account face, a round 36px face holding their 24px avatar. Plan usage shows
 there as the person chooses in Settings › Sidebar › Plan usage (maintainer
 request, 2026-12-09): one usage ring round the avatar, the default (maintainer
@@ -1533,14 +1531,10 @@ and nothing more: no Settings gear or Help of its own.
 What the rail holds, in which order and in which state, is in the same section.
 
 **The list's head.** Rows on the ground, from under the window row, as wide as
-the thread rows under them. The top row pairs the mode switch with Search,
-labelled when a rail stands beside the list, and, when none does, Home, with
-Search as its icon there: its word pushed the head onto a second row at 900. The
-**New thread** icon button (**New chat** in Work) ends the row, after
-**New coordinator** in Code. Work and Code have this one head, so Search and
-the new-thread control stand in the same places in both modes; a full-width
-New chat row under Work's switch put them in two places (review, 2026-12-18).
-The mode dropdown keeps its label and chevron.
+the thread rows under them. The top row holds Search and **New thread**.
+When the rail is hidden, Home joins the row and Search uses just its icon
+to keep the row on one line. **New coordinator** is available alongside
+**New thread** when supported. Opening a conversation keeps this head in place.
 Search opens an inline field. While it is open the trigger gives way to
 Close search for an empty field, then Clear in the populated field. Escape
 on an empty field returns to the trigger. Results put Project and state
@@ -1588,7 +1582,7 @@ usage and next reset when reported.
 
 **The sidebar.** 280px by default, resizable (220 to 420px); Settings shares the
 saved width. It starts under the window row, at y 40, and holds none of the
-window's controls. Its head is the mode switch, as its title, then the two rows above. The list ends with its own
+window's controls. Its head holds the actions and saved views described above. The list ends with its own
 rows and no strip under them: the app's name stands in Settings, Keyboard
 shortcuts is a Settings page, and Settings leads the account menu (maintainer
 decision, 2026-12-07). Rows are 32px (`--oct-nav-row-h`) on a 12px

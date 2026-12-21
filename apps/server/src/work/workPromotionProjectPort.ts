@@ -137,7 +137,10 @@ export async function accessibleCodeProjectIds(
   const bootstrap = await projects.bootstrap(windowId);
   return new Set(
     bootstrap.active
-      .filter((project) => project.type === "code" && project.lifecycle === "active")
+      .filter(
+        (project) =>
+          project.type === "code" && project.lifecycle === "active" && project.origin !== "scratch",
+      )
       .map((project) => String(project.id)),
   );
 }

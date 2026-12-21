@@ -21,8 +21,8 @@ import {
   MOBILE_THREAD_ARRANGEMENTS,
   type MobileThreadArrangement,
 } from "../inbox/threadArrangement";
-import type { MobileThreadFilter } from "../inbox/threadFilters";
-import { THREAD_MODE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
+import type { ThreadRoleFilter } from "../inbox/threadFilters";
+import { THREAD_ROLE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
 import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
@@ -50,8 +50,8 @@ export interface PadWorkbenchProps {
   readonly sidebarOpen: boolean;
   readonly arrangement: MobileThreadArrangement;
   readonly onSelectArrangement: (arrangement: MobileThreadArrangement) => void;
-  readonly mode: MobileThreadFilter["mode"];
-  readonly onSelectMode: (mode: MobileThreadFilter["mode"]) => void;
+  readonly role: ThreadRoleFilter;
+  readonly onSelectRole: (role: ThreadRoleFilter) => void;
   readonly selectedThreadKey: string | undefined;
   readonly selectedPullRequestKey: string | undefined;
   readonly onOpenThread: (row: MobileInboxRow, focusTurnId?: string) => void;
@@ -186,7 +186,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
 
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then the destinations kept off the rail.
-  const { pageActions, mode, arrangement, onSelectMode, onSelectArrangement, onQuickOpen } = props;
+  const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
   const pageKey = (label: string, testID: string | undefined) => testID ?? label;
   // The page's latest handler, not the one drawn with the menu.
   const pressLatest = (action: ScreenHeaderAction) => () =>
@@ -227,15 +227,15 @@ export function PadWorkbench(props: PadWorkbenchProps) {
       ...(sidebarListKind === "threads"
         ? [
             {
-              id: "modes",
-              title: MOBILE_COPY.modes,
+              id: "roles",
+              title: "Role",
               icon: "options-outline" as const,
               folded: true,
-              items: THREAD_MODE_OPTIONS.map((option) => ({
+              items: THREAD_ROLE_OPTIONS.map((option) => ({
                 id: option.id,
                 label: option.label,
-                checked: mode === option.id,
-                onPress: () => onSelectMode(option.id),
+                checked: role === option.id,
+                onPress: () => onSelectRole(option.id),
               })),
             },
             {
@@ -385,11 +385,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   arrangement={props.arrangement}
                   embeddedInSidebar
                   onOpenActivity={props.onOpenActivity}
-                  mode={props.mode}
+                  role={props.role}
                   onOpenArchived={props.onOpenArchived}
                   onOpenThread={props.onOpenThread}
                   onSelectArrangement={props.onSelectArrangement}
-                  onSelectMode={props.onSelectMode}
+                  onSelectRole={props.onSelectRole}
                   selectedKey={props.selectedThreadKey}
                 />
               )

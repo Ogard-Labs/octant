@@ -27,7 +27,7 @@ function Window(props: GuidedTourProps & { readonly withTools?: boolean }) {
   const { withTools = false, ...tour } = props;
   return (
     <>
-      <button aria-label="New chat" ref={placed(box(240, 8, 28, 28))} type="button" />
+      <button aria-label="New thread" ref={placed(box(240, 8, 28, 28))} type="button" />
       <nav aria-label="Projects" ref={placed(box(52, 56, 312, 600))}>
         <div className="project-nav__list">
           <div className="project-nav__toolbar" ref={placed(box(52, 56, 312, 32))} />
@@ -91,10 +91,14 @@ describe("GuidedTour", () => {
     await screen.findByRole("dialog");
     // The Tools step has no control in this window, so four steps remain, in order.
     expect(label()).toBe("1 of 4 · New thread");
+    expect(screen.getByRole("dialog")).toHaveTextContent(
+      "Choose a Project or start with No project",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(label()).toBe("2 of 4 · Projects");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(label()).toBe("3 of 4 · Composer");
+    expect(screen.getByRole("dialog")).toHaveTextContent("check what the agent can do");
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(label()).toBe("4 of 4 · Settings");
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
@@ -135,12 +139,12 @@ describe("GuidedTour", () => {
     expect(card.style.top).toBe("52px");
   });
 
-  it("sets the first card beside the sidebar rather than over the rows under New chat", async () => {
+  it("sets the first card beside the sidebar clear of the rows under New thread", async () => {
     render(<Window blocked={false} firstRunStatus="completed" />);
     act(() => openGuidedTour());
     await screen.findByRole("dialog");
     const card = screen.getByRole("dialog", { name: "Start work in a new thread" });
-    // Right of the 28px New chat button, 16px clear of its ring, its top level
+    // Right of the 28px New thread button, 16px clear of its ring, its top level
     // with the ring and kept 12px inside the window.
     expect(card.style.left).toBe("288px");
     expect(card.style.top).toBe("12px");
@@ -163,7 +167,7 @@ describe("GuidedTour", () => {
     expect(readGuidedTourRecord()).toBeUndefined();
   });
 
-  it("keeps the tour optional after Skip, including when another mode opens", async () => {
+  it("keeps the tour optional after Skip, including when tools become available", async () => {
     const { rerender } = render(<Window blocked firstRunStatus="pending" />);
     rerender(<Window blocked firstRunStatus="skipped" />);
     rerender(<Window blocked={false} firstRunStatus="skipped" withTools />);

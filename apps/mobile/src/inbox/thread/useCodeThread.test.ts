@@ -49,9 +49,12 @@ vi.mock("@octant/client-runtime", async (importOriginal) => ({
     await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve()));
     return { status: "frames", frames: [], cursor };
   },
-  loadMobileCodeThread: async () => {
+  loadMobileCodeThreadView: async () => {
     asked.records += 1;
-    return { id: "t1", executionPolicy: undefined, providerInstanceId: "p", modelId: "m" };
+    return {
+      thread: { id: "t1", executionPolicy: undefined, providerInstanceId: "p", modelId: "m" },
+      checkout: { kind: "plain-folder" },
+    };
   },
 }));
 vi.mock("./codeConversationPage", () => ({
@@ -119,6 +122,7 @@ it("loads a second search hit's page, reloads the same hit when tapped again, an
   const root = createRoot(document.createElement("div"));
   await act(async () => root.render(createElement(Harness, { focus: "turn-a", focusNonce: 1 })));
   await act(async () => refresh?.());
+  expect(latest?.checkoutKind).toBe("plain-folder");
   // Read again while on the first hit's older page: it stays there.
   await act(async () => refresh?.());
   await act(async () => root.render(createElement(Harness, { focus: "turn-b", focusNonce: 2 })));

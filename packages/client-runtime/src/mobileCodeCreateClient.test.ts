@@ -55,9 +55,18 @@ describe("mobile Code creation", () => {
     expect(
       listMobileCodeProjects([
         codeProject,
+        { ...codeProject, id: "20000000-0000-4000-8000-000000000003", origin: "scratch" },
         { ...codeProject, id: "20000000-0000-4000-8000-000000000002", lifecycle: "archived" },
       ] as never),
     ).toEqual([{ projectId, name: "Octant", root: "/repos/octant", version: 1 }]);
+  });
+
+  it("keeps private folders available for grouping and promotion without offering them as Projects", () => {
+    const scratch = { ...codeProject, origin: "scratch" };
+    expect(listMobileCodeProjects([scratch] as never)).toEqual([]);
+    expect(listMobileCodeProjects([scratch] as never, { includeScratch: true })).toEqual([
+      { projectId, name: "Octant", root: "/repos/octant", version: 1, origin: "scratch" },
+    ]);
   });
 
   it("carries a stored new-thread workspace habit with the listed Project", () => {

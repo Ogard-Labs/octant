@@ -6,6 +6,7 @@ import type {
   UtcTimestamp,
 } from "@octant/contracts";
 import { automationFollowUpTurnPrompt } from "@octant/contracts";
+import { automationPromptDigest } from "./automationAuthorityRevalidation";
 import { ChatServiceError } from "../chat/chatService";
 import {
   createAutomationChatDispatchPort,
@@ -112,6 +113,7 @@ function chatService(options: { readonly existing?: boolean; readonly model?: st
     },
   );
   const service = {
+    toolsOff: () => false,
     read: (id: ChatThreadId) => {
       if (thread === undefined || id !== thread.id) throw new Error("Chat thread is missing.");
       return { thread, turns: sent } as never;
@@ -122,6 +124,29 @@ function chatService(options: { readonly existing?: boolean; readonly model?: st
 }
 
 describe("createAutomationChatDispatchPort", () => {
+  it("never adopts, reads, switches or starts a Tools off thread on recovery", async () => {
+    const { service, execute } = chatService({ existing: true, model: "other" });
+    const read = vi.fn(service.read);
+    const port = createAutomationChatDispatchPort({
+      chat: { ...service, read, toolsOff: (id) => id === threadId },
+      clock: () => now,
+    });
+    const run = chatRun();
+    expect(await port.createThread({ run, threadId, title: "Task" })).toMatchObject({
+      kind: "failed",
+    });
+    expect(
+      await port.startOrRecoverFirstTurn({
+        run,
+        threadId,
+        firstTurnRequestId: run.firstTurnRequestId,
+        promptDigest: automationPromptDigest(run.definitionSnapshot.taskPrompt),
+      }),
+    ).toMatchObject({ kind: "failed" });
+    expect(read).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("creates the thread in the routine's Chat Project with no folder or level", async () => {
     const { service, execute } = chatService();
     const port = createAutomationChatDispatchPort({ chat: service, clock: () => now });

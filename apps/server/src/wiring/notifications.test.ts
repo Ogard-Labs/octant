@@ -19,6 +19,7 @@ describe("wireThreadNotifications live-status precedence", () => {
     try {
       const hostId = decodeStableHostId("11111111-1111-4111-8111-111111111111");
       const deviceId = "22222222-2222-4222-8222-222222222222";
+      const privateId = "66666666-6666-4666-8666-666666666666";
       const workThreadId = "33333333-3333-4333-8333-333333333333";
       const codeThreadId = "44444444-4444-4444-8444-444444444444";
       const projectId = "55555555-5555-4555-8555-555555555555";
@@ -72,8 +73,14 @@ describe("wireThreadNotifications live-status precedence", () => {
       const persistence = {
         readShellSettings: () => undefined,
         readProjects: () => [{ id: projectId, name: "Octant" }],
-        readChatNavigation: () => [],
-        readChatThread: () => undefined,
+        // The navigation summary need not carry the durable Tools off choice.
+        readChatNavigation: () => [
+          { id: privateId, title: "Private", executing: true, updatedAt: nowIso },
+        ],
+        readChatThread: (id: string) =>
+          id === privateId
+            ? { id, title: "Private", lifecycle: "active", toolsOff: true }
+            : undefined,
         readCodeThreads: () => [
           { id: codeThreadId, projectId, title: "Code fix", updatedAt: nowIso },
         ],

@@ -13,14 +13,17 @@ describe("Suggest my next message setting", () => {
         value={undefined}
       />,
     );
+    expect(screen.getByText(/Suggestions are unavailable with Tools off/)).toBeVisible();
     for (const name of [
-      "Suggest my next message in chat",
-      "Suggest my next message in work",
-      "Suggest my next message in code",
+      "Suggest my next message in text conversations",
+      "Suggest my next message in older folder threads",
+      "Suggest my next message in general threads",
     ]) {
       expect(screen.getByRole("switch", { name })).toBeChecked();
     }
-    await userEvent.click(screen.getByRole("switch", { name: "Suggest my next message in work" }));
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Suggest my next message in older folder threads" }),
+    );
     expect(onChange).toHaveBeenLastCalledWith({ enabled: true, modes: ["chat", "code"] });
   });
 
@@ -46,7 +49,9 @@ describe("Suggest my next message setting", () => {
         value={{ enabled: true, modes: ["chat"], native: true }}
       />,
     );
-    await userEvent.click(screen.getByRole("switch", { name: "Suggest my next message in code" }));
+    await userEvent.click(
+      screen.getByRole("switch", { name: "Suggest my next message in general threads" }),
+    );
     expect(onChange).toHaveBeenLastCalledWith({
       enabled: true,
       modes: ["chat", "code"],
@@ -82,9 +87,8 @@ describe("Suggest my next message setting", () => {
     expect(screen.getByText(/plan or API usage/)).toBeVisible();
     expect(screen.getAllByText("Turn on suggestions first.")).toHaveLength(3);
     // Base UI marks a disabled switch with aria-disabled rather than the attribute.
-    expect(screen.getByRole("switch", { name: "Suggest my next message in code" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
+    expect(
+      screen.getByRole("switch", { name: "Suggest my next message in general threads" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 });

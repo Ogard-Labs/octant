@@ -228,9 +228,8 @@ export type HomeSources = Omit<
 };
 
 /**
- * What Home's reads read from for the active mode, rebuilt only when one of
- * its inputs changes: a record rebuilt on every window render would make
- * every read look again.
+ * Hold sources stable until an input changes. A fresh record on every
+ * window render would cause each tile to read again.
  */
 export function useHomeBoardSources(input: HomeStartInput): HomeBoardSources | undefined {
   const retained = useRetainedRecord(input);
@@ -318,10 +317,8 @@ function repositoryAvailability(input: {
 }
 
 /**
- * Home's sources for the active mode: each read's clients, the rows the
- * window holds, and the actions a row takes. Each read keeps the scope by mode
- * it has always had (Working now speaks for Code in Code, for Chat and Work
- * elsewhere), so what a tile's data means does not change.
+ * Home combines the window's enabled thread kinds. Keep each row's original
+ * client and open action, even while a different layout is underneath.
  */
 function buildHomeBoardSources(
   input: HomeStartInput,
@@ -409,10 +406,9 @@ function buildHomeBoardSources(
     else if (mode === "work") actions.selectWorkThread(threadId);
     else actions.selectCodeThread(threadId);
   };
-  // Running work opens the board: Chat has no board, so
-  // it opens the list, whose foot holds the running threads.
+  // The Board is one destination regardless of the underlying workspace.
   const openRunning = () => {
-    if (activeMode === "chat" || !threadBoardAvailable) {
+    if (!threadBoardAvailable) {
       actions.openSidebarList("working");
       return;
     }
@@ -562,7 +558,8 @@ function buildHomeBoardSources(
             modes: workingNowModes,
             now,
             onOpenInbox: actions.openInbox,
-            ...(activeMode === "code" ? { otherComputerAsks, onOpenOtherComputerAsk } : {}),
+            otherComputerAsks,
+            onOpenOtherComputerAsk,
             onOpenThread: (request) => {
               if (isChildPendingRequest(request)) {
                 actions.closeWorkspaceReaders();

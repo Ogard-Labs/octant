@@ -55,7 +55,6 @@ import type { ThreadPanel } from "../shell/PaneDockTools";
 import type { ThreadUtilityDockKey } from "../shell/rightUtilityDockSelection";
 import type { useShellController } from "../shell/useShellController";
 import type { useThreadUtilityPresentation } from "../shell/useThreadUtilityPresentation";
-import type { VisibleMode } from "../shell/workKind";
 import type { WorkspaceViewProps } from "../shell/WorkspaceView";
 import type { useZenController } from "../zen/useZenController";
 
@@ -177,7 +176,6 @@ export type ShellActions = {
   readonly handleDraftCreateCodeThread: NonNullable<WorkspaceViewProps["onDraftCreateCodeThread"]>;
   readonly handleDraftCreateThread: NonNullable<WorkspaceViewProps["onDraftCreateThread"]>;
   readonly handleSelectCreateHost: NonNullable<WorkspaceViewProps["onSelectCreateHost"]>;
-  readonly handleSelectVisibleMode: (mode: VisibleMode) => void;
   readonly setCoordinatorFilter: (active: boolean) => void;
   readonly startNewCoordinator: () => void;
   readonly loadCodeBoard: NonNullable<Parameters<typeof DockThreadOverviewContent>[0]["loadBoard"]>;
@@ -339,9 +337,10 @@ export type ShellActions = {
     paneId?: PaneId,
     outcome?: "keep" | "sent" | "discarded",
   ) => KeepNewThreadDraftResult | Promise<KeepNewThreadDraftResult>;
-  readonly retryActiveModeThreads: () => void;
   readonly retryChat: () => void;
+  readonly retryCode: () => void;
   readonly retryProjects: () => void;
+  readonly retryWork: () => void;
   readonly revealBrowserActivity: ShellController["revealBrowserActivity"];
   readonly runWorkRestCommand: (
     threadId: string,
@@ -379,7 +378,7 @@ export type ShellActions = {
   readonly setArchiveOpen: Dispatch<SetStateAction<boolean>>;
   readonly setArtifactLibraryOpen: Dispatch<SetStateAction<boolean>>;
   readonly setAutomationCenterOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setCodeBoardOpen: Dispatch<SetStateAction<boolean>>;
+  readonly setThreadBoardOpen: Dispatch<SetStateAction<boolean>>;
   readonly setCodeNewThreadWorkspace: ProjectController["setCodeNewThreadWorkspace"];
   readonly setCodePullRequestBackgroundRefresh: ProjectController["setCodePullRequestBackgroundRefresh"];
   readonly setCodeAgentMerge: ProjectController["setCodeAgentMerge"];
@@ -459,7 +458,6 @@ export type ShellActions = {
   >;
   readonly setWindowNotice: (notice: WindowNotice | undefined) => void;
   readonly setUsageOpen: Dispatch<SetStateAction<boolean>>;
-  readonly setWorkBoardOpen: Dispatch<SetStateAction<boolean>>;
   readonly setWorkComposerSelection: Dispatch<
     SetStateAction<
       | { readonly providerInstanceId: ProviderInstanceId; readonly modelId: ProviderModelId }

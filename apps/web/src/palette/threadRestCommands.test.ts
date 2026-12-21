@@ -44,9 +44,7 @@ function shellActions() {
 
 function sources(overrides: Partial<OctantCommandSources> = {}): OctantCommandSources {
   return {
-    activeMode: "code",
-    modes: ["chat", "work", "code"],
-    onSelectMode: vi.fn(),
+    projectNames: new Map(),
     onNewThread: vi.fn(),
     onOpenSearch: vi.fn(),
     onOpenSettings: vi.fn(),
@@ -70,7 +68,6 @@ function frontCommands(
   const thread = { threadId: IDS[mode], title: "Controller foundation", ...state };
   return buildOctantCommands(
     sources({
-      activeMode: mode,
       frontThread: { thread, actions: threadRestRowActions(shell)[mode] },
     }),
   ).filter((command) => command.id.startsWith("thread:front:"));
@@ -102,7 +99,6 @@ describe("the commands for the thread in front", () => {
       const onReviewMove = vi.fn();
       const commands = buildOctantCommands(
         sources({
-          activeMode: mode,
           frontThread: {
             thread: { threadId: IDS[mode], title: "Draft" },
             actions: threadRestRowActions(shellActions())[mode],

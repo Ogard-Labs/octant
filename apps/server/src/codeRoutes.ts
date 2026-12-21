@@ -1,3 +1,4 @@
+import { isThreadRepositoryCommand } from "./code/threadRepositorySelections";
 import type { CodeThreadActivity, OctantMode } from "@octant/contracts";
 import type { ThreadReadState } from "@octant/domain/thread-read-policy";
 import { withReadStateForRequest } from "./threadReads/readStateRows";
@@ -1148,6 +1149,18 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (actRefusal !== undefined) {
             return failureResponse({ category: "unauthorized", message: actRefusal }, 403, origin);
           }
+          const owner = callerAuthority === "local-window" && !agentGrantSession;
+          const repositoryRequest = command !== undefined && isThreadRepositoryCommand(command);
+          if (repositoryRequest && !owner) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Only the owner can select thread repositories.",
+              },
+              403,
+              origin,
+            );
+          }
           if (
             command?.kind === "change-code-thread-document-delivery" &&
             refusesThreadDocumentDelivery(request, command.documentDelivery)
@@ -1443,9 +1456,22 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               );
             }
             return jsonResponse(
-              await dependencies.service.execute(authenticatedWindowId, command, request.signal, {
-                actor: callerActor,
-              }),
+              await dependencies.service.execute(
+                authenticatedWindowId,
+                command,
+                repositoryRequest && principalAbortSignal !== undefined
+                  ? AbortSignal.any([request.signal, principalAbortSignal])
+                  : request.signal,
+                {
+                  actor: callerActor,
+                  ...(owner &&
+                  (repositoryRequest ||
+                    command.kind === "create-code-thread" ||
+                    command.kind === "prepare-code-project-checkout")
+                    ? { ownerAdmissionCurrent: () => liveAdmissionCurrent() && admissionCurrent() }
+                    : {}),
+                },
+              ),
               200,
               origin,
             );

@@ -3,6 +3,8 @@ import type { CodeBoardCard, CodeThreadId } from "@octant/contracts";
 import type { ProjectId, ProjectSummary } from "@octant/contracts/projects";
 import type { HomeCardCustomization } from "@octant/contracts/shell";
 import { matchProjectForLinearIssue } from "@octant/domain";
+import { enabledModes } from "@octant/domain/mode-policy";
+import { threadListId } from "../home/homeListRows";
 import { useCallback, useMemo, useRef } from "react";
 import { useContinueCards } from "../code/useContinueCards";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
@@ -16,7 +18,7 @@ import type { GitlabPullRequestReads } from "../code/gitlabPullRequestReads";
 import { boardFactsByThread, threadProvider, type WorkingNowBoardFacts } from "../home/workingNow";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
-import { useHomeBoardSources, type HomeSources, type HomeStartInput } from "./homeStart";
+import { useHomeBoardSources, type HomeSources } from "./homeStart";
 
 /**
  * What a row on Home hands to New thread. Home holds no composer: an issue
@@ -62,8 +64,6 @@ export interface HomePageContainerProps {
   readonly onClose: () => void;
 }
 
-const CODE_MODES: HomeStartInput["workingNowModes"] = ["code"];
-const CHAT_AND_WORK_MODES: HomeStartInput["workingNowModes"] = ["chat", "work"];
 const NO_BOARD_FACTS: ReadonlyMap<string, WorkingNowBoardFacts> = new Map();
 
 /**
@@ -81,8 +81,15 @@ export function HomePageContainer({
   onClose,
 }: HomePageContainerProps) {
   const { codeNavigationRevision, counts, loadCodeBoard, ...boardSources } = sources;
-  const code = boardSources.activeMode === "code";
-  const continueCards = useContinueCards(code ? loadCodeBoard : undefined, codeNavigationRevision);
+  const continueCards = useContinueCards(loadCodeBoard, codeNavigationRevision);
+  const workingNowModes = useMemo(
+    () =>
+      enabledModes({
+        chatEnabled: boardSources.settings?.chatEnabled === true,
+        workEnabled: boardSources.settings?.workEnabled === true,
+      }),
+    [boardSources.settings?.chatEnabled, boardSources.settings?.workEnabled],
+  );
   const { actions, codeClient, workingNowProviders, workingNowThreads } = boardSources;
   // Your pull requests, CI failures and the status line read the same
   // snapshot; sharing the read in flight makes that one host query.
@@ -96,13 +103,13 @@ export function HomePageContainer({
       continueCards.kind === "ready" ? boardFactsByThread(continueCards.running) : NO_BOARD_FACTS,
     [continueCards],
   );
-  // The provider of every thread Home could name, by thread id, for Needs
+  // The provider of every thread Home could name, by kind and thread id, for Needs
   // you: a waiting request carries a thread, not a provider.
   const needsYouThreadProviders = useMemo(() => {
     const byThread = new Map<string, ThreadProviderIdentity>();
-    for (const { thread } of workingNowThreads) {
+    for (const { mode, thread } of workingNowThreads) {
       const provider = threadProvider(thread, workingNowProviders);
-      if (provider !== undefined) byThread.set(thread.threadId, provider);
+      if (provider !== undefined) byThread.set(threadListId(thread.threadId, mode), provider);
     }
     return byThread;
   }, [workingNowProviders, workingNowThreads]);
@@ -114,14 +121,15 @@ export function HomePageContainer({
   );
   const board = useHomeBoardSources({
     ...boardSources,
-    ...(code ? { continueCards, onOpenContinueCard: openContinueCard } : {}),
+    continueCards,
+    onOpenContinueCard: openContinueCard,
     ...(issues === undefined ? {} : { issues }),
     loadHomePullRequests,
     ...(gitlabPullRequests === undefined ? {} : { gitlabPullRequests }),
     needsYouCoordinatorTitles: coordinatorTitles,
     needsYouThreadProviders,
     workingNowBoardFacts,
-    workingNowModes: code ? CODE_MODES : CHAT_AND_WORK_MODES,
+    workingNowModes,
   });
   const customization = homeChoicesOf(boardSources);
   const { updateSettings } = actions;

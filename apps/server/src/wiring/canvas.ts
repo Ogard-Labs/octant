@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { ExtensionActivationScope } from "@octant/contracts/extensions";
 import { canvasExportPluginTargets } from "../canvas/canvasExportPluginTargets";
 import { resolveCodeCheckoutRoot } from "../code/codeCheckoutRootResolver";
@@ -316,7 +317,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   const chatThreadHoldsCanvas = (threadId: string): boolean => {
     let thread;
     try {
-      thread = persistence.readChatThread(decodeChatThreadId(threadId));
+      thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
     } catch {
       return false;
     }
@@ -360,7 +361,7 @@ export function wireCanvas(deps: CanvasDependencies) {
     readonly threadId: string;
   }): import("@octant/contracts/canvas-cards").CanvasWorkspaceScope | undefined => {
     if (provenance.mode === "chat") {
-      const thread = persistence.readChatThread(provenance.threadId as never);
+      const thread = readToolEnabledChatThread(persistence, provenance.threadId as never);
       if (thread === undefined || thread.lifecycle !== "active") return undefined;
       return { kind: "chat-virtual", projectId: null };
     }
@@ -468,7 +469,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       if (artifact === undefined) return { status: "unavailable", reason: "missing" };
       const owner =
         job.threadKind === "chat-thread"
-          ? persistence.readChatThread(job.scopeId as never)
+          ? readToolEnabledChatThread(persistence, job.scopeId as never)
           : job.threadKind === "work-thread"
             ? workThreadProjection.read(job.scopeId as never)
             : job.threadKind === "code-thread"
@@ -776,7 +777,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         },
         threadState: (projectId, threadId, mode) => {
           if (mode === "chat") {
-            const thread = persistence.readChatThread(threadId as never);
+            const thread = readToolEnabledChatThread(persistence, threadId as never);
             if (thread === undefined || String(thread.projectId) !== projectId) return undefined;
             return {
               title: thread.title,
@@ -808,7 +809,10 @@ export function wireCanvas(deps: CanvasDependencies) {
               return undefined;
             }
             if (project.type === "chat") {
-              const thread = persistence.readChatThread(request.originThreadId as never);
+              const thread = readToolEnabledChatThread(
+                persistence,
+                request.originThreadId as never,
+              );
               if (
                 thread === undefined ||
                 thread.lifecycle !== "active" ||
@@ -1003,7 +1007,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       threadMayOwnCanvas: (threadId) => {
         let thread;
         try {
-          thread = persistence.readChatThread(decodeChatThreadId(threadId));
+          thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
         } catch {
           return false;
         }
@@ -1393,7 +1397,9 @@ export function wireCanvas(deps: CanvasDependencies) {
     // A Canvas that names no Project is owned by a Chat thread; the mode check
     // is what lets the thread id be read as the Chat thread id it is.
     const thread =
-      provenance.mode === "chat" ? persistence.readChatThread(provenance.threadId) : undefined;
+      provenance.mode === "chat"
+        ? readToolEnabledChatThread(persistence, provenance.threadId)
+        : undefined;
     return (
       classifyThreadOwnedCanvasTab({
         mode: "chat",
@@ -1420,7 +1426,7 @@ export function wireCanvas(deps: CanvasDependencies) {
   ): { readonly alive: boolean; readonly mode?: OctantMode; readonly projectId?: ProjectId } => {
     if (threadKind === "image-library") return { alive: true };
     if (threadKind === "chat-thread") {
-      const thread = persistence.readChatThread(scopeId as never);
+      const thread = readToolEnabledChatThread(persistence, scopeId as never);
       if (
         thread === undefined ||
         thread.lifecycle === "deleted" ||
@@ -1475,7 +1481,7 @@ export function wireCanvas(deps: CanvasDependencies) {
         name: project.name,
         type: project.type,
         lifecycle: project.lifecycle,
-        ...(project.type === "work" && project.origin !== undefined
+        ...(project.type !== "chat" && project.origin !== undefined
           ? { origin: project.origin }
           : {}),
       })),
@@ -1592,7 +1598,7 @@ export function wireCanvas(deps: CanvasDependencies) {
       },
       readChatProjectId: (threadId) => {
         try {
-          const thread = persistence.readChatThread(decodeChatThreadId(threadId));
+          const thread = readToolEnabledChatThread(persistence, decodeChatThreadId(threadId));
           return thread?.projectId === undefined ? undefined : String(thread.projectId);
         } catch {
           return undefined;

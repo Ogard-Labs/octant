@@ -1,3 +1,4 @@
+import { readToolEnabledChatView } from "../chat/chatToolAuthority";
 import { hostAttachmentPicturesUnder } from "../image/attachmentPicture";
 import { randomUUID } from "node:crypto";
 import { assistantTranscript } from "../chat/assistantTranscript";
@@ -232,7 +233,9 @@ export function wireZen(deps: ZenDependencies) {
               message: "Navigator conversation is unavailable.",
             });
           }
-          return chatService.read(opened.snapshot.threadId).thread;
+          const view = readToolEnabledChatView(persistence, opened.snapshot.threadId, chatService);
+          if (view === undefined) throw new Error("Navigator conversation is unavailable.");
+          return view.thread;
         } catch (error) {
           if (error instanceof ZenError) throw error;
           if (error instanceof NavigatorAssistantServiceError) {
@@ -246,7 +249,7 @@ export function wireZen(deps: ZenDependencies) {
       },
       read: (threadId) => {
         try {
-          return chatService.read(threadId);
+          return readToolEnabledChatView(persistence, threadId, chatService);
         } catch {
           return undefined;
         }
@@ -318,7 +321,8 @@ export function wireZen(deps: ZenDependencies) {
       },
       read: (threadId) => {
         try {
-          const view = chatService.read(threadId);
+          const view = readToolEnabledChatView(persistence, threadId, chatService);
+          if (view === undefined) return undefined;
           return {
             threadId: view.thread.id,
             version: view.thread.version,
@@ -380,7 +384,7 @@ export function wireZen(deps: ZenDependencies) {
     });
   const navigatorConversation = (threadId: ChatThreadId) => {
     try {
-      return chatService.read(threadId).thread;
+      return readToolEnabledChatView(persistence, threadId, chatService)?.thread;
     } catch {
       return undefined;
     }

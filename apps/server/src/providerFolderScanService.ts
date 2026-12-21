@@ -30,6 +30,7 @@ import {
   type ObservedProviderFolder,
   type ParsedRemoteOwnerName,
 } from "@octant/domain/provider-folder-scan-policy";
+import { folderContainsPath } from "@octant/domain/project-policy";
 import {
   collectProviderProjectFolderDiscoveryPorts,
   type ProviderProjectFolderDiscoveryContext,
@@ -85,7 +86,8 @@ export interface ProviderFolderScanServiceOptions {
   readonly readProviderInstances: () =>
     | ReadonlyArray<ProviderInstance>
     | Promise<ReadonlyArray<ProviderInstance>>;
-  readonly readActiveCodeProjects: () => ReadonlyArray<Project>;
+  /** Archived scratch bindings stay private even when their threads are put away. */
+  readonly readCodeProjects: () => ReadonlyArray<Project>;
   readonly isHostStrict: () => boolean;
   /** Whether Code currently requires a Git repository; defaults to true. */
   readonly requireGitRepository?: () => boolean;
@@ -143,7 +145,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
   readonly #readProviderInstances: () =>
     | ReadonlyArray<ProviderInstance>
     | Promise<ReadonlyArray<ProviderInstance>>;
-  readonly #readActiveCodeProjects: () => ReadonlyArray<Project>;
+  readonly #readCodeProjects: () => ReadonlyArray<Project>;
   readonly #isHostStrict: () => boolean;
   readonly #requireGitRepository: () => boolean;
   readonly #bindingReceiptStore: Pick<BindingReceiptStorePort, "issue">;
@@ -161,7 +163,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
     this.#env = options.env ?? process.env;
     this.#discoveryPorts = options.discoveryPorts;
     this.#readProviderInstances = options.readProviderInstances;
-    this.#readActiveCodeProjects = options.readActiveCodeProjects;
+    this.#readCodeProjects = options.readCodeProjects;
     this.#isHostStrict = options.isHostStrict;
     this.#requireGitRepository = options.requireGitRepository ?? (() => false);
     this.#bindingReceiptStore = options.bindingReceiptStore;
@@ -325,6 +327,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
         }
       >();
 
+      const { isScratch } = this.#projectFolders();
       for (const [cwd, activity] of rawByCwd) {
         const strictNow = hiddenIfStrict();
         if (strictNow !== undefined) return strictNow;
@@ -334,7 +337,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
           markStopped(budget, "time-limit");
           break;
         }
-        const inspected = await inspectFolder(cwd, canonicalHome);
+        const inspected = await inspectFolder(cwd, canonicalHome, isScratch);
         if (inspected === undefined) continue;
         const existing = mergedByRoot.get(inspected.canonicalRoot);
         if (existing !== undefined) {
@@ -367,15 +370,15 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
       const supersededBeforeCommit = emptyIfSuperseded();
       if (supersededBeforeCommit !== undefined) return supersededBeforeCommit;
 
-      const activeRoots = new Set(
-        this.#activeCodeProjects().map((project) => project.binding.canonicalRoot),
-      );
+      // Recheck after inspection, before assigning any importable IDs.
+      const projects = this.#projectFolders();
 
       this.#clearWindowCandidates(windowId);
       const expiresAt = this.#now() + CANDIDATE_TTL_MS;
       const observed: ObservedProviderFolder[] = [];
 
       for (const [canonicalRoot, entry] of mergedByRoot) {
+        if (projects.isScratch(canonicalRoot)) continue;
         const folderName = safeDiscoveredFolderName(canonicalRoot);
         if (folderName === undefined) continue;
         const sessionCount = entry.sessionKeys.size;
@@ -402,7 +405,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
           sessionCount,
           lastActivityAt,
           isGitRepository: entry.isGitRepository,
-          alreadyImported: activeRoots.has(canonicalRoot),
+          alreadyImported: projects.active.has(canonicalRoot),
         });
       }
 
@@ -524,7 +527,9 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
       }
 
       const gitContext = await inspectGitContext(canonicalBinding.canonicalRoot, canonicalHome);
+      const projects = this.#projectFolders();
       if (
+        projects.isScratch(canonicalBinding.canonicalRoot) ||
         isExcludedProviderFolder(canonicalBinding.canonicalRoot, canonicalHome) ||
         gitContext.kind === "linked-worktree"
       ) {
@@ -572,9 +577,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
         break;
       }
 
-      const existing = this.#activeCodeProjects().find(
-        (project) => project.binding.canonicalRoot === canonicalBinding.canonicalRoot,
-      );
+      const existing = projects.active.get(canonicalBinding.canonicalRoot);
       if (existing !== undefined) {
         this.#candidates.delete(String(folderId));
         results.push({
@@ -626,11 +629,19 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
     return decodeImportProviderFoldersResult({ status: "completed", results });
   }
 
-  #activeCodeProjects(): ReadonlyArray<CodeProject> {
-    return this.#readActiveCodeProjects().filter(
-      (project): project is CodeProject =>
-        project.type === "code" && project.lifecycle === "active",
-    );
+  #projectFolders() {
+    const active = new Map<string, CodeProject>();
+    const scratch: string[] = [];
+    for (const project of this.#readCodeProjects()) {
+      if (project.type !== "code") continue;
+      const root = project.binding.canonicalRoot;
+      if (project.origin === "scratch") scratch.push(root);
+      else if (project.lifecycle === "active" && !active.has(root)) active.set(root, project);
+    }
+    return {
+      active,
+      isScratch: (path: string) => scratch.some((root) => folderContainsPath(root, path)),
+    };
   }
 
   #clearWindowCandidates(windowId: WindowId): void {
@@ -692,6 +703,7 @@ async function verifyCandidateIdentity(candidate: StoredCandidate): Promise<bool
 async function inspectFolder(
   candidatePath: string,
   canonicalHome: string,
+  isScratch: (path: string) => boolean,
 ): Promise<
   | {
       readonly canonicalRoot: string;
@@ -711,7 +723,9 @@ async function inspectFolder(
   } catch {
     return undefined;
   }
-  if (isExcludedProviderFolder(canonicalPath, canonicalHome)) return undefined;
+  if (isScratch(canonicalPath) || isExcludedProviderFolder(canonicalPath, canonicalHome)) {
+    return undefined;
+  }
 
   const git = await inspectGitContext(canonicalPath, canonicalHome);
   if (git.kind === "linked-worktree") return undefined;

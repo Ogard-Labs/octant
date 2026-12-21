@@ -1,3 +1,4 @@
+import { readToolEnabledChatThread } from "../chat/chatToolAuthority";
 import { ConversationInputTransfer } from "../attachments/conversationInputTransfer";
 import type { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { decodeProviderInstanceId, isAcpAgentKind } from "@octant/contracts";
@@ -77,7 +78,7 @@ export function conversationInputSource(
   }): boolean => {
     const thread =
       source.mode === "chat"
-        ? persistence.readChatThread(decodeChatThreadId(source.threadId))
+        ? readToolEnabledChatThread(persistence, decodeChatThreadId(source.threadId))
         : source.mode === "work"
           ? workThreads.read(decodeWorkThreadId(source.threadId))
           : persistence.readCodeThread(decodeCodeThreadId(source.threadId));

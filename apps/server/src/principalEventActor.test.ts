@@ -15,6 +15,8 @@ const JUDGES_A_DEVICE_AS_THE_PERSON =
  * with a reason a reader can check.
  */
 const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
+  "activeWork/activeWorkService.ts":
+    "filters the activity list for its reader and writes nothing to the journal",
   "archivedWorktreeRoutes.ts": "lists and deletes archived git worktrees on disk; journals nothing",
   "clientPrincipal.ts": "defines the judgement",
   "codeOperationApprovalRoutes.ts":

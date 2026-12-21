@@ -131,6 +131,7 @@ export function wireBenchmarks(deps: BenchmarksDependencies) {
   const projection = persistence.benchmarkProjection;
   const chat = createBenchmarkChatPort({
     chat: {
+      toolsOff: (threadId) => persistence.readChatThread(threadId)?.toolsOff === true,
       read: (threadId: ChatThreadId) => chatService.read(threadId),
       execute: async (command, context) => chatService.execute(command, context),
     },

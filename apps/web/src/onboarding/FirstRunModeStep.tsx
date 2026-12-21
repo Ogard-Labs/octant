@@ -27,7 +27,7 @@ export function FirstRunModeStep(props: FirstRunModeStepProps) {
     <div className="first-run__step">
       <p className="first-run__intro">
         Choose when Octant asks for permission. You can switch modes in the composer or change the
-        default in Settings › Code › Access.
+        default in Settings › Threads & files › Access.
       </p>
       <div className="settings-card-section settings-card-section--open">
         <OctantRadioGroup<PermissionMode>

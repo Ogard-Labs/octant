@@ -23,7 +23,7 @@ import { GithubRepositoryHost } from "./githubOnboarding";
 import { GithubIssueContextRequest } from "./githubIssueContext";
 import { TerminalSessionImportRequest } from "./terminalSessions";
 import { LinearIssueContextRequest } from "./linearIssueContext";
-import { BindingRevisionId, ProjectId } from "./projects";
+import { BindingReceiptId, BindingRevisionId, ProjectFolderPath, ProjectId } from "./projects";
 import {
   CoordinatorBounds,
   CoordinatorOpenWorkerLimit,
@@ -1231,7 +1231,104 @@ export const CodeProjectReportCursor = Schema.Struct({
 });
 export type CodeProjectReportCursor = typeof CodeProjectReportCursor.Type;
 
+/** A person's selection is an observation, never an execution or file grant. */
+const RepositoryFileAccess = Schema.Literals(["inspect", "read", "edit"]);
+const SelectedRepositoryFields = {
+  /** Older selections permit only identity and HEAD inspection. */
+  fileAccess: Schema.optional(RepositoryFileAccess),
+  canonicalRoot: ProjectFolderPath,
+  repositoryId: CodeRepositoryId,
+  checkoutId: CodeCheckoutId,
+} as const;
+
+const FileIdentityNumber = Schema.String.check(Schema.isPattern(/^[0-9]{1,32}$/));
+const CodeSelectedRepository = Schema.Struct({
+  ...SelectedRepositoryFields,
+  device: FileIdentityNumber,
+  inode: FileIdentityNumber,
+});
+export type CodeSelectedRepository = typeof CodeSelectedRepository.Type;
+
+/** Host-only snapshot on the thread's own repository selection stream. */
+export const CodeThreadRepositoriesSelected = Schema.Struct({
+  threadId: CodeThreadId,
+  threadVersion: AggregateVersion,
+  projectId: ProjectId,
+  bindingRevisionId: BindingRevisionId,
+  primaryCheckoutId: CodeCheckoutId,
+  repositories: Schema.Array(CodeSelectedRepository).check(
+    Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS),
+  ),
+});
+export type CodeThreadRepositoriesSelected = typeof CodeThreadRepositoriesSelected.Type;
+export const decodeCodeThreadRepositoriesSelected = Schema.decodeUnknownSync(
+  CodeThreadRepositoriesSelected,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const CodeDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
+export type CodeDigest = typeof CodeDigest.Type;
+
+const RepositoryRequestFields = {
+  ...CodeThreadCommandFields,
+  expectedSelectionVersion: AggregateVersion,
+  checkoutId: CodeCheckoutId,
+} as const;
+const RepositoryDiffScope = Schema.Literals(["staged", "unstaged"]);
+export const MAX_CODE_REPOSITORY_TEXT_BYTES = 512 * 1024;
+const RepositoryFileText = Schema.String.check(
+  Schema.isMaxLength(MAX_CODE_REPOSITORY_TEXT_BYTES),
+  Schema.makeFilter(
+    (text) =>
+      text.isWellFormed() &&
+      !text.includes("\0") &&
+      textEncoder.encode(text).byteLength <= MAX_CODE_REPOSITORY_TEXT_BYTES,
+  ),
+);
+
+export const CodeThreadRepositoryCommand = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("read-code-thread-repositories"),
+    ...CodeThreadCommandFields,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("select-code-thread-repository"),
+    ...CodeThreadCommandFields,
+    expectedSelectionVersion: AggregateVersion,
+    receiptId: BindingReceiptId,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("remove-code-thread-repository"),
+    ...RepositoryRequestFields,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("set-code-thread-repository-access"),
+    ...RepositoryRequestFields,
+    fileAccess: RepositoryFileAccess,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("open-code-thread-repository-file"),
+    ...RepositoryRequestFields,
+    relativePath: CodeRelativePath,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("save-code-thread-repository-file"),
+    ...RepositoryRequestFields,
+    relativePath: CodeRelativePath,
+    expectedIdentity: Schema.Struct({ device: FileIdentityNumber, inode: FileIdentityNumber }),
+    expectedDigest: CodeDigest,
+    text: RepositoryFileText,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("read-code-thread-repository-diff"),
+    ...RepositoryRequestFields,
+    scope: RepositoryDiffScope,
+  }),
+]);
+export type CodeThreadRepositoryCommand = typeof CodeThreadRepositoryCommand.Type;
+
 export const CodeCommand = Schema.Union([
+  CodeThreadRepositoryCommand,
   Schema.Struct({
     kind: Schema.Literal("read-code-project-report-page"),
     projectId: ProjectId,
@@ -1640,9 +1737,6 @@ export const CodeFailure = Schema.Struct({
 });
 export type CodeFailure = typeof CodeFailure.Type;
 
-export const CodeDigest = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/));
-export type CodeDigest = typeof CodeDigest.Type;
-
 /**
  * What the journal keeps about one attached image: enough to name it, to read
  * its bytes back out of the managed attachment store, and to prove they are the
@@ -1695,6 +1789,65 @@ export const CodeFileSaveResultEnvelope = Schema.Struct({
   result: CodeFileSavePublicResult,
 });
 export type CodeFileSaveResultEnvelope = typeof CodeFileSaveResultEnvelope.Type;
+
+const RepositoryResponseFields = {
+  threadId: CodeThreadId,
+  selectionVersion: AggregateVersion,
+} as const;
+
+export const CodeThreadRepositoryResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("thread-repositories-updated"),
+    ...RepositoryResponseFields,
+    /** A previously dispatched operation has yet to acknowledge shutdown. */
+    stopping: Schema.optional(Schema.Literal(true)),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread-repository-file"),
+    ...RepositoryResponseFields,
+    checkoutId: CodeCheckoutId,
+    relativePath: CodeRelativePath,
+    text: RepositoryFileText,
+    metadata: CodeFileMetadata,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread-repository-file-saved"),
+    ...RepositoryResponseFields,
+    checkoutId: CodeCheckoutId,
+    relativePath: CodeRelativePath,
+    result: CodeFileSavePublicResult,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread-repository-diff"),
+    ...RepositoryResponseFields,
+    checkoutId: CodeCheckoutId,
+    scope: RepositoryDiffScope,
+    paths: Schema.Array(CodeRelativePath).check(Schema.isMaxLength(4096)),
+    diff: Schema.Struct({
+      text: Schema.String.check(Schema.isMaxLength(262_144)),
+      byteLength: NonNegativeInt,
+      truncated: Schema.Boolean,
+    }),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("thread-repositories"),
+    ...RepositoryResponseFields,
+    /** A previously dispatched operation has yet to acknowledge shutdown. */
+    stopping: Schema.optional(Schema.Literal(true)),
+    repositories: Schema.Array(
+      Schema.Struct({
+        ...SelectedRepositoryFields,
+        /** Absent when the exact selected checkout can no longer be verified. */
+        head: Schema.optional(CodeCheckoutHead),
+      }),
+    ).check(Schema.isMaxLength(MAX_CODE_THREAD_LINKED_CHECKOUTS)),
+  }),
+]);
+export type CodeThreadRepositoryResult = typeof CodeThreadRepositoryResult.Type;
+export const decodeCodeThreadRepositoryResult = Schema.decodeUnknownSync(
+  CodeThreadRepositoryResult,
+  STRICT_DECODE_OPTIONS,
+);
 
 export const CodeFileLifecycle = Schema.Literals([
   "available",
@@ -2230,6 +2383,7 @@ export const CodeProjectReportPage = Schema.Struct({
 export type CodeProjectReportPage = typeof CodeProjectReportPage.Type;
 
 export const CodeCommandResult = Schema.Union([
+  CodeThreadRepositoryResult,
   CodeProjectReportPage,
   Schema.Struct({
     kind: Schema.Literal("project-conversation-opened"),

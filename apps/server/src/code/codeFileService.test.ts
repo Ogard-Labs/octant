@@ -305,6 +305,25 @@ describe("CodeFileService.search", () => {
 });
 
 describe("CodeFileService.save", () => {
+  it("keeps a leading UTF-8 byte order mark and refuses invalid Unicode before upload", async () => {
+    const { port, service } = fixture("before");
+    const target = {
+      ...root,
+      path: "file.txt",
+      expectedIdentity: originalIdentity,
+      expectedDigest: digest(encoder.encode("before")),
+    };
+    for (const text of ["\ud800", "abc\0def"])
+      expect(await service.save({ ...target, text })).toMatchObject({
+        status: "failed",
+        failure: { code: "invalid-content" },
+      });
+    expect(port.calls).toHaveLength(0);
+    const text = "\uFEFFafter";
+    expect(await service.save({ ...target, text })).toMatchObject({ status: "completed" });
+    expect(port.bytes).toEqual(encoder.encode(text));
+  });
+
   it("requires expected identity and digest, uploads in bounded chunks, commits, and verifies", async () => {
     const original = "before";
     const next = "a".repeat(MAX_EDITABLE_CODE_FILE_BYTES);

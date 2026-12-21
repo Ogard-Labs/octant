@@ -20,9 +20,9 @@ export function pullRequestListId(owner: string, name: string, number: number): 
   return `pull-request:${owner.toLowerCase()}/${name.toLowerCase()}#${String(number)}`;
 }
 
-/** The id one thread has, whichever mode or read names it. */
-export function threadListId(threadId: string): string {
-  return `thread:${threadId}`;
+/** Reads on this computer can only deduplicate a thread of the same kind. */
+export function threadListId(threadId: string, mode: WorkingNowRow["mode"] = "code"): string {
+  return `thread:${mode}:${threadId}`;
 }
 
 /**
@@ -74,7 +74,7 @@ export function workingNowListRow(
         ? `Active ${compactRelativeTimeLabel(row.activeAt, now)}`
         : "";
   return {
-    id: row.runId === undefined ? threadListId(row.threadId) : `run:${row.runId}`,
+    id: row.runId === undefined ? threadListId(row.threadId, row.mode) : `run:${row.runId}`,
     glyph: THREAD_STATUS_PRESENTATION.working.glyph,
     tone: THREAD_STATUS_PRESENTATION.working.tone,
     label: THREAD_STATUS_PRESENTATION.working.label,

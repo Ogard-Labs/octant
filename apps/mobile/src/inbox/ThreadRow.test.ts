@@ -152,7 +152,7 @@ it("expands compact rows without opening the thread or exposing hidden fields", 
   expect(byId(host, toggle)?.getAttribute("aria-expanded")).toBe("true");
   expect(host.textContent).toContain("Octant");
   expect(host.textContent).toContain("feature/sync");
-  expect(host.textContent).toContain("Code");
+  expect(host.textContent).not.toContain("Code");
   expect(host.textContent).not.toMatch(/Studio Mac|11m|42/);
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).not.toMatch(
     /Studio Mac|11m|42/,
@@ -260,17 +260,17 @@ it("shows a thread in play with its state, where it runs, its branch and its age
   const host = await draw(row({ live: "needs-input", branch: "feature/sync-worker" }));
   expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Needs you");
   expect(byId(host, "mobile-thread-row-branch-code-t")?.textContent).toBe("feature/sync-worker");
-  expect(host.textContent).toContain("Studio Mac · Code");
+  expect(host.textContent).toContain("Studio Mac");
   expect(host.textContent).toContain("11m");
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toBe(
-    "Speed up the sync worker, Needs you, Octant, Studio Mac · Code, Branch feature/sync-worker",
+    "Speed up the sync worker, Needs you, Octant, Studio Mac, Branch feature/sync-worker",
   );
 });
 
 it("shows a quiet thread's age in the same column, with no state beside its place", async () => {
   const host = await draw(row({}));
   expect(byId(host, "mobile-thread-row-state-code-t")).toBeNull();
-  expect(host.textContent).toContain("Studio Mac · Code");
+  expect(host.textContent).toContain("Studio Mac");
   expect(host.textContent).toContain("11m");
 });
 
@@ -278,10 +278,10 @@ it("keeps the Project visible in the sidebar while the thread is working", async
   const host = await draw(row({ live: "working" }), true);
   expect(host.textContent).toContain("OC");
   expect(byId(host, "mobile-thread-row-state-code-t")?.textContent).toBe("Working");
-  expect(host.textContent).toContain("Studio Mac · Code");
+  expect(host.textContent).toContain("Studio Mac");
   expect(host.querySelector('[role="progressbar"]')).not.toBeNull();
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
-    "Octant, Studio Mac · Code",
+    "Octant, Studio Mac",
   );
 });
 
@@ -300,7 +300,7 @@ it("shows a settled thread as one line: its title and how long ago it settled", 
   expect(byId(host, "mobile-thread-row-branch-code-t")).toBeNull();
   // What the line leaves out is still spoken.
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
-    "Settled 2d ago, Octant, Studio Mac · Code",
+    "Settled 2d ago, Octant, Studio Mac",
   );
 });
 
@@ -326,16 +326,16 @@ it("draws the Project's own icon in place of its letters, where it has one", asy
   }
 });
 
-it("keeps the title and request visible when only the mode is chosen for the row", async () => {
+it("keeps the title and request visible when all other details are hidden", async () => {
   const host = await draw(row({ live: "needs-input", branch: "feature/private" }), true, [
     "project",
     "computer",
     "age",
     "branch",
   ]);
-  expect(host.textContent).toBe("Speed up the sync workerNeeds you· Code");
+  expect(host.textContent).toBe("Speed up the sync workerNeeds you");
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toBe(
-    "Speed up the sync worker, Needs you, Code",
+    "Speed up the sync worker, Needs you",
   );
 });
 
@@ -343,6 +343,6 @@ it("keeps the running status without announcing a hidden timestamp", async () =>
   const host = await draw(row({ live: "working" }), false, ["age"]);
   expect(host.textContent).not.toContain("11m");
   expect(byId(host, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toBe(
-    "Speed up the sync worker, Working, Octant, Studio Mac · Code",
+    "Speed up the sync worker, Working, Octant, Studio Mac",
   );
 });
