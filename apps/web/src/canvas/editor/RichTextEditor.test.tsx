@@ -49,6 +49,21 @@ describe("RichTextEditor", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it("draws a task's box as a checkbox beside its text, and ticks the task with it", async () => {
+    const { content, onChange } = setup("- [ ] Draft\n- [x] Sent");
+    const [first, second] = within(content).getAllByRole("checkbox", { name: "Checklist item" });
+    if (first === undefined || second === undefined) throw new Error("Expected two boxes");
+    expect(first).not.toBeChecked();
+    expect(second).toBeChecked();
+    // The box and its text stand in one item, the box first.
+    expect(first.closest("li")).toHaveTextContent("Draft");
+    expect(first.nextElementSibling).toHaveTextContent("Draft");
+
+    fireEvent.click(first);
+    await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("- [x] Draft\n- [x] Sent"));
+    expect(first).toBeChecked();
+  });
+
   it("turns a line into a heading and writes Markdown, never HTML", async () => {
     const { onChange } = setup("Plain line.");
     fireEvent.click(screen.getByRole("button", { name: "Heading" }));

@@ -112,29 +112,18 @@
   font-weight: var(--oct-weight-strong);
 }
 
-/* A task's box stands where a list's bullet does, on its text's first line,
-   and its text keeps the column every item's text starts at. As a mark
-   before the item's paragraph, the box stood on a line of its own. */
+/* A task's box is the read view's checkbox, which the shared prose rules set
+   where a list's bullet stands. The editor holds a task's text in blocks, so
+   the box and the text stand side by side, the box on the text's first line,
+   rather than the box on a line of its own. */
 .rich-text-editor__content li[data-task] {
   display: grid;
-  grid-template-columns: var(--oct-space-4) minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
-  margin-inline-start: calc(var(--oct-space-4) * -1);
-  list-style: none;
 }
 
-.rich-text-editor__content li[data-task] > * {
-  grid-column: 2;
-}
-
-.rich-text-editor__content li[data-task]::before {
-  grid-column: 1;
-  color: var(--oct-meta);
-  content: "☐";
-}
-
-.rich-text-editor__content li[data-task="done"]::before {
-  content: "☑";
+.rich-text-editor__task-text {
+  min-width: 0;
 }
 
 /* Markdown the editor keeps as written: HTML, a definition, a footnote body. */

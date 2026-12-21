@@ -882,13 +882,15 @@ and every export are unchanged.
   bar's tools wrap a group at a time, never a lone button; where the editor is
   narrower than the whole bar, strikethrough, the quote, the code block, the
   table, undo, redo, and **Markdown** move to a **More formatting** row the bar
-  opens in place, so the bar stays one line and the editor stays open. The
-  common shortcuts and Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `,
-  `[ ]`, `**`, `*`, `~~`, and backticks) work as typed. Escape, Mod-Enter,
-  Done, or leaving the block finishes. **Markdown** shows the block's Markdown
-  in a text box, which is also what stands in while the editor's code loads
-  or if it cannot. A change made elsewhere while the editor is open, such as
-  an agent's revision or an undo, opens it again on the new text.
+  opens in place, so the bar stays one line and the editor stays open. A
+  checklist item's box is the checkbox the read view draws, on the first line
+  of its text, and ticking it ticks the item. The common shortcuts and
+  Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `, `[ ]`, `**`, `*`,
+  `~~`, and backticks) work as typed. Escape, Mod-Enter, Done, or leaving the
+  block finishes. **Markdown** shows the block's Markdown in a text box, which
+  is also what stands in while the editor's code loads or if it cannot. A
+  change made elsewhere while the editor is open, such as an agent's revision
+  or an undo, opens it again on the new text.
 - **Inserting a block.** `/` opens a menu of the text's own forms and of typed
   blocks: a callout or a table is added as a block after the text, never as
   markup inside it. A table starts with two text columns and an empty row,

@@ -45,6 +45,7 @@ import {
   toggleList,
   wrapInQuote,
 } from "./richTextCommands";
+import { RichTextListItemView } from "./richTextListItemView";
 import { readRichText, writeRichText, type RichTextSource } from "./richTextMarkdown";
 import { richTextSchema as schema } from "./richTextSchema";
 import "./richTextEditor.css";
@@ -256,6 +257,9 @@ export function RichTextEditor(props: RichTextEditorProps) {
           gapCursor(),
         ],
       }),
+      nodeViews: {
+        list_item: (node, itemView, getPos) => new RichTextListItemView(node, itemView, getPos),
+      },
       attributes: {
         class: "rich-text-editor__content chat-rich-text",
         role: "textbox",
