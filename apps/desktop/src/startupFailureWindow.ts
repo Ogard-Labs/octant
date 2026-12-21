@@ -107,8 +107,10 @@ export function startupFailureDocument(input: {
   a.action.primary:focus-visible { outline-color: Canvas; }
   summary:focus-visible { outline-offset: 2px; border-radius: 4px; }
   /* As in the app, the edge shows once focus moves by keyboard: on the
-     window's first focus Quit drew it before any key was pressed. */
-  html:not([data-keys]) :focus-visible { outline: none; }
+     window's first focus Quit drew it before any key was pressed. Only a
+     window that hears the keys waits for one; a window that runs nothing in
+     this page keeps the edge from the start. */
+  html[data-listens]:not([data-keys]) :focus-visible { outline: none; }
   details { margin: 0 0 12px; }
   summary { display: flex; align-items: center; gap: 4px; width: max-content; list-style: none; }
   summary::-webkit-details-marker { display: none; }

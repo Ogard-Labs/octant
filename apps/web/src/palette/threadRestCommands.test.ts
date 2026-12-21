@@ -134,11 +134,12 @@ describe("the commands for the thread in front", () => {
     const commands = frontCommands("code");
     const details = commands.map((command) => command.detail);
     expect(details).not.toContain("Controller foundation");
-    expect(
-      commands
-        .filter((command) => snoozeTitles().includes(command.title))
-        .every((command) => command.detail !== undefined),
-    ).toBe(true);
+    // A snooze with no end names no time, so it alone has no second line.
+    for (const preset of threadSnoozeChoices(new Date())) {
+      const command = commands.find((entry) => entry.title === `Snooze · ${preset.label}`);
+      expect(command).toBeDefined();
+      expect(command?.detail === undefined).toBe(preset.whenLabel === undefined);
+    }
   });
 
   it.each(["code", "work", "chat"] as const)(

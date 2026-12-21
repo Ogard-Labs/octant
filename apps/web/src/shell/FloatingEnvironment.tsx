@@ -146,7 +146,22 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const back = useRef<HTMLButtonElement>(null);
   const [returnsTo, setReturnsTo] = useState("thread");
   useLayoutEffect(() => {
-    setReturnsTo(placement === "thread" ? returnName(host) : "thread");
+    if (placement !== "thread" || host === null) {
+      setReturnsTo("thread");
+      return;
+    }
+    const read = () => setReturnsTo(returnName(host));
+    read();
+    if (typeof MutationObserver === "undefined") return;
+    // The pane can show another page while the card holds its place: the row
+    // then names that page, not the one the card opened over.
+    const observer = new MutationObserver(read);
+    observer.observe(host.closest(".workspace-pane") ?? host, {
+      attributes: true,
+      attributeFilter: ["data-active", "data-pane-title", "data-surface-kind"],
+      subtree: true,
+    });
+    return () => observer.disconnect();
   }, [host, placement]);
   const closeButton = useRef<HTMLButtonElement>(null);
   const previousPlacement = useRef(placement);

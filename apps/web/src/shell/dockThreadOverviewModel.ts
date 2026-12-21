@@ -46,12 +46,13 @@ export function runningNowThreads(input: {
   return running.slice(0, MAX_RUNNING_THREADS).map(({ mode, row }) => {
     const projectName =
       row.projectId === undefined ? undefined : input.projectNames.get(row.projectId);
+    const age = threadAgeAgo(row.updatedAt, input.now);
     return {
       mode,
       threadId: row.threadId,
       title: row.title,
       ...(projectName === undefined ? {} : { projectName }),
-      ...(row.updatedAt === undefined ? {} : { age: threadAgeAgo(row.updatedAt, input.now) }),
+      ...(age === undefined ? {} : { age }),
     };
   });
 }

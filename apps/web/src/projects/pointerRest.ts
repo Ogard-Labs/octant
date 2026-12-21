@@ -33,7 +33,9 @@ function onInput(event: Event): void {
 }
 
 export function watchPointerRest(listener: () => void): () => void {
-  // The same listener added twice is added once, so each row may ask.
+  // The same listener added twice is added once, so each row may ask. They
+  // stay when the last row leaves: the pointer's place has to be known before
+  // the next row arrives under it.
   for (const type of ["mouseover", "mousemove", "keydown"]) {
     document.addEventListener(type, onInput, true);
   }

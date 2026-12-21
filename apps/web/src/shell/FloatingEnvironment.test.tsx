@@ -223,6 +223,37 @@ describe("the floating Environment card", () => {
     }
   });
 
+  it("names the thread again when the pane under the card goes back to one", async () => {
+    const layer = document.createElement("div");
+    layer.className = "workspace-layer";
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    pane.dataset.active = "true";
+    pane.dataset.surfaceKind = "git-review";
+    pane.dataset.paneTitle = "Git";
+    layer.append(pane);
+    document.body.append(layer);
+    vi.spyOn(layer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 600));
+    act(() => setEnvironmentCardHost(layer));
+    try {
+      render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(layer).getByRole("region", { name: "Environment" });
+      expect(within(card).getByRole("button", { name: "Back to Git" })).toBeVisible();
+      pane.dataset.surfaceKind = "chat-thread";
+      pane.dataset.paneTitle = "Why does the list jump";
+      await waitFor(() =>
+        expect(within(card).getByRole("button", { name: "Back to thread" })).toBeVisible(),
+      );
+    } finally {
+      layer.remove();
+      vi.restoreAllMocks();
+    }
+  });
+
   it("leads back to the thread, with its pending count, where it takes the thread's place", () => {
     const layer = document.createElement("div");
     layer.className = "workspace-layer";
