@@ -65,9 +65,10 @@ A row of the [thread list for paired devices](#thread-list-for-paired-devices)
 carries the same `lastTurnAt` for a Code thread. The field is absent for a
 thread with no turn and from a host that predates it; the row then ages from
 the thread's record. Chat rows carry none, since a Chat turn stamps its
-thread as it starts. Work rows carry none either, although a Work turn leaves
-an active thread's record alone: a Work row still ages from its record, and
-its board card from its turns.
+thread as it starts. A Work turn leaves an active thread's record alone too.
+Work navigation and Work bootstrap carry a Work thread's `lastTurnAt` on its
+runtime row, once: a bootstrap's `activity` does not repeat it. A thread list
+row carries the same for a Work thread.
 
 A running reply grows on the phone without a thread read. Chat asks its event
 stream with `appended=1`, `contents=1` and `toolSteps=1` and grows the held view
@@ -172,8 +173,10 @@ last 48 hours, and `olderSettled` (the count left and a cursor).
 `shelf=settled&before=` and `shelf=archived[&before=]` page 300 at a time,
 newest first. `modes=` narrows to some modes. Runtime, review and pull request
 facts are filled for the current shelf only. More than 20,000 current rows
-answers the newest with `truncated`. The read composes the modes' own listing
-reads on the host, so it saves bytes and round trips, not host time.
+answers the newest with `truncated`. The host orders and cuts current rows by
+the record's `updatedAt`, not by a last turn or by what a pin, a rename or a
+snooze recorded; a reader orders the rows it gets. The read composes the modes'
+own listing reads on the host, so it saves bytes and round trips, not host time.
 
 ## Thread pin and archive commands
 
