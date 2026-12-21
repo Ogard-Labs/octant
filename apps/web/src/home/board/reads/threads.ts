@@ -1,7 +1,7 @@
 import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { useMemo } from "react";
-import { compactRelativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
+import { threadRowShortAge } from "../../../projects/threadRowShortAge";
 import { threadRowActivity } from "../../../shell/navigationModel";
 import { threadListId, workingNowListRow } from "../../homeListRows";
 import { continueBadge, continueListRow } from "../../useStartListRows";
@@ -114,7 +114,7 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
           title: thread.title,
           meta: [
             project ?? "",
-            thread.updatedAt === undefined ? "" : compactRelativeTimeLabel(thread.updatedAt, now),
+            threadRowShortAge(thread.updatedAt, now) ?? "",
           ],
           ...(thread.updatedAt === undefined ? {} : { at: thread.updatedAt }),
           onOpen: () => source.onOpenThread(entry),
@@ -182,8 +182,7 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
       );
     return readyReading(
       pinned.map((entry): HomeBoardRow => {
-        const age =
-          entry.updatedAt === undefined ? "" : compactRelativeTimeLabel(entry.updatedAt, now);
+        const age = threadRowShortAge(entry.updatedAt, now) ?? "";
         const card = entry.mode === undefined ? boardCards.get(entry.threadId) : undefined;
         if (card !== undefined) {
           const row = boardRowOf(

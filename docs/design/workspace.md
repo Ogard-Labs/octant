@@ -1170,6 +1170,12 @@ Every read that lists a thread carries the record with it
 ([host commands](host-reads-and-commands.md#thread-pin-and-archive-commands)),
 and a host that predates it sends none, so its rows count from `updatedAt`.
 
+**One way to word a thread's age.** The sidebar row and its card, Home's Recent
+work and Pinned threads, Active work, the Board's cards, the dock's running
+threads and Zen word a thread's age with the row's short form (`now`, `5m`,
+`3h`, `2d`, `1w`; a card's longer words add "ago"), so one age never reads
+`10d` in one place and `1w` in the next.
+
 **Choosing a snooze.** Only a thread still on the Snoozed shelf offers
 **Wake**. As soon as the time passes or the thread wakes early, its menus,
 selection actions and palette commands offer **Snooze** again. The host

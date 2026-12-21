@@ -436,6 +436,29 @@ describe("Pinned threads on Home", () => {
     expect(onOpenCard).toHaveBeenCalledExactlyOnceWith(boardCard);
   });
 
+  it("words a thread's age as its sidebar row does, in weeks past six days", async () => {
+    const base = boardSources();
+    renderWidget("pinned-threads", "small", {
+      ...base,
+      pinnedThreads: {
+        ...base.pinnedThreads,
+        threads: [
+          {
+            mode: "chat",
+            threadId: "chat-1",
+            title: "Plan the offsite",
+            pinned: true,
+            lifecycle: "active",
+            updatedAt: new Date(NOW - 10 * 24 * 60 * 60_000).toISOString(),
+          },
+        ],
+      },
+    });
+    const tile = await findWidget("Pinned threads");
+
+    expect(tile.querySelector(".home-tile__row-meta")?.textContent).toBe("1w");
+  });
+
   it("keeps its fixed box and says so when no threads are pinned", async () => {
     renderWidget("pinned-threads", "small", boardSources());
     const tile = await findWidget("Pinned threads");

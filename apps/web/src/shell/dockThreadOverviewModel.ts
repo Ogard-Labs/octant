@@ -1,5 +1,5 @@
 import type { ChatThreadNavigationItem } from "./navigationModel";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { threadAgeAgo } from "../projects/threadRowShortAge";
 
 export type DockOverviewMode = "chat" | "work" | "code";
 
@@ -51,7 +51,7 @@ export function runningNowThreads(input: {
       threadId: row.threadId,
       title: row.title,
       ...(projectName === undefined ? {} : { projectName }),
-      ...(row.updatedAt === undefined ? {} : { age: relativeTimeLabel(row.updatedAt, input.now) }),
+      ...(row.updatedAt === undefined ? {} : { age: threadAgeAgo(row.updatedAt, input.now) }),
     };
   });
 }

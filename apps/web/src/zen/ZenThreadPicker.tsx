@@ -3,7 +3,7 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantInput } from "../ui/base/OctantInput";
-import { relativeTimeLabel } from "../lib/relativeTime";
+import { threadAgeAgo } from "../projects/threadRowShortAge";
 import { readableModelId } from "../providers/providerModelLabel";
 
 export interface ZenThreadPickerProps {
@@ -55,7 +55,7 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
               <p>{identityLabel(entry)}</p>
               <p>
                 <time dateTime={entry.recentActivityAt}>
-                  {relativeTimeLabel(entry.recentActivityAt)}
+                  {threadAgeAgo(entry.recentActivityAt)}
                 </time>
                 {" · "}
                 <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
