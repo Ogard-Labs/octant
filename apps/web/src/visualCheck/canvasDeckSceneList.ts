@@ -6,7 +6,10 @@ export const CANVAS_DECK_SLIDES_SCENE = "canvas-deck-slides";
 export const CANVAS_DECK_PRESENT_SCENE = "canvas-deck-present";
 /** Present on an interactive slide after Run: its page running, Running and Stop in the bar. */
 export const CANVAS_DECK_RUNNING_SCENE = "canvas-deck-running";
-/** The deck's list where the host draws slides: each slide with its Copy as PNG. */
+/**
+ * The deck's list where the host draws slides, in the workspace theme: each
+ * slide with its Copy as PNG, the first under the pointer.
+ */
 export const CANVAS_DECK_COPY_SCENE = "canvas-deck-copy";
 /** The deck's Present, the first control in its header. */
 export const CANVAS_DECK_PRESENT_BUTTON = '[data-block-kind="deck"] .canvas-deck__header > button';
@@ -32,5 +35,9 @@ export const CANVAS_DECK_SCENES: ReadonlyArray<SceneMeta> = [
     open: CANVAS_DECK_RUN_BUTTON,
     waitFor: ".canvas-deck-player__stage .canvas-deck-slide__running [data-loaded='true']",
   },
-  { id: CANVAS_DECK_COPY_SCENE, waitFor: ".canvas-deck__copy button" },
+  {
+    id: CANVAS_DECK_COPY_SCENE,
+    waitFor: ".canvas-deck__copy button",
+    hover: ".canvas-deck__slide:first-child .canvas-deck__copy button",
+  },
 ];

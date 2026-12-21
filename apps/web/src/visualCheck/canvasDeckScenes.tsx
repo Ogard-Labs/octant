@@ -122,6 +122,19 @@ const SLIDES = {
   },
 } as const;
 
+function deckBlock(order: ReadonlyArray<keyof typeof SLIDES>) {
+  return {
+    ...base,
+    blockId: "deck",
+    kind: "deck",
+    title: "Quarterly freight review",
+    transition: "fade",
+    header: "Freight review",
+    footer: "Octant",
+    slides: order.map((key) => SLIDES[key]),
+  };
+}
+
 function deckDocument(
   look: CanvasLookId,
   scheme: CanvasBrandScheme,
@@ -134,18 +147,27 @@ function deckDocument(
     provenance: chatProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
+    blocks: [...PLACED_BLOCKS, deckBlock(order)],
+  });
+}
+
+/**
+ * The deck alone, in the workspace theme: the document holds only the blocks
+ * its slides show, which it draws in the deck rather than again beside it,
+ * so the picture is the deck's list, and a dark window draws it dark.
+ */
+function deckOnlyDocument(order: ReadonlyArray<keyof typeof SLIDES>): CanvasDefinition {
+  const shown = new Set<string>(order.map((key) => SLIDES[key].blockId));
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Freight review",
+    provenance: chatProvenance,
+    sourceManifest: [],
     blocks: [
-      ...PLACED_BLOCKS,
-      {
-        ...base,
-        blockId: "deck",
-        kind: "deck",
-        title: "Quarterly freight review",
-        transition: "fade",
-        header: "Freight review",
-        footer: "Octant",
-        slides: order.map((key) => SLIDES[key]),
-      },
+      ...PLACED_BLOCKS.filter((block) =>
+        shown.has((block as { readonly blockId: string }).blockId),
+      ),
+      deckBlock(order),
     ],
   });
 }
@@ -289,18 +311,20 @@ export const CANVAS_DECK_RENDERERS = [
   },
   {
     id: CANVAS_DECK_COPY_SCENE,
-    // Where the host draws slides, each row ends in its Copy as PNG.
+    // Where the host draws slides, each row ends in its Copy as PNG; the
+    // picture rests the pointer on the first slide's.
     render: () => (
       <div className="visual-check__look">
         <CanvasDocument
-          definition={deckDocument("technical", "light", ["trend", "arr", "regions"])}
+          definition={deckOnlyDocument(["trend", "arr", "regions"])}
           designAssetRuntime={slidesDrawnByTheHost}
         />
       </div>
     ),
     settled: async () => {
       await drawn(".canvas-deck__copy button")();
-      await facesLoaded();
+      await drawn('.canvas-deck__thumb [data-layout="split"] table')();
+      await drawn('.canvas-deck__thumb [data-layout="headline"] svg')();
     },
   },
 ];
