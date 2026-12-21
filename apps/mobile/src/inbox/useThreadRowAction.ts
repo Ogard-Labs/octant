@@ -7,6 +7,7 @@ import {
 } from "@octant/client-runtime";
 import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { useMobileThreadActions } from "./MobileThreadsContext";
+import { afterThreadChange } from "./threadChanges";
 import type { ThreadRowLocalRun } from "./threadRowActions";
 
 /**
@@ -26,7 +27,7 @@ export function useThreadRowAction(input: {
   readonly run: (action: MobileThreadRestAction | ThreadRowLocalRun) => void;
 } {
   const [busy, setBusy] = useState(false);
-  const { offerUndo, setRead } = useMobileThreadActions();
+  const { showThreadNotice, setRead } = useMobileThreadActions();
   const { row, transport } = input;
   return {
     busy,
@@ -50,16 +51,11 @@ export function useThreadRowAction(input: {
               return;
             }
             hapticSuccess();
-            // Settling and archiving each leave the way back over the list.
-            if (action.kind === "put-away")
-              offerUndo({ verb: "settled", text: "Thread settled", rows: [row] });
-            if (action.kind === "archive") {
-              // The row's own version is stale after the archive; keep the host's answer, or none.
-              const { version: _stale, ...rest } = row;
-              offerUndo({
-                verb: "archived",
-                text: "Thread archived",
-                rows: [result.version === undefined ? rest : { ...rest, version: result.version }],
+            if (action.kind === "put-away" || action.kind === "archive") {
+              const verb = action.kind === "put-away" ? "settled" : "archived";
+              showThreadNotice({
+                text: `Thread ${verb}`,
+                undo: { verb, rows: [afterThreadChange(row, result)] },
               });
             }
             input.onDone(action);

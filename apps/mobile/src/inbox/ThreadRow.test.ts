@@ -52,7 +52,7 @@ vi.mock("./MobileThreadsContext", () => ({
     projectName: () => "Octant",
     provider: () => undefined,
     refresh: async () => undefined,
-    offerUndo: session.undo,
+    showThreadNotice: session.undo,
   }),
 }));
 vi.mock("./ThreadRowMenu", () => ({
@@ -207,7 +207,9 @@ it("keeps the way back after settling from the swipe tray", async () => {
   expect(swipes()).toEqual({ leading: ["Unpin", "Wake now"], trailing: ["Settle"] });
   await act(async () => tray()?.trailing[0]?.onPress());
   expect(session.undo).toHaveBeenCalledWith(
-    expect.objectContaining({ verb: "settled", rows: [shown] }),
+    expect.objectContaining({
+      undo: { verb: "settled", rows: [expect.objectContaining({ pinned: true })] },
+    }),
   );
 });
 
