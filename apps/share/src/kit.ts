@@ -161,7 +161,10 @@ export type ShareRunBlocker =
 export function shareRunBlocker(block: {
   readonly libraries?: ReadonlyArray<CanvasDesignKitLibrary> | undefined;
   readonly data?: ReadonlyArray<unknown> | undefined;
-  readonly frames: ReadonlyArray<{ readonly html: string; readonly runningHtml?: string }>;
+  readonly frames: ReadonlyArray<{
+    readonly html: string;
+    readonly runningHtml?: string | undefined;
+  }>;
 }): ShareRunBlocker | undefined {
   if ((block.data?.length ?? 0) > 0) return { kind: "data" };
   if (
