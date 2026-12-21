@@ -485,7 +485,8 @@ lists, quotes, rules, and captions, with its headings, paragraphs, lists,
 quotes, and captions held to a 72ch measure of the body face while tiles, tabs,
 tables, callouts, grids, and code span the page's width, so every box in a
 document shares one right edge),
-`oct-eyebrow`, `oct-lede`, `oct-muted`, `oct-grid`, `oct-card` with
+`oct-eyebrow`, `oct-lede` (wrapped so no word stands alone on its last line),
+`oct-muted`, `oct-grid`, `oct-card` with
 `oct-card__title`, `oct-metrics` of `oct-metric` tiles (`__label`, `__value`,
 `__delta--good` or `--bad`), `oct-badge` with an `--accent`, `--success`,
 `--warn`, or `--danger` tone, `oct-callout` (a quiet note: the card surface

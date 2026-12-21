@@ -141,6 +141,7 @@ a {
   color: var(--oct-muted);
   font-size: var(--oct-text-lg);
   line-height: var(--oct-leading-snug);
+  text-wrap: pretty;
 }
 
 .oct-muted {
