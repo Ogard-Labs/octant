@@ -5741,8 +5741,6 @@
 
 .canvas-suggestion-review__message {
   margin: var(--oct-space-2) 0 0;
-  color: var(--oct-danger-fg);
-  font-size: var(--oct-text-xs);
 }
 
 .canvas-suggestion-review__count {

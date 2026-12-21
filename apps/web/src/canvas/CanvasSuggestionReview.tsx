@@ -5,6 +5,7 @@ import type {
   CanvasSuggestionScope,
   CanvasSuggestionView,
 } from "@octant/contracts/canvas-suggestion";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import {
@@ -333,9 +334,9 @@ export function CanvasSuggestionReview(props: CanvasSuggestionReviewProps) {
         )}
       </div>
       {props.message === undefined ? null : (
-        <p className="canvas-suggestion-review__message" role="alert">
+        <OctantAlert className="canvas-suggestion-review__message" layout="row" tone="danger">
           {props.message}
-        </p>
+        </OctantAlert>
       )}
       <OctantDialogFooter
         leading={
