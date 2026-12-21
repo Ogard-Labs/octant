@@ -374,7 +374,7 @@ Project starts after a hairline, 12px down, like a row; service names are in the
 copied, so it is in the ordinary face, from the data folder down
 ("data/chat/scratch"), with the whole path in its tooltip; one too long for its
 line breaks after a slash, never inside a name (a full path wrapped mid-word,
-and cut with an ellipsis a bound folder's path was shown whole nowhere); and every Project sits in one **Projects** fold, so the On this
+and cut with an ellipsis a bound folder's path was shown whole nowhere); what leaves this computer reads each kind's sentence under its name, in the meta line's ink, since a sentence set at the row's end stood ragged on its left over two lines; and every Project sits in one **Projects** fold, so the On this
 page row names only the page's own sections. The Data map is reference
 material: one section whose group holds two fold rows, **Octant's own files**
 and **Projects**, each closed line saying what it holds ("25 places on This

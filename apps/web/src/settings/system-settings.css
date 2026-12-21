@@ -36,6 +36,21 @@
   text-align: end;
 }
 
+/* What leaves this computer is a sentence, not a value: it reads under its
+   label as a row's detail does. Wrapped at the row's end it stood ragged on
+   the left over two lines. */
+#settings-diagnostics .host-data-map__outbound .settings-fact-list__row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+#settings-diagnostics .host-data-map__outbound .settings-fact-list dd {
+  color: var(--oct-fg-2);
+  font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-detail);
+  text-align: start;
+}
+
 /* A label stands on its value's first line: centred, "Credentials" sat
    halfway down the list of Keychain names beside it. */
 #settings-diagnostics .settings-fact-list__row {

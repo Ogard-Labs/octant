@@ -212,7 +212,7 @@ function NamedLocationList(props: {
 
 function OutboundList(props: { readonly categories: ReadonlyArray<HostDataMapOutboundCategory> }) {
   return (
-    <div>
+    <div className="host-data-map__outbound">
       <h3 className="host-data-map__subheading">What leaves this computer</h3>
       <SettingsFactList
         facts={props.categories.map((category) => ({
