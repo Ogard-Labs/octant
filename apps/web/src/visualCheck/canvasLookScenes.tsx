@@ -608,21 +608,28 @@ function PageSetupScene() {
 /** Three pictures the thread made, each a flat field of colour so the picture holds still. */
 const PICTURE_FILLS = ["steelblue", "darkseagreen", "sienna"] as const;
 
-const PICTURE_JOBS = PICTURE_FILLS.map(
-  (_fill, index) =>
-    ({
-      id: `a3000000-0000-4000-8000-00000000010${String(index)}`,
-      status: "completed",
-      threadKind: "chat-thread",
-      scopeId: "a3000000-0000-4000-8000-000000000002",
-      profileInstanceId: "a3000000-0000-4000-8000-000000000005",
-      modelId: "image-model",
-      promptHash: "a".repeat(64),
-      artifacts: [{ attachmentId: `a3000000-0000-4000-8000-00000000020${String(index)}` }],
-      version: 1,
-      createdAt: `2026-08-3${String(index)}T00:00:00.000Z`,
-      updatedAt: `2026-08-3${String(index)}T00:00:00.000Z`,
-    }) as unknown as ImageJob,
+const PICTURE_JOBS: ReadonlyArray<ImageJob> = PICTURE_FILLS.map(
+  (_fill, index): ImageJob => ({
+    id: `a3000000-0000-4000-8000-00000000010${String(index)}` as never,
+    status: "completed",
+    threadKind: "chat-thread",
+    scopeId: "a3000000-0000-4000-8000-000000000002" as never,
+    profileInstanceId: "a3000000-0000-4000-8000-000000000005" as never,
+    modelId: "image-model" as never,
+    promptHash: "a".repeat(64) as never,
+    artifacts: [
+      {
+        attachmentId: `a3000000-0000-4000-8000-00000000020${String(index)}` as never,
+        hash: "b".repeat(64) as never,
+        size: 128 as never,
+        mime: "image/svg+xml" as never,
+        evidence: {} as never,
+      },
+    ],
+    version: 1 as never,
+    createdAt: `2026-08-3${String(index)}T00:00:00.000Z` as never,
+    updatedAt: `2026-08-3${String(index)}T00:00:00.000Z` as never,
+  }),
 );
 
 const PICTURE_RESULTS: ThreadImageResults = {
@@ -637,7 +644,7 @@ const PICTURE_RESULTS: ThreadImageResults = {
       { type: "image/svg+xml" },
     );
   },
-} as unknown as ThreadImageResults;
+};
 
 function ImagePickerScene() {
   return (
