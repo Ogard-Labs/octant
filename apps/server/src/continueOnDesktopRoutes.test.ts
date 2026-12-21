@@ -195,13 +195,14 @@ describe("Continue on desktop", () => {
       threadId: target.threadId,
       canvas: { canvasId: randomUUID(), blockId: "site" },
     };
+    const send = { kind: "offer", deviceId: device.deviceId, target: design };
     // A phone never sends a design to the computer.
     expect((await f.post(design, device)).status).toBe(400);
     expect(f.changed).not.toHaveBeenCalled();
     await f.phone();
     f.resolve.mockResolvedValueOnce(undefined);
-    expect((await f.window({ ...send, target: design })).status).toBe(404);
-    expect(await (await f.window({ ...send, target: design })).json()).toEqual({
+    expect((await f.window(send)).status).toBe(404);
+    expect(await (await f.window(send)).json()).toEqual({
       status: "offered",
     });
     const offer = await (await f.phone()).json();
