@@ -10,6 +10,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import {
   canvasSuggestionChangeView,
+  canvasSuggestionFieldsSentence,
   type CanvasSuggestionChangeView,
   type CanvasSuggestionWordRun,
 } from "./canvasSuggestionComparison";
@@ -199,7 +200,9 @@ function ChangeComparison(props: { readonly view: CanvasSuggestionChangeView }) 
               </ins>
             </p>
           )}
-          <p className="canvas-suggestion-review__note">Changes {view.fields.join(", ")}.</p>
+          <p className="canvas-suggestion-review__note">
+            {canvasSuggestionFieldsSentence(view.fields)}
+          </p>
         </>
       );
     case "block":

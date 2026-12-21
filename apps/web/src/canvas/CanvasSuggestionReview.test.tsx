@@ -7,6 +7,7 @@ import { CanvasSuggestionNotice, CanvasSuggestionReview } from "./CanvasSuggesti
 import {
   canvasSuggestionChangeView,
   canvasSuggestionDeckComparison,
+  canvasSuggestionFieldsSentence,
   canvasSuggestionSheetComparison,
   canvasSuggestionWordDiff,
 } from "./canvasSuggestionComparison";
@@ -152,7 +153,7 @@ describe("canvas suggestion comparison", () => {
     );
     expect(canvas).toMatchObject({
       kind: "canvas",
-      fields: ["Title"],
+      fields: ["the title"],
       title: { before: "Plan", after: "Plan for Q3" },
     });
     const added = canvasSuggestionChangeView(
@@ -161,6 +162,17 @@ describe("canvas suggestion comparison", () => {
       proposed,
     );
     expect(added).toMatchObject({ kind: "text", runs: [{ kind: "added", text: "Thanks" }] });
+  });
+
+  it("names the Canvas's changed fields in a plain sentence", () => {
+    expect(canvasSuggestionFieldsSentence(["the title"])).toBe("Changes the title.");
+    expect(canvasSuggestionFieldsSentence(["the title", "the look"])).toBe(
+      "Changes the title and the look.",
+    );
+    expect(canvasSuggestionFieldsSentence(["the title", "the look", "the page setup"])).toBe(
+      "Changes the title, the look and the page setup.",
+    );
+    expect(canvasSuggestionFieldsSentence([])).toBe("Changes the Canvas.");
   });
 });
 

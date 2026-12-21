@@ -83,6 +83,7 @@ export type CanvasSuggestionChangeView =
       readonly kind: "canvas";
       readonly change: CanvasSuggestionChange;
       readonly label: string;
+      /** Each field the change touches, as a sentence names it ("the title"). */
       readonly fields: ReadonlyArray<string>;
       readonly title?: { readonly before: string; readonly after: string };
     };
@@ -95,12 +96,27 @@ const CANVAS_FIELDS: ReadonlyArray<{
   readonly key: keyof CanvasDefinition;
   readonly name: string;
 }> = [
-  { key: "title", name: "Title" },
-  { key: "presentation", name: "Presentation" },
-  { key: "designSystem", name: "Look" },
-  { key: "document", name: "Page setup" },
-  { key: "directions", name: "Directions" },
+  { key: "title", name: "the title" },
+  { key: "presentation", name: "the presentation" },
+  { key: "designSystem", name: "the look" },
+  { key: "document", name: "the page setup" },
+  { key: "directions", name: "the directions" },
 ];
+
+/**
+ * What a change to the Canvas's own fields does, as a sentence: "Changes the
+ * title." or "Changes the title, the look and the page setup."
+ */
+export function canvasSuggestionFieldsSentence(fields: ReadonlyArray<string>): string {
+  const last = fields.at(-1);
+  const named =
+    last === undefined
+      ? "the Canvas"
+      : fields.length === 1
+        ? last
+        : `${fields.slice(0, -1).join(", ")} and ${last}`;
+  return `Changes ${named}.`;
+}
 
 function stableJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;

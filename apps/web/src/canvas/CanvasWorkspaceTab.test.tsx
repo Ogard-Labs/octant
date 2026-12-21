@@ -4296,7 +4296,7 @@ describe("CanvasWorkspaceTab suggestions", () => {
     );
     await user.click(screen.getByRole("button", { name: "Review" }));
     const review = await screen.findByTestId("canvas-suggestion-review");
-    expect(await within(review).findByText("Changes Title.")).toBeInTheDocument();
+    expect(await within(review).findByText("Changes the title.")).toBeInTheDocument();
     expect(client.get).toHaveBeenCalledWith(
       quarterlyCanvasId,
       String(quarterlyInventoryEntry.currentVersionId),
@@ -4336,7 +4336,7 @@ describe("CanvasWorkspaceTab suggestions", () => {
 
     await user.click(await screen.findByRole("button", { name: "Review" }));
     const review = await screen.findByTestId("canvas-suggestion-review");
-    await within(review).findByText("Changes Title.");
+    await within(review).findByText("Changes the title.");
     await user.click(within(review).getByRole("button", { name: "Accept: The Canvas itself" }));
     expect(await within(review).findByRole("alert")).toHaveTextContent(
       "The Canvas changed after this suggestion. Only Reject all is left.",
