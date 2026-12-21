@@ -70,8 +70,8 @@ These rules hold for every phase and are not reopened by any slice:
   decision, 2026-12-20: every row shows its age). List's first group goes
   without a heading, since each row says its own state. Three first groups
   keep theirs: Pinned, a shelf, and a group that offers Settle all. Pinned
-  threads so stand under **Pinned** with the next group headed below them, as
-  in the desktop's sidebar (maintainer decision, 2026-12-20: a pin mark alone
+  threads so stand under **Pinned** with the next group headed below them
+  (maintainer decision, 2026-12-20: a pin mark alone
   did not show where the pins end). Projects heads every group. The selected
   computer, filter and search are local to the session. A named filter saves
   the current mode and a selection of Projects on one computer. An empty

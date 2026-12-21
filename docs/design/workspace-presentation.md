@@ -749,16 +749,18 @@ through it.
 
 **The list's order.** The list, the default arrangement, leads with its pins.
 While any thread is pinned or a coordinator is listed, they stand first under
-a **Pinned** heading and the rest follows under a **Threads** heading: the
+a **Pinned** heading and the rest follows, after the list's gap between
+groups and with no heading of its own
+([Workspace](workspace.md#navigation-and-projects)): the
 rows that wait on the person first, then every other thread by activity,
 newest first, where a pin, a rename and a snooze are not activity
 ([Workspace](workspace.md#thread-visibility-and-completion)). With nothing
-pinned there is no heading at all and the upper list is one run of rows. Each
-of the two headings shows its count and folds, and the window remembers the
+pinned there is no heading at all and the upper list is one run of rows. The
+**Pinned** heading shows its count and folds, and the window remembers the
 fold. This changes the decision of 2026-12-07 on one point (maintainer
 decision, 2026-12-20). The list then had no heading at all, and its pins
 followed the rows that wait on the person, unmarked, so a pin showed nothing.
-The cost is two headings in a list that had none, and that a row waiting on
+The cost is a heading in a list that had none, and that a row waiting on
 the person stands under the pins rather than first; with nothing pinned
 neither applies. In the list without status headings, threads passively
 waiting on a pull request follow running turns in Working. A result or
@@ -918,7 +920,7 @@ same two, as **List** and **Projects**
 ([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
 every arrangement, with the list's quiet heading under it, so choosing
 an arrangement moves nothing but the list. The list's headings, **Pinned**
-and **Threads** and the status headings when the person turns them on, carry
+and the status headings when the person turns them on, carry
 their count in meta ink after the label ("Needs you 2"). A row whose pull request's checks pass adds a 12px check in the
 success ink after the PR number.
 
@@ -1052,7 +1054,8 @@ bot, Automations a calendar clock, and Artifacts layers. The Image generator
 has no place on the rail, in More or in the account menu: it opens from the
 Artifacts header and the command palette ([Canvas](canvas.md)), so one way in
 is not listed twice; a saved arrangement that still names it loads with the
-entry skipped.
+entry skipped. Its page is Artifacts', so while it shows the rail marks
+Artifacts, or More when Artifacts waits there.
 To-dos is a checked box. Its open total stays in the tooltip and accessible
 name. The rail reserves destination dots for unread or waiting items ([To-dos](todos.md#the-to-dos-destination)).
 

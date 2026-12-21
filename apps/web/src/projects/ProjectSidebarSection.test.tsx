@@ -1744,10 +1744,11 @@ describe("ProjectSidebarSection activity view", () => {
       expect(screen.getByRole("button", { name: /Draft release notes/ })).toBeVisible();
 
       rerender(section(true));
-      // A pin heads the list, and the rows under it are headed too, so it is
-      // plain where the pins end.
+      // A pin heads the list. The rows under it take no second "Threads"
+      // heading, since the toolbar already says it; the run keeps that name
+      // for a screen reader without drawing it.
       expect(screen.getByRole("heading", { name: /^Pinned 1/ })).toBeVisible();
-      expect(screen.getByRole("heading", { name: /^Threads 2/ })).toBeVisible();
+      expect(screen.queryByRole("heading", { name: /^Threads/ })).not.toBeInTheDocument();
       const pins = screen.getByRole("region", { name: "Pinned" });
       expect(
         within(pins).getByRole("button", { name: /Estimate app rebrand effort/ }),
@@ -1809,11 +1810,9 @@ describe("ProjectSidebarSection activity view", () => {
       // Folded, the heading still says how many threads it holds.
       expect(pinned).toHaveTextContent("1");
       expect(screen.queryByRole("button", { name: /Pinned plan/ })).not.toBeInTheDocument();
-      // Folding Pinned leaves the rows under Threads where they were.
-      expect(screen.getByRole("button", { name: /^Threads 1/ })).toHaveAttribute(
-        "aria-expanded",
-        "true",
-      );
+      // Folding Pinned leaves the rows under it where they were, and they
+      // have no fold of their own.
+      expect(screen.queryByRole("button", { name: /^Threads/ })).not.toBeInTheDocument();
       expect(screen.getByRole("button", { name: /Loose ends/ })).toBeVisible();
 
       unmount();

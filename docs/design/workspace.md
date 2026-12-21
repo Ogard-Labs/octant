@@ -544,12 +544,19 @@ for the Project tree and `folders`; a stored `on`, the feed's word, reads as
 the list, so a window that had chosen the feed opens on the list. By default
 the list has no status headings. While any thread is pinned or a coordinator
 is listed, they stand first under a **Pinned** heading and the rest follows
-under a **Threads** heading, in the order a person acts on it: the threads
+with no heading of its own, in the order a person acts on it: the threads
 waiting on the person (an approval or an answer) first, then every other
 thread newest first. With nothing pinned the list is one run of rows with no
 heading (maintainer decisions, 2026-12-07 and 2026-12-20; why the pins lead
 under a heading is in
 [Workspace presentation: Sidebar](workspace-presentation.md#sidebar)).
+"Threads" is said once, by the list's toolbar: a second **Threads** heading
+under the pins named the same list twice, a few rows apart (maintainer
+decision, 2026-12-21). The pins end at the list's gap between groups, the
+step that stands before any heading in the list, so the rows after the pins
+start clear of them without a word over them. The run under the pins keeps
+the name **Threads** for a screen reader, which is not drawn, so a reader
+still hears where the pins end.
 Settings › Sidebar ›
 Headings in the thread list groups the list under its counted status headings: **Pinned**,
 **Needs you**, **Finished** (a finished turn nobody has looked at),

@@ -1619,8 +1619,9 @@ on either, the row's time and details read in
 the secondary ink ([Accessibility](#accessibility)). No bar marks a row: a thread open in another
 pane of the window takes the text ink, and only the focused one the fill and
 the strong title. Group captions take the meta ink.
-The list is one flat run by default, under a **Pinned** heading and a
-**Threads** heading when something is pinned; with Settings › Sidebar › Headings in the
+The list is one flat run by default, with its pins first under a **Pinned**
+heading when something is pinned and the rest after the gap between groups,
+unheaded; with Settings › Sidebar › Headings in the
 thread list on, it is grouped by status. A heading ("Idle 6", "Working 7") is 13px in the
 secondary ink with its count in the muted ink, and keeps its fold. With
 Headings off the unpinned rows stay one run whatever Projects they hold, and every row
