@@ -2622,7 +2622,9 @@ describe("BrowserWorkspace", () => {
     first.unmount();
 
     // Another tool was shown, then the Browser again: the tab now reads its page.
-    render(<BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId }} />);
+    render(
+      <BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId as any }} />,
+    );
     await waitFor(() => expect(vi.mocked(browser.inspect)).toHaveBeenCalled());
     const alert = await screen.findByRole("alert");
     await waitFor(() =>
@@ -2675,7 +2677,9 @@ describe("BrowserWorkspace", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Nothing answered at 127.0.0.1:9.");
     first.unmount();
 
-    render(<BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId }} />);
+    render(
+      <BrowserWorkspace client={browser} tab={{ ...tab, contextId: context.contextId as any }} />,
+    );
     await waitFor(() => expect(vi.mocked(browser.inspect)).toHaveBeenCalled());
     const alert = await screen.findByRole("alert");
     await waitFor(() => expect(alert).toHaveTextContent("The browser action failed."));
