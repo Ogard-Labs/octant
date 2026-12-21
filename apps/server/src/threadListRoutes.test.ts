@@ -31,7 +31,7 @@ interface Seed {
   readonly snoozeUntil?: UtcTimestamp;
   readonly quietUpdate?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
   readonly settledFrom?: { readonly at: UtcTimestamp; readonly activityAt: UtcTimestamp };
-  /** A Code thread's last turn, as its activity entry lists it. */
+  /** A Code thread's last turn as its activity entry lists it, a Work thread's as its runtime row does. */
   readonly lastTurnAt?: UtcTimestamp;
   readonly executing?: boolean;
   readonly awaitingInput?: boolean;
@@ -143,7 +143,10 @@ function sourcesFor(seeds: ReadonlyArray<Seed>, board?: "fails"): ThreadListSour
         threads: ofMode("work")
           .filter((seed) => seed.lifecycle !== "archived")
           .map(thread),
-        runtime: ofMode("work").map(runtime),
+        runtime: ofMode("work").map((seed) => ({
+          ...runtime(seed),
+          ...(seed.lastTurnAt === undefined ? {} : { lastTurnAt: seed.lastTurnAt }),
+        })),
         coordinatorThreadIds: ofMode("work")
           .filter((seed) => seed.coordinator)
           .map((seed) => seed.id),
@@ -424,7 +427,7 @@ describe("thread list", () => {
     expect(page.rows[1]).not.toHaveProperty("quietUpdate");
   });
 
-  it("carries a Code thread's last turn, which its update time does not follow", async () => {
+  it("carries a Code or Work thread's last turn, which its update time does not follow", async () => {
     const made = iso(NOW - 72 * HOUR);
     const lastTurn = iso(NOW - 5 * 60_000);
     const seeds: Seed[] = [
@@ -436,6 +439,14 @@ describe("thread list", () => {
         lastTurnAt: lastTurn,
       },
       { id: "code-only-read", mode: "code", lifecycle: "active", updatedAt: made },
+      {
+        id: "work-worked",
+        mode: "work",
+        lifecycle: "active",
+        updatedAt: made,
+        lastTurnAt: lastTurn,
+      },
+      { id: "work-untouched", mode: "work", lifecycle: "active", updatedAt: made },
       { id: "chat", mode: "chat", lifecycle: "active", updatedAt: made },
     ];
     const page = await read(await route(seeds)(localRequest()));
@@ -444,6 +455,8 @@ describe("thread list", () => {
     // the last one moved, and a reader ages the row by the later of the two.
     expect(row("code-worked")).toMatchObject({ updatedAt: made, lastTurnAt: lastTurn });
     expect(row("code-only-read")).not.toHaveProperty("lastTurnAt");
+    expect(row("work-worked")).toMatchObject({ updatedAt: made, lastTurnAt: lastTurn });
+    expect(row("work-untouched")).not.toHaveProperty("lastTurnAt");
     expect(row("chat")).not.toHaveProperty("lastTurnAt");
   });
 

@@ -1266,6 +1266,19 @@ a Code thread carry it ([host reads](host-reads-and-commands.md#sidebar-navigati
 and a host that predates it sends none, so its rows age from the record as
 before.
 
+**A Work thread's age follows its turns too** (maintainer decision,
+2026-12-21). A Work turn is journaled beside its thread as well and leaves an
+active thread's `updatedAt` alone. The host already kept when a Work thread's
+latest turn last moved, and the Board's card, the inactivity sweep and a
+snooze's `lastActivityAt` read it. The reads that list a Work thread now carry
+it too, as `lastTurnAt` on the thread's runtime row, and every client ages and
+orders a Work row by the later of its record's activity time and that time, as
+it does a Code row. A Work thread's last turn is its latest turn's own update
+time. Unlike a Code thread's, it also moves when the host notes a loop or a
+stall in the turn and when it settles a turn a restart cut off. The Board, the
+sweep and a snooze have read it that way since before the list did, and the
+list reads the same time so that they agree.
+
 **One age on every surface.** The sidebar row and its card, Home's Recent
 work and Pinned threads, Active work, the Board's cards, the dock's running
 threads and Zen read a thread's age from its activity time as the window
@@ -1274,11 +1287,9 @@ a card's longer words add "ago"), so one age never reads `10d` in one place
 and `1w` in the next. Recent work, Active work and the Board's lanes order by
 that time. A time a page's own read carries (a board card's last activity, an
 Active work row's, Zen's catalogue time) stands in only for a thread the
-window does not list. Work threads are the exception, and keep the page's own
-time on those surfaces: a Work turn does not move its thread's record and no
-read lists a Work thread's last turn, so the listed time of a Work row can be
-older than its card's, which follows its turns. A Work thread can therefore
-still show one age in the sidebar and another on its card.
+window does not list. A Work card's own time also counts a helper agent's
+later update, a goal edit and a pending request. Where the window lists the
+thread, the card shows the listed time instead, so the card and the row agree.
 
 **Choosing a snooze.** Only a thread still on the Snoozed shelf offers
 **Wake**. As soon as the time passes or the thread wakes early, its menus,
@@ -3776,7 +3787,11 @@ read-state sync):
 
 The thread list's bytes were raised once more, from 1,445,309 to 1,501,309, for
 a Code thread's last turn on its row: 40 bytes on each row that carries one
-(maintainer decision, 2026-12-21).
+(maintainer decision, 2026-12-21). A Work thread's last turn on its row costs
+the same, and raised three budgets to their measured values (maintainer
+decision, 2026-12-21): work-navigation bytes from 642,048 to 690,874,
+work-bootstrap bytes from 759,579 to 815,579 and thread-list bytes from
+1,501,309 to 1,557,309.
 
 Each of these reads also records the plan of the read-position lookup
 (`SELECT thread_id, read_through, marked_unread FROM

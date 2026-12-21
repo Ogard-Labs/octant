@@ -56,6 +56,8 @@ interface RuntimeFacts {
   readonly latestTurnFailed?: true | undefined;
   readonly waitingSince?: UtcTimestamp | undefined;
   readonly lastSequence?: GlobalSequence | undefined;
+  /** When the thread's latest turn last moved; a Work runtime row carries it. */
+  readonly lastTurnAt?: UtcTimestamp | undefined;
   readonly pullRequestSummaries?: ThreadBoardPullRequestSummaries | undefined;
 }
 
@@ -452,6 +454,7 @@ function candidate(
     ...(report?.turnStartedAt === undefined ? {} : { turnStartedAt: report.turnStartedAt }),
     ...(report?.turnProgress === undefined ? {} : { turnProgress: report.turnProgress }),
     ...(report?.lastSequence === undefined ? {} : { lastSequence: report.lastSequence }),
+    ...(report?.lastTurnAt === undefined ? {} : { lastTurnAt: report.lastTurnAt }),
     ...(report?.waitingSince === undefined ? {} : { waitingSince: report.waitingSince }),
     ...(report?.limited === undefined ? {} : { limited: report.limited }),
     ...(report?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),

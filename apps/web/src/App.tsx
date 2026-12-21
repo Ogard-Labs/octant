@@ -765,7 +765,7 @@ import { resolveZenTerminalPinTarget, zenPinnedThreadIds } from "./zen/zenThread
 import { useAppleProjects } from "./apple/useAppleProjects";
 import { useThemeController } from "./theme/useThemeController";
 import { useAgentProfiles } from "./agentProfile/useAgentProfiles";
-import { useWorkThreadNavigation } from "./work/useWorkThreadNavigation";
+import { useWorkThreadNavigation, workLastTurnTimes } from "./work/useWorkThreadNavigation";
 import { createWorkReadCursorStore } from "./work/workReadCursors";
 import { resolveThreadExportClient } from "./thread/threadExport";
 import {
@@ -7924,16 +7924,15 @@ function LaunchedShell(
     [workingNowThreads],
   );
   // When each listed thread last moved: every page that ages a thread reads it.
-  // Work threads are left out. A Work turn does not move its thread's record
-  // and the window lists no last turn for one, so a Work row's listed time can
-  // be older than the time its board card and Active work row carry, which
-  // follow its turns. Those pages keep their own time for a Work thread.
   const listedThreadActivity = useMemo(
     () =>
       new Map(
-        [...navigationModel.markedChatNavigation, ...navigationModel.codeProjectThreads].flatMap(
-          ({ threadId, updatedAt }) =>
-            updatedAt === undefined ? [] : [[threadId, updatedAt] as const],
+        [
+          ...navigationModel.markedChatNavigation,
+          ...navigationModel.workProjectThreads,
+          ...navigationModel.codeProjectThreads,
+        ].flatMap(({ threadId, updatedAt }) =>
+          updatedAt === undefined ? [] : [[threadId, updatedAt] as const],
         ),
       ),
     [navigationModel],
@@ -9359,10 +9358,11 @@ function LaunchedShell(
       </main>
     );
   }
-  // A Code turn leaves its thread's record where it was; its last turn is listed apart.
+  // A Code or Work turn leaves its thread's record where it was; its last turn is listed apart.
   const codeSearchLastTurns = searchOpen
     ? lastTurnTimes(codeController.bootstrap?.activity ?? [])
     : undefined;
+  const workSearchLastTurns = searchOpen ? workLastTurnTimes(workNavigation.bootstrap) : undefined;
   // Only assemble the cross-Project list while the dialog is open. The
   // archive reads take precedence over earlier bootstrap lifecycle data.
   const threadSearchThreads: ReadonlyArray<ThreadSearchThread> = !searchOpen
@@ -9402,7 +9402,11 @@ function LaunchedShell(
               title: thread.title,
               ...(thread.projectId === undefined ? {} : { projectId: String(thread.projectId) }),
               lifecycle: thread.lifecycle,
-              updatedAt: threadActivityTime(thread),
+              updatedAt: threadActivityTime<string>({
+                updatedAt: thread.updatedAt,
+                quietUpdate: thread.quietUpdate,
+                lastTurnAt: workSearchLastTurns?.get(String(thread.id)),
+              }),
             }))
           : []),
         ...[

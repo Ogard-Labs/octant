@@ -124,6 +124,29 @@ describe("work thread contracts", () => {
     ).toThrow();
   });
 
+  it("lists when a thread's latest turn last moved on its runtime row, in a navigation read and in a bootstrap", () => {
+    const lastTurnAt = "2026-07-20T22:00:00.000Z";
+    const row = { threadId: ids.thread, executing: false };
+    expect(
+      decodeWorkThreadNavigation({ threads: [threadFixture], runtime: [{ ...row, lastTurnAt }] })
+        .runtime[0]?.lastTurnAt,
+    ).toBe(lastTurnAt);
+    // Absent for a thread that never ran a turn, and from an older host.
+    expect(
+      decodeWorkThreadNavigation({ threads: [threadFixture], runtime: [row] }).runtime[0],
+    ).not.toHaveProperty("lastTurnAt");
+    expect(() =>
+      decodeWorkThreadNavigation({
+        threads: [threadFixture],
+        runtime: [{ ...row, lastTurnAt: "2026-07-20" }],
+      }),
+    ).toThrow();
+    expect(
+      decodeWorkThreadBootstrap({ threads: [threadFixture], runtime: [{ ...row, lastTurnAt }] })
+        .runtime,
+    ).toEqual([{ ...row, lastTurnAt }]);
+  });
+
   it("decodes create-work-thread command and bootstrap", () => {
     const create = decodeWorkThreadCommand({
       kind: "create-work-thread",
