@@ -93,6 +93,7 @@ const FIXED_RESULTS: ReadonlyArray<readonly [formula: string, expected: CanvasSc
   ["=EVEN(3)", 4],
   ["=ODD(2)", 3],
   ["=FACT(5)", 120],
+  ["=FACT(0)", 1],
   ["=COMBIN(5, 2)", 10],
   ["=COMBIN(100000, 2)", 4999950000],
   ["=DEGREES(PI())", 180],
@@ -261,6 +262,8 @@ describe("adopted spreadsheet functions", () => {
   it.each([
     ["=FACT(171)", "#NUM!"],
     ["=FACT(1000000)", "#NUM!"],
+    ["=FACT(-1)", "#NUM!"],
+    ["=FACT(-0.5)", "#NUM!"],
     ["=COMBIN(2, 5)", "#NUM!"],
     ['=REPT("ab", 1000)', "#VALUE!"],
     ['=REPT("ab", -1)', "#VALUE!"],

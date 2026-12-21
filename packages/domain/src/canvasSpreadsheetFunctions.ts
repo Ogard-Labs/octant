@@ -196,12 +196,15 @@ function textLength(arg: SpreadsheetFunctionArgument): number {
   return scalarText(arg).length;
 }
 
-/** A factorial past 170 is not finite; refusing it first keeps the library from recursing that deep. */
+/**
+ * A factorial past 170 is not finite and one below 0 has no value; refusing
+ * both first keeps the library from recursing that deep, or without end.
+ */
 const factorialGuard = (
   args: ReadonlyArray<SpreadsheetFunctionArgument>,
 ): CanvasSpreadsheetErrorCode | undefined => {
   const value = scalarNumber(args[0]);
-  return value !== undefined && Math.abs(value) > MAX_FACTORIAL_ARGUMENT ? "#NUM!" : undefined;
+  return value !== undefined && (value < 0 || value > MAX_FACTORIAL_ARGUMENT) ? "#NUM!" : undefined;
 };
 
 /** Joined text must fit the result cap; checking first keeps a large range from being joined at all. */
