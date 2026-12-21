@@ -13,6 +13,7 @@ import {
   CanvasRefreshReceiptRecorded,
   CanvasVersionAppended,
   decodeCanvasActionResult,
+  decodeCanvasBlock,
   decodeCanvasHistoryOutcome,
   decodeCanvasCreateResult,
   decodeCanvasHtmlImportResult,
@@ -2289,13 +2290,13 @@ describe("canvas routes", () => {
     };
     const still = { ...checkout, blockId: "still" as never, runsScript: undefined };
     // The table the prototype reads, from this same version.
-    const sales = {
-      blockId: "sales" as never,
+    const sales = decodeCanvasBlock({
+      blockId: "sales",
       schemaVersion: CANVAS_SCHEMA_VERSION,
-      kind: "table" as const,
-      columns: [{ id: "offer" as never, label: "Offer", type: "text" as const }],
+      kind: "table",
+      columns: [{ id: "offer", label: "Offer", type: "text" }],
       rows: [["Spring sale"]],
-    };
+    });
     const inlineVisual = {
       blockId: "inline-visual" as never,
       schemaVersion: CANVAS_SCHEMA_VERSION,
