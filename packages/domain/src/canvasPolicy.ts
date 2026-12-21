@@ -586,6 +586,8 @@ function inferStructuralBudgetCode(input: unknown): CanvasPolicyRejectionCode | 
       links?: unknown;
       markers?: unknown;
       routes?: unknown;
+      items?: unknown;
+      connectors?: unknown;
     };
     if (block.kind === "image") imageCount += 1;
     if (block.kind === "video") videoCount += 1;

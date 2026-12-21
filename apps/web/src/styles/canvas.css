@@ -2844,7 +2844,7 @@
 }
 
 .canvas-whiteboard__section-label {
-  font-size: 13px;
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 80%, var(--oct-fg));
   pointer-events: none;
@@ -2865,7 +2865,7 @@
 }
 
 .canvas-whiteboard__connector-label {
-  font-size: 11px;
+  font-size: var(--oct-text-xs);
   text-anchor: middle;
   fill: var(--oct-meta);
   paint-order: stroke;
@@ -2904,23 +2904,17 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.canvas-whiteboard__item,
-.canvas-whiteboard__section {
-  outline: none;
-}
-
 .canvas-whiteboard[data-editable="true"] .canvas-whiteboard__item,
 .canvas-whiteboard[data-editable="true"] .canvas-whiteboard__section-band {
   cursor: move;
 }
 
+/* Keyboard focus wears the shared focus edge. Selection is drawn on the mark
+   itself in the same neutral edge colour, as a treemap's active cell is. */
 .canvas-whiteboard__item[data-selected="true"]
   :is(.canvas-whiteboard__note, .canvas-whiteboard__shape, .canvas-whiteboard__text-hit),
-.canvas-whiteboard__item:focus-visible
-  :is(.canvas-whiteboard__note, .canvas-whiteboard__shape, .canvas-whiteboard__text-hit),
-.canvas-whiteboard__section[data-selected="true"] .canvas-whiteboard__section-area,
-.canvas-whiteboard__section:focus-visible .canvas-whiteboard__section-area {
-  stroke: var(--oct-accent);
+.canvas-whiteboard__section[data-selected="true"] .canvas-whiteboard__section-area {
+  stroke: var(--oct-focus-edge);
   stroke-width: 2;
 }
 
