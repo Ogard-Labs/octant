@@ -3760,6 +3760,10 @@ read-state sync):
 | thread-list     | bytes      | none    | 1,445,309 | first budget, with the person's read state on each row       |
 | thread-list     | statements | none    | 41,272    | first budget, including the read-position lookup per mode    |
 
+The thread list's bytes were raised once more, from 1,445,309 to 1,501,309, for
+a Code thread's last turn on its row: 40 bytes on each row that carries one
+(maintainer decision, 2026-12-21).
+
 Each of these reads also records the plan of the read-position lookup
 (`SELECT thread_id, read_through, marked_unread FROM
 thread_read_position_projection WHERE mode = ?`), a search of
