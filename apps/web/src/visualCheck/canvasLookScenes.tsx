@@ -56,6 +56,20 @@ import {
 import { drawn } from "./surfaceScenes";
 
 /**
+ * StrictMode runs a scene's settle twice at once (`main.tsx`). What a person
+ * does in the scene, such as opening a toggle, runs once for the element it
+ * is done in, and both runs wait for it: a second click would shut what the
+ * first opened.
+ */
+const settledActs = new WeakMap<Element, Promise<void>>();
+function actOnce(within: Element | null, act: () => Promise<void>): Promise<void> {
+  if (within === null) return act();
+  const running = settledActs.get(within) ?? act();
+  settledActs.set(within, running);
+  return running;
+}
+
+/**
  * Each look drawn on one short document in its light and dark schemes, side
  * by side: the heading ladder, running text and a list, a callout, a metric,
  * progress and status, a chart, and a table, so every role a look sets is in
@@ -946,10 +960,12 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-sheet-reading__toggle')();
       // Each look's first metric opens the rows behind it, as a reader would.
-      for (const metrics of document.querySelectorAll(".canvas-metrics")) {
-        metrics.querySelector<HTMLButtonElement>(".canvas-sheet-reading__toggle")?.click();
-      }
-      await drawn('.canvas-view[data-look="dark"] .canvas-chart-drill')();
+      await actOnce(document.querySelector(".visual-check__looks"), async () => {
+        for (const metrics of document.querySelectorAll(".canvas-metrics")) {
+          metrics.querySelector<HTMLButtonElement>(".canvas-sheet-reading__toggle")?.click();
+        }
+        await drawn('.canvas-view[data-look="dark"] .canvas-chart-drill')();
+      });
       await facesLoaded();
     },
   },
@@ -1017,21 +1033,23 @@ export const CANVAS_LOOK_RENDERERS = [
     settled: async () => {
       await drawn('[aria-label="Comment threads"]')();
       // A person adds the heading as a further part, as from the picker.
-      document.querySelector<HTMLElement>('[aria-label="Also on another part"]')?.click();
-      await drawn('[role="option"]')();
-      const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
-        (candidate) => candidate.textContent?.trim() === "Q3 Overview",
-      );
-      option?.dispatchEvent(
-        new PointerEvent("pointerdown", {
-          bubbles: true,
-          button: 0,
-          buttons: 1,
-          pointerType: "mouse",
-        }),
-      );
-      option?.click();
-      await drawn('[aria-label="Also on"] li')();
+      await actOnce(document.querySelector('[aria-label="Comment threads"]'), async () => {
+        document.querySelector<HTMLElement>('[aria-label="Also on another part"]')?.click();
+        await drawn('[role="option"]')();
+        const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
+          (candidate) => candidate.textContent?.trim() === "Q3 Overview",
+        );
+        option?.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            bubbles: true,
+            button: 0,
+            buttons: 1,
+            pointerType: "mouse",
+          }),
+        );
+        option?.click();
+        await drawn('[aria-label="Also on"] li')();
+      });
     },
   },
   {
