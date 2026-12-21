@@ -2106,6 +2106,53 @@ describe("design frame pages", () => {
     expect(html).toContain("Went well");
     expect(html).not.toContain("<marker");
   });
+
+  test("draws a finished document's header, contents, numbered captions, and notes", async () => {
+    start();
+    const blocks = [
+      { blockId: "summary", schemaVersion: 1, kind: "heading", level: 2, text: "Summary" },
+      {
+        blockId: "intro",
+        schemaVersion: 1,
+        kind: "rich-text",
+        text: "Costs fell (Table 1).[1]",
+      },
+      { blockId: "detail", schemaVersion: 1, kind: "heading", level: 3, text: "Costs" },
+      {
+        blockId: "costs",
+        schemaVersion: 1,
+        kind: "table",
+        columns: [{ id: "region", label: "Region", type: "text" }],
+        rows: [["North"]],
+      },
+    ];
+    const created = await create({
+      ...createBody(),
+      document: {
+        ...documentWith(blocks),
+        document: {
+          subtitle: "What changed & why",
+          byline: "Operations",
+          date: "2026-10-04",
+          status: { label: "Draft", tone: "info" },
+          contents: true,
+          figures: [{ blockId: "costs", label: "Table 1", caption: "Cost per parcel" }],
+          notes: [{ number: 1, text: "At constant exchange rates." }],
+        },
+      },
+    });
+    const html = await (await fetch(`${service?.publicUrl}/s/${created.shareId}`)).text();
+    expect(html).toContain('<p class="subtitle">What changed &amp; why</p>');
+    expect(html).toContain("<span>Operations · 4 October 2026</span>");
+    expect(html).toContain('<span class="status tone-info">Draft</span>');
+    expect(html).toContain('<a href="#summary">Summary</a>');
+    expect(html).toContain('<li class="depth-1"><a href="#detail">Costs</a></li>');
+    expect(html).toContain('<p class="caption"><strong>Table 1.</strong> Cost per parcel</p>');
+    expect(html).toContain('<li value="1">At constant exchange rates.</li>');
+    // The contents come before the first block, and the notes after the last.
+    expect(html.indexOf('class="contents"')).toBeLessThan(html.indexOf('id="summary"'));
+    expect(html.indexOf('class="notes"')).toBeGreaterThan(html.indexOf('id="costs"'));
+  });
 });
 
 describe("shared decks", () => {

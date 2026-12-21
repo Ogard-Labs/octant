@@ -196,6 +196,26 @@ uses:
   share version 24, and `react` among those names at share version 26. The
   libraries themselves never leave; the names only tell the viewer what it
   cannot run;
+- a finished document's header (its subtitle, byline, date, and status),
+  whether it begins with contents, each numbered block's label and caption,
+  and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
+  They leave as plain text, each checked for secret-shaped values as a block's
+  text is. A block leaves without its own `figure`, and a prose block's
+  references and footnote calls leave written out ("Figure 2", "[1]"), so the
+  service draws them without reading either. The page setup stays behind: the
+  public link is drawn for the screen;
+- a Canvas or a thread the text names inline, as its name alone
+  ([The document editor and inline references](canvas.md#the-document-editor-and-inline-references)).
+  No `octant:` address or id leaves, so this needs no share version of its
+  own;
+- a sheet's totals, as a last row of values with the total's word in the
+  first column without one ([Working a sheet](canvas.md#working-a-sheet)). A
+  column's validation, banding, and data bars are the grid's tools and stay
+  on the host, so a sheet's tools need no share version of their own;
+- a dashboard without its filters and a chart without its small multiples
+  ([Charts and dashboards](canvas.md#charts-and-dashboards)). A share starts
+  unfiltered and draws a chart's series together, so these need no share
+  version of their own;
 - a whiteboard's notes, text, shapes, connectors, and sections at share
   version 27, as typed data the service draws as SVG without script, with the
   board as a list under it;

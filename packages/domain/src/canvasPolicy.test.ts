@@ -1588,6 +1588,113 @@ describe("design frames", () => {
     );
   });
 
+  it("refuses a sheet's range rule with no bound or a minimum above its maximum", () => {
+    const withRule = (validation: Readonly<Record<string, unknown>>) => ({
+      ...baseDefinition,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blocks: [
+        {
+          blockId: "costs",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "spreadsheet",
+          title: "Costs",
+          sheets: [
+            {
+              sheetId: "plan",
+              name: "Plan",
+              columns: [{ id: "cost", label: "Cost", type: "number", validation }],
+              rows: [{ id: "r1", cells: [120] }],
+            },
+          ],
+        },
+      ],
+    });
+    expect(() =>
+      validateCanvasDefinition(withRule({ kind: "range", minimum: 0, maximum: 100 })),
+    ).not.toThrow();
+    expect(() => validateCanvasDefinition(withRule({ kind: "range", maximum: 100 }))).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(withRule({ kind: "range" })),
+      "spreadsheet-range-rule-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(withRule({ kind: "range", minimum: 5, maximum: 1 })),
+      "spreadsheet-range-rule-refused",
+    );
+  });
+
+  it("refuses a dashboard's filters and a chart's small multiples under a version before 42", () => {
+    const chart = (fields: Readonly<Record<string, unknown>> = {}) => ({
+      blockId: "regions",
+      schemaVersion: 41,
+      kind: "chart",
+      chartType: "line",
+      title: "Every region grew",
+      series: [
+        { seriesId: "north", label: "North", points: [{ x: "Q1", y: 1 }] },
+        { seriesId: "south", label: "South", points: [{ x: "Q1", y: 2 }] },
+      ],
+      ...fields,
+    });
+    const at = (schemaVersion: number, blocks: ReadonlyArray<unknown>) => ({
+      ...baseDefinition,
+      schemaVersion,
+      blocks,
+    });
+    expectPolicyCode(
+      () => validateCanvasDefinition(at(41, [chart({ smallMultiples: true })])),
+      "dashboard-tools-version-refused",
+    );
+    expect(() => validateCanvasDefinition(at(42, [chart({ smallMultiples: true })]))).not.toThrow();
+    expect(() => validateCanvasDefinition(at(41, [chart()]))).not.toThrow();
+  });
+
+  it("refuses a sheet's validation, total, banding, or data bars under a version before 41", () => {
+    const sheet = (
+      schemaVersion: number,
+      extra: Readonly<Record<string, unknown>>,
+      column = {},
+    ) => ({
+      ...baseDefinition,
+      schemaVersion,
+      blocks: [
+        {
+          blockId: "costs",
+          schemaVersion: 40,
+          kind: "spreadsheet",
+          title: "Costs",
+          sheets: [
+            {
+              sheetId: "plan",
+              name: "Plan",
+              columns: [{ id: "cost", label: "Cost", type: "number", ...column }],
+              rows: [{ id: "r1", cells: [120] }],
+              ...extra,
+            },
+          ],
+        },
+      ],
+    });
+    for (const [extra, column] of [
+      [{ banded: false }, {}],
+      [{ dataBars: [{ ruleId: "bars", range: "A1:A1" }] }, {}],
+      [{}, { validation: { kind: "range", minimum: 0 } }],
+      [{}, { total: "count" }],
+    ] as const) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(sheet(40, extra, column)),
+        "spreadsheet-tools-version-refused",
+      );
+      expect(() => validateCanvasDefinition(sheet(41, extra, column))).not.toThrow();
+    }
+    // Text that names a field is text.
+    expect(() =>
+      validateCanvasDefinition(
+        sheet(40, { rows: [{ id: "r1", cells: ['{"total": 3, "banded":true}'] }] }),
+      ),
+    ).not.toThrow();
+  });
+
   it("lets an image block show a kept copy or a capture in Work and Code, never in Chat, and keeps kept copies out of designs", () => {
     const shown = (
       picture: Readonly<Record<string, unknown>>,
@@ -3117,6 +3224,69 @@ describe("dashboard policy", () => {
     );
   });
 
+  it("accepts filters over the one sheet its charts draw from, and refuses any other", () => {
+    const sheet = (blockId: string) => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet",
+      title: blockId,
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" },
+            { id: "amount", label: "Amount", type: "number" },
+          ],
+          rows: [{ id: "r1", cells: ["Jan", 3] }],
+        },
+      ],
+    });
+    const bound = (blockId: string, sheetBlockId = "orders") => ({
+      blockId,
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "bar",
+      title: "January sold",
+      series: [],
+      sourceSheet: {
+        blockId: sheetBlockId,
+        sheetId: "q1",
+        categoryRange: "A1:A1",
+        series: [{ label: "Amount", valueRange: "B1:B1" }],
+      },
+    });
+    const filtered = (filters: ReadonlyArray<string>, cells = ["by-month", "a"]) =>
+      withBlocks([
+        dashboard(
+          cells.map((blockId) => ({ blockId })),
+          { filters },
+        ),
+        sheet("orders"),
+        sheet("returns"),
+        bound("by-month"),
+        bound("returned", "returns"),
+        tile("a"),
+      ]);
+    expect(() => validateCanvasDefinition(filtered(["month"]))).not.toThrow();
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["month"], ["by-month", "returned"])),
+      "dashboard-filter-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["month"], ["a"])),
+      "dashboard-filter-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["region"])),
+      "dashboard-filter-refused",
+    );
+    expectPolicyCode(
+      () => validateCanvasDefinition(filtered(["month", "month"])),
+      "dashboard-filter-refused",
+    );
+  });
+
   it("refuses a span wider than the grid", () => {
     expectPolicyCode(
       () =>
@@ -3151,6 +3321,83 @@ describe("dashboard policy", () => {
         }),
       "unsupported-schema-version",
     );
+  });
+});
+
+describe("cross-references in a finished document", () => {
+  const chart = {
+    blockId: "growth",
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    kind: "chart",
+    chartType: "line",
+    series: [{ seriesId: "s", label: "Signups", points: [{ x: "Q1", y: 3 }] }],
+    figure: { caption: "Signups by quarter" },
+  };
+
+  it("admits text that refers to a block the document holds, and ignores one inside code", () => {
+    const definition = validateCanvasDefinition(
+      withBlocks([
+        richText("intro", "See [the chart](#block-growth); `[x](#block-gone)` is code."),
+        chart,
+      ]),
+    );
+    expect(definition.blocks).toHaveLength(2);
+  });
+
+  it("refuses text that refers to a block the document does not hold", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([richText("intro", "See [the chart](#block-missing)."), chart]),
+        ),
+      "unknown-cross-reference",
+    );
+  });
+
+  it("refuses a footnote with nothing to read, one past the share's length, or too many", () => {
+    const note = (definitions: string) =>
+      validateCanvasDefinition(withBlocks([richText("intro", `Text[^a]\n\n${definitions}`)]));
+    expectPolicyCode(() => note("[^a]:"), "footnote-empty");
+    expectPolicyCode(() => note(`[^a]: ${"x".repeat(4_001)}`), "footnote-too-long");
+    const many = Array.from({ length: 513 }, (_, index) => `[^n${String(index)}]: Note.`);
+    expectPolicyCode(() => note(many.join("\n")), "footnotes-budget-exceeded");
+    expect(note(`[^a]: ${"x".repeat(4_000)}`).blocks).toHaveLength(1);
+  });
+
+  it("leaves an earlier document's fragment links as they were written", () => {
+    const older = (block: Record<string, unknown>) => ({ ...block, schemaVersion: 38 });
+    const definition = validateCanvasDefinition({
+      ...baseDefinition,
+      schemaVersion: 38,
+      blocks: [older(richText("intro", "See [above](#block-missing)."))],
+    });
+    expect(definition.blocks).toHaveLength(1);
+  });
+
+  it("refuses a document setup or a figure caption under a version before 39", () => {
+    const plain = {
+      blockId: "growth",
+      schemaVersion: 38,
+      kind: "chart",
+      chartType: "line",
+      series: chart.series,
+    };
+    const at = (schemaVersion: number, fields: Readonly<Record<string, unknown>>) => ({
+      ...baseDefinition,
+      schemaVersion,
+      blocks: [plain],
+      ...fields,
+    });
+    const setup = { document: { subtitle: "What changed" } };
+    const captioned = { blocks: [{ ...chart, schemaVersion: 38 }] };
+    for (const fields of [setup, captioned]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(at(38, fields)),
+        "finished-document-version-refused",
+      );
+      expect(() => validateCanvasDefinition(at(39, fields))).not.toThrow();
+    }
+    expect(() => validateCanvasDefinition(at(38, {}))).not.toThrow();
   });
 });
 
@@ -5152,5 +5399,46 @@ describe("whiteboard validation", () => {
       () => validateCanvasDefinition(withBlocks([{ ...board, items, connectors: [] }])),
       "node-budget-exceeded",
     );
+  });
+});
+
+describe("inline references in a document's text", () => {
+  const canvasId = "6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b";
+
+  it("admits a Canvas or a thread named inline, and an octant: address inside code", () => {
+    const definition = validateCanvasDefinition(
+      withBlocks([
+        richText(
+          "intro",
+          `See [the plan](octant:canvas/${canvasId}) and [the review](octant:thread/${canvasId}); \`<octant:anything>\` is code. Octant: the app.`,
+        ),
+      ]),
+    );
+    expect(definition.blocks).toHaveLength(1);
+  });
+
+  it("refuses any other octant: address, wherever Markdown reads one", () => {
+    for (const text of [
+      `See [a file](octant:file/${canvasId}).`,
+      "See [the plan](octant:canvas/not-an-id).",
+      `See <octant:canvas/${canvasId}>.`,
+      `See [the plan][p].\n\n[p]: octant:canvas/${canvasId}`,
+    ]) {
+      expectPolicyCode(
+        () => validateCanvasDefinition(withBlocks([richText("intro", text)])),
+        "malformed-inline-reference",
+      );
+    }
+  });
+
+  it("leaves an earlier document's octant: links as they were written", () => {
+    const definition = validateCanvasDefinition({
+      ...baseDefinition,
+      schemaVersion: 39,
+      blocks: [
+        { ...richText("intro", `See [a file](octant:file/${canvasId}).`), schemaVersion: 39 },
+      ],
+    });
+    expect(definition.blocks).toHaveLength(1);
   });
 });

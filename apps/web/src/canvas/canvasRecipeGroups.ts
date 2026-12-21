@@ -1,7 +1,8 @@
 /**
  * The groups New Canvas shows its starting points in. A recipe carries no
  * category of its own, so the renderer keeps this small table keyed by the
- * in-tree recipe ids; an id it does not know, such as one a skill adds, goes
+ * in-tree recipe ids and the host's quick starts (a blank document, sheet,
+ * or presentation); an id it does not know, such as one a skill adds, goes
  * in the skills group with the templates skills offer, and the person's own
  * templates in the last group. Each of those shows only when it has
  * something.
@@ -34,7 +35,15 @@ const GROUPS: ReadonlyArray<CanvasStartGroupDefinition> = [
   {
     id: "documents",
     label: "Documents",
-    ids: [BLANK_START, "memo", "article", "research-brief", "design-brief", "audit-report"],
+    ids: [
+      BLANK_START,
+      "quick-start-document",
+      "memo",
+      "article",
+      "research-brief",
+      "design-brief",
+      "audit-report",
+    ],
   },
   {
     id: "engineering",
@@ -53,7 +62,15 @@ const GROUPS: ReadonlyArray<CanvasStartGroupDefinition> = [
   {
     id: "slides-and-data",
     label: "Slides and data",
-    ids: ["slide-deck", "data-deck", "dashboard", "spreadsheet-model", "route-itinerary"],
+    ids: [
+      "quick-start-presentation",
+      "quick-start-sheet",
+      "slide-deck",
+      "data-deck",
+      "dashboard",
+      "spreadsheet-model",
+      "route-itinerary",
+    ],
   },
   {
     id: "design",

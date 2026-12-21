@@ -24,6 +24,11 @@ import { RemotePairingView } from "./RemotePairingView";
 import { RemoteShellView } from "./RemoteShellView";
 import { canvasFixture } from "../canvas/test-fixtures";
 
+// The Canvas these tests open holds code, which colours itself through the
+// editor's engine. The engine does not run in jsdom, and starting it can
+// outlive the test and query a missing OS theme.
+vi.mock("../code/monacoRuntime", () => ({ colorizeCode: async () => undefined }));
+
 const hostId = decodeStableHostId(HOST_ID);
 const now = "2026-08-03T00:00:00.000Z";
 const providerInstanceId = "10000000-0000-4000-8000-000000000001";

@@ -4,6 +4,20 @@ import type { SceneMeta } from "./sceneList";
 /** The scenes that draw diagrams and maps, and plans and math, in a look. */
 export const CANVAS_LOOK_BOARDS_SCENE = "canvas-look-boards";
 export const CANVAS_LOOK_PLANS_SCENE = "canvas-look-plans";
+/** A finished document: header, contents, numbered figures, references, and notes. */
+export const CANVAS_FINISHED_DOCUMENT_SCENE = "canvas-finished-document";
+/** The document editor open on text with each form it edits and a reference. */
+export const CANVAS_DOCUMENT_EDITOR_SCENE = "canvas-document-editor";
+/** A sheet with its tools: formats, a totals row, banding, data bars, and a marked value. */
+export const CANVAS_SHEET_TOOLS_SCENE = "canvas-sheet-tools";
+/** A dashboard with its filters, a chart drawn from its sheet, and small multiples. */
+export const CANVAS_DASHBOARD_TOOLS_SCENE = "canvas-dashboard-tools";
+/** New Canvas with its quick starts beside Blank, and Import document… in its footer. */
+export const CANVAS_CREATE_STARTS_SCENE = "canvas-create-starts";
+/** The Import document form before a file is chosen. */
+export const CANVAS_DOCUMENT_IMPORT_SCENE = "canvas-document-import";
+/** A sheet drawn for paper, as a PDF prints it: every row, the header, the totals. */
+export const CANVAS_SHEET_PAPER_SCENE = "canvas-sheet-paper";
 
 /**
  * One scene for each of Octant's looks, its light and dark schemes side by
@@ -15,4 +29,11 @@ export const CANVAS_LOOK_SCENES: ReadonlyArray<SceneMeta> = [
   ...CANVAS_LOOK_IDS.map((look) => ({ id: `canvas-look-${look}` })),
   { id: CANVAS_LOOK_BOARDS_SCENE },
   { id: CANVAS_LOOK_PLANS_SCENE },
+  { id: CANVAS_FINISHED_DOCUMENT_SCENE },
+  { id: CANVAS_DOCUMENT_EDITOR_SCENE },
+  { id: CANVAS_SHEET_TOOLS_SCENE },
+  { id: CANVAS_DASHBOARD_TOOLS_SCENE },
+  { id: CANVAS_CREATE_STARTS_SCENE },
+  { id: CANVAS_DOCUMENT_IMPORT_SCENE },
+  { id: CANVAS_SHEET_PAPER_SCENE },
 ];

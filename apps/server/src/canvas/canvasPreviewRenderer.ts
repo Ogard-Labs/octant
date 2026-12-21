@@ -13,6 +13,13 @@ import {
   defaultWorkspaceFrameTheme,
   renderWorkspaceThemeStyleTags,
 } from "@octant/domain";
+import { canvasPageContentWidthPx } from "@octant/domain/canvas-document-policy";
+import {
+  canvasPdfContentWidth,
+  canvasPdfLayout,
+  canvasPdfOnePageFit,
+  type CanvasPdfLayout,
+} from "@octant/domain/canvas-pdf-layout";
 import { DEFAULT_BROWSER_EXECUTABLE_CANDIDATES } from "../browser/playwrightBrowserRuntime";
 import {
   CANVAS_DECK_PRINT_SLIDE_SELECTOR,
@@ -341,6 +348,8 @@ export function createPlaywrightCanvasPreviewRenderer(
     readonly designAssets: ReadonlyArray<CanvasPreviewDesignAssets>;
     readonly designPages: ReadonlyArray<CanvasPreviewDesignPage>;
     readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution> | undefined;
+    /** Draws the page for paper, as a PDF prints it. */
+    readonly paper?: boolean;
     /** Draws this deck's slides instead of the document. */
     readonly deckBlockId?: CanvasBlockId;
   }): Promise<string | undefined> {
@@ -362,6 +371,7 @@ export function createPlaywrightCanvasPreviewRenderer(
       ...(input.lookFonts === undefined || input.lookFonts.length === 0
         ? {}
         : { lookFonts: input.lookFonts }),
+      ...(input.paper === true ? { paper: true } : {}),
       ...(input.deckBlockId === undefined ? {} : { deckBlockId: input.deckBlockId }),
     });
   }
@@ -733,6 +743,9 @@ export function createPlaywrightCanvasPreviewRenderer(
         | { readonly kind: "preview"; readonly html: string };
       let viewport: { readonly width: number; readonly height: number };
       let designPages: ReadonlyArray<{ readonly html: string }>;
+      // How a Canvas without a page setup lies on paper; undefined for
+      // anything but such a Canvas's PDF.
+      let pdfLayout: CanvasPdfLayout | undefined = undefined;
       if (subject.kind === "frames") {
         if (subject.frames.length === 0) return { kind: "unavailable", reason: "failed" };
         opened = {
@@ -754,14 +767,26 @@ export function createPlaywrightCanvasPreviewRenderer(
           designAssets: subject.designAssets ?? [],
           designPages: pages,
           lookFonts: subject.lookFonts,
+          // On paper a sheet prints every row of every sheet, not the rows
+          // its grid would show in view.
+          paper: request.format === "pdf",
         });
         if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };
         opened = { kind: "preview", html };
+        const pageSetup = subject.definition.document?.page;
+        pdfLayout =
+          request.format === "pdf" && pageSetup === undefined
+            ? canvasPdfLayout(subject.definition.blocks)
+            : undefined;
         viewport = {
           width:
-            request.format === "pdf"
-              ? CANVAS_EXPORT_DOCUMENT_PDF_WIDTH
-              : CANVAS_EXPORT_DOCUMENT_PICTURE_WIDTH,
+            request.format !== "pdf"
+              ? CANVAS_EXPORT_DOCUMENT_PICTURE_WIDTH
+              : pageSetup !== undefined
+                ? canvasPageContentWidthPx(pageSetup)
+                : pdfLayout?.kind === "flow" && !pdfLayout.landscape
+                  ? CANVAS_EXPORT_DOCUMENT_PDF_WIDTH
+                  : canvasPdfContentWidth(true),
           height: 600,
         };
         designPages = pages;
@@ -831,11 +856,44 @@ export function createPlaywrightCanvasPreviewRenderer(
               margin: NO_MARGIN,
             }),
           ];
+        } else if (
+          request.format === "pdf" &&
+          subject.kind === "document" &&
+          subject.definition.document?.page !== undefined
+        ) {
+          // A document with a page setup prints on the paper its page rules
+          // name, with their margins, running header and footer, and page
+          // numbers drawn in the page's own margin boxes.
+          files = [await tab.pdf({ printBackground: true, preferCSSPageSize: true })];
         } else if (request.format === "pdf") {
+          // A dashboard or a diagram prints on one page: laid out at the
+          // width inside a landscape page's margins, as the viewport already
+          // is, then shrunk to fit if it is taller than the page.
+          const layout: CanvasPdfLayout = pdfLayout ?? { kind: "flow", landscape: false };
+          let landscape = layout.kind === "flow" && layout.landscape;
+          if (layout.kind === "one-page") {
+            const box = await tab.locator(".canvas-preview-page").boundingBox();
+            const fit = canvasPdfOnePageFit(layout.shape, {
+              width: viewport.width,
+              height: Math.ceil((box?.y ?? 0) + (box?.height ?? 1)),
+            });
+            landscape = fit.landscape;
+            await tab.evaluate(
+              ({ width, zoom }) => {
+                const page = document.querySelector<HTMLElement>(".canvas-preview-page");
+                if (page === null) return;
+                page.style.width = `${String(width)}px`;
+                page.style.zoom = String(zoom);
+              },
+              { width: viewport.width, zoom: fit.zoom },
+            );
+          }
           files = [
             await tab.pdf({
               printBackground: true,
               format: "A4",
+              landscape,
+              ...(layout.kind === "one-page" ? { pageRanges: "1" } : {}),
               margin: {
                 top: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
                 right: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
@@ -954,6 +1012,7 @@ export function canvasPreviewPageWithInput(
     readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
     readonly designPages?: ReadonlyArray<{ readonly blockId: string; readonly path: string }>;
     readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
+    readonly paper?: boolean;
     /** The page draws this deck's slides instead of the document. */
     readonly deckBlockId?: CanvasBlockId;
   },

@@ -28,6 +28,7 @@ import type { DesignSystemComponentEntry } from "@octant/contracts/design-system
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
+  decodeCanvasBlock,
   decodeCanvasBlockId,
   decodeCanvasNodeId,
   decodeCanvasPlanTaskId,
@@ -106,6 +107,8 @@ import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueu
 import {
   canvasCommentAgentPrompt,
   canvasCommentAttemptKey,
+  canvasCommentsAgentPrompt,
+  canvasCommentsAttemptKey,
   enqueueCanvasCommentTurn,
 } from "./canvasCommentAgentTurn";
 import type {
@@ -149,6 +152,13 @@ import {
 } from "./studio/designStudioHostValue";
 import type { CanvasAttachElementCallback } from "./blocks/CanvasBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
+import type { RichTextBlockInsert } from "./editor/RichTextEditor";
+import { CanvasInlineReferencesContext } from "./references/canvasInlineReferences";
+import {
+  useCanvasInlineReferences,
+  useInlineReferenceSearch,
+  type CanvasOpenRequest,
+} from "./references/useCanvasInlineReferences";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
 import {
   readWorkspaceFrameTheme,
@@ -251,6 +261,27 @@ export interface CanvasWorkspaceTabProps {
    * providers. Absent, Studio offers no directions.
    */
   readonly providerGroups?: ReadonlyArray<PickerGroup>;
+  /** Opens a Canvas the document names, once the host has said this window may. */
+  readonly onOpenCanvas?: ((request: CanvasOpenRequest) => void) | undefined;
+}
+
+/** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
+function starterBlock(kind: RichTextBlockInsert): CanvasBlock {
+  const blockId = `${kind}-${globalThis.crypto.randomUUID()}`;
+  return decodeCanvasBlock(
+    kind === "callout"
+      ? { blockId, schemaVersion: CANVAS_SCHEMA_VERSION, kind, tone: "info", text: "Note" }
+      : {
+          blockId,
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind,
+          columns: [
+            { id: "column-1", label: "Column 1", type: "text" },
+            { id: "column-2", label: "Column 2", type: "text" },
+          ],
+          rows: [[null, null]],
+        },
+  );
 }
 
 /** Hands the tool's own toolbar up to the bar that hosts it; it never folds. */
@@ -315,6 +346,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const [commentThreads, setCommentThreads] = useState<ReadonlyArray<CanvasCommentThread>>([]);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  // Reading view sets a long document at a wider measure and larger type. It
+  // is this tab's view and changes nothing the Canvas stores.
+  const [readingView, setReadingView] = useState(false);
   const [previewStress, setPreviewStress] = useState<CanvasPreviewStressState>(
     DEFAULT_CANVAS_PREVIEW_STRESS,
   );
@@ -1348,6 +1382,12 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     void loadExportOffers();
   }, [editSession.discard, loadCanvas, loadExportOffers, loadHistory]);
 
+  const inlineReferences = useCanvasInlineReferences(props.client, props.onOpenCanvas);
+  const searchReferences = useInlineReferenceSearch(
+    props.client,
+    props.tab.projectId,
+    String(props.tab.canvasId),
+  );
   const documentEditRuntime = useMemo<CanvasDocumentEditRuntime | undefined>(() => {
     if (!isHeadSelected || reviseBase === null || reviseDocument === undefined) return undefined;
     return {
@@ -1384,6 +1424,27 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           };
         });
       },
+      onInsertBlockAfter: (blockId, kind) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const next = [...current.blocks];
+          next.splice(index + 1, 0, starterBlock(kind));
+          return { ...current, blocks: next };
+        });
+      },
+      onAddBlockAfter: (blockId, added) => {
+        editSession.edit((current) => {
+          if (current === undefined) return current;
+          const index = current.blocks.findIndex((block) => String(block.blockId) === blockId);
+          if (index === -1) return current;
+          const next = [...current.blocks];
+          next.splice(index + 1, 0, added);
+          return { ...current, blocks: next };
+        });
+      },
+      ...(searchReferences === undefined ? {} : { searchReferences }),
       onMoveBlock: (blockId, direction) => {
         editSession.edit((current) => {
           if (current === undefined) return current;
@@ -1416,6 +1477,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     props.tab.mode,
     reviseBase,
     reviseDocument,
+    searchReferences,
   ]);
 
   const headSequence = history.reduce(
@@ -2119,6 +2181,41 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           },
         };
 
+  // Every open comment in one turn, with the whole Canvas as its context.
+  const onAddressComments =
+    onSendToAgent === undefined ||
+    queueClient === undefined ||
+    reviseBase === null ||
+    selectedVersionId === undefined
+      ? undefined
+      : async (
+          threads: ReadonlyArray<{
+            readonly thread: CanvasCommentThread;
+            readonly anchorLabel: string;
+          }>,
+        ) => {
+          const sent = await enqueueCanvasCommentTurn(queueClient, {
+            mode: reviseBase.mode,
+            threadId: String(reviseBase.originThreadId),
+            prompt: canvasCommentsAgentPrompt({
+              definition,
+              canvasId: String(props.tab.canvasId),
+              sequence: expectedSequence,
+              threads,
+            }),
+            attemptKey: canvasCommentsAttemptKey(threads.map(({ thread }) => thread.comment)),
+            canvasSelection: {
+              canvasId: props.tab.canvasId,
+              versionId: selectedVersionId,
+              sequence: expectedSequence,
+              displayName: definition.title,
+              scope: "whole-canvas" as const,
+            },
+          });
+          return sent.status === "sent"
+            ? ({ status: "sent", canvasSequence: expectedSequence } as const)
+            : sent;
+        };
   // A choice is answered from the head, in the Canvas's own thread, as the
   // person's ordinary message: the same queue a composer send uses, so it runs
   // now on an idle thread or waits behind a running turn, under that thread's
@@ -2925,6 +3022,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           Outline
         </OctantButton>
       ) : null}
+      {!isStudioDocument &&
+      displayedDefinition.blocks.some((block) => block.kind === "rich-text") ? (
+        <OctantButton
+          aria-pressed={readingView}
+          onClick={() => setReadingView((on) => !on)}
+          type="button"
+          variant={readingView ? "secondary" : "ghost"}
+        >
+          Reading view
+        </OctantButton>
+      ) : null}
       {isHeadSelected && (editSession.canUndo || editSession.canRedo || editSession.dirty) ? (
         <div className="canvas-workspace-tab__edit-controls">
           <OctantButton
@@ -3125,6 +3233,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       <div
         className="canvas-workspace-tab__body"
         data-tools={commentsAvailable && !isStudioDocument ? "true" : "false"}
+        data-reading={readingView && !isStudioDocument ? "true" : undefined}
         data-column={
           displayedDefinition.blocks.every((block) => PROSE_COLUMN_KINDS.has(block.kind))
             ? "prose"
@@ -3233,72 +3342,74 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           tool={activeTool}
         >
           <DesignStudioHostContext.Provider value={studioHost}>
-            <CanvasView
-              input={canvasViewInput}
-              {...(actionRuntime === undefined ? {} : { actionRuntime })}
-              {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-              {...(planRuntime === undefined ? {} : { planRuntime })}
-              {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-              {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-              {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-              {...(videoRuntime === undefined ? {} : { videoRuntime })}
-              {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-              {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-              agentEditing={isAgentEditing}
-              {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
-              {...(htmlFile === undefined
-                ? {}
-                : {
-                    onQuickExport: (format) => {
-                      void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
-                    },
-                  })}
-              previewStress={previewStress}
-              {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
-                ? {
-                    onAttachElement: ((target) => {
-                      props.onAttachContext?.(
-                        decodeCanvasContextSelection({
-                          id: globalThis.crypto.randomUUID(),
-                          canvasId: props.tab.canvasId,
-                          versionId: selectedVersionId,
-                          sequence: expectedSequence,
-                          displayName: definition.title,
-                          scope: "element",
-                          target:
-                            target.kind === "node"
-                              ? {
-                                  kind: "node",
-                                  blockId: target.blockId,
-                                  nodeId: target.nodeId,
-                                  label: target.label,
-                                }
-                              : {
-                                  kind: "frame",
-                                  blockId: target.blockId,
-                                  frameId: target.frameId,
-                                  label: target.label,
-                                },
-                        }),
-                      );
-                    }) satisfies CanvasAttachElementCallback,
-                  }
-                : {})}
-              choiceRuntime={choiceRuntime}
-              {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
-              {...(pinToHome === undefined ? {} : { pinToHome })}
-              {...(commentsAvailable
-                ? {
-                    comments: {
-                      openCounts,
-                      openRowCounts,
-                      openNodeCounts,
-                      marks,
-                      onOpen: openCommentsOn,
-                    },
-                  }
-                : {})}
-            />
+            <CanvasInlineReferencesContext.Provider value={inlineReferences}>
+              <CanvasView
+                input={canvasViewInput}
+                {...(actionRuntime === undefined ? {} : { actionRuntime })}
+                {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+                {...(planRuntime === undefined ? {} : { planRuntime })}
+                {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+                {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+                {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+                {...(videoRuntime === undefined ? {} : { videoRuntime })}
+                {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+                {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+                agentEditing={isAgentEditing}
+                {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+                {...(htmlFile === undefined
+                  ? {}
+                  : {
+                      onQuickExport: (format) => {
+                        void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
+                      },
+                    })}
+                previewStress={previewStress}
+                {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+                  ? {
+                      onAttachElement: ((target) => {
+                        props.onAttachContext?.(
+                          decodeCanvasContextSelection({
+                            id: globalThis.crypto.randomUUID(),
+                            canvasId: props.tab.canvasId,
+                            versionId: selectedVersionId,
+                            sequence: expectedSequence,
+                            displayName: definition.title,
+                            scope: "element",
+                            target:
+                              target.kind === "node"
+                                ? {
+                                    kind: "node",
+                                    blockId: target.blockId,
+                                    nodeId: target.nodeId,
+                                    label: target.label,
+                                  }
+                                : {
+                                    kind: "frame",
+                                    blockId: target.blockId,
+                                    frameId: target.frameId,
+                                    label: target.label,
+                                  },
+                          }),
+                        );
+                      }) satisfies CanvasAttachElementCallback,
+                    }
+                  : {})}
+                choiceRuntime={choiceRuntime}
+                {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+                {...(pinToHome === undefined ? {} : { pinToHome })}
+                {...(commentsAvailable
+                  ? {
+                      comments: {
+                        openCounts,
+                        openRowCounts,
+                        openNodeCounts,
+                        marks,
+                        onOpen: openCommentsOn,
+                      },
+                    }
+                  : {})}
+              />
+            </CanvasInlineReferencesContext.Provider>
           </DesignStudioHostContext.Provider>
           {homePinStatus === undefined ? null : (
             <p className="sr-only" role="status">
@@ -3354,6 +3465,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               }}
               onShowChange={(versionId) => void openShowChangeForVersion(versionId)}
               {...(onSendToAgent === undefined ? {} : { onSendToAgent })}
+              {...(onAddressComments === undefined ? {} : { onAddressComments })}
               {...(focusedBlockId === undefined ? {} : { focusedBlockId })}
               {...(focusedRowId === undefined ? {} : { focusedRowId })}
               {...(focusedPart === undefined ? {} : { focusedPart })}

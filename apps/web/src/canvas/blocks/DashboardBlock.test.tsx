@@ -121,3 +121,69 @@ describe("dashboard layout", () => {
     expect(screen.getByRole("heading", { level: 6, name: "Snapshot board" })).toBeVisible();
   });
 });
+
+describe("dashboard filters", () => {
+  const block = (value: Record<string, unknown>) =>
+    decodeCanvasBlock({ schemaVersion: CANVAS_SCHEMA_VERSION, ...value });
+  const blocks = [
+    block({
+      blockId: "orders",
+      kind: "spreadsheet",
+      title: "Order book",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" },
+            { id: "region", label: "Region", type: "text" },
+            { id: "amount", label: "Amount", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["Jan", "North", 100] },
+            { id: "r2", cells: ["Feb", "South", 250] },
+            { id: "r3", cells: ["Mar", "North", 40] },
+          ],
+        },
+      ],
+    }),
+    block({
+      blockId: "by-month",
+      kind: "chart",
+      chartType: "bar",
+      title: "February sold most",
+      series: [],
+      sourceSheet: {
+        blockId: "orders",
+        sheetId: "q1",
+        categoryRange: "A1:A3",
+        series: [{ label: "Amount", valueRange: "C1:C3" }],
+      },
+    }),
+    block({ blockId: "tile", kind: "metric", label: "Open orders", value: 12 }),
+    block({
+      blockId: "board",
+      kind: "dashboard",
+      title: "Orders",
+      cells: [{ blockId: "by-month" }, { blockId: "tile" }],
+      filters: ["region"],
+    }),
+  ];
+
+  it("starts at All, then draws the bound chart over the picked rows and marks the cell it misses", async () => {
+    const user = userEvent.setup();
+    render(<CanvasDocument definition={{ ...canvasFixture, blocks }} />);
+    const region = screen.getByRole("region", { name: "Orders" });
+    const picker = within(region).getByRole("combobox", { name: "Region" });
+    expect(picker).toHaveTextContent("All");
+    expect(within(region).getByLabelText("Amount: 250")).toBeInTheDocument();
+    expect(within(region).queryByText("The filters do not apply here.")).toBeNull();
+
+    await user.click(picker);
+    await user.click(await screen.findByRole("option", { name: "North" }));
+
+    expect(within(region).queryByLabelText("Amount: 250")).toBeNull();
+    expect(within(region).getByLabelText("Amount: 40")).toBeInTheDocument();
+    expect(within(region).getByText("The filters do not apply here.")).toBeVisible();
+  });
+});

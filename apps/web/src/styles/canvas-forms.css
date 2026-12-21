@@ -383,6 +383,32 @@
   color: var(--oct-muted);
 }
 
+/* A file is chosen with Octant's own button; the line beside it names the
+   file in Octant's words, and a long name ends in an ellipsis. */
+.canvas-import-file {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  min-width: 0;
+}
+
+.canvas-import-file > button {
+  flex: none;
+}
+
+.canvas-import-file__chosen {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-import-file__chosen[data-chosen] {
+  color: var(--oct-fg);
+}
+
 .canvas-html-import__paste {
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);

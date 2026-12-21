@@ -10,9 +10,10 @@ import {
 import { CANVAS_LOOKS } from "@octant/domain/canvas-looks";
 import { CANVAS_LOOK_TOKENS } from "@octant/domain/canvas-library-policy";
 
-// What the Canvas tool's `describe` returns for guide "look", "template", and
-// "deck": how an agent makes a look or a template for the person to keep, and
-// how it makes a deck that looks designed on every slide.
+// What the Canvas tool's `describe` returns for guide "look", "template",
+// "document", and "deck": how an agent makes a look or a template for the
+// person to keep, how it finishes a document, and how it makes a deck that
+// looks designed on every slide.
 // These answers are read only when asked for, so they stay out of the tool's
 // always-visible definition and its size budget.
 
@@ -111,6 +112,56 @@ export function canvasTemplateAuthoringGuide() {
   return {
     templateGuide: `${TEMPLATE_KEEPS}\nCreate the template as a Canvas with a look (a preset, or your own { name, brand }; describe with guide "look"), check it with preview at the width it will be read, and fix what you see. When it is right, ask the person to save it: they choose Save as template… in the Canvas's More menu. Only they can. When you made more than one, let the person choose: ${CHOICE_OFFER}`,
     kinds: CANVAS_TEMPLATE_KINDS.map((kind) => ({ kind, make: TEMPLATE_KIND_GUIDES[kind] })),
+  };
+}
+
+const DOCUMENT_SETUP_SHAPE = {
+  subtitle: "optional: one line under the title",
+  byline: "optional: who wrote it, as it should read",
+  date: "optional: YYYY-MM-DD, written in the reader's long form",
+  status:
+    'optional: { label, tone } with tone neutral, info, success, warning, or danger ("Draft", "Approved")',
+  contents:
+    "optional: true to begin with a contents list of the headings, once there are two or more",
+  page: 'optional: { size: "a4" | "letter", margins?: "narrow" | "normal" | "wide", cover?: true, header?, footer?, pageNumbers?: true } for paper and PDF',
+};
+
+const DOCUMENT_CRAFT = [
+  "1. Give the document its header with document on create or revise (revise with document alone keeps the blocks; an empty document takes the setup away). The Canvas title is the document's title.",
+  '2. Number a figure or table by giving its block a figure: { caption, numbering?: "figure" | "table" } (tables default to table). Images, charts, tables, display math, and the diagram kinds take one. The host numbers them in reading order and renumbers as blocks move.',
+  '3. Refer to a block from text with a link to its fragment, as in "see [the chart](#block-revenue-chart)". A numbered block reads as its number ("Figure 2") on screen and in every export; another keeps your words. A link to a block the document does not hold is refused.',
+  '4. Footnotes are GitHub footnotes inside a rich-text or callout block: "[^cost]" where it is cited and "[^cost]: The note." on its own line in the same block. The host numbers them across the document and sets them at its end, and as footnotes in Word.',
+  "5. Keep one heading ladder without skipped levels, paragraphs under 150 words, tables that fit the page, and a description on every image. preview warns about each.",
+  "6. For paper, set page: a cover puts the header alone on the first page; header and footer are short running text; pageNumbers prints page / pages. Figures, tables, callouts, and metric rows stay whole on a page, and a heading stays with what follows it.",
+  '7. Name another Canvas or a thread inline with a link to it: "[Q3 plan](octant:canvas/<canvasId>)" or "[Pricing review](octant:thread/<threadId>)", with an id you were given. A reader who may open it sees a reference; anyone else, and every share and export, reads the name. Any other octant: link is refused.',
+].join("\n");
+
+/** The guide `describe` returns for guide "document". */
+export function canvasDocumentAuthoringGuide() {
+  return {
+    documentGuide: `A finished document reads as one: a header, numbered figures it refers to, footnotes, and a page setup when it will be printed.\n${DOCUMENT_CRAFT}`,
+    document: DOCUMENT_SETUP_SHAPE,
+    example: {
+      document: {
+        subtitle: "What changed in the third quarter and what we do next",
+        byline: "Finance team",
+        date: "2026-10-04",
+        status: { label: "Draft", tone: "info" },
+        contents: true,
+        page: { size: "a4", cover: true, footer: "Internal", pageNumbers: true },
+      },
+      blocks: [
+        {
+          kind: "rich-text",
+          text: "Revenue grew in every region ([the regional chart](#block-regions)).[^fx]\n\n[^fx]: At constant exchange rates.",
+        },
+        {
+          kind: "chart",
+          blockId: "regions",
+          figure: { caption: "Revenue by region, third quarter" },
+        },
+      ],
+    },
   };
 }
 

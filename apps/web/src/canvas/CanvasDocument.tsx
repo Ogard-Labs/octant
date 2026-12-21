@@ -1,7 +1,26 @@
-import type { CanvasBlock, CanvasBlockId, CanvasDefinition } from "@octant/contracts/canvas";
+import type {
+  CanvasBlock,
+  CanvasBlockId,
+  CanvasDefinition,
+  CanvasStatusTone,
+} from "@octant/contracts/canvas";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
 import { CanvasLookContext } from "./canvasLookContext";
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
+import {
+  canvasBlockAnchorId,
+  canvasDocumentDateLabel,
+  canvasDocumentOutline,
+  canvasDocumentProse,
+  canvasDocumentShowsContents,
+  canvasFootnoteAnchorId,
+  canvasPrintPageCss,
+  canvasResolveCrossReferences,
+  canvasResolvedProse,
+  type CanvasDocumentProse,
+} from "@octant/domain/canvas-document-policy";
+import { CanvasDocumentProseContext } from "./canvasDocumentProseContext";
+import { Markdown } from "../markdown/Markdown";
 import { MessageSquare, Pin } from "../ui/icons";
 import type { CanvasActionBlock } from "@octant/contracts/canvas-actions";
 import { canvasReadingOrder, type CanvasReadingItem } from "@octant/domain/canvas-dashboard-layout";
@@ -12,6 +31,7 @@ import { CanvasBlockRenderer, type CanvasAttachElementCallback } from "./blocks/
 import type { CanvasPreviewStressState } from "./canvasPreviewState";
 import { CanvasLayoutGroup } from "./blocks/LayoutGroups";
 import { DashboardBlock } from "./blocks/DashboardBlock";
+import { DashboardFilterNote, DashboardFilters } from "./blocks/DashboardFilters";
 import { FlowBoard } from "./blocks/FlowBoard";
 import { DeckBlock } from "./blocks/DeckBlock";
 import type { DiagramBoardLayoutRuntime } from "./blocks/DiagramBoard";
@@ -168,6 +188,10 @@ export function CanvasDocument({
     String(definition.blocks[0].blockId) === "inline-visual";
   const designSystemStyle = canvasDesignSystemStyle(definition.designSystem);
   const lookScheme = canvasLookScheme(definition.designSystem);
+  // Figure numbers and footnotes are the document's, counted in reading order
+  // by the same functions every export asks.
+  const prose = useMemo(() => canvasDocumentProse(definition.blocks), [definition.blocks]);
+  const pageCss = canvasPrintPageCss(definition.document);
   // What comments add to a block: its marker in the margin and the marks
   // people drew on it.
   const commentMarks = (block: CanvasDefinition["blocks"][number]) =>
@@ -183,63 +207,75 @@ export function CanvasDocument({
         />
       </>
     );
-  const blockSection = (block: CanvasDefinition["blocks"][number]) => (
-    <section
-      key={block.blockId}
-      className="canvas-block"
-      data-block-id={block.blockId}
-      data-block-kind={block.kind}
-      data-title-repeats={blockTitleRepeats(block, definition) ? "true" : undefined}
-    >
-      <CanvasBlockRenderer
-        block={block}
-        allBlocks={definition.blocks}
-        {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-        {...(planRuntime === undefined ? {} : { planRuntime })}
-        {...(actionRuntime === undefined ? {} : { actionRuntime })}
-        {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-        {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-        {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-        {...(videoRuntime === undefined ? {} : { videoRuntime })}
-        {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-        {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-        {...(agentEditing === undefined ? {} : { agentEditing })}
-        {...(inlineStudio ? { inlineStudio: true } : {})}
-        {...(compactStudio ? { compactStudio: true } : {})}
-        {...(isInlineVisual ? { inlineVisual: true } : {})}
-        {...(previewStress === undefined ? {} : { previewStress })}
-        {...(onAttachElement === undefined ? {} : { onAttachElement })}
-        {...(onQuickExport === undefined ? {} : { onQuickExport })}
-        {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
-        {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
-        placement={placement}
-        {...(comments === undefined || block.kind !== "table"
-          ? {}
-          : {
-              rowComments: {
-                openCounts: comments.openRowCounts.get(String(block.blockId)) ?? NO_ROW_COMMENTS,
-                onOpen: (rowId: string) => comments.onOpen(String(block.blockId), rowId),
-              },
-            })}
-        {...(comments === undefined || block.kind !== "mockup"
-          ? {}
-          : {
-              nodeComments: {
-                openCounts: comments.openNodeCounts.get(String(block.blockId)) ?? NO_ROW_COMMENTS,
-                onOpen: () => comments.onOpen(String(block.blockId)),
-              },
-            })}
-      />
-      {pinToHome !== undefined && placement === "document" && isHomePinnableCanvasBlock(block) ? (
-        <PinToHomeButton
+  const blockSection = (block: CanvasDefinition["blocks"][number]) => {
+    const figure = prose.figures.get(String(block.blockId));
+    const captionId = `${canvasBlockAnchorId(String(block.blockId))}-caption`;
+    return (
+      <section
+        key={block.blockId}
+        id={canvasBlockAnchorId(String(block.blockId))}
+        className={figure === undefined ? "canvas-block" : "canvas-block canvas-block--figure"}
+        data-block-id={block.blockId}
+        data-block-kind={block.kind}
+        data-title-repeats={blockTitleRepeats(block, definition) ? "true" : undefined}
+        {...(figure === undefined ? {} : { "aria-describedby": captionId })}
+      >
+        <CanvasBlockRenderer
           block={block}
-          onPin={() => pinToHome.onPin(block)}
-          pinned={pinToHome.isPinned(block.blockId)}
+          allBlocks={definition.blocks}
+          {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+          {...(planRuntime === undefined ? {} : { planRuntime })}
+          {...(actionRuntime === undefined ? {} : { actionRuntime })}
+          {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+          {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+          {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+          {...(videoRuntime === undefined ? {} : { videoRuntime })}
+          {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+          {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+          {...(agentEditing === undefined ? {} : { agentEditing })}
+          {...(inlineStudio ? { inlineStudio: true } : {})}
+          {...(compactStudio ? { compactStudio: true } : {})}
+          {...(isInlineVisual ? { inlineVisual: true } : {})}
+          {...(previewStress === undefined ? {} : { previewStress })}
+          {...(onAttachElement === undefined ? {} : { onAttachElement })}
+          {...(onQuickExport === undefined ? {} : { onQuickExport })}
+          {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+          {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+          placement={placement}
+          {...(comments === undefined || block.kind !== "table"
+            ? {}
+            : {
+                rowComments: {
+                  openCounts: comments.openRowCounts.get(String(block.blockId)) ?? NO_ROW_COMMENTS,
+                  onOpen: (rowId: string) => comments.onOpen(String(block.blockId), rowId),
+                },
+              })}
+          {...(comments === undefined || block.kind !== "mockup"
+            ? {}
+            : {
+                nodeComments: {
+                  openCounts: comments.openNodeCounts.get(String(block.blockId)) ?? NO_ROW_COMMENTS,
+                  onOpen: () => comments.onOpen(String(block.blockId)),
+                },
+              })}
         />
-      ) : null}
-      {commentMarks(block)}
-    </section>
-  );
+        {figure === undefined ? null : (
+          <p className="canvas-figure-caption" id={captionId}>
+            <span className="canvas-figure-caption__label">{figure.label}.</span>{" "}
+            {canvasResolveCrossReferences(figure.caption, prose.figures, (label) => label)}
+          </p>
+        )}
+        {pinToHome !== undefined && placement === "document" && isHomePinnableCanvasBlock(block) ? (
+          <PinToHomeButton
+            block={block}
+            onPin={() => pinToHome.onPin(block)}
+            pinned={pinToHome.isPinned(block.blockId)}
+          />
+        ) : null}
+        {commentMarks(block)}
+      </section>
+    );
+  };
 
   const dashboardSection = (item: Extract<ReadingItem, { readonly kind: "dashboard" }>) => (
     <section
@@ -248,14 +284,24 @@ export function CanvasDocument({
       data-block-id={item.dashboard.blockId}
       data-block-kind="dashboard"
     >
-      <DashboardBlock
-        title={item.dashboard.title}
-        columns={item.columns}
-        cells={item.cells}
-        cellKey={(block) => String(block.blockId)}
-        cellKind={(block) => block.kind}
-        renderCell={(block) => blockSection(block)}
-      />
+      <DashboardFilters blocks={definition.blocks} dashboard={item.dashboard}>
+        {(filters) => (
+          <DashboardBlock
+            title={item.dashboard.title}
+            columns={item.columns}
+            cells={item.cells}
+            cellKey={(block) => String(block.blockId)}
+            cellKind={(block) => block.kind}
+            renderCell={(block) => (
+              <>
+                {blockSection(block)}
+                <DashboardFilterNote block={block} />
+              </>
+            )}
+            toolbar={filters}
+          />
+        )}
+      </DashboardFilters>
       {commentMarks(item.dashboard)}
     </section>
   );
@@ -331,48 +377,147 @@ export function CanvasDocument({
         sections
       );
     });
+  const showsContents = placement === "document" && canvasDocumentShowsContents(definition);
   return (
     <CanvasLookContext.Provider
       value={lookScheme === undefined ? undefined : definition.designSystem}
     >
-      <article
-        className={
-          inlineStudio
-            ? "canvas-view canvas-view--studio"
-            : placement === "thread"
-              ? "canvas-view canvas-view--thread"
-              : "canvas-view"
-        }
-        aria-label={definition.title}
-        data-design-system={definition.designSystem?.name}
-        data-look={lookScheme}
-        style={designSystemStyle}
-      >
-        {placement === "thread" || inlineStudio ? null : (
-          <header className="canvas-view__header">
-            <h1>{definition.title}</h1>
-          </header>
-        )}
-        <div className="canvas-view__body">
-          {content.length === 0 && actions.length === 0 ? (
-            <OctantEmpty
-              message="Ask in its thread for what it should hold."
-              title="Nothing in this artifact yet"
-            />
-          ) : (
-            flow(canvasReadingOrder(content))
+      <CanvasDocumentProseContext.Provider value={prose}>
+        <article
+          className={
+            inlineStudio
+              ? "canvas-view canvas-view--studio"
+              : placement === "thread"
+                ? "canvas-view canvas-view--thread"
+                : "canvas-view"
+          }
+          aria-label={definition.title}
+          data-design-system={definition.designSystem?.name}
+          data-look={lookScheme}
+          data-cover={definition.document?.page?.cover === true ? "true" : undefined}
+          style={designSystemStyle}
+        >
+          {pageCss === "" || placement !== "document" ? null : <style>{pageCss}</style>}
+          {placement === "thread" || inlineStudio ? null : (
+            <DocumentHeader definition={definition} />
           )}
-        </div>
-        {actionRuntime !== undefined && actions.length > 0 ? (
-          <CanvasActionPanel
-            actions={actions}
-            availability={actionRuntime.availability}
-            onExecute={actionRuntime.onExecute}
-            {...(actionRuntime.onCancel === undefined ? {} : { onCancel: actionRuntime.onCancel })}
-          />
-        ) : null}
-      </article>
+          {showsContents ? <DocumentContents definition={definition} /> : null}
+          <div className="canvas-view__body">
+            {content.length === 0 && actions.length === 0 ? (
+              <OctantEmpty
+                message="Ask in its thread for what it should hold."
+                title="Nothing in this artifact yet"
+              />
+            ) : (
+              flow(canvasReadingOrder(content))
+            )}
+          </div>
+          <DocumentNotes prose={prose} />
+          {actionRuntime !== undefined && actions.length > 0 ? (
+            <CanvasActionPanel
+              actions={actions}
+              availability={actionRuntime.availability}
+              onExecute={actionRuntime.onExecute}
+              {...(actionRuntime.onCancel === undefined
+                ? {}
+                : { onCancel: actionRuntime.onCancel })}
+            />
+          ) : null}
+        </article>
+      </CanvasDocumentProseContext.Provider>
     </CanvasLookContext.Provider>
+  );
+}
+
+/** A document's status wears the same badge a status block does. */
+const DOCUMENT_STATUS_CLASS: Readonly<Record<CanvasStatusTone, string>> = {
+  neutral: "badge",
+  info: "badge badge-accent",
+  success: "badge badge-ok",
+  warning: "badge badge-warn",
+  danger: "badge badge-danger",
+};
+
+/**
+ * The document's title and the header under it: a subtitle, the byline and
+ * date on one line, and a status badge. On paper with a cover it is the
+ * cover, alone on the first page.
+ */
+function DocumentHeader({ definition }: { readonly definition: CanvasDefinition }) {
+  const setup = definition.document;
+  const meta = [
+    setup?.byline,
+    setup?.date === undefined ? undefined : canvasDocumentDateLabel(setup.date),
+  ].filter((part): part is string => part !== undefined);
+  return (
+    <header className="canvas-view__header">
+      <h1>{definition.title}</h1>
+      {setup?.subtitle === undefined ? null : (
+        <p className="canvas-view__subtitle">{setup.subtitle}</p>
+      )}
+      {meta.length === 0 && setup?.status === undefined ? null : (
+        <p className="canvas-view__byline">
+          {meta.length === 0 ? null : <span>{meta.join(" · ")}</span>}
+          {setup?.status === undefined ? null : (
+            <span className={`canvas-view__status ${DOCUMENT_STATUS_CLASS[setup.status.tone]}`}>
+              {setup.status.label}
+            </span>
+          )}
+        </p>
+      )}
+    </header>
+  );
+}
+
+/** A contents list of the document's headings, each linked to its section. */
+function DocumentContents({ definition }: { readonly definition: CanvasDefinition }) {
+  const outline = canvasDocumentOutline(definition.blocks);
+  return (
+    <nav aria-label="Contents" className="canvas-view__contents">
+      <h2 className="canvas-view__contents-title">Contents</h2>
+      <ol>
+        {outline.map((entry) => (
+          <li data-level={entry.level} key={entry.blockId}>
+            <a
+              href={`#${canvasBlockAnchorId(entry.blockId)}`}
+              onClick={(event) => {
+                const root = event.currentTarget.closest(".canvas-view");
+                const target = root?.querySelector(
+                  `[id="${CSS.escape(canvasBlockAnchorId(entry.blockId))}"]`,
+                );
+                if (!(target instanceof HTMLElement)) return;
+                event.preventDefault();
+                target.scrollIntoView({ behavior: "smooth", block: "start" });
+              }}
+            >
+              {entry.text}
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+  );
+}
+
+/** The document's footnotes, numbered across it, after its last block. */
+function DocumentNotes({ prose }: { readonly prose: CanvasDocumentProse }) {
+  if (prose.footnotes.notes.length === 0) return null;
+  return (
+    <section aria-label="Notes" className="canvas-view__notes">
+      <h2 className="canvas-view__notes-title">Notes</h2>
+      <ol>
+        {prose.footnotes.notes.map((note) => (
+          <li id={canvasFootnoteAnchorId(note.number)} key={note.number} value={note.number}>
+            <Markdown
+              body={canvasResolvedProse(note.blockId, note.text, prose)}
+              className="chat-rich-text"
+              documentFragments
+              skipHtml
+            />
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

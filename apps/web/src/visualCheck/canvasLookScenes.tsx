@@ -8,9 +8,29 @@ import {
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import type { CanvasOriginThreadId } from "@octant/contracts/canvas-cards";
+import type { HostId } from "@octant/contracts/host";
+import type { ReactNode } from "react";
+import { CanvasDocumentImport } from "../canvas/CanvasDocumentImport";
+import { CreateCanvasDraft, type CanvasCreationContext } from "../canvas/CreateCanvasDraft";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantDialog } from "../ui/base/OctantDialog";
+import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { CanvasDocument } from "../canvas/CanvasDocument";
+import { CanvasPaperContext } from "../canvas/canvasPaper";
+import { RichTextEditor } from "../canvas/editor/RichTextEditor";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { CANVAS_LOOK_BOARDS_SCENE, CANVAS_LOOK_PLANS_SCENE } from "./canvasLookSceneList";
+import {
+  CANVAS_DOCUMENT_EDITOR_SCENE,
+  CANVAS_FINISHED_DOCUMENT_SCENE,
+  CANVAS_LOOK_BOARDS_SCENE,
+  CANVAS_LOOK_PLANS_SCENE,
+  CANVAS_SHEET_TOOLS_SCENE,
+  CANVAS_DASHBOARD_TOOLS_SCENE,
+  CANVAS_CREATE_STARTS_SCENE,
+  CANVAS_DOCUMENT_IMPORT_SCENE,
+  CANVAS_SHEET_PAPER_SCENE,
+} from "./canvasLookSceneList";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -27,6 +47,7 @@ function lookDocument(
   look: CanvasLookId,
   scheme: CanvasBrandScheme,
   blocks: ReadonlyArray<unknown>,
+  document?: unknown,
 ): CanvasDefinition {
   const designSystem = canvasLookDesignSystem(look, scheme);
   return decodeCanvasDefinition({
@@ -35,6 +56,7 @@ function lookDocument(
     provenance: chatProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
+    ...(document === undefined ? {} : { document }),
     blocks,
   });
 }
@@ -182,15 +204,306 @@ const PLAN_BLOCKS: ReadonlyArray<unknown> = [
 function CanvasLookPair(props: {
   readonly pair: ReadonlyArray<readonly [CanvasLookId, CanvasBrandScheme]>;
   readonly blocks: ReadonlyArray<unknown>;
+  readonly document?: unknown;
 }) {
   return (
     <div aria-label="Canvas look" className="visual-check__looks" role="group">
       {props.pair.map(([look, scheme]) => (
         <div className="visual-check__look" key={`${look}-${scheme}`}>
-          <CanvasDocument definition={lookDocument(look, scheme, props.blocks)} />
+          <CanvasDocument definition={lookDocument(look, scheme, props.blocks, props.document)} />
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * A finished document: its header with a status, a contents list, a
+ * paragraph that refers to a numbered chart and a numbered table and calls a
+ * footnote, coloured code and pseudocode, and the notes at its end.
+ */
+const FINISHED_SETUP = {
+  subtitle: "What changed in the third quarter, and what we do next",
+  byline: "Operations",
+  date: "2026-10-04",
+  status: { label: "Draft", tone: "info" },
+  contents: true,
+};
+
+const FINISHED_BLOCKS: ReadonlyArray<unknown> = [
+  { ...base, blockId: "summary", kind: "heading", level: 2, text: "Summary" },
+  {
+    ...base,
+    blockId: "intro",
+    kind: "rich-text",
+    text: "Volumes grew in every region ([the regional chart](#block-trend)), and costs fell where the new carriers took over ([the cost table](#block-costs)).[^fx]\n\n[^fx]: At constant exchange rates.",
+  },
+  {
+    ...base,
+    blockId: "trend",
+    kind: "chart",
+    chartType: "line",
+    title: "Every region grew",
+    series: ["North", "South"].map((label, index) => ({
+      seriesId: label.toLowerCase(),
+      label,
+      points: [1, 2, 3, 4].map((x) => ({ x, y: 4 + ((x * (index + 2)) % 5) })),
+    })),
+    figure: { caption: "Volume by region, by month" },
+  },
+  { ...base, blockId: "detail", kind: "heading", level: 3, text: "Costs" },
+  {
+    ...base,
+    blockId: "costs",
+    kind: "table",
+    columns: [
+      { id: "region", label: "Region", type: "text" },
+      { id: "cost", label: "Cost per parcel", type: "number" },
+    ],
+    rows: [
+      ["North", 2.4],
+      ["South", 2.1],
+    ],
+    figure: { caption: "Cost per parcel after the change" },
+  },
+  {
+    ...base,
+    blockId: "rule",
+    kind: "code-excerpt",
+    language: "typescript",
+    code: "const cost = parcels > 0 ? total / parcels : 0;",
+  },
+  {
+    ...base,
+    blockId: "steps",
+    kind: "pseudocode",
+    code: 'for each region in regions\n  if cost > target then flag(region, "review") // weekly',
+  },
+];
+
+/** Text in the document editor: every form it edits, and a Canvas named inline. */
+const EDITOR_TEXT = [
+  "## Rollout",
+  "Ship **behind a flag**, watch *errors*, and drop ~~the old path~~ with `cleanup()`. The plan is in [Q3 plan](octant:canvas/6f1c2b3a-4d5e-4f60-8a7b-9c0d1e2f3a4b).",
+  "- Enable for staff\n- Enable for everyone",
+  "- [x] Write the migration\n- [ ] Remove the flag",
+  "> Keep the old path until the numbers hold.",
+  "| Stage | Share |\n| :---- | ----: |\n| Staff | 2% |\n| Everyone | 100% |",
+].join("\n\n");
+
+function DocumentEditorScene() {
+  return (
+    <div aria-label="Document editor" className="visual-check__looks" role="group">
+      <div className="visual-check__look">
+        <div className="canvas-view">
+          <div className="canvas-block__rich-text-editor">
+            <RichTextEditor
+              label="Edit text"
+              onChange={() => undefined}
+              onDone={() => undefined}
+              onEditSource={() => undefined}
+              text={EDITOR_TEXT}
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A working sheet: a frozen first column, a date, currency, and percent
+ * column, banded rows, data bars that run both ways from zero, a value
+ * outside its column's list, and the totals row.
+ */
+const SHEET_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "budget",
+    kind: "spreadsheet",
+    title: "Quarter budget",
+    sheets: [
+      {
+        sheetId: "costs",
+        name: "Costs",
+        columns: [
+          {
+            id: "team",
+            label: "Team",
+            type: "text",
+            widthPx: 132,
+            validation: { kind: "list", values: ["Design", "Platform", "Support"] },
+          },
+          { id: "due", label: "Due", type: "date" },
+          {
+            id: "cost",
+            label: "Cost",
+            type: "currency",
+            currencyCode: "EUR",
+            total: "sum",
+            validation: { kind: "range", minimum: 0 },
+          },
+          { id: "change", label: "Change", type: "percent", total: "average" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Design", "2026-10-02", 18_400, 0.12] },
+          { id: "r2", cells: ["Platform", "2026-10-16", 42_250, -0.08] },
+          { id: "r3", cells: ["Sales", "2026-11-04", 9_800, 0.31] },
+          { id: "r4", cells: ["Support", "2026-11-20", { formula: "=C1*0.4" }, -0.15] },
+        ],
+        frozenColumns: 1,
+        banded: true,
+        dataBars: [{ ruleId: "change-bars", range: "D1:D4" }],
+      },
+    ],
+  },
+];
+
+/**
+ * A dashboard over one sheet: its filters at All under the title, a bar chart
+ * drawn from the sheet, a metric the filters do not reach, and a line chart
+ * of three regions drawn as small multiples on one axis.
+ */
+const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "orders",
+    kind: "spreadsheet",
+    title: "Orders",
+    sheets: [
+      {
+        sheetId: "q4",
+        name: "Q4",
+        columns: [
+          { id: "month", label: "Month", type: "text" },
+          { id: "region", label: "Region", type: "text" },
+          { id: "amount", label: "Amount", type: "number" },
+        ],
+        rows: [
+          { id: "r1", cells: ["Oct", "North", 120] },
+          { id: "r2", cells: ["Nov", "South", 260] },
+          { id: "r3", cells: ["Dec", "North", 180] },
+        ],
+      },
+    ],
+  },
+  {
+    ...base,
+    blockId: "by-month",
+    kind: "chart",
+    chartType: "bar",
+    title: "November sold most",
+    series: [],
+    sourceSheet: {
+      blockId: "orders",
+      sheetId: "q4",
+      categoryRange: "A1:A3",
+      series: [{ label: "Amount", valueRange: "C1:C3" }],
+    },
+  },
+  { ...base, blockId: "open", kind: "metric", label: "Open orders", value: 42 },
+  {
+    ...base,
+    blockId: "regions",
+    kind: "chart",
+    chartType: "line",
+    title: "Every region grew through the quarter",
+    smallMultiples: true,
+    series: ["North", "South", "East"].map((label, index) => ({
+      seriesId: label.toLowerCase(),
+      label,
+      points: ["Oct", "Nov", "Dec"].map((x, step) => ({ x, y: 40 + index * 25 + step * 18 })),
+    })),
+  },
+  {
+    ...base,
+    blockId: "board",
+    kind: "dashboard",
+    title: "Quarter orders",
+    columns: 2,
+    cells: [{ blockId: "by-month" }, { blockId: "open", span: 1 }, { blockId: "regions" }],
+    filters: ["region"],
+  },
+];
+
+/** Where the create scenes stand: a Chat thread with no Project. */
+const CREATE_CONTEXT: CanvasCreationContext = {
+  hostId: "local" as HostId,
+  mode: "chat",
+  workspace: { kind: "chat-virtual", projectId: null },
+  originThreadId: "11111111-1111-4111-8111-111111111111" as CanvasOriginThreadId,
+  requestedAuthority: {
+    filesystem: false,
+    shell: false,
+    git: false,
+    network: false,
+    tools: true,
+    subagents: false,
+    executionPolicy: "plan",
+    permissionPersistence: "current-session",
+  },
+  sourceManifest: [],
+};
+
+/**
+ * The New Canvas dialog as a thread opens it: the dialog's surface, its
+ * title, and the create panel, which holds the create form or the import
+ * form in turn.
+ */
+function NewCanvasDialog(props: { readonly children: ReactNode }) {
+  return (
+    <OctantDialog
+      className="chat-workspace__canvas-dialog"
+      label="New Canvas"
+      labelledBy="visual-new-canvas-title"
+      onClose={() => undefined}
+      open
+    >
+      <section aria-label="Canvas tools" className="chat-workspace__canvas">
+        <OctantDialogHeader title="New Canvas" titleId="visual-new-canvas-title" />
+        <section aria-label="Create Canvas" className="canvas-create-panel">
+          {props.children}
+        </section>
+      </section>
+    </OctantDialog>
+  );
+}
+
+/**
+ * New Canvas on a host that offers no recipes: Blank and New document under
+ * Documents, the quick starts of Slides and data a tab away, and Import
+ * document… at the start of the footer.
+ */
+function CreateStartsScene() {
+  return (
+    <NewCanvasDialog>
+      <CreateCanvasDraft
+        context={CREATE_CONTEXT}
+        leadingAction={
+          <OctantButton type="button" variant="ghost">
+            Import document…
+          </OctantButton>
+        }
+        onCancel={() => undefined}
+        onCreate={async () => null}
+      />
+    </NewCanvasDialog>
+  );
+}
+
+function DocumentImportScene() {
+  return (
+    <NewCanvasDialog>
+      <CanvasDocumentImport
+        context={CREATE_CONTEXT}
+        onClose={() => undefined}
+        onImport={async () => ({
+          kind: "refused",
+          reason: "empty",
+          message: "This file holds nothing to import.",
+        })}
+      />
+    </NewCanvasDialog>
   );
 }
 
@@ -227,6 +540,60 @@ export const CANVAS_LOOK_RENDERERS = [
       await drawn('.canvas-view[data-look="dark"] [data-block-kind="map"] svg')();
       await facesLoaded();
     },
+  },
+  {
+    id: CANVAS_FINISHED_DOCUMENT_SCENE,
+    render: () => (
+      <CanvasLookPair blocks={FINISHED_BLOCKS} document={FINISHED_SETUP} pair={FIGURE_PAIR} />
+    ),
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] [data-block-kind="chart"] svg')();
+      await drawn('.canvas-view[data-look="dark"] .canvas-view__notes')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DOCUMENT_EDITOR_SCENE,
+    render: () => <DocumentEditorScene />,
+    settled: drawn(".rich-text-editor__content table"),
+  },
+  {
+    id: CANVAS_SHEET_TOOLS_SCENE,
+    render: () => <CanvasLookPair blocks={SHEET_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__totals')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DASHBOARD_TOOLS_SCENE,
+    render: () => <CanvasLookPair blocks={DASHBOARD_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-chart__multiples svg')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_CREATE_STARTS_SCENE,
+    render: () => <CreateStartsScene />,
+    settled: drawn(".canvas-start-from__option"),
+  },
+  {
+    id: CANVAS_SHEET_PAPER_SCENE,
+    render: () => (
+      <CanvasPaperContext.Provider value={true}>
+        <CanvasLookPair blocks={SHEET_BLOCKS} pair={FIGURE_PAIR} />
+      </CanvasPaperContext.Provider>
+    ),
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-spreadsheet__grid--paper')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DOCUMENT_IMPORT_SCENE,
+    render: () => <DocumentImportScene />,
+    settled: drawn('[data-testid="canvas-import-document-form"]'),
   },
   {
     id: CANVAS_LOOK_PLANS_SCENE,

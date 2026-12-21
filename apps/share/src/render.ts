@@ -2,6 +2,8 @@ import {
   CANVAS_DESIGN_VIEWPORT,
   CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
+  canvasDocumentDateLabel,
+  type CanvasShareDocumentSetup,
   type CanvasMatrixCellLayout,
   type CanvasMockupBranch,
   canvasMockupCallouts,
@@ -48,6 +50,8 @@ export interface RenderContext {
    * many times and the browser fetches it once.
    */
   readonly imageAddress: (imageRef: string) => string | undefined;
+  /** The document's numbered figures and tables, by block id, captioned under each. */
+  readonly figures?: ReadonlyMap<string, { readonly label: string; readonly caption: string }>;
 }
 
 export function escapeHtml(value: string): string {
@@ -562,7 +566,7 @@ function deckSlide(
   }</span><span>${label}</span></p>`;
   return `<div class="deck-slide__canvas"><div class="deck-slide__sheet deck-layout-${e(
     layout,
-  )}">${header}${title}<div class="deck-slide__body">${blockBody(block, ctx)}</div>${takeaway}${footer}</div></div>`;
+  )}">${header}${title}<div class="deck-slide__body">${captioned(block, ctx)}</div>${takeaway}${footer}</div></div>`;
 }
 
 /**
@@ -1174,15 +1178,24 @@ function blockBody(block: Block, ctx: RenderContext): string {
   }
 }
 
+/** A block's body, and under it the caption of a numbered figure or table. */
+function captioned(block: Block, ctx: RenderContext): string {
+  const body = blockBody(block, ctx);
+  const figure = ctx.figures?.get(String(block.blockId));
+  return figure === undefined
+    ? body
+    : `${body}<p class="caption"><strong>${e(figure.label)}.</strong> ${e(figure.caption)}</p>`;
+}
+
 function placed(item: CanvasPlacedReadingItem<Block>, ctx: RenderContext): string {
-  if (item.kind === "block") return section(item.block, blockBody(item.block, ctx));
+  if (item.kind === "block") return section(item.block, captioned(item.block, ctx));
   if (item.kind === "dashboard") {
     return section(
       item.dashboard,
       `${heading(2, item.dashboard.title)}<div class="dashboard">${item.cells
         .map(
           (cell) =>
-            `<div class="dashboard-cell">${section(cell.block, blockBody(cell.block, ctx))}</div>`,
+            `<div class="dashboard-cell">${section(cell.block, captioned(cell.block, ctx))}</div>`,
         )
         .join("")}</div>`,
     );
@@ -1191,7 +1204,7 @@ function placed(item: CanvasPlacedReadingItem<Block>, ctx: RenderContext): strin
   return section(
     item.flow,
     `${heading(2, item.flow.title)}${item.screens
-      .map((screen) => section(screen, blockBody(screen, ctx)))
+      .map((screen) => section(screen, captioned(screen, ctx)))
       .join("")}`,
   );
 }
@@ -1217,4 +1230,76 @@ export function renderBlocks(blocks: ReadonlyArray<Block>, ctx: RenderContext): 
       );
     })
     .join("\n");
+}
+
+/**
+ * The lines a shared document's header draws under its title: the subtitle,
+ * then the byline and date on one line with the status after them.
+ */
+export function renderDocumentHead(setup: CanvasShareDocumentSetup | undefined): string {
+  if (setup === undefined) return "";
+  const subtitle =
+    setup.subtitle === undefined ? "" : `<p class="subtitle">${e(setup.subtitle)}</p>`;
+  const meta = [
+    setup.byline,
+    setup.date === undefined ? undefined : canvasDocumentDateLabel(setup.date),
+  ]
+    .filter((part): part is string => part !== undefined)
+    .join(" · ");
+  const status =
+    setup.status === undefined
+      ? ""
+      : `<span class="status tone-${e(setup.status.tone)}">${e(setup.status.label)}</span>`;
+  const byline =
+    meta === "" && status === ""
+      ? ""
+      : `<p class="byline">${meta === "" ? "" : `<span>${e(meta)}</span>`}${status}</p>`;
+  return `${subtitle}${byline}`;
+}
+
+/** The headings a document holds, in reading order, for its contents list. */
+function outline(blocks: ReadonlyArray<Block>): ReadonlyArray<Extract<Block, { kind: "heading" }>> {
+  const headings: Array<Extract<Block, { kind: "heading" }>> = [];
+  const visit = (item: CanvasPlacedReadingItem<Block>) => {
+    const inner =
+      item.kind === "block"
+        ? [item.block]
+        : item.kind === "dashboard"
+          ? item.cells.map((cell) => cell.block)
+          : item.kind === "deck"
+            ? item.slides
+            : item.screens;
+    for (const block of inner) if (block.kind === "heading") headings.push(block);
+  };
+  for (const item of canvasReadingOrder(blocks)) {
+    if (item.kind === "group") for (const section of item.sections) section.forEach(visit);
+    else visit(item);
+  }
+  return headings;
+}
+
+/** A contents list of the document's headings, each linked to its section. */
+export function renderContents(
+  setup: CanvasShareDocumentSetup | undefined,
+  blocks: ReadonlyArray<Block>,
+): string {
+  if (setup?.contents !== true) return "";
+  const headings = outline(blocks);
+  if (headings.length < 2) return "";
+  const top = Math.min(...headings.map((entry) => entry.level));
+  return `<nav class="contents" aria-label="Contents"><h2>Contents</h2><ol>${headings
+    .map(
+      (entry) =>
+        `<li class="depth-${String(Math.min(8, entry.level - top))}"><a href="#${e(String(entry.blockId))}">${e(entry.text)}</a></li>`,
+    )
+    .join("")}</ol></nav>`;
+}
+
+/** The document's notes, numbered as its text calls them, after its last block. */
+export function renderNotes(setup: CanvasShareDocumentSetup | undefined): string {
+  const notes = setup?.notes ?? [];
+  if (notes.length === 0) return "";
+  return `<section class="notes" aria-label="Notes"><h2>Notes</h2><ol>${notes
+    .map((note) => `<li value="${String(note.number)}">${e(note.text)}</li>`)
+    .join("")}</ol></section>`;
 }

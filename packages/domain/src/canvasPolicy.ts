@@ -6,6 +6,10 @@ import {
 import {
   canvasCarriesNoLaterFloor,
   canvasDesignMarkupHasJsx,
+  CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION,
+  CANVAS_INLINE_REFERENCES_SCHEMA_VERSION,
+  CANVAS_SHEET_TOOLS_SCHEMA_VERSION,
+  CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION,
   CanvasSchemaVersion,
   CANVAS_MAX_BLOCKS,
   CANVAS_MAX_BAR_LIST_ROWS,
@@ -92,12 +96,22 @@ import { canvasDesignMarkupRefusal, canvasDesignStylesheetRefusal } from "./canv
 import { canvasDeckBuildAnchors } from "./canvasDeckKit";
 import { designBrandTokenRefusal, designDeclaredFamilies } from "./canvasDesignFrameKit";
 import { canvasMathSourceRefusal } from "./canvasMathPolicy";
+import { canvasDashboardSheets } from "./canvasDashboardFilters";
 import {
   canvasDashboardColumns,
   isCanvasDashboardCellKind,
   isCanvasDeckSlideKind,
 } from "./canvasDashboardLayout";
 import { canonicalizeWorkRelativePath, WorkConfinementRejected } from "./workConfinementPolicy";
+import {
+  CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH,
+  CANVAS_DOCUMENT_MAX_FOOTNOTES,
+  canvasBlockProse,
+  canvasDocumentProse,
+  canvasMalformedInlineReferences,
+  canvasPlainReading,
+  canvasUnknownCrossReferences,
+} from "./canvasDocumentPolicy";
 
 const encoder = new TextEncoder();
 
@@ -205,6 +219,9 @@ export type CanvasPolicyRejectionCode =
   | "math-paragraph-budget-exceeded"
   | "chart-label-budget-exceeded"
   | "chart-log-scale-refused"
+  | "spreadsheet-range-rule-refused"
+  | "spreadsheet-tools-version-refused"
+  | "finished-document-version-refused"
   | "funnel-stages-budget-exceeded"
   | "funnel-negative-value"
   | "funnel-not-narrowing"
@@ -220,6 +237,8 @@ export type CanvasPolicyRejectionCode =
   | "dashboard-cell-kind-refused"
   | "duplicate-dashboard-cell"
   | "dashboard-span-exceeds-columns"
+  | "dashboard-filter-refused"
+  | "dashboard-tools-version-refused"
   | "dangling-layout-child"
   | "repeated-layout-child"
   | "nested-layout-group"
@@ -270,7 +289,12 @@ export type CanvasPolicyRejectionCode =
   | "dangling-map-route-marker"
   | "map-route-points-insufficient"
   | "duplicate-whiteboard-section-id"
-  | "whiteboard-self-connector";
+  | "whiteboard-self-connector"
+  | "unknown-cross-reference"
+  | "malformed-inline-reference"
+  | "footnote-empty"
+  | "footnote-too-long"
+  | "footnotes-budget-exceeded";
 
 export class CanvasPolicyRejected extends Error {
   override readonly name = "CanvasPolicyRejected";
@@ -293,6 +317,12 @@ interface CanvasBudgetInspection {
   readonly payloadBytes: number;
 }
 
+/**
+ * Walks a payload for anything that is not plain JSON and measures it. Depth
+ * is how deeply objects and arrays nest; a value sits at its container's depth,
+ * so a sheet's formula cell, an object in a row's cells, is as deep as any
+ * other container the limit admits.
+ */
 function inspectSafeValue(
   value: unknown,
   depth = 0,
@@ -301,17 +331,14 @@ function inspectSafeValue(
 ): CanvasBudgetInspection {
   try {
     if (value === null || typeof value === "boolean") {
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "string") {
       result.textBytes += encoder.encode(value).byteLength;
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (typeof value === "number") {
       if (!Number.isFinite(value)) reject("unsafe-payload", "Canvas numbers must be finite.");
-      result.maxDepth = Math.max(result.maxDepth, depth);
       return { ...result, payloadBytes: 0 };
     }
     if (
@@ -364,8 +391,8 @@ function payloadBytes(value: unknown): number {
   }
 }
 
-function inspectCanvasPayload(value: unknown): CanvasBudgetInspection {
-  const inspection = inspectSafeValue(value);
+function inspectCanvasPayload(value: unknown, depth = 0): CanvasBudgetInspection {
+  const inspection = inspectSafeValue(value, depth);
   return { ...inspection, payloadBytes: payloadBytes(value) };
 }
 
@@ -1192,6 +1219,45 @@ function validateDashboards(definition: CanvasDefinition): void {
         );
       }
     }
+    if (block.filters !== undefined) validateDashboardFilters(block, definition);
+  }
+}
+
+/**
+ * A dashboard's filters are columns of the one sheet its charts draw from, so
+ * a reader's pick means the same rows in every chart it reaches. Charts drawn
+ * from no sheet, or from two, leave a filter nothing to agree on, and a column
+ * the sheet does not hold, or one named twice, filters nothing.
+ */
+function validateDashboardFilters(
+  block: Extract<CanvasDefinition["blocks"][number], { readonly kind: "dashboard" }>,
+  definition: CanvasDefinition,
+): void {
+  const sheets = canvasDashboardSheets(block, definition.blocks);
+  const [ref] = sheets;
+  if (ref === undefined || sheets.length > 1) {
+    reject(
+      "dashboard-filter-refused",
+      `Canvas dashboard ${block.blockId} has filters, so its charts must draw from one sheet; they draw from ${String(sheets.length)}.`,
+    );
+  }
+  const sheet = definition.blocks
+    .flatMap((candidate) =>
+      candidate.kind === "spreadsheet" && String(candidate.blockId) === ref.blockId
+        ? candidate.sheets
+        : [],
+    )
+    .find((candidate) => String(candidate.sheetId) === ref.sheetId);
+  const named = new Set<string>();
+  for (const columnId of block.filters ?? []) {
+    const id = String(columnId);
+    if (sheet?.columns.some((column) => String(column.id) === id) !== true || named.has(id)) {
+      reject(
+        "dashboard-filter-refused",
+        `Canvas dashboard ${block.blockId} filters by column ${id}, which its sheet does not hold or which it names twice.`,
+      );
+    }
+    named.add(id);
   }
 }
 
@@ -3213,6 +3279,92 @@ function enforceBudgets(usage: CanvasBudgetUsage): void {
  * cycles, accessors, prototype pollution, and hostile depth fail closed even
  * when a caller has bypassed TypeScript types.
  */
+/**
+ * A sheet's tools (a column's validation or total, banding, and data bars)
+ * need Canvas schema version 41, and a column's range rule names a minimum, a
+ * maximum, or both, with its minimum not above its maximum. The policy checks
+ * both rather than the decode, because every Canvas contract loads with the
+ * app and a check here costs the start-up nothing; the host refuses such a
+ * sheet before it is written.
+ */
+function validateSpreadsheetSheetTools(definition: CanvasDefinition): void {
+  const older = definition.schemaVersion < CANVAS_SHEET_TOOLS_SCHEMA_VERSION;
+  for (const block of definition.blocks) {
+    if (block.kind !== "spreadsheet") continue;
+    for (const sheet of block.sheets) {
+      if (
+        older &&
+        (sheet.banded !== undefined ||
+          sheet.dataBars !== undefined ||
+          sheet.columns.some(
+            (column) => column.validation !== undefined || column.total !== undefined,
+          ))
+      ) {
+        reject(
+          "spreadsheet-tools-version-refused",
+          `Canvas spreadsheet ${block.blockId}: sheet validation, totals, banding, and data bars require Canvas schema version ${String(CANVAS_SHEET_TOOLS_SCHEMA_VERSION)}.`,
+        );
+      }
+      for (const column of sheet.columns) {
+        const rule = column.validation;
+        if (rule?.kind !== "range") continue;
+        const { minimum, maximum } = rule;
+        if (
+          (minimum === undefined && maximum === undefined) ||
+          (minimum !== undefined && maximum !== undefined && minimum > maximum)
+        ) {
+          reject(
+            "spreadsheet-range-rule-refused",
+            `Canvas spreadsheet ${block.blockId}: column ${column.label} on sheet ${sheet.name} has a range rule with no bound or a minimum above its maximum.`,
+          );
+        }
+      }
+    }
+  }
+}
+
+/**
+ * A document setup and a figure caption need Canvas schema version 39. The
+ * policy refuses them under an older declared version, as it does a sheet's
+ * tools, so the contracts the window loads at start-up do not grow.
+ */
+function validateFinishedDocumentVersion(definition: CanvasDefinition): void {
+  if (definition.schemaVersion >= CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
+  const block = definition.blocks.find(
+    (candidate) => "figure" in candidate && candidate.figure !== undefined,
+  );
+  if (definition.document === undefined && block === undefined) return;
+  const what =
+    block === undefined
+      ? "Canvas document setup"
+      : `Canvas block ${block.blockId}: a figure caption`;
+  reject(
+    "finished-document-version-refused",
+    `${what} requires Canvas schema version ${String(CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION)}.`,
+  );
+}
+
+/**
+ * A dashboard's filters and a chart's small multiples need Canvas schema
+ * version 42. The policy refuses them under an older declared version, as it
+ * does a sheet's tools, so the contracts the window loads at start-up do not
+ * grow.
+ */
+function validateDashboardToolsVersion(definition: CanvasDefinition): void {
+  if (definition.schemaVersion >= CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION) return;
+  const block = definition.blocks.find(
+    (candidate) =>
+      (candidate.kind === "dashboard" && candidate.filters !== undefined) ||
+      (candidate.kind === "chart" && candidate.smallMultiples !== undefined),
+  );
+  if (block !== undefined) {
+    reject(
+      "dashboard-tools-version-refused",
+      `Canvas block ${block.blockId}: dashboard filters and small multiples require Canvas schema version ${String(CANVAS_DASHBOARD_TOOLS_SCHEMA_VERSION)}.`,
+    );
+  }
+}
+
 export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const rawInspection = inspectCanvasPayload(input);
   if (rawInspection.maxDepth > CANVAS_MAX_DEPTH) {
@@ -3252,6 +3404,9 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
         ),
       }
     : decoded;
+  validateFinishedDocumentVersion(definition);
+  validateSpreadsheetSheetTools(definition);
+  validateDashboardToolsVersion(definition);
   const hasSpreadsheet = definition.blocks.some((block) => block.kind === "spreadsheet");
   const normalizedBlocks = hasSpreadsheet
     ? definition.blocks.map((block) =>
@@ -3288,8 +3443,86 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
   const decodedInspection = inspectCanvasPayload(normalizedDefinition);
   const usage = calculateBudgetUsage(normalizedDefinition, decodedInspection);
   validateCrossReferences(normalizedDefinition);
+  validateDocumentReferences(normalizedDefinition);
   enforceBudgets(usage);
   return normalizedDefinition;
+}
+
+/**
+ * From the finished-document version on, text that links to a block by
+ * `#block-<blockId>` must name a block of the document, so a reference never
+ * points at nothing. From the inline-reference version on, an `octant:`
+ * address must be an inline link naming a Canvas or a thread. Each block is
+ * held to the version it declares, as a diagram's roles are: a revision
+ * re-declares an older document at the current version, and the blocks it
+ * leaves as they were keep their links as they were written.
+ */
+function validateDocumentReferences(definition: CanvasDefinition): void {
+  if (definition.schemaVersion < CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION) return;
+  const declared = new Map(
+    definition.blocks.map((block) => [String(block.blockId), block.schemaVersion]),
+  );
+  const since = (blockId: string, version: number) => (declared.get(blockId) ?? 0) >= version;
+  const unknown = canvasUnknownCrossReferences(definition.blocks).find((reference) =>
+    since(reference.blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
+  );
+  if (unknown !== undefined) {
+    reject(
+      "unknown-cross-reference",
+      `Canvas block ${unknown.blockId} links to #block-${unknown.target}, which this document does not hold.`,
+    );
+  }
+  validateFootnotes(definition, (blockId) =>
+    since(blockId, CANVAS_FINISHED_DOCUMENT_SCHEMA_VERSION),
+  );
+  if (definition.schemaVersion < CANVAS_INLINE_REFERENCES_SCHEMA_VERSION) return;
+  const malformed = canvasMalformedInlineReferences(definition.blocks).find((reference) =>
+    since(reference.blockId, CANVAS_INLINE_REFERENCES_SCHEMA_VERSION),
+  );
+  if (malformed !== undefined) {
+    reject(
+      "malformed-inline-reference",
+      `Canvas block ${malformed.blockId} writes ${malformed.href}; name a Canvas or a thread inline as [its name](octant:canvas/<canvasId>) or [its name](octant:thread/<threadId>).`,
+    );
+  }
+}
+
+/**
+ * A note the share reads as plain text must say something and stay within
+ * the share's bounds, and the document holds no more notes than the share
+ * carries. Only notes in blocks written since the finished-document version
+ * count, as their links do.
+ */
+function validateFootnotes(
+  definition: CanvasDefinition,
+  checked: (blockId: string) => boolean,
+): void {
+  if (!definition.blocks.some((block) => canvasBlockProse(block)?.includes("[^") === true)) return;
+  const prose = canvasDocumentProse(definition.blocks);
+  let held = 0;
+  for (const note of prose.footnotes.notes) {
+    if (!checked(note.blockId)) continue;
+    held += 1;
+    if (held > CANVAS_DOCUMENT_MAX_FOOTNOTES) {
+      reject(
+        "footnotes-budget-exceeded",
+        `Canvas holds more than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTES)} footnotes.`,
+      );
+    }
+    const text = canvasPlainReading(note.text, prose).trim();
+    if (text.length === 0) {
+      reject(
+        "footnote-empty",
+        `Canvas block ${note.blockId} defines footnote [^${note.label}] with nothing to read.`,
+      );
+    }
+    if (text.length > CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH) {
+      reject(
+        "footnote-too-long",
+        `Canvas block ${note.blockId} writes footnote [^${note.label}] longer than ${String(CANVAS_DOCUMENT_MAX_FOOTNOTE_LENGTH)} characters.`,
+      );
+    }
+  }
 }
 
 export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage {
@@ -3298,7 +3531,11 @@ export function measureCanvasBudget(input: CanvasDefinition): CanvasBudgetUsage 
 }
 
 export function validateCanvasVersion(input: unknown): CanvasVersion {
-  const rawInspection = inspectCanvasPayload(input);
+  // The envelope holds the definition one level in, so it is measured with
+  // the definition at depth 0: a definition the policy admits alone is
+  // admitted in its version, and a sheet's cells are not refused for the
+  // envelope around them.
+  const rawInspection = inspectCanvasPayload(input, -1);
   if (
     rawInspection.maxDepth > CANVAS_MAX_DEPTH ||
     rawInspection.payloadBytes > CANVAS_MAX_PAYLOAD_BYTES

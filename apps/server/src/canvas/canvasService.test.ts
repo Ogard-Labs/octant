@@ -766,6 +766,20 @@ describe("CanvasService", () => {
     ).toMatchObject({ kind: "denied", denialCode: "invalid-template" });
   });
 
+  it("opens a quick start with blocks the host builds, under the title the person gave", () => {
+    const { service, projection } = createService();
+    const { prompt: _prompt, ...base } = createRequest();
+    const result = service.create(
+      { ...base, intent: "template", templateId: "quick-start-sheet", title: "Q3 budget" },
+      { mode: "chat", projectId: ids.project },
+      { id: ids.project, type: "chat", lifecycle: "active" },
+    );
+    if (result.kind !== "accepted") throw new Error(result.message);
+    const blocks = projection.getById(result.receipt.canvasId)?.currentVersion.definition.blocks;
+    expect(blocks).toHaveLength(1);
+    expect(blocks?.[0]).toMatchObject({ kind: "spreadsheet", title: "Q3 budget" });
+  });
+
   it("refuses to start a Canvas from a recipe this host does not offer", () => {
     const { service } = createService();
     const { prompt: _prompt, ...base } = createRequest();

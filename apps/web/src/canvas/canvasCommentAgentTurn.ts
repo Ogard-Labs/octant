@@ -172,6 +172,43 @@ export function canvasCommentAgentPrompt(input: {
 }
 
 /**
+ * The key of one send of several comments at once: each comment's own key, in
+ * a fixed order, so a retry names the same turn and a later send a new one.
+ */
+export function canvasCommentsAttemptKey(
+  comments: ReadonlyArray<Pick<CanvasComment, "commentId" | "sentToAgent">>,
+): string {
+  return ["address", ...comments.map(canvasCommentAttemptKey).toSorted()].join("|");
+}
+
+/**
+ * What the owning thread's agent is asked when a person asks it to address
+ * every open comment: each comment with what it is on, in one turn, and an
+ * answer that says, comment by comment, what changed, so the person can
+ * resolve each one.
+ */
+export function canvasCommentsAgentPrompt(input: {
+  readonly definition: Pick<CanvasDefinition, "title" | "blocks">;
+  readonly canvasId: string;
+  readonly sequence: number;
+  readonly threads: ReadonlyArray<{
+    readonly thread: CanvasCommentThread;
+    readonly anchorLabel: string;
+  }>;
+}): string {
+  return [
+    `Revise the Canvas "${input.definition.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}) to address its open comments.`,
+    "For each comment, change only what it is on, and keep every other block identical, including block ids and order.",
+    ...input.threads.flatMap(({ thread, anchorLabel }, index) => [
+      `${String(index + 1)}. Comment on ${anchorLabel} (${canvasCommentAnchorDescription(thread.comment.anchor, input.definition)}): ${thread.comment.body}`,
+      ...thread.replies.map((reply) => `   Reply: ${reply.body}`),
+    ]),
+    "Read the Canvas with the canvas tool first; the read lists these requests under requestedChanges.",
+    "When you are done, answer with one line per comment, by its number, saying what you changed or why you left it.",
+  ].join("\n");
+}
+
+/**
  * Hands the turn to the owning thread through its message queue, which the
  * composer's own sends use too, so it is the person's ordinary message. A
  * comment sent to the agent and an answer to a choice block both go this way. The

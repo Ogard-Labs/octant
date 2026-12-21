@@ -120,6 +120,11 @@ import {
   CANVAS_MAX_DESIGN_ASSETS,
   CanvasDesignAssetId,
   CanvasDesignAssetMediaType,
+  CANVAS_MAX_DOCUMENT_BYLINE_LENGTH,
+  CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH,
+  CANVAS_MAX_FIGURE_CAPTION_LENGTH,
+  CanvasDocumentSetup,
+  CanvasDocumentStatus,
   type CanvasDefinition,
   type CanvasVersion,
 } from "./canvas";
@@ -237,7 +242,12 @@ export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas s
 // it says such a design cannot run there rather than running it without.
 export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
 export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
-// Version 25 belongs to the office work.
+// Version 25 accompanies Canvas schema version 39: a share carries the
+// document's header (subtitle, byline, date, and status), whether it begins
+// with a contents list, its numbered figures' captions, and its footnotes,
+// each resolved by the host so the service draws them without numbering
+// anything itself.
+export const CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION = 25;
 // Version 26 accompanies Canvas schema version 44: a shared running design may
 // name React from the kit. Its JSX leaves as written, as the rest of its
 // markup does, and a design's components stay behind, because their
@@ -289,6 +299,55 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
+
+const shareSafeText = (maximum: number) =>
+  boundedNonEmptyText(maximum).check(
+    Schema.makeFilter((value) => isCanvasShareSafeText(value), {
+      message: "Shared document text must not contain secrets or host paths.",
+    }),
+  );
+
+/** One numbered figure or table as a share draws it: its number and caption. */
+export const CanvasShareFigure = Schema.Struct({
+  blockId: boundedToken("CanvasBlockId"),
+  label: shareSafeText(32),
+  caption: shareSafeText(CANVAS_MAX_FIGURE_CAPTION_LENGTH),
+});
+export type CanvasShareFigure = typeof CanvasShareFigure.Type;
+
+/**
+ * The most notes a share carries and the longest one reads. The host's write
+ * policy holds a document's footnotes to the same numbers, so what it admits
+ * it can share.
+ */
+export const CANVAS_SHARE_MAX_FOOTNOTES = 512;
+export const CANVAS_SHARE_MAX_FOOTNOTE_LENGTH = 4_000;
+
+/** One footnote, numbered across the document, as plain text. */
+export const CanvasShareFootnote = Schema.Struct({
+  number: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: CANVAS_SHARE_MAX_FOOTNOTES })),
+  text: shareSafeText(CANVAS_SHARE_MAX_FOOTNOTE_LENGTH),
+});
+export type CanvasShareFootnote = typeof CanvasShareFootnote.Type;
+
+/**
+ * The finished-document parts a share draws, from share version 25, resolved
+ * by the host: the header under the title, whether a contents list leads,
+ * each figure's number and caption, and the footnotes. The page setup is
+ * the printer's and stays on the host.
+ */
+export const CanvasShareDocumentSetup = Schema.Struct({
+  subtitle: Schema.optional(shareSafeText(CANVAS_MAX_DOCUMENT_SUBTITLE_LENGTH)),
+  byline: Schema.optional(shareSafeText(CANVAS_MAX_DOCUMENT_BYLINE_LENGTH)),
+  date: Schema.optional(CanvasDocumentSetup.fields.date),
+  status: Schema.optional(CanvasDocumentStatus),
+  contents: Schema.optional(Schema.Literal(true)),
+  figures: Schema.optional(Schema.Array(CanvasShareFigure).check(Schema.isMaxLength(128))),
+  notes: Schema.optional(
+    Schema.Array(CanvasShareFootnote).check(Schema.isMaxLength(CANVAS_SHARE_MAX_FOOTNOTES)),
+  ),
+});
+export type CanvasShareDocumentSetup = typeof CanvasShareDocumentSetup.Type;
 
 export const CanvasExportId = brandedUuid("CanvasExportId");
 export type CanvasExportId = typeof CanvasExportId.Type;
@@ -1562,6 +1621,8 @@ export const CanvasStaticExportDocument = Schema.Struct({
   ),
   /** The Canvas's look, from share version 22. */
   look: Schema.optional(CanvasDesignBrand),
+  /** The document's header, figures, and notes, from share version 25. */
+  document: Schema.optional(CanvasShareDocumentSetup),
   threatModelId: Schema.Literals([
     "canvas-share-static-export-v1",
     "canvas-share-authenticated-snapshot-v1",
@@ -1582,7 +1643,13 @@ export const CanvasStaticExportDocument = Schema.Struct({
     Schema.makeFilter((document) => canvasShareLookIsAdmitted(document, document.schemaVersion), {
       message:
         "A share's look must name its scheme, and a look or a brand that names its scheme or a bundled face requires Canvas share version 22.",
-    }), // Same version gate as the live definition: mockup blocks are declared by
+    }),
+    Schema.makeFilter(
+      (document) =>
+        document.schemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
+        document.document === undefined,
+      { message: "A shared document header, figures, or notes require Canvas share version 25." },
+    ), // Same version gate as the live definition: mockup blocks are declared by
     // share version 2, which accompanies Canvas schema version 3. A v1
     // document carrying one is refused at decode, not partially rendered.
     Schema.makeFilter(

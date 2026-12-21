@@ -10,6 +10,7 @@ import {
   type CanvasDesignFontFaceResolution,
   type CanvasMockupNode,
   type CanvasNumberFormat,
+  type CanvasStatusTone,
 } from "@octant/contracts/canvas";
 import {
   CANVAS_EXPORT_BODY_MAX_BYTES,
@@ -46,6 +47,17 @@ import {
   type CanvasMatrixCellLayout,
 } from "@octant/domain/canvas-comparison-matrix";
 import { canvasMathRenderOptions } from "@octant/domain/canvas-math-policy";
+import { spreadsheetTotalsRowValues } from "@octant/domain/canvas-spreadsheet-sheet-tools";
+import {
+  canvasDocumentDateLabel,
+  canvasDocumentOutline,
+  canvasDocumentProse,
+  canvasDocumentShowsContents,
+  canvasPlainProse,
+  canvasPlainReading,
+  canvasPrintPageCss,
+  type CanvasDocumentProse,
+} from "@octant/domain/canvas-document-policy";
 import {
   canvasReadingOrder,
   type CanvasPlacedReadingItem,
@@ -131,7 +143,7 @@ export interface ArtifactDocumentOptions {
 }
 
 export function renderArtifactMarkdown(
-  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
+  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem" | "document">,
 ): ArtifactDocumentRender {
   return finish(renderDocument(definition, "markdown", {}), CANVAS_EXPORT_BODY_MAX_BYTES);
 }
@@ -144,7 +156,7 @@ export function renderArtifactMarkdown(
  * written as that reading alone, and styled blocks as their text.
  */
 export function renderArtifactHtml(
-  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
+  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem" | "document">,
   options: ArtifactDocumentOptions = {},
 ): ArtifactDocumentRender {
   const drawn = finish(renderDocument(definition, "html", options), CANVAS_EXPORT_BODY_MAX_BYTES);
@@ -185,7 +197,7 @@ export type CanvasHtmlFileRender =
   | { readonly kind: "too-large" };
 
 export function renderCanvasHtmlFile(
-  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
+  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem" | "document">,
   options: ArtifactDocumentOptions & {
     /** The declared images of each design, by block id, resolved for the reader. */
     readonly designAssets: ReadonlyMap<string, ReadonlyArray<CanvasDesignAssetResolution>>;
@@ -206,7 +218,7 @@ export function renderCanvasHtmlFile(
 }
 
 export function renderArtifactDocument(
-  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
+  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem" | "document">,
   format: CanvasExportImplementedFormat,
   options: ArtifactDocumentOptions = {},
 ): ArtifactDocumentRender {
@@ -259,7 +271,12 @@ type Piece =
       /** Consecutive metric tiles share one row, as on screen. */
       readonly tile?: true;
     }
-  | { readonly kind: "code"; readonly text: string }
+  | {
+      readonly kind: "code";
+      readonly text: string;
+      /** The language the code is in, named in both forms; never coloured. */
+      readonly language?: string;
+    }
   | { readonly kind: "rule" }
   | {
       readonly kind: "formula";
@@ -473,16 +490,21 @@ function comparisonMatrixPieces(
 }
 
 function renderDocument(
-  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem">,
+  definition: Pick<CanvasDefinition, "title" | "blocks" | "designSystem" | "document">,
   format: CanvasExportImplementedFormat,
   options: RenderOptions,
 ): DocumentBody {
   const pieces: Piece[] = [];
   // Typed blocks draw with the Canvas's design system, as they do on screen.
   const palette = exportSeriesPalette(definition.designSystem);
+  // Figure numbers and footnotes are the document's, counted in reading order
+  // by the same functions the screen asks, so every form numbers alike.
+  const prose = canvasDocumentProse(definition.blocks);
+  const read = (block: CanvasBlock): ReadonlyArray<Piece> =>
+    captioned(block, drawn(documentProseBlock(block, prose)), prose);
   // A design's frames are drawn only in the HTML form and only as written by
   // acknowledgement; a design the export cannot draw reads as its titles.
-  const read = (block: CanvasBlock): ReadonlyArray<Piece> =>
+  const drawn = (block: CanvasBlock): ReadonlyArray<Piece> =>
     block.kind === "design" && format === "html" && options.frames === "as-written"
       ? (designFramePieces(
           block,
@@ -521,6 +543,7 @@ function renderDocument(
               { kind: "heading", level: 2, text: reading(item.dashboard.title) },
               ...item.cells.flatMap((cell) => read(cell.block)),
             ];
+  pieces.push(...contentsPieces(definition));
   for (const item of canvasReadingOrder(definition.blocks)) {
     if (item.kind !== "group") {
       pieces.push(...placedPieces(item));
@@ -533,18 +556,137 @@ function renderDocument(
       for (const child of section) pieces.push(...placedPieces(child));
     });
   }
+  pieces.push(...notesPieces(prose));
   const title = reading(definition.title) || "Canvas";
   const written = options.pictures === "reading" ? asReading(pieces) : pieces;
+  const head = documentHead(definition.document);
   const body =
     format === "html"
-      ? htmlDocument(title, written, lookDocumentStyle(definition.designSystem))
-      : markdownDocument(title, written);
+      ? htmlDocument(
+          title,
+          written,
+          lookDocumentStyle(definition.designSystem),
+          head,
+          canvasPrintPageCss(readablePage(definition.document)),
+        )
+      : markdownDocument(title, written, head);
   return {
     title,
     body,
     writesDesignMarkup: pieces.some(
       (piece) => piece.kind === "frame" || (piece.kind === "site" && piece.writesDesignMarkup),
     ),
+  };
+}
+
+/**
+ * A prose block as the export reads it: footnote calls as `[n]`, their
+ * definitions taken out (they are written at the end), and each reference to
+ * a numbered block written as its number.
+ */
+function documentProseBlock(block: CanvasBlock, prose: CanvasDocumentProse): CanvasBlock {
+  if (block.kind !== "rich-text" && block.kind !== "callout") return block;
+  return { ...block, text: canvasPlainProse(String(block.blockId), block.text, prose) };
+}
+
+/**
+ * A numbered block's pieces with its caption under what it draws, ahead of
+ * the reading that follows a picture, as the screen places it.
+ */
+function captioned(
+  block: CanvasBlock,
+  pieces: ReadonlyArray<Piece>,
+  prose: CanvasDocumentProse,
+): ReadonlyArray<Piece> {
+  const figure = prose.figures.get(String(block.blockId));
+  if (figure === undefined) return pieces;
+  const caption = reading(canvasPlainReading(figure.caption, prose));
+  const label = `${figure.label}.`;
+  const line = styled(
+    `**${label}** ${caption}`,
+    `<p class="caption"><strong>${escapeXml(label)}</strong> ${escapeXml(caption)}</p>`,
+  );
+  let at = pieces.length;
+  while (at > 0 && pieces[at - 1]?.kind === "data") at -= 1;
+  return [...pieces.slice(0, at), ...line, ...pieces.slice(at)];
+}
+
+/** The contents list a document asks for, built from its outline. */
+function contentsPieces(
+  definition: Pick<CanvasDefinition, "blocks" | "document">,
+): ReadonlyArray<Piece> {
+  if (!canvasDocumentShowsContents(definition)) return [];
+  const outline = canvasDocumentOutline(definition.blocks);
+  const top = Math.min(...outline.map((entry) => entry.level));
+  return [
+    { kind: "heading", level: 2, text: "Contents" },
+    {
+      kind: "tree",
+      items: outline.map((entry) => ({ depth: entry.level - top, text: reading(entry.text) })),
+    },
+  ];
+}
+
+/** The document's notes, numbered as the text calls them, after its last block. */
+function notesPieces(prose: CanvasDocumentProse): ReadonlyArray<Piece> {
+  if (prose.footnotes.notes.length === 0) return [];
+  return [
+    { kind: "heading", level: 2, text: "Notes" },
+    {
+      kind: "ordered",
+      items: prose.footnotes.notes.map((note) =>
+        reading(canvasPlainProse(note.blockId, note.text, prose)),
+      ),
+    },
+  ];
+}
+
+/** The lines a document's header writes under its title, each already filtered. */
+interface DocumentHead {
+  readonly subtitle?: string;
+  readonly meta?: string;
+  readonly status?: { readonly label: string; readonly tone: CanvasStatusTone };
+  readonly cover: boolean;
+}
+
+/**
+ * The page setup with its running header and footer read as every other
+ * line the export writes, so a path or a secret in them leaves as
+ * "[redacted]", and one with nothing to read is left off the page.
+ */
+function readablePage(setup: CanvasDefinition["document"]): CanvasDefinition["document"] {
+  const page = setup?.page;
+  if (setup === undefined || page === undefined) return setup;
+  const { header, footer, ...rest } = page;
+  const top = header === undefined ? "" : reading(header);
+  const bottom = footer === undefined ? "" : reading(footer);
+  return {
+    ...setup,
+    page: {
+      ...rest,
+      ...(top.length === 0 ? {} : { header: top }),
+      ...(bottom.length === 0 ? {} : { footer: bottom }),
+    },
+  };
+}
+
+function documentHead(setup: CanvasDefinition["document"]): DocumentHead {
+  if (setup === undefined) return { cover: false };
+  const subtitle = setup.subtitle === undefined ? "" : reading(setup.subtitle);
+  const meta = [
+    setup.byline === undefined ? "" : reading(setup.byline),
+    setup.date === undefined ? "" : canvasDocumentDateLabel(setup.date),
+  ]
+    .filter((part) => part.length > 0)
+    .join(" · ");
+  const status = setup.status === undefined ? "" : reading(setup.status.label);
+  return {
+    ...(subtitle.length === 0 ? {} : { subtitle }),
+    ...(meta.length === 0 ? {} : { meta }),
+    ...(setup.status === undefined || status.length === 0
+      ? {}
+      : { status: { label: status, tone: setup.status.tone } }),
+    cover: setup.page?.cover === true,
   };
 }
 
@@ -949,12 +1091,14 @@ function piecesFor(
       ]);
     }
     case "code-excerpt":
+      return [{ kind: "code", text: reading(block.code), language: block.language }];
     case "pseudocode":
       return [{ kind: "code", text: reading(block.code) }];
     case "diff":
       return [
         {
           kind: "code",
+          language: "diff",
           text: block.hunks
             .map((hunk) =>
               [
@@ -1319,23 +1463,30 @@ function piecesFor(
         pieces.push({ kind: "heading", level: 2, text: reading(block.title) });
       }
       for (const sheet of block.sheets) {
+        // The totals row the grid draws under the sheet, as plain values.
+        const totals = spreadsheetTotalsRowValues(sheet);
         pieces.push({ kind: "heading", level: 3, text: reading(sheet.name) });
         pieces.push({
           kind: "table",
           headers: sheet.columns.map((column) => reading(column.label)),
-          rows: sheet.rows.map((row) =>
-            row.cells.map((cell) => {
-              if (cell === null) return "";
-              if (typeof cell === "object" && "formula" in cell) {
-                if (cell.error !== undefined) return cell.error;
-                if (cell.cached !== undefined && cell.cached !== null) {
-                  return reading(String(cell.cached));
+          rows: [
+            ...sheet.rows.map((row) =>
+              row.cells.map((cell) => {
+                if (cell === null) return "";
+                if (typeof cell === "object" && "formula" in cell) {
+                  if (cell.error !== undefined) return cell.error;
+                  if (cell.cached !== undefined && cell.cached !== null) {
+                    return reading(String(cell.cached));
+                  }
+                  return reading(cell.formula);
                 }
-                return reading(cell.formula);
-              }
-              return reading(String(cell));
-            }),
-          ),
+                return reading(String(cell));
+              }),
+            ),
+            ...(totals === undefined
+              ? []
+              : [totals.map((value) => (value === null ? "" : reading(String(value))))]),
+          ],
         });
       }
       return pieces;
@@ -1657,8 +1808,15 @@ function safeHttpUrl(value: string): boolean {
   }
 }
 
-function markdownDocument(title: string, pieces: ReadonlyArray<Piece>): string {
+function markdownDocument(
+  title: string,
+  pieces: ReadonlyArray<Piece>,
+  head: DocumentHead = { cover: false },
+): string {
   const lines = [`# ${inline(title)}`, ""];
+  if (head.subtitle !== undefined) lines.push(`*${inline(head.subtitle)}*`, "");
+  const meta = [head.meta, head.status?.label].filter((part) => part !== undefined);
+  if (meta.length > 0) lines.push(inline(meta.join(" · ")), "");
   for (const piece of pieces) {
     // Markdown carries a drawing's reading, which follows it as its own piece.
     if (piece.kind === "drawing") continue;
@@ -1688,7 +1846,7 @@ function markdownPiece(piece: Piece): string {
         ...piece.rows.map((row) => `| ${row.map(cell).join(" | ")} |`),
       ].join("\n");
     case "code":
-      return `\`\`\`\n${piece.text.replace(/```/g, "'''")}\n\`\`\``;
+      return `\`\`\`${codeLanguage(piece.language) ?? ""}\n${piece.text.replace(/```/g, "'''")}\n\`\`\``;
     case "rule":
       return "---";
     case "formula": {
@@ -1741,6 +1899,13 @@ function fence(text: string, mark: string, minimum: number): string {
     longest = Math.max(longest, current);
   }
   return mark.repeat(Math.max(minimum, longest + 1));
+}
+
+/** A language name a fence's info string or a label may carry: a short word, or nothing. */
+function codeLanguage(language: string | undefined): string | undefined {
+  if (language === undefined) return undefined;
+  const name = reading(language);
+  return /^[A-Za-z0-9+#._-]{1,32}$/.test(name) ? name : undefined;
 }
 
 function inline(value: string): string {
@@ -1810,6 +1975,11 @@ const DOCUMENT_STYLE = [
   `.status--success{background:${color("success-surface", "#bfd8cc")};color:${color("success-text", "#0f6144")}}`,
   `.status--danger{color:${color("danger-text", "#a8102f")}}`,
   "iframe{background:#ffffff}",
+  `header .subtitle{margin:-12px 0 8px;font-size:16px;color:${color("text-secondary", "#58585c")}}`,
+  `header .byline{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 20px;font-size:12px;color:${color("text-muted", "#6e6e72")}}`,
+  `.caption{margin:-8px 0 18px;font-size:12px;color:${color("text-secondary", "#58585c")}}`,
+  ".code figcaption{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}",
+  "@media print{header.cover{min-height:60vh;display:flex;flex-direction:column;justify-content:center;break-after:page}.caption{break-before:avoid}}",
 ].join("");
 
 /**
@@ -1860,7 +2030,13 @@ function lookDocumentStyle(designSystem: CanvasDefinition["designSystem"]): stri
   ].join("");
 }
 
-function htmlDocument(title: string, pieces: ReadonlyArray<Piece>, look = ""): string {
+function htmlDocument(
+  title: string,
+  pieces: ReadonlyArray<Piece>,
+  look = "",
+  head: DocumentHead = { cover: false },
+  pageCss = "",
+): string {
   // Consecutive metric tiles share one responsive row, as on screen.
   const parts: string[] = [];
   let tiles: string[] = [];
@@ -1874,7 +2050,24 @@ function htmlDocument(title: string, pieces: ReadonlyArray<Piece>, look = ""): s
     parts.push(htmlPiece(piece));
   }
   if (tiles.length > 0) parts.push(`<div class="metrics">${tiles.join("")}</div>`);
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${documentPolicy(pieces)}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(title)}</title><style>${DOCUMENT_STYLE}@media print{@page{margin:16mm;}body{background:#fff;color:#111;}main{max-width:none;padding:0;}h1,h2,h3,h4{break-after:avoid;}table,figure,pre,blockquote,aside{break-inside:avoid;}details.data{display:none;}}${look}</style></head><body><main><h1>${escapeXml(title)}</h1>${parts.join("")}</main></body></html>\n`;
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">${documentPolicy(pieces)}<meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeXml(title)}</title><style>${DOCUMENT_STYLE}@media print{@page{margin:16mm;}body{background:#fff;color:#111;}main{max-width:none;padding:0;}h1,h2,h3,h4{break-after:avoid;}table,figure,pre,blockquote,aside{break-inside:avoid;}details.data{display:none;}}${look}${pageCss === "" ? "" : `@media print{${pageCss}}`}</style></head><body><main>${htmlHead(title, head)}${parts.join("")}</main></body></html>\n`;
+}
+
+/** The title and the lines under it; on paper with a cover, alone on the first page. */
+function htmlHead(title: string, head: DocumentHead): string {
+  const subtitle =
+    head.subtitle === undefined ? "" : `<p class="subtitle">${escapeXml(head.subtitle)}</p>`;
+  const status =
+    head.status === undefined
+      ? ""
+      : `<span class="status${head.status.tone === "success" || head.status.tone === "danger" ? ` status--${head.status.tone}` : ""}">${escapeXml(head.status.label)}</span>`;
+  const meta =
+    head.meta === undefined && status === ""
+      ? ""
+      : `<p class="byline">${head.meta === undefined ? "" : `<span>${escapeXml(head.meta)}</span>`}${status}</p>`;
+  const h1 = `<h1>${escapeXml(title)}</h1>`;
+  if (subtitle === "" && meta === "" && !head.cover) return h1;
+  return `<header${head.cover ? ' class="cover"' : ""}>${h1}${subtitle}${meta}</header>`;
 }
 
 /**
@@ -1918,8 +2111,12 @@ function htmlPiece(piece: Piece): string {
       return `<details class="data"><summary>Data</summary>${piece.pieces.map(htmlPiece).join("")}</details>`;
     case "styled":
       return piece.tile === true ? `<div class="metrics">${piece.html}</div>` : piece.html;
-    case "code":
-      return `<pre>${escapeXml(piece.text)}</pre>`;
+    case "code": {
+      const language = codeLanguage(piece.language);
+      return language === undefined
+        ? `<pre>${escapeXml(piece.text)}</pre>`
+        : `<figure class="code"><figcaption>${escapeXml(language)}</figcaption><pre>${escapeXml(piece.text)}</pre></figure>`;
+    }
     case "rule":
       return "<hr>";
     case "formula": {

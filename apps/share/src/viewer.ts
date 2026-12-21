@@ -7,7 +7,14 @@ import { readLimitedBody } from "./api.ts";
 import { isHttps, type ServiceContext } from "./context.ts";
 import { carriedImageResponse } from "./images.ts";
 import { VIEWER_FACE_PREFIX, faceResponse, shareLookStylesheet } from "./look.ts";
-import { escapeHtml as e, renderBlocks, shareSlideFitStylesheet } from "./render.ts";
+import {
+  escapeHtml as e,
+  renderBlocks,
+  renderContents,
+  renderDocumentHead,
+  renderNotes,
+  shareSlideFitStylesheet,
+} from "./render.ts";
 import { isShareId, type StoredShare } from "./store.ts";
 import { mintFrameToken, mintViewGrant, viewGrantIsValid } from "./tokens.ts";
 import { VIEWER_CSS } from "./viewerStyles.ts";
@@ -177,6 +184,12 @@ function renderShare(
     },
     runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
     runFrameId: runFrameParameter ?? undefined,
+    figures: new Map(
+      (document.document?.figures ?? []).map((figure) => [
+        String(figure.blockId),
+        { label: figure.label, caption: figure.caption },
+      ]),
+    ),
     frameAddress: (blockId, mode, frameId) =>
       `${ctx.usercontentOrigin}/f/${id}/${encodeURIComponent(blockId)}?t=${mintFrameToken(
         key,
@@ -193,9 +206,12 @@ function renderShare(
       title: document.title,
       description: document.summary ?? "A Canvas shared with Octant.",
       path: `/s/${id}`,
-      body: `<article><h1>${e(document.title)}</h1><p class="meta">Published ${e(
-        document.publishedAt.slice(0, 10),
-      )}</p>${body}</article>`,
+      body: `<article><h1>${e(document.title)}</h1>${renderDocumentHead(
+        document.document,
+      )}<p class="meta">Published ${e(document.publishedAt.slice(0, 10))}</p>${renderContents(
+        document.document,
+        document.blocks,
+      )}${body}${renderNotes(document.document)}</article>`,
       footer: reportForm(id),
       stylesheets: [
         ...(document.look === undefined ? [] : [`/s/${id}/look.css`]),

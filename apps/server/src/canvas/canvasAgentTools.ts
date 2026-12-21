@@ -100,7 +100,7 @@ import {
   type CanvasMockupNodeEdit,
   type CanvasSpreadsheetEditOp,
 } from "@octant/domain";
-import { CanvasDesignSystem } from "@octant/contracts/canvas";
+import { CanvasDesignSystem, CanvasDocumentSetup } from "@octant/contracts/canvas";
 import { canvasDesignWearingLook } from "@octant/domain/canvas-design-system-policy";
 import {
   canvasLibraryLookFindings,
@@ -109,6 +109,7 @@ import {
 import {
   CANVAS_SAVE_REFUSAL,
   canvasDeckAuthoringGuide,
+  canvasDocumentAuthoringGuide,
   canvasLookAuthoringGuide,
   canvasTemplateAuthoringGuide,
 } from "./canvasAuthoringGuides";
@@ -196,7 +197,7 @@ export const canvasDefinitionSchema = {
     },
     guide: {
       type: "string",
-      enum: ["look", "template", "deck"],
+      enum: ["look", "template", "document", "deck"],
       description: "For describe: how to make each of these.",
     },
     title: { type: "string", maxLength: MAX_TITLE_CHARS, description: "Title of a new Canvas." },
@@ -261,6 +262,10 @@ export const canvasDefinitionSchema = {
       type: "array",
       items: { type: "object" },
       description: "For comment: [{ anchor, body }].",
+    },
+    document: {
+      type: "object",
+      description: "For create or revise: header and page setup.",
     },
     presentation: {
       type: "string",
@@ -642,6 +647,11 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
       detail:
         'For brainstorming, a workshop, a retro, or ideas not yet in order, use a whiteboard block (Canvas schema version 45): items (1 to 200), each with an itemId, a type, and x and y as whole points for its top-left corner (-20000 to 20000): a note { "text" up to 280 characters, optional width and height (24 to 2000, default 160 square), tone }, a text { "text", optional width (default 240) and size body or title }, or a shape { "shape" rectangle, ellipse, or diamond, width, height, optional label up to 80 characters, tone }; optional connectors (up to 200) { connectorId, from and to naming two different items, optional label, style arrow (the default), line, or dashed }; and optional sections (up to 24) { sectionId, label, x, y, width, height, tone }. A tone is neutral, accent, success, or danger. An item belongs to the section its centre falls in, so cluster notes by placing them inside a section, and label a cluster with its section or a title text above it. Space notes 180 points apart so none overlaps, and route connectors so no line crosses a note. The person moves and rewrites items on the board, so read the Canvas before revising it and keep their positions and words. To turn a section into a diagram, an outline, or a deck, read its notes top to bottom, left to right, and add a new block of that kind after the whiteboard, keeping the board as it is. Images are not placed on a board yet.',
     },
+    spreadsheet: {
+      use: "A working sheet: formulas across sheets, totals, and validated columns.",
+      detail:
+        "For figures someone will work with, use a spreadsheet block: one to 12 sheets, each with columns (id, label, type text, number, boolean, date, currency, or percent, and optional format, currencyCode, and widthPx) and rows of cells, each a value or { formula } beginning with =. The host recalculates formulas: arithmetic, comparisons, & to join text, ranges such as B1:B12 and Plan!A1, and the usual functions (SUM, AVERAGE, IF, IFS, SWITCH, XLOOKUP, INDEX and MATCH, SUMIFS, ROUND, TEXTJOIN, YEAR and EDATE on ISO dates, PMT, NPV, IRR, STDEV.S, and more). Row 1 is the first data row; the header is not a row. A function the host does not know reads #NAME?, and nothing reads the clock or chance, so give dates as values. From Canvas schema version 41 a column may hold validation, { kind: list, values } for a value picked from a list or { kind: range, minimum, maximum } with either bound, where a value outside the rule is marked and kept, and total (sum, average, count, min, or max), drawn in a totals row under the sheet; a sheet may set banded and dataBars [{ ruleId, range }] over numeric cells, and frozenRows and frozenColumns. Preview reports formula errors by cell and a column whose label is only its letter or a placeholder. A chart draws a sheet's range through sourceSheet, so editing the sheet redraws the chart. An XLSX export keeps the formats, totals, validation, banding, and bars.",
+    },
     image: {
       use: "A picture on its own: a generated image, a screenshot Octant keeps from a file, or a Browser capture.",
       detail:
@@ -695,7 +705,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     chart: {
       use: "A pie, donut, stacked or grouped bar, bar-line, funnel, radar, or sankey chart, a line or bar chart that calls out its finding, or a benchmark against its budget.",
       detail:
-        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end.",
+        "A share of a whole is a pie or a donut: one series of labeled slices whose values are not negative. Comparing series across the same categories is a stacked-bar or a grouped-bar; every series lists those categories in the same order, and a stacked bar's values are not negative. A bar-line pairs bar series and line series on those categories, and each series names its mark. Drop-off through ordered stages is a funnel: one series of up to 16 labeled stages, each no larger than the one before. Comparing a few things on the same 3 to 16 qualities is a radar: every series lists the same labeled axes in the same order, with readings that are not negative. Where a quantity goes is a sankey: series is empty and links lists flows of { source, target, value } between node names (at most 80 characters, 64 nodes, 256 flows), each value positive, no flow listed twice, and no flow returning to a node it left. Any chart may take a title that states its finding as a sentence and a subtitle that says what was measured and over which span. On a line, area, scatter, bar, grouped-bar, or distribution chart, a point may carry a note of up to 40 characters, drawn beside it (such as +344 on a jump or 316x slower; at most 12 per chart), and emphasis: true on the reading the chart is about, which leaves that bar in the series colour and the others in neutral ink. For a benchmark or any reading judged against a budget: a unit such as ms (line, area, scatter, bar, grouped-bar, distribution) is written after every reading; orientation horizontal lays a bar or grouped-bar on its side so long operation names read whole; scale log (line, scatter, bar, grouped-bar; every reading positive) gives each power of ten equal room when readings span orders of magnitude; up to 4 referenceLines { value, label, tone, flags } draw a budget or limit across a line, area, scatter, bar, or grouped-bar chart, and on a bar or grouped-bar flags above (a ceiling such as a frame budget) or below (a floor) draws every bar past the line in its tone, listing the stricter line last; valueLabels true writes each bar's value at its end. From Canvas schema version 42 a line, area, or bar chart of two or more series may set smallMultiples true to draw each series as its own small chart on one shared value axis, when each series' shape matters more than where they cross. Preview warns of a chart with no title, more than six series, or a pie or donut with more than six slices; a reader can select a bar or slice of a chart drawn from a sheet to see the rows behind it.",
     },
     mockup: {
       use: "A wireframe or UI mockup of a screen, with states or alternatives.",
@@ -758,7 +768,7 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
     dashboard: {
       use: "A KPI dashboard grid that places metric, progress, status, chart, and table blocks.",
       detail:
-        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order.",
+        "A KPI dashboard is a dashboard block: a title that names the region, an optional number of columns from 1 to 4 (four when absent), and up to 24 cells, each naming the blockId of a metric, progress, status, chart, or table block elsewhere in the same Canvas, with an optional span of columns. Write the placed blocks as ordinary blocks and list them in reading order; each block sits in at most one cell, tab, or track, and a dashboard never places another dashboard, tabs, or columns. A tile takes one column and a chart or table two unless you give a span no wider than the grid. The grid is drawn where the dashboard sits and collapses to one column in a narrow dock or on a phone, in cell order. From Canvas schema version 42, when the dashboard's charts all draw from one sheet through sourceSheet, filters may name up to three of that sheet's column ids: the reader picks a value in each, every chart drawn from the sheet redraws over the rows holding it, and every other cell says the filters do not apply. What the reader picks is never saved, and a share starts unfiltered.",
     },
   };
 
@@ -970,8 +980,13 @@ interface CanvasAuthoringInput {
    * own look, which passed the library's checks when it was read.
    */
   readonly look?: CanvasDesignSystem;
-  /** A revise that changes the look alone and keeps the blocks as they stand. */
-  readonly lookOnly?: true;
+  /** The header and page setup the document carries from this version on. */
+  readonly document?: CanvasDocumentSetup;
+  /**
+   * A revise that changes the look or the document setup alone and keeps the
+   * blocks as they stand.
+   */
+  readonly keepsBlocks?: true;
 }
 
 function parseMockupEdits(
@@ -1278,7 +1293,7 @@ type CanvasToolInput =
   | {
       readonly operation: "describe";
       readonly blockKinds?: ReadonlyArray<string>;
-      readonly guide?: "look" | "template" | "deck";
+      readonly guide?: "look" | "template" | "document" | "deck";
     }
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
@@ -1554,8 +1569,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     const requested = record["blockKinds"];
     const guide = record["guide"];
     if (guide !== undefined) {
-      if (guide !== "look" && guide !== "template" && guide !== "deck") {
-        return { error: "A describe guide is look, template, or deck." };
+      if (guide !== "look" && guide !== "template" && guide !== "document" && guide !== "deck") {
+        return { error: "A describe guide is look, template, document, or deck." };
       }
       if (requested !== undefined) {
         return { error: "Describe a guide or block kinds, not both in one call." };
@@ -1704,14 +1719,26 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     if ("error" in read) return read;
     look = read.designSystem;
   }
-  // A revise may change the look alone; the host keeps the blocks as they stand.
-  const lookOnly =
+  let documentSetup: CanvasDocumentSetup | undefined;
+  if (record["document"] !== undefined) {
+    try {
+      documentSetup = decodeToolDocumentSetup(record["document"]);
+    } catch {
+      return {
+        error:
+          'A document is { subtitle?, byline?, date? (YYYY-MM-DD), status? { label, tone }, contents?: true, page? { size: "a4" | "letter", margins?, cover?, header?, footer?, pageNumbers? } } (describe with guide "document").',
+      };
+    }
+  }
+  // A revise may change the look or the document setup alone; the host keeps
+  // the blocks as they stand.
+  const keepsBlocks =
     operation === "revise" &&
-    look !== undefined &&
+    (look !== undefined || documentSetup !== undefined) &&
     !hasPatchEdits &&
     record["blocks"] === undefined;
-  const blocks: unknown = hasPatchEdits || lookOnly ? [] : record["blocks"];
-  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !lookOnly)) {
+  const blocks: unknown = hasPatchEdits || keepsBlocks ? [] : record["blocks"];
+  if (!Array.isArray(blocks) || (blocks.length === 0 && !hasPatchEdits && !keepsBlocks)) {
     return { error: "A Canvas needs at least one block." };
   }
   if (blocks.length > MAX_AUTHORED_BLOCKS) {
@@ -1767,7 +1794,8 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
     operation,
     blocks: decoded,
     ...(look === undefined ? {} : { look }),
-    ...(lookOnly ? { lookOnly: true as const } : {}),
+    ...(documentSetup === undefined ? {} : { document: documentSetup }),
+    ...(keepsBlocks ? { keepsBlocks: true as const } : {}),
     ...(designEdits === undefined ? {} : { designEdits }),
     ...(blockEdits === undefined ? {} : { blockEdits }),
     ...(spreadsheetEdits === undefined ? {} : { spreadsheetEdits }),
@@ -1783,6 +1811,7 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
 
 const LOOK_SHAPE = `A look is { look: ${CANVAS_LOOK_IDS.join(" | ")}, scheme: light | dark }, or your own { name, brand, fonts? } naming every look token (describe with guide "look").`;
 const decodeToolLook = Schema.decodeUnknownSync(CanvasDesignSystem);
+const decodeToolDocumentSetup = Schema.decodeUnknownSync(CanvasDocumentSetup);
 
 /**
  * The look an agent names: one of Octant's, or its own name and brand, which
@@ -2024,9 +2053,11 @@ function canvasToolSet(options: {
           result:
             input.guide === "look"
               ? canvasLookAuthoringGuide()
-              : input.guide === "deck"
-                ? canvasDeckAuthoringGuide()
-                : canvasTemplateAuthoringGuide(),
+              : input.guide === "document"
+                ? canvasDocumentAuthoringGuide()
+                : input.guide === "deck"
+                  ? canvasDeckAuthoringGuide()
+                  : canvasTemplateAuthoringGuide(),
         };
       }
       if (input.operation === "describe") {
@@ -2298,7 +2329,7 @@ function canvasToolSet(options: {
           input.blockEdits !== undefined ||
           input.spreadsheetEdits !== undefined ||
           input.mockupEdits !== undefined ||
-          input.lookOnly === true)
+          input.keepsBlocks === true)
       ) {
         if (input.canvasId === undefined || input.expectedSequence === undefined) {
           return {
@@ -2331,7 +2362,7 @@ function canvasToolSet(options: {
         if (!readerMarked(options, canvasId)) {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
-        if (input.lookOnly === true) {
+        if (input.keepsBlocks === true) {
           input = { ...input, blocks: current.version.definition.blocks };
         } else if (input.designEdits !== undefined) {
           const edited = applyDesignEdits(current.version.definition.blocks, input.designEdits);
@@ -2434,34 +2465,51 @@ function canvasToolSet(options: {
             ? input.blocks
             : input.blocks.map((block) => canvasDesignWearingLook(block, designSystem));
         const result =
-          designSystem !== undefined
+          input.document !== undefined
             ? options.port.canvas.create(
                 request,
                 target.context,
                 target.project,
-                blocks,
+                designSystem === undefined ? input.blocks : blocks,
                 options.author,
                 placed.presentation,
                 designSystem,
+                undefined,
+                input.document,
               )
-            : placed.presentation !== undefined
+            : designSystem !== undefined
               ? options.port.canvas.create(
                   request,
                   target.context,
                   target.project,
-                  input.blocks,
+                  blocks,
                   options.author,
                   placed.presentation,
+                  designSystem,
                 )
-              : options.author === undefined
-                ? options.port.canvas.create(request, target.context, target.project, input.blocks)
-                : options.port.canvas.create(
+              : placed.presentation !== undefined
+                ? options.port.canvas.create(
                     request,
                     target.context,
                     target.project,
                     input.blocks,
                     options.author,
-                  );
+                    placed.presentation,
+                  )
+                : options.author === undefined
+                  ? options.port.canvas.create(
+                      request,
+                      target.context,
+                      target.project,
+                      input.blocks,
+                    )
+                  : options.port.canvas.create(
+                      request,
+                      target.context,
+                      target.project,
+                      input.blocks,
+                      options.author,
+                    );
         if (result.kind !== "accepted") {
           return { result: { error: result.message }, isError: true };
         }
@@ -2509,7 +2557,7 @@ function canvasToolSet(options: {
         turnId: (agentTurnId ??= options.port.uuid()),
       };
       const result =
-        input.look !== undefined
+        input.look !== undefined || input.document !== undefined
           ? options.port.canvas.revise(
               revision,
               target.context,
@@ -2518,6 +2566,7 @@ function canvasToolSet(options: {
               placed.presentation,
               undefined,
               input.look,
+              input.document,
             )
           : placed.presentation === undefined
             ? options.port.canvas.revise(revision, target.context, target.project, input.blocks)

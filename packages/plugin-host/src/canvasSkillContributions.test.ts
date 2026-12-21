@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import { CANVAS_SCHEMA_VERSION } from "@octant/contracts/canvas-identity";
+import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import {
   admitCanvasSkillContribution,
   canvasSkillLooksFromAdmitted,

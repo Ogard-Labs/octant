@@ -2,7 +2,11 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { decodeCanvasBlockId, decodeCanvasDefinition } from "@octant/contracts/canvas";
+import {
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlockId,
+  decodeCanvasDefinition,
+} from "@octant/contracts/canvas";
 import {
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
@@ -391,5 +395,130 @@ describe("picture export of a design", () => {
     expect(light).toContain("color-scheme: light;");
     expect(light).toContain("--foreground: var(--oct-fg);");
     expect(light).toContain("<div>Compact</div>");
+  });
+});
+
+describe("PDF export of a Canvas without a page setup", () => {
+  const provenance = {
+    hostId: "host-1",
+    projectId: "22222222-2222-4222-8222-222222222222",
+    mode: "chat",
+    threadId: "33333333-3333-4333-8333-333333333333",
+    actor: { kind: "agent", actorId: "44444444-4444-4444-8444-444444444444" },
+    providerInstanceId: "55555555-5555-4555-8555-555555555555",
+    modelId: "model",
+    createdAt: "2026-10-07T00:00:00.000Z",
+  };
+
+  function canvas(blocks: ReadonlyArray<Record<string, unknown>>) {
+    return decodeCanvasDefinition({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      title: "Orders",
+      provenance,
+      sourceManifest: [],
+      blocks: blocks.map((block) => ({ schemaVersion: CANVAS_SCHEMA_VERSION, ...block })),
+    });
+  }
+
+  /** A browser that draws the preview page this tall and records how it prints. */
+  function printingBrowser(log: string[], drawnHeight: number) {
+    const page = {
+      goto: async () => undefined,
+      waitForSelector: async () => undefined,
+      waitForTimeout: async () => undefined,
+      getAttribute: async () => "ready",
+      locator: () => ({
+        boundingBox: async () => ({ x: 0, y: 0, width: 1031, height: drawnHeight }),
+      }),
+      evaluate: async (_draw: unknown, argument: unknown) => {
+        log.push(`fit ${JSON.stringify(argument)}`);
+      },
+      pdf: async (options: Record<string, unknown>) => {
+        log.push(`pdf ${JSON.stringify(options)}`);
+        return new Uint8Array([37]);
+      },
+    };
+    return {
+      newContext: async (options: { readonly viewport: { readonly width: number } }) => {
+        log.push(`viewport ${String(options.viewport.width)}`);
+        return {
+          route: async () => undefined,
+          newPage: async () => page,
+          close: async () => undefined,
+        };
+      },
+      close: async () => undefined,
+    };
+  }
+
+  async function printPdf(blocks: ReadonlyArray<Record<string, unknown>>, drawnHeight = 300) {
+    const assets = await mkdtemp(join(tmpdir(), "octant-canvas-pdf-"));
+    const log: string[] = [];
+    try {
+      await mkdir(join(assets, "canvas-preview"));
+      await writeFile(
+        join(assets, "canvas-preview", "canvas-preview.html"),
+        "<html><head></head><body></body></html>",
+      );
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: assets,
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        // The fake carries only the calls a PDF export makes.
+        launch: async () => printingBrowser(log, drawnHeight) as never,
+      });
+      const outcome = await renderer.renderPictures({
+        format: "pdf",
+        theme: "light",
+        subject: { kind: "document", definition: canvas(blocks) },
+      });
+      expect(outcome).toEqual({ kind: "rendered", files: [new Uint8Array([37])] });
+      return log;
+    } finally {
+      await rm(assets, { recursive: true, force: true });
+    }
+  }
+
+  it("flows a document over upright pages at the width inside their margins", async () => {
+    const log = await printPdf([{ blockId: "words", kind: "rich-text", text: "A paragraph." }]);
+    expect(log[0]).toBe("viewport 700");
+    expect(log.some((entry) => entry.startsWith("fit"))).toBe(false);
+    const printed = log.find((entry) => entry.startsWith("pdf ")) ?? "";
+    expect(JSON.parse(printed.slice(4))).toMatchObject({ format: "A4", landscape: false });
+  });
+
+  it("prints a dashboard on one landscape page, shrunk to fit when it is taller", async () => {
+    const log = await printPdf(
+      [
+        { blockId: "board", kind: "dashboard", title: "Orders", cells: [{ blockId: "tile" }] },
+        { blockId: "tile", kind: "metric", label: "Orders", value: 4 },
+      ],
+      1404,
+    );
+    expect(log[0]).toBe("viewport 1031");
+    expect(log).toContain('fit {"width":1031,"zoom":0.5}');
+    const printed = log.find((entry) => entry.startsWith("pdf ")) ?? "";
+    expect(JSON.parse(printed.slice(4))).toMatchObject({
+      format: "A4",
+      landscape: true,
+      pageRanges: "1",
+    });
+  });
+
+  it("asks the page to draw a sheet for paper only when it prints", () => {
+    const sheet = canvas([]);
+    const paper = canvasPreviewPageWithInput("<html><head></head><body></body></html>", {
+      definition: sheet,
+      theme: "light",
+      placement: "document",
+      paper: true,
+    });
+    expect(paper).toContain('"paper":true');
+    const screen = canvasPreviewPageWithInput("<html><head></head><body></body></html>", {
+      definition: sheet,
+      theme: "light",
+      placement: "document",
+    });
+    expect(screen).not.toContain('"paper"');
   });
 });

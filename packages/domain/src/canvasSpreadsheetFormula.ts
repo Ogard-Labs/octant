@@ -17,12 +17,23 @@ import {
   CANVAS_MAX_SPREADSHEET_SHEETS,
   decodeCanvasTableRowId,
 } from "@octant/contracts/canvas";
+import {
+  ADOPTED_SPREADSHEET_FUNCTION_NAMES,
+  callAdoptedSpreadsheetFunction,
+  isAdoptedSpreadsheetFunction,
+  type SpreadsheetFunctionArgument,
+} from "./canvasSpreadsheetFunctions";
 
 export const SPREADSHEET_MAX_EVAL_STEPS = 50_000;
 export const SPREADSHEET_MAX_CALL_DEPTH = 64;
 export const SPREADSHEET_MAX_RESULT_STRING_CHARS = 512;
 
+/**
+ * Every function a formula may call: the host's own, then the pure ones it
+ * adopts from formula.js (`canvasSpreadsheetFunctions`), aliases included.
+ */
 export const SUPPORTED_SPREADSHEET_FUNCTIONS: ReadonlySet<string> = new Set([
+  ...ADOPTED_SPREADSHEET_FUNCTION_NAMES,
   "SUM",
   "AVERAGE",
   "MIN",
@@ -52,6 +63,12 @@ export const SUPPORTED_SPREADSHEET_FUNCTIONS: ReadonlySet<string> = new Set([
   "LEFT",
   "RIGHT",
   "TRIM",
+  "IFNA",
+  "IFS",
+  "SWITCH",
+  "CHOOSE",
+  "DAYS",
+  "COMBIN",
 ]);
 
 export type SpreadsheetEvalValue =
@@ -177,6 +194,53 @@ export function shiftFormulaRowRefs(
   if (!formula.startsWith("=")) return formula;
   if (typeof delta === "number" && delta === 0) return formula;
   const resolveDelta = typeof delta === "function" ? delta : () => delta;
+  return mapFormulaCellRefs(formula, (ref) => {
+    const shifted = Math.max(1, ref.row + resolveDelta(ref.sheetName));
+    return `${ref.colAbsolute ? "$" : ""}${ref.colLetters}${ref.rowAbsolute ? "$" : ""}${String(shifted)}`;
+  });
+}
+
+/**
+ * Copies a formula `rowDelta` rows down and `colDelta` columns across, the way
+ * a fill or a paste moves it: a reference moves unless its row or column is
+ * fixed with `$`, and one that would move off the sheet's top or left edge
+ * becomes `#REF!`.
+ */
+export function fillSpreadsheetFormula(
+  formula: string,
+  rowDelta: number,
+  colDelta: number,
+): string {
+  if (!formula.startsWith("=")) return formula;
+  if (rowDelta === 0 && colDelta === 0) return formula;
+  return mapFormulaCellRefs(formula, (ref) => {
+    const row = ref.rowAbsolute ? ref.row : ref.row + rowDelta;
+    const col = ref.colAbsolute
+      ? columnLettersToIndex(ref.colLetters)
+      : columnLettersToIndex(ref.colLetters) + colDelta;
+    if (row < 1 || col < 0) return "#REF!";
+    return `${ref.colAbsolute ? "$" : ""}${indexToColumnLetters(col)}${ref.rowAbsolute ? "$" : ""}${String(row)}`;
+  });
+}
+
+/** One A1 cell reference inside a formula, as `mapFormulaCellRefs` finds it. */
+interface FormulaCellRef {
+  /** The sheet the reference names, or undefined for the formula's own sheet. */
+  readonly sheetName: string | undefined;
+  readonly colAbsolute: boolean;
+  readonly colLetters: string;
+  readonly rowAbsolute: boolean;
+  /** The 1-based row number as written. */
+  readonly row: number;
+}
+
+/**
+ * Rewrites each A1 cell reference in a formula through `rewrite`, leaving
+ * string literals, function names, and everything else as written. A range's
+ * two ends are rewritten one at a time, with the sheet named before the first
+ * applying to both.
+ */
+function mapFormulaCellRefs(formula: string, rewrite: (ref: FormulaCellRef) => string): string {
   let out = "=";
   let i = 1;
   let activeSheetName: string | undefined = undefined;
@@ -244,13 +308,13 @@ export function shiftFormulaRowRefs(
       }
       const match = /^(\$?)([A-Za-z]{1,3})(\$?)(\d{1,5})(?![A-Za-z0-9_(])/.exec(rest);
       if (match !== null) {
-        const colAbs = match[1] ?? "";
-        const colLetters = match[2] ?? "";
-        const rowAbs = match[3] ?? "";
-        const rowNum = Number.parseInt(match[4] ?? "0", 10);
-        const refDelta = resolveDelta(activeSheetName);
-        const shifted = Math.max(1, rowNum + refDelta);
-        out += `${colAbs}${colLetters}${rowAbs}${String(shifted)}`;
+        out += rewrite({
+          sheetName: activeSheetName,
+          colAbsolute: (match[1] ?? "") === "$",
+          colLetters: match[2] ?? "",
+          rowAbsolute: (match[3] ?? "") === "$",
+          row: Number.parseInt(match[4] ?? "0", 10),
+        });
         i += match[0].length;
         if (formula[i] !== ":") {
           activeSheetName = undefined;
@@ -740,7 +804,12 @@ function tokenizeFormula(
     if (/[0-9.]/.test(ch)) {
       const start = i;
       while (i < source.length && /[0-9.]/.test(source[i] ?? "")) i += 1;
-      if ((source[i] === "e" || source[i] === "E") && /[+-0-9]/.test(source[i + 1] ?? "")) {
+      // An exponent is an E, an optional sign, and at least one digit; an E
+      // without them starts the next token.
+      if (
+        (source[i] === "e" || source[i] === "E") &&
+        /^[-+]?\d/u.test(source.slice(i + 1, i + 3))
+      ) {
         i += 1;
         if (source[i] === "+" || source[i] === "-") i += 1;
         while (i < source.length && /[0-9]/.test(source[i] ?? "")) i += 1;
@@ -1101,6 +1170,39 @@ function matchesCriterion(value: CanvasScalar, criterion: CanvasScalar): boolean
  * with 3-color DFS and bounds execution by `SPREADSHEET_MAX_EVAL_STEPS` and
  * `SPREADSHEET_MAX_CALL_DEPTH`.
  */
+const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/u;
+const SERIAL_EPOCH_UTC = Date.UTC(1899, 11, 30);
+const DAY_MS = 86_400_000;
+
+/**
+ * A date as a whole day count, the way a spreadsheet's serial numbers count
+ * them: an ISO date (YYYY-MM-DD) counts from 30 December 1899 in UTC, so the
+ * count is the same on every host, and a number is taken as a serial already.
+ */
+function spreadsheetDaySerial(value: CanvasScalar): number | undefined {
+  if (typeof value === "number") return Number.isFinite(value) ? Math.trunc(value) : undefined;
+  if (typeof value !== "string") return undefined;
+  const match = ISO_DAY.exec(value.trim());
+  if (match === null) return undefined;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const time = Date.UTC(year, month - 1, day);
+  const check = new Date(time);
+  if (check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return undefined;
+  return Math.round((time - SERIAL_EPOCH_UTC) / DAY_MS);
+}
+
+/** A whole day count as its ISO date; a count with a part of a day stays a number. */
+function spreadsheetDayOf(serial: number): CanvasScalar {
+  if (!Number.isInteger(serial)) return serial;
+  const date = new Date(SERIAL_EPOCH_UTC + serial * DAY_MS);
+  const year = date.getUTCFullYear();
+  // An invalid date's year is NaN, which no bound admits.
+  if (!(year >= 1 && year <= 9999)) return serial;
+  return date.toISOString().slice(0, 10);
+}
+
 export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): CanvasSpreadsheetBlock {
   const sheetsByName = new Map<string, number>();
   const sheetsById = new Map<string, number>();
@@ -1293,11 +1395,26 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
           if (expr.op === ">") return okVal(cmp > 0);
           return okVal(cmp >= 0);
         }
-        const a = toNumber(left.value);
-        const b = toNumber(right.value);
+        // A date reads as its day count, as a spreadsheet's serial does: one
+        // date from another is the days between them, and days added to or
+        // taken from a date give a date.
+        const leftDay =
+          typeof left.value === "string" ? spreadsheetDaySerial(left.value) : undefined;
+        const rightDay =
+          typeof right.value === "string" ? spreadsheetDaySerial(right.value) : undefined;
+        const a = leftDay ?? toNumber(left.value);
+        const b = rightDay ?? toNumber(right.value);
         if (a === undefined || b === undefined) return errVal("#VALUE!");
-        if (expr.op === "+") return okVal(a + b);
-        if (expr.op === "-") return okVal(a - b);
+        if (expr.op === "+") {
+          return okVal(
+            (leftDay === undefined) !== (rightDay === undefined) ? spreadsheetDayOf(a + b) : a + b,
+          );
+        }
+        if (expr.op === "-") {
+          return okVal(
+            leftDay !== undefined && rightDay === undefined ? spreadsheetDayOf(a - b) : a - b,
+          );
+        }
         if (expr.op === "*") return okVal(a * b);
         if (expr.op === "/") {
           if (b === 0) return errVal("#DIV/0!");
@@ -1336,6 +1453,63 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       if (truth) return evaluateExpr(trueExpr, sheetIdx, depth + 1);
       const falseExpr = args[2];
       return falseExpr === undefined ? okVal(false) : evaluateExpr(falseExpr, sheetIdx, depth + 1);
+    }
+
+    if (name === "IFNA") {
+      if (args.length !== 2) return errVal("#VALUE!");
+      const primary = args[0];
+      const fallback = args[1];
+      if (primary === undefined || fallback === undefined) return errVal("#VALUE!");
+      const result = evaluateExpr(primary, sheetIdx, depth + 1);
+      return result.kind === "error" && result.code === "#N/A"
+        ? evaluateExpr(fallback, sheetIdx, depth + 1)
+        : result;
+    }
+
+    if (name === "IFS") {
+      if (args.length < 2 || args.length % 2 !== 0) return errVal("#VALUE!");
+      for (let index = 0; index < args.length; index += 2) {
+        const condExpr = args[index];
+        const valueExpr = args[index + 1];
+        if (condExpr === undefined || valueExpr === undefined) return errVal("#VALUE!");
+        const cond = evaluateExpr(condExpr, sheetIdx, depth + 1);
+        if (cond.kind === "error") return cond;
+        const truth = toBool(cond.value);
+        if (truth === undefined) return errVal("#VALUE!");
+        if (truth) return evaluateExpr(valueExpr, sheetIdx, depth + 1);
+      }
+      return errVal("#N/A");
+    }
+
+    if (name === "SWITCH") {
+      if (args.length < 3 || args[0] === undefined) return errVal("#VALUE!");
+      const subject = evaluateExpr(args[0], sheetIdx, depth + 1);
+      if (subject.kind === "error") return subject;
+      const pairs = args.length - 1;
+      const pairCount = Math.floor(pairs / 2);
+      for (let pair = 0; pair < pairCount; pair += 1) {
+        const caseExpr = args[1 + pair * 2];
+        const valueExpr = args[2 + pair * 2];
+        if (caseExpr === undefined || valueExpr === undefined) return errVal("#VALUE!");
+        const candidate = evaluateExpr(caseExpr, sheetIdx, depth + 1);
+        if (candidate.kind === "error") return candidate;
+        if (compareScalars(subject.value, candidate.value) === 0) {
+          return evaluateExpr(valueExpr, sheetIdx, depth + 1);
+        }
+      }
+      const fallback = pairs % 2 === 1 ? args[args.length - 1] : undefined;
+      return fallback === undefined ? errVal("#N/A") : evaluateExpr(fallback, sheetIdx, depth + 1);
+    }
+
+    if (name === "CHOOSE") {
+      if (args.length < 2 || args[0] === undefined) return errVal("#VALUE!");
+      const pick = evaluateExpr(args[0], sheetIdx, depth + 1);
+      if (pick.kind === "error") return pick;
+      const index = toNumber(pick.value);
+      if (index === undefined) return errVal("#VALUE!");
+      const chosen = args[Math.trunc(index)];
+      if (Math.trunc(index) < 1 || chosen === undefined) return errVal("#VALUE!");
+      return evaluateExpr(chosen, sheetIdx, depth + 1);
     }
 
     if (name === "IFERROR") {
@@ -1695,6 +1869,72 @@ export function evaluateCanvasSpreadsheet(block: CanvasSpreadsheetBlock): Canvas
       return okVal(name === "LEFT" ? text.slice(0, count) : count === 0 ? "" : text.slice(-count));
     }
 
+    if (name === "DAYS") {
+      if (args.length !== 2 || args[0] === undefined || args[1] === undefined) {
+        return errVal("#VALUE!");
+      }
+      const end = evaluateExpr(args[0], sheetIdx, depth + 1);
+      if (end.kind === "error") return end;
+      const start = evaluateExpr(args[1], sheetIdx, depth + 1);
+      if (start.kind === "error") return start;
+      const endDay = spreadsheetDaySerial(end.value);
+      const startDay = spreadsheetDaySerial(start.value);
+      if (endDay === undefined || startDay === undefined) return errVal("#VALUE!");
+      return okVal(endDay - startDay);
+    }
+
+    if (name === "COMBIN") {
+      if (args.length !== 2 || args[0] === undefined || args[1] === undefined) {
+        return errVal("#VALUE!");
+      }
+      const total = evaluateExpr(args[0], sheetIdx, depth + 1);
+      if (total.kind === "error") return total;
+      const chosen = evaluateExpr(args[1], sheetIdx, depth + 1);
+      if (chosen.kind === "error") return chosen;
+      const n = toNumber(total.value);
+      const k = toNumber(chosen.value);
+      if (n === undefined || k === undefined) return errVal("#VALUE!");
+      const whole = Math.trunc(n);
+      const picked = Math.trunc(k);
+      if (whole < 0 || picked < 0 || picked > whole) return errVal("#NUM!");
+      // The product form stays finite as long as the answer does, and the
+      // smaller side bounds its steps; past the step budget it is refused.
+      const side = Math.min(picked, whole - picked);
+      if (side > SPREADSHEET_MAX_EVAL_STEPS - steps) return errVal("#NUM!");
+      steps += side;
+      let result = 1;
+      for (let index = 1; index <= side; index += 1) {
+        result = (result * (whole - side + index)) / index;
+        if (!Number.isFinite(result)) return errVal("#NUM!");
+      }
+      return okVal(Math.round(result));
+    }
+
+    if (isAdoptedSpreadsheetFunction(name)) {
+      const given: SpreadsheetFunctionArgument[] = [];
+      for (const arg of args) {
+        if (arg.kind === "range") {
+          const range = evaluateRange2D(arg, sheetIdx, depth + 1);
+          if (!range.ok) return errVal(range.error);
+          const rows: CanvasScalar[][] = [];
+          for (const row of range.matrix) {
+            const values: CanvasScalar[] = [];
+            for (const item of row) {
+              if (item.kind === "error") return item;
+              values.push(item.value);
+            }
+            rows.push(values);
+          }
+          given.push(rows);
+        } else {
+          const item = evaluateExpr(arg, sheetIdx, depth + 1);
+          if (item.kind === "error") return item;
+          given.push(item.value);
+        }
+      }
+      return callAdoptedSpreadsheetFunction(name, given);
+    }
+
     return errVal("#NAME?");
   };
 
@@ -1824,11 +2064,13 @@ function isBoundedSheetRange(
 /**
  * Resolve a chart block's optional `sourceSheet` against the artifact's
  * spreadsheet blocks so linked charts stay synchronized on screen, in exports,
- * and in shared snapshots.
+ * and in shared snapshots. `keepRow`, a dashboard filter's, drops the
+ * categories down a column whose rows it does not keep, with their values.
  */
 export function resolveCanvasChartFromSpreadsheet(
   chart: CanvasChartBlock,
   blocks: ReadonlyArray<CanvasBlock>,
+  keepRow?: (row: number) => boolean,
 ): CanvasChartBlock {
   const source = chart.sourceSheet;
   if (source === undefined) return chart;
@@ -1851,6 +2093,15 @@ export function resolveCanvasChartFromSpreadsheet(
     }
   }
   if (categories.length === 0) return chart;
+  // A filter reads rows, so it applies to categories down one column only.
+  const kept = categories.map(
+    (_category, index) =>
+      keepRow === undefined ||
+      categoryRange.startCol !== categoryRange.endCol ||
+      keepRow(categoryRange.startRow + index),
+  );
+  const shownCategories = categories.filter((_category, index) => kept[index] === true);
+  if (shownCategories.length === 0) return { ...chart, series: [] };
 
   const resolvedSeries: CanvasChartBlock["series"] = source.series.flatMap((binding, seriesIdx) => {
     const valRange = parseRangeRef(binding.valueRange);
@@ -1862,9 +2113,10 @@ export function resolveCanvasChartFromSpreadsheet(
         values.push(typeof display === "number" && Number.isFinite(display) ? display : 0);
       }
     }
-    const points = categories.map((x, index) => ({
+    const shownValues = values.filter((_value, index) => kept[index] === true);
+    const points = shownCategories.map((x, index) => ({
       x: x || `Row ${String(index + 1)}`,
-      y: values[index] ?? 0,
+      y: shownValues[index] ?? 0,
     }));
     const firstPoint = points[0];
     if (firstPoint === undefined) return [];
