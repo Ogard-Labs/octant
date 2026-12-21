@@ -183,7 +183,7 @@ export function StudioAssetsPanel({
                   onClick={() => askForSystemComponent(component.id, component.name)}
                   size="sm"
                   type="button"
-                  variant="ghost"
+                  variant="secondary"
                 >
                   {component.name}
                 </OctantButton>
