@@ -228,6 +228,34 @@ describe("a public share document", () => {
     ).toThrow("A public link draws a dashboard unfiltered and carries no filters.");
   });
 
+  it("writes a metric's reading and carries none of the rows behind it", () => {
+    const metric = {
+      blockId: "total",
+      schemaVersion: 53,
+      kind: "metric",
+      label: "Total cost",
+      value: 200,
+    };
+    expect(decodeCanvasPublicShareDocument({ ...document, blocks: [metric] }).blocks).toEqual([
+      metric,
+    ]);
+    expect(() =>
+      decodeCanvasPublicShareDocument({
+        ...document,
+        blocks: [
+          {
+            ...metric,
+            sheetRows: {
+              sheetName: "Spend",
+              columns: [{ id: "cost", label: "Cost", type: "number" }],
+              rows: [{ rowNumber: 2, cells: [200] }],
+            },
+          },
+        ],
+      }),
+    ).toThrow("A public link carries no rows behind a reading.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

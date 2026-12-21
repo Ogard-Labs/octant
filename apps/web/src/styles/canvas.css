@@ -1372,6 +1372,16 @@
   font-weight: inherit;
 }
 
+/* A metric or table drawn from a sheet offers the rows behind it under the
+   reading; a metric's rows open across its whole tile row. */
+.canvas-sheet-reading {
+  margin-top: var(--oct-space-1);
+}
+
+.canvas-metrics > .canvas-block:has(.canvas-sheet-reading[data-open]) {
+  grid-column: 1 / -1;
+}
+
 /* Small multiples: one small chart per series, in as many columns as the
    domain's layout gives the width; the gap is that layout's 16px. */
 

@@ -378,7 +378,9 @@ version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 (share version 32) a picture on a whiteboard (see
 [Whiteboard block](#whiteboard-block)), and at version 52 (share version 33)
 a sheet's `cellFormats`, ranges of cells in a format of their own (see
-[Working a sheet](#working-a-sheet)), so a
+[Working a sheet](#working-a-sheet)), and at version 53 (share version 35) a
+metric's or table's `sourceSheet` (see
+[Charts and dashboards](#charts-and-dashboards)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -1474,6 +1476,38 @@ keeps, so a new filter closes it, and Close puts the chart back. It is view
 state too. A chart with its own readings has no rows behind it and opens
 nothing.
 
+From version 53 a metric or a table may read a sheet of the same Canvas
+through `sourceSheet`, as a chart does. A metric names one cell, such as
+`B14`, or a range with a `total` (sum, average, count, min, or max, read as a
+column's totals row reads it); a table names a range, and each of its columns
+takes its label and type from the sheet's column (a currency or percent
+column reads as a number, a percent one in the percent format), each row
+keeping the sheet row's id so a comment stays on it. The host writes what the
+sheet reads into the block every time it saves the Canvas
+(`canvasSheetReadings`), so a reader, an export, or a share sees the same
+value without a sheet, and the screen reads the sheet again as it computes
+now. A binding whose sheet or range is gone, a range past the sheet, a range
+without a total that is not one cell, and a range larger than a table holds
+leave the block as it was written. **Show rows** under the reading opens the
+rows its range covers, with every column of the sheet and each row's number
+on it, at most 500, in the same table a chart opens; Close hands focus back to
+the button. A metric's rows open across its whole tile row. A dashboard's
+filters reach only its charts: a metric or table drawn from the filtered sheet
+still says the filters do not apply to it. Why a stored reading and not one
+worked out on every read: every surface that draws a block without a sheet
+(the static export, a share, a thread card) reads the same value, and the
+document never says one thing on screen and another on paper.
+
+From share version 35 a shared snapshot carries the rows behind each metric
+or table drawn from a sheet the share holds, as values only: the sheet's
+name, its columns' labels, types, and formats, and each row's number and
+cells, at most 500. The address it reads (`sourceSheet`) stays behind. The
+share viewer opens them under the reading as the document does and computes
+nothing. The decode refuses a row without one value per column and a table
+whose rows behind it are not its own rows one for one; a table whose stored
+rows no longer match its range leaves without them. A public link carries
+none, as nothing on it runs to open them; its decode refuses them.
+
 From version 42 a line, area, or bar chart of two or more series may set
 `smallMultiples: true`. Each series is drawn as its own small chart under its
 name, in its own colour, on the value axis of the whole chart, so the heights
@@ -2205,7 +2239,9 @@ summaries, as the tables the host computed, with share version 31 (Canvas
 version 50), and a picture on a whiteboard with share version 32 (Canvas
 version 51), and a sheet's ranges in a format of their own with share
 version 33 (Canvas version 52), and a dashboard's filters as the host worked
-them out with share version 34 (no new Canvas version), so a share
+them out with share version 34 (no new Canvas version), and the rows behind a
+metric or table drawn from a sheet with share version 35 (Canvas version 53),
+so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it

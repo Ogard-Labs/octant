@@ -1004,8 +1004,8 @@ describe("Canvas share policy", () => {
       });
     const receipt = share([design, diagram]);
     expect(receipt.document.schemaVersion).toBe(CANVAS_SHARE_SCHEMA_VERSION);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(34);
-    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(52);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
+    expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(53);
     // A share names blocks up to the newest Canvas version.
     expect(CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION).toBe(CANVAS_SCHEMA_VERSION);
     // A design's instances leave as drawn, so its components stay behind.
@@ -2058,6 +2058,98 @@ describe("a public link's payload", () => {
         charts: [{ blockId: "by-month", points: [[0]] }],
       },
     });
+  });
+
+  it("carries the rows behind a metric or table to a snapshot, and none to a public link", () => {
+    const sheet = {
+      blockId: "orders",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "spreadsheet" as const,
+      title: "Orders",
+      sheets: [
+        {
+          sheetId: "q1",
+          name: "Q1",
+          columns: [
+            { id: "month", label: "Month", type: "text" as const },
+            { id: "north", label: "North", type: "number" as const },
+          ],
+          rows: [
+            { id: "r1", cells: ["Jan", 3] },
+            { id: "r2", cells: ["Feb", 5] },
+          ],
+        },
+      ],
+    };
+    const metric = {
+      blockId: "north-total",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "metric" as const,
+      label: "North",
+      value: 8,
+      sourceSheet: { blockId: "orders", sheetId: "q1", range: "B1:B2", total: "sum" as const },
+    };
+    const table = {
+      blockId: "months",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table" as const,
+      columns: [
+        { id: "month", label: "Month", type: "text" as const },
+        { id: "north", label: "North", type: "number" as const },
+      ],
+      rows: [
+        { id: "r1", cells: ["Jan", 3] },
+        { id: "r2", cells: ["Feb", 5] },
+      ],
+      sourceSheet: { blockId: "orders", sheetId: "q1", range: "A1:B2" },
+    };
+    const rows = {
+      sheetName: "Q1",
+      columns: [
+        { id: "month", label: "Month", type: "text" },
+        { id: "north", label: "North", type: "number" },
+      ],
+      rows: [
+        { rowNumber: 1, cells: ["Jan", 3] },
+        { rowNumber: 2, cells: ["Feb", 5] },
+      ],
+    };
+    const snapshot = buildCanvasStaticExportDocument({
+      request: decodeCanvasStaticExportRequest(request),
+      current: atVersion([sheet, metric, table]),
+      exportedAt: publishedAt,
+    });
+    const inSnapshot = (blockId: string) =>
+      snapshot.blocks.find((block) => String(block.blockId) === blockId);
+    // The sheet's address stays behind; the rows leave as values.
+    expect(inSnapshot("north-total")).not.toHaveProperty("sourceSheet");
+    expect(inSnapshot("north-total")).toMatchObject({ value: 8, sheetRows: rows });
+    expect(inSnapshot("months")).toMatchObject({
+      rows: [
+        ["Jan", 3],
+        ["Feb", 5],
+      ],
+      sheetRows: rows,
+    });
+    // A table whose rows no longer match its range travels without them.
+    const shortened = buildCanvasStaticExportDocument({
+      request: decodeCanvasStaticExportRequest(request),
+      current: atVersion([sheet, { ...table, rows: [{ id: "r1", cells: ["Jan", 3] }] }]),
+      exportedAt: publishedAt,
+    });
+    expect(shortened.blocks.find((block) => String(block.blockId) === "months")).not.toHaveProperty(
+      "sheetRows",
+    );
+
+    const payload = buildCanvasPublicShareDocument({
+      definition: atVersion([sheet, metric, table]).definition,
+      publishedAt,
+      markupAcknowledged: false,
+    });
+    for (const block of payload.blocks) {
+      expect(block).not.toHaveProperty("sheetRows");
+      expect(block).not.toHaveProperty("sourceSheet");
+    }
   });
 
   it("carries the Canvas's look when its design system names a scheme, and only then", () => {

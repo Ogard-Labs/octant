@@ -15,6 +15,7 @@ import type {
   CanvasSpreadsheetColumn,
   CanvasSpreadsheetErrorCode,
   CanvasSpreadsheetSheet,
+  CanvasSpreadsheetTotal,
   CanvasSpreadsheetValidation,
 } from "@octant/contracts/canvas";
 import {
@@ -328,22 +329,33 @@ export function spreadsheetSheetTotals(
   sheet: CanvasSpreadsheetSheet,
 ): ReadonlyArray<CanvasScalar | undefined> | undefined {
   if (!sheet.columns.some((column) => column.total !== undefined)) return undefined;
-  return sheet.columns.map((column, col) => {
-    if (column.total === undefined) return undefined;
-    const values = sheet.rows.map((row) => spreadsheetCellDisplayValue(row.cells[col]));
-    if (column.total === "count") {
-      return values.filter((value) => value !== null && value !== "").length;
-    }
-    const numbers = values.filter(
-      (value): value is number => typeof value === "number" && Number.isFinite(value),
-    );
-    if (column.total === "sum") return numbers.reduce((total, value) => total + value, 0);
-    if (numbers.length === 0) return undefined;
-    if (column.total === "average") {
-      return numbers.reduce((total, value) => total + value, 0) / numbers.length;
-    }
-    return column.total === "min" ? Math.min(...numbers) : Math.max(...numbers);
-  });
+  return sheet.columns.map((column, col) =>
+    column.total === undefined
+      ? undefined
+      : spreadsheetTotalOf(
+          sheet.rows.map((row) => spreadsheetCellDisplayValue(row.cells[col])),
+          column.total,
+        ),
+  );
+}
+
+/**
+ * One total over computed values, as a totals row reads it: count counts
+ * every value, and the rest read the numbers, undefined where there are none
+ * to average or compare.
+ */
+export function spreadsheetTotalOf(
+  values: ReadonlyArray<CanvasScalar>,
+  total: CanvasSpreadsheetTotal,
+): number | undefined {
+  if (total === "count") return values.filter((value) => value !== null && value !== "").length;
+  const numbers = values.filter(
+    (value): value is number => typeof value === "number" && Number.isFinite(value),
+  );
+  if (total === "sum") return numbers.reduce((sum, value) => sum + value, 0);
+  if (numbers.length === 0) return undefined;
+  if (total === "average") return numbers.reduce((sum, value) => sum + value, 0) / numbers.length;
+  return total === "min" ? Math.min(...numbers) : Math.max(...numbers);
 }
 
 /** The words a totals row's label cell reads for a column's total. */

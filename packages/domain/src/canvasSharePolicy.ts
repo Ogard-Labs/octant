@@ -14,6 +14,7 @@ import {
   CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION,
   CANVAS_SHARE_MAX_IMAGES,
   CANVAS_SHARE_SCHEMA_VERSION,
+  CANVAS_SHARE_SHEET_ROWS_MAX,
   CanvasShareImageRef,
   decodeCanvasStaticExportRequest,
   type CanvasShareDocumentSetup,
@@ -26,6 +27,7 @@ import {
 } from "@octant/contracts/canvas-share";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
 import { canvasDashboardSharedFilters } from "./canvasDashboardFilters";
+import { canvasSheetReadingRows } from "./canvasSheetReadings";
 import {
   spreadsheetSummaryTables,
   type SpreadsheetComputedSummary,
@@ -653,15 +655,21 @@ function sanitizeBlock(
     }
     case "metric": {
       // A target arrived after the share service last changed, so a shared
-      // metric reads its value and caption without the target's tone.
-      const { target: _target, ...shared } = block;
+      // metric reads its value and caption without the target's tone. The
+      // sheet it reads stays behind as an address: the value is already the
+      // sheet's, and a snapshot carries the rows behind it on their own
+      // (`withSharedSheetRows`).
+      const { target: _target, sourceSheet: _sourceSheet, ...shared } = block;
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }
     case "table": {
       // A row id is the identity a comment anchors to. A snapshot carries no
-      // comments, so the rows leave as their cells in the author's order.
-      const shared = { ...block, rows: block.rows.map(canvasTableRowCells) };
+      // comments, so the rows leave as their cells in the author's order. A
+      // table drawn from a sheet leaves as the rows it read, its address
+      // behind.
+      const { sourceSheet: _sourceSheet, ...table } = block;
+      const shared = { ...table, rows: table.rows.map(canvasTableRowCells) };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared;
     }
@@ -925,9 +933,12 @@ export function buildCanvasStaticExportDocument(input: {
   const active = activeShareBlocks(definition);
   const prose = canvasDocumentProse(active);
   const readByDesigns = blocksReadByDesigns(active);
-  const blocks = withSharedDashboardFilters(
-    documentShareBlocks(active, prose).map((block) =>
-      sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
+  const blocks = withSharedSheetRows(
+    withSharedDashboardFilters(
+      documentShareBlocks(active, prose).map((block) =>
+        sharedBlockVersion(sanitizeBlock(block, markupAcknowledged, images, readByDesigns)),
+      ),
+      active,
     ),
     active,
   );
@@ -1014,6 +1025,62 @@ function withSharedDashboardFilters(
     return withFilters;
   });
 }
+
+/**
+ * A snapshot's metrics and tables drawn from a sheet, each with the rows
+ * behind it as the host reads them (share version 35): values only, the way
+ * the shared sheet carries them, so the viewer opens them without a sheet and
+ * computes nothing. Only a sheet the share holds lends its rows, and a table
+ * whose rows no longer match its range's travels without them. A public link
+ * leaves without them.
+ */
+function withSharedSheetRows(
+  shared: ReadonlyArray<CanvasStaticExportBlock>,
+  live: ReadonlyArray<CanvasBlock>,
+): ReadonlyArray<CanvasStaticExportBlock> {
+  const readers = new Map(
+    live.flatMap((block) =>
+      (block.kind === "metric" || block.kind === "table") && block.sourceSheet !== undefined
+        ? [[String(block.blockId), block] as const]
+        : [],
+    ),
+  );
+  if (readers.size === 0) return shared;
+  const sharedSheets = new Set(
+    shared.flatMap((block) => (block.kind === "spreadsheet" ? [String(block.blockId)] : [])),
+  );
+  return shared.map((block) => {
+    if (block.kind !== "metric" && block.kind !== "table") return block;
+    const reader = readers.get(String(block.blockId));
+    const source = reader?.sourceSheet;
+    if (reader === undefined || source === undefined) return block;
+    if (!sharedSheets.has(String(source.blockId))) return block;
+    const drill = canvasSheetReadingRows(reader, live);
+    if (drill === undefined) return block;
+    if (drill.rows.length > CANVAS_SHARE_SHEET_ROWS_MAX) return block;
+    if (block.kind === "table" && drill.rows.length !== block.rows.length) return block;
+    const [first, ...rest] = drill.columns.map((column) => ({
+      id: column.id,
+      label: column.label,
+      type: column.type,
+      ...(column.format === undefined ? {} : { format: column.format }),
+      ...(column.currencyCode === undefined ? {} : { currencyCode: column.currencyCode }),
+    }));
+    if (first === undefined) return block;
+    const sheetRows: SharedSheetRows = {
+      sheetName: drill.sheetName,
+      columns: [first, ...rest],
+      rows: drill.rows.map((row) => ({ rowNumber: row.rowNumber, cells: row.cells })),
+    };
+    const withRows = { ...block, sheetRows };
+    assertNoSecretShape(withRows, `block.${block.blockId}`);
+    return withRows;
+  });
+}
+
+type SharedSheetRows = NonNullable<
+  Extract<CanvasStaticExportBlock, { readonly kind: "metric" }>["sheetRows"]
+>;
 
 type SharedDashboardBlock = Extract<CanvasStaticExportBlock, { readonly kind: "dashboard" }>;
 type SharedDashboardFilter = NonNullable<SharedDashboardBlock["filters"]>["filters"][number];

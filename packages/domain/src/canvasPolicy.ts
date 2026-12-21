@@ -1,5 +1,9 @@
 import type { CanvasFlowScreen } from "@octant/contracts/canvas";
 import {
+  resolveCanvasMetricFromSpreadsheet,
+  resolveCanvasTableFromSpreadsheet,
+} from "./canvasSheetReadings";
+import {
   evaluateCanvasSpreadsheet,
   resolveCanvasChartFromSpreadsheet,
 } from "./canvasSpreadsheetFormula";
@@ -3536,11 +3540,17 @@ export function validateCanvasDefinition(input: unknown): CanvasDefinition {
       )
     : definition.blocks;
   const resolvedBlocks = hasSpreadsheet
-    ? normalizedBlocks.map((block) =>
-        block.kind === "chart" && block.sourceSheet !== undefined
-          ? resolveCanvasChartFromSpreadsheet(block, normalizedBlocks)
-          : block,
-      )
+    ? normalizedBlocks.map((block) => {
+        // A chart, metric, or table drawn from a sheet stores what the sheet
+        // reads now, so every reader, export, and share sees the same values.
+        if (block.kind === "chart" && block.sourceSheet !== undefined)
+          return resolveCanvasChartFromSpreadsheet(block, normalizedBlocks);
+        if (block.kind === "metric" && block.sourceSheet !== undefined)
+          return resolveCanvasMetricFromSpreadsheet(block, normalizedBlocks);
+        if (block.kind === "table" && block.sourceSheet !== undefined)
+          return resolveCanvasTableFromSpreadsheet(block, normalizedBlocks);
+        return block;
+      })
     : normalizedBlocks;
   // A sheet-bound chart's readings exist only now, so the log scale's
   // positive-reading rule the decode skipped is applied to what the sheet

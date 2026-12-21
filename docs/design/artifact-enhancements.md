@@ -34,7 +34,7 @@ well it responds:
 | Documents              | Headings, safe Markdown `rich-text` in a document editor with an outline, callouts, citations, key-value, tabs and columns, math, and the themed `document`-size design with the frame kit's article styles. A document header, numbered figures and cross-references, footnotes, coloured code, a contents list, reading view, and a page setup. Markdown, HTML, Word, and paginated PDF exports.                                                                                                                                                                                                                                                                   | Without a look, typed text draws in the app's face and theme. Text can name a Canvas or a thread inline, but not a Project file.                                                                                |
 | Sheets                 | Multi-sheet formulas (136 functions, 101 of them adopted from formula.js, cross-sheet references, cycle and error values) in a grid with range selection, fill, copy and paste, column widths, and frozen rows and columns. List and range validation, totals rows, banding, data bars, tone-based conditional formatting, and ranges of cells in formats of their own. Charts bound to ranges, chart from a selection, a formula bar that completes names and shows arguments, named ranges, sort and filter views, summaries, sheet checks, and CSV, TSV, a styled XLSX that reopens as the sheet, and a PDF of every row, at 1,000 rows and 10,000 cells a sheet. | An XLSX file leaves summaries out.                                                                                                                                                                              |
 | Presentations          | A `deck` of 2 to 24 slides that reference design frames, mockup variants, and chart, table, metric, progress, and status blocks. Present with notes and fullscreen, one-click deck proposal, and a PNG or PDF page per slide.                                                                                                                                                                                                                                                                                                                                                                                                                                        | Each designed slide is styled by hand. Data slides are bare blocks with no slide layout. There are no builds, transitions, or presenter view. Running frames are refused, and the PDF holds slides as pictures. |
-| Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, in the share viewer too, the rows behind a category of a chart drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                                        | A metric or table has no rows to drill into.                                                                                                                                                                    |
+| Dashboards and charts  | 16 chart types, waterfall, bullet, and slope among them, plus treemap, heatmap, bar list, comparison matrix, and metric tiles with sparklines. Reference lines, point notes, log scales, a readings table for every picture, and a `dashboard` grid of referenced blocks. Filters over a dashboard's one sheet, in the share viewer too, the rows behind a category of a chart, a metric, or a table drawn from a sheet, small multiples, chart checks, and data stories that pin a chart beside its text. A dashboard's PDF is one landscape page.                                                                                                                  | Nothing this direction plans for them remains.                                                                                                                                                                  |
 | Diagrams and boards    | Node-edge, sequence, state, entity-relationship, swimlane, mind-map, and flow boards with deterministic layouts, comments, Mermaid-subset import, and a PDF that fits a diagram to one page. Whiteboards of notes, text, shapes, pictures, connectors, and sections.                                                                                                                                                                                                                                                                                                                                                                                                 | A diagram cannot be a slide, and nothing reveals it step by step.                                                                                                                                               |
 | Designs and prototypes | Static frames that run nothing, running frames in a contained host, the frame kit, Design Studio, `brand` and Project design systems, bundled and cached fonts, and the person's Allow network switch.                                                                                                                                                                                                                                                                                                                                                                                                                                                               | A running page has no libraries unless it inlines them. `brand` is refused on a running design. The kit has no slide or page-section patterns.                                                                  |
 | Motion                 | Generated video from video models, and running designs with a timeline (`motion`) that the desktop app records to video.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Play is not recorded, and recording needs the desktop app.                                                                                                                                                      |
@@ -594,8 +594,9 @@ starts unfiltered and draws a chart's series together, so it stays at share
 version 25. The share viewer's filters followed at share version 34, as the
 host works them out, with no Canvas schema change, and so did the chart check
 for overlapping callouts. A drill opens under the chart rather than beside
-it, so it reads in a narrow dock, and a metric or a table drawn from a sheet
-still has no sheet binding to drill into. Phase 13 built
+it, so it reads in a narrow dock. A metric or a table reads a sheet, and opens
+the rows behind it, from Canvas schema version 53, and a share carries those
+rows as values from share version 35. Phase 13 built
 charts in a look ([Canvas: Looks](canvas.md#looks)), with no schema change,
 the waterfall, bullet, and slope charts at Canvas schema version 48 and
 share version 29, and data stories at Canvas schema version 49 and share
@@ -610,12 +611,13 @@ version 30. Explorables were built in phase 14.
   host, so the share viewer filters without reading a sheet; a public link
   carries none, as nothing on it runs.
 - **Drill into a reading.** Selecting a bar, a slice, or a cell bound to a sheet
-  opens the rows behind it in a side table. This is view state. _Remains for a
-  metric and a table:_ neither can read a sheet today, so each needs a binding
-  of its own (a metric's cell or a total over a range, a table's range) at a
-  new Canvas schema version, resolved as a chart's `sourceSheet` is, carried
-  by a share as values, and taught in `describe`, before a drill has rows to
-  open.
+  opens the rows behind it in a side table. This is view state. _Built for a
+  metric and a table:_ each reads a sheet through a `sourceSheet` of its own
+  (a metric's cell or a total over a range, a table's range) at Canvas schema
+  version 53, which the host writes into the block on every save, as a
+  chart's is resolved, and Show rows opens the rows its range covers. A
+  snapshot carries them as values at share version 35, a public link carries
+  none, and `describe` alone teaches the binding.
 - **Small multiples.** A line, area, or bar chart may facet by a field into a
   grid of small charts that share their axes, laid out by a pure layout in
   `packages/domain`, so the export draws the same grid.
@@ -888,9 +890,9 @@ that changes what people can do links a user guide PR.
    at Canvas schema version 42; a share leaves filters and small multiples on
    the host, so it needs no share version of its own either. Filters in the
    share viewer are built at share version 34, and the check for overlapping
-   labels with no schema change. A drill from a metric or table remains: it
-   needs a sheet binding on a metric and a table, at a Canvas schema version
-   of its own ([Dashboards and charts](#dashboards-and-charts)).
+   labels with no schema change. A drill from a metric or table is built at
+   Canvas schema version 53 and share version 35
+   ([Dashboards and charts](#dashboards-and-charts)).
 8. **PowerPoint export, PDF for every artifact, and selectable PDF frames (in
    part).** The deck parts are built: the PowerPoint export of slide pictures,
    the deck PDF at one 16:9 page per slide, and selectable slide text where

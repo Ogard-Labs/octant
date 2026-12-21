@@ -49,6 +49,7 @@ import { DashboardBlock } from "./blocks/DashboardBlock";
 import { SharedDashboardFilterNote, SharedDashboardFilters } from "./SharedDashboardFilters";
 import { FlowBoard } from "./blocks/FlowBoard";
 import { DeckBlock } from "./blocks/DeckBlock";
+import { SharedReadingRows } from "./blocks/SheetReadings";
 import { canvasDesignSystemStyle, canvasLookScheme } from "./canvasDesignSystemStyle";
 import { CanvasLookContext } from "./canvasLookContext";
 
@@ -688,6 +689,10 @@ function SnapshotBlock(props: {
   readonly figure?: { readonly label: string; readonly caption: string } | undefined;
 }) {
   const { block, figure } = props;
+  // A metric or table drawn from a sheet carries the rows behind it, which
+  // the reader opens under it.
+  const readingRows =
+    block.kind === "metric" || block.kind === "table" ? block.sheetRows : undefined;
   return (
     <section className="canvas-block" data-block-kind={block.kind}>
       {block.kind === "image" && block.imageRef !== undefined ? (
@@ -699,6 +704,12 @@ function SnapshotBlock(props: {
           choiceRuntime={SHARED_CHOICE}
           designAssetRuntime={props.designAssets}
           {...(props.designRun === undefined ? {} : { designRunRuntime: props.designRun })}
+        />
+      )}
+      {readingRows === undefined ? null : (
+        <SharedReadingRows
+          label={block.kind === "metric" ? block.label : readingRows.sheetName}
+          rows={readingRows}
         />
       )}
       {figure === undefined ? null : (

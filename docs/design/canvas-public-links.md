@@ -262,6 +262,13 @@ share viewer in Octant sets. A public link's payload carries none: nothing on
 the link runs to set one, so the decode refuses them and the service draws
 the dashboard as its author left it.
 
+Share version 35 lets a shared snapshot carry the rows behind a metric or
+table drawn from a sheet ([Charts and dashboards](canvas.md#charts-and-dashboards)),
+which only the share viewer in Octant opens. A public link's payload carries
+none: the service writes the metric's value and the table's rows as the host
+stored them, the sheet address stays on the host, and the decode refuses the
+rows behind either.
+
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a
 change to the Canvas reaches the link only when the person approves an

@@ -41,6 +41,7 @@ import {
   CANVAS_LOOK_PLANS_SCENE,
   CANVAS_SHEET_TOOLS_SCENE,
   CANVAS_DASHBOARD_TOOLS_SCENE,
+  CANVAS_SHEET_READINGS_SCENE,
   CANVAS_CREATE_STARTS_SCENE,
   CANVAS_DOCUMENT_IMPORT_SCENE,
   CANVAS_SHEET_PAPER_SCENE,
@@ -505,6 +506,63 @@ const DASHBOARD_BLOCKS: ReadonlyArray<unknown> = [
   },
 ];
 
+/**
+ * Two metrics and a table drawn from one sheet: a total over a range, one
+ * cell, and a range as a table. The scene opens the first metric's rows,
+ * which span the tile row under it with every column of the sheet.
+ */
+const SHEET_READING_BLOCKS: ReadonlyArray<unknown> = [
+  {
+    ...base,
+    blockId: "pipeline",
+    kind: "spreadsheet",
+    title: "Pipeline",
+    sheets: [
+      {
+        sheetId: "deals",
+        name: "Deals",
+        columns: [
+          { id: "account", label: "Account", type: "text" },
+          { id: "stage", label: "Stage", type: "text" },
+          { id: "value", label: "Value", type: "currency", currencyCode: "EUR" },
+          { id: "chance", label: "Chance", type: "percent" },
+        ],
+        rows: [
+          { id: "d1", cells: ["Harbor Labs", "Proposal", 48_000, 0.6] },
+          { id: "d2", cells: ["Northwind", "Won", 32_500, 1] },
+          { id: "d3", cells: ["Juniper", "Discovery", 12_000, 0.2] },
+        ],
+      },
+    ],
+  },
+  {
+    ...base,
+    blockId: "pipeline-value",
+    kind: "metric",
+    label: "Pipeline value",
+    value: 0,
+    format: "compact",
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "C1:C3", total: "sum" },
+  },
+  {
+    ...base,
+    blockId: "largest-deal",
+    kind: "metric",
+    label: "Harbor Labs",
+    value: 0,
+    format: "compact",
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "C1" },
+  },
+  {
+    ...base,
+    blockId: "open-deals",
+    kind: "table",
+    columns: [{ id: "account", label: "Account", type: "text" }],
+    rows: [],
+    sourceSheet: { blockId: "pipeline", sheetId: "deals", range: "A1:C3" },
+  },
+];
+
 /** Where the create scenes stand: a Chat thread with no Project. */
 const CREATE_CONTEXT: CanvasCreationContext = {
   hostId: "local" as HostId,
@@ -825,6 +883,19 @@ export const CANVAS_LOOK_RENDERERS = [
     render: () => <CanvasLookPair blocks={DASHBOARD_BLOCKS} pair={FIGURE_PAIR} />,
     settled: async () => {
       await drawn('.canvas-view[data-look="dark"] .canvas-chart__multiples svg')();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_SHEET_READINGS_SCENE,
+    render: () => <CanvasLookPair blocks={SHEET_READING_BLOCKS} pair={FIGURE_PAIR} />,
+    settled: async () => {
+      await drawn('.canvas-view[data-look="dark"] .canvas-sheet-reading__toggle')();
+      // Each look's first metric opens the rows behind it, as a reader would.
+      for (const metrics of document.querySelectorAll(".canvas-metrics")) {
+        metrics.querySelector<HTMLButtonElement>(".canvas-sheet-reading__toggle")?.click();
+      }
+      await drawn('.canvas-view[data-look="dark"] .canvas-chart-drill')();
       await facesLoaded();
     },
   },

@@ -460,6 +460,12 @@ export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
 // column's (`cellFormats` on a sheet), in the same vocabulary a column uses:
 // a number, compact, a percentage, bytes, a duration, or a currency.
 export const CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION = 52;
+// Version 53 lets a metric and a table read a sheet of the same Canvas
+// (`sourceSheet`), as a chart does: a metric one cell, or a total over a
+// range; a table a range, its columns as the sheet names them. The host reads
+// the sheet whenever it saves the Canvas, so the stored value and rows are the
+// sheet's, and a reader can open the rows behind them.
+export const CANVAS_SHEET_READINGS_SCHEMA_VERSION = 53;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -890,6 +896,33 @@ export type CanvasScalar = typeof CanvasScalar.Type;
 export const CanvasMetricDirection = Schema.Literals(["up", "down", "neutral"]);
 export type CanvasMetricDirection = typeof CanvasMetricDirection.Type;
 
+/** What a column's total reads: count counts every cell that holds a value. */
+export const CanvasSpreadsheetTotal = Schema.Literals(["sum", "average", "count", "min", "max"]);
+export type CanvasSpreadsheetTotal = typeof CanvasSpreadsheetTotal.Type;
+
+/**
+ * Where a metric reads its value: one cell of a sheet in the same Canvas, or a
+ * total over a range of it. The host reads it whenever it saves the Canvas.
+ */
+export const CanvasMetricSourceSheet = Schema.Struct({
+  blockId: CanvasBlockId,
+  sheetId: boundedToken("CanvasSpreadsheetSheetId"),
+  range: boundedNonEmptyText(64),
+  total: Schema.optional(CanvasSpreadsheetTotal),
+});
+export type CanvasMetricSourceSheet = typeof CanvasMetricSourceSheet.Type;
+
+/**
+ * Where a table reads its columns and rows: a range of a sheet in the same
+ * Canvas, each column named as the sheet names it.
+ */
+export const CanvasTableSourceSheet = Schema.Struct({
+  blockId: CanvasBlockId,
+  sheetId: boundedToken("CanvasSpreadsheetSheetId"),
+  range: boundedNonEmptyText(64),
+});
+export type CanvasTableSourceSheet = typeof CanvasTableSourceSheet.Type;
+
 export const CanvasMetricBlock = Schema.Struct({
   ...CanvasBlockFields,
   kind: Schema.Literal("metric"),
@@ -916,6 +949,8 @@ export const CanvasMetricBlock = Schema.Struct({
    * tone of which side of it the value is on, and the tile says so in words.
    */
   target: Schema.optional(FiniteNumber),
+  /** From version 53, the cell or range of a sheet the value is read from. */
+  sourceSheet: Schema.optional(CanvasMetricSourceSheet),
 });
 export type CanvasMetricBlock = typeof CanvasMetricBlock.Type;
 
@@ -1053,6 +1088,8 @@ export const CanvasTableBlock = Schema.Struct({
     Schema.isMaxLength(CANVAS_MAX_TABLE_COLUMNS),
   ),
   rows: Schema.Array(CanvasTableRow).check(Schema.isMaxLength(CANVAS_MAX_TABLE_ROWS)),
+  /** From version 53, the range of a sheet the columns and rows are read from. */
+  sourceSheet: Schema.optional(CanvasTableSourceSheet),
 });
 export type CanvasTableBlock = typeof CanvasTableBlock.Type;
 
@@ -1121,6 +1158,14 @@ export function canvasSpreadsheetUsesCellFormats(block: {
         (sheet as { readonly cellFormats?: unknown }).cellFormats !== undefined,
     )
   );
+}
+
+/** Whether a metric or a table reads a sheet, which version 53 introduced. */
+export function canvasBlockReadsSheet(block: {
+  readonly kind?: unknown;
+  readonly sourceSheet?: unknown;
+}): boolean {
+  return (block.kind === "metric" || block.kind === "table") && block.sourceSheet !== undefined;
 }
 
 /** Whether a block is a whiteboard that places a picture, which schema version 51 introduced. */
@@ -4640,10 +4685,6 @@ export const CanvasSpreadsheetValidation = Schema.Union([
 ]);
 export type CanvasSpreadsheetValidation = typeof CanvasSpreadsheetValidation.Type;
 
-/** What a column's total reads: count counts every cell that holds a value. */
-export const CanvasSpreadsheetTotal = Schema.Literals(["sum", "average", "count", "min", "max"]);
-export type CanvasSpreadsheetTotal = typeof CanvasSpreadsheetTotal.Type;
-
 export const CanvasSpreadsheetColumn = Schema.Struct({
   id: boundedToken("CanvasTableColumnId"),
   label: CanvasLabel,
@@ -5693,6 +5734,11 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     since: CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
     carries: (definition) => definition.blocks.some(canvasSpreadsheetUsesCellFormats),
     requirement: `A format on a range of cells requires Canvas schema version ${String(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION)}.`,
+  },
+  {
+    since: CANVAS_SHEET_READINGS_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasBlockReadsSheet),
+    requirement: `A metric or table that reads a sheet requires Canvas schema version ${String(CANVAS_SHEET_READINGS_SCHEMA_VERSION)}.`,
   },
 ];
 

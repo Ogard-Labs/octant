@@ -416,6 +416,8 @@ describe("createCanvasAgentTools", () => {
     ["spreadsheet", "#NAME?"],
     ["chart", "smallMultiples"],
     ["dashboard", "filters may name"],
+    ["metric", "sourceSheet { blockId, sheetId, range, total? }"],
+    ["table", "keeping its sheet row's id"],
   ])(
     "answers the %s guidance from describe instead of every turn's description",
     async (kind, phrase) => {

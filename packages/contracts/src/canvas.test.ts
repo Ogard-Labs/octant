@@ -71,6 +71,7 @@ import {
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
   CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION,
+  CANVAS_SHEET_READINGS_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2437,7 +2438,65 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION).toBe(
       CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1,
     );
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION);
+    expect(CANVAS_SHEET_READINGS_SCHEMA_VERSION).toBe(CANVAS_SHEET_CELL_FORMATS_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_SHEET_READINGS_SCHEMA_VERSION);
+  });
+
+  it("gates a metric or table that reads a sheet at version 53", () => {
+    const sheet = {
+      blockId: "book",
+      kind: "spreadsheet",
+      title: "Budget",
+      sheets: [
+        {
+          sheetId: "spend",
+          name: "Spend",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "cost", label: "Cost", type: "number" },
+          ],
+          rows: [
+            { id: "design", cells: ["Design", 120] },
+            { id: "platform", cells: ["Platform", 80] },
+          ],
+        },
+      ],
+    };
+    const metric = {
+      blockId: "total",
+      kind: "metric",
+      label: "Total cost",
+      value: 200,
+      sourceSheet: { blockId: "book", sheetId: "spend", range: "B1:B2", total: "sum" },
+    };
+    const table = {
+      blockId: "teams",
+      kind: "table",
+      columns: [{ id: "team", label: "Team", type: "text" }],
+      rows: [],
+      sourceSheet: { blockId: "book", sheetId: "spend", range: "A1:B2" },
+    };
+    const document = (blocks: ReadonlyArray<Record<string, unknown>>, schemaVersion: number) => ({
+      ...definition,
+      schemaVersion,
+      blocks: blocks.map((block) => ({ ...block, schemaVersion })),
+    });
+    for (const reader of [metric, table]) {
+      expect(decodeCanvasDefinition(document([sheet, reader], 53)).blocks[1]).toMatchObject({
+        sourceSheet: reader.sourceSheet,
+      });
+      expect(() => decodeCanvasDefinition(document([sheet, reader], 52))).toThrow(
+        "A metric or table that reads a sheet requires Canvas schema version 53.",
+      );
+    }
+    expect(() =>
+      decodeCanvasDefinition(
+        document(
+          [sheet, { ...metric, sourceSheet: { ...metric.sourceSheet, total: "median" } }],
+          53,
+        ),
+      ),
+    ).toThrow();
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
