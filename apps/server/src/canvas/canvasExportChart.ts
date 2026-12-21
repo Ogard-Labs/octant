@@ -94,6 +94,12 @@ const SERIES_DASHES: ReadonlyArray<string | undefined> = [
 export const EXPORT_INK = token("text-primary", "#4a4a4e");
 export const EXPORT_MUTED = token("text-muted", "#6e6e72");
 export const EXPORT_SECONDARY = token("text-secondary", "#58585c");
+/**
+ * The ground a chart sits on, which a note's halo is stroked in so the note
+ * reads clear of a line or bar it sits over; a look's stylesheet redraws it
+ * in the look's own ground.
+ */
+export const EXPORT_HALO = token("workspace", "#ffffff");
 const AXIS = token("border-strong", "#bdbdbb");
 const GRID = token("border", "#e0e0de");
 /** The axis and grid inks, which a look's stylesheet redraws in its own lines. */
@@ -176,12 +182,18 @@ export function svgText(
     readonly fill?: string;
     readonly size?: number;
     readonly weight?: number;
+    /** A ground stroked behind the letters, so the text reads clear of a mark under it. */
+    readonly halo?: string;
   } = {},
 ): string {
   if (value.length === 0) return "";
   const anchor = options.anchor === undefined ? "" : ` text-anchor="${options.anchor}"`;
   const weight = options.weight === undefined ? "" : ` font-weight="${String(options.weight)}"`;
-  return `<text x="${round(x)}" y="${round(y)}" font-size="${String(options.size ?? FONT)}" fill="${options.fill ?? EXPORT_MUTED}"${anchor}${weight}>${escapeXml(value)}</text>`;
+  const halo =
+    options.halo === undefined
+      ? ""
+      : ` stroke="${options.halo}" stroke-width="5" stroke-linejoin="round" paint-order="stroke"`;
+  return `<text x="${round(x)}" y="${round(y)}" font-size="${String(options.size ?? FONT)}" fill="${options.fill ?? EXPORT_MUTED}"${anchor}${weight}${halo}>${escapeXml(value)}</text>`;
 }
 
 /** A label cut to what its slot holds, with an ellipsis rather than a wrap. */
@@ -649,6 +661,7 @@ function cartesian(
             anchor,
             fill: EXPORT_INK,
             weight: 600,
+            halo: EXPORT_HALO,
           }),
         );
       });

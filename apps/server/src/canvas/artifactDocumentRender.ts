@@ -90,6 +90,7 @@ import {
   drawCanvasExportChart,
   EXPORT_AXIS,
   EXPORT_GRID,
+  EXPORT_HALO,
   EXPORT_INK,
   EXPORT_MUTED,
   EXPORT_SECONDARY,
@@ -2121,6 +2122,7 @@ function lookDocumentStyle(designSystem: CanvasDefinition["designSystem"]): stri
     `svg [stroke="${EXPORT_AXIS}"]{stroke:${role("--oct-chart-axis")}}`,
     `svg [fill="${EXPORT_AXIS}"]{fill:${role("--oct-chart-axis")}}`,
     `svg [stroke="${EXPORT_GRID}"]{stroke:${role("--oct-chart-grid")}}`,
+    `svg [stroke="${EXPORT_HALO}"]{stroke:${role("--oct-bg")}}`,
     `@media print{body{background:${role("--oct-bg")};color:${role("--oct-fg")};-webkit-print-color-adjust:exact;print-color-adjust:exact}}`,
   ].join("");
 }

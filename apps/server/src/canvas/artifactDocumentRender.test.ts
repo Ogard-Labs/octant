@@ -452,6 +452,11 @@ describe("rendering a canvas as a document", () => {
     expect(steps[1]).toContain(team);
     expect(steps[1]).toContain(pro);
     expect(steps[1]).toMatch(/<text[^>]*>Shared workspaces<\/text>/);
+    // The note is haloed in the chart's ground, so the line under it never
+    // shows through its words.
+    expect(steps[1]).toMatch(
+      /<text[^>]* stroke="[^"]+" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Shared workspaces<\/text>/,
+    );
     expect(steps[2]).toContain(team);
     expect(steps[2]).not.toContain(pro);
   });

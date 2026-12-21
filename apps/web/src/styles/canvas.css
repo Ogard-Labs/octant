@@ -944,6 +944,8 @@
 
 /* An author's callout on one reading, in the text ink rather than the hue. */
 
+/* A note's halo is wide enough to close the gaps between its letters, so a
+   line or bar under it never shows through the words. */
 .canvas-chart__note {
   fill: var(--oct-fg);
   font-family: inherit;
@@ -952,7 +954,7 @@
   font-weight: var(--oct-weight-strong);
   paint-order: stroke;
   stroke: var(--octant-card, var(--oct-surface));
-  stroke-width: 3px;
+  stroke-width: 5px;
   stroke-linejoin: round;
 }
 
