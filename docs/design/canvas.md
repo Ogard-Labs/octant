@@ -4806,9 +4806,10 @@ agent co-editing cues without widening frame isolation.
   runs no script on the Canvas's current version; starts a Code thread draft
   in the Canvas's Project with **Build in Code**; shows **Open on phone**, a
   QR code of the owning thread's `octant://hosts/…/threads/…` address for the
-  phone app; and offers **Send to phone…**, which saves Studio's edits and
-  sends the design to a phone already paired with this computer through
-  Continue on phone ([remote client authority](remote-client-authority.md)).
+  phone app; and offers **Continue on phone…**, which saves Studio's edits
+  and offers the design to a phone already paired with this computer, as
+  Continue on phone offers a thread
+  ([remote client authority](remote-client-authority.md)).
   The offer names only the thread, the Canvas, and the design block. The host
   checks at offer and at Open that the Canvas came from that thread, still
   holds that design, and belongs to the Project the thread is filed in, and

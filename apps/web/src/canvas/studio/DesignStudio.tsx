@@ -1317,7 +1317,7 @@ export function DesignStudio({
     }
     if (host?.sendToPhone !== undefined) {
       items.push({
-        label: "Send to phone…",
+        label: "Continue on phone…",
         description: "A phone paired with this computer opens the design",
         value: "send-phone",
       });

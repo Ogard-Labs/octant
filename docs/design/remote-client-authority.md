@@ -122,9 +122,9 @@
     Open, verify thread access, turn membership and, for a file, a current
     change on that thread’s own checkout. The phone displays only the matching
     file from its normal Review read.
-  - **A design to a phone.** Design Studio’s Send to phone offers a design the
-    same way: the location adds only a Canvas id and a design block id to a
-    thread, with no turn or file. A window alone sends one; a phone’s offer to
+  - **A design to a phone.** Design Studio’s Continue on phone offers a design
+    the same way: the location adds only a Canvas id and a design block id to
+    a thread, with no turn or file. A window alone sends one; a phone’s offer to
     the computer that names a design is refused when decoded. At offer and at
     Open the host checks that the Canvas came from that exact thread, that
     its current version holds a design with that block, and, as the phone's

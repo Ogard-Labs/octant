@@ -22,7 +22,7 @@ export const DESIGN_RECORDING_SCENE = "design-recording";
 export const DESIGN_STUDIO_HANDOFF_MENU_SCENE = "design-studio-handoff-menu";
 /** Export opened from Studio on two chosen frames, offered as PNGs or one PDF. */
 export const DESIGN_STUDIO_EXPORT_FRAMES_SCENE = "design-studio-export-frames";
-/** Send to phone from Studio: the phones paired with this computer, for one design. */
+/** Continue on phone from Studio: the phones paired with this computer, for one design. */
 export const DESIGN_STUDIO_SEND_TO_PHONE_SCENE = "design-studio-send-to-phone";
 /** Prototype: a link drawn from the selected button's handle to the frame under the pointer. */
 export const DESIGN_STUDIO_CONNECT_SCENE = "design-studio-connect";

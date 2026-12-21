@@ -708,9 +708,10 @@ clickable app and a handoff to code.
   phone, or shows a QR code that the phone app reads, using the installed QR
   library. The phone already opens a design page by single-use ticket in its
   sandboxed web view. The QR code of the owning thread's address is built,
-  and so is **Send to phone…**, which offers the design to a phone already
-  paired at Full through Continue on phone, with no new pairing and no new
-  authority: the phone opens the Canvas through its own read.
+  and so is **Continue on phone…**, which offers the design to a phone
+  already paired at Full, as Continue on phone offers a thread, with no new
+  pairing and no new authority: the phone opens the Canvas through its own
+  read.
 - **Record a walkthrough.** Play and Run can be recorded to a video file in the
   host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
   the library check, so a prototype can be shown where it cannot run. Built

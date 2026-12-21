@@ -430,7 +430,7 @@ describe("Design Studio with the agent", () => {
       ),
     );
     await user.click(screen.getByRole("button", { name: "Hand off" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Send to phone…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Continue on phone…" }));
     expect(sendToPhone).toHaveBeenCalledWith({ blockId: "site" });
   });
 
