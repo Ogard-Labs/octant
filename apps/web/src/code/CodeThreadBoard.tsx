@@ -20,7 +20,7 @@ import {
   Search,
   ShieldAlert,
 } from "../ui/icons";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ThreadBoardCardEyebrow,
   ThreadBoardCardFinishedMark,
@@ -84,6 +84,7 @@ import {
 } from "./codeBoardGrouping";
 import { ThreadBoardPullRequestSummaries } from "../threadBoard/ThreadBoardPullRequestSummaries";
 import { WorkerMark } from "../projects/coordinatorMarks";
+import { ListedThreadActivityContext, useThreadAgeAt } from "../projects/threadRowShortAge";
 
 const GROUPING_STORAGE_KEY = "octant.code.board.grouping";
 const SHOW_EMPTY_GROUPS_STORAGE_KEY = "octant.code.board.show-empty-groups";
@@ -165,6 +166,7 @@ const DEFAULT_FILTERS: FilterState = {
 };
 
 export function CodeThreadBoard(props: CodeThreadBoardProps) {
+  const listedAt = useContext(ListedThreadActivityContext);
   const storage: BoardStorage | undefined = props.storage ?? defaultBoardStorage();
   const resolveUnconfirmedStep = props.resolveUnconfirmedStep;
   const [grouping, setGrouping] = useState<CodeBoardGrouping>(
@@ -622,7 +624,7 @@ export function CodeThreadBoard(props: CodeThreadBoardProps) {
         }}
         groupCards={(cards) =>
           waitingColumnOldestFirst(
-            groupThreadBoardCards(cards, grouping, { projects: props.projects }),
+            groupThreadBoardCards(cards, grouping, { projects: props.projects, listedAt }),
             pending.oldestRequestedAt,
           )
         }
@@ -818,6 +820,8 @@ function CodeBoardCardView(props: {
   ) => Promise<UnconfirmedStepResolution>;
 }) {
   const { card } = props;
+  // The thread's own last move, as its sidebar row ages it.
+  const at = useThreadAgeAt(String(card.threadId), card.lastMeaningfulActivityAt);
   const resolveStep = props.onResolveStep;
   const statusLabel = codeBoardStatusLabel(card.status);
   const waitingReason =
@@ -836,7 +840,7 @@ function CodeBoardCardView(props: {
     >
       {props.layout === "card" ? (
         <ThreadBoardCardEyebrow
-          activity={card.lastMeaningfulActivityAt}
+          activity={at ?? null}
           projectId={String(card.projectId)}
           projectName={props.projectName}
         />
@@ -893,7 +897,7 @@ function CodeBoardCardView(props: {
           metadata with the same weight as its title. */}
       <span className={props.layout === "list" ? "issuerow-meta" : "board-card-facts"}>
         {(props.layout === "list"
-          ? cardFacts(card, props.projectName, props.providerLabel)
+          ? cardFacts(card, props.projectName, props.providerLabel, at)
           : cardSummary(card, waitingReason)
         ).map((fact) => (
           <span className={fact.className ?? "fact"} key={fact.key} title={fact.title ?? fact.text}>
@@ -953,7 +957,7 @@ function CodeBoardCardView(props: {
           summaryProps={{ "aria-label": `Details for ${card.title}` }}
         >
           <dl className="code-board__card-meta">
-            {cardDetailRows(card, props.projectName, props.providerLabel).map((row) => (
+            {cardDetailRows(card, props.projectName, props.providerLabel, at).map((row) => (
               <div key={row.label}>
                 <dt>{row.label}</dt>
                 <dd>{row.value}</dd>
@@ -1046,6 +1050,7 @@ function cardFacts(
   card: CodeBoardCard,
   projectName: string | undefined,
   providerLabel: string | undefined,
+  at: string | undefined,
 ): ReadonlyArray<CardFact<ReactNode>> {
   const facts: CardFact<ReactNode>[] = [];
   const hasPullRequestSummaries =
@@ -1158,12 +1163,7 @@ function cardFacts(
   ) {
     facts.push({ key: "stale", text: "Details may be out of date" });
   }
-  if (card.lastMeaningfulActivityAt !== null) {
-    facts.push({
-      key: "activity",
-      text: activityLabel(card.lastMeaningfulActivityAt),
-    });
-  }
+  if (at !== undefined) facts.push({ key: "activity", text: activityLabel(at) });
   return facts;
 }
 
@@ -1171,6 +1171,7 @@ function cardDetailRows(
   card: CodeBoardCard,
   projectName: string | undefined,
   providerLabel: string | undefined,
+  at: string | undefined,
 ): ReadonlyArray<{ readonly label: string; readonly value: ReactNode }> {
   const rows: Array<{ readonly label: string; readonly value: ReactNode }> = [];
   if (projectName !== undefined) rows.push({ label: "Project", value: projectName });
@@ -1227,11 +1228,8 @@ function cardDetailRows(
   if (card.childAgents.latestSummary !== undefined) {
     rows.push({ label: "Latest child run", value: card.childAgents.latestSummary });
   }
-  if (card.lastMeaningfulActivityAt !== null) {
-    rows.push({
-      label: "Last activity",
-      value: absoluteTimeFormatter.format(new Date(String(card.lastMeaningfulActivityAt))),
-    });
+  if (at !== undefined) {
+    rows.push({ label: "Last activity", value: absoluteTimeFormatter.format(new Date(at)) });
   }
   return rows;
 }

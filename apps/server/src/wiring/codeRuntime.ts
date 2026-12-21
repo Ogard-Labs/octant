@@ -3260,7 +3260,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             port: canvasAgentToolPort,
           }),
         recordExternalContentIngestion: (input) => externalContentIngestionStore.record(input),
-        projectForge: (projectId) => projectPullRequestService.projectForge(projectId, true),
+        projectForge: (projectId, lookup) =>
+          projectPullRequestService.projectForge(projectId, lookup !== "local"),
         gitlabMergeRequests: gitlabMergeRequestActions,
         resolvePullRequestLineNotesAuthorship: async ({ projectId, source, signal }) => {
           const pullRequestAuthor = projectPullRequestService.observedAuthor({

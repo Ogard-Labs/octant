@@ -629,7 +629,7 @@ export function createAgentRunChildWorktreePort(input: {
       const plan = await input.service.planCreation(seededCreation, signal);
       if (plan.status !== "planned") return { status: "refused", reason: "unavailable" };
       const created = await input.service.create(
-        { ...seededCreation, grantId: plan.grant.grantId },
+        { ...seededCreation, grantId: plan.grant.grantId, child: true },
         signal,
       );
       if (created.status !== "ready" || !("receipt" in created) || created.receipt === undefined) {

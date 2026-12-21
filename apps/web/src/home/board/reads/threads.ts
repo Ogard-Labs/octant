@@ -73,6 +73,14 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
   return useMemo(() => {
     const busy = busyThreadIds(source.threads);
     const { continueCards } = source;
+    // A Code thread's age, and so its place, is the one its sidebar row shows.
+    const listedAt = new Map(
+      source.threads.flatMap(({ mode, thread }) =>
+        mode === "code" && thread.updatedAt !== undefined
+          ? [[thread.threadId, thread.updatedAt] as const]
+          : [],
+      ),
+    );
     const rows = source.threads
       .filter(
         ({ mode, thread }) =>
@@ -106,6 +114,7 @@ export function useRecentThreadsReading(sources: HomeBoardSources): HomeWidgetRe
               projectName: source.projectNames.get(String(card.projectId)),
               now,
               onOpen: () => source.onOpenCard(card),
+              at: listedAt.get(String(card.threadId)),
             }),
           ),
         );
@@ -179,27 +188,23 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
       );
     return readyReading(
       pinned.map((entry): HomeBoardRow => {
-        const age = threadRowShortAge(entry.updatedAt, now) ?? "";
         const card = entry.mode === undefined ? boardCards.get(entry.threadId) : undefined;
         if (card !== undefined) {
-          const row = boardRowOf(
-            continueListRow({
-              card,
-              badge: continueBadge(card),
-              projectName: source.projectNames.get(String(card.projectId)),
-              now,
-              onOpen: () => onOpenCard(card),
-            }),
-          );
           // The age stays the thread's own last change, as the sidebar's row
           // reads it; only the state and the facts come from the board.
-          const { at: _boardAt, ...rest } = row;
           return {
-            ...rest,
+            ...boardRowOf(
+              continueListRow({
+                card,
+                badge: continueBadge(card),
+                projectName: source.projectNames.get(String(card.projectId)),
+                now,
+                onOpen: () => onOpenCard(card),
+                at: entry.updatedAt,
+              }),
+            ),
             id: `pinned:${entry.mode ?? "code"}:${entry.threadId}`,
-            meta: [...row.meta.slice(0, 2), age],
             wholeAge: true,
-            ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
           };
         }
         const state = pinnedThreadState(entry);
@@ -214,7 +219,7 @@ export function usePinnedThreadsReading(sources: HomeBoardSources): HomeWidgetRe
               ? undefined
               : source.projectNames.get(entry.projectId)) ?? "",
             entry.branch ?? "",
-            age,
+            threadRowShortAge(entry.updatedAt, now) ?? "",
           ],
           ...(entry.updatedAt === undefined ? {} : { at: entry.updatedAt }),
           onOpen: () => source.onOpenThread(entry.threadId, entry.mode ?? "code"),

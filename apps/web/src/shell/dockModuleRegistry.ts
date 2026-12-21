@@ -182,10 +182,13 @@ export const dockModuleInputs = {
   artifacts: [
     "canvasClient",
     "canvasRevision",
+    "chatProviderGroups",
+    "codeProviderGroups",
     "serverUrl",
     "subject",
     "threadRunning",
     "windowCapability",
+    "workProviderGroups",
     "writtenCanvasId",
   ],
   tasks: ["subject"],

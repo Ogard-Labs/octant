@@ -28,6 +28,9 @@ import { createStatementCounter } from "./statementCounter.test-support";
 //   chat-navigation 10 -> 11; each of these reads also records that lookup's plan.
 // - thread-list, first recorded with read state on its rows: 1,445,309 bytes
 //   and 41,272 statements.
+// - thread-list bytes: 1,445,309 -> 1,501,309 (maintainer decision, 2026-12-21:
+//   a Code thread's last turn on its row, 40 bytes on each of the 1,400 rows
+//   that carry one).
 const BUDGET_PATH = join(import.meta.dirname, "../../../../scripts/scale-budget.json");
 const RECORD = process.env.OCTANT_SCALE_BUDGET_RECORD === "1";
 const BYTE_HEADROOM = 1.1;

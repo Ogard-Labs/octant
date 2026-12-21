@@ -151,18 +151,21 @@ function harness(
   };
 }
 
-async function withGlobalFolder(h: ReturnType<typeof harness>) {
+async function withGlobalFolder(
+  h: ReturnType<typeof harness>,
+  canonicalRoot = "/Users/me/Artifacts",
+) {
   await h.service.execute({
     kind: "set-artifact-mirror-fallback",
     expectedVersion: 0,
-    destination: { kind: "global-folder", canonicalRoot: "/Users/me/Artifacts" },
+    destination: { kind: "global-folder", canonicalRoot },
   });
   return h;
 }
 
 describe("mirroring artifacts to files", () => {
-  it("writes nothing at all until someone asks for it", async () => {
-    const h = harness();
+  it.each([false, true])("skips an internal-only mirror (Plan mode %s)", async (planMode) => {
+    const h = harness({ planMode });
 
     const receipt = await h.service.materialize(version());
 
@@ -409,16 +412,65 @@ function snapshot(directory: string): Record<string, string> {
 }
 
 async function mirrorInto(canonicalRoot: string) {
-  const h = harness({ port: createArtifactMirrorFilePort() });
-  await h.service.execute({
-    kind: "set-artifact-mirror-fallback",
-    expectedVersion: 0,
-    destination: { kind: "global-folder", canonicalRoot },
-  });
-  return h;
+  return withGlobalFolder(harness({ port: createArtifactMirrorFilePort() }), canonicalRoot);
 }
 
 describe("mirroring into a folder an agent can rename", () => {
+  it.each([
+    { planMode: true, outsideRootApproved: true, reason: "plan-mode-is-read-only" },
+    { planMode: false, outsideRootApproved: false, reason: "destination-unauthorized" },
+  ])(
+    "journals $reason without creating a missing Artifacts folder",
+    async ({ planMode, outsideRootApproved, reason }) => {
+      const folder = folderInsideCheckout();
+      const canonicalRoot = join(folder.root, "Artifacts");
+      const h = await withGlobalFolder(
+        harness({ planMode, outsideRootApproved, port: createArtifactMirrorFilePort() }),
+        canonicalRoot,
+      );
+
+      const receipt = await h.service.materialize(version());
+
+      expect(readdirSync(folder.root)).toEqual([]);
+      expect(receipt).toMatchObject({
+        destination: { kind: "global-folder", canonicalRoot },
+        outcome: "refused",
+        reason,
+        paths: [],
+        commit: { status: "not-requested" },
+      });
+      expect(h.journal.append).toHaveBeenCalledWith({
+        aggregateType: ARTIFACT_MIRROR_AGGREGATE_TYPE,
+        aggregateId: canvasId,
+        eventName: ARTIFACT_MIRROR_EVENT_NAMES.written,
+        payload: { receipt },
+      });
+    },
+  );
+
+  it("leaves the folder missing if the thread enters Plan during lookup", async () => {
+    const folder = folderInsideCheckout();
+    const options = { planMode: false, port: createArtifactMirrorFilePort() };
+    const h = await withGlobalFolder(harness(options), join(folder.root, "Artifacts"));
+
+    const pending = h.service.materialize(version());
+    options.planMode = true;
+
+    expect(await pending).toMatchObject({ outcome: "refused", reason: "plan-mode-is-read-only" });
+    expect(readdirSync(folder.root)).toEqual([]);
+  });
+
+  it("creates a missing Artifacts folder for a writable thread", async () => {
+    const folder = folderInsideCheckout();
+    const root = join(folder.root, "Artifacts");
+    const h = await mirrorInto(root);
+
+    const receipt = await h.service.materialize(version());
+
+    expect(receipt.outcome).toBe("written");
+    expect(readdirSync(join(root, "storefront"))).toHaveLength(3);
+  });
+
   // The folder's root was resolved afresh for every write and never compared
   // with the path the person chose, so a root inside a checkout swapped for a
   // link to a host folder received the bundle and its sidecars.

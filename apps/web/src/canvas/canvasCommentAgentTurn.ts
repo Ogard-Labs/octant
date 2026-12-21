@@ -50,11 +50,25 @@ export interface CanvasCommentAgentTurn {
    * picked in Design Studio. The turn carries at most the composer's own limit.
    */
   readonly moreSelections?: ReadonlyArray<CanvasSelectionWithoutId>;
+  /**
+   * Pictures already staged on the owning thread, such as Design Studio's
+   * picture of the person's marks; the host checks each belongs to the thread.
+   */
+  readonly attachmentIds?: ReadonlyArray<string>;
 }
 
 export type CanvasCommentAgentSendResult =
   | { readonly status: "sent" }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly message: string;
+      /**
+       * The host never answered, so it may have taken the message: a retry
+       * of the same send resends it as it was, and whatever it carries is
+       * kept for that retry.
+       */
+      readonly unconfirmed?: true;
+    };
 
 /**
  * The key of one send of a comment: the comment, and the send it replaces. A
@@ -67,6 +81,17 @@ export function canvasCommentAttemptKey(
 ): string {
   return [String(comment.commentId), comment.sentToAgent?.sentAt ?? "first-send"].join(":");
 }
+
+/**
+ * Sends this window made that the host never answered, by request id: what
+ * was sent and the queue version it was sent against. Forgotten once the
+ * host answers, and only the latest few are kept.
+ */
+const UNCONFIRMED_SENDS = new Map<
+  string,
+  { readonly sent: string; readonly expectedVersion: ThreadMessageQueueSnapshot["version"] }
+>();
+const MAX_UNCONFIRMED_SENDS = 16;
 
 /** A UUID that is the same for the same key and purpose, so a repeated send repeats its ids. */
 async function stableUuid(key: string, purpose: string): Promise<string> {
@@ -228,12 +253,6 @@ export async function enqueueCanvasCommentTurn(
     mode: turn.mode,
     threadId: decodeMentionableThreadId(turn.threadId),
   };
-  let snapshot: ThreadMessageQueueSnapshot;
-  try {
-    snapshot = await client.read(scope);
-  } catch {
-    return { status: "refused", message: "The thread cannot take a message right now." };
-  }
   const selectionEntry = {
     ...turn.canvasSelection,
     id: decodeCanvasContextSelectionId(await stableUuid(turn.attemptKey, "selection")),
@@ -248,24 +267,52 @@ export async function enqueueCanvasCommentTurn(
         ),
       })),
   );
+  const requestId = await stableUuid(turn.attemptKey, "request");
+  const payload = {
+    mode: turn.mode,
+    prompt: turn.prompt,
+    canvasSelections: [selectionEntry, ...moreEntries],
+    ...((turn.attachmentIds?.length ?? 0) === 0 ? {} : { attachmentIds: turn.attachmentIds }),
+  };
+  // The host keeps a request's whole command, queue version and all, so a
+  // retry of a send it never confirmed resends the version that send read.
+  const sent = JSON.stringify([scope, payload]);
+  const unconfirmed = UNCONFIRMED_SENDS.get(requestId);
+  let expectedVersion: ThreadMessageQueueSnapshot["version"];
+  if (unconfirmed !== undefined && unconfirmed.sent === sent) {
+    expectedVersion = unconfirmed.expectedVersion;
+  } else {
+    try {
+      expectedVersion = (await client.read(scope)).version;
+    } catch {
+      return { status: "refused", message: "The thread cannot take a message right now." };
+    }
+  }
   const command = decodeThreadMessageQueueCommand({
     kind: "enqueue",
     scope,
-    expectedVersion: snapshot.version,
-    requestId: await stableUuid(turn.attemptKey, "request"),
+    expectedVersion,
+    requestId,
     messageId: await stableUuid(turn.attemptKey, "message"),
-    payload: {
-      mode: turn.mode,
-      prompt: turn.prompt,
-      canvasSelections: [selectionEntry, ...moreEntries],
-    },
+    payload,
   });
   let result: ThreadMessageQueueResult;
   try {
     result = await client.execute(command);
   } catch {
-    return { status: "refused", message: "This computer did not confirm the message." };
+    UNCONFIRMED_SENDS.delete(requestId);
+    UNCONFIRMED_SENDS.set(requestId, { sent, expectedVersion });
+    for (const key of UNCONFIRMED_SENDS.keys()) {
+      if (UNCONFIRMED_SENDS.size <= MAX_UNCONFIRMED_SENDS) break;
+      UNCONFIRMED_SENDS.delete(key);
+    }
+    return {
+      status: "refused",
+      message: "This computer did not confirm the message.",
+      unconfirmed: true,
+    };
   }
+  UNCONFIRMED_SENDS.delete(requestId);
   if (result.status === "refused") {
     return {
       status: "refused",

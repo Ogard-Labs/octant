@@ -1,14 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
-import { connect as connectTcp, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it, vi } from "vitest";
 import {
-  createInMemoryDeviceKeyStore,
   createRemoteProductFetch,
-  createRemoteSessionBridge,
   listMobileExtensionToolApprovals,
   listMobileRoutineProposals,
   loadMobileChatThread,
@@ -17,10 +14,7 @@ import {
   loadMobileWorkTranscript,
   subscribeMobileChatEvents,
   type MobileRemoteTransport,
-  openAppPairingCode,
-  openPairingTicket,
 } from "@octant/client-runtime";
-import { testOnlyListenerTls } from "@octant/client-runtime/remote-listener-tls-node";
 import { createChatClient } from "@octant/client-runtime/chat-client";
 import { createCodeClient } from "@octant/client-runtime/code-client";
 import { createWorkTurnClient } from "@octant/client-runtime/work-turn-client";
@@ -40,19 +34,15 @@ import {
   decodeWorkThreadId,
   type CodeConversationTurn,
 } from "@octant/contracts";
-import { resolvePrivateListenerHostIdentity } from "./privateListenerHostIdentity";
-import { buildPairingCode } from "@octant/domain";
-import { nodeServe } from "../nodeServe";
 import { writeChatContent } from "../persistence/chatProjection";
 import {
   makePersistenceLive,
   Persistence,
   type PersistenceService,
 } from "../persistence/persistenceService";
-import { startOctantServer, type ServeOptions } from "../server";
-import { createSelfMadeListenerCertificateStore } from "./selfMadeListenerCertificate";
 
-const address = "100.101.102.103";
+import { startPairedTestHost } from "./pairedTestHost.test-support";
+
 const localOrigin = "http://127.0.0.1";
 const build = "0.1.0";
 const pageSize = 30;
@@ -64,7 +54,6 @@ const pageSize = 30;
 const chatWindowBytes = 100_000;
 const workWindowBytes = 160_000;
 const codeWindowBytes = 65_000;
-const desktopBridgeSecret = "disposable-history-host";
 const threadId = decodeChatThreadId("83000000-0000-4000-8000-000000000001");
 const actor = decodeEventActor({ kind: "system", actorId: randomUUID() });
 const aggregate = { aggregateType: "chat-thread", aggregateId: threadId };
@@ -371,179 +360,15 @@ it.each([
         Effect.scoped(
           Effect.gen(function* () {
             const persistence = yield* Persistence;
-            const certificate = createSelfMadeListenerCertificateStore({
-              dataDirectory: directory,
-            }).ensure(address);
-            if (certificate.status !== "ready") throw new Error(certificate.code);
-
             const projectThreads = persistence.journal.transaction(() =>
               seedProjectHistory(persistence, total),
             );
-            let localFetch: ServeOptions["fetch"] | undefined;
-            let remoteFetch: ServeOptions["fetch"] | undefined;
-            let peer = 0;
-            const remoteFacts = () =>
-              ({
-                listenerTrust: "remote",
-                sourceClass: "tailscale",
-                sourceKey: `paired-history-fixture-${peer}`,
-              }) as const;
-            const listener =
-              transport === "pinned TLS"
-                ? yield* Effect.acquireRelease(
-                    Effect.promise(() =>
-                      nodeServe({
-                        hostname: "127.0.0.1",
-                        port: 0,
-                        tls: certificate.tls,
-                        tailnetTls: { ...certificate.tls, serverName: address },
-                        listenerTrust: "remote",
-                        fetch(request) {
-                          if (remoteFetch === undefined) throw new Error("Host did not bind");
-                          return remoteFetch(request, remoteFacts());
-                        },
-                      }),
-                    ),
-                    (binding) =>
-                      Effect.promise(async () => {
-                        await binding.stop(true);
-                      }),
-                  )
-                : undefined;
-            const port = listener === undefined ? 8443 : Number(listener.url.port);
-            const origin = `https://${address}:${port}`;
-            const server = yield* startOctantServer({
-              hostname: "127.0.0.1",
-              port: 0,
-              version: build,
-              desktopBridgeSecret,
-              serve(options) {
-                localFetch = options.fetch;
-                return { url: new URL(localOrigin), stop() {} };
-              },
-              remoteServe(options) {
-                remoteFetch = options.fetch;
-                return { url: new URL(origin), stop() {} };
-              },
-              remoteListener: {
-                config: { hostname: address, port, origin, tls: certificate.tls },
-                services: {
-                  ...resolvePrivateListenerHostIdentity({
-                    dataDirectory: directory,
-                    connection: persistence.connection,
-                  }),
-                  connection: persistence.connection,
-                  journal: persistence.journal,
-                  serverBuildVersion: build,
-                  webAssets: async () => new Response(null, { status: 404 }),
-                },
-              },
-            });
-            expect(server.remoteListenerError).toBeUndefined();
-
+            const host = yield* startPairedTestHost(directory, transport === "pinned TLS");
             yield* Effect.promise(async () => {
-              if (localFetch === undefined || remoteFetch === undefined)
-                throw new Error("Host did not bind");
-              const dispatchLocal = localFetch;
-              const dispatchRemote = remoteFetch;
-              const capability = "A".repeat(43);
-              const registered = await dispatchLocal(
-                new Request(`${localOrigin}/api/desktop/window-authorities`, {
-                  method: "POST",
-                  headers: { "x-octant-desktop-secret": desktopBridgeSecret },
-                  body: JSON.stringify({ windowId: randomUUID(), capability }),
-                }),
-              );
-              expect(registered.ok).toBe(true);
-              const admin = (path: string, body: object) =>
-                dispatchLocal(
-                  new Request(`${localOrigin}/api/desktop/remote/${path}`, {
-                    method: "POST",
-                    headers: {
-                      "content-type": "application/json",
-                      "x-octant-desktop-secret": desktopBridgeSecret,
-                      "x-octant-window-capability": capability,
-                    },
-                    body: JSON.stringify(body),
-                  }),
-                );
               const addTurns = seedChat(persistence);
               persistence.journal.transaction(() => addTurns(total));
-              const ticketResponse = await admin("pairing-tickets", { sourceClass: "tailscale" });
-              expect(ticketResponse.status).toBe(201);
-              const { ticket } = await ticketResponse.json();
-              const built = buildPairingCode({
-                origin,
-                ticketId: ticket.ticketId,
-                ticketProof: ticket.ticketProof,
-                pin: certificate.tlsPin,
-              });
-              if (built.status !== "built") throw new Error(built.reason);
-              const deviceKeyStore = createInMemoryDeviceKeyStore();
-              const dispatchFetch: typeof fetch = Object.assign(
-                async (...args: Parameters<typeof fetch>) => {
-                  const request = new Request(...args);
-                  request.headers.set("host", new URL(origin).host);
-                  return await dispatchRemote(request, remoteFacts());
-                },
-                { preconnect() {} },
-              );
-              const pinned = (
-                trust: Parameters<typeof testOnlyListenerTls.createListenerFetchOver>[0]["trust"],
-              ) =>
-                testOnlyListenerTls.createListenerFetchOver(
-                  { origin, trust },
-                  {
-                    resolve: async () => [address],
-                    dial: () =>
-                      new Promise<Socket>((resolve, reject) => {
-                        const socket = connectTcp({ host: "127.0.0.1", port });
-                        socket.once("error", reject);
-                        socket.once("connect", () => {
-                          Object.defineProperty(socket, "remoteAddress", { value: address });
-                          resolve(socket);
-                        });
-                      }),
-                    handshakeTimeoutMs: 5_000,
-                  },
-                );
-              const pairing = {
-                transport: ({ trust }: { trust: Parameters<typeof pinned>[0] }) => ({
-                  status: "available" as const,
-                  fetch: listener === undefined ? dispatchFetch : pinned(trust),
-                }),
-                webBuildVersion: build,
-                deviceKeyStore,
-              };
-              const opened =
-                listener === undefined
-                  ? await openPairingTicket({
-                      ...pairing,
-                      origin,
-                      ticket: { ticketId: ticket.ticketId, ticketProof: ticket.ticketProof },
-                      listenerTrust: { kind: "platform" },
-                    })
-                  : await openAppPairingCode({ ...pairing, code: built.code });
-              if (opened.status !== "opened") throw new Error(opened.message);
-              const claimed = await opened.claim("History benchmark client");
-              if (claimed.status !== "claimed") throw new Error(claimed.message);
-              expect(
-                (await admin("pairing-requests/approve", { ticketId: ticket.ticketId })).status,
-              ).toBe(201);
-              const status = await opened.client.pollPairingStatus({
-                ticket: opened.ticket,
-                claim: claimed.claim,
-              });
-              if (status.kind !== "approved") throw new Error(`Pairing ${status.kind}`);
-              const bridge = createRemoteSessionBridge({
-                fetch:
-                  listener === undefined ? dispatchFetch : pinned(status.approval.listenerTrust),
-                deviceKeyStore,
-              });
-              const connect = async () => {
-                bridge.connect(status.approval);
-                await vi.waitFor(() => expect(bridge.getState().kind).toBe("ready"));
-              };
+              const device = await host.pair(transport === "pinned TLS" ? "phone" : "browser");
+              const { bridge, connect } = host.session(device);
               const workHeads = vi.spyOn(WorkTurnLiveStore.prototype, "head");
               try {
                 await connect();
@@ -582,7 +407,7 @@ it.each([
                   ),
                 };
                 const mobile: MobileRemoteTransport = {
-                  hostId: status.approval.hostId,
+                  hostId: device.approval.hostId,
                   authenticatedFetch(request) {
                     const connection = bridge.connection();
                     if (connection === undefined) throw new Error("Missing paired connection");
@@ -751,7 +576,7 @@ it.each([
                 await verifyCodeContent(olderCode.turns, total - 2 * codePageSize + 1);
                 record("Code previous page", olderCode.turns.length, codeWindowBytes, 2);
                 const fullChat =
-                  listener === undefined
+                  transport === "browser session"
                     ? await chat.thread(threadId)
                     : await loadMobileChatThread(mobile, threadId);
                 expect(fullChat.turns).toHaveLength(total);
@@ -790,7 +615,7 @@ it.each([
                 requests = 0;
                 bytes = 0;
 
-                if (listener !== undefined) {
+                if (transport === "pinned TLS") {
                   // Opening a conversation also refreshes its waiting cards. An empty
                   // result is different from the host refusing the phone's read.
                   const input = { transport: mobile, threadId };
@@ -870,7 +695,7 @@ it.each([
                 let workCursor = newestWork.liveCursor;
                 for (const gap of [0, 3]) {
                   bridge.disconnect();
-                  peer++;
+                  host.nextPeer();
                   const committedSequences = addTurns(gap);
                   const missedText = sequences(1, gap).map(
                     (step) => `Missed reply fragment ${step}.`,
@@ -930,7 +755,7 @@ it.each([
                   const signal = AbortSignal.timeout(12_000);
                   const frames = [];
                   const replay =
-                    listener === undefined
+                    transport === "browser session"
                       ? chat.subscribe(threadId, cursor, signal)
                       : subscribeMobileChatEvents({
                           transport: mobile,
@@ -942,7 +767,7 @@ it.each([
                   expect(frames.map((frame) => frame.sequence)).toEqual(committedSequences);
                   cursor = frames.at(-1)?.sequence ?? cursor;
                   record(`Chat reconnect, gap ${gap}`, frames.length, gap === 0 ? 0 : 1_800);
-                  if (listener !== undefined) {
+                  if (transport === "pinned TLS") {
                     if (gap > 0) {
                       const refreshed = await loadMobileChatThread(mobile, threadId);
                       expect(refreshed.turns.slice(-gap).map((turn) => turn.sequence)).toEqual(

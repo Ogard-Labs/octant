@@ -72,6 +72,7 @@ import {
   actionRefusalCopy,
   isUnauthorized,
 } from "./ProjectPullRequestActions";
+import { PullRequestDescriptionRedraft } from "./PullRequestDescriptionRedraft";
 import type { ProjectPullRequestReviewPaneProps } from "./ProjectPullRequestReviewPane";
 import {
   PullRequestSwitches,
@@ -973,48 +974,50 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             </aside>
 
             <div className="pr-detail__content">
-              <OctantTabsPanel className="pr-detail__panel" value="summary">
+              <OctantTabsPanel className="pr-detail__panel" keepMounted value="summary">
                 {stale("description") ? staleTag("description") : null}
-                {detail.description.length === 0 ? (
-                  props.loadingDetails === true ? (
-                    <div
-                      aria-label="Loading pull request description"
-                      className="pr-detail__placeholders"
-                      role="status"
-                    >
-                      <span className="pr-detail__placeholder" style={{ width: "86%" }} />
-                      <span className="pr-detail__placeholder" style={{ width: "94%" }} />
-                      <span className="pr-detail__placeholder" style={{ width: "68%" }} />
-                    </div>
+                <PullRequestDescriptionRedraft review={props}>
+                  {detail.description.length === 0 ? (
+                    props.loadingDetails === true ? (
+                      <div
+                        aria-label="Loading pull request description"
+                        className="pr-detail__placeholders"
+                        role="status"
+                      >
+                        <span className="pr-detail__placeholder" style={{ width: "86%" }} />
+                        <span className="pr-detail__placeholder" style={{ width: "94%" }} />
+                        <span className="pr-detail__placeholder" style={{ width: "68%" }} />
+                      </div>
+                    ) : (
+                      <p className="pr-detail__quiet" role="status">
+                        No description provided.
+                      </p>
+                    )
                   ) : (
-                    <p className="pr-detail__quiet" role="status">
-                      No description provided.
-                    </p>
-                  )
-                ) : (
-                  <>
-                    <OctantButton
-                      aria-controls={descriptionId}
-                      aria-expanded={descriptionOpen}
-                      className="pr-detail__disclosure"
-                      onClick={() => setDescriptionOpen((open) => !open)}
-                      size="sm"
-                      type="button"
-                      variant="link"
-                    >
-                      <ChevronRight aria-hidden="true" size={12} />
-                      <span className="pr-detail__section-head">Description</span>
-                    </OctantButton>
-                    <div id={descriptionId}>
-                      {descriptionOpen ? (
-                        <PullRequestMarkdown
-                          body={detail.description}
-                          className="pr-detail__prose"
-                        />
-                      ) : null}
-                    </div>
-                  </>
-                )}
+                    <>
+                      <OctantButton
+                        aria-controls={descriptionId}
+                        aria-expanded={descriptionOpen}
+                        className="pr-detail__disclosure"
+                        onClick={() => setDescriptionOpen((open) => !open)}
+                        size="sm"
+                        type="button"
+                        variant="link"
+                      >
+                        <ChevronRight aria-hidden="true" size={12} />
+                        <span className="pr-detail__section-head">Description</span>
+                      </OctantButton>
+                      <div id={descriptionId}>
+                        {descriptionOpen ? (
+                          <PullRequestMarkdown
+                            body={detail.description}
+                            className="pr-detail__prose"
+                          />
+                        ) : null}
+                      </div>
+                    </>
+                  )}
+                </PullRequestDescriptionRedraft>
               </OctantTabsPanel>
 
               {/* Kept mounted while hidden so unsent line notes survive tab switches. */}

@@ -333,7 +333,9 @@ export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit require
 export const CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION = 36;
 export const CANVAS_SHARE_JSX_SCRIPT_REQUIREMENT = `A running frame's JSX carried as plain script requires Canvas share version ${String(CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION)}, beside the JSX it stands for, in a design that runs script, with no JSX of its own.`;
 export const CANVAS_SHARE_SCHEMA_VERSION = 36 as const;
-// The newest Canvas block version a share at this version names.
+// The newest Canvas block version a share at this version names. Canvas
+// schema version 54 adds only a flow transition's motion, which stays behind
+// as a deck's does, so a block of that version leaves named as version 53.
 export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 53 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,

@@ -52,6 +52,7 @@ interface ObservationPort {
     input: Parameters<GitObservationPort["readTreeChanges"]>[0],
     signal?: AbortSignal,
   ) => Promise<GitTreeChangesResult>;
+  readCommittedTextFile?: GitObservationPort["readCommittedTextFile"];
   readCapturedFile?: GitObservationPort["readCapturedFile"];
   /**
    * Optional: an observation fake without it leaves everything a turn
@@ -176,6 +177,13 @@ export interface GitCommitCheck {
 }
 
 export class GitService {
+  readCommittedTextFile(
+    input: Parameters<GitObservationPort["readCommittedTextFile"]>[0],
+    signal?: AbortSignal,
+  ) {
+    return this.#observation.readCommittedTextFile?.(input, signal);
+  }
+
   readCapturedFile(
     input: Parameters<GitObservationPort["readCapturedFile"]>[0],
     signal?: AbortSignal,

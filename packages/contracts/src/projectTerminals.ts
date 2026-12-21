@@ -329,6 +329,32 @@ export const ProjectActionSuggestion = Schema.Struct({
 });
 export type ProjectActionSuggestion = typeof ProjectActionSuggestion.Type;
 
+export const WorktreeDependencyCloneSkipReason = Schema.Literals([
+  "turned-off",
+  "not-macos",
+  "not-apfs",
+  "other-volume",
+  "nothing-to-clone",
+]);
+export type WorktreeDependencyCloneSkipReason = typeof WorktreeDependencyCloneSkipReason.Type;
+
+const DependencyCloneNames = Schema.Array(Schema.String.check(Schema.isMaxLength(1024))).check(
+  Schema.isMaxLength(64),
+);
+
+/** Host-lifetime launch details, separate from the journaled preparation record. */
+export const WorktreeDependencyClone = Schema.Struct({
+  state: Schema.Literals(["cloned", "skipped", "failed"]),
+  reason: Schema.optional(WorktreeDependencyCloneSkipReason),
+  folders: DependencyCloneNames,
+  envFiles: DependencyCloneNames,
+  omitted: Schema.optional(NonNegativeInt),
+  failed: Schema.optional(NonNegativeInt),
+  startedAt: UtcTimestamp,
+  completedAt: UtcTimestamp,
+});
+export type WorktreeDependencyClone = typeof WorktreeDependencyClone.Type;
+
 export const ProjectTerminalResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("child-worktree-source"),
@@ -338,6 +364,7 @@ export const ProjectTerminalResult = Schema.Union([
     kind: Schema.Literal("worktree-preparation"),
     receiptId: WorktreeReceiptId,
     preparation: Schema.optional(WorktreePreparation),
+    dependencyClone: Schema.optional(WorktreeDependencyClone),
     output: Schema.String.check(Schema.isMaxLength(MAX_PROJECT_TERMINAL_OUTPUT_CHARACTERS)),
     outputTruncated: Schema.Boolean,
   }),

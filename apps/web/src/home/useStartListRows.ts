@@ -77,13 +77,18 @@ export function continueListRow(input: {
   readonly projectName: string | undefined;
   readonly now: number;
   readonly onOpen: (() => void) | undefined;
+  /**
+   * When the thread last moved, as the window lists it; the board's own time
+   * (its last turn alone) only for a thread the window does not list.
+   */
+  readonly at?: string | undefined;
 }): HomeListRow {
   const { card } = input;
   const branch =
     card.worktree.kind === "available" && card.worktree.head.kind === "branch"
       ? card.worktree.head.name
       : "";
-  const at = card.lastMeaningfulActivityAt;
+  const at = input.at ?? card.lastMeaningfulActivityAt;
   return {
     id: threadListId(String(card.threadId)),
     glyph: "thread",

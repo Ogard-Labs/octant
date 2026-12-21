@@ -22,9 +22,19 @@ export interface DesignStudioPage {
 
 export type DesignStudioAgentOutcome =
   | { readonly status: "sent" }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly message: string;
+      /** The host never answered; a retry of the same request is the same turn. */
+      readonly unconfirmed?: true;
+    };
 
 export interface DesignStudioAskRequest {
+  /**
+   * Names one ask from the press that sent it until the host answers it:
+   * every retry of the same words, picks and marks carries the same id.
+   */
+  readonly askId: string;
   readonly blockId: string;
   readonly prompt: string;
   readonly picks: ReadonlyArray<StudioPick>;
@@ -54,6 +64,12 @@ export interface DesignStudioHost {
     readonly onAdd?: () => void;
   };
   readonly ask?: (request: DesignStudioAskRequest) => Promise<DesignStudioAgentOutcome>;
+  /**
+   * Lets go of an ask the host never answered, when the person closes it or
+   * asks something else: the message held for its retry and the pictures it
+   * staged are dropped.
+   */
+  readonly forgetAsk?: (askId: string) => void;
   readonly critique?: (request: {
     readonly blockId: string;
     readonly frameIds: ReadonlyArray<string>;
@@ -86,6 +102,24 @@ export interface DesignStudioHost {
   }) => void;
   /** The address the phone app opens the owning thread at. */
   readonly phoneLink?: string;
+  /**
+   * Offers this design to a phone already paired with this computer, which
+   * opens it under its own pairing. Absent where no paired phone can be asked.
+   */
+  readonly sendToPhone?: (request: { readonly blockId: string }) => void;
+  /**
+   * Opens the Canvas's Export for these frames of a design alone, as PNGs or
+   * one PDF, approved like any export. Absent where the Canvas cannot export.
+   */
+  readonly exportFrames?: (request: {
+    readonly blockId: string;
+    readonly frameIds: ReadonlyArray<string>;
+  }) => void;
+  /** Copies one frame as a PNG the host draws; answers what happened. */
+  readonly copyFrame?: (request: {
+    readonly blockId: string;
+    readonly frameId: string;
+  }) => Promise<string>;
   /**
    * The Project design system's component catalog, which the agent builds
    * into the design on request: the catalog names components, not markup.

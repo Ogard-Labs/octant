@@ -29,6 +29,7 @@ import {
   formatCanvasChartReading,
 } from "@octant/domain/canvas-chart-readings";
 import {
+  canvasFlowTransitionName,
   layoutCanvasFlow,
   type CanvasFlowScreenSourceBlock,
 } from "@octant/domain/canvas-flow-layout";
@@ -888,7 +889,10 @@ function flowPieces(
     const joined = `${reading(edge.from.label)} → ${reading(edge.to.label)}`;
     const label = edge.label === undefined ? "" : `: ${reading(edge.label)}`;
     const hotspot = edge.hotspot === undefined ? "" : ` (via ${reading(edge.hotspot.label)})`;
-    return `${joined}${label}${hotspot}`;
+    // A still page cannot move, so it names the motion Play draws.
+    const motion =
+      edge.transition === undefined ? "" : `, ${canvasFlowTransitionName(edge.transition)}`;
+    return `${joined}${label}${hotspot}${motion}`;
   });
   return [
     { kind: "heading", level: 2, text: reading(flow.title) },

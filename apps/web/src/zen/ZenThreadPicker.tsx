@@ -3,7 +3,8 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 import { OctantInput } from "../ui/base/OctantInput";
-import { threadAgeAgo } from "../projects/threadRowShortAge";
+import { useContext } from "react";
+import { ListedThreadActivityContext, threadAgeAgo } from "../projects/threadRowShortAge";
 import { readableModelId } from "../providers/providerModelLabel";
 
 export interface ZenThreadPickerProps {
@@ -18,6 +19,7 @@ export interface ZenThreadPickerProps {
 
 export function ZenThreadPicker(props: ZenThreadPickerProps) {
   const computer = thisComputerName(useHostPlatform());
+  const listedAt = useContext(ListedThreadActivityContext);
   return (
     /* ui-boundary-exception: non-modal-panel */
     <OctantCard
@@ -48,30 +50,32 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
         {props.entries.length === 0 && !props.busy ? (
           <p>No authorized threads match this search.</p>
         ) : null}
-        {props.entries.map((entry) => (
-          <article className="zen-thread-picker__entry" key={entry.catalogRef}>
-            <div>
-              <strong>{entry.title}</strong>
-              <p>{identityLabel(entry)}</p>
-              <p>
-                <time dateTime={entry.recentActivityAt}>
-                  {threadAgeAgo(entry.recentActivityAt)}
-                </time>
-                {" · "}
-                <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
-              </p>
-            </div>
-            <OctantButton
-              aria-label={`Pin ${entry.title}`}
-              onClick={() => props.onPin(entry.catalogRef)}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Pin
-            </OctantButton>
-          </article>
-        ))}
+        {props.entries.map((entry) => {
+          // The thread's own last move, as its sidebar row ages it.
+          const at = listedAt.get(String(entry.threadId)) ?? entry.recentActivityAt;
+          return (
+            <article className="zen-thread-picker__entry" key={entry.catalogRef}>
+              <div>
+                <strong>{entry.title}</strong>
+                <p>{identityLabel(entry)}</p>
+                <p>
+                  <time dateTime={at}>{threadAgeAgo(at)}</time>
+                  {" · "}
+                  <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
+                </p>
+              </div>
+              <OctantButton
+                aria-label={`Pin ${entry.title}`}
+                onClick={() => props.onPin(entry.catalogRef)}
+                size="sm"
+                type="button"
+                variant="secondary"
+              >
+                Pin
+              </OctantButton>
+            </article>
+          );
+        })}
       </div>
     </OctantCard>
   );

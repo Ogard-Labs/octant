@@ -3,6 +3,7 @@ import {
   AccessibilityInfo,
   View,
   useColorScheme,
+  type LayoutChangeEvent,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
@@ -102,6 +103,7 @@ export function CanvasLookPalette(props: {
   /** Added to `style` when a look paints the ground. */
   readonly lookStyle?: StyleProp<ViewStyle>;
   readonly testID?: string;
+  readonly onLayout?: (event: LayoutChangeEvent) => void;
   readonly children: ReactNode;
 }) {
   const local = useTheme();
@@ -119,7 +121,7 @@ export function CanvasLookPalette(props: {
   }, [local, look]);
   if (value === undefined) {
     return (
-      <View style={props.style} testID={props.testID}>
+      <View onLayout={props.onLayout} style={props.style} testID={props.testID}>
         {props.children}
       </View>
     );
@@ -127,6 +129,7 @@ export function CanvasLookPalette(props: {
   return (
     <ThemeContext.Provider value={value}>
       <View
+        onLayout={props.onLayout}
         style={[props.style, props.lookStyle, { backgroundColor: value.colors.canvas }]}
         testID={props.testID}
       >

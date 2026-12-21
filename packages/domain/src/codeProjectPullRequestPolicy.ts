@@ -7,6 +7,7 @@ export interface CodeProjectPullRequestRepositoryIdentity {
 }
 
 export interface CodeProjectLinkedThreadFact {
+  readonly checkoutId: string;
   readonly threadId: string;
   readonly projectId: string;
   readonly title: string;
@@ -20,6 +21,7 @@ export interface CodeProjectLinkedThreadFact {
   readonly pullRequestNumbers?: ReadonlyArray<{
     readonly number: number;
     readonly observedAt: string;
+    readonly openedBy?: "person" | "agent";
     readonly repository?: CodeProjectPullRequestRepositoryIdentity & {
       /** The repository's host; a pull request on another host than the Project's is not its. */
       readonly host?: string;
@@ -83,6 +85,26 @@ export interface CodeProjectPullRequestMatchTarget {
 export interface CodeProjectLinkedThreadEvidence {
   readonly threadId: string;
   readonly title: string;
+}
+
+/** Redraft uses the thread's primary checkout. A link or a matching head alone
+ * is no evidence that the person opened this pull request there. */
+export function threadOpenedPullRequestByPerson(
+  thread: CodeProjectLinkedThreadFact,
+  pullRequest: Parameters<typeof threadOnlyViewedPullRequest>[1],
+  same: SameCodeProjectRepository = sameRepository,
+): boolean {
+  return (
+    same(thread.repository, pullRequest.repository) &&
+    thread.deliveryBranch !== undefined &&
+    thread.deliveryBranch === pullRequest.headBranch &&
+    thread.pullRequestNumbers?.some(
+      (entry) =>
+        entry.number === pullRequest.number &&
+        entry.openedBy === "person" &&
+        (entry.repository === undefined || same(entry.repository, pullRequest.repository)),
+    ) === true
+  );
 }
 
 /**

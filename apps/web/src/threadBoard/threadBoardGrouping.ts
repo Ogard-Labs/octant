@@ -31,6 +31,8 @@ export interface ThreadBoardProjectRef {
 
 export interface GroupThreadBoardCardsOptions {
   readonly projects: readonly ThreadBoardProjectRef[];
+  /** When each thread the window lists last moved, which orders its card as it ages it. */
+  readonly listedAt?: ReadonlyMap<string, string>;
 }
 
 const STATUS_LABELS: Record<ThreadBoardStatus, string> = {
@@ -72,7 +74,11 @@ export function groupThreadBoardCards<TCard extends ThreadBoardGroupableCard>(
   grouping: ThreadBoardGrouping,
   options: GroupThreadBoardCardsOptions,
 ): readonly ThreadBoardColumn<TCard>[] {
-  return grouping === "status" ? groupByStatus(cards) : groupByProject(cards, options.projects);
+  const at = (card: TCard) =>
+    options.listedAt?.get(String(card.threadId)) ?? card.lastMeaningfulActivityAt;
+  return grouping === "status"
+    ? groupByStatus(cards, at)
+    : groupByProject(cards, options.projects, at);
 }
 
 /**
@@ -102,21 +108,32 @@ export function waitingColumnOldestFirst<TCard extends ThreadBoardGroupableCard>
   );
 }
 
+type ActivityOf<TCard> = (card: TCard) => string | null;
+
 function groupByStatus<TCard extends ThreadBoardGroupableCard>(
   cards: readonly TCard[],
+  at: ActivityOf<TCard>,
 ): readonly ThreadBoardColumn<TCard>[] {
   return THREAD_BOARD_STATUS_COLUMN_ORDER.map((status) => ({
     key: `status:${status}`,
     label: threadBoardStatusLabel(status),
     kind: "status" as const,
     status,
-    cards: cards.filter((card) => card.status === status).sort(sortByActivity),
+    cards: cards
+      .filter((card) => card.status === status)
+      .sort((a, b) =>
+        compareThreadBoardActivityDescending(
+          { lastMeaningfulActivityAtMs: activityMs(at(a)) },
+          { lastMeaningfulActivityAtMs: activityMs(at(b)) },
+        ),
+      ),
   }));
 }
 
 function groupByProject<TCard extends ThreadBoardGroupableCard>(
   cards: readonly TCard[],
   projects: readonly ThreadBoardProjectRef[],
+  at: ActivityOf<TCard>,
 ): readonly ThreadBoardColumn<TCard>[] {
   const present = new Set(cards.map((card) => String(card.projectId)));
   const ordered: ThreadBoardProjectRef[] = projects.filter((project) =>
@@ -135,26 +152,17 @@ function groupByProject<TCard extends ThreadBoardGroupableCard>(
     projectId: project.id,
     cards: cards
       .filter((card) => String(card.projectId) === String(project.id))
-      .sort(sortByProjectOrder),
+      .sort((a, b) =>
+        compareThreadBoardProjectOrder(
+          { status: a.status, lastMeaningfulActivityAtMs: activityMs(at(a)) },
+          { status: b.status, lastMeaningfulActivityAtMs: activityMs(at(b)) },
+        ),
+      ),
   }));
 }
 
-function sortByActivity<TCard extends ThreadBoardGroupableCard>(a: TCard, b: TCard): number {
-  return compareThreadBoardActivityDescending(
-    { lastMeaningfulActivityAtMs: activityMs(a) },
-    { lastMeaningfulActivityAtMs: activityMs(b) },
-  );
-}
-
-function sortByProjectOrder<TCard extends ThreadBoardGroupableCard>(a: TCard, b: TCard): number {
-  return compareThreadBoardProjectOrder(
-    { status: a.status, lastMeaningfulActivityAtMs: activityMs(a) },
-    { status: b.status, lastMeaningfulActivityAtMs: activityMs(b) },
-  );
-}
-
-function activityMs(card: ThreadBoardGroupableCard): number | null {
-  if (card.lastMeaningfulActivityAt === null) return null;
-  const parsed = Date.parse(card.lastMeaningfulActivityAt);
+function activityMs(at: string | null): number | null {
+  if (at === null) return null;
+  const parsed = Date.parse(at);
   return Number.isFinite(parsed) ? parsed : null;
 }

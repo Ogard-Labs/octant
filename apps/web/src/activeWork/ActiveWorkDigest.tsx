@@ -1,8 +1,10 @@
 import "../styles/board.css";
 import "./active-work.css";
+import { useContext } from "react";
+import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
 import { threadBoardStatusLabel } from "../threadBoard/threadBoardGrouping";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ActiveWorkRowItem, type ActiveWorkViewProps } from "./ActiveWorkView";
+import { ActiveWorkRowItem, ageAt, type ActiveWorkViewProps } from "./ActiveWorkView";
 import { useActiveWork } from "./useActiveWork";
 
 /** Waiting rows shown before the rest is left to the overview. */
@@ -26,14 +28,17 @@ export interface ActiveWorkDigestProps {
  */
 export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
   const readings = useActiveWork(props.hosts);
+  const listedAt = useContext(ListedThreadActivityContext);
   const now = Date.now();
   const listed = props.hosts.flatMap((host) => {
     const reading = readings.get(host.hostId);
-    return reading?.status === "answered" ? reading.work.rows.map((row) => ({ host, row })) : [];
+    return reading?.status === "answered"
+      ? reading.work.rows.map((row) => ({ host, row, at: ageAt(row, listedAt) }))
+      : [];
   });
   const waiting = listed
     .filter(({ row }) => row.board.status === "waiting")
-    .toSorted((left, right) => right.row.updatedAt.localeCompare(left.row.updatedAt));
+    .toSorted((left, right) => right.at.localeCompare(left.at));
   const running = listed.filter(({ row }) => row.board.status === "in-progress").length;
   if (waiting.length === 0 && running === 0) return null;
   const summary = [
@@ -58,9 +63,10 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
       </header>
       {waiting.length === 0 ? null : (
         <ul className="active-work__rows">
-          {waiting.slice(0, DIGEST_ROWS).map(({ host, row }) => (
+          {waiting.slice(0, DIGEST_ROWS).map(({ host, row, at }) => (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
               <ActiveWorkRowItem
+                at={at}
                 host={host}
                 now={now}
                 row={row}

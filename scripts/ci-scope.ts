@@ -9,7 +9,12 @@ const separateSuites = ["desktop", "scripts", "server", "web"];
 interface CiTests {
   readonly jobs: ReadonlyArray<string>;
   readonly filters: string;
-  readonly macos: { readonly desktop: boolean; readonly server: boolean };
+  readonly macos: {
+    readonly desktop: boolean;
+    readonly server: boolean;
+    /** The renderer's tab recording changed, which a real Chrome checks on macOS. */
+    readonly recording: boolean;
+  };
 }
 
 const allTests: CiTests = {
@@ -29,7 +34,7 @@ const allTests: CiTests = {
     "download-manifest-ui",
   ],
   filters: separateSuites.map((name) => `--filter=!@octant/${name}`).join(" "),
-  macos: { desktop: true, server: true },
+  macos: { desktop: true, server: true, recording: true },
 };
 
 function workspaces() {
@@ -140,6 +145,11 @@ export function selectCiTests(files: ReadonlyArray<string>): CiTests {
   const macos = {
     desktop: affected.has("desktop"),
     server: affected.has("server") || files.some((path) => path.startsWith("apps/desktop/native/")),
+    recording: files.some((path) =>
+      /^apps\/web\/src\/canvas\/(tabRecording\.ts|TabRecordControls\.tsx|designRecording\.ts)$/.test(
+        path,
+      ),
+    ),
   };
   if (separateSuites.some((name) => affected.has(name))) jobs.add("desktop");
   if (affected.has("domain") || affected.has("contracts")) jobs.add("packages-windows");

@@ -23,6 +23,7 @@ export {
 import { personDecides } from "./hostAnswer";
 import { Schema } from "effect";
 import { CanvasBlockId, CanvasFrameTheme, CanvasId, CanvasNodeId, CanvasVersionId } from "./canvas";
+import { CanvasDesignFrameId } from "./canvasIdentity";
 import { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
 import { CANVAS_SHARE_MAX_IMAGES, CanvasShareImage } from "./canvasShare";
 import { UtcTimestamp } from "./events";
@@ -470,6 +471,31 @@ export const CanvasExportLinkChoice = Schema.Struct({
 });
 export type CanvasExportLinkChoice = typeof CanvasExportLinkChoice.Type;
 
+/**
+ * The frames of one design a picture export is limited to. The host draws
+ * them in the design's own order, one sheet each at its own size. The
+ * request names them, the card shows them, and the journal keeps them with
+ * the export, so the record says which frames left.
+ */
+export const CanvasExportChosenFrames = Schema.Struct({
+  blockId: CanvasBlockId,
+  frameIds: Schema.NonEmptyArray(CanvasDesignFrameId).check(
+    Schema.isMaxLength(CANVAS_EXPORT_PICTURE_FILES_MAX),
+    Schema.makeFilter((frameIds) => new Set(frameIds).size === frameIds.length, {
+      message: "Each chosen frame is named once.",
+    }),
+  ),
+});
+export type CanvasExportChosenFrames = typeof CanvasExportChosenFrames.Type;
+
+/** Only a picture of a design's frames, a PNG each or one PDF, can be limited to some. */
+function choosesFramesForPictures(value: {
+  readonly format: string;
+  readonly frames?: CanvasExportChosenFrames | undefined;
+}): boolean {
+  return value.frames === undefined || value.format === "png" || value.format === "pdf";
+}
+
 export const CanvasExportApprovalCard = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-export-approval"),
@@ -530,6 +556,8 @@ export const CanvasExportApprovalCard = Schema.Struct({
    * makes approving the card the person's acknowledgement.
    */
   drawsDesignFrames: Schema.optional(Schema.Literal(true)),
+  /** Present when the person chose which frames of one design to export. */
+  frames: Schema.optional(CanvasExportChosenFrames),
   /**
    * The rendered document the person is approving, for a text form. Not a
    * summary of it. A picture form has no text to show and names its files.
@@ -548,6 +576,12 @@ export const CanvasExportApprovalCard = Schema.Struct({
   ),
   /** How many pages a PDF holds. */
   pages: Schema.optional(PositiveInt),
+  /**
+   * How many declared images that resolved were drawn as their placeholders
+   * to keep each picture, and the export as a whole, within its image budget.
+   * Absent when every image fit.
+   */
+  imagesLeftOut: Schema.optional(PositiveInt),
   /**
    * Present when the destination publishes a link: its default expiry, whether
    * it takes a password, and the link this export would update.
@@ -592,6 +626,14 @@ export const CanvasExportApprovalCard = Schema.Struct({
       message: "Only a share document's card shows images.",
     }),
   )
+  .check(
+    Schema.makeFilter(
+      (card) =>
+        choosesFramesForPictures(card) &&
+        (card.frames === undefined || card.drawsDesignFrames === true),
+      { message: "Only a card for PNGs or a PDF of design frames names chosen frames." },
+    ),
+  )
   .annotate(personDecides);
 export type CanvasExportApprovalCard = typeof CanvasExportApprovalCard.Type;
 
@@ -615,7 +657,13 @@ export const CanvasExportPrepareRequest = Schema.Struct({
   targetId: CanvasExportTargetId,
   format: CanvasExportFormat,
   frameTheme: Schema.optional(CanvasExportFrameTheme),
-});
+  /** Limits a PNG or PDF export to these frames of one design. */
+  frames: Schema.optional(CanvasExportChosenFrames),
+}).check(
+  Schema.makeFilter((request) => choosesFramesForPictures(request), {
+    message: "Only a PNG or PDF export chooses frames.",
+  }),
+);
 export type CanvasExportPrepareRequest = typeof CanvasExportPrepareRequest.Type;
 
 export const CanvasExportPrepareResult = Schema.Union([
@@ -646,7 +694,8 @@ export const CANVAS_HTML_FILE_IMAGES_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * What one HTML-file request takes: HTML document, mockup TSX handoff, Word
- * `.docx`, CSV, Excel `.xlsx`, or one deck slide as a PNG (`slide-png`).
+ * `.docx`, CSV, Excel `.xlsx`, one design frame as a PNG (`frame-png`), or one
+ * deck slide as a PNG (`slide-png`).
  */
 export const CanvasHtmlFileForm = Schema.Literals([
   "document",
@@ -654,6 +703,7 @@ export const CanvasHtmlFileForm = Schema.Literals([
   "docx",
   "csv",
   "xlsx",
+  "frame-png",
   "slide-png",
 ]);
 export type CanvasHtmlFileForm = typeof CanvasHtmlFileForm.Type;
@@ -665,6 +715,17 @@ export const CanvasHtmlFileSlide = Schema.Struct({
 });
 export type CanvasHtmlFileSlide = typeof CanvasHtmlFileSlide.Type;
 
+/**
+ * One frame of one design. A `frame-png` request names it, and the host draws
+ * that frame as Design Studio draws it, running nothing, for the window that
+ * asked: a picture to copy or to send with the person's own message.
+ */
+export const CanvasHtmlFileFrame = Schema.Struct({
+  blockId: CanvasBlockId,
+  frameId: CanvasDesignFrameId,
+});
+export type CanvasHtmlFileFrame = typeof CanvasHtmlFileFrame.Type;
+
 export const CanvasHtmlFileRequest = Schema.Struct({
   schemaVersion: CanvasExportSchemaVersion,
   kind: Schema.Literal("canvas-html-file"),
@@ -674,9 +735,14 @@ export const CanvasHtmlFileRequest = Schema.Struct({
   frameTheme: Schema.optional(CanvasExportFrameTheme),
   /** `mockups-tsx` returns each mockup's variants as dependency-free components. */
   form: Schema.optional(CanvasHtmlFileForm),
+  /** The frame a `frame-png` request draws; no other form names one. */
+  frame: Schema.optional(CanvasHtmlFileFrame),
   /** The slide `slide-png` draws; named with that form and no other. */
   slide: Schema.optional(CanvasHtmlFileSlide),
 }).check(
+  Schema.makeFilter((request) => (request.form === "frame-png") === (request.frame !== undefined), {
+    message: "Only a frame picture names a frame, and it always names one.",
+  }),
   Schema.makeFilter((request) => (request.form === "slide-png") === (request.slide !== undefined), {
     message: "A slide is named with the slide-png form, and only with it.",
   }),
@@ -778,6 +844,12 @@ const canvasExportRecordFields = {
   format: CanvasExportImplementedFormat,
   payloadDigest: CanvasExportPayloadDigest,
   approvalId: CanvasExportApprovalId,
+  /**
+   * The frames the person chose, when an export was limited to some. A host
+   * from before chosen frames cannot read such a record and skips it on
+   * replay, as it skips any frame that no longer decodes.
+   */
+  frames: Schema.optional(CanvasExportChosenFrames),
 };
 
 /**

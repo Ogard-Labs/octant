@@ -28,6 +28,7 @@ import { SearchPill } from "./SearchPill";
 import { OutboxEntry } from "../outbox/OutboxEntry";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
+import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -177,10 +178,12 @@ export function InboxScreen(props: {
       : (MOBILE_INBOX_FILTERS.find((option) => option.id === filter)?.empty ?? "");
   const showRecentSection =
     environment.kind === "live" && (recent.rows.length > 0 || recent.notices.length > 0);
+  const selection = useThreadSelection(listItems);
   return (
     <ScreenBody style={{ flex: 1 }} testID="mobile-inbox">
       {embedded ? null : (
         <ScreenHeader
+          selection={selection}
           actions={
             props.onOpenActivity
               ? [
@@ -203,6 +206,7 @@ export function InboxScreen(props: {
         />
       )}
       <ThreadList
+        selection={selection}
         contentContainerStyle={styles.content}
         footer={
           <>

@@ -105,6 +105,7 @@ import {
   type WindowId,
 } from "@octant/contracts";
 import {
+  CANVAS_HTML_FILE_IMAGES_MAX_BYTES,
   CANVAS_HTML_FILE_MAX_BYTES,
   canvasExportBodyByteLength,
   decodeCanvasHtmlFileRequest,
@@ -3460,8 +3461,13 @@ async function resolvePairedThreadReferenceCards(
   });
 }
 
-async function activeProjectOfMode(
-  dependencies: CanvasRouteDependencies,
+/**
+ * The Project a paired device reads a Canvas under: active, and of the
+ * Canvas's mode. Continue on phone applies the same check before it offers or
+ * opens a design, so it never names a place the phone's read would refuse.
+ */
+export async function activeProjectOfMode(
+  dependencies: Pick<CanvasRouteDependencies, "projects">,
   scopeId: WindowId,
   projectId: ProjectId,
   mode: CanvasActiveContext["mode"],
@@ -3677,6 +3683,15 @@ async function renderCanvasHtmlFileForReader(
   reader: CanvasReader,
   input: CanvasHtmlFileRequest,
 ): Promise<CanvasHtmlFileResult> {
+  // A frame's picture starts this host's browser, so it is drawn for this
+  // computer's own windows alone, before anything is read.
+  if (input.form === "frame-png" && reader.kind !== "window") {
+    return {
+      kind: "refused",
+      code: "unauthorized",
+      message: "Pictures of a frame are drawn for this computer's own windows.",
+    };
+  }
   const read = await resolveCanvasGet(dependencies, reader, input.canvasId, input.versionId);
   if (read.kind === "unauthorized") {
     return {
@@ -3754,6 +3769,44 @@ async function renderCanvasHtmlFileForReader(
       versionId: read.version.versionId,
       fileName: `${canvasExportStem(definition.title)}.tsx`,
       tsx,
+    };
+  }
+  if (input.form === "frame-png" && input.frame !== undefined) {
+    // A picture of one frame for this window alone, as Studio draws it. A
+    // local window's read check above is the whole authority; nothing is
+    // journaled, and the host's browser draws it in turn with every other
+    // picture it draws.
+    const exportService = dependencies.canvasExportService;
+    if (exportService === undefined) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message: "This computer cannot draw pictures.",
+      };
+    }
+    const drawn = await exportService.framePicture({
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      blockId: String(input.frame.blockId),
+      frameId: String(input.frame.frameId),
+      frameTheme: input.frameTheme,
+    });
+    if (drawn.kind === "refused") return drawn;
+    // Within the image budget, so the answer fits what a paired device is served.
+    if (drawn.bytes.byteLength > CANVAS_HTML_FILE_IMAGES_MAX_BYTES) {
+      return {
+        kind: "refused",
+        code: "too-large",
+        message: "The frame's picture is too large to send to this window.",
+      };
+    }
+    return {
+      kind: "ready-binary",
+      canvasId: input.canvasId,
+      versionId: read.version.versionId,
+      fileName: `${canvasExportStem(drawn.title)}.png`,
+      mimeType: "image/png",
+      base64: Buffer.from(drawn.bytes).toString("base64"),
     };
   }
   if (input.form === "docx") {

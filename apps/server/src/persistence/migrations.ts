@@ -3348,6 +3348,64 @@ CREATE INDEX validation_evidence_authority_idx
   },
   {
     version: 142,
+    name: "record_code_thread_last_turn",
+    // When a Code thread's last turn moved, beside the sequence of its latest
+    // operation event of any kind. That sequence also moves when a window only
+    // reads the thread's checkout, so a thread nobody had worked in read as
+    // active. The projection keeps the column from here on. The threads that
+    // already exist are filled here, from the journal through its thread and
+    // kind indexes (migrations 61 and 63), with the kinds that count as a turn
+    // as they stood when this was written. Rewinding the Code projection's
+    // checkpoint would fill the column as well, but it replays every Code
+    // event into the projection all of Code reads from.
+    sql: `
+      ALTER TABLE code_thread_activity_projection
+        ADD COLUMN last_turn_at TEXT
+          CHECK(last_turn_at IS NULL OR length(trim(last_turn_at)) > 0);
+
+      UPDATE code_thread_activity_projection
+         SET last_turn_at = (
+           SELECT json_extract(turn.payload_json, '$.occurredAt')
+             FROM event_journal AS turn
+            WHERE turn.global_sequence = (
+              SELECT max(latest.global_sequence) FROM (
+                SELECT max(global_sequence) AS global_sequence
+                  FROM event_journal
+                 WHERE aggregate_type = 'code-operation'
+                   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END
+                       = code_thread_activity_projection.thread_id
+                   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END IN (
+                     'conversation-turn-started', 'runtime-turn-started', 'provider-content',
+                     'tool-activity', 'task-progress', 'task-list', 'child-activity',
+                     'approval-requested', 'approval-reviewed', 'approval-answered',
+                     'owner-approval-settled', 'input-requested',
+                     'conversation-turn-stop-requested'
+                   )
+                UNION ALL
+                SELECT max(global_sequence) AS global_sequence
+                  FROM event_journal
+                 WHERE aggregate_type = 'code-operation'
+                   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END
+                       = code_thread_activity_projection.thread_id
+                   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.kind') END
+                       = 'input-settled'
+                   AND json_extract(payload_json, '$.event.resolution') = 'answered'
+                UNION ALL
+                SELECT max(global_sequence) AS global_sequence
+                  FROM event_journal
+                 WHERE aggregate_type = 'code-operation'
+                   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.threadId') END
+                       = code_thread_activity_projection.thread_id
+                   AND CASE WHEN json_valid(payload_json) THEN json_extract(payload_json, '$.event.result.kind') END
+                       = 'provider-turn-state'
+                   AND coalesce(json_extract(payload_json, '$.event.result.failure.cause'), '') <> 'restart'
+              ) AS latest
+            )
+         );
+    `,
+  },
+  {
+    version: 143,
     name: "accept_browser_page_tools_and_cloud_provisioning_settings",
     // Older hosts reject the two new shell settings during replay.
     sql: "SELECT 1;",

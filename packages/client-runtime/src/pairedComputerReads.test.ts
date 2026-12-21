@@ -43,6 +43,30 @@ const waiting = "60000000-0000-4000-8000-000000000002";
 const archived = "60000000-0000-4000-8000-000000000003";
 
 describe("a paired computer's work in this window", () => {
+  it("ages that computer's thread by its last turn, which its record does not follow", () => {
+    const turned = "2026-11-23T14:30:00.000Z";
+    const items = pairedComputerReadItems({
+      hostId: studio,
+      navigation: decodeCodeNavigation({
+        threads: [thread(working, "Fix login"), thread(waiting, "Bump deps")],
+        runtime: [],
+        // The first ran a turn three days after it was made; the second was only read.
+        activity: [
+          { threadId: working, lastSequence: 9, lastTurnAt: turned },
+          { threadId: waiting, lastSequence: 4 },
+        ],
+        plannerThreadIds: [],
+      }),
+      pendingRequests: undefined,
+    });
+    const byThread = new Map(items.map((item) => [String(item.ref.entityId), item]));
+    expect(byThread.get(working)).toMatchObject({
+      sortKey: turned,
+      payload: { updatedAt: turned },
+    });
+    expect(byThread.get(waiting)).toMatchObject({ sortKey: now, payload: { updatedAt: now } });
+  });
+
   it("lists that computer's active Code threads with their live state, and what it holds for the person", () => {
     const items = pairedComputerReadItems({
       hostId: studio,

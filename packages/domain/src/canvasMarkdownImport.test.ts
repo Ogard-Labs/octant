@@ -6,6 +6,15 @@ import {
   readCanvasMarkdownImport,
 } from "./canvasMarkdownImport";
 
+/**
+ * How long a refusal may take. A refusal counts what a file asks for and stops
+ * at the bound, so it takes milliseconds on an idle machine, but a loaded
+ * Windows runner took 1.2 seconds against a 1-second bound. A read that
+ * scaled with the square of these inputs (tens of thousands of marks each)
+ * would take minutes, so this headroom still catches one.
+ */
+const REFUSED_IN_TIME_MS = 4_000;
+
 const table = (rows: number, columns = 2) =>
   [
     `|${" Head |".repeat(columns)}`,
@@ -172,7 +181,7 @@ describe("reading a Markdown file", () => {
     ]) {
       const started = performance.now();
       const read = readCanvasMarkdownImport(text);
-      expect(performance.now() - started).toBeLessThan(1_000);
+      expect(performance.now() - started).toBeLessThan(REFUSED_IN_TIME_MS);
       expect(read).toMatchObject({ ok: false, reason: "too-large" });
     }
     expect(readCanvasMarkdownImport(`${"> ".repeat(8)}quoted`).ok).toBe(true);
@@ -223,7 +232,7 @@ describe("reading a Markdown file", () => {
         reason: "too-large",
         message: expect.stringContaining(refusal),
       });
-      expect(performance.now() - started).toBeLessThan(1_000);
+      expect(performance.now() - started).toBeLessThan(REFUSED_IN_TIME_MS);
     }
   });
 

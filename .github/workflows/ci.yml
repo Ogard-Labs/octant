@@ -567,7 +567,8 @@ jobs:
       - if: fromJSON(needs.scope.outputs.macos).server
         run: bun run --cwd apps/server browser:uploads:smoke
       # The Linux shards skip the real Swift file helper. Exercise the same
-      # thread grants across plain folders, repositories and linked worktrees.
+      # thread grants across plain folders, repositories and linked worktrees,
+      # plus editing and reopening a private Markdown file after restart.
       - name: Thread file access with the native helper
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 5
@@ -575,7 +576,9 @@ jobs:
           export OCTANT_CODE_FILE_HELPER_PATH="$RUNNER_TEMP/octant-code-file-helper"
           bun scripts/build-code-file-helper.ts --destination "$OCTANT_CODE_FILE_HELPER_PATH"
           test -x "$OCTANT_CODE_FILE_HELPER_PATH"
-          bun run --cwd apps/server test:unit -- src/code/codeService.test.ts -t "private thread folders and repository selections"
+          bun run --cwd apps/server test:unit -- \
+            src/code/codeService.test.ts src/canvas/noProjectCanvas.integration.test.ts \
+            -t "private thread folders and repository selections|No project Markdown itinerary"
       - name: Read the pinned Electron version
         id: electron
         run: echo "version=$(bun -e 'console.log(require("./apps/desktop/package.json").devDependencies.electron)')" >> "$GITHUB_OUTPUT"
@@ -609,6 +612,22 @@ jobs:
         id: export_worker_bun
         timeout-minutes: 2
         run: bun run --cwd apps/server canvas:export:plugin:smoke
+      # In the runner's own Chrome: an exported hostile prototype reaches
+      # nothing, and a PDF of a design frame keeps its words as text.
+      - name: Exported frames in a real browser
+        if: fromJSON(needs.scope.outputs.macos).server
+        timeout-minutes: 3
+        run: bun run --cwd apps/server canvas:export:frame:browser:smoke
+      # In the runner's own Chrome, with its test switches answering the share
+      # prompt: Record captures this tab, limits it to the player (Element
+      # Capture where Chrome has it, the crop otherwise), and saves a video the
+      # player's size; when the prompt picks another tab, neither limit takes
+      # and nothing is recorded. It also runs when the renderer's recording
+      # alone changed.
+      - name: Recording a player through tab capture
+        if: fromJSON(needs.scope.outputs.macos).desktop || fromJSON(needs.scope.outputs.macos).server || fromJSON(needs.scope.outputs.macos).recording
+        timeout-minutes: 3
+        run: bun run smoke:tab-recording
       - name: Installed example through native export approval
         if: fromJSON(needs.scope.outputs.macos).server
         timeout-minutes: 3

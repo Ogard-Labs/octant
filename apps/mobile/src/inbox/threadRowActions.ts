@@ -1,8 +1,4 @@
-import type {
-  MobileInboxRow,
-  MobileThreadRestAction,
-  MobileThreadRestResult,
-} from "@octant/client-runtime";
+import type { MobileInboxRow, MobileThreadRestAction } from "@octant/client-runtime";
 import {
   decideCompleteThread,
   decideSnoozeThread,
@@ -78,13 +74,16 @@ const action = (offered: ThreadRowAction): ThreadRowActionOffer => ({
  * Snooze or Wake, Settle or Un-settle, Pin or Unpin, (Code only) Mark done, Never
  * settle automatically (or back to the default), Rename, Mark as read or
  * unread, and Archive last under More. A session that may only watch is offered
- * the read marks alone, which change nothing on the computer.
+ * the read marks alone, which change no thread.
  * Work has no Mark done here: its Done needs a delivery target a row does not carry.
  */
 export function threadRowActions(
   row: MobileInboxRow,
   now: Date,
-  options: { readonly watchOnly?: boolean } = {},
+  options: {
+    readonly watchOnly?: boolean;
+    readonly snoozeTimes?: ReadonlyArray<ThreadRowAction>;
+  } = {},
 ): ReadonlyArray<ThreadRowActionOffer> {
   const lifecycle = row.status as RestingThreadLifecycle;
   const awaitingInput = row.live === "needs-input";
@@ -112,7 +111,7 @@ export function threadRowActions(
         ];
   if (options.watchOnly === true || row.toolsOff) return readMark;
   return [
-    snoozeOffer(row, shelf, lifecycle, awaitingInput, now),
+    snoozeOffer(row, shelf, lifecycle, awaitingInput, now, options.snoozeTimes),
     settleOffer(shelf, lifecycle, row.live === "working", awaitingInput),
     action({
       id: "pin",
@@ -165,33 +164,52 @@ export function threadRowActions(
   ];
 }
 
-/** What a heading-wide settle did: the threads the host put away, and the ones it refused. */
-export interface SettleAllOutcome {
-  readonly settled: ReadonlyArray<MobileInboxRow>;
-  readonly refused: ReadonlyArray<{ readonly row: MobileInboxRow; readonly message: string }>;
+export type SelectionRun = Extract<
+  ThreadRowAction["run"],
+  { kind: "put-away" | "reopen" | "snooze" | "wake" | "mark-read" | "mark-unread" | "archive" }
+>;
+
+export type SelectionAction = ThreadRowAction & { readonly run: SelectionRun };
+
+function forSelection(action: ThreadRowAction): action is SelectionAction {
+  const { kind } = action.run;
+  return (
+    kind === "put-away" ||
+    kind === "reopen" ||
+    kind === "snooze" ||
+    kind === "wake" ||
+    kind === "mark-read" ||
+    kind === "mark-unread" ||
+    kind === "archive"
+  );
 }
 
-/**
- * Settles each thread with its own command and version, one at a time, so the
- * host checks every one and refuses a running or asking thread in its own
- * words; a computer that cannot be reached counts as a refusal and the rest go on.
- */
-export async function settleThreads(
+/** Keep every row in the intersection, even one Settle all would leave out. */
+export function threadSelectionActions(
   rows: ReadonlyArray<MobileInboxRow>,
-  settle: (row: MobileInboxRow) => Promise<MobileThreadRestResult>,
-): Promise<SettleAllOutcome> {
-  const settled: MobileInboxRow[] = [];
-  const refused: Array<{ row: MobileInboxRow; message: string }> = [];
+  now: Date,
+  standingOf: (hostId: string) => { readonly accessLevel?: string } | undefined,
+): ReadonlyArray<SelectionAction> {
+  if (rows.length === 0) return [];
+  // The presets are the same for the whole list. Format their dates only once.
+  const times = snoozeTimes(now);
+  let common: ReadonlyArray<SelectionAction> | undefined;
   for (const row of rows) {
-    try {
-      const result = await settle(row);
-      if (result.status === "done") settled.push(row);
-      else refused.push({ row, message: result.message });
-    } catch {
-      refused.push({ row, message: "The host could not be reached. Nothing changed." });
-    }
+    const actions = threadRowActions(row, now, {
+      watchOnly: standingOf(row.hostId)?.accessLevel === "read-only" || row.version === undefined,
+      snoozeTimes: times,
+    })
+      .flatMap((offer) =>
+        offer.kind === "choice" ? offer.actions : offer.kind === "action" ? [offer.action] : [],
+      )
+      .filter(forSelection);
+    common =
+      common === undefined
+        ? actions
+        : common.filter((action) => actions.some((other) => other.id === action.id));
+    if (common.length === 0) break;
   }
-  return { settled, refused };
+  return common ?? [];
 }
 
 /**
@@ -205,30 +223,14 @@ export function settleableRows(
   return rows.filter((row) => !row.toolsOff && standingOf(row.hostId)?.accessLevel !== "read-only");
 }
 
-/** The sentence a heading-wide settle ends on, such as `Settled 37 · 3 refused`. */
-export function settleAllSummary(outcome: SettleAllOutcome): string {
-  const settled = `Settled ${outcome.settled.length}`;
-  return outcome.refused.length === 0 ? settled : `${settled} · ${outcome.refused.length} refused`;
-}
-
-/**
- * The one Undo of a heading-wide settle: re-opens exactly the threads it
- * settled, and returns what the host said about each it would not re-open.
- */
-export async function reopenSettledThreads(
-  rows: ReadonlyArray<MobileInboxRow>,
-  reopen: (row: MobileInboxRow) => Promise<MobileThreadRestResult>,
-): Promise<ReadonlyArray<string>> {
-  const refused: string[] = [];
-  for (const row of rows) {
-    try {
-      const result = await reopen(row);
-      if (result.status === "refused") refused.push(result.message);
-    } catch {
-      refused.push("The host could not be reached. Nothing changed.");
-    }
-  }
-  return refused;
+function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {
+  return resolveSnoozePresets(now).map((preset) => ({
+    id: `snooze-${preset.id}`,
+    label: preset.label,
+    icon: "time-outline",
+    value: preset.whenLabel,
+    run: { kind: "snooze", until: preset.until },
+  }));
 }
 
 function snoozeOffer(
@@ -237,6 +239,7 @@ function snoozeOffer(
   lifecycle: RestingThreadLifecycle,
   awaitingInput: boolean,
   now: Date,
+  times: ReadonlyArray<ThreadRowAction> | undefined,
 ): ThreadRowActionOffer {
   if (row.snooze !== undefined && shelf === "snoozed")
     return {
@@ -262,13 +265,7 @@ function snoozeOffer(
     id: "snooze",
     label: "Snooze",
     icon: "time-outline",
-    actions: resolveSnoozePresets(now).map((preset) => ({
-      id: `snooze-${preset.id}`,
-      label: preset.label,
-      icon: "time-outline",
-      value: preset.whenLabel,
-      run: { kind: "snooze", until: preset.until },
-    })),
+    actions: times ?? snoozeTimes(now),
   };
 }
 

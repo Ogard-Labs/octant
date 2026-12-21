@@ -4678,6 +4678,26 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("ages a thread's row by its last turn, which the thread's record does not follow", async () => {
+    const snapshot = bootstrap(1, 8);
+    const activity = snapshot.activity[0];
+    const made = snapshot.threads[0]?.updatedAt;
+    if (activity === undefined || made === undefined) throw new Error("Expected a Code thread");
+    const turned = new Date(Date.parse(made) + 3 * 86_400_000).toISOString();
+    const rowAt = async (listed: typeof activity) => {
+      const client = fakeClient({ bootstrap: async () => ({ ...snapshot, activity: [listed] }) });
+      const { result, unmount } = renderHook(() => useCodeController({ client }));
+      await waitFor(() => expect(result.current.navigation[0]?.threadId).toBe(ids.thread));
+      const at = result.current.navigation[0]?.updatedAt;
+      unmount();
+      return at;
+    };
+    // Three days of turns moved nothing on the thread's record.
+    expect(await rowAt({ ...activity, lastTurnAt: turned as typeof made })).toBe(turned);
+    // A thread a window only read, and a host that lists no turn, keep the record's time.
+    expect(await rowAt(activity)).toBe(made);
+  });
+
   it("keeps an unread worker report separate from the Project conversation’s own unread reply", async () => {
     const snapshot = bootstrap(1, 8);
     const activity = snapshot.activity[0];

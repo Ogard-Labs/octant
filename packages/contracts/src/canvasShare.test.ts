@@ -804,9 +804,10 @@ describe("Canvas share contracts", () => {
       // unfiltered and draws a chart's series together.
       (kind === "dashboard" && path === "filters") ||
       (kind === "chart" && path === "smallMultiples") ||
-      // Interactive flow state-machine metadata degrades to static links in shares.
+      // Interactive flow state-machine metadata degrades to static links in
+      // shares, and a transition's motion stays behind as a deck's does.
       (kind === "flow" &&
-        /^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome))(?:$|\[|\.)/.test(
+        /^(?:scenarios|screens\[\]\.presentation|edges\[\]\.(?:action|validateScreen|asyncOutcome|transition))(?:$|\[|\.)/.test(
           path,
         ));
     const missing: string[] = [];

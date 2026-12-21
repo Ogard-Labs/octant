@@ -199,6 +199,7 @@ function sweepSummaryCopy(ran: CodeWorktreeCleanupSweepRan): string {
 }
 
 export interface CodeWorktreeSettingsSectionProps {
+  readonly offerEnvFileCloning?: boolean;
   readonly codeProjects?: ReadonlyArray<{ readonly id: string; readonly name: string }> | undefined;
   readonly focusedSetting?: SettingsSettingId | undefined;
   readonly settings: CodeSettings;
@@ -242,6 +243,7 @@ function WorktreeSettingsControls(
     if (scopeOrphaned) setSelectedScope(EVERY_PROJECT);
   }, [scopeOrphaned]);
   const projectKey = activeProject?.id as ProjectId | undefined;
+  const cloneEnvFilesProjectIds = props.settings.cloneEnvFilesProjectIds ?? [];
   const projectOverride = projectKey === undefined ? undefined : worktrees.byProject?.[projectKey];
   const hasOwnOverride = projectOverride !== undefined;
   const policy: ResolvedWorktreeSettings =
@@ -338,7 +340,11 @@ function WorktreeSettingsControls(
     props.focusedSetting !== undefined &&
     ADVANCED_CLEANUP_SETTINGS.has(String(props.focusedSetting));
 
-  async function save(next: CodeWorktreeSettings): Promise<boolean> {
+  async function saveChange(
+    change:
+      | { readonly worktrees: CodeWorktreeSettings }
+      | { readonly cloneEnvFilesProjectIds: ReadonlyArray<ProjectId> },
+  ): Promise<boolean> {
     let saved = false;
     try {
       saved = await props.onUpdate({
@@ -348,7 +354,7 @@ function WorktreeSettingsControls(
         ...(props.settings.externalEditor === undefined
           ? {}
           : { externalEditor: props.settings.externalEditor }),
-        worktrees: next,
+        ...change,
       });
     } catch {
       saved = false;
@@ -361,6 +367,10 @@ function WorktreeSettingsControls(
       setSettledDays(String(policy.cleanup?.settledDays ?? DEFAULT_SETTLED_DAYS));
     }
     return saved;
+  }
+
+  function save(next: CodeWorktreeSettings): Promise<boolean> {
+    return saveChange({ worktrees: next });
   }
 
   function updateGlobalOrProject(
@@ -779,6 +789,53 @@ function WorktreeSettingsControls(
               }
             />
           </SettingRow>
+          <SettingRow
+            description="On a Mac, new worktrees can reuse installed dependencies with almost no extra disk space."
+            focused={props.focusedSetting === "code-worktree-clone-dependencies"}
+            label="Clone dependencies into new worktrees"
+            more="Octant uses copy-on-write for Git-ignored node_modules, Pods, .turbo and .next/cache on the same APFS volume as the Project folder. Your setup command still runs afterwards."
+            scope="app"
+            settingId="code-worktree-clone-dependencies"
+          >
+            <OctantSwitch
+              checked={policy.cloneDependencies !== false}
+              disabled={readOnlyInherited}
+              label="Clone dependencies into new worktrees"
+              onCheckedChange={(checked) =>
+                void save(
+                  updateGlobalOrProject(
+                    (current) => {
+                      const { cloneDependencies: _previous, ...rest } = current;
+                      return checked ? rest : { ...rest, cloneDependencies: false };
+                    },
+                    (current) => ({ ...current, cloneDependencies: checked }),
+                  ),
+                )
+              }
+            />
+          </SettingRow>
+          {props.offerEnvFileCloning === true && projectKey !== undefined ? (
+            <SettingRow
+              description="Copies this Project's Git-ignored .env and .env.* files into each new worktree, where the agent can read them."
+              focused={props.focusedSetting === "code-worktree-clone-env-files"}
+              label="Also clone .env files"
+              more="Keys, certificates and credential files are never copied."
+              scope="project"
+              settingId="code-worktree-clone-env-files"
+            >
+              <OctantSwitch
+                checked={cloneEnvFilesProjectIds.includes(projectKey)}
+                label="Also clone .env files"
+                onCheckedChange={(checked) =>
+                  void saveChange({
+                    cloneEnvFilesProjectIds: checked
+                      ? [...cloneEnvFilesProjectIds, projectKey]
+                      : cloneEnvFilesProjectIds.filter((id) => String(id) !== String(projectKey)),
+                  })
+                }
+              />
+            </SettingRow>
+          ) : null}
           <SettingRow
             atDefault={fetchSeconds === BACKGROUND_FETCH_DEFAULT_SECONDS}
             defaultValue={`${String(BACKGROUND_FETCH_DEFAULT_SECONDS)} s`}

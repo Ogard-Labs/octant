@@ -47,6 +47,7 @@
     "./thread-board-pull-request-policy": "./src/threadBoardPullRequestPolicy.ts",
     "./code-follow-up-policy": "./src/codeFollowUpPolicy.ts",
     "./code-planner-policy": "./src/codePlannerPolicy.ts",
+    "./code-thread-activity-policy": "./src/codeThreadActivityPolicy.ts",
     "./code-worktree-cleanup-policy": "./src/codeWorktreeCleanupPolicy.ts",
     "./code-checkout-fetch-policy": "./src/codeCheckoutFetchPolicy.ts",
     "./code-worktree-naming": "./src/codeWorktreeNaming.ts",
@@ -207,6 +208,7 @@
     "./thread-wakeup-policy": "./src/threadWakeupPolicy.ts",
     "./strict-policy": "./src/strictPolicy.ts",
     "./pull-request-review-policy": "./src/pullRequestReviewPolicy.ts",
+    "./worktree-dependency-clone-policy": "./src/worktreeDependencyClonePolicy.ts",
     "./repository-bootstrap-policy": "./src/repositoryBootstrapPolicy.ts",
     "./fleet-update-policy": "./src/fleetUpdatePolicy.ts"
   },

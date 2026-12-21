@@ -167,6 +167,7 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
     readonly until?: string;
     readonly pinned?: boolean;
     readonly autoSettle?: "default" | "never";
+    readonly lifecycle?: "active" | "archived";
   },
   decode: (value: unknown) => T,
   at: string,
@@ -188,6 +189,18 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
       ...(command.autoSettle === "never" ? { autoSettle: "never" } : {}),
       version: current.version + 1,
     });
+    threads[index] = next;
+    return next;
+  }
+  if (
+    command.kind !== undefined &&
+    /^change-(chat|work|code)-thread-lifecycle$/.test(command.kind) &&
+    command.lifecycle !== undefined
+  ) {
+    const index = threads.findIndex((thread) => String(thread.id) === command.threadId);
+    const current = threads[index];
+    if (current === undefined) return undefined;
+    const next = decode({ ...current, lifecycle: command.lifecycle, version: current.version + 1 });
     threads[index] = next;
     return next;
   }
@@ -214,7 +227,7 @@ function applyMockRest<T extends { readonly id: unknown; readonly version: numbe
     ...(verb === "snooze" && command.until !== undefined
       ? { snooze: { until: command.until, at } }
       : {}),
-    ...(verb === "complete" ? { completedAt: at } : {}),
+    ...(verb === "complete" ? { completedAt: at, pinned: false } : {}),
     ...(verb === "pin" ? { pinned: command.pinned === true } : {}),
     version: current.version + 1,
   });

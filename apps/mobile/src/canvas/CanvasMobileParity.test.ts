@@ -561,6 +561,31 @@ describe("mobile Canvas detail parity", () => {
     }
   });
 
+  it("opens at a design sent from the computer and names the Canvas it read", async () => {
+    const transport: MobileRemoteTransport = {
+      hostId: "11111111-1111-4111-8111-111111111111",
+      authenticatedFetch: vi.fn(async ({ path }) =>
+        path.startsWith("/api/canvas/get")
+          ? Response.json({ kind: "ready", version: sampleVersion(1) })
+          : new Response("Forbidden", { status: 403 }),
+      ),
+    };
+    const onTitle = vi.fn();
+    await renderView(
+      createElement(CanvasDetailView, {
+        transport,
+        canvasId: String(canvasId),
+        actsAsHostPerson: false,
+        watchingOnly: false,
+        stale: false,
+        focusBlockId: "design-1",
+        onTitle,
+      }),
+    );
+    expect(byTestId("mobile-canvas-focused-block").textContent).toContain("Landing preview");
+    expect(onTitle).toHaveBeenCalledWith(String(canvasId), "Release overview");
+  });
+
   it("preserves exact Artifact tag case and retains board drafts when the host rejects a save", async () => {
     let tags: ReadonlyArray<string> = ["Release"];
     const tagRequests: Array<{ readonly kind?: unknown; readonly tag?: unknown }> = [];

@@ -195,6 +195,43 @@
   font-size: var(--oct-text-xs);
 }
 
+/* A player recorded through the browser's capture of this tab: the word
+   beside Stop recording, and under the player's bar why there is no Record
+   or how the last recording ended. */
+.canvas-record__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  color: var(--oct-danger-fg);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-record__note {
+  margin: 0;
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-design-player__body > .canvas-record__note {
+  padding: var(--oct-space-2) var(--oct-space-4);
+  border-bottom: 1px solid var(--oct-border);
+}
+
+/* Element Capture records the player only while it forms its own flat
+   stacking context; the mark is on it for as long as it records. */
+[data-octant-recording-target] {
+  isolation: isolate;
+  transform-style: flat;
+}
+
+/* The crop alone records whatever is drawn over the player's box, so while
+   such a recording runs Octant's own tooltips and notices stay hidden. */
+:root[data-octant-recording-cropped] .octant-tooltip__positioner,
+:root[data-octant-recording-cropped] .toast-stack {
+  visibility: hidden;
+}
+
 .canvas-design__errors {
   display: grid;
   gap: var(--oct-space-1);
@@ -250,8 +287,8 @@
 }
 
 .canvas-design-player__body {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-direction: column;
   height: 100%;
 }
 
@@ -308,6 +345,7 @@
 
 .canvas-design-player__stage {
   display: flex;
+  flex: 1 1 0;
   align-items: center;
   justify-content: center;
   min-height: 0;

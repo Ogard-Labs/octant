@@ -837,6 +837,8 @@ export type ManagedCodeThreadCommitOutcome =
       status: "created";
       receiptId: string;
       expectedHead: string;
+      /** Best effort, only after the thread and checkout are durably bound. */
+      cloneDependencies?: () => Promise<void>;
       readonly setId?: string;
       readonly linkedMembers?: ReadonlyArray<{
         readonly checkoutId: CodeCheckoutId;
@@ -2369,11 +2371,14 @@ export class CodeService {
         continue;
       const reports = this.#projectReportActivity?.(thread.projectId);
       if (reports && reports.projectReportSequence !== null) {
+        // The reports are added to the row the thread already has, so what the
+        // projection keeps for it, its last turn among it, is still listed.
         activity.set(
           thread.id,
           decodeCodeThreadActivity({
+            lastSequence: 0,
+            ...activity.get(thread.id),
             threadId: thread.id,
-            lastSequence: activity.get(thread.id)?.lastSequence ?? 0,
             projectReportCount: reports.projectReportCount,
             projectReportSequence: reports.projectReportSequence,
           }),
@@ -4006,6 +4011,7 @@ export class CodeService {
           }
         }
         this.#bindCreateIssueContexts(String(thread.id), preparedIssueContexts, command);
+        await committed.cloneDependencies?.();
         progress?.({ phase: "ready", checkoutMs: Math.round(performance.now() - checkoutStarted) });
         return {
           kind: "managed-thread-created",
@@ -4240,6 +4246,8 @@ export class CodeService {
         if (current.version !== command.expectedVersion) {
           throw this.#failure("stale", "Code settings changed; reload and retry.");
         }
+        const cloneEnvFilesProjectIds =
+          command.cloneEnvFilesProjectIds ?? current.cloneEnvFilesProjectIds;
         const settings = decodeCodeSettings({
           ...((command.defaultModel === undefined ? current.defaultModel : command.defaultModel) ==
           null
@@ -4327,6 +4335,9 @@ export class CodeService {
             command.windowsTerminalShell ?? current.windowsTerminalShell,
           ),
           ...worktreeSettingsField(command.worktrees ?? current.worktrees),
+          ...(cloneEnvFilesProjectIds === undefined || cloneEnvFilesProjectIds.length === 0
+            ? {}
+            : { cloneEnvFilesProjectIds }),
           version: command.expectedVersion + 1,
           updatedAt: decodeTimestamp(this.#clock()),
         });
@@ -7888,6 +7899,7 @@ export class CodeService {
     // left is discarded, in every window that holds one.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
     this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    await committed.cloneDependencies?.();
     return {
       kind: "thread-moved-to-worktree",
       threadId: current.id,
@@ -8109,6 +8121,7 @@ export class CodeService {
     // left is discarded, in every window that holds one.
     this.#sessionAuthority.revokeThreadEverywhere(current.id);
     this.#onThreadCheckoutLeft?.({ threadId: current.id, checkoutId: current.checkoutId });
+    await committed.cloneDependencies?.();
     return { status: "continued", checkoutId: continued.id };
   }
 

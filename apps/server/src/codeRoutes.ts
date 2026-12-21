@@ -1286,6 +1286,22 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               origin,
             );
           }
+          // A paired device may choose the worktree policy, but only a
+          // window on this computer can grant access to ignored .env files.
+          if (
+            command?.kind === "update-code-settings" &&
+            command.cloneEnvFilesProjectIds !== undefined &&
+            (callerKind !== "local-window" || agentGrantSession)
+          ) {
+            return failureResponse(
+              {
+                category: "unauthorized",
+                message: "Also clone .env files is set at a window on this computer.",
+              },
+              403,
+              origin,
+            );
+          }
           // How new worktrees are named is the person's choice, at a window on
           // this computer or on a device they paired; no agent-gated or
           // hub-introduced caller may set it.
