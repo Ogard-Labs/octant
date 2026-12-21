@@ -69,9 +69,12 @@ export function canvasDesignWithoutJsx(block: CanvasDesignBlock): CanvasDesignBl
   // A caller that drew without loading first still starts the load, so the
   // next page can draw the script.
   if (sucrase === undefined) void loadCanvasJsxTransform([block]);
+  // The rewritten frame is read by the design policy again, with the assets
+  // the design declares.
+  const assets = new Set((block.assets ?? []).map((asset) => String(asset.assetId)));
   let changed = false;
   const frames = block.frames.map((frame) => {
-    const html = rewriteDesignJsxScripts(frame.html, transformCanvasJsx);
+    const html = rewriteDesignJsxScripts(frame.html, transformCanvasJsx, assets);
     if (html === frame.html) return frame;
     changed = true;
     return { ...frame, html };

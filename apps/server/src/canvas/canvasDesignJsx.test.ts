@@ -5,6 +5,7 @@ import {
   loadCanvasJsxTransform,
   transformCanvasJsx,
 } from "./canvasDesignJsx";
+import { rewriteDesignJsxScripts } from "@octant/domain";
 import { renderCanvasDesignPage } from "./canvasDesignPage";
 
 const COUNTER = [
@@ -90,5 +91,46 @@ describe("React prototypes", () => {
     const html = block.frames[0]?.html ?? "";
     expect(html.match(/<\/script/gi)).toHaveLength(1);
     expect(html).not.toContain("<!--");
+  });
+
+  it("leaves a JSX script spelled inside a comment or an attribute as written, so it opens nothing", async () => {
+    await loadCanvasJsxTransform([prototype(COUNTER)]);
+    // Turned into script, this text would close the comment and leave a live
+    // page policy that the design policy refused.
+    const commented =
+      "<!-- <script type=\"text/jsx\">x = <b>--&gt;&lt;meta http-equiv='refresh' content='0;url=https://example.com/'&gt;</b></script> -->";
+    const inComment = prototype(`<p>Hi</p>${commented}`);
+    expect(canvasDesignWithoutJsx(inComment)).toBe(inComment);
+
+    const inValue = prototype(
+      `<p title='<script type="text/jsx">x = <b>--&gt;</b></script>'>Hi</p><script type="text/jsx">const y = <i>--&gt;</i>;</script>`,
+    );
+    const html = canvasDesignWithoutJsx(inValue).frames[0]?.html ?? "";
+    // The attribute keeps its text, and only the real script is rewritten.
+    expect(html).toContain(
+      `<p title='<script type="text/jsx">x = <b>--&gt;</b></script>'>Hi</p><script>const y = React.createElement(`,
+    );
+    // Its "-->" is written so that no browser reads it as the end of a comment.
+    const script = html.slice(html.indexOf("</p>"));
+    expect(script).toContain("--\\x3E");
+    expect(script).not.toContain("-->");
+  });
+
+  it("keeps no transformed script when the page it writes is one the design policy refuses", () => {
+    // Here the page names an asset the design does not declare.
+    const html = rewriteDesignJsxScripts(
+      '<img src="octant-asset:hero" alt=""><script type="text/jsx">x</script>',
+      () => ({ ok: true, code: "transformed();" }),
+      new Set(),
+    );
+    expect(html).not.toContain("transformed();");
+    expect(html).toContain("breaks a running design's rules");
+    expect(
+      rewriteDesignJsxScripts(
+        '<img src="octant-asset:hero" alt=""><script type="text/jsx">x</script>',
+        () => ({ ok: true, code: "transformed();" }),
+        new Set(["hero"]),
+      ),
+    ).toContain("<script>transformed();</script>");
   });
 });

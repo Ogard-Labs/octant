@@ -1,4 +1,5 @@
 import { canvasDesignMarkupHasJsx } from "@octant/contracts/canvas";
+import { canvasDesignMarkupRefusal, designScriptElements } from "./canvasDesignPolicy";
 
 /**
  * A running design may write its scripts as JSX (`<script type="text/jsx">`).
@@ -14,29 +15,59 @@ export type CanvasJsxTransform = (
   | { readonly ok: true; readonly code: string }
   | { readonly ok: false; readonly message: string };
 
-const SCRIPT_ELEMENT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
 const JSX_TYPE = /(?:^|\s)type\s*=\s*(?:"text\/jsx"|'text\/jsx'|text\/jsx(?=[\s/]|$))/i;
 const MAX_REPORTED_ERROR = 280;
 
-/** Text that could end the script element it is written into, made inert. */
+/**
+ * Text that could end the script element it is written into, or the comment
+ * a browser's script parsing would open, made inert. Each stand-in means the
+ * same inside a string, a template, or a pattern.
+ */
 function keptInItsElement(code: string): string {
-  return code.replace(/<\/(script)/gi, "<\\/$1").replace(/<!--/g, "<\\u0021--");
+  return code
+    .replace(/<\/(script)/gi, "<\\/$1")
+    .replace(/<!--/g, "<\\u0021--")
+    .replace(/-->/g, "--\\x3E");
 }
 
-/** Markup with each JSX script turned into a plain one. */
-export function rewriteDesignJsxScripts(html: string, transform: CanvasJsxTransform): string {
+function failedScript(message: string): string {
+  return `throw new SyntaxError(${JSON.stringify(
+    `This JSX could not be turned into script: ${message}`.slice(0, MAX_REPORTED_ERROR),
+  )});`;
+}
+
+function rewritten(html: string, code: (source: string) => string): string {
+  let next = "";
+  let cursor = 0;
+  for (const script of designScriptElements(html)) {
+    if (!JSX_TYPE.test(script.attributes)) continue;
+    next += html.slice(cursor, script.start);
+    next += `<script>${keptInItsElement(code(html.slice(script.textStart, script.textEnd)))}</script>`;
+    cursor = script.end;
+  }
+  return next + html.slice(cursor);
+}
+
+/**
+ * Markup with each JSX script turned into a plain one. Only the script
+ * elements a browser would find are rewritten, each whole, so a script
+ * spelled inside a comment or an attribute stays as written. The result is
+ * read by the design policy again, with `assets` as the design's declared
+ * assets; should the policy refuse it, every JSX script becomes one that
+ * throws why instead, and no transformed text is kept.
+ */
+export function rewriteDesignJsxScripts(
+  html: string,
+  transform: CanvasJsxTransform,
+  assets: ReadonlySet<string> = new Set(),
+): string {
   if (!canvasDesignMarkupHasJsx(html)) return html;
-  return html.replace(SCRIPT_ELEMENT, (whole, attributes: string, source: string) => {
-    if (!JSX_TYPE.test(attributes)) return whole;
+  const next = rewritten(html, (source) => {
     const outcome = transform(source);
-    const code = outcome.ok
-      ? outcome.code
-      : `throw new SyntaxError(${JSON.stringify(
-          `This JSX could not be turned into script: ${outcome.message}`.slice(
-            0,
-            MAX_REPORTED_ERROR,
-          ),
-        )});`;
-    return `<script>${keptInItsElement(code)}</script>`;
+    return outcome.ok ? outcome.code : failedScript(outcome.message);
   });
+  if (canvasDesignMarkupRefusal(next, assets, true) === undefined) return next;
+  return rewritten(html, () =>
+    failedScript("the page it would write breaks a running design's rules."),
+  );
 }
