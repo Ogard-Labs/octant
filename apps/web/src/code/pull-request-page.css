@@ -1686,7 +1686,9 @@
       "head"
       "status"
       "content";
-    padding-inline: var(--oct-space-4);
+    /* The page gutter, as the wide layout keeps: at 16px the merge card ran
+       8px past the edge every other page's content ends on. */
+    padding-inline: var(--oct-space-6);
   }
 
   /* Folded, the facts sit under the title, still one label and value grid. */
@@ -1726,11 +1728,7 @@
 
   .pr-detail__bar {
     grid-template-columns: minmax(0, 1fr) auto;
-    padding-inline: var(--oct-space-4);
-  }
-
-  .pr-detail__notice {
-    margin-inline: var(--oct-space-4);
+    padding-inline: var(--oct-space-6);
   }
 }
 
