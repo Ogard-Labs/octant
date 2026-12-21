@@ -3,6 +3,7 @@ import { toMarkdown } from "mdast-util-to-markdown";
 import remarkGfm from "remark-gfm";
 import remarkParse from "remark-parse";
 import { canvasImportTextJoins, type CanvasImportPart } from "./canvasDocumentImport";
+import { isRule, markdownPassages, type Span } from "./canvasMarkdownPassages";
 
 /**
  * Reading a Markdown file a person brings into a new Canvas. The file is
@@ -19,9 +20,12 @@ import { canvasImportTextJoins, type CanvasImportPart } from "./canvasDocumentIm
  * The parser, the linking of bare addresses, and the writer each take time
  * that can grow with the square of what a passage or a file holds, so each
  * such cost is counted before it is paid, and a file past any bound is
- * refused: what the parser asks is counted line by line before the file is
- * parsed, once, and what linking and writing ask is counted on the parsed
- * tree before either runs.
+ * refused with a message that names it: what the parser asks is counted line
+ * by line before the file is parsed, once, from the runs of lines its
+ * passages sit in (see `markdownPassages`), and what linking and writing ask
+ * is counted on the parsed tree before either runs. A file at one bound is
+ * read in about a second; one near several at once can take a few seconds,
+ * and no file read is larger than 1 MB.
  */
 
 /** The largest Markdown file an import reads. */
@@ -179,8 +183,8 @@ function withoutConstructs(extension: unknown, names: ReadonlySet<string>): unkn
  *   the passage's tokens after it. Each place a bare address may start past a
  *   `[` also steps back over the tokens to it.
  *
- * Each bound is far past what a written document asks, and a passage at the
- * bound for looking back or ahead is read in about half a second.
+ * Each bound is far past what a written document asks, and a file at one of
+ * them is read in about a second.
  */
 const MAX_LOOK_BACK = 8_000_000;
 const MAX_LOOK_AHEAD = 32_000_000;
@@ -384,379 +388,39 @@ function passageWork(text: string, kinds: AddressKinds): PassageWork {
   };
 }
 
-/** A run of a file's lines, from `start` up to `end`. */
-type Span = readonly [start: number, end: number];
+/** A bound on the work a file's passages ask of the parser's marks (see `MAX_LOOK_BACK`). */
+type MarksBound = "back" | "ahead" | "joins";
 
-/** Lines Markdown reads as code or raw HTML rather than passages, from an opening line on. */
-type CodeBlock =
-  | {
-      readonly kind: "fence";
-      /** The column the opening line starts at. */
-      readonly indent: number;
-      readonly mark: string;
-      readonly length: number;
-    }
-  | { readonly kind: "html"; readonly indent: number; readonly end: RegExp }
-  | { readonly kind: "html-to-blank"; readonly indent: number };
-
-/**
- * What a line may open: a block of code or raw HTML, raw HTML that ends on
- * the same line, or a tag that may open raw HTML running to the next blank
- * line or may be text.
- */
-type Opening = CodeBlock | { readonly kind: "html-closed" } | { readonly kind: "tag" };
-
-/**
- * Raw HTML that runs until a line holding its end, blank lines included, and
- * where on its first line its end is looked for: a comment's end may take
- * the dashes of its start (`<!-->`), and an instruction's its `?` (`<?>`).
- */
-const RAW_HTML: ReadonlyArray<readonly [opens: RegExp, ends: RegExp, from: number | undefined]> = [
-  [
-    /^<(?:pre|script|style|textarea)(?:[\t >]|$)/iu,
-    /<\/(?:pre|script|style|textarea)>/iu,
-    undefined,
-  ],
-  [/^<!--/u, /-->/u, 2],
-  [/^<\?/u, /\?>/u, 1],
-  [/^<![A-Za-z]/u, />/u, undefined],
-  [/^<!\[CDATA\[/u, /\]\]>/u, undefined],
-];
-
-/** A tag that opens raw HTML running to the next blank line. */
-const BLOCK_TAG =
-  /^<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:[\t >]|\/>|$)/iu;
-
-const isBlank = (line: string): boolean => /^[\t ]*$/u.test(line);
-
-/** How many columns a line is indented, a tab reaching the next multiple of four. */
-function columnsOf(line: string): number {
-  let column = 0;
-  for (const char of line) {
-    if (char === " ") column += 1;
-    else if (char === "\t") column += 4 - (column % 4);
-    else break;
-  }
-  return column;
-}
-
-/** What the text at `at` may open; `indent` is the column the line starts at. */
-function openingAt(line: string, at: number, indent: number): Opening | undefined {
-  const char = line[at];
-  if (char === "`" || char === "~") {
-    let end = at;
-    while (line[end] === char) end += 1;
-    if (end - at < 3 || (char === "`" && line.includes("`", end))) return undefined;
-    return { kind: "fence", indent, mark: char, length: end - at };
-  }
-  if (char !== "<") return undefined;
-  const rest = line.slice(at);
-  for (const [opens, ends, from] of RAW_HTML) {
-    const opened = opens.exec(rest);
-    if (opened === null) continue;
-    return ends.test(rest.slice(from ?? opened[0].length))
-      ? { kind: "html-closed" }
-      : { kind: "html", indent, end: ends };
-  }
-  if (BLOCK_TAG.test(rest)) return { kind: "html-to-blank", indent };
-  return rest.trimEnd().endsWith(">") ? { kind: "tag" } : undefined;
-}
-
-/**
- * Whether a line closes a code fence: `closes` when it does however the
- * fence's indent is read, `unsure` when it does only if the fence sits in a
- * list item, so it may close it or be code.
- */
-function fenceCloser(
-  line: string,
-  fence: { readonly indent: number; readonly mark: string; readonly length: number },
-): "closes" | "unsure" | undefined {
-  let at = 0;
-  while (line[at] === " " || line[at] === "\t") at += 1;
-  let end = at;
-  while (line[end] === fence.mark) end += 1;
-  if (end - at < fence.length || !isBlank(line.slice(end))) return undefined;
-  const indent = columnsOf(line);
-  if (indent <= 3) return "closes";
-  return indent <= fence.indent + 3 ? "unsure" : undefined;
-}
-
-/** Where a line's text starts past its indent, quote marks, and list markers. */
-function pastContainers(line: string): number {
-  let at = 0;
-  for (;;) {
-    const char = line[at];
-    if (char === " " || char === "\t" || char === ">") {
-      at += 1;
-      continue;
-    }
-    const width = listMarkerWidth(line, at);
-    if (width === undefined) return at;
-    at += width;
-  }
-}
-
-/**
- * Where a line's own text starts past its quote marks, with up to three
- * spaces before each, or `undefined` when it is indented further or by a tab,
- * where it may carry a paragraph on.
- */
-function pastQuotes(line: string): number | undefined {
-  let at = 0;
-  for (;;) {
-    const from = at;
-    while (line[at] === " ") at += 1;
-    if (at - from > 3 || line[at] === "\t") return undefined;
-    if (line[at] !== ">") return at;
-    at += 1;
-    if (line[at] === " ") at += 1;
-  }
-}
-
-function isHeadingAt(line: string, at: number): boolean {
-  let end = at;
-  while (line[end] === "#") end += 1;
-  const after = line[end];
-  return end > at && end - at <= 6 && (after === undefined || after === " " || after === "\t");
-}
-
-/** Whether a line opens a list item that ends any paragraph before it: a bullet, or a `1.`, with text after it. */
-function opensItem(line: string, at: number): boolean {
-  const char = line[at];
-  let end: number;
-  if (char === "-" || char === "+" || char === "*") end = at + 1;
-  else if (char === "1" && (line[at + 1] === "." || line[at + 1] === ")")) end = at + 2;
-  else return false;
-  if (line[end] !== " " && line[end] !== "\t") return false;
-  return !isBlank(line.slice(end)) && !isRule(line, at);
-}
-
-/**
- * Whether a line can be nothing but a table's row once a table is open: at
- * most three spaces in, opening nothing else.
- */
-function isRowLine(line: string): boolean {
-  let at = 0;
-  while (at < 3 && line[at] === " ") at += 1;
-  const first = line[at];
-  if (first === undefined || first === " " || first === "\t") return false;
-  if ("#*-_=<`~>+[".includes(first)) return false;
-  return listMarkerWidth(line, at) === undefined;
-}
-
-/** How many cells a line holds as a table's header row, as the parser counts them, or `undefined` when it cannot head one. */
-function headerCells(line: string): number | undefined {
-  let cells = 0;
-  let parts = line.startsWith("|") ? 0 : 1;
-  let open = parts === 1;
-  for (let at = 0; at < line.length;) {
-    const char = line[at];
-    if (char === " " || char === "\t") {
-      at += 1;
-      continue;
-    }
-    parts += 1;
-    if (open) {
-      open = false;
-      cells += 1;
-    }
-    if (char === "|") {
-      open = true;
-      at += 1;
-      continue;
-    }
-    // A cell's text runs to a space or a pipe; `\\` and `\|` are text.
-    while (at < line.length && line[at] !== " " && line[at] !== "\t" && line[at] !== "|") {
-      at += line[at] === "\\" && (line[at + 1] === "\\" || line[at + 1] === "|") ? 2 : 1;
-    }
-  }
-  return parts > 1 ? cells : undefined;
-}
-
-/** How many cells a line holds as a table's delimiter row, or `undefined` when it is not one. */
-function delimiterCells(line: string): number | undefined {
-  let at = 0;
-  while (at < 3 && line[at] === " ") at += 1;
-  // A `-` and a space would open a list item instead.
-  const next = line[at + 1];
-  if (line[at] === "-" && (next === undefined || next === " " || next === "\t")) return undefined;
-  const skipSpace = (): void => {
-    while (line[at] === " " || line[at] === "\t") at += 1;
-  };
-  let cells = 0;
-  let edged = false;
-  if (line[at] === "|") {
-    edged = true;
-    at += 1;
-    skipSpace();
-  } else if (line[at] !== "-" && line[at] !== ":") {
-    return undefined;
-  }
-  while (at < line.length) {
-    if (line[at] === ":") {
-      edged = true;
-      at += 1;
-    }
-    if (line[at] !== "-") return undefined;
-    cells += 1;
-    while (line[at] === "-") at += 1;
-    if (line[at] === ":") {
-      edged = true;
-      at += 1;
-    }
-    skipSpace();
-    if (at >= line.length) break;
-    if (line[at] !== "|") return undefined;
-    edged = true;
-    at += 1;
-    skipSpace();
-  }
-  return edged ? cells : undefined;
-}
-
-/**
- * The runs of a file's lines that hold its passages, read line by line
- * before the file is parsed, each passage within one run. A run ends where
- * Markdown always ends a passage: at a blank line or one holding only quote
- * marks, a heading, a rule, a list item that ends a paragraph, and each row
- * of a table. Code and raw HTML are left out where Markdown surely reads them
- * so. Where a line could be read two ways, runs are kept whole and code is
- * counted as text, which only counts more: once a block of code or raw HTML
- * might end other than where this reading ends it, nothing more is left out
- * and no table is read, and a table is read only from a header at the margin
- * where no paragraph can be open.
- */
-function passageSpans(lines: ReadonlyArray<string>): ReadonlyArray<Span> {
-  const spans: Span[] = [];
-  let start: number | undefined;
-  const close = (at: number): void => {
-    if (start !== undefined) spans.push([start, at]);
-    start = undefined;
-  };
-  const alone = (at: number): void => {
-    close(at);
-    spans.push([at, at + 1]);
-  };
-  /** Every block of code or raw HTML opened so far is known, and where it ends. */
-  let sure = true;
-  let block: CodeBlock | undefined;
-  /** A tag may have opened raw HTML that runs to the next blank line. */
-  let tag = false;
-  let table = false;
-  /** No paragraph is open, so a line at the margin starts afresh outside any quote or list. */
-  let fresh = true;
-  for (let index = 0; index < lines.length; index += 1) {
-    const line = lines[index] ?? "";
-    const blank = isBlank(line);
-    if (block !== undefined) {
-      if (blank || columnsOf(line) >= block.indent) {
-        if (block.kind === "fence") {
-          const closer = fenceCloser(line, block);
-          if (closer !== undefined) {
-            block = undefined;
-            if (closer === "closes") fresh = true;
-            else sure = false;
-          }
-        } else if (block.kind === "html" ? block.end.test(line) : blank) {
-          block = undefined;
-          fresh = true;
-        }
-        continue;
-      }
-      // A line short of the block's indent may end a list item the block sat in, and the block with it.
-      block = undefined;
-      sure = false;
-    }
-    if (blank) {
-      close(index);
-      table = false;
-      tag = false;
-      fresh = true;
-      continue;
-    }
-    const lineFresh = fresh;
-    fresh = false;
-    if (sure) {
-      let margin = 0;
-      while (line[margin] === " ") margin += 1;
-      const inner = pastContainers(line);
-      // What opens inside a quote ends with it, at the first line without a quote mark.
-      const opening =
-        margin <= 3 && line[margin] === ">" ? undefined : openingAt(line, inner, margin);
-      if (opening !== undefined) {
-        table = false;
-        // At its margin, or indented as a list item's text may be, with no marker before it.
-        const plain = inner === margin && margin <= 3 && !tag;
-        if (opening.kind === "tag" || (opening.kind === "html-to-blank" && !plain)) {
-          tag = true;
-        } else if (opening.kind === "html-closed") {
-          if (plain) {
-            close(index);
-            fresh = true;
-            continue;
-          }
-        } else if (plain) {
-          close(index);
-          block = opening;
-          continue;
-        } else {
-          sure = false;
-        }
-      }
-    }
-    if (table) {
-      if (isRowLine(line)) {
-        alone(index);
-        continue;
-      }
-      table = false;
-    }
-    if (sure && !tag && lineFresh && line[0] !== " " && isRowLine(line)) {
-      const cells = headerCells(line);
-      const next = lines[index + 1];
-      if (cells !== undefined && next !== undefined && delimiterCells(next) === cells) {
-        alone(index);
-        index += 1;
-        table = true;
-        continue;
-      }
-    }
-    const at = pastQuotes(line);
-    if (at === undefined) {
-      start ??= index;
-      continue;
-    }
-    if (isBlank(line.slice(at)) || isRule(line, at)) {
-      close(index);
-      fresh = true;
-      continue;
-    }
-    if (isHeadingAt(line, at)) {
-      alone(index);
-      fresh = true;
-      continue;
-    }
-    if (opensItem(line, at)) close(index);
-    start ??= index;
-  }
-  close(lines.length);
-  return spans;
-}
-
-/** Whether a file's passages ask more of the parser's marks than Octant reads. */
-function marksPastBound(lines: ReadonlyArray<string>, kinds: AddressKinds): boolean {
+/** Which bound on the work of the parser's marks a file's passages pass, if any. */
+function marksPastBound(
+  lines: ReadonlyArray<string>,
+  spans: ReadonlyArray<Span>,
+  kinds: AddressKinds,
+): MarksBound | undefined {
   let back = 0;
   let ahead = 0;
   let joins = 0;
-  for (const [start, end] of passageSpans(lines)) {
+  for (const [start, end] of spans) {
     const work = passageWork(lines.slice(start, end).join("\n"), kinds);
     back += work.back;
     ahead += work.ahead;
     joins += work.joins;
-    if (back > MAX_LOOK_BACK || ahead > MAX_LOOK_AHEAD || joins > MAX_JOINS) return true;
+    if (back > MAX_LOOK_BACK) return "back";
+    if (ahead > MAX_LOOK_AHEAD) return "ahead";
+    if (joins > MAX_JOINS) return "joins";
   }
-  return false;
+  return undefined;
 }
+
+/**
+ * The most work a file's lazy lines may ask of the parser. A lazy line
+ * carries a quoted, listed, or footnoted paragraph on without the quote's
+ * marks or the item's indent, and the parser steps back over the lines of
+ * the paragraph read before it, two steps a line (see `markdownPassages`). A
+ * quote of one line carried on lazily for 8,000 more is about the bound; a
+ * written document carries a paragraph on for a few lines.
+ */
+const MAX_LAZY_WORK = 64_000_000;
 
 /**
  * The most lookups a file's link marks may ask of the parser. Each `]` that
@@ -1250,19 +914,6 @@ function listMarkerWidth(line: string, index: number): number | undefined {
   return after === undefined || after === " " || after === "\t" ? end - index : undefined;
 }
 
-/** Whether a line, from `index`, is a rule (`- - -`, `***`, `___`) rather than a list. */
-function isRule(line: string, index: number): boolean {
-  const mark = line[index];
-  if (mark !== "-" && mark !== "*" && mark !== "_") return false;
-  let marks = 0;
-  for (let at = index; at < line.length; at += 1) {
-    const char = line[at];
-    if (char === mark) marks += 1;
-    else if (char !== " " && char !== "\t") return false;
-  }
-  return marks >= 3;
-}
-
 /** A quote or a list item a line of Markdown can sit in. */
 type OpenContainer =
   | { readonly kind: "quote" }
@@ -1499,6 +1150,28 @@ export type CanvasMarkdownImport =
     }
   | { readonly ok: false; readonly reason: "too-large" | "empty"; readonly message: string };
 
+/** What each bound on the parser's, the linking's, and the writer's work refuses, and why. */
+const TOO_MANY_MARKS: Readonly<Record<MarksBound, string>> = {
+  back: "This Markdown file has more emphasis and link marks than Octant can pair up in time.",
+  ahead: "This Markdown file has more unclosed code, links, and tags than Octant can read in time.",
+  joins:
+    "This Markdown file has more marks, line breaks, and possible addresses than Octant can read in time.",
+};
+const TOO_MANY_LAZY_LINES =
+  "This Markdown file has more lines that carry on a quote or list without its marks than Octant can read in time.";
+const TOO_MANY_LABELS =
+  "This Markdown file has more links and link definitions than Octant can match in time.";
+const TOO_MANY_ADDRESSES =
+  "This Markdown file has more possible web and email addresses than Octant can link in time.";
+const TOO_MUCH_TO_ESCAPE =
+  "This Markdown file has more characters to escape than Octant can write in time.";
+
+const tooLarge = (message: string): CanvasMarkdownImport => ({
+  ok: false,
+  reason: "too-large",
+  message,
+});
+
 /** The parts of a Markdown file, in reading order, or why it was refused. */
 export function readCanvasMarkdownImport(text: string): CanvasMarkdownImport {
   if (new TextEncoder().encode(text).byteLength > CANVAS_MARKDOWN_IMPORT_MAX_BYTES) {
@@ -1512,12 +1185,6 @@ export function readCanvasMarkdownImport(text: string): CanvasMarkdownImport {
     ok: false,
     reason: "too-large",
     message: `This Markdown file nests deeper than ${String(CANVAS_MARKDOWN_IMPORT_MAX_DEPTH)} levels, the most Octant reads.`,
-  } as const;
-  const tooManyMarks = {
-    ok: false,
-    reason: "too-large",
-    message:
-      "This Markdown file has a passage with more emphasis, links, or code than Octant reads.",
   } as const;
   // Markdown ends a line at a line feed, a carriage return, or both, and reads past a byte order mark.
   const lines = text.replace(/^\uFEFF/u, "").split(/\r\n|\r|\n/u);
@@ -1536,9 +1203,13 @@ export function readCanvasMarkdownImport(text: string): CanvasMarkdownImport {
       message: "This Markdown file has more list items than Octant reads.",
     };
   }
-  if (labelWorkPast(text, MAX_LABEL_WORK)) return tooManyMarks;
+  if (labelWorkPast(text, MAX_LABEL_WORK)) return tooLarge(TOO_MANY_LABELS);
+  const passages = markdownPassages(lines, CANVAS_MARKDOWN_IMPORT_MAX_DEPTH);
+  if (passages.kind === "too-deep") return tooDeep;
+  if (passages.lazy > MAX_LAZY_WORK) return tooLarge(TOO_MANY_LAZY_LINES);
   const kinds = addressKindsOf(text);
-  if (marksPastBound(lines, kinds)) return tooManyMarks;
+  const marks = marksPastBound(lines, passages.spans, kinds);
+  if (marks !== undefined) return tooLarge(TOO_MANY_MARKS[marks]);
   let tree: unknown;
   try {
     tree = parserFor(kinds).parser?.(text);
@@ -1549,11 +1220,11 @@ export function readCanvasMarkdownImport(text: string): CanvasMarkdownImport {
   }
   if (!isNode(tree)) throw new Error("The Markdown parser is not registered.");
   if (deeperThan(tree, CANVAS_MARKDOWN_IMPORT_MAX_DEPTH)) return tooDeep;
-  if (!linkAddresses(tree)) return tooManyMarks;
+  if (!linkAddresses(tree)) return tooLarge(TOO_MANY_ADDRESSES);
   const found = { images: 0, markup: 0 };
   const kept = withoutLoads(tree, found, linkDefinitions(tree));
   const top = kept?.children ?? [];
-  if (writeWork(top) > MAX_WRITE_WORK) return tooManyMarks;
+  if (writeWork(top) > MAX_WRITE_WORK) return tooLarge(TOO_MUCH_TO_ESCAPE);
   // A footnote's definition goes with each block of text that cites it, once
   // a block: text runs on into one block, as the import joins it, until a
   // heading, table, code, or rule, or a block's length, starts the next.

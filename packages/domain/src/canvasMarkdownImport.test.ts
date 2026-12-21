@@ -178,41 +178,134 @@ describe("reading a Markdown file", () => {
     expect(readCanvasMarkdownImport(`${"> ".repeat(8)}quoted`).ok).toBe(true);
   });
 
-  it("refuses a passage with more marks than Octant reads before reading them", () => {
+  it("refuses a file whose marks ask more than Octant reads before reading them, naming the bound", () => {
     const falling = Array.from({ length: 1_000 }, (_, index) => `${"`".repeat(1_000 - index)} a`);
-    for (const text of [
-      `${"*a ".repeat(3_000)}b${" a*".repeat(3_000)}`,
-      `${"_a ".repeat(3_000)}b${" a_".repeat(3_000)}`,
-      `${"~~a ".repeat(3_000)}b${" a~~".repeat(3_000)}`,
-      `${"[a ".repeat(10_000)}b${"](x)".repeat(10_000)}`,
-      `Text ${falling.join(" ")}`,
-      `Text ${"<!--".repeat(50_000)}`,
-      `Text ${'[x](y "'.repeat(20_000)}`,
-      `| Head |\n| - |\n| ${"*a ".repeat(3_000)}b${" a*".repeat(3_000)} |`,
-      `Text ${"www.a.b ".repeat(64_000)}`,
-      `Text ${"(www.a.b".repeat(64_000)}`,
-      `Text ${"http://a.b ".repeat(32_000)}`,
-      `Text ${"a@b.c ".repeat(32_000)}`,
+    const pairs = "pair up";
+    const unclosed = "unclosed";
+    const joins = "line breaks";
+    for (const [text, refusal] of [
+      [`${"*a ".repeat(3_000)}b${" a*".repeat(3_000)}`, pairs],
+      [`${"_a ".repeat(3_000)}b${" a_".repeat(3_000)}`, pairs],
+      [`${"~~a ".repeat(3_000)}b${" a~~".repeat(3_000)}`, pairs],
+      [`${"[a ".repeat(10_000)}b${"](x)".repeat(10_000)}`, pairs],
+      [`Text ${falling.join(" ")}`, unclosed],
+      [`Text ${"<!--".repeat(50_000)}`, unclosed],
+      [`Text ${'[x](y "'.repeat(20_000)}`, pairs],
+      [`| Head |\n| - |\n| ${"*a ".repeat(3_000)}b${" a*".repeat(3_000)} |`, pairs],
+      [`Text ${"www.a.b ".repeat(64_000)}`, unclosed],
+      [`Text ${"(www.a.b".repeat(64_000)}`, unclosed],
+      [`Text ${"http://a.b ".repeat(32_000)}`, unclosed],
+      [`Text ${"a@b.c ".repeat(32_000)}`, joins],
       // Words parted where an email address may start, between marks read.
-      `Words ${"snake_case_name ".repeat(20_000)}a@b.c`,
+      [`Words ${"snake_case_name ".repeat(20_000)}a@b.c`, joins],
       // A line break of trailing spaces on every line.
-      "a  \n".repeat(100_000),
+      ["a  \n".repeat(100_000), joins],
       // A web address ending in a long run of closing marks.
-      `http://a.b/${"!".repeat(20_000)}x`,
+      [`http://a.b/${"!".repeat(20_000)}x`, unclosed],
       // Many definitions, each looked up among those before it.
-      Array.from({ length: 20_000 }, (_, index) => `[${String(index)}]: x`).join("\n"),
+      [
+        Array.from({ length: 20_000 }, (_, index) => `[${String(index)}]: x`).join("\n"),
+        "link definitions",
+      ],
       // An email address's name searched from each mark of a long run.
-      `${"a.".repeat(100_000)}@`,
+      [`${"a.".repeat(100_000)}@`, "can link in time"],
       // A text whose every other character is escaped once written.
-      "_1".repeat(50_000),
-    ]) {
+      ["_1".repeat(50_000), "characters to escape"],
+      // A quote carried on by lines without its mark.
+      [`> a\n${"a\n".repeat(20_000)}`, "carry on a quote or list"],
+    ] as const) {
       const started = performance.now();
       expect(readCanvasMarkdownImport(text)).toMatchObject({
         ok: false,
         reason: "too-large",
-        message: expect.stringContaining("more emphasis, links, or code"),
+        message: expect.stringContaining(refusal),
       });
       expect(performance.now() - started).toBeLessThan(1_000);
+    }
+  });
+
+  it.each([
+    ["marks paired up", () => "a*".repeat(2_827), () => "a*".repeat(2_828), "pair up"],
+    ["unclosed tags", () => `a ${"<".repeat(7_999)}`, () => `a ${"<".repeat(8_000)}`, "unclosed"],
+    ["line breaks", () => "a  \n".repeat(16_000), () => "a  \n".repeat(16_001), "line breaks"],
+    [
+      "lazy lines",
+      () => `> ab\n${"ab\n".repeat(7_999)}`,
+      () => `> ab\n${"ab\n".repeat(8_000)}`,
+      "carry on a quote or list",
+    ],
+    [
+      "link definitions",
+      () => `${"[x]: y\n\n".repeat(4_000)}${"]\n\n".repeat(4_000)}`,
+      () => `${"[x]: y\n\n".repeat(4_000)}${"]\n\n".repeat(4_001)}`,
+      "link definitions",
+    ],
+    ["possible addresses", () => "@".repeat(2_529), () => "@".repeat(2_530), "can link in time"],
+    [
+      "characters to escape",
+      () => "_1".repeat(7_999),
+      () => "_1".repeat(8_000),
+      "characters to escape",
+    ],
+    [
+      "list items",
+      () => Array.from({ length: 7_999 }, () => "- a").join("\n"),
+      () => Array.from({ length: 8_000 }, () => "- a").join("\n"),
+      "more list items",
+    ],
+    [
+      "table cells",
+      () => table(68, 59),
+      () => `${table(67, 59)}\n|${" 0 |".repeat(60)}`,
+      `${CANVAS_MARKDOWN_IMPORT_MAX_TABLE_CELLS.toLocaleString("en-US")} cells`,
+    ],
+  ])(
+    "reads a file at its bound of %s in time and refuses one past it",
+    (_name, at, past, refusal) => {
+      const text = at();
+      const started = performance.now();
+      expect(readCanvasMarkdownImport(text).ok).toBe(true);
+      expect(performance.now() - started).toBeLessThan(5_000);
+      expect(readCanvasMarkdownImport(past())).toMatchObject({
+        ok: false,
+        reason: "too-large",
+        message: expect.stringContaining(refusal),
+      });
+    },
+  );
+
+  it("reads code and tables beside lists, quotes, and text as the parser reads them, in time", () => {
+    const json = [
+      "```json",
+      "[",
+      ...Array.from(
+        { length: 1_000 },
+        (_, id) => `  {"id": ${String(id)}, "tags": ["a", "b"], "next": [${String(id + 1)}]},`,
+      ),
+      "]",
+      "```",
+    ];
+    const marks = ["**1**", "`1`", "[1](u)", "_1_", "~~1~~"];
+    const pipeless = [
+      "Name | Value | Note",
+      "--- | --- | ---",
+      ...Array.from({ length: 1_024 }, (_, row) => `${marks[row % marks.length] ?? ""} | y | z`),
+    ];
+    for (const [text, parts] of [
+      [["- Item", "", "    ```", "    code", "    ```", "", ...json].join("\n"), ["text", "code"]],
+      [json.map((line) => `> ${line}`).join("\n"), ["text"]],
+      [`Intro\n${table(1_024, 3)}`, ["text", "table of 1024"]],
+      [pipeless.join("\n"), ["table of 1024"]],
+    ] as const) {
+      const started = performance.now();
+      const read = readCanvasMarkdownImport(text);
+      expect(performance.now() - started).toBeLessThan(5_000);
+      if (!read.ok) throw new Error(read.message);
+      expect(
+        read.parts.map((part) =>
+          part.kind === "table" ? `table of ${String(part.rows.length)}` : part.kind,
+        ),
+      ).toEqual(parts);
     }
   });
 
@@ -299,30 +392,11 @@ describe("reading a Markdown file", () => {
           "After",
         ].join("\n"),
     ],
-    ["a list at its bound of items", () => Array.from({ length: 7_999 }, () => "- a").join("\n")],
-    ["tables at their bound of cells", () => table(62, 64)],
   ])("reads %s in time", (_name, make) => {
     const text = make();
     const started = performance.now();
     expect(readCanvasMarkdownImport(text).ok).toBe(true);
     expect(performance.now() - started).toBeLessThan(5_000);
-  });
-
-  it("refuses a list or tables one past their bound", () => {
-    expect(
-      readCanvasMarkdownImport(Array.from({ length: 8_000 }, () => "- a").join("\n")),
-    ).toMatchObject({
-      ok: false,
-      reason: "too-large",
-      message: expect.stringContaining("more list items"),
-    });
-    expect(readCanvasMarkdownImport(table(63, 64))).toMatchObject({
-      ok: false,
-      reason: "too-large",
-      message: expect.stringContaining(
-        `${CANVAS_MARKDOWN_IMPORT_MAX_TABLE_CELLS.toLocaleString("en-US")} cells`,
-      ),
-    });
   });
 
   it("refuses deep quotes and lists before parsing them, lazy lines and mixed markers included", () => {
