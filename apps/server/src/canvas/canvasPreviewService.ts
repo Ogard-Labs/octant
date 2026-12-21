@@ -8,6 +8,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { ProviderToolImage } from "@octant/contracts";
 import {
+  canvasDesignPageData,
   defaultWorkspaceFrameTheme,
   effectiveCanvasPresentation,
   referencedBundledDesignFonts,
@@ -26,6 +27,7 @@ import {
 } from "./canvasPreviewWarnings";
 import type { CanvasPreviewElementMeasurement } from "./canvasPreviewFrames";
 import { renderCanvasDesignPage } from "./canvasDesignPage";
+import { loadCanvasJsxTransform } from "./canvasDesignJsx";
 import type { CanvasDesignAssetVersionContext } from "./canvasDesignAssets";
 import type { CanvasPreviewRenderer } from "./canvasPreviewRenderer";
 
@@ -240,6 +242,7 @@ export function createCanvasPreviewService(
             if (faces.length > 0) designFonts.set(String(block.blockId), faces);
           }
         }
+        await loadCanvasJsxTransform(definition.blocks);
         // The faces the look declares, for the typed blocks drawn in it.
         const declaredLookFonts = definition.designSystem?.fonts ?? [];
         const lookFonts =
@@ -302,6 +305,7 @@ export function createCanvasPreviewService(
                   block.theme === "workspace"
                     ? defaultWorkspaceFrameTheme(request.theme)
                     : undefined,
+                  canvasDesignPageData(block, definition.blocks),
                 ),
               };
             }),

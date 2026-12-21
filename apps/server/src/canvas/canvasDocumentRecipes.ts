@@ -455,6 +455,20 @@ const inTreeCanvasDocumentRecipeDocuments = [
       },
     ],
   },
+  {
+    id: "workshop-board",
+    title: "Workshop board",
+    summary:
+      "A whiteboard of notes clustered in labelled sections, with connectors between related ideas.",
+    whenToUse:
+      "When someone wants to brainstorm, run a retro or workshop, collect loose ideas, or sort notes into themes before they become a document.",
+    skeleton: [
+      {
+        kind: "whiteboard",
+        role: "Notes clustered in sections, a title written above them, and connectors from each problem to the idea that answers it.",
+      },
+    ],
+  },
 ] as const;
 
 const inTreeRecipes = inTreeCanvasDocumentRecipeDocuments.map((recipe) =>

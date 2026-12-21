@@ -3027,6 +3027,188 @@
   color: var(--oct-danger-fg);
 }
 
+/* A whiteboard draws on the board's frame. Its tints are theme roles mixed
+   into the surface, never colours an author picks, and there is no warning
+   tint: a tint groups notes, it is not a status. */
+
+.canvas-whiteboard {
+  --canvas-whiteboard-tone: var(--oct-fg);
+}
+
+.canvas-whiteboard__title {
+  margin: 0;
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+}
+
+.canvas-whiteboard__svg {
+  aspect-ratio: var(--canvas-whiteboard-aspect, 16 / 9);
+  max-height: 70vh;
+  width: 100%;
+  background: var(--oct-bg);
+}
+
+.canvas-whiteboard [data-tone="accent"] {
+  --canvas-whiteboard-tone: var(--oct-accent);
+}
+
+.canvas-whiteboard [data-tone="success"] {
+  --canvas-whiteboard-tone: var(--oct-success);
+}
+
+.canvas-whiteboard [data-tone="danger"] {
+  --canvas-whiteboard-tone: var(--oct-danger);
+}
+
+.canvas-whiteboard__section-area {
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 5%, transparent);
+  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 35%, transparent);
+  stroke-width: 1;
+  pointer-events: none;
+}
+
+.canvas-whiteboard__section-band {
+  fill: transparent;
+}
+
+.canvas-whiteboard__section-label {
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 80%, var(--oct-fg));
+  pointer-events: none;
+}
+
+.canvas-whiteboard__connector line {
+  stroke: var(--oct-chart-axis);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.canvas-whiteboard__connector line[data-style="dashed"] {
+  stroke-dasharray: 6 4;
+}
+
+.canvas-whiteboard__arrowhead path {
+  fill: var(--oct-chart-axis);
+}
+
+.canvas-whiteboard__connector-label {
+  font-size: var(--oct-text-xs);
+  text-anchor: middle;
+  fill: var(--oct-meta);
+  paint-order: stroke;
+  stroke: var(--oct-bg);
+  stroke-width: 4;
+  pointer-events: none;
+}
+
+.canvas-whiteboard__note {
+  fill: var(--oct-surface);
+  stroke: var(--oct-border);
+  stroke-width: 1;
+}
+
+.canvas-whiteboard__item:not([data-tone="neutral"]) .canvas-whiteboard__note {
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 16%, var(--oct-surface));
+  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 40%, var(--oct-border));
+}
+
+.canvas-whiteboard__shape {
+  fill: var(--oct-surface);
+  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 70%, var(--oct-border));
+  stroke-width: 1.5;
+}
+
+.canvas-whiteboard__text-hit {
+  fill: transparent;
+}
+
+.canvas-whiteboard__words {
+  fill: var(--oct-fg);
+  pointer-events: none;
+}
+
+.canvas-whiteboard__words[data-role="title"] {
+  font-weight: var(--oct-weight-strong);
+}
+
+.canvas-whiteboard[data-editable="true"] .canvas-whiteboard__item,
+.canvas-whiteboard[data-editable="true"] .canvas-whiteboard__section-band {
+  cursor: move;
+}
+
+/* Keyboard focus wears the shared focus edge. Selection is drawn on the mark
+   itself in the same neutral edge colour, as a treemap's active cell is. */
+.canvas-whiteboard__item[data-selected="true"]
+  :is(.canvas-whiteboard__note, .canvas-whiteboard__shape, .canvas-whiteboard__text-hit),
+.canvas-whiteboard__section[data-selected="true"] .canvas-whiteboard__section-area {
+  stroke: var(--oct-focus-edge);
+  stroke-width: 2;
+}
+
+.canvas-whiteboard__panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+.canvas-whiteboard__panel-label {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-meta);
+}
+
+.canvas-whiteboard__panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1);
+  justify-content: flex-end;
+}
+
+.canvas-whiteboard__turn .canvas-whiteboard__panel-actions {
+  justify-content: flex-start;
+}
+
+.canvas-whiteboard__message {
+  margin: 0;
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.canvas-whiteboard__outline {
+  font-size: var(--oct-text-xs);
+  color: var(--oct-muted);
+}
+
+.canvas-whiteboard__outline h4 {
+  margin: var(--oct-space-2) 0 0;
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg);
+}
+
+.canvas-whiteboard__outline ul {
+  margin: var(--oct-space-1) 0 0;
+  padding-inline-start: var(--oct-space-4);
+}
+
+@media (forced-colors: active) {
+  .canvas-whiteboard__note,
+  .canvas-whiteboard__shape,
+  .canvas-whiteboard__section-area {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+
+  .canvas-whiteboard__words,
+  .canvas-whiteboard__section-label {
+    fill: CanvasText;
+  }
+
+  .canvas-whiteboard__connector line {
+    stroke: CanvasText;
+  }
+}
+
 /* A flow board draws real screens, so its nodes are HTML inside the board's
    coordinate space: a mockup reflows at the node's width, a design frame is
    scaled to it. The label sits under the screen, and a focusable screen the

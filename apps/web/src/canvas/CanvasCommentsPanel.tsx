@@ -283,6 +283,17 @@ export function canvasCommentAnchorChoices(
         });
       }
     }
+    if (block.kind === "whiteboard") {
+      for (const item of block.items) {
+        const said = item.type === "shape" ? (item.label ?? `A ${item.shape}`) : item.text;
+        const words = said.length > 60 ? `${said.slice(0, 59).trimEnd()}…` : said;
+        choices.push({
+          id: `node:${String(block.blockId)}:${String(item.itemId)}`,
+          label: `${item.type === "note" ? "Note" : item.type === "shape" ? "Shape" : "Text"} · ${words}`,
+          anchor: { kind: "node", blockId: block.blockId, nodeId: item.itemId },
+        });
+      }
+    }
   }
   return choices;
 }

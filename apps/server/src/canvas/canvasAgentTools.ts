@@ -5,15 +5,20 @@ import {
   CANVAS_DESIGN_ASSET_MAX_BYTES,
   CANVAS_DESIGN_ASSETS_MAX_BYTES,
   CANVAS_MAX_DESIGN_ASSETS,
+  CANVAS_MAX_DESIGN_DATA_SOURCES,
   CANVAS_MAX_DESIGN_MARKUP_LENGTH,
+  CANVAS_MAX_DESIGN_MOTION_SECONDS,
   CANVAS_SCHEMA_VERSION,
   decodeCanvasActor,
   decodeCanvasBlock,
   decodeCanvasBlockEdit,
+  decodeCanvasCommentAnchor,
   decodeCanvasId,
+  CANVAS_COMMENT_BODY_MAX_CHARS,
   type CanvasActor,
   type CanvasBlockEdit,
   type CanvasChoiceAnswer,
+  type CanvasCommentAnchor,
   type CanvasDesignBrand,
   type CanvasDocumentRecipe,
   type CanvasId,
@@ -33,7 +38,11 @@ import type { ChildCanvasWorkspaceResolution } from "./childCanvasWorkspace";
 import type { AppManagedToolSet } from "../providers/appManagedToolSet";
 import type { ReaderMarking } from "../context/inheritedExternalContentMark";
 import type { CanvasService } from "./canvasService";
-import type { CanvasCommentAgentRequestView } from "./canvasCommentService";
+import type {
+  AgentCanvasComment,
+  AgentCanvasCommentOutcome,
+  CanvasCommentAgentRequestView,
+} from "./canvasCommentService";
 import type {
   CanvasPreviewImageOmitted,
   CanvasPreviewOutcome,
@@ -70,11 +79,14 @@ import {
   designBriefExample,
   launchGanttExample,
   kyotoRouteMapExample,
+  onboardingWorkshopWhiteboardExample,
   dashboardExamples,
   applyCanvasBlockEdits,
   applyCanvasSpreadsheetEdits,
   applyDesignFrameLayerOps,
   DESIGN_MAX_LAYER_OPS_PER_EDIT,
+  ensureDesignLayerIds,
+  readDesignFrameLayers,
   mergeMockupAgentEdits,
   parseDesignLayerOp,
   canvasChoiceFormState,
@@ -135,6 +147,11 @@ const MAX_BLOCK_EDITS = 32;
 const MAX_TITLE_CHARS = 120;
 const MAX_DESCRIBED_BLOCK_KINDS = 3;
 const MAX_DESIGN_EDITS = 16;
+/**
+ * How many comments one call may leave. A critique's findings are a short
+ * list a person reads and acts on, not a line-by-line review.
+ */
+const MAX_AGENT_COMMENTS = 12;
 
 function memberKind(member: (typeof CanvasBlock.members)[number]): string {
   const kind = member.fields.kind.literal;
@@ -168,7 +185,7 @@ export const canvasDefinitionSchema = {
   properties: {
     operation: {
       type: "string",
-      enum: ["describe", "list", "read", "create", "revise", "preview"],
+      enum: ["describe", "list", "read", "create", "revise", "preview", "comment"],
     },
     blockKinds: {
       type: "array",
@@ -176,7 +193,7 @@ export const canvasDefinitionSchema = {
       minItems: 1,
       maxItems: MAX_DESCRIBED_BLOCK_KINDS,
       description:
-        "For describe: up to three block kinds whose schemas to return, with guidance and examples for the kinds that have them. Omit to list every kind, the recipes, and a create example.",
+        "For describe: up to three block kinds whose schemas to return, with guidance and examples. Omit to list every kind, the recipes, and a create example.",
     },
     guide: {
       type: "string",
@@ -191,12 +208,11 @@ export const canvasDefinitionSchema = {
     version: {
       type: "integer",
       minimum: 1,
-      description:
-        "For preview: the version sequence to look at. Omit to preview the current version.",
+      description: "For preview: the version sequence to look at. Omit for the current one.",
     },
     width: {
       description:
-        "For preview: where the Canvas is being shown. inline draws it at the thread width, sidebar at the card width, or give a width in pixels from 320 to 1200. Defaults to sidebar.",
+        "For preview: inline draws it at the thread width, sidebar at the card width, or give a width in pixels from 320 to 1200. Defaults to sidebar.",
       oneOf: [
         { type: "string", enum: ["inline", "sidebar"] },
         { type: "integer", minimum: 320, maximum: 1200 },
@@ -205,17 +221,17 @@ export const canvasDefinitionSchema = {
     theme: {
       type: "string",
       enum: ["light", "dark"],
-      description: "For preview: the theme to draw it on. Defaults to light.",
+      description: "For preview: the theme. Defaults to light.",
     },
     expectedSequence: {
       type: "integer",
       minimum: 1,
       description:
-        "For revise: the last observed sequence. Creation starts at 1; use the sequence returned by each revision.",
+        "For revise: the last observed sequence. Creation starts at 1; use the one each revision returns.",
     },
     prompt: {
       type: "string",
-      description: "Optional provenance note. The blocks must contain the actual document.",
+      description: "Optional provenance note. The blocks hold the actual document.",
     },
     blocks: {
       type: "array",
@@ -242,6 +258,11 @@ export const canvasDefinitionSchema = {
       type: "object",
       description: "For create or revise: { look, scheme } from describe, or { name, brand }.",
     },
+    comments: {
+      type: "array",
+      items: { type: "object" },
+      description: "For comment: [{ anchor, body }].",
+    },
     document: {
       type: "object",
       description: "For create or revise: header and page setup.",
@@ -250,7 +271,7 @@ export const canvasDefinitionSchema = {
       type: "string",
       enum: ["inline", "sidebar"],
       description:
-        "For create and revise: inline draws in the thread (a mockup, long choice form, or device-size design shows a preview card instead); sidebar, the default, opens beside the thread. Revise keeps the choice when omitted.",
+        "For create and revise: inline draws in the thread (a mockup, long choice form, or device-size design shows a preview card instead); sidebar, the default, opens beside the thread. Revise keeps it when omitted.",
     },
   },
   required: ["operation"],
@@ -304,6 +325,19 @@ export interface CanvasAgentToolPort {
    * revision against them.
    */
   readonly commentRequests?: (canvasId: CanvasId) => ReadonlyArray<CanvasCommentAgentRequestView>;
+  /**
+   * Keeps comments the agent of the Canvas's owning thread leaves, such as a
+   * critique's findings, as the agent's own. Absent on a host without
+   * comments; the comment operation is then refused.
+   */
+  readonly addAgentComments?: (input: {
+    readonly canvasId: CanvasId;
+    readonly context: Parameters<CanvasService["get"]>[1];
+    readonly project: Parameters<CanvasService["get"]>[2];
+    readonly author: CanvasActor;
+    readonly comments: ReadonlyArray<AgentCanvasComment>;
+    readonly issuedAt: string;
+  }) => AgentCanvasCommentOutcome;
   /**
    * The answers a person saved to a Canvas's decision forms. Absent on a host
    * without them; `read` then shows no answers. They are the person's own and
@@ -455,6 +489,7 @@ function describedExamples(kinds: ReadonlyArray<string>): ReadonlyArray<unknown>
     }
     if (kind === "plan") examples.push(launchGanttExample);
     if (kind === "map") examples.push(kyotoRouteMapExample());
+    if (kind === "whiteboard") examples.push(onboardingWorkshopWhiteboardExample());
     if (kind === "dashboard") examples.push(...dashboardExamples);
   }
   return examples;
@@ -607,6 +642,11 @@ const BLOCK_GUIDANCE: Readonly<Record<string, { readonly use: string; readonly d
       detail:
         "For locations, routes, directions, or an itinerary, use a map block (Canvas schema version 34): markers (at least one, up to 64; each with markerId, label, lat in -85.05..85.05, lng in -180..180, and optional order, category, note, and tone of neutral, info, success, warning, or danger) and optional routes (up to 16; each with routeId, label, either markerIds naming stops in order or explicit points [{ lat, lng }], and optional style solid or dashed, tone, distanceLabel, and durationLabel). Optionally set title, subtitle, center, zoom (1 to 18), and height (180 to 640). Maps draw offline by default on a deterministic Web Mercator grid with zoom/pan, a numbered stop list, and a disclosed Data table; the person may opt in to host-proxied OpenStreetMap tiles with one click. Maps render inline cleanly and pair well with metric tiles, a read-only plan, and a compact inline choice block.",
     },
+    whiteboard: {
+      use: "A freeform board of notes, shapes, and connectors for working ideas out.",
+      detail:
+        'For brainstorming, a workshop, a retro, or ideas not yet in order, use a whiteboard block (Canvas schema version 45): items (1 to 200), each with an itemId, a type, and x and y as whole points for its top-left corner (-20000 to 20000): a note { "text" up to 280 characters, optional width and height (24 to 2000, default 160 square), tone }, a text { "text", optional width (default 240) and size body or title }, or a shape { "shape" rectangle, ellipse, or diamond, width, height, optional label up to 80 characters, tone }; optional connectors (up to 200) { connectorId, from and to naming two different items, optional label, style arrow (the default), line, or dashed }; and optional sections (up to 24) { sectionId, label, x, y, width, height, tone }. A tone is neutral, accent, success, or danger. An item belongs to the section its centre falls in, so cluster notes by placing them inside a section, and label a cluster with its section or a title text above it. Space notes 180 points apart so none overlaps, and route connectors so no line crosses a note. The person moves and rewrites items on the board, so read the Canvas before revising it and keep their positions and words. To turn a section into a diagram, an outline, or a deck, read its notes top to bottom, left to right, and add a new block of that kind after the whiteboard, keeping the board as it is. Images are not placed on a board yet.',
+    },
     spreadsheet: {
       use: "A working sheet: formulas across sheets, totals, and validated columns.",
       detail:
@@ -747,7 +787,17 @@ const PREVIEW_GUIDE =
 
 /** When a design should run script, and what a running one still may not do. */
 const DESIGN_PROTOTYPE_GUIDANCE =
-  'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace at a device size (style it yourself, or give it "theme": "brand" and a brand, which Octant writes into its page as it does for a static design). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded. For 3D, a custom data graphic, or animation, name libraries from Octant\'s offline kit in "libraries": "three" (three.js 0.187.0, the global THREE), "d3" (D3 7.9.2, d3), and "anime" (anime.js 5.1.0, anime). Octant writes each into the page before your script, so read the global and never load them yourself; nothing else is admitted. They load nothing either, so build geometry, data, and textures in the script. A scene that repaints the whole page every frame reaches the desktop app at about 16 frames a second at 1920x1080, so keep what moves small.';
+  'When the person asks for a working prototype (state that changes as they click, such as a cart that fills or a form that validates), set "runsScript": true on the design. Its frames may then use inline <script> elements and event handlers (onclick and the like); keep everything in the design. Still refused: <script src>, remote images, fonts, stylesheets, and imports, <meta>, <base>, <link>, iframes and other embedded documents, links that leave the design, and theme workspace at a device size (style it yourself, or give it "theme": "brand" and a brand, which Octant writes into its page as it does for a static design). Fetch, XHR, WebSocket, forms, and new windows are blocked, so put its data in the script. That is not a promise of privacy: a script can still open a direct connection to another computer, which Octant does not block yet, so keep secrets and private data out of a prototype and never tell the person it cannot reach the network. The person starts it with Run in the thread, and Octant stops a prototype that stops responding or loads another page. Use it only when interaction needs state; a clickable flow between screens is a static design with href="#frameId" links. Octant\'s bridge runs first in the page and reports its height, its uncaught errors (the first 280 characters of each), and a heartbeat every second; a page silent for 5 seconds, posting more than 250 messages a second, or loading another page is stopped, and preview returns the errors it threw as it loaded. For 3D, a custom data graphic, or animation, name libraries from Octant\'s offline kit in "libraries": "three" (three.js 0.187.0, the global THREE), "d3" (D3 7.9.2, d3), "anime" (anime.js 5.1.0, anime), and "react" (React 19.3.1, the globals React and ReactDOM, with ReactDOM.createRoot). Octant writes each into the page before your script, so read the global and never load them yourself; nothing else is admitted. They load nothing either, so build geometry, data, and textures in the script. A scene that repaints the whole page every frame reaches the desktop app at about 16 frames a second at 1920x1080, so keep what moves small. With "react" named, write a script as JSX in <script type="text/jsx">: Octant turns it into React.createElement calls as it writes the page and changes nothing else, so use no import or export, read React and ReactDOM as globals, and mount with ReactDOM.createRoot(element).render(<App />). A JSX error comes back from preview like any other error.';
+
+/**
+ * How a running design becomes an animation the person records, and how it
+ * reads the Canvas's own tables and sheets. It is sent with describe only.
+ */
+const DESIGN_MOTION_DATA_GUIDANCE = `For an animation (an explainer, a product teaser, an animated chart), make a running design that plays by itself from the moment the page loads and give it "motion": {"seconds": 8}, its length in whole seconds, at most ${String(CANVAS_MAX_DESIGN_MOTION_SECONDS)}. In the desktop app the person records it to a video of exactly that length, and the library lists it as a video. Under prefers-reduced-motion, show its last state without moving. For a calculator, planner, or explorer that works on the person's own numbers, name each table or sheet of this Canvas it reads in "data": [{"name": "sales", "blockId": "the table's block id"}] (lowercase names, at most ${String(CANVAS_MAX_DESIGN_DATA_SOURCES)}) and read it in the script with octant.data("sales"). A table arrives as {kind: "table", columns, rows}, each row an object keyed by column id; a sheet as {kind: "sheet", title, sheets: [{name, columns, rows}]}, with its formulas already worked out. The values are a frozen copy taken when the page is drawn, and the page cannot change them; revise the table or sheet to change the numbers.`;
+
+/** How a design defines a component once and places it many times. */
+const DESIGN_COMPONENT_GUIDANCE =
+  'For a part that repeats (a card, a button, a list row, a nav item), define it once in the design\'s "components": [{ "componentId": "card", "name": "Card", "html": one element of static markup, "exposes": ["background", "width"] }], mark each element that holds text the copies differ in with data-octant-slot="title" and the like, and place a copy in a frame as that element with data-octant-component="card", a data-octant-id of its own, and its own text in each slot. Octant draws every copy again from its component whenever the Canvas is saved: a copy keeps its slots\' content and the style properties its component exposes, and takes everything else, so change a component\'s html once to change every copy. Write a copy\'s slots and exposed styles only; a component holds no script and places no other component, and a copy sits inside no other copy. Remove data-octant-component from a copy to make it ordinary markup again.';
 
 /**
  * How to build a whole app window as a running prototype without one giant
@@ -827,7 +877,9 @@ function describedGuidance(
         ? [
             detail,
             designAssetGuidance(mode, chatOwner),
+            DESIGN_COMPONENT_GUIDANCE,
             DESIGN_PROTOTYPE_GUIDANCE,
+            DESIGN_MOTION_DATA_GUIDANCE,
             DESIGN_APP_WINDOW_GUIDANCE,
             ...(brandGuidance === undefined ? [] : [brandGuidance]),
           ].join(" ")
@@ -858,13 +910,13 @@ export function canvasToolDescription(
   return [
     `Create, read, or revise an Octant Canvas: a structured, revisable document bound to ${where}.`,
     "Deliver work as a Canvas rather than as a long reply whenever the answer is something the user will keep, share, present, or come back to: a report, memo, plan, map, spec, review, audit, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar Canvas reply in one or two sentences saying what it holds, without repeating its content.",
-    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user can ask for plain text instead.",
+    "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user may ask for plain text.",
     scope === "run"
       ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."
       : "When the request iterates on earlier work, revise the thread's existing Canvas instead of creating another: list returns this thread's Canvases, and read returns one's current blocks and sequence.",
-    "Operations: describe, list, read, create, revise, preview. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds it returns their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
+    "Operations: describe, list, read, create, revise, preview, comment. Before you author, call describe: with no block kinds it lists every kind, when to use the structured ones, the document recipes to start from, and a create example; with up to three blockKinds, their exact schemas, guidance, and examples. Start from a document recipe before inventing a shape, and make it look finished: typed blocks for data, a design frame only for the look.",
     "Author the content in blocks, not in prompt. Use structured blocks rather than HTML, JavaScript, or CSS; only a design block's frames are HTML and CSS; they load nothing, and run script only in a design that declares it. Mermaid is never drawn; describe code-excerpt for how a Mermaid diagram you already have becomes a typed diagram. rich-text renders safe Markdown (lists, emphasis, tasks, links); use heading blocks for sections and typed blocks for data, tables, charts, or spreadsheets.",
-    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Do not claim the user has read it or invent a download URL.",
+    "A Canvas is a document: it grants no file, shell, Git, or network access. Creation adds a card to this thread and offers the Canvas in its dock; the user can also select Open Canvas. Never claim the user read it or invent a download URL.",
     "Choose where the thread shows it. A visualization that answers the current question goes inline, and so does a summary of findings that carry numbers, a trend, or a comparison (or screenshots from a visual review): a chart, a map, metrics, a small dashboard, a table, a diagram, a read-only plan, a compact choice, or an interactive visual as a document-size design. It shows above your reply, so do not describe it; reply with only what it does not already say. Longer documents, editable plans, long forms, mockups, and device-size designs stay in the sidebar (omit presentation); when shown as a card, presentationNote says why.",
     "Revise with the canvasId, the last observed expectedSequence, and the complete replacement blocks; people edit Canvases too, so read before revising and keep their changes. Reference blocks require source ids already in the Canvas source manifest; create attaches no sources. Never invent file or artifact references.",
     "Preview once after you create or revise a chart, treemap, design, or inline Canvas, revise to fix what its warnings or picture show, then reply. An unchanged document previews the same.",
@@ -1246,6 +1298,11 @@ type CanvasToolInput =
   | { readonly operation: "list" }
   | { readonly operation: "read"; readonly canvasId: string }
   | {
+      readonly operation: "comment";
+      readonly canvasId: string;
+      readonly comments: ReadonlyArray<AgentCanvasComment>;
+    }
+  | {
       readonly operation: "preview";
       readonly canvasId: string;
       readonly version?: number;
@@ -1416,6 +1473,88 @@ function choiceCandidateRefusal(
   return undefined;
 }
 
+const AGENT_COMMENT_ANCHOR_SHAPE =
+  '{"kind": "frame", "blockId", "frameId", "elementId"?} for a design frame or one of its layers, or {"kind": "block", "blockId"}';
+
+/** The comments an agent leaves, each a block or design frame anchor and a body. */
+function parseCommentInput(
+  record: Record<string, unknown>,
+): CanvasToolInput | { readonly error: string } {
+  const canvasId = record["canvasId"];
+  if (typeof canvasId !== "string") return { error: "A comment needs the canvasId it is on." };
+  const comments = record["comments"];
+  if (!Array.isArray(comments) || comments.length === 0 || comments.length > MAX_AGENT_COMMENTS) {
+    return {
+      error: `Send one to ${String(MAX_AGENT_COMMENTS)} comments, each { anchor, body }.`,
+    };
+  }
+  const parsed: AgentCanvasComment[] = [];
+  for (const [index, entry] of comments.entries()) {
+    const at = `Comment ${String(index + 1)}`;
+    if (typeof entry !== "object" || entry === null) {
+      return { error: `${at} is not { anchor, body }.` };
+    }
+    const body: unknown = Reflect.get(entry, "body");
+    if (
+      typeof body !== "string" ||
+      body.trim() === "" ||
+      body.trim().length > CANVAS_COMMENT_BODY_MAX_CHARS
+    ) {
+      return {
+        error: `${at} needs a body of 1 to ${String(CANVAS_COMMENT_BODY_MAX_CHARS)} characters.`,
+      };
+    }
+    let anchor: CanvasCommentAnchor;
+    try {
+      anchor = decodeCanvasCommentAnchor(Reflect.get(entry, "anchor"));
+    } catch {
+      return { error: `${at} needs an anchor: ${AGENT_COMMENT_ANCHOR_SHAPE}.` };
+    }
+    if (anchor.kind !== "frame" && anchor.kind !== "block") {
+      return { error: `${at} anchors to a ${anchor.kind}; use ${AGENT_COMMENT_ANCHOR_SHAPE}.` };
+    }
+    parsed.push({ anchor, body: body.trim() });
+  }
+  return { operation: "comment", canvasId, comments: parsed };
+}
+
+/**
+ * Why an agent's comment cannot stand on this version: each names a block it
+ * holds and, for a design, one of its frames and a layer that frame draws.
+ */
+export function agentCommentAnchorRefusal(
+  blocks: ReadonlyArray<CanvasBlock>,
+  comments: ReadonlyArray<AgentCanvasComment>,
+): string | undefined {
+  for (const [index, { anchor }] of comments.entries()) {
+    const at = `Comment ${String(index + 1)}`;
+    if (anchor.kind !== "frame" && anchor.kind !== "block") {
+      return `${at} anchors to a ${anchor.kind}; use ${AGENT_COMMENT_ANCHOR_SHAPE}.`;
+    }
+    const block = blocks.find((entry) => String(entry.blockId) === String(anchor.blockId));
+    if (block === undefined) {
+      return `${at} names block ${String(anchor.blockId)}, which this version does not hold.`;
+    }
+    if (anchor.kind === "block") continue;
+    if (block.kind !== "design") {
+      return `${at} names a frame of ${String(anchor.blockId)}, which is not a design.`;
+    }
+    const frame = block.frames.find((entry) => String(entry.frameId) === String(anchor.frameId));
+    if (frame === undefined) {
+      return `${at} names frame ${String(anchor.frameId)}, which ${String(anchor.blockId)} does not hold.`;
+    }
+    if (
+      anchor.elementId !== undefined &&
+      !readDesignFrameLayers(ensureDesignLayerIds(frame.html).html).some(
+        (layer) => layer.id === String(anchor.elementId),
+      )
+    ) {
+      return `${at} names layer ${String(anchor.elementId)}, which frame ${String(anchor.frameId)} does not draw.`;
+    }
+  }
+  return undefined;
+}
+
 function parseInput(inputJson: string): CanvasToolInput | { readonly error: string } {
   let raw: unknown;
   try {
@@ -1503,12 +1642,14 @@ function parseInput(inputJson: string): CanvasToolInput | { readonly error: stri
   }
   // Keeping a look or a template is the person's act; say so plainly, so
   // the agent asks them rather than reporting a save that never happened.
+  if (operation === "comment") return parseCommentInput(record);
   if (typeof operation === "string" && /^(?:save|keep|store)/i.test(operation)) {
     return { error: CANVAS_SAVE_REFUSAL };
   }
   if (operation !== "create" && operation !== "revise") {
     return {
-      error: "Canvas tool operation must be describe, list, read, create, revise, or preview.",
+      error:
+        "Canvas tool operation must be describe, list, read, create, revise, preview, or comment.",
     };
   }
   let designEdits: ReadonlyArray<CanvasDesignEdit> | undefined;
@@ -2123,6 +2264,63 @@ function canvasToolSet(options: {
           return { result: { error: CANVAS_READER_UNMARKED }, isError: true };
         }
         return previewToolResult(outcome, imagesInToolResults);
+      }
+
+      if (input.operation === "comment") {
+        const addAgentComments = options.port.addAgentComments;
+        if (addAgentComments === undefined) {
+          return { result: { error: "Comments are unavailable on this host." }, isError: true };
+        }
+        let canvasId;
+        try {
+          canvasId = decodeCanvasId(input.canvasId);
+        } catch {
+          return { result: { error: "That Canvas is unavailable." }, isError: true };
+        }
+        const current = options.port.canvas.get(canvasId, target.context, target.project);
+        if (current.kind !== "ready") {
+          return { result: { error: "That Canvas is unavailable." }, isError: true };
+        }
+        // A comment speaks for the Canvas's own thread, as its revisions do:
+        // another thread may read a Project's Canvas but not annotate it.
+        if (String(current.version.definition.provenance.threadId) !== options.originThreadId) {
+          return {
+            result: {
+              error: "Only the thread that made this Canvas, and its agents, can comment on it.",
+            },
+            isError: true,
+          };
+        }
+        const refusal = agentCommentAnchorRefusal(
+          current.version.definition.blocks,
+          input.comments,
+        );
+        if (refusal !== undefined) return { result: { error: refusal }, isError: true };
+        const outcome = addAgentComments({
+          canvasId,
+          context: target.context,
+          project: target.project,
+          author:
+            options.author ?? decodeCanvasActor({ kind: "agent", actorId: options.port.uuid() }),
+          comments: input.comments,
+          issuedAt: new Date().toISOString(),
+        });
+        if (outcome.kind === "denied") {
+          return {
+            result: {
+              error: outcome.message,
+              ...(outcome.commentIds.length === 0 ? {} : { kept: outcome.commentIds.length }),
+            },
+            isError: true,
+          };
+        }
+        return {
+          result: {
+            canvasId: input.canvasId,
+            sequence: current.version.sequence,
+            commented: outcome.commentIds.length,
+          },
+        };
       }
 
       if (

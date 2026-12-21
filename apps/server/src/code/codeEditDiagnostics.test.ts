@@ -901,6 +901,10 @@ describe("harness edit tools with CodeLanguageService", () => {
 
     let serverStdout: PassThrough | undefined;
     let firstUri = "";
+    let markOpened: () => void = () => undefined;
+    const opened = new Promise<void>((resolve) => {
+      markOpened = resolve;
+    });
     const service = new CodeLanguageService({
       authority: {
         readThread: (id) => (String(id) === String(thread.id) ? thread : undefined),
@@ -955,6 +959,7 @@ describe("harness edit tools with CodeLanguageService", () => {
             if (method === "textDocument/didOpen") {
               const doc = params?.textDocument as { uri: string; version: number } | undefined;
               if (doc !== undefined) firstUri = doc.uri;
+              markOpened();
               // Deliberately withhold version 1 publishDiagnostics so edit 1 times out.
               return;
             }
@@ -1028,10 +1033,14 @@ describe("harness edit tools with CodeLanguageService", () => {
       language: service,
       recordExternalContentIngestion: () => ({ kind: "ignored", reason: "not-tainting" }),
       uuid: () => "90000000-0000-4000-8000-000000000001",
-      timeoutMs: 30,
+      // The budget covers launching and initializing the server too, so leave a loaded
+      // runner room to open version 1 before the wait gives up.
+      timeoutMs: 300,
     });
     // Edit 1 opens version 1 and times out before any publishDiagnostics arrives.
     await expect(firstTimeout({ paths: ["a.ts"] })).resolves.toBeUndefined();
+    // Edit 2 must change an open document, not open it afresh at version 1.
+    await opened;
 
     // Edit 2 updates the file on disk and waits for version 2 diagnostics.
     writeFileSync(join(checkout, "a.ts"), "BROKEN;\n");

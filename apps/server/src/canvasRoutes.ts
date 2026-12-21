@@ -27,6 +27,7 @@ import type { CanvasShareImageStore } from "./canvas/canvasShareImageStore";
 import {
   buildCanvasDocx,
   buildCanvasSpreadsheetXlsx,
+  canvasDesignPageData,
   canvasMockupsTsx,
   canvasExportStem,
   importCanvasHtmlPage,
@@ -182,6 +183,7 @@ import {
   type CanvasConnectorAppRunGrant,
   type CanvasDesignRunTickets,
 } from "./canvas/canvasDesignPage";
+import { loadCanvasJsxTransform } from "./canvas/canvasDesignJsx";
 import type { CanvasNetworkAccessService } from "./canvas/canvasNetworkAccessService";
 import {
   canvasNetworkPreflightResponse,
@@ -3821,6 +3823,9 @@ async function renderCanvasHtmlFileForReader(
       if (faces.length > 0) designFonts.set(String(block.blockId), faces);
     }
   }
+  // A running design's JSX is written as script, so the transform loads
+  // before the file is drawn, as on every other path that draws one.
+  await loadCanvasJsxTransform(definition.blocks);
   const rendered = renderCanvasHtmlFile(definition, {
     frames: "as-written",
     ...(frameTheme === undefined ? {} : { frameTheme }),
@@ -3891,6 +3896,9 @@ async function issueDesignRun(
     startFrameId: String(startFrameId),
     block,
     provenance: definition.provenance,
+    // The tables and sheets it reads come from this same version, which the
+    // reader was just allowed to read.
+    ...(block.data === undefined ? {} : { data: canvasDesignPageData(block, definition.blocks) }),
     // A paired device's page never carries the mark, whatever the switch says:
     // the proxy answers on this machine's loopback host, for a frame here.
     ...(reader.kind === "window" && dependencies.canvasNetwork?.access.isAllowed(input.canvasId)
@@ -4222,6 +4230,7 @@ async function serveDesignPage(
     dependencies.resolveDesignFonts !== undefined
       ? await dependencies.resolveDesignFonts(fontTarget, grant.provenance)
       : undefined;
+  await loadCanvasJsxTransform([grant.block]);
   return new Response(
     renderCanvasDesignPage(
       grant.block,
@@ -4230,6 +4239,7 @@ async function serveDesignPage(
       networkBase,
       fonts,
       grant.frameTheme,
+      grant.data,
     ),
     {
       status: 200,

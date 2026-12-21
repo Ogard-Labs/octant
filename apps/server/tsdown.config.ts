@@ -32,6 +32,10 @@ export default defineConfig([
         // spoke webhooks; bundle it and its @noble/* dependencies so packaged
         // desktop and headless builds do not need extra external packages.
         /^@noble\//,
+        // Sucrase turns a running design's JSX into script. Bundle it so the
+        // packaged app needs no extra external package; its one dynamic
+        // import keeps it in a chunk that loads only for a design with JSX.
+        /^sucrase(?:\/|$)/,
       ],
       onlyBundle: false,
     },
@@ -93,6 +97,16 @@ export default defineConfig([
       },
       { from: "../../node_modules/animejs/dist/bundles/anime.umd.min.js", to: "dist/canvas-kit" },
       { from: "../../node_modules/animejs/LICENSE.md", to: "dist/canvas-kit/licenses/animejs" },
+      { from: "../../node_modules/react/cjs/react.production.js", to: "dist/canvas-kit" },
+      { from: "../../node_modules/scheduler/cjs/scheduler.production.js", to: "dist/canvas-kit" },
+      { from: "../../node_modules/react-dom/cjs/react-dom.production.js", to: "dist/canvas-kit" },
+      {
+        from: "../../node_modules/react-dom/cjs/react-dom-client.production.js",
+        to: "dist/canvas-kit",
+      },
+      { from: "../../node_modules/react/LICENSE", to: "dist/canvas-kit/licenses/react" },
+      { from: "../../node_modules/react-dom/LICENSE", to: "dist/canvas-kit/licenses/react-dom" },
+      { from: "../../node_modules/scheduler/LICENSE", to: "dist/canvas-kit/licenses/scheduler" },
     ],
   },
   // These entry points are copied by content hash into private host storage.

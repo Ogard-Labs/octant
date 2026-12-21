@@ -40,6 +40,7 @@ import {
   type CanvasMockupBranch,
 } from "@octant/domain/canvas-mockup-outline";
 import { layoutCanvasMap } from "@octant/domain/canvas-map-layout";
+import { layoutCanvasWhiteboard } from "@octant/domain/canvas-whiteboard-layout";
 
 /**
  * Drawing an artifact, once.
@@ -93,6 +94,7 @@ const DRAWN_KINDS = new Set<CanvasBlock["kind"]>([
   "video",
   "spreadsheet",
   "map",
+  "whiteboard",
 ]);
 
 export interface ArtifactThumbnailPalette {
@@ -290,6 +292,8 @@ function drawBlock(
       return { markup: math(block, y, width, palette, canvasWidth), height: 20 };
     case "map":
       return { markup: mapThumbnail(block, y, width, palette), height: 56 };
+    case "whiteboard":
+      return { markup: whiteboardThumbnail(block, y, width, palette), height: 56 };
     case "code-excerpt":
     case "pseudocode":
     case "diff":
@@ -1601,6 +1605,52 @@ function mapThumbnail(
     const cy = sy(marker.y);
     parts.push(
       `<circle cx="${String(cx)}" cy="${String(cy)}" r="3.5" fill="${palette.accent}" stroke="${palette.background}" stroke-width="1"/>`,
+    );
+  }
+  return parts.join("");
+}
+
+/**
+ * A whiteboard thumbnail: its sections as faint areas, its connectors as
+ * hairlines, and its notes and shapes as small tiles where the board places
+ * them, scaled to fit, so the picture reads as clusters rather than words.
+ */
+function whiteboardThumbnail(
+  block: Extract<CanvasBlock, { readonly kind: "whiteboard" }>,
+  y: number,
+  width: number,
+  palette: ArtifactThumbnailPalette,
+): string {
+  const height = 56;
+  const layout = layoutCanvasWhiteboard(block);
+  const { bounds } = layout;
+  const scale = Math.min(width / Math.max(1, bounds.width), height / Math.max(1, bounds.height));
+  const left = PADDING + (width - bounds.width * scale) / 2;
+  const top = y + (height - bounds.height * scale) / 2;
+  const sx = (px: number) => Math.round((left + (px - bounds.x) * scale) * 10) / 10;
+  const sy = (py: number) => Math.round((top + (py - bounds.y) * scale) * 10) / 10;
+  const sw = (edge: number) => Math.max(1, Math.round(edge * scale * 10) / 10);
+  const parts: string[] = [];
+  for (const { box } of layout.sections.slice(0, 12)) {
+    parts.push(
+      `<rect x="${String(sx(box.x))}" y="${String(sy(box.y))}" width="${String(sw(box.width))}" height="${String(sw(box.height))}" rx="2" fill="${palette.muted}" opacity="0.14"/>`,
+    );
+  }
+  for (const { from, to } of layout.connectors.slice(0, 40)) {
+    parts.push(
+      `<line x1="${String(sx(from.x))}" y1="${String(sy(from.y))}" x2="${String(sx(to.x))}" y2="${String(sy(to.y))}" stroke="${palette.muted}" stroke-width="0.8"/>`,
+    );
+  }
+  for (const { item, box } of layout.items.slice(0, 80)) {
+    if (item.type === "text") {
+      parts.push(
+        `<rect x="${String(sx(box.x))}" y="${String(sy(box.y))}" width="${String(sw(box.width))}" height="2" rx="1" fill="${palette.ink}" opacity="0.55"/>`,
+      );
+      continue;
+    }
+    const note = item.type === "note";
+    parts.push(
+      `<rect x="${String(sx(box.x))}" y="${String(sy(box.y))}" width="${String(sw(box.width))}" height="${String(sw(box.height))}" rx="${note ? "1" : "3"}" fill="${note ? palette.accent : "none"}"${note ? ' opacity="0.4"' : ` stroke="${palette.accent}" stroke-width="0.8"`}/>`,
     );
   }
   return parts.join("");

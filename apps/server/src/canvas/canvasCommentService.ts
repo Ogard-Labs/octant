@@ -81,6 +81,21 @@ export interface CanvasCommentAgentRequestView {
   readonly canvasSequence: number;
 }
 
+/** One comment an agent leaves: where it is anchored and what it says. */
+export interface AgentCanvasComment {
+  readonly anchor: CanvasCommentAnchor;
+  readonly body: string;
+}
+
+/** What became of an agent's comments; a refusal names the ones already kept. */
+export type AgentCanvasCommentOutcome =
+  | { readonly kind: "accepted"; readonly commentIds: ReadonlyArray<string> }
+  | {
+      readonly kind: "denied";
+      readonly message: string;
+      readonly commentIds: ReadonlyArray<string>;
+    };
+
 type JournalPort = Pick<Journal, "append" | "replayAggregateType">;
 
 export interface CanvasCommentServiceOptions {
@@ -283,6 +298,97 @@ export class CanvasCommentService {
       // The comment is journaled here; carrying it elsewhere cannot unwind it.
     }
     return { kind: "accepted", canvasId, sequence: next.sequence };
+  }
+
+  /**
+   * Journal comments the agent of the Canvas's owning thread leaves, such as
+   * a critique's findings. The Canvas tool has already checked that the
+   * thread owns the Canvas and that every anchor names a part of the head;
+   * this checks the workspace may reach the Canvas, as a person's comment is
+   * checked, and keeps each as the agent's own against the head version. They
+   * are made on this computer, so they carry the host as their origin and go
+   * to the person's other computers like any comment made here.
+   */
+  addAgentComments(input: {
+    readonly canvasId: CanvasId;
+    readonly context: CanvasAuthorizationContext;
+    readonly project: CanvasProjectRecord | undefined;
+    readonly author: CanvasActor;
+    readonly comments: ReadonlyArray<AgentCanvasComment>;
+    readonly issuedAt: string;
+  }): AgentCanvasCommentOutcome {
+    const entry = this.#projection.getById(input.canvasId);
+    if (entry === undefined) {
+      return { kind: "denied", message: "That Canvas is unavailable.", commentIds: [] };
+    }
+    if (!this.#authorize(entry, input.context, input.project) || input.author.kind !== "agent") {
+      return {
+        kind: "denied",
+        message: "Canvas comments are not authorized in this workspace.",
+        commentIds: [],
+      };
+    }
+    const before = this.#stateFor(input.canvasId);
+    if (before.comments.length + input.comments.length > CANVAS_MAX_COMMENTS_PER_CANVAS) {
+      return {
+        kind: "denied",
+        message: `This Canvas holds ${String(before.comments.length)} comments of the ${String(CANVAS_MAX_COMMENTS_PER_CANVAS)} it may; leave fewer.`,
+        commentIds: [],
+      };
+    }
+    const context =
+      entry.currentVersion.versionId === undefined
+        ? {}
+        : {
+            context: {
+              versionId: entry.currentVersion.versionId,
+              sequence: entry.currentVersion.sequence,
+            },
+          };
+    const commentIds: string[] = [];
+    for (const item of input.comments) {
+      const state = this.#stateFor(input.canvasId);
+      const commentId = this.#uuid();
+      const admitted = admitCanvasCommentCommand(
+        {
+          kind: "canvas-comment-add",
+          canvasId: input.canvasId,
+          commentId,
+          anchor: item.anchor,
+          author: input.author,
+          body: item.body,
+          expectedSequence: state.sequence,
+          issuedAt: input.issuedAt,
+          ...context,
+        },
+        state,
+        { kind: "host" },
+      );
+      if (admitted.kind === "rejected") {
+        return { kind: "denied", message: admitted.message, commentIds };
+      }
+      const event = toCommentEvent(admitted.event);
+      try {
+        this.#append(input.canvasId, state, event);
+      } catch (error) {
+        if (error instanceof ConcurrencyConflict || error instanceof DuplicateEventIdentity) {
+          return {
+            kind: "denied",
+            message: "Canvas comments changed on the host; read the Canvas and try again.",
+            commentIds,
+          };
+        }
+        throw error;
+      }
+      this.#state.set(String(input.canvasId), applyCanvasCommentEvent(state, event));
+      try {
+        this.#committed?.(input.canvasId, event);
+      } catch {
+        // The comment is journaled here; carrying it elsewhere cannot unwind it.
+      }
+      commentIds.push(commentId);
+    }
+    return { kind: "accepted", commentIds };
   }
 
   /**

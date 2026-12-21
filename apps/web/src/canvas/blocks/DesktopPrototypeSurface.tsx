@@ -200,6 +200,7 @@ export function DesktopPrototypeSurface({
   onBridge,
   onGone,
   onLeave,
+  onPainted,
 }: {
   readonly src: string;
   /** The page's size in its own pixels. */
@@ -218,13 +219,15 @@ export function DesktopPrototypeSurface({
   readonly onGone: () => void;
   /** The person pressed the reserved shortcut to leave the prototype. */
   readonly onLeave: () => void;
+  /** The surface drew a frame of the page. */
+  readonly onPainted?: () => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [surfaceId] = useState(() => crypto.randomUUID());
   const [cursor, setCursor] = useState("default");
   // The latest callbacks and size, so a new render does not reopen the page.
-  const latest = useRef({ onBridge, onGone, width, height, connectorApp });
-  latest.current = { onBridge, onGone, width, height, connectorApp };
+  const latest = useRef({ onBridge, onGone, onPainted, width, height, connectorApp });
+  latest.current = { onBridge, onGone, onPainted, width, height, connectorApp };
 
   // Opening redeems the page's single-use ticket, so the page is opened once
   // for this element. An effect that is cleaned up and run again at once, as
@@ -247,7 +250,9 @@ export function DesktopPrototypeSurface({
       if (event?.kind === "gone") latest.current.onGone();
       else if (event?.kind === "bridge") latest.current.onBridge(event.payload, surfaceId);
       else if (event?.kind === "cursor") setCursor(CURSORS[event.cursor] ?? "default");
-      else if (event?.kind === "frame") paint(canvasRef.current, event);
+      else if (event?.kind === "frame" && paint(canvasRef.current, event)) {
+        latest.current.onPainted?.();
+      }
       if (isFrameOf(value, surfaceId)) {
         void bridge?.acknowledgeCanvasPrototypeFrame?.(surfaceId).catch(() => undefined);
       }
@@ -423,18 +428,22 @@ export function DesktopPrototypeSurface({
   );
 }
 
-/** Paints a changed rectangle; a frame of a new size starts the canvas over. */
+/**
+ * Paints a changed rectangle, and says whether it drew; a frame of a new size
+ * starts the canvas over.
+ */
 function paint(
   canvas: HTMLCanvasElement | null,
   frame: Extract<DesktopPrototypeEvent, { kind: "frame" }>,
-): void {
-  if (canvas === null || frame.width === 0 || frame.height === 0) return;
+): boolean {
+  if (canvas === null || frame.width === 0 || frame.height === 0) return false;
   if (canvas.width !== frame.frameWidth || canvas.height !== frame.frameHeight) {
     canvas.width = frame.frameWidth;
     canvas.height = frame.frameHeight;
   }
   const context = canvas.getContext("2d");
-  if (context === null) return;
+  if (context === null) return false;
   const pixels = new Uint8ClampedArray(frame.pixels);
   context.putImageData(new ImageData(pixels, frame.width, frame.height), frame.x, frame.y);
+  return true;
 }

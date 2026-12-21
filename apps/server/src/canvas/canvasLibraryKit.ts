@@ -87,7 +87,7 @@ function loadLibrary(
 ): CanvasLibraryKitScript {
   const texts: string[] = [];
   for (const file of entry.files) {
-    const got = readPinned(reader, entry.packageName, file);
+    const got = readPinned(reader, file.packageName ?? entry.packageName, file);
     if (got.kind !== "read") {
       return {
         kind: "refused",

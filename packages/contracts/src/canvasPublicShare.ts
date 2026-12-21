@@ -21,6 +21,12 @@ import {
   CANVAS_SHARE_DECK_KIT_REQUIREMENT,
   canvasShareRunningKitIsAdmitted,
   CANVAS_SHARE_RUNNING_KIT_REQUIREMENT,
+  canvasShareReactPrototypesIsAdmitted,
+  CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT,
+  canvasShareWhiteboardIsAdmitted,
+  CANVAS_SHARE_WHITEBOARD_REQUIREMENT,
+  canvasShareDesignDataIsAdmitted,
+  CANVAS_SHARE_DESIGN_DATA_REQUIREMENT,
   isCanvasShareSafeText,
 } from "./canvasShare";
 import { CanvasDesignBrand } from "./canvasBrand";
@@ -180,6 +186,19 @@ export const CanvasPublicShareDocument = Schema.Struct({
       document.shareSchemaVersion >= CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION ||
       document.document === undefined,
     { message: "A shared document header, figures, or notes require Canvas share version 25." },
+  ),
+  Schema.makeFilter(
+    (document) =>
+      canvasShareReactPrototypesIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_REACT_PROTOTYPES_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareWhiteboardIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_WHITEBOARD_REQUIREMENT },
+  ),
+  Schema.makeFilter(
+    (document) => canvasShareDesignDataIsAdmitted(document.blocks, document.shareSchemaVersion),
+    { message: CANVAS_SHARE_DESIGN_DATA_REQUIREMENT },
   ),
   Schema.makeFilter((document) => canvasShareImagesAreConsistent(document), {
     message:

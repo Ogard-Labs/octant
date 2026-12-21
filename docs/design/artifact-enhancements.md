@@ -5,8 +5,11 @@
 5, the document editor, 6, sheets, and 7, dashboards, are built, and so are
 parts of 8 (the deck's PowerPoint export, PDF, and selectable slide text, and
 PDF for every other artifact), of 9 (the library kit and brand on running
-designs), and of 10 (quick starts, imports, addressing comments, and copying
-out); nothing else here is.** [Canvas](canvas.md),
+designs), of 10 (quick starts, imports, addressing comments, and copying
+out), of 11 and 12 (Design Studio), of 13 (the whiteboard, the formula bar,
+and chart from a selection), and of 14 (motion, recording, and running
+designs that read the Canvas's own tables and sheets); nothing else here
+is.** [Canvas](canvas.md),
 [Canvas visuals](canvas-visuals.md), [Project design systems](design-systems.md), and
 [Canvas public links](canvas-public-links.md) own every shipped rule, and those
 rules hold until a phase ships. When a phase ships, its rules move into the
@@ -580,9 +583,11 @@ chart types, data stories, and explorables remain.
   fields, and print, exports, and shares draw every state in order.
 - **Explorables.** A visualization that needs its own interaction (a simulation,
   a custom D3 graphic) is a running design built with the library kit. It may
-  read the Canvas's own sheets and tables through the bridge, read-only, so it
-  stays in step with the numbers. That read is a new bridge capability, and the
-  threat model is updated for it before it is built.
+  read the Canvas's own sheets and tables, read-only, so it stays in step with
+  the numbers. That read is built (phase 14), after its threat model update
+  (F25). It is not a request over the bridge: the host writes the values into
+  the page when it draws it, from the version the reader may read, so the page
+  asks for nothing and the bridge gains no message.
 
 ## Diagrams and boards
 
@@ -594,11 +599,11 @@ chart types, data stories, and explorables remain.
 
 ## Design Studio for designs and prototypes
 
-Design Studio today edits static frames on an artboard with layers, an
-inspector, fonts, comments, agent presence, and restore before a turn
+Design Studio edits frames on an artboard with layers, an inspector, fonts,
+comments, agent presence, and restore before a turn
 ([Canvas: Design Studio](canvas.md#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing)).
-Running prototypes never open there. The aim is one studio where a person
-mocks up, designs, and prototypes with agents, from a first sketch to a
+Phases 11 and 12 built its first two parts, marked below. The aim is one studio where a
+person mocks up, designs, and prototypes with agents, from a first sketch to a
 clickable app and a handoff to code.
 
 **One studio for every tier**
@@ -619,8 +624,10 @@ clickable app and a handoff to code.
 - **Point, select, and prompt.** Several layers or frames, or a region drawn
   with a lasso, can be selected and sent to the agent with a prompt. The person
   can also draw marks (an arrow, a circle, a scribble, a short note) over a
-  frame. The marks travel with the prompt as a picture and as the anchors they
-  cover, and they are never saved into the design.
+  frame. The marks travel with the prompt as their shapes in frame pixels and
+  as the anchors they cover, and they are never saved into the design (built).
+  Sending a picture of the marks too remains: a Canvas tab has no way yet to
+  attach an image to the owning thread's turn.
 - **Explore directions in parallel.** **Explore** asks for two to five
   directions, each with its own short brief and its own provider and model from
   the new-thread picker. Each runs as its own thread and writes a named
@@ -640,9 +647,10 @@ clickable app and a handoff to code.
   placed as instances that name it in a
   `data-octant-component` attribute. Editing a component
   updates every instance, an instance may override slot text and the styles its
-  component exposes, and an instance can be detached. The Project's design
-  system components and the frame kit's appear in an **Assets** panel, and
-  `describe` teaches agents to use them.
+  component exposes, and an instance can be detached. The design's own
+  components appear in the **Assets** panel, which also makes a layer a
+  component, and lists the Project design system's components for the
+  agent to build, and `describe` teaches agents to use them (built).
 - **Page sections in the kit.** The frame kit gains token-only section patterns
   for pages: hero, feature grid, testimonial, pricing, FAQ, and footer, so a
   landing page starts from the same rhythm a deck does.
@@ -657,21 +665,28 @@ clickable app and a handoff to code.
 **Prototyping**
 
 - **Interactions without code.** A **Prototype** tab connects a layer to a
-  frame by dragging. In a static design this writes a fragment link. In a flow
-  it adds a transition, an overlay, or a step with the flow block's existing
-  overlay, validation, and loading patterns. Play runs it.
+  frame. In a static design this writes a fragment link (built, with a frame
+  picker). Connecting by dragging, and in a flow a transition, an overlay, or a
+  step with the flow block's existing overlay, validation, and loading
+  patterns, remain. Play runs it.
 - **React prototypes.** An agent may write a running design as React
   components in JSX, because that is what agents write best. The host turns the
   JSX into plain script with a pinned transform (Sucrase, MIT) when it serves the
   page, and React (MIT) comes from the library kit. The running tier, its
-  policy, and its containment are unchanged.
+  policy, and its containment are unchanged (built).
 - **Preview on a phone.** **Open on phone** sends the prototype to a paired
   phone, or shows a QR code that the phone app reads, using the installed QR
   library. The phone already opens a design page by single-use ticket in its
-  sandboxed web view.
+  sandboxed web view. The QR code of the owning thread's address is built;
+  sending to a paired phone remains.
 - **Record a walkthrough.** Play and Run can be recorded to a video file in the
   host's browser with WebCodecs, muxed by a pinned muxer whose licence passes
-  the library check, so a prototype can be shown where it cannot run.
+  the library check, so a prototype can be shown where it cannot run. Run in
+  the desktop app is built
+  ([Canvas: Motion, recording, and the Canvas's own data](canvas.md#motion-recording-and-the-canvass-own-data)),
+  with the runtime's own media recorder on the canvas the desktop paints, which
+  writes MP4 or WebM itself, so no muxer or other dependency was needed. Play,
+  and Run in a browser, whose sandboxed frame the window cannot read, remain.
 
 **Handing off**
 
@@ -681,15 +696,22 @@ clickable app and a handoff to code.
   ordinary authority.
 - **Export.** Selected frames export as one PDF or as PNGs, and **Copy as PNG**
   copies one frame. HTML export and **Save mockups as TSX** stay as they are.
+  One PDF of the chosen frames, a sheet each at its own size, is built; PNGs of
+  chosen frames remain, because the journaled export names no frames yet.
 - **Brand on running designs** and the **library kit**, as above (built in
   phase 9).
 
 _Rationale:_ every studio capability is either an edit the host already knows
 how to journal (layer edits, directions, comments, flows) or a running page
 under today's containment. Nothing here gives a frame new authority except the
-read-only data bridge for explorables, which waits for its threat model update.
+Canvas's own tables and sheets for explorables and data apps, which the host
+writes into the page as frozen values (threat model F25, built in phase 14).
 
 ## New artifact kinds
+
+The whiteboard was built in phase 13
+([Canvas: Whiteboard block](canvas.md#whiteboard-block)); placing images on a
+board remains.
 
 - **Whiteboards.** A freeform board for working ideas out with agents: sticky
   notes, text, shapes, connectors, images, and named sections on an infinite
@@ -702,10 +724,12 @@ read-only data bridge for explorables, which waits for its threat model update.
   chart) is a running design with a timeline, built with the animation library
   in the kit, and exported to video by the same recording path as a prototype
   walkthrough. It sits in the library as a video artifact, with its source kept
-  so an agent can revise it.
-- **Data apps.** A prototype that reads the Canvas's own sheets through the
-  read-only bridge, so a small calculator, planner, or explorer works on the
-  person's real numbers without leaving the document.
+  so an agent can revise it. Built in phase 14: a running design's `motion`
+  gives its length, and Record video in the desktop app records it.
+- **Data apps.** A prototype that reads the Canvas's own sheets, read-only, so
+  a small calculator, planner, or explorer works on the person's real numbers
+  without leaving the document. Built in phase 14 as a running design's
+  `data`.
 
 ## Media and the rest
 
@@ -792,13 +816,15 @@ that changes what people can do links a user guide PR.
 6. **Sheets (built).** formula.js, grid interaction, validation, formats,
    sheet look, data bars, styled XLSX, and sheet checks, at Canvas schema
    version 41. A share leaves validation, banding, and data bars on the host
-   and carries totals as a row, so it stays at share version 25. Per-cell
-   formats, the agent's targeted sheet edits for the new fields (it sets them
-   with `blockEdits`), and tone conditional formats in the XLSX remain.
+   and carries totals as a row, so it needs no share version of its own.
+   Per-cell formats, the agent's targeted sheet edits for the new fields (it
+   sets them with `blockEdits`), and tone conditional formats in the XLSX
+   remain.
 7. **Dashboards (built).** Filters, drill, small multiples, and chart checks,
    at Canvas schema version 42; a share leaves filters and small multiples on
-   the host, so it stays at share version 25. Filters in the share viewer, a
-   check for overlapping labels, and a drill from a metric or table remain.
+   the host, so it needs no share version of its own either. Filters in the
+   share viewer, a check for overlapping labels, and a drill from a metric or
+   table remain.
 8. **PowerPoint export, PDF for every artifact, and selectable PDF frames (in
    part).** The deck parts are built: the PowerPoint export of slide pictures,
    the deck PDF at one 16:9 page per slide, and selectable slide text where
@@ -821,19 +847,30 @@ that changes what people can do links a user guide PR.
     dependency of the domain. Quick starts in the Artifacts library header,
     composer commands, actions on a selection, suggestions, comments on several
     parts, and Copy as PNG for frames, slides, and diagrams remain.
-11. **Design Studio, first part.** Design and Run, pages, responsive views,
-    point and prompt with marks, parallel directions, critique, starting from a
-    picture or page, page sections, icons and generated images in place, size
-    presets, interactions without code, phone preview, Build in Code, and
-    selected-frame export. No new dependency.
-12. **Design Studio, second part.** Components and instances, and React
-    prototypes with their pinned transform.
+11. **Design Studio, first part (built).** Design and Run, pages, responsive
+    views, point and prompt with marks, parallel directions, critique, starting
+    from a picture or page, page sections, icons and generated images in place,
+    size presets, fragment links from the Prototype tab, the phone's QR code,
+    Build in Code, and one PDF of chosen frames. No new dependency and no schema
+    change. A picture of the marks, dragging to connect and flow transitions,
+    sending to a paired phone, and PNGs of chosen frames remain.
+12. **Design Studio, second part (built).** Components and instances at Canvas
+    schema 43, and React prototypes with their pinned transform at Canvas
+    schema 44 and share version 26. New dependencies: React 19.3.1 (MIT) in the
+    library kit, with `react-dom` and `scheduler`, and Sucrase 3.35.1 (MIT) in
+    the server.
 13. **Whiteboards, more charts, data stories, and sheet tools (in part).**
-    The formula bar and chart from a selection are built, with no Canvas
-    schema change. The `whiteboard` block, waterfall, bullet, and slope
-    charts, data stories, named ranges, and summaries remain.
-14. **Motion, recording, explorables, and data apps,** after the threat model
-    update for the read-only data bridge.
+    The `whiteboard` block is built, at Canvas schema 45 and share version 27,
+    with no new dependency, and so are the formula bar and chart from a
+    selection, with no Canvas schema change. Images on a board, waterfall,
+    bullet, and slope charts, data stories, named ranges, and summaries remain.
+14. **Motion, recording, explorables, and data apps (built),** after the
+    threat model update (F25 and F26). Motion at Canvas schema 46, with no
+    share version, and the Canvas's own tables and sheets in a running design
+    at Canvas schema 47 and share version 28. No new dependency: recording uses
+    the runtime's own media recorder instead of WebCodecs and a muxer, and the
+    data is written into the page as values rather than asked for over the
+    bridge. Recording Play, and recording in a browser, remain.
 
 ## Decisions
 

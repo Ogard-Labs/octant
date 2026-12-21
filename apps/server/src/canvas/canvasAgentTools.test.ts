@@ -83,6 +83,7 @@ describe("createCanvasAgentTools", () => {
       "create",
       "revise",
       "preview",
+      "comment",
     ]);
     for (const word of ["export", "share", "publish", "public-link"]) {
       expect(schema).not.toContain(`"${word}"`);
@@ -495,6 +496,10 @@ describe("createCanvasAgentTools", () => {
     expect(design.brandKit).toEqual(brandKit);
     expect(design.guidance?.design).toContain('"theme": "brand"');
     expect(design.guidance?.design).toContain("--brand-");
+    // Components and React prototypes are taught where a design is.
+    expect(design.guidance?.design).toContain('data-octant-component="card"');
+    expect(design.guidance?.design).toContain('<script type="text/jsx">');
+    expect(design.guidance?.design).toContain('"react" (React 19.3.1');
 
     const overview = (
       await set.execute({
@@ -2129,6 +2134,133 @@ describe("createCanvasAgentTools", () => {
     expect((strayed.result as { warning: string }).warning).toContain("title");
   });
 
+  it("keeps the owning thread's critique as the agent's comments anchored to layers it draws", async () => {
+    const canvasId = "77777777-7777-4777-8777-777777777778";
+    const design = {
+      blockId: "landing",
+      schemaVersion: 1,
+      kind: "design",
+      title: "Landing",
+      size: "desktop",
+      frames: [
+        {
+          frameId: "home",
+          title: "Home",
+          html: '<section data-octant-id="hero"><h1 data-octant-id="title">Plan</h1></section>',
+        },
+      ],
+    };
+    const ownedCanvas = (owner: string) => ({
+      create: vi.fn(),
+      revise: vi.fn(),
+      get: vi.fn(() => ({
+        kind: "ready",
+        version: {
+          sequence: 5,
+          definition: {
+            title: "Landing",
+            blocks: [design],
+            presentation: "sidebar",
+            provenance: { mode: "chat", threadId: owner },
+          },
+        },
+      })),
+    });
+    const addAgentComments = vi.fn((input: { readonly comments: ReadonlyArray<unknown> }) => ({
+      kind: "accepted" as const,
+      commentIds: input.comments.map((_, index) => `comment-${String(index)}`),
+    }));
+    const { set } = tools({ canvas: ownedCanvas(threadId), addAgentComments });
+    const findings = [
+      {
+        anchor: { kind: "frame", blockId: "landing", frameId: "home", elementId: "title" },
+        body: "Hierarchy: the title is no larger than the body; set it to 64px.",
+      },
+      {
+        anchor: { kind: "frame", blockId: "landing", frameId: "home" },
+        body: "Spacing: 8px rhythm.",
+      },
+      { anchor: { kind: "block", blockId: "landing" }, body: "Contrast passes." },
+    ];
+    const kept = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "comment", canvasId, comments: findings }),
+    });
+    expect(kept.isError).not.toBe(true);
+    expect(kept.result).toEqual({ canvasId, sequence: 5, commented: 3 });
+    expect(addAgentComments).toHaveBeenCalledOnce();
+    expect(addAgentComments.mock.calls[0]?.[0]).toMatchObject({
+      author: { kind: "agent" },
+      comments: findings,
+    });
+
+    const refusedWith = async (comments: unknown, owner = threadId) => {
+      const calls = addAgentComments.mock.calls.length;
+      const outcome = await tools({ canvas: ownedCanvas(owner), addAgentComments }).set.execute({
+        name: CANVAS_TOOL_NAME,
+        inputJson: JSON.stringify({ operation: "comment", canvasId, comments }),
+      });
+      expect(outcome.isError).toBe(true);
+      expect(addAgentComments.mock.calls.length).toBe(calls);
+      return (outcome.result as { error: string }).error;
+    };
+    // A layer the frame does not draw, a frame the design does not hold, a
+    // block the version does not hold, and an anchor kind an agent may not use.
+    expect(
+      await refusedWith([
+        {
+          anchor: { kind: "frame", blockId: "landing", frameId: "home", elementId: "cta" },
+          body: "Make it bigger",
+        },
+      ]),
+    ).toContain("layer cta");
+    expect(
+      await refusedWith([
+        { anchor: { kind: "frame", blockId: "landing", frameId: "pricing" }, body: "Tighten" },
+      ]),
+    ).toContain("frame pricing");
+    expect(
+      await refusedWith([{ anchor: { kind: "block", blockId: "gone" }, body: "Remove" }]),
+    ).toContain("block gone");
+    expect(
+      await refusedWith([
+        {
+          anchor: { kind: "region", blockId: "landing", x: 0, y: 0, width: 10, height: 10 },
+          body: "Here",
+        },
+      ]),
+    ).toMatch(/anchor/);
+    expect(
+      await refusedWith([{ anchor: { kind: "block", blockId: "landing" }, body: " " }]),
+    ).toContain("body");
+    expect(await refusedWith([])).toContain("one to 12");
+    expect(
+      await refusedWith(
+        Array.from({ length: 13 }, () => ({
+          anchor: { kind: "block", blockId: "landing" },
+          body: "Again",
+        })),
+      ),
+    ).toContain("one to 12");
+    // A thread that can read the Canvas but did not make it does not annotate it.
+    expect(
+      await refusedWith(
+        [{ anchor: { kind: "block", blockId: "landing" }, body: "Mine now" }],
+        "99999999-9999-4999-8999-999999999999",
+      ),
+    ).toContain("Only the thread that made this Canvas");
+
+    // A host without comments refuses rather than pretending to keep them.
+    const without = await tools({ canvas: ownedCanvas(threadId) }).set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "comment", canvasId, comments: findings }),
+    });
+    expect(without).toMatchObject({
+      isError: true,
+      result: { error: "Comments are unavailable on this host." },
+    });
+  });
+
   it("refuses a revision that does not say which version it read", async () => {
     const { revise, set } = tools();
 
@@ -2293,6 +2425,19 @@ describe("createCanvasAgentTools", () => {
       properties: Record<string, unknown>;
     };
     expect(definition.properties).toHaveProperty("designEdits");
+  });
+
+  it("teaches an agent to make an animation and to read the Canvas's tables from a prototype", async () => {
+    const { set } = tools();
+    const described = await set.execute({
+      name: CANVAS_TOOL_NAME,
+      inputJson: JSON.stringify({ operation: "describe", blockKinds: ["design"] }),
+    });
+    const { guidance } = described.result as { guidance: Record<string, string> };
+    expect(guidance.design).toContain('"motion": {"seconds": 8}');
+    expect(guidance.design).toContain("prefers-reduced-motion");
+    expect(guidance.design).toContain('octant.data("sales")');
+    expect(guidance.design).toContain("the page cannot change them");
   });
 
   it("reports a refusal from the Canvas service rather than a silent success", async () => {

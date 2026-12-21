@@ -98,6 +98,21 @@ export function canvasDigest(definition: CanvasDefinition): CanvasDigest {
       ],
     };
   }
+  const board = blocks.find(
+    (block): block is Extract<Block, { kind: "whiteboard" }> => block.kind === "whiteboard",
+  );
+  if (board !== undefined) {
+    const notes = board.items.filter((item) => item.type === "note").length;
+    const sections = board.sections?.length ?? 0;
+    return {
+      kind: "diagram",
+      label: "Whiteboard",
+      facts: [
+        `${String(notes)} ${notes === 1 ? "note" : "notes"}`,
+        ...(sections > 0 ? [`${String(sections)} ${sections === 1 ? "section" : "sections"}`] : []),
+      ],
+    };
+  }
   if (
     blocks.some(
       (block) =>

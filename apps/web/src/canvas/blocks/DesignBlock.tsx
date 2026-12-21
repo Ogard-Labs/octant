@@ -10,12 +10,14 @@ import {
   useState,
   type CSSProperties,
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
   type SyntheticEvent,
 } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  CircleDot,
   Maximize,
   Minimize,
   Pencil,
@@ -69,6 +71,14 @@ import {
   type DesignRunRuntime,
 } from "./designRunningFrame";
 import { DesktopPrototypeSurface } from "./DesktopPrototypeSurface";
+import {
+  DESIGN_RECORDING_MAX_SECONDS,
+  designRecordingFileName,
+  designRecordingSupported,
+  saveDesignRecording,
+  startDesignRecording,
+  type DesignRecording,
+} from "../designRecording";
 import { extractDesignOctantIds } from "@octant/domain";
 import type { CanvasPreviewStressState } from "../canvasPreviewState";
 import type { CanvasDocumentEditRuntime } from "./TextBlocks";
@@ -167,12 +177,40 @@ export function DesignBlock({
           }),
     [block.frames, block.runsScript],
   );
-  if (block.runsScript === true) {
+  // A running design opens in Studio like a static one. Design edits its
+  // markup drawn without script; Run hands the centre to the runner below,
+  // which alone gives a page script, and never same-origin with it.
+  const runView =
+    block.runsScript === true ? (
+      <RunningDesignBlock
+        block={block}
+        {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+      />
+    ) : undefined;
+  if (
+    block.runsScript === true &&
+    (inlineVisual || block.size === "document" || (!inlineStudio && editRuntime === undefined))
+  ) {
     return (
       <RunningDesignBlock
         block={block}
         inlineVisual={inlineVisual}
         {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+      />
+    );
+  }
+  if (block.runsScript === true && !inlineStudio) {
+    return (
+      <StaticDesignBlock
+        block={block}
+        {...(runView === undefined ? {} : { runView })}
+        {...(runRuntime === undefined ? {} : { runRuntime })}
+        {...(assetRuntime === undefined ? {} : { assetRuntime })}
+        {...(fontRuntime === undefined ? {} : { fontRuntime })}
+        {...(editRuntime === undefined ? {} : { editRuntime })}
+        {...(agentEditing === undefined ? {} : { agentEditing })}
+        {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
+        {...(onQuickExport === undefined ? {} : { onQuickExport })}
       />
     );
   }
@@ -182,6 +220,7 @@ export function DesignBlock({
         block={block}
         compactStudio={compactStudio}
         inlineStudio
+        {...(runView === undefined ? {} : { runView })}
         {...(assetRuntime === undefined ? {} : { assetRuntime })}
         {...(fontRuntime === undefined ? {} : { fontRuntime })}
         {...(editRuntime === undefined ? {} : { editRuntime })}
@@ -252,12 +291,18 @@ function StaticDesignBlock({
   inlineVisual = false,
   onAttachDesignElement,
   onQuickExport,
+  runView,
+  runRuntime,
 }: {
   readonly block: CanvasDesignBlock;
   readonly assetRuntime?: DesignAssetRuntime;
   readonly fontRuntime?: DesignFontRuntime;
   readonly editRuntime?: CanvasDocumentEditRuntime;
   readonly agentEditing?: boolean;
+  /** A running design's runner, which Studio shows when the person switches to Run. */
+  readonly runView?: ReactNode;
+  /** Runs a running design drawn on the Canvas outside Studio. */
+  readonly runRuntime?: DesignRunRuntime;
   readonly inlineStudio?: boolean;
   readonly compactStudio?: boolean;
   readonly inlineVisual?: boolean;
@@ -318,6 +363,7 @@ function StaticDesignBlock({
             {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
             {...(onQuickExport === undefined ? {} : { onQuickExport })}
             {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+            {...(runView === undefined ? {} : { runView })}
             {...(theme === undefined ? {} : { theme })}
           />
         </Suspense>
@@ -363,6 +409,7 @@ function StaticDesignBlock({
                   {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
                   {...(onQuickExport === undefined ? {} : { onQuickExport })}
                   {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                  {...(runView === undefined ? {} : { runView })}
                   {...(theme === undefined ? {} : { theme })}
                 />
               </Suspense>
@@ -387,7 +434,14 @@ function StaticDesignBlock({
 
   return (
     <>
-      {block.size === "document" ? (
+      {runView !== undefined ? (
+        <RunningDesignBlock
+          block={block}
+          studioButton={studioButton}
+          {...(runRuntime === undefined ? {} : { runtime: runRuntime })}
+          {...(onOpenStudio === undefined ? {} : { onOpenStudio })}
+        />
+      ) : block.size === "document" ? (
         <DesignDocumentBlock
           agentEditing={agentEditing}
           block={block}
@@ -443,6 +497,7 @@ function StaticDesignBlock({
                 {...(onAttachDesignElement === undefined ? {} : { onAttachDesignElement })}
                 {...(onQuickExport === undefined ? {} : { onQuickExport })}
                 {...(resolvedFonts === undefined ? {} : { resolvedFonts })}
+                {...(runView === undefined ? {} : { runView })}
                 {...(theme === undefined ? {} : { theme })}
               />
             </Suspense>
@@ -1347,6 +1402,12 @@ const STOPPED_TEXT: Record<Exclude<RunStopReason["kind"], "refused">, string> = 
   flooded: "Stopped because the prototype sent too many messages.",
 };
 
+/** Where a recording of the running page stands. */
+type RecordingState =
+  | { readonly kind: "idle" }
+  | { readonly kind: "recording" }
+  | { readonly kind: "done"; readonly message: string };
+
 /**
  * A design that runs its own script: a prototype a person can click through
  * with state. Its page is served by the host for a single-use ticket. In the
@@ -1356,16 +1417,23 @@ const STOPPED_TEXT: Record<Exclude<RunStopReason["kind"], "refused">, string> = 
  * running and holds Stop, which the page cannot reach. It is removed and shown
  * as stopped when it misses its heartbeat or loads a second page. In the thread
  * it starts only when the person presses Run; the sidebar may start it when it
- * is shown.
+ * is shown. In the desktop app it can be recorded to a video file: a design
+ * with motion records from a fresh start for exactly its length, and any other
+ * until the person stops the recording.
  */
 function RunningDesignBlock({
   block,
   runtime,
   inlineVisual = false,
+  onOpenStudio,
+  studioButton,
 }: {
   readonly block: CanvasDesignBlock;
   readonly runtime?: DesignRunRuntime;
   readonly inlineVisual?: boolean;
+  /** Opens the design in Studio; absent where it cannot be edited. */
+  readonly onOpenStudio?: () => void;
+  readonly studioButton?: RefObject<HTMLButtonElement | null>;
 }) {
   const [state, setState] = useState<RunState>({ kind: "idle" });
   const [errors, setErrors] = useState<ReadonlyArray<string>>([]);
@@ -1431,6 +1499,73 @@ function RunningDesignBlock({
   }, [page, run, runsOnOpen]);
 
   const onDesktopSurface = runtime?.drawnIn === "desktop-surface";
+
+  // Recording reads the desktop surface's own canvas, so it is offered only
+  // there, and only where the runtime records video.
+  const [recordable] = useState(designRecordingSupported);
+  const canRecord = onDesktopSurface && recordable;
+  const [recording, setRecording] = useState<RecordingState>({ kind: "idle" });
+  const recorder = useRef<DesignRecording | undefined>(undefined);
+  // An animation is recorded from a fresh start, for exactly its length.
+  const recordOnStart = useRef<number | undefined>(undefined);
+  const beginRecording = useCallback(
+    (seconds: number) => {
+      const surface = frameRef.current;
+      const started =
+        surface instanceof HTMLCanvasElement ? startDesignRecording(surface, seconds) : undefined;
+      if (started === undefined) {
+        setRecording({ kind: "done", message: "Octant could not record this prototype." });
+        return;
+      }
+      recorder.current = started;
+      setRecording({ kind: "recording" });
+      // A recording that ends as the block closes is still saved: it is the
+      // person's work, and only the line saying so has nowhere to show.
+      void started.outcome
+        .then((outcome) => {
+          if (recorder.current === started) recorder.current = undefined;
+          if (outcome.kind === "failed") {
+            setRecording({ kind: "done", message: "Octant could not record this prototype." });
+            return;
+          }
+          const fileName = designRecordingFileName(block.title, outcome.extension);
+          setRecording({
+            kind: "done",
+            message: saveDesignRecording(outcome.video, fileName)
+              ? `Saved ${fileName}.`
+              : "Octant could not save the recording.",
+          });
+        })
+        .catch(() => {
+          setRecording({ kind: "done", message: "Octant could not save the recording." });
+        });
+    },
+    [block.title],
+  );
+  const record = () => {
+    if (block.motion === undefined) {
+      beginRecording(DESIGN_RECORDING_MAX_SECONDS);
+      return;
+    }
+    recordOnStart.current = block.motion.seconds;
+    void run();
+  };
+  // A recording ends with the run it records; a run that did not start
+  // leaves nothing waiting to be recorded.
+  useEffect(() => {
+    if (state.kind === "running") {
+      const seconds = recordOnStart.current;
+      recordOnStart.current = undefined;
+      if (seconds !== undefined) beginRecording(seconds);
+      return;
+    }
+    recorder.current?.stop();
+    if (state.kind !== "starting") recordOnStart.current = undefined;
+  }, [beginRecording, state]);
+  useEffect(() => {
+    const held = recorder;
+    return () => held.current?.stop();
+  }, []);
 
   // Keep workspace-themed running visuals synced with dark/light/theme changes.
   // In a browser iframe, post the new CSS tokens directly so in-frame tab or
@@ -1502,11 +1637,47 @@ function RunningDesignBlock({
     <div className="canvas-design__run">
       {state.kind === "running" ? (
         <>
-          <span className="canvas-design__running" role="status">
-            <OctantStatusDot small tone="success" />
-            Running
+          <span
+            className="canvas-design__running"
+            data-recording={recording.kind === "recording" ? "true" : undefined}
+            role="status"
+          >
+            {recording.kind === "recording" ? (
+              <>
+                <OctantStatusDot live small tone="danger" />
+                Recording
+              </>
+            ) : (
+              <>
+                <OctantStatusDot small tone="success" />
+                Running
+              </>
+            )}
           </span>
           {block.size === "document" ? null : <FullscreenButton fullscreen={fullscreen} />}
+          {!canRecord ? null : recording.kind === "recording" ? (
+            <OctantButton
+              data-testid="design-stop-recording"
+              onClick={() => recorder.current?.stop()}
+              size="sm"
+              type="button"
+              variant={inlineVisual ? "ghost" : "secondary"}
+            >
+              <Stop aria-hidden="true" size={16} />
+              Stop recording
+            </OctantButton>
+          ) : (
+            <OctantButton
+              data-testid="design-record"
+              onClick={record}
+              size="sm"
+              type="button"
+              variant={inlineVisual ? "ghost" : "secondary"}
+            >
+              <CircleDot aria-hidden="true" size={16} />
+              {block.motion === undefined ? "Record" : "Record video"}
+            </OctantButton>
+          )}
           <OctantButton
             onClick={() => {
               stop({ kind: "stopped" });
@@ -1545,9 +1716,12 @@ function RunningDesignBlock({
   );
   const notices = (
     <>
+      {/* A paired browser and a Nightly client window are given no run
+          host, so they say where the prototype does run. */}
       {runtime === undefined ? (
         <p className="canvas-design__notice">
-          This prototype runs its own script, which runs only in Octant.
+          This prototype runs its own script, and this window does not run prototypes. Open it in
+          the Octant app, or in a browser on the computer that holds it.
         </p>
       ) : null}
       {runtime !== undefined && !contained && state.kind !== "running" ? (
@@ -1581,6 +1755,11 @@ function RunningDesignBlock({
           prototype holds. Octant does not block that in a browser.
         </p>
       )}
+      {recording.kind === "done" ? (
+        <p className="canvas-design__notice" role="status">
+          {recording.message}
+        </p>
+      ) : null}
       {state.kind === "stopped" ? (
         <p className="canvas-design__notice" role="status">
           {state.why.kind === "refused" ? state.why.reason : STOPPED_TEXT[state.why.kind]}
@@ -1642,6 +1821,19 @@ function RunningDesignBlock({
           <h3 className="canvas-design__title">{block.title}</h3>
           <span className="canvas-design__meta">{`${SIZE_NAME[block.size]} · prototype`}</span>
         </div>
+        {onOpenStudio === undefined ? null : (
+          <OctantButton
+            data-testid="design-open-studio"
+            onClick={onOpenStudio}
+            ref={studioButton}
+            size="sm"
+            type="button"
+            variant="secondary"
+          >
+            <Pencil aria-hidden="true" size={16} />
+            Edit in Studio
+          </OctantButton>
+        )}
         {runControls}
       </header>
       {notices}
@@ -1775,6 +1967,10 @@ function RunningFrame({
     initialDocumentHeight(block, RUNNING_DESIGN_MIN_HEIGHT, RUNNING_DESIGN_MAX_HEIGHT),
   );
   const loads = useRef(0);
+  // Marked once the page has loaded: a frame's first load, or the first
+  // picture of it the prototype host paints.
+  const [loaded, setLoaded] = useState(false);
+  const painted = useCallback(() => setLoaded(true), []);
   const latestThemeRef = useRef<DesignFrameThemeValues | undefined>(liveTheme);
   latestThemeRef.current = liveTheme;
   const [stageRef, stage] = useSize();
@@ -1801,6 +1997,7 @@ function RunningFrame({
         onStop({ kind: "navigated" });
         return;
       }
+      setLoaded(true);
       const theme = latestThemeRef.current;
       const target = event.currentTarget.contentWindow;
       if (theme !== undefined && target !== null) {
@@ -1855,6 +2052,7 @@ function RunningFrame({
         onBridge={onBridge}
         onGone={onGone}
         onLeave={onLeave}
+        onPainted={painted}
         src={url}
         style={style}
         title={`${block.title}, running prototype`}
@@ -1876,7 +2074,7 @@ function RunningFrame({
   if (block.size === "document") {
     const width = Math.round(stage?.width ?? UNMEASURED_DOCUMENT_WIDTH);
     return (
-      <div ref={stageRef}>
+      <div data-loaded={loaded ? "true" : undefined} ref={stageRef}>
         {frame(
           onDesktopSurface ? { width: "100%", height } : { height },
           "canvas-design__document",
@@ -1895,7 +2093,7 @@ function RunningFrame({
           fitHeight ? stage.height / viewport.height : Infinity,
         );
   return (
-    <div className="canvas-design__stage" ref={stageRef}>
+    <div className="canvas-design__stage" data-loaded={loaded ? "true" : undefined} ref={stageRef}>
       <div
         className="canvas-design__preview"
         style={{ width: viewport.width * scale, height: viewport.height * scale }}

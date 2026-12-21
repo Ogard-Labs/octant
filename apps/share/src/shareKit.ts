@@ -62,6 +62,13 @@ export {
 export { formatCanvasNumber } from "@octant/domain/canvas-number-format";
 export { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 export {
+  layoutCanvasWhiteboard,
+  whiteboardOutline,
+  WHITEBOARD_PADDING,
+  WHITEBOARD_SECTION_LABEL_BAND,
+  WHITEBOARD_TYPE,
+} from "@octant/domain/canvas-whiteboard-layout";
+export {
   treemapChildren,
   treemapRootId,
   treemapTotals,

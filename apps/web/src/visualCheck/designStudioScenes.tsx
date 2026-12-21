@@ -1,0 +1,505 @@
+import {
+  CANVAS_DESIGN_BRIDGE_CHANNEL,
+  CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
+  decodeCanvasDefinition,
+  type CanvasDesignBlock,
+  type CanvasFrameTheme,
+} from "@octant/contracts/canvas";
+import { redrawDesignComponentInstances } from "@octant/domain";
+import { useCallback, useState, type ReactNode } from "react";
+import { DesignBlock } from "../canvas/blocks/DesignBlock";
+import { designDocument } from "../canvas/blocks/designDocument";
+import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
+import { CanvasDocument } from "../canvas/CanvasDocument";
+import { chatProvenance } from "../canvas/test-fixtures";
+import { DesignArtboard } from "../canvas/studio/DesignArtboard";
+import { computeFitView, DesignStudio } from "../canvas/studio/DesignStudio";
+import { DesignStudioHostContext, type DesignStudioHost } from "../canvas/studio/designStudioHost";
+import { StudioExploreDialog, StudioPhoneDialog } from "../canvas/studio/StudioAgentDialogs";
+import { StudioAskBar } from "../canvas/studio/StudioAskBar";
+import { StudioAssetsPanel } from "../canvas/studio/StudioSidePanels";
+import type { StudioMark, StudioPick } from "../canvas/studio/studioTypes";
+import {
+  DESIGN_RECORDING_SCENE,
+  DESIGN_STUDIO_AGENT_MENU_SCENE,
+  DESIGN_STUDIO_ASK_SCENE,
+  DESIGN_STUDIO_ASSETS_SCENE,
+  DESIGN_STUDIO_COMPONENTS_SCENE,
+  DESIGN_STUDIO_EXPLORE_SCENE,
+  DESIGN_STUDIO_PHONE_SCENE,
+  DESIGN_STUDIO_RESPONSIVE_SCENE,
+  DESIGN_STUDIO_RUN_SCENE,
+} from "./designStudioSceneList";
+import { modelPickerGroups } from "./fixtures";
+import { drawn } from "./surfaceScenes";
+
+const noop = (): void => undefined;
+const sent = async () => ({ status: "sent" as const });
+
+const LANDING = `<main data-octant-id="root" class="oct-page"><section data-octant-id="hero" class="oct-section oct-hero"><h1 data-octant-id="headline" class="oct-hero__title">Plan the trip together</h1><p data-octant-id="lede" class="oct-lede">One shared plan, every booking in it, and nobody left out of the chat.</p><div data-octant-id="actions" class="oct-hero__actions"><a data-octant-id="cta" class="oct-button oct-button--primary" href="#pricing">Start a plan</a><span data-octant-id="more" class="oct-button">See how it works</span></div></section><section data-octant-id="features" class="oct-section"><div data-octant-id="grid" class="oct-features"><div data-octant-id="f1" class="oct-feature"><h3 class="oct-feature__title">Shared</h3><p>Everyone edits one plan.</p></div><div data-octant-id="f2" class="oct-feature"><h3 class="oct-feature__title">Booked</h3><p>Tickets live beside the day.</p></div><div data-octant-id="f3" class="oct-feature"><h3 class="oct-feature__title">Calm</h3><p>One place for every change.</p></div></div></section></main>`;
+
+/** The page's own margins, as a real design sets them, so no text meets the frame's edge. */
+const PAGE_STYLES = ".oct-page { padding-inline: max(var(--oct-space-6), 5vw); }";
+
+const PRICING = `<main data-octant-id="root" class="oct-page"><section data-octant-id="plans" class="oct-section"><div data-octant-id="pricing" class="oct-pricing"><div class="oct-plan"><h3>Trip</h3><div class="oct-plan__price">Free</div><p>One trip at a time.</p></div><div class="oct-plan oct-plan--featured"><h3>Group</h3><div class="oct-plan__price">$6</div><p>Per trip, everyone included.</p></div></div></section></main>`;
+
+function block(extra: Record<string, unknown> = {}): CanvasDesignBlock {
+  const decoded = decodeCanvasBlock({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    blockId: "trip-site",
+    kind: "design",
+    title: "Trip planner site",
+    size: "desktop",
+    theme: "workspace",
+    frames: [
+      {
+        frameId: "landing",
+        title: "Landing",
+        customSize: { width: 1200, height: 760 },
+        html: LANDING,
+      },
+      {
+        frameId: "pricing",
+        title: "Pricing",
+        customSize: { width: 1200, height: 760 },
+        html: PRICING,
+      },
+    ],
+    styles: PAGE_STYLES,
+    ...extra,
+  });
+  if (decoded.kind !== "design") throw new Error("Expected a design block.");
+  return decoded;
+}
+
+const HOST: DesignStudioHost = {
+  pages: {
+    list: [
+      { blockId: "trip-site", title: "Trip planner site", runsScript: false },
+      { blockId: "trip-app", title: "Trip planner app", runsScript: true },
+    ],
+    activeBlockId: "trip-site",
+    onSelect: noop,
+    onAdd: noop,
+  },
+  ask: sent,
+  critique: sent,
+  explore: { providerGroups: [], start: sent },
+  startFrom: sent,
+  generateImage: sent,
+  buildInCode: noop,
+  phoneLink: "octant://hosts/studio/threads/work/00000000-0000-4000-8000-000000000901",
+};
+
+function StudioScene(props: { readonly block?: CanvasDesignBlock; readonly runView?: ReactNode }) {
+  return (
+    <div className="visual-check__tool">
+      <DesignStudioHostContext.Provider value={HOST}>
+        <DesignStudio
+          assetUrls={new Map()}
+          block={props.block ?? block()}
+          mode="inline"
+          onUpdateBlock={noop}
+          {...(props.runView === undefined ? {} : { runView: props.runView })}
+        />
+      </DesignStudioHostContext.Provider>
+    </div>
+  );
+}
+
+const LANDING_SIZE = { width: 1200, height: 760 } as const;
+const ASK_DESIGN = block();
+const NO_ASSET_URLS: ReadonlyMap<string, string> = new Map();
+
+/** The headline picked as a layer and the feature row drawn round as a region. */
+const ASK_PICKS: ReadonlyArray<StudioPick> = [
+  { kind: "layer", frameId: "landing", layerId: "headline" },
+  {
+    kind: "region",
+    frameId: "landing",
+    rect: { left: 44, top: 296, width: 1112, height: 112 },
+    layerIds: ["grid"],
+  },
+];
+
+/** An arrow drawn at the page's first button. */
+const ASK_MARKS: ReadonlyArray<StudioMark> = [
+  {
+    markId: "arrow",
+    frameId: "landing",
+    kind: "arrow",
+    points: [
+      { x: 300, y: 262 },
+      { x: 188, y: 216 },
+    ],
+    layerIds: ["cta"],
+  },
+];
+
+/**
+ * The Ask bar as it stands over the artboard once a layer, a region, and a
+ * mark are picked, each drawn on the frame it points at.
+ */
+function AskScene() {
+  const [view, setView] = useState(() => computeFitView(undefined, LANDING_SIZE));
+  const fit = useCallback(
+    (size: { readonly width: number; readonly height: number }) =>
+      setView(computeFitView(size, LANDING_SIZE)),
+    [],
+  );
+  return (
+    <div className="visual-check__tool">
+      <div className="design-studio design-studio--inline" data-testid="design-studio">
+        <div className="design-studio__workspace">
+          <div className="design-studio__center">
+            <DesignArtboard
+              assetUrls={NO_ASSET_URLS}
+              block={ASK_DESIGN}
+              markKind="arrow"
+              marks={ASK_MARKS}
+              onCommitInlineText={noop}
+              onHoverLayer={noop}
+              onInsertElementAt={noop}
+              onPanChange={noop}
+              onResizeLayer={noop}
+              onSelect={noop}
+              onViewportSize={fit}
+              onZoomChange={noop}
+              pan={view.pan}
+              picks={ASK_PICKS}
+              selection={{ frameId: "landing" }}
+              tool="mark"
+              zoom={view.zoom}
+            />
+            <StudioAskBar
+              frameTitle={(frameId) => (frameId === "landing" ? "Landing" : "Pricing")}
+              markKind="arrow"
+              marks={ASK_MARKS}
+              onClearMarks={noop}
+              onClose={noop}
+              onRemovePick={noop}
+              onSend={sent}
+              onSetMarkKind={noop}
+              onSetTool={noop}
+              picks={ASK_PICKS}
+              tool="mark"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The landing page with its features and button placed as instances of the design's components. */
+function withComponents(): CanvasDesignBlock {
+  const placed = LANDING.replace(
+    /<div data-octant-id="(f\d)" class="oct-feature">/g,
+    '<div data-octant-id="$1" data-octant-component="feature" class="oct-feature">',
+  ).replace('<a data-octant-id="cta"', '<a data-octant-id="cta" data-octant-component="button"');
+  return redrawDesignComponentInstances(
+    block({
+      frames: [
+        {
+          frameId: "landing",
+          title: "Landing",
+          customSize: { width: 1200, height: 760 },
+          html: placed,
+        },
+      ],
+      components: [
+        {
+          componentId: "feature",
+          name: "Feature",
+          html: '<div class="oct-feature"><h3 class="oct-feature__title" data-octant-slot="title">Shared</h3><p data-octant-slot="body">Everyone edits one plan.</p></div>',
+          exposes: ["background-color", "color"],
+        },
+        {
+          componentId: "button",
+          name: "Button",
+          html: '<a class="oct-button oct-button--primary" href="#pricing">Start a plan</a>',
+        },
+      ],
+    }),
+  );
+}
+
+function ComponentsScene() {
+  return (
+    <div className="visual-check__tool">
+      <div className="design-studio design-studio--inline" data-testid="design-studio">
+        <div className="design-studio__workspace">
+          <StudioAssetsPanel
+            block={withComponents()}
+            onDetachInstance={noop}
+            onInsert={noop}
+            onMakeComponent={noop}
+            onPlaceComponent={noop}
+            onAddSystemComponent={sent}
+            selectedInstance={{ instanceId: "f2", componentId: "feature" }}
+            selectedLayerId="f2.1"
+            systemComponents={{
+              systemName: "Trip planner",
+              components: [
+                { id: "nav-bar", name: "Nav bar" },
+                { id: "trip-card", name: "Trip card" },
+                { id: "avatar-stack", name: "Avatar stack" },
+              ],
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The teaser's page drawn once, as the prototype host paints a frame: its own
+ * markup, without its script, laid out by the browser as a picture and read
+ * back as pixels. Undefined where the browser will not draw it so.
+ */
+async function teaserStill(
+  width: number,
+  height: number,
+  scale: number,
+): Promise<Uint8Array | undefined> {
+  const design = teaser.blocks[0];
+  if (design?.kind !== "design") return undefined;
+  const page = new DOMParser().parseFromString(
+    designDocument(design, teaserTheme === undefined ? {} : { theme: teaserTheme }),
+    "text/html",
+  );
+  for (const script of page.querySelectorAll("script")) script.remove();
+  const markup = new XMLSerializer().serializeToString(page.documentElement);
+  const picture = `<svg xmlns="http://www.w3.org/2000/svg" width="${String(width)}" height="${String(height)}"><foreignObject width="100%" height="100%">${markup}</foreignObject></svg>`;
+  try {
+    const image = new Image(width, height);
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(picture)}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+    const context = canvas.getContext("2d");
+    if (context === null) return undefined;
+    context.scale(scale, scale);
+    context.drawImage(image, 0, 0, width, height);
+    return new Uint8Array(context.getImageData(0, 0, canvas.width, canvas.height).data.buffer);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The desktop app's prototype host, as much as the recording scene needs: it
+ * opens the page, paints one still of it, and answers for it with a heartbeat
+ * every second, so the prototype stays running while its picture is taken.
+ */
+function installRecordingSceneHost(): void {
+  const host = window as { octantHost?: unknown };
+  if (host.octantHost !== undefined) return;
+  const listeners = new Set<(event: unknown) => void>();
+  const nothing = (): void => undefined;
+  host.octantHost = {
+    setProviderCredential: nothing,
+    providerCredentialStatus: nothing,
+    clearProviderCredential: nothing,
+    listProviderApiKeys: nothing,
+    addProviderApiKey: nothing,
+    prepareCanvasPrototypeSurface: async () => ({ status: "ready" }),
+    subscribeCanvasPrototypeEvents: (listener: (event: unknown) => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    openCanvasPrototype: async ({
+      surfaceId,
+      width,
+      height,
+      scaleFactor,
+    }: {
+      readonly surfaceId: string;
+      readonly width: number;
+      readonly height: number;
+      readonly scaleFactor: number;
+    }) => {
+      void teaserStill(width, height, scaleFactor).then((pixels) => {
+        if (pixels !== undefined) {
+          const frame = {
+            kind: "frame",
+            surfaceId,
+            frameWidth: width * scaleFactor,
+            frameHeight: height * scaleFactor,
+            x: 0,
+            y: 0,
+            width: width * scaleFactor,
+            height: height * scaleFactor,
+            pixels,
+          };
+          for (const listener of listeners) listener(frame);
+        }
+      });
+      const beat = () => {
+        for (const listener of listeners) {
+          listener({
+            kind: "bridge",
+            surfaceId,
+            payload: { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "heartbeat" },
+          });
+        }
+      };
+      window.setInterval(beat, 1_000);
+      queueMicrotask(beat);
+      return { status: "open" };
+    },
+    sendCanvasPrototypeInput: async () => undefined,
+    resizeCanvasPrototype: async () => undefined,
+    acknowledgeCanvasPrototypeFrame: async () => undefined,
+    closeCanvasPrototype: async () => undefined,
+  };
+}
+
+/** The landing page with a script of its own, which writes its headline once it runs. */
+const RUNNING = block({
+  runsScript: true,
+  frames: [
+    {
+      frameId: "landing",
+      title: "Landing",
+      customSize: LANDING_SIZE,
+      html: `${LANDING}<script>document.querySelector("h1").textContent = "Live";</script>`,
+    },
+  ],
+});
+
+/** What the stand-in page says every second, as a running design's page must. */
+const HEARTBEAT = `const beat = () => parent.postMessage(${scriptLiteral({
+  channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
+  type: "heartbeat",
+})}, "*"); beat(); setInterval(beat, 1000);`;
+
+/** A value written into script text, with nothing in it that could end the script or a line. */
+function scriptLiteral(value: unknown): string {
+  return JSON.stringify(value).replace(
+    /[<>\u2028\u2029]/g,
+    (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
+/**
+ * The computer's run host, as much as the run scene needs: it answers with the
+ * design's own page, its scripts allowed and nothing else, beating every
+ * second, so the picture shows the prototype running. A window with no run
+ * host shows no prototype at all.
+ */
+const sceneRun: DesignRunRuntime = {
+  start: async (_blockId, _frameId, frameTheme) => {
+    const page = designDocument(RUNNING, frameTheme === undefined ? {} : { theme: frameTheme })
+      .replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';")
+      .replace("</body>", `<script>${HEARTBEAT}</script></body>`);
+    return { kind: "ready", url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` };
+  },
+  contained: true,
+  drawnIn: "frame",
+  runsOnOpen: true,
+};
+
+/**
+ * A product teaser: an animation eight seconds long, run on the desktop
+ * surface, drawn in the workspace theme with its own margins.
+ */
+const teaser = decodeCanvasDefinition({
+  schemaVersion: CANVAS_SCHEMA_VERSION,
+  title: "Launch teaser",
+  provenance: chatProvenance,
+  sourceManifest: [],
+  blocks: [
+    {
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "teaser",
+      kind: "design",
+      title: "Launch teaser",
+      size: "phone",
+      theme: "workspace",
+      runsScript: true,
+      motion: { seconds: 8 },
+      styles: PAGE_STYLES,
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<main class="oct-page"><section class="oct-section oct-hero"><h1 class="oct-hero__title">Plan the trip together</h1><p class="oct-lede">One shared plan, every booking in it.</p></section></main><script>document.querySelector("h1").animate([{ opacity: 0 }, { opacity: 1 }], 800);</script>',
+        },
+      ],
+    },
+  ],
+});
+
+/** The workspace theme the teaser was started in, so its still is drawn in it. */
+let teaserTheme: CanvasFrameTheme | undefined;
+
+const desktopRun: DesignRunRuntime = {
+  start: async (_blockId, _frameId, frameTheme) => {
+    teaserTheme = frameTheme;
+    return { kind: "ready", url: "about:blank" };
+  },
+  contained: true,
+  drawnIn: "desktop-surface",
+  runsOnOpen: true,
+};
+
+/** The landing frame once its page has loaded and its layers were measured. */
+const LANDING_MEASURED = '[data-studio-frame="landing"] [data-measured="true"]';
+
+export const DESIGN_STUDIO_RENDERERS = [
+  {
+    id: DESIGN_STUDIO_AGENT_MENU_SCENE,
+    render: () => <StudioScene />,
+    settled: drawn(LANDING_MEASURED),
+  },
+  {
+    id: DESIGN_STUDIO_ASK_SCENE,
+    render: () => <AskScene />,
+    // The picked headline's outline, drawn from the loaded page's layout.
+    settled: drawn(`${LANDING_MEASURED} [data-testid="design-studio-pick-layer"]`),
+  },
+  {
+    id: DESIGN_STUDIO_RESPONSIVE_SCENE,
+    render: () => <StudioScene />,
+    settled: drawn(LANDING_MEASURED),
+  },
+  {
+    id: DESIGN_STUDIO_ASSETS_SCENE,
+    render: () => <StudioScene />,
+    settled: drawn(LANDING_MEASURED),
+  },
+  { id: DESIGN_STUDIO_COMPONENTS_SCENE, render: () => <ComponentsScene /> },
+  {
+    id: DESIGN_STUDIO_RUN_SCENE,
+    render: () => (
+      <StudioScene
+        block={RUNNING}
+        runView={<DesignBlock block={RUNNING} runRuntime={sceneRun} />}
+      />
+    ),
+    settled: drawn(LANDING_MEASURED),
+  },
+  {
+    id: DESIGN_STUDIO_EXPLORE_SCENE,
+    render: () => (
+      <StudioExploreDialog onClose={noop} onStart={sent} providerGroups={modelPickerGroups()} />
+    ),
+  },
+  {
+    id: DESIGN_STUDIO_PHONE_SCENE,
+    render: () => <StudioPhoneDialog link={HOST.phoneLink ?? ""} onClose={noop} />,
+  },
+  {
+    id: DESIGN_RECORDING_SCENE,
+    render: () => {
+      installRecordingSceneHost();
+      return <CanvasDocument definition={teaser} designRunRuntime={desktopRun} />;
+    },
+    // The surface once the host has painted the teaser's still on it.
+    settled: drawn('[data-canvas-design="teaser"] [data-loaded="true"]'),
+  },
+];

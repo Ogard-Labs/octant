@@ -66,6 +66,10 @@
     "omggif": "1.0.10",
     "playwright-core": "catalog:",
     "pngjs": "7.0.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "scheduler": "0.28.0",
+    "sucrase": "3.35.1",
     "three": "0.187.0",
     "yaml": "catalog:"
   },

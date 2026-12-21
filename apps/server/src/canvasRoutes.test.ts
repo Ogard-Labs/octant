@@ -14,6 +14,7 @@ import {
   CanvasRefreshReceiptRecorded,
   CanvasVersionAppended,
   decodeCanvasActionResult,
+  decodeCanvasBlock,
   decodeCanvasHistoryOutcome,
   decodeCanvasCreateResult,
   decodeCanvasHtmlImportResult,
@@ -63,6 +64,7 @@ import { writeWorkZip } from "./work/workZipPort";
 import { CanvasProjection } from "./canvas/canvasProjection";
 import { CanvasService } from "./canvas/canvasService";
 import { CanvasLibraryService, registerCanvasLibraryEvents } from "./canvas/canvasLibraryService";
+import { transformCanvasJsx } from "./canvas/canvasDesignJsx";
 import { CanvasDesignRunTickets } from "./canvas/canvasDesignPage";
 import { CanvasShareEventStore, registerCanvasShareEvents } from "./canvas/canvasShareEventStore";
 import {
@@ -1216,7 +1218,10 @@ describe("canvas routes", () => {
     expect(body.workspace).toEqual({ kind: "chat-virtual", projectId: null });
   });
 
-  it("hands an authorized window its Canvas as one HTML file with its images, and another Project's window nothing", async () => {
+  it("hands an authorized window its Canvas as one HTML file with its images and its JSX as script, and another Project's window nothing", async () => {
+    // Nothing in this file has loaded the JSX transform yet, so the file is
+    // drawn by a server that has not.
+    expect(transformCanvasJsx("<b />").ok).toBe(false);
     const projection = new CanvasProjection();
     seedProjection(projection);
     const current = projection.getById(canvasId)?.currentVersion;
@@ -1252,6 +1257,22 @@ describe("canvas routes", () => {
                   frameId: "home" as never,
                   title: "Home",
                   html: '<img src="octant-asset:hero" alt="">',
+                },
+              ],
+            },
+            {
+              blockId: "counter" as never,
+              schemaVersion: CANVAS_SCHEMA_VERSION,
+              kind: "design",
+              title: "Counter",
+              size: "phone",
+              runsScript: true,
+              libraries: ["react"],
+              frames: [
+                {
+                  frameId: "start" as never,
+                  title: "Start",
+                  html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(document.getElementById("root")).render(<b>Hi</b>);</script>',
                 },
               ],
             },
@@ -1348,6 +1369,11 @@ describe("canvas routes", () => {
     expect(html).toContain("<h1>Quarterly summary</h1>");
     expect(html).toContain('sandbox=""');
     expect(html).toContain("data:image/png;base64,iVBORw0KGgo=");
+    // The running design's JSX is written as script, not as a page that
+    // throws because the transform had not loaded.
+    expect(html).toContain("React.createElement(");
+    expect(html).not.toContain("text/jsx");
+    expect(html).not.toContain("has not loaded");
     // The file is the reader's; none of the host's identities travel in it.
     for (const leak of [
       String(projectId),
@@ -2265,6 +2291,14 @@ describe("canvas routes", () => {
       ],
     };
     const still = { ...checkout, blockId: "still" as never, runsScript: undefined };
+    // The table the prototype reads, from this same version.
+    const sales = decodeCanvasBlock({
+      blockId: "sales",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "offer", label: "Offer", type: "text" }],
+      rows: [["Spring sale"]],
+    });
     const inlineVisual = {
       blockId: "inline-visual" as never,
       schemaVersion: CANVAS_SCHEMA_VERSION,
@@ -2287,7 +2321,15 @@ describe("canvas routes", () => {
         ...current,
         versionId: versionId as never,
         sequence: 2,
-        definition: { ...current.definition, blocks: [checkout, still, inlineVisual] },
+        definition: {
+          ...current.definition,
+          blocks: [
+            { ...checkout, data: [{ name: "sales", blockId: "sales" as never }] },
+            still,
+            inlineVisual,
+            sales,
+          ],
+        },
       },
     });
     const store = new WindowAuthorityStore();
@@ -2401,6 +2443,10 @@ describe("canvas routes", () => {
     expect(html).toContain('src="data:image/png;base64,iVBORw0KGgo="');
     expect(html).not.toContain("octant-asset:");
     expect(html).toMatch(/id="done" data-start/);
+    // The table it reads is written in as values, ahead of its own script.
+    expect(html).toContain('Object.defineProperty(window, "octant"');
+    expect(html.indexOf("Spring sale")).toBeGreaterThan(-1);
+    expect(html.indexOf("Spring sale")).toBeLessThan(html.indexOf("function pay()"));
     expect(resolveDesignAssets).toHaveBeenCalledWith(
       expect.objectContaining({ blockId: "checkout" }),
       expect.objectContaining({ mode: "chat", projectId, threadId }),

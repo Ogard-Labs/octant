@@ -173,11 +173,13 @@ export class DesignSystemFiles {
         text,
         designSystemFallbackName(location.path, folders.projectName),
       );
+      const components = location === primary ? (reading.components ?? []) : [];
       systems.push({
         ...location,
         name: reading.name,
         tokenCount: Object.keys(reading.brand).length,
         primary: location === primary,
+        ...(components.length === 0 ? {} : { components }),
       });
     }
     return {

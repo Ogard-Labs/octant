@@ -44,6 +44,7 @@ import type { DesignAssetRuntime, DesignFontRuntime } from "./blocks/designDocum
 import type { DesignRunRuntime } from "./blocks/designRunningFrame";
 import type { CanvasVideoRuntime } from "./blocks/GeneratedVideoBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
+import type { CanvasWhiteboardAgentRuntime } from "./blocks/WhiteboardBlock";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { CanvasDocumentEditRuntime } from "./blocks/TextBlocks";
 import "../styles/canvas.css";
@@ -98,6 +99,8 @@ export interface CanvasDocumentProps {
    * says why this surface cannot. Without it a choice reads only.
    */
   readonly choiceRuntime?: CanvasChoiceRuntime;
+  /** Asks the Canvas's thread to turn a whiteboard section into another kind; omitted, it cannot. */
+  readonly whiteboardRuntime?: CanvasWhiteboardAgentRuntime;
   /**
    * Comment markers beside each block and on each table row that carries an
    * id. Offered only when the host journals comments; `openCounts` holds the
@@ -165,6 +168,7 @@ export function CanvasDocument({
   onAttachElement,
   onQuickExport,
   choiceRuntime,
+  whiteboardRuntime,
   comments,
   pinToHome,
   placement = "document",
@@ -236,6 +240,7 @@ export function CanvasDocument({
           {...(onAttachElement === undefined ? {} : { onAttachElement })}
           {...(onQuickExport === undefined ? {} : { onQuickExport })}
           {...(choiceRuntime === undefined ? {} : { choiceRuntime })}
+          {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
           placement={placement}
           {...(comments === undefined || block.kind !== "table"
             ? {}

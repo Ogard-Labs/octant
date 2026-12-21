@@ -126,6 +126,15 @@ export const DesignSystemListing = Schema.Struct({
   tokenCount: Schema.Int,
   /** The one Canvas draws with and every turn is given in full. */
   primary: Schema.Boolean,
+  /**
+   * The component catalog the primary system's front matter declares, so a
+   * Canvas can offer its components without reading the file itself.
+   */
+  components: Schema.optional(
+    Schema.Array(DesignSystemComponentEntry).check(
+      Schema.isMaxLength(MAX_DESIGN_SYSTEM_COMPONENTS),
+    ),
+  ),
 });
 export type DesignSystemListing = typeof DesignSystemListing.Type;
 

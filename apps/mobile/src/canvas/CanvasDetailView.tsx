@@ -63,6 +63,7 @@ import {
   canvasHasRunningDesign,
 } from "./canvasBoardEdits";
 import { CanvasBoardEditor } from "./CanvasBoardEditor";
+import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
 import { copyCanvasSnapshot } from "./canvasSnapshot";
 import { reconcileChoiceAnswersState, type ChoiceAnswersSnapshot } from "./canvasChoiceState";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
@@ -1264,6 +1265,9 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
         ))}
       </ListSection>
     );
+  }
+  if (block.kind === "whiteboard") {
+    return <CanvasWhiteboardView block={block} />;
   }
   if (block.kind === "image") {
     return (

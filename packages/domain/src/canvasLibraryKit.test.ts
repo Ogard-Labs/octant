@@ -56,7 +56,13 @@ describe("the offline library kit", () => {
     for (const entry of Object.values(CANVAS_LIBRARY_KIT)) {
       expect(entry.version).toMatch(/^\d+\.\d+\.\d+$/);
       expect(ADMITTED).toContain(entry.licence);
-      expect(entry.files.length).toBe(entry.form === "module-pair" ? 2 : 1);
+      expect(entry.files.length).toBe(
+        entry.form === "module-pair"
+          ? 2
+          : entry.form === "commonjs"
+            ? (entry.modules?.length ?? 0)
+            : 1,
+      );
       for (const file of entry.files) {
         expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
         expect(file.bytes).toBeGreaterThan(0);
@@ -88,6 +94,13 @@ describe("the offline library kit", () => {
       ["three", "THREE"],
       ["d3", "d3"],
       ["animejs", "anime"],
+      ["react", "React"],
+    ]);
+    // React's modules come from three packages, and it carries each licence.
+    expect(CANVAS_LIBRARY_KIT.react.notices.map((notice) => notice.packageName)).toEqual([
+      "react",
+      "react-dom",
+      "scheduler",
     ]);
   });
 
@@ -176,5 +189,35 @@ describe("the offline library kit", () => {
     ] as const) {
       expect(canvasLibraryKitScript(pair, [one, two], []).kind).toBe("refused");
     }
+  });
+
+  it("joins CommonJS modules in order, each requiring only those before it", () => {
+    const set: CanvasLibraryKitEntry = {
+      ...CANVAS_LIBRARY_KIT.react,
+      files: [
+        { path: "a.js", copy: "a.js", bytes: 0, sha256: "" },
+        { path: "b.js", copy: "b.js", bytes: 0, sha256: "" },
+      ],
+      modules: ["base", "base/extra"],
+      globals: { Base: ["base"], Both: ["base", "base/extra"] },
+      notices: [],
+    };
+    const base = '"use strict";\nexports.one = 1;\nexports.add = (a) => a + 1;';
+    const extra = 'var base = require("base");\nmodule.exports = { two: base.add(base.one) };';
+    const script = canvasLibraryKitScript(set, [base, extra], []);
+    const context = run(script.kind === "script" ? script.text : "");
+    expect((context.Base as { one: number }).one).toBe(1);
+    expect(context.Both).toMatchObject({ one: 1, two: 2 });
+    expect(Object.isFrozen(context.Both)).toBe(true);
+    expect(Object.keys(context).sort()).toEqual(["Base", "Both"]);
+    // A module cannot reach one that runs after it, or one the kit does not hold.
+    const early = canvasLibraryKitScript(set, ['require("base/extra");', extra], []);
+    expect(() => run(early.kind === "script" ? early.text : "")).toThrow(/no module base\/extra/);
+    expect(canvasLibraryKitScript({ ...set, modules: ["Base!"] }, [base, extra], []).kind).toBe(
+      "refused",
+    );
+    expect(
+      canvasLibraryKitScript({ ...set, globals: { Base: ["missing"] } }, [base, extra], []).kind,
+    ).toBe("refused");
   });
 });

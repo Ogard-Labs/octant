@@ -11,6 +11,7 @@ import {
   decodeCanvasVersion,
   type CanvasPlanBlock,
 } from "@octant/contracts";
+import { onboardingWorkshopWhiteboardExample } from "@octant/domain";
 import { ThemeProvider } from "../../design-system/theme";
 import {
   addBoardCard,
@@ -23,6 +24,7 @@ import {
   renameBoardColumn,
 } from "./canvasBoardEdits";
 import { CanvasDetailView } from "./CanvasDetailView";
+import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
 import { formatCanvasSnapshot } from "./canvasSnapshot";
 
 vi.mock("react-native", () => vi.importActual("react-native-web"));
@@ -236,6 +238,28 @@ describe("Canvas board edit helpers and snapshot formatting", () => {
     expect(oneCol.ok).toBe(true);
     if (!oneCol.ok) return;
     expect(removeBoardColumn(oneCol.block, decodeCanvasPlanPhaseId("phase-1")).ok).toBe(false);
+  });
+
+  it("writes a whiteboard into the snapshot as its sections' notes and its connections", () => {
+    const base = sampleVersion();
+    const snapshot = formatCanvasSnapshot({
+      ...base,
+      definition: { ...base.definition, blocks: [onboardingWorkshopWhiteboardExample()] },
+    });
+    expect(snapshot).toContain("### Onboarding workshop");
+    expect(snapshot).toContain("#### Where people stall");
+    expect(snapshot).toContain("- Nobody finds the import button");
+    expect(snapshot).toContain("#### Connections");
+  });
+
+  it("draws a whiteboard on the phone with every note readable in a list below it", async () => {
+    await renderView(
+      createElement(CanvasWhiteboardView, { block: onboardingWorkshopWhiteboardExample() }),
+    );
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("Where people stall");
+    expect(text).toContain("Show a finished Canvas while the first one is written");
+    expect(text).toContain("Start from a sample Project → Test with five people");
   });
 
   it("formats a portable Markdown snapshot of blocks without internal host paths", () => {

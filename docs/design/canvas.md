@@ -354,23 +354,35 @@ and a video's `posterAt` (see
 [Slides in a layout](#slides-in-a-layout-builds-and-the-presenter-view) and
 [Image block](#image-block)), and at version 38 (share version 24) a running
 design's `brand` and its kit `libraries` (see
-[The library kit](#the-library-kit)), so a document that declares an earlier version and
+[The library kit](#the-library-kit)), and at version 43 a design's
+`components` (see
+[Design Studio](#design-studio-localbundledgoogle-woff2-typography-and-live-co-editing); a share drops
+them, because a frame holds its instances as drawn, and needs no new share
+version), and at version 44 (share version 26) `react` among a running
+design's libraries and a script written as JSX (see
+[The library kit](#the-library-kit)), and at version 45 (share version 27)
+the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), and at
+version 46 a running design's `motion` (a share drops it and needs no new
+share version), and at version 47 (share version 28) the tables and sheets a
+running design reads, its `data` (see
+[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)), so a
+document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
 [Finished documents](#finished-documents)); the host's policy, not the
 decode, refuses them in a document that declares an earlier version
-(`finished-document-version-refused`), as it does each later version's
-fields, since the host checks a document before it writes it. Version 40 lets
+(`finished-document-version-refused`), as it does the fields of versions 40
+to 42, since the host checks a document before it writes it. Version 40 lets
 text name a Canvas or a thread inline (see
 [The document editor and inline references](#the-document-editor-and-inline-references));
-it adds no field, and a share writes each reference as its name, so shares
-stay at version 25 with blocks up to Canvas version 39. Version 41 adds a
+it adds no field, and a share writes each reference as its name, so it needs
+no new share version. Version 41 adds a
 sheet column's `validation` and `total` and a sheet's `banded` and `dataBars`
 ([Working a sheet](#working-a-sheet)); a share leaves them on the host and
-writes the totals as a row, so it stays at version 25 as well. Version 42
+writes the totals as a row, so it needs no new share version either. Version 42
 adds a dashboard's `filters` and a chart's `smallMultiples`
 ([Charts and dashboards](#charts-and-dashboards)); a share starts unfiltered
-and draws a chart's series together, so it stays at version 25 too. A share
+and draws a chart's series together, so it needs none either. A share
 keeps share version 20 for pre-map documents and advances to share version 21 (blocks up to
 Canvas version 34) when carrying a `map` block, rendering it offline as a
 deterministic vector projection with stops and routes tables and no remote tile
@@ -933,8 +945,8 @@ cells, a formula cell among them, sit at that limit, so a sheet the policy
 admits alone is admitted in the version that journals it; counting values,
 and the envelope, refused every sheet with a cell.
 
-- **Functions.** A formula may call 36 functions the host evaluates itself
-  and 100 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
+- **Functions.** A formula may call 35 functions the host evaluates itself
+  and 101 it adopts from formula.js (MIT, with jstat, MIT, and bessel,
   Apache-2.0), plus nine older names for them, such as `STDEV` for
   `STDEV.S`: mathematics, statistics with conditions (`SUMIFS`, `COUNTIFS`,
   `AVERAGEIFS`, `MAXIFS`, `MINIFS`), logic and information, text, lookup,
@@ -1030,7 +1042,9 @@ and the envelope, refused every sheet with a cell.
   value; an empty cell is not a zero. The first column without a total names
   the row in the word for the first total ("Total", "Average"). The row is
   drawn, not stored: a share, a Word file, HTML, and Markdown write it as a
-  last row of values, and an XLSX file writes it as formulas.
+  last row of values, and an XLSX file writes it as formulas. A share leaves
+  it off a sheet that a running design reads, so the design reads the same
+  rows from the share as it does in Octant and never counts the total again.
 - **Banding and data bars.** `banded` sets every other row on a faint band.
   `dataBars` (up to 8) draws in-cell bars over a numeric range of the same
   sheet, on one scale from the least value or zero to the greatest, so a
@@ -1989,6 +2003,69 @@ unmount with `© OpenStreetMap contributors` attribution, requiring no CSP
 widening and no direct browser-to-tile-server traffic. The `route-itinerary`
 document recipe combines `map`, `metric`, `plan`, and compact `choice` blocks.
 
+## Whiteboard block
+
+A `whiteboard` block (Canvas schema version 45, share version 27; maintainer
+direction, 2026-12-19, in [Artifact enhancements](artifact-enhancements.md#new-artifact-kinds))
+is a freeform board for working ideas out: notes, text, shapes, connectors,
+and named sections at whole-point positions. It holds 1 to 200 `items`, up to
+200 `connectors`, and up to 24 `sections`, with an optional `title`:
+
+| Part      | Fields                                                                                                                                                    |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Note      | `itemId`, `type: "note"`, `text` (at most 280 characters), `x`, `y`, optional `width` and `height` (24 to 2,000, default 160 square), `tone`              |
+| Text      | `itemId`, `type: "text"`, `text`, `x`, `y`, optional `width` (default 240) and `size` of `body` or `title`                                                |
+| Shape     | `itemId`, `type: "shape"`, `shape` of `rectangle`, `ellipse`, or `diamond`, `x`, `y`, `width`, `height`, optional `label` (at most 80 characters), `tone` |
+| Connector | `connectorId`, `from`, `to`, optional `label` and `style` of `arrow` (the default), `line`, or `dashed`                                                   |
+| Section   | `sectionId`, `label`, `x`, `y`, `width`, `height`, optional `tone`                                                                                        |
+
+Positions are the top-left corner in board points, from -20,000 to 20,000. A
+tone is `neutral`, `accent`, `success`, or `danger`. A tint groups notes and is
+not a status, so a board has no warning tint, whose role reads as amber. Domain
+policy (`validateWhiteboard`) refuses a repeated item, connector, or section
+id, a connector to an item the board lacks, and a connector from an item to
+itself. Items count toward the Canvas's diagram node budget and connectors
+toward its edge budget.
+
+**Sections file notes.** An item belongs to the section its centre falls in,
+and to the smallest one when sections nest, so moving a note into a section
+is all it takes to file it. One pure layout (`layoutCanvasWhiteboard`) places
+every item, wraps its words at fixed type sizes, and ends each connector on
+the outlines it joins, so a note breaks its lines in the same places in the
+app, the phone, an export, and a public link. `whiteboardOutline` reads the
+same board as a list: each section's words top to bottom and left to right,
+then what lies outside every section, then the connections. That list is how
+the board reads without its picture.
+
+**Working on a board.** A board zooms, pans, and fits like a diagram board.
+On head, with the document's edit runtime, a person drags a note, a shape, or
+a section by its label band (a section carries the notes filed in it),
+nudges a focused item with the arrow keys (Shift for larger steps), rewrites
+an item's words, adds a note in view, and removes an item with its
+connectors. Each change is a local edit journaled through the Canvas's own
+edit session, so it saves, undoes, and conflicts like any other block edit.
+Comments anchor to an item as a node. A board keeps at least one item.
+
+**Turning a section into another kind.** With a section picked, the board
+offers Diagram, Outline, and Deck. Choosing one sends a turn to the Canvas's
+own thread, the way a comment to the agent does, with the section's notes in
+reading order and the connections inside it. The agent reads the Canvas,
+adds the new block right after the board, and keeps the board and every
+other block as they are. The board sends nothing itself and is offered only
+on head with a queue to the thread. The agent works through the existing
+Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
+guidance to cluster notes in sections 180 points apart and to keep a
+person's positions and words, and a worked workshop board, and the
+`workshop-board` recipe opens as a board with one note to write over.
+
+**Everywhere it is drawn.** The phone draws the board from the same layout
+as native views scaled to the screen, then the board as a list. A share
+carries it from share version 27 and the public link draws it as SVG without
+script, with the list under it. The HTML and PDF exports draw it, scaled down
+to the export's width when wider, with the list as its reading; Markdown
+writes the list. Thumbnails draw the clusters without words. Word, Excel, and
+PowerPoint do not carry a board. Images are not placed on a board yet.
+
 ## Plan block
 
 The catalogue includes a `plan` block: phases, and one list of tasks that each
@@ -2601,6 +2678,12 @@ unauthorized reads with no bodies, and stamps each comment's origin (`host` or
 the authenticated `remote-device`) beside its `local-user` author. The host
 stamps that author (and a resolve's or delete's actor) itself and ignores the
 actor the request names, so a renderer can never author a comment as an agent.
+An agent leaves comments only through the Canvas tool's `comment` operation:
+one to 12, each a body and a block or design-frame anchor (with an optional
+layer) that the Canvas's head holds, on a Canvas its own thread made, or as an
+agent of that thread. The host appends them to the same aggregate with the agent as
+author, `host` as origin, and the head version as context, after the same
+authorization and comment budget a person's comment meets.
 A person can send an open comment, with its replies, to the Canvas's owning
 thread as a focused revision request (**Send to agent**, event
 `canvas.comment-sent-to-agent@1`, command `canvas-comment-send-to-agent`). The
@@ -3595,9 +3678,10 @@ Canvas, Play, Present, the preview's stills, an HTML export's running frames,
 and a public link's running frame draw the same tokens; the public link's
 policy loads no font, so there a face falls back to its generic family.
 
-**Libraries.** `libraries` names one to three of `three` (three.js 0.187.0,
-MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), and `anime` (anime.js
-5.1.0, MIT, global `anime`), each once, on a design with `runsScript: true`
+**Libraries.** `libraries` names one to four of `three` (three.js 0.187.0,
+MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), `anime` (anime.js
+5.1.0, MIT, global `anime`), and, from version 44, `react` (React 19.3.1, MIT,
+globals `React` and `ReactDOM`), each once, on a design with `runsScript: true`
 only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
 each by package, version, licence, global, files, byte length, and SHA-256. The
 host reads the files from its own install, never the network: the packaged
@@ -3610,11 +3694,17 @@ page as an inline classic `<script>` right after the bridge and the network
 script, in kit order and before the design's markup, so its global is set
 before the author's script runs. three.js ships only as modules, so the kit
 joins its two pinned module files into one strict classic script that sets a
-frozen `THREE` and refuses files whose shape is not the pinned one. A library
+frozen `THREE` and refuses files whose shape is not the pinned one. React
+ships only as CommonJS, so the kit joins the production files of `react`,
+`scheduler` (MIT), `react-dom`, and `react-dom/client` in that order, each
+given a `require` that answers only the modules before it; `React` is the
+`react` module and `ReactDOM` a frozen merge of `react-dom` and
+`react-dom/client`, so `ReactDOM.createRoot` is there. A library
 file that could end its element (`</script` or `<!--`) is refused. Each library
 is written in after a comment holding its licence notices, its own and those
 of the packages its file bundles (D3 bundles `delaunator`, ISC, and
-`robust-predicates`, the Unlicense), which the kit pins and copies beside the
+`robust-predicates`, the Unlicense; React's carries `react`, `react-dom`, and
+`scheduler`), which the kit pins and copies beside the
 packaged server as it does the library; a notice that is missing or differs
 refuses the page as the library would, so an HTML export that holds a library
 holds its notices. A library loads nothing and adds no API the page lacked,
@@ -3625,12 +3715,87 @@ a page whose markup and libraries alone pass the cap is refused whole, with a
 note that says so, rather than served cut short. The public
 share service holds no kit, so a public link draws a design that names a
 library as its title and a note that the link cannot run it, and serves no
-running frame for it. The
-[Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+running frame for it.
+
+**JSX.** From version 44 a running design that names `react` may write a
+script as `<script type="text/jsx">`; any other design that does is refused
+(`design-library-refused`). The stored design keeps its JSX, so it stays the
+source a person or an agent edits. When the host draws the page, on every
+surface that draws one (Run, Play, Present, the preview's stills, and an HTML
+export), it turns each such script into a plain classic script with Sucrase
+3.35.1 (MIT), pinned in the server and bundled into a chunk that loads the
+first time a page holds JSX, never at start-up. The transform writes React's
+classic `React.createElement` calls and touches nothing but the JSX: the rest
+of the script keeps its own syntax, and the page its sandbox, policy, and
+containment. JSX that does not parse, or a page drawn before the transform has
+loaded, becomes a script that throws a `SyntaxError` saying why, which the
+bridge reports as the page's error; the design's own script never runs
+half-written. The written script is escaped so that no text in it ends its
+element or opens a comment. A public link holds no kit, so it draws such a
+design as it draws one with any other kit library, from share version 26.
+
+The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F23, F24) holds these rules. The `describe` guide for prototypes names the
 libraries and their globals, tells the agent never to load them itself, and
 says a running page reaches the screen at about 16 frames a second at
 1920×1080, so what moves should stay small.
+
+### Motion, recording, and the Canvas's own data
+
+**Motion.** From Canvas schema version 46
+(`CANVAS_DESIGN_MOTION_SCHEMA_VERSION`) a running design may be an animation:
+`motion: { seconds }`, a whole number from 1 to 60, says how long it plays
+from the moment its page loads. The page draws the motion itself, with the
+kit's animation library or its own script, and should show its last state
+without moving under `prefers-reduced-motion`. Motion is refused on a design
+that runs no script (`design-run-refused`). The artifact library lists a
+Canvas whose defining block is such a design as a video. A share leaves
+`motion` behind and needs no new share version, because only a recording
+reads it.
+
+**Recording.** In the desktop app a running prototype is drawn on Octant's own
+canvas, and its controls hold **Record** beside **Stop**. Recording uses the
+runtime's own media recorder on that canvas, at no more than 30 frames a second,
+as MP4 where the runtime writes it and WebM otherwise, so it adds no dependency
+and no muxer. **Stop recording**, stopping the prototype, closing its block, or
+five minutes end it, and the video is saved through the window's download as
+`<title> recording.mp4`, or `.webm` when it recorded WebM, with a line naming
+the file, or a line saying the window refused the save. A design with motion
+offers **Record video** instead, which runs it again from its start and records
+exactly its `seconds`. While it records, the status beside the controls reads
+**Recording** in the danger role. A browser draws a running prototype in a
+sandboxed frame whose pixels the window cannot read, so recording is not offered
+there; a person records in the desktop app.
+
+**The Canvas's own data.** From Canvas schema version 47 (share version 28;
+`CANVAS_DESIGN_DATA_SCHEMA_VERSION` and
+`CANVAS_SHARE_DESIGN_DATA_SCHEMA_VERSION`) a running design may read up to
+eight tables and sheets of the same Canvas: `data: [{ name, blockId }]`, each
+name lowercase letters, digits, and hyphens, starting with a letter, at most
+40 characters. The domain policy refuses a source that is not a table or a
+sheet of this Canvas, a name used twice, and `data` on a design that runs no
+script (`design-data-refused`). The host reads the values when it issues the
+page's ticket, from the version the reader was just allowed to read (or the
+shared snapshot's own blocks), works a sheet's formulas out itself, and writes
+one script into the page after the kit and before the author's markup. A
+share carries a sheet a design reads without its totals row, so a design run
+from a snapshot reads the same rows as in Octant. The
+page reads `octant.data(name)`: a table as `{ kind: "table", columns, rows }`,
+each row an object keyed by column id, and a sheet as
+`{ kind: "sheet", title, sheets: [{ name, columns, rows }] }`; every value is
+frozen, and an undeclared name answers `undefined`. Nothing is asked at run
+time and nothing goes back: to change the numbers, revise the table or sheet,
+and the next run reads the new version. The values count toward the page's
+8 MiB and are at most 2 MiB together; a source over that, or one whose block
+is gone, is left out and the page's console says which. The preview, picture
+exports, and an HTML export write the values of the version they draw. The
+public share service writes no host values into a page, so a public link draws
+such a design as its title and a note that the link cannot run it, as it does
+one that names a kit library.
+
+The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
+(F25, F26) holds these rules. The `describe` guide for designs tells the agent
+how to give an animation its length and how to read a table or a sheet.
 
 ### Allow network
 
@@ -3897,6 +4062,7 @@ nothing. Not measured: the packaged macOS app.
 desktop app. A browser the host's own person paired offers the switch, which
 changes what pages on the host may reach; its own pages are served without a
 token, and its shell runs no prototype yet. A Nightly client window does not run prototypes.
+In a window that does not run them, a prototype says so and names where it runs.
 
 Rationale: a looser page policy (`connect-src https:`) was rejected because a
 browser would then connect from the person's machine, with its address, to
@@ -4208,8 +4374,8 @@ agent co-editing cues without widening frame isolation.
      during reads, previews, exports, or Plan mode.
 - **Direct Figma-like Design Studio for static `design` frames.** Design Studio
   is a specialized editing surface over Artifacts rather than a separate library
-  or store. When an Artifact's sole block is a static visual `design` block
-  (`runsScript !== true` and `size !== "document"`), the Artifacts pane opens
+  or store. When every block of an Artifact is a visual `design` block
+  (`size !== "document"`), static or running, the Artifacts pane opens
   directly into the lazy-loaded inline Design Studio pan/zoom artboard
   (the whole frame fitted into the pane on first open and again when the pane
   is resized while the person has not panned or zoomed, so it never runs past
@@ -4258,14 +4424,88 @@ agent co-editing cues without widening frame isolation.
   artboard, Fill & Brand swatches, Border & Radius, Shadow, Frame presets and
   custom `W × H` via `frame.customSize`, and Quick Export). Studio frames run
   with `sandbox="allow-same-origin"` only — never combining `allow-scripts` and
-  `allow-same-origin` — and running prototypes (`runsScript: true`) never open
-  in Studio. Every edit flows through `applyDesignFrameLayerOps` into
-  `useCanvasEditSession` undo/redo and `manual-edit` checkpoints; historical
-  versions remain pannable and inspectable in read-only mode.
+  `allow-same-origin`. A running prototype (`runsScript: true`) opens in Studio
+  too, from **Edit in Studio** on its card or as a Studio document, with a
+  **Design** and **Run** switch: Design draws and edits its markup in that same
+  sandbox, where its script is kept but never runs (no `allow-scripts`, and the
+  frame policy names no script source), and Run hands the centre to the running
+  tier's own frame, ticket, and containment, unchanged. Every edit flows through
+  `applyDesignFrameLayerOps` into `useCanvasEditSession` undo/redo and
+  `manual-edit` checkpoints; historical versions remain pannable and
+  inspectable in read-only mode.
+- **Pages, responsive widths, and building blocks.** A Canvas whose blocks are
+  all such designs is one Studio with each design a page: the bar lists them,
+  opens one at a time, and **New page** adds a static design after the open one
+  in its size, look, styles, and fonts, never its script. **Responsive widths**
+  draws the open frame again at 390 and 820 px beside it; a style changed while
+  a width is picked is written as that width's rule in a style element marked
+  `data-octant-responsive` at the top of the frame (`set-style` with
+  `media: { maxWidth }`, 240 to 2560), widest first so the narrowest matching
+  rule wins, beside the layer's own inline style, and a value holding `{`, `}`,
+  `;`, `<`, `>`, `@`, a backslash, or `!important` is refused. **Assets** inserts
+  the frame kit's page sections (hero, feature grid, testimonial, pricing,
+  questions, footer) and the app's own icons as inline SVG after the selected
+  layer, and asks the thread for a generated image in a layer. Frame presets
+  add print (A4, Letter) and social (square post, link card, story) sizes.
+  **Prototype** links the selected layer to another frame with the `link`
+  layer edit: an `<a>` takes the fragment `href`, any other layer is wrapped in
+  a `data-octant-link` link that draws nothing of its own, a link inside
+  another link or a button is refused, and removing the link unwraps it. **Hand
+  off** prints the chosen frames (or the open one) as one PDF, one frame to a
+  sheet at its own size, with no script; starts a Code thread draft in the
+  Canvas's Project with **Build in Code**; and shows **Open on phone**, a QR code
+  of the owning thread's `octant://hosts/…/threads/…` address for the phone app.
+- **Design components.** From Canvas schema version 43 a design may define up to 24 `components`, each an id, a name, one
+  element of static markup, and the style properties an instance may set
+  (`exposes`, up to 8). Elements marked `data-octant-slot` hold the text an
+  instance may change. An instance is markup in a frame whose root names its
+  component in `data-octant-component`, and it is stored as drawn, so every
+  renderer, export, and share draws it with no knowledge of components. Every
+  write draws each instance again from its component
+  (`redrawDesignComponentInstances` in `validateCanvasDefinition`): it keeps
+  the instance's slot text and exposed styles, takes everything else from the
+  component, and numbers the layers inside it `<instance id>.<n>` in the
+  component's order. A component with more than one root, script or another
+  component in it, a slot root, or a slot named twice is refused, and so is an
+  instance of a component the design does not define or one inside another
+  (`design-markup-refused`). In Studio, **Assets** lists the design's
+  components and places one after the selected layer, makes the selected layer
+  a component (each element in it that holds only text becomes a slot, it
+  exposes the colours, size, and place Studio sets, and the layer becomes the
+  first instance), and detaches the selected instance into ordinary markup. An
+  edit inside an instance that is not its own, such as a padding or a layer
+  added, becomes its component's, so every instance takes it and Studio says
+  so; without that, the next write would draw it away. When the Canvas's
+  Project has a design system whose front matter lists components, Assets
+  lists them as well; the catalog holds no markup, so choosing one asks the
+  owning thread's agent to define it in the design and place one instance
+  after the selected layer ([Design systems](design-systems.md)). The `describe` guide
+  teaches agents to define components, place instances, and change a
+  component to change every instance.
+- **Working with the agent from Studio.** Where the Canvas can reach its owning
+  thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
+  draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
+  circle, a scribble, or a note, then prompt), **Critique**, **Explore
+  directions**, and, in Work and Code, **Start from a picture**. Each saves the
+  person's Studio edits first and is then the person's ordinary message in the
+  owning thread's queue, like **Send to agent**, run under that thread's own
+  authority, naming the version the save made; the design and every picked
+  frame or layer ride along as Canvas selections, at most 16. Marks are never
+  saved into the design: they travel as their shapes in frame pixels and the
+  layers they cover. Critique asks for findings against a fixed rubric
+  (hierarchy, spacing, alignment, contrast, consistency with the look,
+  accessibility), at most 12, left as the agent's comments anchored to a block,
+  a frame, or a layer through the Canvas tool's `comment` operation. Explore
+  takes two to five named briefs, each on the thread's own routing or a
+  tool-capable model from the mode's providers, saves a named direction per
+  brief, and asks the thread to run one agent per direction with `delegate`
+  in one compare group; the person compares and adopts as directions already
+  allow. Start from a picture names a Project file or a Browser capture of the
+  thread for the agent to declare as an asset and recreate as layers.
 - **Atomic HTML layer patching and computed preview measurements.** Agents can
   revise static `design` frames incrementally through `designEdits.frameEdits`
-  (`insert-html`, `set-text`, `set-style`, `set-attribute`, `duplicate`,
-  `delete`, `reorder`) addressed by `data-octant-id` (re-validating every CSS
+  (`insert-html`, `set-text`, `set-style` with an optional width, `set-attribute`,
+  `duplicate`, `delete`, `reorder`, `link`) addressed by `data-octant-id` (re-validating every CSS
   declaration and final markup against the markup containment policy, capped at
   48 ops per edit and 3,000 elements per frame) without clobbering untouched
   manual edits. Headless Chromium `preview` also returns bounded computed

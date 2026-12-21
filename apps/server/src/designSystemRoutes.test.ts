@@ -93,6 +93,35 @@ describe("design system routes", () => {
     });
   });
 
+  it("lists the primary design system's component catalog with it, and no other system's", async () => {
+    await writeFile(
+      join(root, "DESIGN.md"),
+      "---\nname: Acme\ncomponents:\n  primaryButton:\n    name: Primary button\n    states: [default, hover]\n    props: [label]\n---\n",
+    );
+    await mkdir(join(root, "apps", "site"), { recursive: true });
+    await writeFile(
+      join(root, "apps", "site", "DESIGN.md"),
+      "---\ncomponents:\n  card: A raised surface\n---\n# Site\n",
+    );
+
+    const response = await get(`/api/design-systems?projectId=${projectId}`);
+    const listed = (await response?.json()) as {
+      readonly systems: ReadonlyArray<Record<string, unknown>>;
+    };
+    expect(listed.systems[0]).toMatchObject({
+      primary: true,
+      components: [
+        {
+          id: "primary-button",
+          name: "Primary button",
+          states: ["default", "hover"],
+          props: ["label"],
+        },
+      ],
+    });
+    expect(listed.systems[1]).not.toHaveProperty("components");
+  });
+
   it("follows the design system a person chose, says when it is missing, and can be off", async () => {
     await writeFile(join(root, "DESIGN.md"), "# Acme\n");
     await mkdir(join(root, "apps", "site"), { recursive: true });

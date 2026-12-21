@@ -59,11 +59,13 @@ const DEFINING_KIND: Partial<Record<CanvasBlock["kind"], ArtifactKind>> = {
   plan: "plan",
   image: "image",
   map: "diagram",
+  whiteboard: "diagram",
 };
 
 export interface ArtifactKindBlockSample {
   readonly kind: CanvasBlock["kind"] | "spreadsheet" | "video";
   readonly runsScript?: boolean | undefined;
+  readonly motion?: unknown;
 }
 
 /**
@@ -83,7 +85,9 @@ export function artifactKindForBlocks(
   for (const block of blocks) {
     let kind: ArtifactKind | undefined;
     if (block.kind === "design") {
-      kind = block.runsScript === true ? "prototype" : "design";
+      // An animation is shown and kept as a video; its design is its source.
+      kind =
+        block.motion !== undefined ? "video" : block.runsScript === true ? "prototype" : "design";
     } else if (block.kind === "spreadsheet") {
       kind = "spreadsheet";
     } else if (block.kind === "video") {

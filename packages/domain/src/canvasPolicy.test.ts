@@ -63,6 +63,7 @@ import {
   releaseMindmapExample,
   supportFlowExample,
 } from "./canvasDiagramExamples";
+import { onboardingWorkshopWhiteboardExample } from "./canvasWhiteboardExamples";
 import {
   CanvasPolicyRejected,
   measureCanvasBudget,
@@ -3951,6 +3952,57 @@ describe("design fields and nested diagram groups", () => {
     );
   });
 
+  it("admits motion and the Canvas's tables and sheets on a running design only", () => {
+    const running = { ...onboardingFlowExample, runsScript: true };
+    const sales = {
+      blockId: "sales",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "table",
+      columns: [{ id: "month", label: "Month", type: "text" }],
+      rows: [["May"]],
+    };
+    const heading = {
+      blockId: "intro",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "heading",
+      level: 2,
+      text: "Intro",
+    };
+    expect(() =>
+      validateCanvasDefinition(withBlocks([{ ...running, motion: { seconds: 8 } }])),
+    ).not.toThrow();
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([{ ...onboardingFlowExample, motion: { seconds: 8 } }]),
+        ),
+      "design-run-refused",
+    );
+    // A design that runs no script leaves runsScript out: the schema admits
+    // only true, so policy is what refuses its data.
+    const reading = (data: ReadonlyArray<Record<string, unknown>>, runsScript = true) =>
+      withBlocks([
+        sales,
+        heading,
+        { ...onboardingFlowExample, ...(runsScript ? { runsScript: true } : {}), data },
+      ]);
+    expect(() =>
+      validateCanvasDefinition(reading([{ name: "sales", blockId: "sales" }])),
+    ).not.toThrow();
+    for (const refused of [
+      reading([{ name: "sales", blockId: "sales" }], false),
+      reading([
+        { name: "sales", blockId: "sales" },
+        { name: "sales", blockId: "sales" },
+      ]),
+      reading([{ name: "intro", blockId: "intro" }]),
+      reading([{ name: "gone", blockId: "missing" }]),
+      reading([{ name: "self", blockId: "onboarding-flow" }]),
+    ]) {
+      expectPolicyCode(() => validateCanvasDefinition(refused), "design-data-refused");
+    }
+  });
+
   it("admits kit libraries on a running design only, each once, from version 38", () => {
     const running = (libraries: ReadonlyArray<string>) => ({
       ...onboardingFlowExample,
@@ -5275,6 +5327,77 @@ describe("map block validation", () => {
           ]),
         ),
       "map-route-points-insufficient",
+    );
+  });
+});
+
+describe("whiteboard validation", () => {
+  const board = onboardingWorkshopWhiteboardExample();
+
+  it("accepts the worked board and counts its items and connectors in the diagram budget", () => {
+    const validated = validateCanvasDefinition(withBlocks([board]));
+    expect(measureCanvasBudget(validated)).toMatchObject({
+      diagramNodes: board.items.length,
+      diagramEdges: board.connectors?.length ?? 0,
+    });
+  });
+
+  it("rejects an item id used twice", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([{ ...board, items: [...board.items, { ...board.items[0], x: 900 }] }]),
+        ),
+      "duplicate-node-id",
+    );
+  });
+
+  it("rejects a connector to an item the board does not hold", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            { ...board, connectors: [{ connectorId: "stray", from: "sample", to: "ghost" }] },
+          ]),
+        ),
+      "dangling-edge",
+    );
+  });
+
+  it("rejects a connector from an item to itself", () => {
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([
+            { ...board, connectors: [{ connectorId: "loop", from: "sample", to: "sample" }] },
+          ]),
+        ),
+      "whiteboard-self-connector",
+    );
+  });
+
+  it("rejects a section id used twice", () => {
+    const [first] = board.sections ?? [];
+    expectPolicyCode(
+      () =>
+        validateCanvasDefinition(
+          withBlocks([{ ...board, sections: [...(board.sections ?? []), { ...first, x: 900 }] }]),
+        ),
+      "duplicate-whiteboard-section-id",
+    );
+  });
+
+  it("names the budget a board past its item count breaks", () => {
+    const items = Array.from({ length: 201 }, (_, index) => ({
+      itemId: `n${String(index)}`,
+      type: "note",
+      text: "Note",
+      x: index * 10,
+      y: 0,
+    }));
+    expectPolicyCode(
+      () => validateCanvasDefinition(withBlocks([{ ...board, items, connectors: [] }])),
+      "node-budget-exceeded",
     );
   });
 });

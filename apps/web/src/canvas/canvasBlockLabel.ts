@@ -23,6 +23,8 @@ export function canvasBlockLabel(block: CanvasDefinition["blocks"][number]): str
       return block.layout === "display" ? (block.caption ?? "Formula") : "Math";
     case "map":
       return block.title ?? "Map";
+    case "whiteboard":
+      return block.title ?? "Whiteboard";
     case "mockup":
     case "design":
     case "flow":

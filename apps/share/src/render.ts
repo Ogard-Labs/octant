@@ -20,9 +20,14 @@ import {
   layoutCanvasBarList,
   layoutCanvasComparisonMatrix,
   layoutCanvasMap,
+  layoutCanvasWhiteboard,
   treemapChildren,
   treemapRootId,
   treemapTotals,
+  whiteboardOutline,
+  WHITEBOARD_PADDING,
+  WHITEBOARD_SECTION_LABEL_BAND,
+  WHITEBOARD_TYPE,
 } from "./shareKit.ts";
 import type { FrameMode } from "./tokens.ts";
 
@@ -184,6 +189,90 @@ function comparisonMatrix(block: Extract<Block, { readonly kind: "comparison-mat
   ].join("");
 }
 
+/**
+ * A whiteboard drawn without script from the shared layout: sections behind,
+ * connectors with their arrowheads drawn as paths (no marker ids), then notes,
+ * text, and shapes with the same line breaks the app draws, and the board as
+ * a list under it.
+ */
+function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): string {
+  const layout = layoutCanvasWhiteboard(block);
+  const { bounds } = layout;
+  const r = (n: number) => String(Math.round(n * 10) / 10);
+  const tone = (value: string | undefined) => `wb-tone-${value ?? "neutral"}`;
+  const parts: string[] = [];
+  for (const { section, box } of layout.sections) {
+    parts.push(
+      `<rect class="wb-section ${tone(section.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="10"/>`,
+      `<text class="wb-section-label ${tone(section.tone)}" x="${r(box.x + WHITEBOARD_PADDING)}" y="${r(box.y + WHITEBOARD_SECTION_LABEL_BAND - 9)}">${e(section.label)}</text>`,
+    );
+  }
+  for (const { connector, from, to, mid } of layout.connectors) {
+    parts.push(
+      `<line class="wb-connector${connector.style === "dashed" ? " wb-dashed" : ""}" x1="${r(from.x)}" y1="${r(from.y)}" x2="${r(to.x)}" y2="${r(to.y)}"/>`,
+    );
+    if (connector.style !== "line") {
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      const corner = (turn: number) =>
+        `${r(to.x - 8 * Math.cos(angle + turn))} ${r(to.y - 8 * Math.sin(angle + turn))}`;
+      parts.push(
+        `<path class="wb-arrow" d="M${r(to.x)} ${r(to.y)} L${corner(-Math.PI / 7)} L${corner(Math.PI / 7)} Z"/>`,
+      );
+    }
+    if (connector.label !== undefined) {
+      parts.push(
+        `<text class="wb-connector-label" x="${r(mid.x)}" y="${r(mid.y + 4)}">${e(connector.label)}</text>`,
+      );
+    }
+  }
+  for (const { item, box, lines, role } of layout.items) {
+    const type = WHITEBOARD_TYPE[role];
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    if (item.type === "note") {
+      parts.push(
+        `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+    } else if (item.type === "shape") {
+      const shape =
+        item.shape === "ellipse"
+          ? `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(box.width / 2)}" ry="${r(box.height / 2)}"`
+          : item.shape === "diamond"
+            ? `<path d="M${r(cx)} ${r(box.y)} L${r(box.x + box.width)} ${r(cy)} L${r(cx)} ${r(box.y + box.height)} L${r(box.x)} ${r(cy)} Z"`
+            : `<rect x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="6"`;
+      parts.push(`${shape} class="wb-shape ${tone(item.tone)}"/>`);
+    }
+    if (lines.length === 0) continue;
+    const centred = item.type === "shape";
+    const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
+    const top = centred
+      ? cy - (lines.length * type.lineHeight) / 2 - 2
+      : item.type === "note"
+        ? box.y + WHITEBOARD_PADDING
+        : box.y;
+    parts.push(
+      `<text class="wb-words${role === "title" ? " wb-title" : ""}" font-size="${String(type.fontSize)}"${centred ? ' text-anchor="middle"' : ""}>${lines
+        .map(
+          (line, index) =>
+            `<tspan x="${r(centred ? cx : left)}" y="${r(top + type.lineHeight * index + type.fontSize)}">${e(line)}</tspan>`,
+        )
+        .join("")}</text>`,
+    );
+  }
+  const outline = whiteboardOutline(block);
+  const reading = [
+    ...outline.groups.map(
+      (group) =>
+        `${heading(3, group.label ?? "Elsewhere on the board")}${list(group.entries.map((entry) => e(entry)))}`,
+    ),
+    ...(outline.links.length === 0
+      ? []
+      : [`${heading(3, "Connections")}${list(outline.links.map((link) => e(link)))}`]),
+  ].join("");
+  const title = block.title ?? "Whiteboard";
+  return `${block.title === undefined ? "" : heading(2, block.title)}<figure class="wb-figure"><svg class="wb-svg" xmlns="http://www.w3.org/2000/svg" viewBox="${r(bounds.x)} ${r(bounds.y)} ${r(bounds.width)} ${r(bounds.height)}" role="img" aria-label="${e(title)}">${parts.join("")}</svg></figure><details class="wb-outline"><summary>Board as a list</summary>${reading}</details>`;
+}
+
 function mockup(block: Extract<Block, { readonly kind: "mockup" }>): string {
   const callouts = canvasMockupCallouts(block);
   const labels = new Map(block.nodes.map((node) => [String(node.nodeId), node.label]));
@@ -295,6 +384,10 @@ function design(block: Extract<Block, { readonly kind: "design" }>, ctx: RenderC
     return `${heading(2, block.title)}${titles}<p class="note">This prototype uses ${e(
       names.join(", "),
     )} from Octant's library kit, which this link cannot run. Open it in Octant to run it.</p>`;
+  }
+  // Only the host writes a table's or a sheet's values into a running page.
+  if ((block.data?.length ?? 0) > 0) {
+    return `${heading(2, block.title)}${titles}<p class="note">This prototype reads this Canvas's own tables and sheets, which this link cannot run. Open it in Octant to run it.</p>`;
   }
   if (ctx.runBlockId === id) {
     const activeFrame =
@@ -955,6 +1048,8 @@ function blockBody(block: Block, ctx: RenderContext): string {
         block.subtitle === undefined ? "" : `<p class="note">${e(block.subtitle)}</p>`
       }<figure class="map-figure"><svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" role="img" aria-label="${e(`${mapTitle} (${String(block.markers.length)} stops)`)}">${svgParts.join("")}</svg></figure>${stopsTable}${routesTable}`;
     }
+    case "whiteboard":
+      return whiteboard(block);
     case "code-excerpt":
       return `<pre><code class="language-${e(block.language)}">${e(block.code)}</code></pre>`;
     case "pseudocode":
