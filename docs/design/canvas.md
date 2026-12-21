@@ -940,7 +940,9 @@ and the envelope, refused every sheet with a cell.
   host keeps its parser, its step and depth caps, its error values, and its
   cycle detection; an adopted function's arguments are checked first, joined,
   repeated, or substituted text is held to 512 characters (and a repeat to
-  512 copies), and a factorial past 170 is refused before it is computed.
+  512 copies), and a factorial past 170 or below 0, of blank text, or of a
+  range of more than one cell is refused before it is computed; a range of
+  one cell reads as that cell.
   `COMBIN` is the host's own because the library's overflows through
   factorials, and `LCM` because the library's factors each value by trial
   division, whose steps grow with the value rather than with the arguments; a

@@ -197,15 +197,38 @@ function textLength(arg: SpreadsheetFunctionArgument): number {
 }
 
 /**
- * A factorial past 170 is not finite and one below 0 has no value; refusing
- * both first keeps the library from recursing that deep, or without end.
+ * Why FACT refuses the value it reads, or `undefined` when the library may
+ * take it. The library reads a blank as 0, a logical value as 0 or 1, and
+ * text that is no number as #VALUE! on its own; any other value it counts
+ * down by one to 0 or 1. A factorial past 170 is not finite, one below 0 has
+ * no value, and blank text, which the library reads as no number at all,
+ * never reaches 0 or 1, so each is refused before the library recurses that
+ * deep, or without end.
  */
+function factorialRefusal(value: CanvasScalar): CanvasSpreadsheetErrorCode | undefined {
+  if (value === null || typeof value === "boolean") return undefined;
+  if (typeof value === "string" && Number.isNaN(Number(value))) return undefined;
+  const number = typeof value === "number" ? value : Number.parseFloat(value);
+  if (Number.isNaN(number)) return "#VALUE!";
+  return number < 0 || number > MAX_FACTORIAL_ARGUMENT ? "#NUM!" : undefined;
+}
+
+/** FACT reads one value: a range of one cell reads as that cell, and a larger range has no one value. */
 const factorialGuard = (
   args: ReadonlyArray<SpreadsheetFunctionArgument>,
 ): CanvasSpreadsheetErrorCode | undefined => {
-  const value = scalarNumber(args[0]);
-  return value !== undefined && (value < 0 || value > MAX_FACTORIAL_ARGUMENT) ? "#NUM!" : undefined;
+  const arg = args[0] ?? null;
+  if (typeof arg !== "object" || arg === null) return factorialRefusal(arg);
+  const cells = arg.flat();
+  return cells.length === 1 ? factorialRefusal(cells[0] ?? null) : "#NUM!";
 };
+
+/** The library's FACT on the value the guard read: a one-cell range passes its cell, as a reference to that cell does. */
+function factorial(value: unknown): unknown {
+  if (!Array.isArray(value)) return FACT(value);
+  const [row]: ReadonlyArray<unknown> = value;
+  return FACT(Array.isArray(row) ? (row[0] ?? null) : null);
+}
 
 /** Joined text must fit the result cap; checking first keeps a large range from being joined at all. */
 const joinedTextGuard = (
@@ -449,7 +472,7 @@ const ADOPTED: ReadonlyMap<string, AdoptedFunction> = new Map<string, AdoptedFun
   ["LCM", adopt(leastCommonMultiple, "numbers", 1, ANY)],
   ["EVEN", adopt(EVEN, "numbers", 1, 1)],
   ["ODD", adopt(ODD, "numbers", 1, 1)],
-  ["FACT", adopt(FACT, "numbers", 1, 1, { guard: factorialGuard })],
+  ["FACT", adopt(factorial, "values", 1, 1, { guard: factorialGuard })],
   ["DEGREES", adopt(DEGREES, "numbers", 1, 1)],
   ["RADIANS", adopt(RADIANS, "numbers", 1, 1)],
   ["SIN", adopt(SIN, "numbers", 1, 1)],
