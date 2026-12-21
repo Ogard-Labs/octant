@@ -115,6 +115,8 @@ export function InboxView(props: InboxViewProps) {
   const [refreshNonce, setRefreshNonce] = useState(0);
   const [filter, setFilter] = useState<InboxFilter>("all");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  // The bar Filter shows is named by Filter's aria-controls, one per tab.
+  const filtersId = useId();
   // GitHub and Linear filter to what the person has not opened yet; Needs you
   // keeps its own filters. Every tab has the same Filter beside its tabs.
   const [unseenOnly, setUnseenOnly] = useState(false);
@@ -127,6 +129,10 @@ export function InboxView(props: InboxViewProps) {
     (tab === "GitHub" && loadGithub === undefined) || (tab === "Linear" && loadLinear === undefined)
       ? "Needs you"
       : tab;
+  const filtersBarId = (label: string) => `${filtersId}-${label.replace(/\s+/g, "-")}`;
+  const filtersBarShown =
+    filtersOpen &&
+    (activeTab === "GitHub" ? "page" in github : activeTab === "Linear" ? "page" in linear : true);
   const githubUnseen = "page" in github ? unseenGithubSummary(github.page, seenKeys) : undefined;
   const githubUnseenCount =
     "page" in github
@@ -348,6 +354,7 @@ export function InboxView(props: InboxViewProps) {
               the title's row alone put its tooltip over Filter below it. */}
           <div className="inbox-page__actions">
             <OctantButton
+              aria-controls={filtersBarShown ? filtersBarId(activeTab) : undefined}
               aria-expanded={filtersOpen}
               aria-label="Inbox filters"
               className="inbox-page__filter"
@@ -396,6 +403,7 @@ export function InboxView(props: InboxViewProps) {
               </OctantToggleGroup>
             )
           }
+          actionsId={filtersBarId("Needs you")}
           label="Needs you"
         >
           {!offerLostInRestart ? null : (
@@ -563,6 +571,7 @@ export function InboxView(props: InboxViewProps) {
                   />
                 )
               }
+              actionsId={filtersBarId("GitHub")}
               label="GitHub"
             >
               {github.kind === "loading" ? (
@@ -653,6 +662,7 @@ export function InboxView(props: InboxViewProps) {
                   />
                 )
               }
+              actionsId={filtersBarId("Linear")}
               label="Linear"
             >
               {linear.kind === "loading" ? (
@@ -840,6 +850,8 @@ function InboxSeenFilter(props: {
 function InboxCard(props: {
   readonly label: string;
   readonly actions?: ReactNode;
+  /** The id of the row that holds the actions, which the Filter button names. */
+  readonly actionsId?: string;
   readonly children: ReactNode;
 }) {
   const headingId = useId();
@@ -851,7 +863,11 @@ function InboxCard(props: {
         <h2 className="sr-only" id={headingId}>
           {props.label}
         </h2>
-        {props.actions ? <div className="inbox-card__head">{props.actions}</div> : null}
+        {props.actions ? (
+          <div className="inbox-card__head" id={props.actionsId}>
+            {props.actions}
+          </div>
+        ) : null}
         <div className="inbox-card__body">{props.children}</div>
       </section>
     </OctantTabsPanel>

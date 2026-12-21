@@ -623,7 +623,13 @@ describe("InboxView", () => {
     const title = unread.querySelector(".work-list__title");
     expect(dot?.nextElementSibling).toBe(title);
 
-    await user.click(screen.getByRole("button", { name: "Inbox filters" }));
+    const toggle = screen.getByRole("button", { name: "Inbox filters" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(toggle);
+    // Filter says the bar it opened is open, and names it.
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const bar = document.getElementById(toggle.getAttribute("aria-controls") ?? "");
+    expect(bar).toContainElement(screen.getByRole("group", { name: "Filter GitHub work" }));
     await user.click(screen.getByRole("button", { name: /^Unseen/ }));
     expect(screen.queryByRole("link", { name: /Read already/ })).toBeNull();
     expect(screen.getByRole("link", { name: /Not read yet/ })).toBeVisible();
