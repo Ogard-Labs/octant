@@ -5895,6 +5895,13 @@ html[data-octant-increased-contrast="true"] .settings-app-background__sample > s
   color: var(--octant-text-secondary);
 }
 
+/* A switch that is on inverts its focus edge to its thumb's ink. From the
+   primary's foreground it was white on the light grey an on switch takes
+   behind another window in dark, about 1.8:1 against the track. */
+.settings-view .octant-switch[data-slot="switch"][data-checked] {
+  --oct-focus-edge-on-accent: color-mix(in srgb, var(--oct-accent-on) 62%, transparent);
+}
+
 /* The empty line (`SettingsEmptyRow`, or `SettingsState kind="empty"`): one
    grey line as the group's first row, at the row's inset, in the row label's
    size. On its own in a section it is a one-row group. A grey box under an

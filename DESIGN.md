@@ -2220,7 +2220,10 @@ is costly to render mounts only while open.
   primary ink under Mono and Increased contrast) with the thumb in
   `--oct-accent-on`.
 - **States.** Keyboard focus mixes the same edge into the control hover fill
-  when off and uses `--oct-focus-edge-on-accent` when on. Unfocused desktop
+  when off and uses `--oct-focus-edge-on-accent` when on, which a Settings
+  switch resolves from its thumb's ink (`--oct-accent-on` at 62%), so the edge
+  stands off the track whatever fills it: from the primary's foreground it was
+  white on the light grey an on switch takes behind another window in dark. Unfocused desktop
   windows step `--oct-accent` and `--oct-accent-on` back to neutral automatically,
   and there an off switch's thumb takes `--octant-text-muted`, so on stays the
   stronger state in both themes (its near-black thumb outweighed the stepped-back
