@@ -3,7 +3,20 @@ import { loadShareKit, shareRunBlocker } from "./kit.ts";
 
 describe("the share service's library kit", () => {
   test("writes nothing for a design that names no library", () => {
-    expect(loadShareKit(undefined, () => undefined)).toEqual({ status: "ready", scripts: [] });
+    expect(loadShareKit(undefined, () => undefined)).toEqual({
+      status: "ready",
+      scripts: [],
+      styles: [],
+    });
+  });
+
+  test("writes reveal.js from this service's install, with its stylesheet", () => {
+    const loaded = loadShareKit(["reveal"]);
+    if (loaded.status !== "ready") throw new Error(`${loaded.library}: ${loaded.reason}`);
+    expect(loaded.scripts).toHaveLength(1);
+    expect(loaded.scripts[0]).toContain("reveal.js 6.0.2, from Octant's library kit");
+    expect(loaded.styles).toHaveLength(1);
+    expect(loaded.styles[0]).toContain(".reveal-viewport{");
   });
 
   test("refuses a library this service does not hold, rather than drawing the page without it", () => {

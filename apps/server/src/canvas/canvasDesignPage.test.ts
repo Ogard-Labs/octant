@@ -148,6 +148,23 @@ describe("a running design's brand and kit libraries", () => {
     expect(plain).not.toContain("d3js.org");
   });
 
+  it("writes reveal.js's stylesheet after its script and ahead of the design's own styles", () => {
+    const talk = scene({ libraries: ["reveal"], styles: ".own { color: teal; }" });
+    const page = renderCanvasDesignPage(talk, "start", []);
+    const script = page.indexOf("reveal.js 6.0.2, from Octant's library kit");
+    const style = page.indexOf("<style>/*! reveal.js 6.0.2's stylesheet");
+    expect(script).toBeGreaterThan(-1);
+    expect([script < style, style < page.indexOf(".own {")]).toEqual([true, true]);
+    expect(page).toContain("> .reveal { height: 100vh; }");
+    // An exported page carries it too, as it carries the script.
+    const [frame] = renderCanvasDesignExportFrames(talk) ?? [];
+    expect(frame?.page).toContain("reveal.js 6.0.2's stylesheet");
+    // A design that names no library with a stylesheet has none.
+    expect(renderCanvasDesignPage(scene({ libraries: ["d3"] }), "start", [])).not.toContain(
+      "stylesheet, from Octant's library kit",
+    );
+  });
+
   it("carries the libraries and the brand into an exported running page", () => {
     const [frame] =
       renderCanvasDesignExportFrames(

@@ -374,7 +374,7 @@ version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 (share version 32) a picture on a whiteboard (see
 [Whiteboard block](#whiteboard-block)), and at version 52 (share version 34)
 a deck slide that shows a design that runs script (see
-[Interactive slides](#interactive-slides)), so a
+[Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -3964,11 +3964,13 @@ Canvas, Play, Present, the preview's stills, an HTML export's running frames,
 and a public link's running frame draw the same tokens; the public link's
 policy loads no font, so there a face falls back to its generic family.
 
-**Libraries.** `libraries` names one to four of `three` (three.js 0.187.0,
+**Libraries.** `libraries` names one to five of `three` (three.js 0.187.0,
 MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), `anime` (anime.js
-5.1.0, MIT, global `anime`), and, from version 44, `react` (React 19.3.1, MIT,
-globals `React` and `ReactDOM`), each once, on a design with `runsScript: true`
-only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
+5.1.0, MIT, global `anime`), from version 44 `react` (React 19.3.1, MIT,
+globals `React` and `ReactDOM`), and from version 53 (share version 35, in
+`CANVAS_REVEAL_KIT_SCHEMA_VERSION` and `CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION`)
+`reveal` (reveal.js 6.0.2, MIT, global `Reveal`), each once, on a design with
+`runsScript: true` only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
 each by package, version, licence, global, files, byte length, and SHA-256. The
 host reads the files from its own install, never the network: the packaged
 server's `canvas-kit` folder beside its build, or its `node_modules` in
@@ -3985,12 +3987,23 @@ ships only as CommonJS, so the kit joins the production files of `react`,
 `scheduler` (MIT), `react-dom`, and `react-dom/client` in that order, each
 given a `require` that answers only the modules before it; `React` is the
 `react` module and `ReactDOM` a frozen merge of `react-dom` and
-`react-dom/client`, so `ReactDOM.createRoot` is there. A library
-file that could end its element (`</script` or `<!--`) is refused. Each library
+`react-dom/client`, so `ReactDOM.createRoot` is there. reveal.js is its
+classic build, `dist/reveal.js`, and needs its stylesheet, `dist/reveal.css`,
+which the kit pins as it pins a file and writes as one `<style>` right after
+the libraries' scripts, ahead of the theme and the author's stylesheet, so a
+design's own rules win. After it the host adds one rule of its own: a
+`.reveal` root that is the frame's child, or the child of the element an
+import wraps the page in, is `100vh` tall, because reveal.js sizes a
+slideshow from its root and a frame has no height of its own; a design that
+sizes the root itself keeps its size. Its themes and plugins are not in the
+kit. The stylesheet loads only the `data:` images it holds. A library
+file that could end its element (`</script` or `<!--`), or a stylesheet that
+could end its own (`</style`), is refused. Each library
 is written in after a comment holding its licence notices, its own and those
 of the packages its file bundles (D3 bundles `delaunator`, ISC, and
 `robust-predicates`, the Unlicense; React's carries `react`, `react-dom`, and
-`scheduler`), which the kit pins and copies beside the
+`scheduler`), and a library's stylesheet after the same notices, which the
+kit pins and copies beside the
 packaged server as it does the library; a notice that is missing or differs
 refuses the page as the library would, so an HTML export that holds a library
 holds its notices. A library loads nothing and adds no API the page lacked,
@@ -4023,14 +4036,17 @@ containment. JSX that does not parse, or a page drawn before the transform has
 loaded, becomes a script that throws a `SyntaxError` saying why, which the
 bridge reports as the page's error; the design's own script never runs
 half-written. The written script is escaped so that no text in it ends its
-element or opens a comment. A public link holds no kit, so it draws such a
-design as it draws one with any other kit library, from share version 26.
+element or opens a comment. A share carries such a design from share version
+26; a public link does not run it, because only the host turns JSX into
+script, and says so.
 
 The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F23, F24) holds these rules. The `describe` guide for prototypes names the
 libraries and their globals, tells the agent never to load them itself, and
 says a running page reaches the screen at about 16 frames a second at
-1920×1080, so what moves should stay small.
+1920×1080, so what moves should stay small. It offers reveal.js for a page
+that is a slideshow of its own, at size `slide`, with its slides styled by
+the design, and a deck for a presentation Octant keeps.
 
 ### Motion, recording, and the Canvas's own data
 
@@ -4407,7 +4423,9 @@ artifact format and copies no other product's identifiers.
   the window may not make is the create's own `denied` result.
 - **Shape.** The pure `importCanvasHtmlPage` (domain) makes one
   `document`-size design with `theme: "none"`, so the page keeps its own look
-  and is as wide as the Canvas and as tall as its content. Head and body
+  and is as wide as the Canvas and as tall as its content. A page that uses
+  reveal.js from the kit is a slideshow, which fills a fixed screen rather
+  than growing with its content, so it becomes a `slide`-size design. Head and body
   `style` elements become the design's stylesheet (a `media` other than
   `all` or `screen` is kept as an `@media` block); the body's markup is the
   frame; inline script from the head goes first; the body's own attributes
@@ -4441,11 +4459,18 @@ allow-scripts`, page policy, bridge, prototype host, and Run rules above;
   `https://unpkg.com/<package>@<version>/…`), is not taken out as missing:
   the design names that library in `libraries`, and the host writes its own
   pinned copy into the page, as it does for an agent's design. `react-dom` at
-  React's version is React. Any other version, address, or script type
-  (a module defines no global the page's own script reads) is taken out and
-  listed as any script file is, and so is a library on a page left with no
-  script of its own, which is static. The window says which libraries the
-  page now uses from the kit (`kitLibraries`).
+  React's version is React. Where a package also publishes scripts the kit
+  does not hold, only the library's own build counts: reveal.js is
+  `dist/reveal.js` or the package named alone, and a plugin is taken out.
+  Any other version, address, file, or script type (a module defines no
+  global the page's own script reads) is taken out and listed as any script
+  file is, and so is a library on a page left with no script of its own,
+  which is static. A stylesheet `link` to the kit's own stylesheet for a
+  library the page gets, at the pinned version on the same mirrors
+  (reveal.js's `dist/reveal.css`), is not missing either, because the host
+  writes it with the library; one for a library the page does not get, and a
+  library's themes, are taken out as any stylesheet is. The window says
+  which libraries the page now uses from the kit (`kitLibraries`).
 - **Outside content.** The page came from outside Octant. The Canvas's first
   version commits together with a `canvas.outside-content-carried@1` record
   naming the writer `imported-page:<versionId>`, which is never a thread, so

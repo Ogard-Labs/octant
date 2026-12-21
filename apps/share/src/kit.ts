@@ -21,7 +21,12 @@ import {
  */
 
 export type ShareKitLoad =
-  | { readonly status: "ready"; readonly scripts: ReadonlyArray<string> }
+  | {
+      readonly status: "ready";
+      readonly scripts: ReadonlyArray<string>;
+      /** The style elements' text of the libraries with stylesheets, in the kit's order. */
+      readonly styles: ReadonlyArray<string>;
+    }
   | { readonly status: "refused"; readonly library: string; readonly reason: string };
 
 /** Reads one file of a package, or `undefined` when this install lacks it. */
@@ -44,7 +49,12 @@ function readInstalled(packageName: string, file: CanvasLibraryKitFile): Uint8Ar
   }
 }
 
-const kept = new Map<CanvasDesignKitLibrary, string>();
+interface ShareKitLibrary {
+  readonly script: string;
+  readonly style?: string;
+}
+
+const kept = new Map<CanvasDesignKitLibrary, ShareKitLibrary>();
 
 function pinnedText(
   reader: ShareKitReader,
@@ -65,10 +75,10 @@ function pinnedText(
 function loadLibrary(
   library: CanvasDesignKitLibrary,
   reader: ShareKitReader,
-): { readonly script: string } | { readonly reason: string } {
+): ShareKitLibrary | { readonly reason: string } {
   const entry = CANVAS_LIBRARY_KIT[library];
   const texts: string[] = [];
-  for (const file of entry.files) {
+  for (const file of [...entry.files, ...(entry.stylesheets ?? [])]) {
     const text = pinnedText(reader, file.packageName ?? entry.packageName, file);
     if (text === "missing") return { reason: `${entry.name} is not installed on this service.` };
     if (text === "differs") {
@@ -88,27 +98,33 @@ function loadLibrary(
     }
     notices.push(text);
   }
-  const script = canvasLibraryKitScript(entry, texts, notices);
-  return script.kind === "script" ? { script: script.text } : { reason: script.reason };
+  const script = canvasLibraryKitScript(
+    entry,
+    texts.slice(0, entry.files.length),
+    notices,
+    texts.slice(entry.files.length),
+  );
+  if (script.kind === "refused") return { reason: script.reason };
+  return script.style === undefined
+    ? { script: script.text }
+    : { script: script.text, style: script.style };
 }
 
 /**
- * The scripts for the libraries a design names, in the kit's order, or why
- * one cannot be written. Pass `reader` only to stand in for the install; it
- * bypasses what this process kept.
+ * The scripts for the libraries a design names, in the kit's order, and the
+ * styles of those with stylesheets, or why one cannot be written. Pass
+ * `reader` only to stand in for the install; it bypasses what this process
+ * kept.
  */
 export function loadShareKit(
   libraries: ReadonlyArray<CanvasDesignKitLibrary> | undefined,
   reader?: ShareKitReader,
 ): ShareKitLoad {
   const scripts: string[] = [];
+  const styles: string[] = [];
   for (const library of canvasLibraryKitOrder(libraries)) {
     const held = reader === undefined ? kept.get(library) : undefined;
-    if (held !== undefined) {
-      scripts.push(held);
-      continue;
-    }
-    const loaded = loadLibrary(library, reader ?? readInstalled);
+    const loaded = held ?? loadLibrary(library, reader ?? readInstalled);
     if ("reason" in loaded) {
       return {
         status: "refused",
@@ -116,10 +132,11 @@ export function loadShareKit(
         reason: loaded.reason,
       };
     }
-    if (reader === undefined) kept.set(library, loaded.script);
+    if (reader === undefined && held === undefined) kept.set(library, loaded);
     scripts.push(loaded.script);
+    if (loaded.style !== undefined) styles.push(loaded.style);
   }
-  return { status: "ready", scripts };
+  return { status: "ready", scripts, styles };
 }
 
 /** Why this service cannot run a design that runs script, or undefined when it can. */

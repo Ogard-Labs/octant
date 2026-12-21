@@ -25,6 +25,7 @@
     "d3": "7.9.2",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "reveal.js": "6.0.2",
     "scheduler": "0.28.0",
     "three": "0.187.0"
   },

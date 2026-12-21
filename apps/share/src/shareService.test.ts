@@ -1071,6 +1071,20 @@ describe("share service", () => {
     expect(three).toBeGreaterThan(0);
     expect(three).toBeLessThan(kitPage.indexOf("<h1>Hello</h1>"));
 
+    // reveal.js brings its stylesheet, written ahead of the page's own styles.
+    const slideshow = await create(
+      createBody([
+        design({ blockId: "talk", schemaVersion: 53, runsScript: true, libraries: ["reveal"] }),
+      ]),
+    );
+    const shownTalk = await (await fetch(`${slideshow.url}?run=talk`)).text();
+    const talkSrc = (/<iframe[^>]*src="([^"]+)"/.exec(shownTalk)?.[1] ?? "").replace(/&amp;/g, "&");
+    const talkPage = await (await fetch(talkSrc)).text();
+    const revealStyle = talkPage.indexOf("reveal.js 6.0.2's stylesheet");
+    expect(talkPage).toContain("reveal.js 6.0.2, from Octant's library kit");
+    expect(revealStyle).toBeGreaterThan(0);
+    expect(revealStyle).toBeLessThan(talkPage.indexOf("<h1>Hello</h1>"));
+
     // A script written as JSX cannot run here: only Octant turns it into script.
     const written = await create(
       createBody([

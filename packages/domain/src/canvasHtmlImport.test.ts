@@ -3,6 +3,7 @@ import { CANVAS_MAX_DESIGN_MARKUP_LENGTH } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import {
   canvasHtmlImportKitLibrary,
+  canvasHtmlImportKitStylesheet,
   importCanvasHtmlPage,
   type CanvasHtmlImport,
 } from "./canvasHtmlImport";
@@ -309,6 +310,77 @@ describe("a page that loads a library of the kit", () => {
       undefined,
     );
     expect(canvasHtmlImportKitLibrary("not an address", undefined)).toBe(undefined);
+  });
+
+  it("makes a reveal.js page a slide-size slideshow with the kit's library and stylesheet", () => {
+    const result = imported(
+      [
+        "<html><head>",
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.css">',
+        '<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/theme/black.css">',
+        "</head><body>",
+        '<div class="reveal"><div class="slides"><section>One</section><section>Two</section></div></div>',
+        '<script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.js"></script>',
+        '<script src="https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/notes.js"></script>',
+        "<script>Reveal.initialize({ plugins: [] });</script>",
+        "</body></html>",
+      ].join(""),
+    );
+    expect(result.frame).toBe("running");
+    expect(result.block.size).toBe("slide");
+    expect(result.block.libraries).toEqual(["reveal"]);
+    // Its own stylesheet comes with the library; its theme and its plugin are
+    // not in the kit, so the person is told they are missing.
+    expect(result.dropped).toEqual([
+      {
+        kind: "script-file",
+        count: 1,
+        examples: ["https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/notes.js"],
+      },
+      {
+        kind: "stylesheet",
+        count: 1,
+        examples: ["https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/theme/black.css"],
+      },
+    ]);
+    expect(frameHtml(result)).not.toContain("jsdelivr");
+  });
+
+  it("takes out a library's stylesheet when the page does not get the library", () => {
+    const result = imported(
+      '<html><head><link rel="stylesheet" href="https://unpkg.com/reveal.js@6.0.2/dist/reveal.css"></head><body><div class="reveal"><p>Hi</p></div></body></html>',
+    );
+    expect(result.frame).toBe("static");
+    expect(result.block.size).toBe("document");
+    expect(result.dropped).toEqual([
+      {
+        kind: "stylesheet",
+        count: 1,
+        examples: ["https://unpkg.com/reveal.js@6.0.2/dist/reveal.css"],
+      },
+    ]);
+  });
+
+  it("reads only a library's own build, and its own stylesheet, where its package publishes more", () => {
+    expect(canvasHtmlImportKitLibrary("https://unpkg.com/reveal.js@6.0.2", undefined)).toBe(
+      "reveal",
+    );
+    expect(
+      canvasHtmlImportKitLibrary(
+        "https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/plugin/zoom.js",
+        undefined,
+      ),
+    ).toBe(undefined);
+    expect(
+      canvasHtmlImportKitStylesheet("https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reveal.css"),
+    ).toBe("reveal");
+    for (const address of [
+      "https://cdn.jsdelivr.net/npm/reveal.js@6.0.2/dist/reset.css",
+      "https://cdn.jsdelivr.net/npm/reveal.js@5.2.1/dist/reveal.css",
+      "https://cdn.jsdelivr.net/npm/d3@7.9.2/dist/d3.min.js",
+    ]) {
+      expect(canvasHtmlImportKitStylesheet(address)).toBe(undefined);
+    }
   });
 });
 

@@ -660,6 +660,7 @@ export function renderCanvasDesignPage(
     `<script>${BRIDGE_SCRIPT}</script>`,
     ...(networkBase === undefined ? [] : [`<script>${networkScript(networkBase)}</script>`]),
     ...kit.scripts.map((script) => `<script>${script}</script>`),
+    ...kit.styles.map((style) => `<style>${style}</style>`),
     ...designDataScripts(block, data),
     `<meta name="viewport" content="width=${viewportWidth}">`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
@@ -783,7 +784,12 @@ export function renderCanvasDesignExportFrames(
       '<html><head><meta charset="utf-8">',
       `<meta http-equiv="Content-Security-Policy" content="${running ? CANVAS_DESIGN_EXPORT_RUNNING_POLICY : CANVAS_DESIGN_EXPORT_STATIC_POLICY}">`,
       `<meta name="viewport" content="width=${frameViewport === undefined ? "device-width" : String(frameViewport.width)}">`,
-      ...(kit?.status === "ready" ? kit.scripts.map((script) => `<script>${script}</script>`) : []),
+      ...(kit?.status === "ready"
+        ? [
+            ...kit.scripts.map((script) => `<script>${script}</script>`),
+            ...kit.styles.map((style) => `<style>${style}</style>`),
+          ]
+        : []),
       ...designDataScripts(block, data),
       `<style>${isDocument ? `${DOCUMENT_FRAME_RULES}\n${EXPORT_DOCUMENT_INSET}` : DEVICE_FRAME_RULES}</style>`,
       themeStyles,

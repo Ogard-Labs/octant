@@ -11,6 +11,7 @@ import {
   CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_DECK_BUILDS_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION,
+  CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION,
   CANVAS_SHARE_MAP_SCHEMA_VERSION,
   CANVAS_SHARE_REACT_PROTOTYPES_SCHEMA_VERSION,
@@ -1221,6 +1222,39 @@ describe("Canvas share contracts", () => {
     ).toThrow();
   });
 
+  it("carries reveal.js from the kit from share version 35", () => {
+    const slideshow = {
+      blockId: "talk",
+      schemaVersion: 53,
+      kind: "design",
+      title: "Talk",
+      size: "slide",
+      runsScript: true,
+      libraries: ["reveal"],
+      frames: [
+        {
+          frameId: "show",
+          title: "Show",
+          html: '<div class="reveal"><div class="slides"><section>One</section></div></div><script>Reveal.initialize();</script>',
+        },
+      ],
+    };
+    expect(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION).toBe(35);
+    const shared = decodeCanvasStaticExportDocument({
+      ...document,
+      schemaVersion: CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION,
+      blocks: [slideshow],
+    });
+    expect(shared.blocks).toEqual([slideshow]);
+    expect(() =>
+      decodeCanvasStaticExportDocument({
+        ...document,
+        schemaVersion: 34,
+        blocks: [{ ...slideshow, schemaVersion: 52 }],
+      }),
+    ).toThrow("reveal.js in the kit requires Canvas share version 35.");
+  });
+
   it("carries React from the kit from share version 26", () => {
     const prototype = {
       blockId: "counter",
@@ -1648,7 +1682,7 @@ describe("Canvas share contracts", () => {
     };
     expect(CANVAS_SHARE_LOOKS_SCHEMA_VERSION).toBe(22);
     expect(CANVAS_SHARE_FINISHED_DOCUMENT_SCHEMA_VERSION).toBe(25);
-    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(34);
+    expect(CANVAS_SHARE_SCHEMA_VERSION).toBe(35);
     const shared = decodeCanvasStaticExportDocument({
       ...document,
       schemaVersion: CANVAS_SHARE_LOOKS_SCHEMA_VERSION,

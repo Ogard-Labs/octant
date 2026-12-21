@@ -79,6 +79,11 @@ describe("the offline library kit", () => {
         expect(notice.file.sha256).toMatch(/^[0-9a-f]{64}$/);
         expect(notice.file.copy).toMatch(/^licenses\/[\w./-]+$/);
       }
+      for (const file of entry.stylesheets ?? []) {
+        expect(file.sha256).toMatch(/^[0-9a-f]{64}$/);
+        expect(file.bytes).toBeGreaterThan(0);
+        expect(file.copy).toMatch(/^[\w.-]+\.css$/);
+      }
     }
     // D3's published file bundles the Delaunay packages, so it carries their licences too.
     expect(
@@ -95,6 +100,7 @@ describe("the offline library kit", () => {
       ["d3", "d3"],
       ["animejs", "anime"],
       ["react", "React"],
+      ["reveal.js", "Reveal"],
     ]);
     // React's modules come from three packages, and it carries each licence.
     expect(CANVAS_LIBRARY_KIT.react.notices.map((notice) => notice.packageName)).toEqual([
@@ -151,6 +157,40 @@ describe("the offline library kit", () => {
     }
     // Every licence the entry lists is carried, or the library is not written.
     expect(canvasLibraryKitScript(d3, ["this.d3 = 1;"], ["a", "b"]).kind).toBe("refused");
+  });
+
+  it("writes a library's stylesheet after the same licences, with its frame rules last", () => {
+    const reveal = CANVAS_LIBRARY_KIT.reveal;
+    const script = canvasLibraryKitScript(
+      reveal,
+      ["this.Reveal = 1;"],
+      ["MIT, Hakim El Hattab"],
+      [".reveal { color: red; }"],
+    );
+    const licences = ["", "reveal.js (MIT):", "", "MIT, Hakim El Hattab", "*/"];
+    expect(script).toEqual({
+      kind: "script",
+      text: [
+        "/*! reveal.js 6.0.2, from Octant's library kit, with the licences its file carries.",
+        ...licences,
+        "this.Reveal = 1;",
+      ].join("\n"),
+      style: [
+        "/*! reveal.js 6.0.2's stylesheet, from Octant's library kit, with the licences its file carries.",
+        ...licences,
+        ".reveal { color: red; }",
+        ":where(.octant-frame, .octant-frame > div) > .reveal { height: 100vh; }",
+      ].join("\n"),
+    });
+    // A stylesheet or licence that could end its style element is refused, and
+    // so is a library whose stylesheet is missing.
+    for (const css of [".a{}</style><script>go()</script>", "</STYLE"]) {
+      expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"], [css]).kind).toBe("refused");
+    }
+    expect(canvasLibraryKitScript(reveal, ["x"], ["a </style> b"], [".a{}"]).kind).toBe("refused");
+    expect(canvasLibraryKitScript(reveal, ["x"], ["MIT"]).kind).toBe("refused");
+    // A library with no stylesheet has no style.
+    expect(canvasLibraryKitScript(bare, ["self.d3 = {};"], [])).not.toHaveProperty("style");
   });
 
   it("joins an ES module to the module it imports as one strict classic script", () => {

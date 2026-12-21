@@ -252,8 +252,8 @@ export const CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION = 23;
 export const CANVAS_SHARE_DECK_KIT_REQUIREMENT = `The deck kit requires Canvas share version ${String(CANVAS_SHARE_DECK_KIT_SCHEMA_VERSION)}.`;
 // Version 24 accompanies Canvas schema version 38: a shared running design
 // carries its brand, which a running frame on the share is drawn in, and the
-// kit libraries it names. The public share service does not hold the kit, so
-// it says such a design cannot run there rather than running it without.
+// kit libraries it names. A public share service that cannot write a library
+// as pinned says such a design cannot run there rather than running it without.
 export const CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION = 24;
 export const CANVAS_SHARE_RUNNING_KIT_REQUIREMENT = `Running brands and kit libraries require Canvas share version ${String(CANVAS_SHARE_RUNNING_KIT_SCHEMA_VERSION)}.`;
 // Version 25 accompanies Canvas schema version 39: a share carries the
@@ -319,9 +319,14 @@ export const CANVAS_SHARE_DECK_BUILDS_REQUIREMENT = `A slide's builds require Ca
 // Run link.
 export const CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION = 34;
 export const CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT = `A slide that runs script, and its still, require Canvas share version ${String(CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION)}.`;
-export const CANVAS_SHARE_SCHEMA_VERSION = 34 as const;
+// Version 35 accompanies Canvas schema version 53: a shared running design
+// may name reveal.js from the kit, which the share service writes into the
+// page it runs from its own pinned install, with the kit's stylesheet.
+export const CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION = 35;
+export const CANVAS_SHARE_REVEAL_KIT_REQUIREMENT = `reveal.js in the kit requires Canvas share version ${String(CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION)}.`;
+export const CANVAS_SHARE_SCHEMA_VERSION = 35 as const;
 // The newest Canvas block version a share at this version names.
-export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 52 as const;
+export const CANVAS_SHARE_MAX_BLOCK_SCHEMA_VERSION = 53 as const;
 export const CanvasShareSchemaVersion = Schema.Literals([
   1,
   2,
@@ -356,6 +361,7 @@ export const CanvasShareSchemaVersion = Schema.Literals([
   31,
   32,
   33,
+  34,
   CANVAS_SHARE_SCHEMA_VERSION,
 ]);
 export type CanvasShareSchemaVersion = typeof CanvasShareSchemaVersion.Type;
@@ -1931,7 +1937,22 @@ export const CanvasStaticExportDocument = Schema.Struct({
       (document) => canvasShareRunningSlidesIsAdmitted(document.blocks, document.schemaVersion),
       { message: CANVAS_SHARE_RUNNING_SLIDES_REQUIREMENT },
     ),
+    Schema.makeFilter(
+      (document) => canvasShareRevealKitIsAdmitted(document.blocks, document.schemaVersion),
+      { message: CANVAS_SHARE_REVEAL_KIT_REQUIREMENT },
+    ),
   );
+
+/** Whether a share's blocks fit its version: reveal.js from the kit needs share version 35. */
+export function canvasShareRevealKitIsAdmitted(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  shareSchemaVersion: number,
+): boolean {
+  return (
+    shareSchemaVersion >= CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION ||
+    !blocks.some((block) => block.kind === "design" && block.libraries?.includes("reveal") === true)
+  );
+}
 
 /**
  * Whether a share's blocks fit its version: a slide that shows a design that

@@ -500,6 +500,7 @@ describe("createCanvasAgentTools", () => {
     expect(design.guidance?.design).toContain('data-octant-component="card"');
     expect(design.guidance?.design).toContain('<script type="text/jsx">');
     expect(design.guidance?.design).toContain('"react" (React 19.3.1');
+    expect(design.guidance?.design).toContain('"reveal" (reveal.js 6.0.2, Reveal');
 
     const overview = (
       await set.execute({

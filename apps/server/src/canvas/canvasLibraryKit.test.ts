@@ -21,7 +21,7 @@ function installed(packageName: string, file: { readonly path: string }): Uint8A
 /**
  * Runs a library's script in a context of its own and returns that context's
  * globals. A page has a clock and timers, which anime.js reaches for as it
- * loads.
+ * loads, and a browser to describe, which reveal.js reads as it loads.
  */
 function globals(script: string): Record<string, unknown> {
   const context: Record<string, unknown> = {
@@ -32,6 +32,7 @@ function globals(script: string): Record<string, unknown> {
     setInterval,
     clearInterval,
     queueMicrotask,
+    navigator: { userAgent: "", platform: "", maxTouchPoints: 0 },
   };
   runInNewContext(script, context);
   return context;
@@ -76,8 +77,28 @@ describe("the offline library kit on this host", () => {
     expect(Object.isFrozen(ReactDOM)).toBe(true);
   });
 
+  it("writes reveal.js with its stylesheet, which carries its licence too", () => {
+    const kit = loadCanvasLibraryKit(["reveal", "d3"]);
+    if (kit.status !== "ready") throw new Error(`${kit.library}: ${kit.reason}`);
+    expect(kit.scripts).toHaveLength(2);
+    const [, reveal = ""] = kit.scripts;
+    expect(reveal).toContain("reveal.js 6.0.2, from Octant's library kit");
+    const Reveal = globals(reveal).Reveal as Record<string, unknown>;
+    expect(Reveal.VERSION).toBe("6.0.2");
+    expect(typeof Reveal.initialize).toBe("function");
+    // Only reveal.js has a stylesheet: its own rules, then the frame's.
+    expect(kit.styles).toHaveLength(1);
+    const [style = ""] = kit.styles;
+    expect(style).toContain("reveal.js 6.0.2's stylesheet, from Octant's library kit");
+    expect(style).toContain("reveal.js (MIT):");
+    expect(style).toContain("Hakim El Hattab");
+    expect(style).toContain(".reveal-viewport{");
+    expect(style.endsWith("> .reveal { height: 100vh; }")).toBe(true);
+    expect(style).not.toMatch(/<\/style/i);
+  });
+
   it("writes nothing for a design that names no library", () => {
-    expect(loadCanvasLibraryKit(undefined)).toEqual({ status: "ready", scripts: [] });
+    expect(loadCanvasLibraryKit(undefined)).toEqual({ status: "ready", scripts: [], styles: [] });
   });
 
   it("refuses a library that is missing or differs from its pin", () => {
@@ -125,7 +146,9 @@ describe("the offline library kit on this host", () => {
       .map(([, from = "", to = ""]) => [from, to] as const)
       .filter(([, to]) => to.startsWith("dist/canvas-kit"));
     const pinned = Object.values(CANVAS_LIBRARY_KIT).flatMap((entry) => [
-      ...entry.files.map((file) => [file.packageName ?? entry.packageName, file] as const),
+      ...[...entry.files, ...(entry.stylesheets ?? [])].map(
+        (file) => [file.packageName ?? entry.packageName, file] as const,
+      ),
       ...entry.notices.map((notice) => [notice.packageName, notice.file] as const),
     ]);
     expect(copies.map(([from, to]) => `${to}/${basename(from)}`).sort()).toEqual(

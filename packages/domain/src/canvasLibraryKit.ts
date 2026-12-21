@@ -5,8 +5,10 @@ import { CANVAS_DESIGN_KIT_LIBRARIES, type CanvasDesignKitLibrary } from "@octan
  * pinned to one exact version of a package whose licence Octant admits, read
  * from the host's own install and written into the design's page as one
  * classic script before the design's own, after a comment holding the
- * licences its file carries. Nothing here is fetched, and a library whose
- * bytes differ from its pin is never written.
+ * licences its file carries. A library that needs its stylesheet has it
+ * written as one style element before the page's own styles, with the same
+ * licences. Nothing here is fetched, and a library whose bytes differ from
+ * its pin is never written.
  */
 
 /** One file a kit library is read from, exactly as its package publishes it. */
@@ -78,6 +80,24 @@ export interface CanvasLibraryKitEntry {
    * given the library, as one that loads the library is.
    */
   readonly companions?: ReadonlyArray<string>;
+  /**
+   * The paths in its package a page may load the library by, where the
+   * package also publishes scripts the kit does not hold (a library's
+   * plugins): a page that loads another of its files is not given the
+   * library for it. A page that names the package alone still is.
+   */
+  readonly scriptPaths?: ReadonlyArray<string>;
+  /**
+   * The stylesheets the library needs, read and pinned as its files are, and
+   * written into the page in this order before the page's own styles.
+   */
+  readonly stylesheets?: ReadonlyArray<CanvasLibraryKitFile>;
+  /**
+   * Rules Octant writes after the library's stylesheets so the library fills
+   * a design's frame as it fills a page of its own. The page's own styles
+   * come later, so a design that sizes the library itself keeps its size.
+   */
+  readonly frameRules?: string;
 }
 
 export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasLibraryKitEntry>> = {
@@ -277,6 +297,50 @@ export const CANVAS_LIBRARY_KIT: Readonly<Record<CanvasDesignKitLibrary, CanvasL
       },
     ],
   },
+  reveal: {
+    library: "reveal",
+    name: "reveal.js",
+    packageName: "reveal.js",
+    version: "6.0.2",
+    licence: "MIT",
+    global: "Reveal",
+    form: "classic",
+    files: [
+      {
+        path: "dist/reveal.js",
+        copy: "reveal.js",
+        bytes: 118_912,
+        sha256: "aa1bbbf2617b23a623b23612cb3c5bdb63de512e652bf20fcfa832b045d37844",
+      },
+    ],
+    // Its plugins and themes are published beside it and are not in the kit.
+    scriptPaths: ["dist/reveal.js"],
+    stylesheets: [
+      {
+        path: "dist/reveal.css",
+        copy: "reveal.css",
+        bytes: 53_963,
+        sha256: "615ee850cbbb98a0f688b60ed37b21819a3f54c9f3e6f20e33e63693ab74a0c0",
+      },
+    ],
+    // reveal.js sizes a slideshow from its root, which its stylesheet sizes
+    // to the root's parent; a design's frame has no height of its own, so a
+    // root that is the frame's child, or its wrapper's, takes the frame's.
+    frameRules: ":where(.octant-frame, .octant-frame > div) > .reveal { height: 100vh; }",
+    notices: [
+      {
+        packageName: "reveal.js",
+        licence: "MIT",
+        bundled: false,
+        file: {
+          path: "LICENSE",
+          copy: "licenses/reveal.js/LICENSE",
+          bytes: 1_108,
+          sha256: "b2883e4b610bfa1b4d8fff84c4d4b825cc7d553cbd9fec4777c04068a2859dc0",
+        },
+      },
+    ],
+  },
 };
 
 /** The libraries a design names, once each, in the order the kit writes them. */
@@ -288,7 +352,12 @@ export function canvasLibraryKitOrder(
 }
 
 export type CanvasLibraryKitScript =
-  | { readonly kind: "script"; readonly text: string }
+  | {
+      readonly kind: "script";
+      readonly text: string;
+      /** The library's style element's text, for a library with stylesheets. */
+      readonly style?: string;
+    }
   | { readonly kind: "refused"; readonly reason: string };
 
 /**
@@ -296,26 +365,39 @@ export type CanvasLibraryKitScript =
  * the parser into a state where a later `</script>` does not end it.
  */
 const ENDS_ITS_ELEMENT = /<\/script|<!--/i;
+/** Text that could end the `<style>` element it is written into. */
+const ENDS_ITS_STYLE = /<\/style/i;
 
 /**
  * The one classic script a library is written into a page as, from the text
  * of its files in the order its entry lists them, after a comment holding the
- * text of each licence its entry lists, in that order too. Refused when the
- * text is not the shape the entry says, or could end its element or comment;
- * the caller has already matched the bytes to their pins.
+ * text of each licence its entry lists, in that order too, and for a library
+ * with stylesheets their text, after the same comment, with the entry's frame
+ * rules last. Refused when the text is not the shape the entry says, or could
+ * end its element or comment; the caller has already matched the bytes to
+ * their pins.
  */
 export function canvasLibraryKitScript(
   entry: CanvasLibraryKitEntry,
   texts: ReadonlyArray<string>,
   notices: ReadonlyArray<string>,
+  stylesheets: ReadonlyArray<string> = [],
 ): CanvasLibraryKitScript {
   if (texts.length !== entry.files.length) {
     return { kind: "refused", reason: `${entry.name} is missing a file.` };
   }
+  if (stylesheets.length !== (entry.stylesheets ?? []).length) {
+    return { kind: "refused", reason: `${entry.name} is missing a stylesheet.` };
+  }
   if (notices.length !== entry.notices.length) {
     return { kind: "refused", reason: `${entry.name} is missing a licence.` };
   }
-  if (notices.some((notice) => notice.includes("*/") || ENDS_ITS_ELEMENT.test(notice))) {
+  if (
+    notices.some(
+      (notice) =>
+        notice.includes("*/") || ENDS_ITS_ELEMENT.test(notice) || ENDS_ITS_STYLE.test(notice),
+    )
+  ) {
     return { kind: "refused", reason: `${entry.name} has a licence that could end its comment.` };
   }
   const text =
@@ -330,12 +412,28 @@ export function canvasLibraryKitScript(
   if (ENDS_ITS_ELEMENT.test(text)) {
     return { kind: "refused", reason: `${entry.name} holds text that could end its script.` };
   }
+  const style = [...stylesheets, ...(entry.frameRules === undefined ? [] : [entry.frameRules])];
+  if (style.some((part) => ENDS_ITS_STYLE.test(part))) {
+    return {
+      kind: "refused",
+      reason: `${entry.name} has a stylesheet that could end its element.`,
+    };
+  }
   const carried = entry.notices.map((notice, index) => {
     const from = notice.bundled ? `, bundled in ${entry.packageName}` : "";
     return `${notice.packageName} (${notice.licence}${from}):\n\n${(notices[index] ?? "").trimEnd()}`;
   });
-  const comment = `/*! ${entry.name} ${entry.version}, from Octant's library kit, with the licences its file carries.\n\n${carried.join("\n\n")}\n*/`;
-  return { kind: "script", text: `${comment}\n${text}` };
+  const licences = `${carried.join("\n\n")}\n*/`;
+  const comment = `/*! ${entry.name} ${entry.version}, from Octant's library kit, with the licences its file carries.\n\n${licences}`;
+  return {
+    kind: "script",
+    text: `${comment}\n${text}`,
+    ...(stylesheets.length === 0
+      ? {}
+      : {
+          style: `/*! ${entry.name} ${entry.version}'s stylesheet, from Octant's library kit, with the licences its file carries.\n\n${licences}\n${style.join("\n")}`,
+        }),
+  };
 }
 
 const IMPORT_FROM_FIRST = /^import \{([^}]*)\} from '\.\/[\w.-]+\.js';[ \t]*$/;

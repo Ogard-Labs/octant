@@ -228,6 +228,27 @@ describe("a public share document", () => {
     ).toThrow("A slide that runs script, and its still, require Canvas share version 34.");
   });
 
+  it("carries reveal.js from the kit from share version 35", () => {
+    const blocks = [
+      {
+        blockId: "talk",
+        schemaVersion: 53,
+        kind: "design",
+        title: "Talk",
+        size: "slide",
+        runsScript: true,
+        libraries: ["reveal"],
+        frames: [{ frameId: "show", title: "Show", html: '<div class="reveal"></div>' }],
+      },
+    ];
+    expect(
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 35, blocks }).blocks,
+    ).toEqual(blocks);
+    expect(() =>
+      decodeCanvasPublicShareDocument({ ...document, shareSchemaVersion: 34, blocks }),
+    ).toThrow("reveal.js in the kit requires Canvas share version 35.");
+  });
+
   it("refuses a title that names a file on the host", () => {
     expect(() =>
       decodeCanvasPublicShareDocument({ ...document, title: "See /Users/someone/notes.md" }),

@@ -195,9 +195,10 @@ uses:
   their ids. The deck's transition, a video's poster moment, and the
   presenter's notes never leave;
 - a running design's brand and the names of the kit libraries it uses, at
-  share version 24, and `react` among those names at share version 26. The
-  libraries themselves never leave; the names tell the service which of its
-  own pinned copies to write into the page;
+  share version 24, `react` among those names at share version 26, and
+  `reveal` at share version 35. The libraries themselves never leave; the
+  names tell the service which of its own pinned copies to write into the
+  page;
 - a finished document's header (its subtitle, byline, date, and status),
   whether it begins with contents, each numbered block's label and caption,
   and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
@@ -522,7 +523,8 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   installs the kit's pinned packages, reads each library from its own
   install, matches its files and licence notices to the same pins the app
   does, and writes each into the running frame's page as one inline classic
-  script ahead of the author's markup, under the running frame policy
+  script ahead of the author's markup, and reveal.js's pinned stylesheet as
+  one inline style ahead of the page's own, under the running frame policy
   unchanged, so a library reaches nothing. A library the service lacks, or
   whose bytes differ, is never written: the viewer shows the design's title
   and a note that says why, offers no **Run**, and serves no running frame
@@ -642,7 +644,8 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   look or brand. A running slide is its still until Run slide, and then only
   that slide runs, in a frame sandboxed to scripts; an address naming another
   slide runs nothing. A running page that names kit libraries carries the
-  service's pinned copies ahead of its markup, and a library the service
+  service's pinned copies ahead of its markup, reveal.js with its
+  stylesheet, and a library the service
   lacks or that differs, or a script written as JSX, keeps it from running. An image request reads
   only its image and the share's head, measured in bytes, and shares the
   earlier version stored keep opening.

@@ -191,6 +191,8 @@ export interface RenderDesignFramePageOptions {
    * host writes it, ahead of the author's markup. Never on a static page.
    */
   readonly kitScripts?: ReadonlyArray<string>;
+  /** The style elements' text of those libraries with stylesheets, before the page's own styles. */
+  readonly kitStyles?: ReadonlyArray<string>;
 }
 
 /**
@@ -271,6 +273,7 @@ export function renderDesignFramePage(
     '<meta name="robots" content="noindex, nofollow">',
     // The kit checked each library's text could not end its element.
     ...(options?.kitScripts ?? []).map((script) => `<script>${script}</script>`),
+    ...(options?.kitStyles ?? []).map((style) => `<style>${style}</style>`),
     `<title>${escapeHtml(block.title)}</title>`,
     `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
     faces === "" ? "" : `<style>${faces}</style>`,
@@ -422,6 +425,7 @@ export function handleFrame(
       ...(facePrefix === "" ? {} : { faceAddress: (file: string) => `${facePrefix}${file}` }),
       ...(builds === undefined ? {} : { builds }),
       ...(kit === undefined || kit.scripts.length === 0 ? {} : { kitScripts: kit.scripts }),
+      ...(kit === undefined || kit.styles.length === 0 ? {} : { kitStyles: kit.styles }),
     }),
     {
       status: 200,

@@ -26,10 +26,13 @@ import { CANVAS_LIBRARY_KIT, canvasLibraryKitOrder } from "./canvasLibraryKit";
  * `design` block.
  *
  * The page becomes a `document`-size design in its own look (`theme: "none"`),
- * so it is as wide as the Canvas and as tall as its content. Its tier is read
- * the way the design policy reads any design: a page that still holds an
- * inline script or an event handler is a design that runs script, and every
- * other page is a static frame. The import never chooses a looser tier.
+ * so it is as wide as the Canvas and as tall as its content. A page that uses
+ * reveal.js from the kit is a slideshow, which fills a fixed screen rather
+ * than growing with its content, so it becomes a `slide`-size design. Its
+ * tier is read the way the design policy reads any design: a page that still
+ * holds an inline script or an event handler is a design that runs script,
+ * and every other page is a static frame. The import never chooses a looser
+ * tier.
  *
  * A design frame loads nothing and leaves nothing, so the import takes out
  * what the page would fetch or where it would go: script files, stylesheets
@@ -40,6 +43,8 @@ import { CANVAS_LIBRARY_KIT, canvasLibraryKitOrder } from "./canvasLibraryKit";
  * A script file that is a library of Octant's kit, at the very version the
  * kit pins, is not missing: the design names that library instead, and the
  * host writes its own pinned copy into the page (`canvasHtmlImportKitLibrary`).
+ * So is that library's own stylesheet, which the host writes with it
+ * (`canvasHtmlImportKitStylesheet`).
  * Comments are dropped: they draw nothing, and the design policy reads prose
  * for loads.
  *
@@ -197,7 +202,7 @@ export function importCanvasHtmlPage(
     schemaVersion: CANVAS_SCHEMA_VERSION,
     kind: "design",
     title: title.length === 0 ? "Imported page" : title,
-    size: "document",
+    size: page.libraries.includes("reveal") ? "slide" : "document",
     theme: options.theme ?? "none",
     ...(runsScript ? { runsScript: true } : {}),
     ...(page.libraries.length === 0 ? {} : { libraries: page.libraries }),
@@ -261,6 +266,8 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
   let runsScript = false;
   // Kit libraries the page loads as files, with the addresses it named them by.
   const pointed = new Map<CanvasDesignKitLibrary, string[]>();
+  // Kit libraries whose own stylesheet the page links, by the same.
+  const styled = new Map<CanvasDesignKitLibrary, string[]>();
   const emit = (text: string) => {
     if (inHead) {
       if (text.trim().length > 0) head.push(text);
@@ -424,7 +431,11 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
     if (name === "link") {
       const rel = (attributeValue(tag.attributes, "rel") ?? "").trim().toLowerCase();
       if (rel.split(/\s+/).includes("stylesheet")) {
-        drop("stylesheet", attributeValue(tag.attributes, "href") ?? "stylesheet");
+        const href = attributeValue(tag.attributes, "href");
+        const library =
+          foreign === 0 && href !== undefined ? canvasHtmlImportKitStylesheet(href) : undefined;
+        if (href === undefined || library === undefined) drop("stylesheet", href ?? "stylesheet");
+        else styled.set(library, [...(styled.get(library) ?? []), href]);
       } else {
         drop("page-setting", rel.length === 0 ? "link" : rel);
       }
@@ -474,6 +485,12 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
     for (const sources of pointed.values())
       for (const source of sources) drop("script-file", source);
   }
+  const libraries = runsScript ? canvasLibraryKitOrder([...pointed.keys()]) : [];
+  // A library's stylesheet comes only with the library, so one linked for a
+  // library the page does not get is taken out as any stylesheet is.
+  for (const [library, sources] of styled) {
+    if (!libraries.includes(library)) for (const source of sources) drop("stylesheet", source);
+  }
   const wrapped = look.length === 0 ? body.join("") : `<div${look}>${body.join("")}</div>`;
   const markup = [
     head.join(""),
@@ -490,7 +507,7 @@ function readPage(html: string, declaredAssets: ReadonlySet<string>): ReadPage {
       .join("\n"),
     runsScript,
     title,
-    libraries: runsScript ? canvasLibraryKitOrder([...pointed.keys()]) : [],
+    libraries,
     dropped: DROP_ORDER.flatMap((kind) => {
       const entry = drops.get(kind);
       return entry === undefined ? [] : [{ kind, count: entry.count, examples: entry.examples }];
@@ -504,20 +521,19 @@ const CLASSIC_SCRIPT_TYPE =
 /** `<package>@<version>` at the start of a registry mirror's path. */
 const PACKAGE_AT_VERSION = /^([a-z0-9][a-z0-9._-]*)@([0-9][0-9A-Za-z.+-]*)(?:\/|$)/;
 
+interface RegistryAddress {
+  readonly packageName: string;
+  readonly version: string;
+  /** The file's path inside the package, empty when the address names the package alone. */
+  readonly path: string;
+}
+
 /**
- * The kit library a script file's address names, or `undefined`. Only an
- * address that names the package and the very version the kit pins counts,
- * on a registry mirror that serves a package's files by those two
- * (`https://cdn.jsdelivr.net/npm/<package>@<version>/…` or
- * `https://unpkg.com/<package>@<version>/…`), and only for a classic script,
- * whose library defines the global the page's own script reads. Any other
- * version, address, or script type is taken out as any script file is.
+ * A package's file on a registry mirror that serves files by package and
+ * version (`https://cdn.jsdelivr.net/npm/<package>@<version>/…` or
+ * `https://unpkg.com/<package>@<version>/…`), or `undefined`.
  */
-export function canvasHtmlImportKitLibrary(
-  source: string,
-  type: string | undefined,
-): CanvasDesignKitLibrary | undefined {
-  if (type !== undefined && !CLASSIC_SCRIPT_TYPE.test(type.trim())) return undefined;
+function registryAddress(source: string): RegistryAddress | undefined {
   let url: URL;
   try {
     url = new URL(source.trim());
@@ -534,13 +550,55 @@ export function canvasHtmlImportKitLibrary(
         ? url.pathname.slice(1)
         : undefined;
   const named = path === undefined ? null : PACKAGE_AT_VERSION.exec(path);
-  if (named === null) return undefined;
-  const [, packageName, version] = named;
+  if (path === undefined || named === null) return undefined;
+  const [whole, packageName = "", version = ""] = named;
+  return { packageName, version, path: path.slice(whole.length) };
+}
+
+/**
+ * The kit library a script file's address names, or `undefined`. Only an
+ * address that names the package and the very version the kit pins counts,
+ * on a registry mirror that serves a package's files by those two, and only
+ * for a classic script, whose library defines the global the page's own
+ * script reads. Where the package also publishes scripts the kit does not
+ * hold, only the library's own build counts. Any other version, address,
+ * file, or script type is taken out as any script file is.
+ */
+export function canvasHtmlImportKitLibrary(
+  source: string,
+  type: string | undefined,
+): CanvasDesignKitLibrary | undefined {
+  if (type !== undefined && !CLASSIC_SCRIPT_TYPE.test(type.trim())) return undefined;
+  const address = registryAddress(source);
+  if (address === undefined) return undefined;
   return CANVAS_DESIGN_KIT_LIBRARIES.find((library) => {
     const entry = CANVAS_LIBRARY_KIT[library];
     return (
-      entry.version === version &&
-      (entry.packageName === packageName || (entry.companions ?? []).includes(packageName ?? ""))
+      entry.version === address.version &&
+      (entry.packageName === address.packageName ||
+        (entry.companions ?? []).includes(address.packageName)) &&
+      (entry.scriptPaths === undefined ||
+        address.path === "" ||
+        entry.scriptPaths.includes(address.path))
+    );
+  });
+}
+
+/**
+ * The kit library whose own stylesheet a linked stylesheet's address names,
+ * or `undefined`: its package at the very version the kit pins, on the same
+ * mirrors, and a file the kit writes with the library. Its themes and any
+ * other file are taken out as any stylesheet is.
+ */
+export function canvasHtmlImportKitStylesheet(source: string): CanvasDesignKitLibrary | undefined {
+  const address = registryAddress(source);
+  if (address === undefined) return undefined;
+  return CANVAS_DESIGN_KIT_LIBRARIES.find((library) => {
+    const entry = CANVAS_LIBRARY_KIT[library];
+    return (
+      entry.version === address.version &&
+      entry.packageName === address.packageName &&
+      (entry.stylesheets ?? []).some((file) => file.path === address.path)
     );
   });
 }

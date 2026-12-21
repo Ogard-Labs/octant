@@ -461,6 +461,11 @@ export const CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION = 51;
 // after the presenter chooses Run, and only the current slide; every other
 // surface draws its still, a picture the host takes of the running page.
 export const CANVAS_RUNNING_SLIDES_SCHEMA_VERSION = 52;
+// Version 53 adds reveal.js to the offline kit (`Reveal`), with its
+// stylesheet, for a running design that is a slideshow of its own. It is
+// pinned and read from the host's own install as the kit's other libraries
+// are; its themes and plugins are not in the kit.
+export const CANVAS_REVEAL_KIT_SCHEMA_VERSION = 53;
 // A generated clip runs seconds to minutes; an hour bounds a poster moment.
 export const CANVAS_MAX_VIDEO_POSTER_SECONDS = 3_600;
 export const CANVAS_MAX_MAP_MARKERS = 64;
@@ -3444,10 +3449,10 @@ export type CanvasDesignFont = typeof CanvasDesignFont.Type;
 /**
  * The libraries of the offline kit a running design may name, in the order
  * the host writes them into its page: three.js (`THREE`), D3 (`d3`),
- * anime.js (`anime`), and, from version 44, React (`React` and `ReactDOM`),
- * each a global its script reads.
+ * anime.js (`anime`), from version 44 React (`React` and `ReactDOM`), and
+ * from version 53 reveal.js (`Reveal`), each a global its script reads.
  */
-export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime", "react"] as const;
+export const CANVAS_DESIGN_KIT_LIBRARIES = ["three", "d3", "anime", "react", "reveal"] as const;
 export const CanvasDesignKitLibrary = Schema.Literals(CANVAS_DESIGN_KIT_LIBRARIES);
 export type CanvasDesignKitLibrary = typeof CanvasDesignKitLibrary.Type;
 
@@ -5566,7 +5571,19 @@ const CANVAS_VERSION_GATES: readonly CanvasVersionGate[] = [
     carries: canvasDeckShowsRunningDesign,
     requirement: `A deck slide that shows a design that runs script requires Canvas schema version ${String(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION)}.`,
   },
+  {
+    since: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    carries: (definition) => definition.blocks.some(canvasDesignUsesRevealKit),
+    requirement: `reveal.js in the kit requires Canvas schema version ${String(CANVAS_REVEAL_KIT_SCHEMA_VERSION)}.`,
+  },
 ];
+
+/** Whether a design names reveal.js from the kit, which schema version 53 introduced. */
+export function canvasDesignUsesRevealKit(block: Record<string, unknown>): boolean {
+  return (
+    block.kind === "design" && Array.isArray(block.libraries) && block.libraries.includes("reveal")
+  );
+}
 
 /**
  * Whether a deck shows a design that runs script on one of its slides, which

@@ -71,6 +71,7 @@ import {
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
   CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+  CANVAS_REVEAL_KIT_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
   CANVAS_MAX_SLOPE_SERIES,
@@ -2435,7 +2436,8 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
     expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
     expect(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION);
+    expect(CANVAS_REVEAL_KIT_SCHEMA_VERSION).toBe(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_REVEAL_KIT_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -4557,6 +4559,54 @@ describe("an interactive slide at version 52", () => {
             frames: [{ frameId: "scene", title: "Scene", html: "<p>Still</p>" }],
           },
         ],
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("reveal.js from the kit at version 53", () => {
+  const slideshow = {
+    blockId: "talk",
+    schemaVersion: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Talk",
+    size: "slide" as const,
+    runsScript: true,
+    libraries: ["reveal" as const],
+    frames: [
+      {
+        frameId: "show",
+        title: "Show",
+        html: '<div class="reveal"><div class="slides"><section>One</section><section>Two</section></div></div><script>Reveal.initialize({ hash: false });</script>',
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    title: "Talk",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a design that names reveal.js at version 53 and refuses it in a document that declares 52", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [slideshow] }).blocks).toEqual([
+      slideshow,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 52,
+        blocks: [{ ...slideshow, schemaVersion: 52 }],
+      }),
+    ).toThrow("reveal.js in the kit requires Canvas schema version 53.");
+  });
+
+  it("leaves the kit's other libraries at their own floor", () => {
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 52,
+        blocks: [{ ...slideshow, schemaVersion: 52, libraries: ["d3" as const] }],
       }),
     ).not.toThrow();
   });
