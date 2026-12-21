@@ -1,3 +1,4 @@
+import type { CanvasBlockId } from "@octant/contracts/canvas";
 import { createContext } from "react";
 import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
 
@@ -7,10 +8,10 @@ import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
  * names the block it is in, which the turn points the agent at.
  */
 export type CanvasSelectionPart =
-  | { readonly kind: "text"; readonly blockId: string; readonly quote: string }
+  | { readonly kind: "text"; readonly blockId: CanvasBlockId; readonly quote: string }
   | {
       readonly kind: "cells";
-      readonly blockId: string;
+      readonly blockId: CanvasBlockId;
       readonly sheet: string;
       readonly range: string;
       /** The active cell's formula, when it holds one. */
@@ -19,9 +20,9 @@ export type CanvasSelectionPart =
   | {
       readonly kind: "slide";
       /** The deck's block. */
-      readonly blockId: string;
+      readonly blockId: CanvasBlockId;
       /** The block the slide shows. */
-      readonly slideBlockId: string;
+      readonly slideBlockId: CanvasBlockId;
       readonly position: number;
       readonly title: string;
     };
@@ -126,12 +127,12 @@ export function canvasSelectionAskPrompt(input: {
   const { part } = input;
   const where =
     part.kind === "text"
-      ? `this passage of block ${part.blockId}:\n${quoted(part.quote)}`
+      ? `this passage of block ${String(part.blockId)}:\n${quoted(part.quote)}`
       : part.kind === "cells"
-        ? `cells ${part.range} of the sheet "${part.sheet}" in block ${part.blockId}.${
+        ? `cells ${part.range} of the sheet "${part.sheet}" in block ${String(part.blockId)}.${
             part.formula === undefined ? "" : ` The active cell holds ${part.formula}`
           }`
-        : `slide ${String(part.position)}, "${part.title}", of the deck in block ${part.blockId}, which shows block ${part.slideBlockId}.`;
+        : `slide ${String(part.position)}, "${part.title}", of the deck in block ${String(part.blockId)}, which shows block ${String(part.slideBlockId)}.`;
   return [
     `In the Canvas "${input.title}" (canvasId ${input.canvasId}, version ${String(input.sequence)}), about ${where}`,
     `Request: ${input.request.trim().slice(0, CANVAS_SELECTION_REQUEST_MAX)}`,

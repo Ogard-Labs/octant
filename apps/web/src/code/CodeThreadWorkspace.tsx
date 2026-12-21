@@ -819,7 +819,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   const artifactStep = useArtifactCommandStep(
     {
       mode: "code",
-      threadId: String(props.threadId),
+      threadId: props.threadId,
       projectId: view?.thread.projectId ?? null,
     },
     typedScope,

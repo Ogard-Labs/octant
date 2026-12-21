@@ -1419,7 +1419,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const stashSubmission = useRef<ComposerStashSubmission>(undefined);
   const typedScope = threadDraftScope("work", String(props.threadId));
   const artifactStep = useArtifactCommandStep(
-    { mode: "work", threadId: String(props.threadId), projectId: thread?.projectId ?? null },
+    { mode: "work", threadId: props.threadId, projectId: thread?.projectId ?? null },
     typedScope,
   );
   const currentThreadKeyRef = useRef(String(props.threadId));

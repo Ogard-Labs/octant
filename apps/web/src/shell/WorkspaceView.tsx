@@ -3359,8 +3359,8 @@ function renderNonCodeTab(
           {...(props.onOpenCitedFile === undefined || tab.mode === "chat"
             ? {}
             : {
-                onOpenProjectFile: (threadId: string, path: string) =>
-                  props.onOpenCitedFile?.(threadId, { path }, tab.mode),
+                onOpenProjectFile: (threadId, path) =>
+                  props.onOpenCitedFile?.(String(threadId), { path }, tab.mode),
               })}
         />
       </Suspense>

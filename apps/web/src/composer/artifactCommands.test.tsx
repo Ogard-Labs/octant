@@ -4,7 +4,8 @@ import {
   forgetTypedComposerText,
   noteTypedComposerText,
 } from "@octant/client-runtime/typed-composer-text";
-import { decodeProjectId } from "@octant/contracts";
+import { decodeProjectId, decodeWorkThreadId } from "@octant/contracts";
+import { decodeCanvasId } from "@octant/contracts/canvas";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -17,10 +18,14 @@ import {
 
 const thread = {
   mode: "work" as const,
-  threadId: "33333333-3333-4333-8333-333333333333",
+  threadId: decodeWorkThreadId("33333333-3333-4333-8333-333333333333"),
   projectId: decodeProjectId("77777777-7777-4777-8777-777777777777"),
 };
 const scope = "work:33333333-3333-4333-8333-333333333333";
+const boardReview = {
+  canvasId: decodeCanvasId("55555555-5555-4555-8555-555555555555"),
+  title: "Board review",
+};
 
 function withHost(host: ComposerArtifactHost | undefined) {
   return ({ children }: { readonly children: ReactNode }) => (
@@ -55,16 +60,13 @@ describe("Octant's artifact commands in a composer", () => {
   });
 
   it("opens the thread's newest deck beside the conversation and sends nothing", async () => {
-    const host = hostWith(async () => ({ canvasId: "canvas-1", title: "Board review" }));
+    const host = hostWith(async () => boardReview);
     const { result } = renderHook(() => useArtifactCommandStep(thread, scope), {
       wrapper: withHost(host),
     });
     expect(await result.current("/deck")).toEqual({ kind: "opened" });
     expect(host.newest).toHaveBeenCalledWith(thread, "deck");
-    expect(host.open).toHaveBeenCalledWith(thread, {
-      canvasId: "canvas-1",
-      title: "Board review",
-    });
+    expect(host.open).toHaveBeenCalledWith(thread, boardReview);
   });
 
   it("asks the agent for one when the thread has none, or when words follow", async () => {
@@ -99,7 +101,7 @@ describe("Octant's artifact commands in a composer", () => {
   });
 
   it("sends any other draft, and every draft without a host, as written", async () => {
-    const host = hostWith(async () => ({ canvasId: "canvas-1", title: "Board review" }));
+    const host = hostWith(async () => boardReview);
     const step = renderHook(() => useArtifactCommandStep(thread, scope), {
       wrapper: withHost(host),
     });

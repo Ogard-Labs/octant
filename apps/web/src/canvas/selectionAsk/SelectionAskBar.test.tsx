@@ -1,6 +1,10 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canvas";
+import {
+  decodeCanvasBlock,
+  decodeCanvasBlockId,
+  type CanvasDeckBlock,
+} from "@octant/contracts/canvas";
 import { describe, expect, it, vi } from "vitest";
 import { DeckBlock } from "../blocks/DeckBlock";
 import { canvasFixture } from "../test-fixtures";
@@ -12,7 +16,11 @@ import {
 } from "./canvasSelectionAsk";
 import { SelectionAskBar } from "./SelectionAskBar";
 
-const passage = { kind: "text" as const, blockId: "intro", quote: "We grew fast." };
+const passage = {
+  kind: "text" as const,
+  blockId: decodeCanvasBlockId("intro"),
+  quote: "We grew fast.",
+};
 
 function renderBar(ask: CanvasSelectionAsk | undefined) {
   return render(

@@ -1,3 +1,4 @@
+import { decodeCanvasBlockId } from "@octant/contracts/canvas";
 import { describe, expect, it } from "vitest";
 import {
   CANVAS_SELECTION_QUOTE_MAX,
@@ -8,14 +9,23 @@ import {
 
 describe("asking the agent about a selection in a Canvas", () => {
   it("offers the actions each selection is for", () => {
-    const text = { kind: "text" as const, blockId: "intro", quote: "We grew." };
+    const text = {
+      kind: "text" as const,
+      blockId: decodeCanvasBlockId("intro"),
+      quote: "We grew.",
+    };
     expect(canvasSelectionActions(text).map((action) => action.label)).toEqual([
       "Rewrite",
       "Shorten",
       "Expand",
       "Translate…",
     ]);
-    const cells = { kind: "cells" as const, blockId: "costs", sheet: "Q3", range: "B2:D9" };
+    const cells = {
+      kind: "cells" as const,
+      blockId: decodeCanvasBlockId("costs"),
+      sheet: "Q3",
+      range: "B2:D9",
+    };
     expect(canvasSelectionActions(cells).map((action) => action.label)).toEqual([
       "Chart this range",
     ]);
@@ -24,8 +34,8 @@ describe("asking the agent about a selection in a Canvas", () => {
     ).toEqual(["Explain this formula", "Chart this range"]);
     const slide = {
       kind: "slide" as const,
-      blockId: "deck",
-      slideBlockId: "signups",
+      blockId: decodeCanvasBlockId("deck"),
+      slideBlockId: decodeCanvasBlockId("signups"),
       position: 2,
       title: "Signups",
     };
@@ -42,7 +52,7 @@ describe("asking the agent about a selection in a Canvas", () => {
       title: "Q3 review",
       canvasId: "11111111-1111-4111-8111-111111111111",
       sequence: 4,
-      part: { kind: "text", blockId: "intro", quote: "We grew.\nCosts fell." },
+      part: { kind: "text", blockId: decodeCanvasBlockId("intro"), quote: "We grew.\nCosts fell." },
       request: "Shorten this passage, keeping what it says.",
     });
     expect(prompt).toContain(
@@ -58,7 +68,7 @@ describe("asking the agent about a selection in a Canvas", () => {
       sequence: 4,
       part: {
         kind: "cells",
-        blockId: "costs",
+        blockId: decodeCanvasBlockId("costs"),
         sheet: "Q3",
         range: "B2:D9",
         formula: "=SUM(B2:B9)",
@@ -74,7 +84,11 @@ describe("asking the agent about a selection in a Canvas", () => {
       title: "Notes",
       canvasId: "11111111-1111-4111-8111-111111111111",
       sequence: 1,
-      part: { kind: "text", blockId: "notes", quote: "a".repeat(CANVAS_SELECTION_QUOTE_MAX + 50) },
+      part: {
+        kind: "text",
+        blockId: decodeCanvasBlockId("notes"),
+        quote: "a".repeat(CANVAS_SELECTION_QUOTE_MAX + 50),
+      },
       request: "Rewrite.",
     });
     expect(prompt).toContain(`> ${"a".repeat(CANVAS_SELECTION_QUOTE_MAX)}…`);

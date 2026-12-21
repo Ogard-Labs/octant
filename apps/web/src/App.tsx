@@ -4518,7 +4518,7 @@ function LaunchedShell(
       newest: async (thread, command) => {
         const found = await client.threadArtifact?.({ ...thread, command });
         return found?.kind === "found"
-          ? { canvasId: String(found.canvasId), title: found.title }
+          ? { canvasId: found.canvasId, title: found.title }
           : undefined;
       },
       open: (thread, canvas) => showCanvasBeside.current(thread.mode, thread.threadId, canvas),

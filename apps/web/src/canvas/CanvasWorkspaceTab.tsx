@@ -23,7 +23,7 @@ import {
 import { useCanvasGenerator } from "./canvasGeneratorContext";
 import { useCanvasLookFaces } from "./useCanvasLookFaces";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
-import type { ProjectId } from "@octant/contracts";
+import type { CodeThreadId, ProjectId, WorkThreadId } from "@octant/contracts";
 import type { DesignSystemComponentEntry } from "@octant/contracts/design-systems";
 import {
   CANVAS_SCHEMA_VERSION,
@@ -320,7 +320,9 @@ export interface CanvasWorkspaceTabProps {
    * through the file surface of the thread the Canvas belongs to, which checks
    * the reader before it reads. Absent, a file the document names is its name.
    */
-  readonly onOpenProjectFile?: ((threadId: string, path: string) => void) | undefined;
+  readonly onOpenProjectFile?:
+    | ((threadId: WorkThreadId | CodeThreadId, path: string) => void)
+    | undefined;
 }
 
 /** The typed block `/` in the text editor adds after the text: a starter, never made-up data. */
@@ -1580,13 +1582,17 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
 
   // A Work or Code Canvas names the files of its Project's folder; a Chat
   // Canvas has no folder to name.
-  const namesProjectFiles = definition !== undefined && definition.provenance.mode !== "chat";
+  const projectFileThreadId =
+    definition === undefined || definition.provenance.mode === "chat"
+      ? undefined
+      : definition.provenance.threadId;
+  const namesProjectFiles = projectFileThreadId !== undefined;
   const onOpenProjectFile = props.onOpenProjectFile;
   const openProjectFile = useCallback(
     (path: string) => {
-      if (owningThreadId !== undefined) onOpenProjectFile?.(owningThreadId, path);
+      if (projectFileThreadId !== undefined) onOpenProjectFile?.(projectFileThreadId, path);
     },
-    [onOpenProjectFile, owningThreadId],
+    [onOpenProjectFile, projectFileThreadId],
   );
   const inlineReferences = useCanvasInlineReferences(
     props.client,
@@ -2570,7 +2576,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               scope: "element",
               target: {
                 kind: "block",
-                blockId: decodeCanvasBlockId(part.blockId),
+                blockId: part.blockId,
                 label: canvasSelectionLabel(part),
               },
             },

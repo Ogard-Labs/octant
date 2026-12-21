@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo } from "react";
-import type { ProjectId } from "@octant/contracts";
+import type { ChatThreadId, CodeThreadId, ProjectId, WorkThreadId } from "@octant/contracts";
+import type { CanvasId } from "@octant/contracts/canvas";
 import type { ComposerArtifactCommandName } from "@octant/contracts/canvas-thread-artifact";
 import type { OctantMode } from "@octant/contracts/modes";
 import {
@@ -17,12 +18,12 @@ import type { OctantCommand } from "../palette/commandModel";
 /** The thread a composer sends to, as a command reads its artifacts. */
 export interface ComposerArtifactThread {
   readonly mode: OctantMode;
-  readonly threadId: string;
+  readonly threadId: ChatThreadId | WorkThreadId | CodeThreadId;
   readonly projectId: ProjectId | null;
 }
 
 export interface ComposerArtifactCanvas {
-  readonly canvasId: string;
+  readonly canvasId: CanvasId;
   readonly title: string;
 }
 

@@ -1609,7 +1609,7 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
         <SelectionAskBar
           part={{
             kind: "cells",
-            blockId: String(block.blockId),
+            blockId: block.blockId,
             sheet: activeSheet.name,
             range: selectionAddress,
             ...(activeFormula === undefined ? {} : { formula: activeFormula }),

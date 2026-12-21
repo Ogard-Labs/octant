@@ -111,8 +111,8 @@ export function DeckBlock(props: {
               <SelectionAskBar
                 part={{
                   kind: "slide",
-                  blockId: String(props.block.blockId),
-                  slideBlockId: String(entry.block.blockId),
+                  blockId: props.block.blockId,
+                  slideBlockId: entry.block.blockId,
                   position: index + 1,
                   title: slideLabel(entry),
                 }}

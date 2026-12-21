@@ -50,6 +50,7 @@ import { readRichText, writeRichText, type RichTextSource } from "./richTextMark
 import { richTextSchema as schema } from "./richTextSchema";
 import "./richTextEditor.css";
 import { SelectionAskBar } from "../selectionAsk/SelectionAskBar";
+import type { CanvasBlockId } from "@octant/contracts/canvas";
 
 /** A typed block the `/` menu adds after the text, never markup inside it. */
 export type RichTextBlockInsert = "callout" | "table";
@@ -89,7 +90,7 @@ export interface RichTextEditorProps {
    * The block this text is, so a passage selected in it offers to ask the
    * agent about it, where the Canvas tab can send one.
    */
-  readonly askBlockId?: string;
+  readonly askBlockId?: CanvasBlockId;
 }
 
 const TABLE_TOOLS: ReadonlyArray<{ readonly label: string; readonly command: Command }> = [

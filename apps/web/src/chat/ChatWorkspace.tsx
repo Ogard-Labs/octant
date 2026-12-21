@@ -1204,7 +1204,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
     (props.onClearCanvasSelections !== undefined && props.onAttachCanvasContext !== undefined);
   const typedScope = threadDraftScope("chat", String(thread.id));
   const artifactStep = useArtifactCommandStep(
-    { mode: "chat", threadId: String(thread.id), projectId: thread.projectId ?? null },
+    { mode: "chat", threadId: thread.id, projectId: thread.projectId ?? null },
     typedScope,
   );
   const stash: ComposerStashBinding = {
