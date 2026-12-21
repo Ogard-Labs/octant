@@ -4047,8 +4047,9 @@ Project starts with a `plain-folder` checkout, no Git head, current-session
 access persistence and cross-Project thread reads off. Git features require a
 repository. The desktop's
 [Thread repositories](code-worktrees.md#repository-identity) dialog lets
-the person attach separate Git roots for this thread's manual inspection,
-file edits and review without granting the agent access to them.
+the person attach Git roots and their linked worktrees for the thread.
+The owner can review and stage changes on ordinary roots. Agent access
+starts off and has its own persistent Read or Edit choice per checkout.
 Bootstrap retains the binding and revision so the host can resolve
 the checkout and reopen history. Project search, Active work labels, the
 artifact library's Project filter and Work promotion targets omit the private
