@@ -65,6 +65,15 @@ import {
   CANVAS_WHITEBOARD_SCHEMA_VERSION,
   CANVAS_DESIGN_MOTION_SCHEMA_VERSION,
   CANVAS_DESIGN_DATA_SCHEMA_VERSION,
+  CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+  CANVAS_CHART_STORY_SCHEMA_VERSION,
+  CANVAS_MAX_CHART_STORY_STEPS,
+  CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+  CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+  canvasSpreadsheetNameIsValid,
+  CANVAS_MAX_BULLET_BANDS,
+  CANVAS_MAX_SLOPE_SERIES,
+  CANVAS_MAX_WATERFALL_STEPS,
   CANVAS_MAP_SCHEMA_VERSION,
   CANVAS_REVIEW_READINGS_SCHEMA_VERSION,
   CANVAS_SCHEMA_VERSION,
@@ -82,6 +91,7 @@ import {
   decodeCanvasBlock,
   decodeCanvasCreated,
   decodeCanvasDefinition,
+  decodeCanvasSpreadsheetBlock,
   decodeCanvasDesignAssetMarks,
   decodeCanvasDesignAssetsOutcome,
   decodeCanvasVersionImagesRecorded,
@@ -2419,7 +2429,11 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_WHITEBOARD_SCHEMA_VERSION).toBe(CANVAS_REACT_PROTOTYPES_SCHEMA_VERSION + 1);
     expect(CANVAS_DESIGN_MOTION_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_SCHEMA_VERSION + 1);
     expect(CANVAS_DESIGN_DATA_SCHEMA_VERSION).toBe(CANVAS_DESIGN_MOTION_SCHEMA_VERSION + 1);
-    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION);
+    expect(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION).toBe(CANVAS_DESIGN_DATA_SCHEMA_VERSION + 1);
+    expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
+    expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
+    expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
+    expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION);
   });
 
   it("gates a design's motion at version 46 and its data at version 47", () => {
@@ -3721,6 +3735,401 @@ describe("whiteboard block at version 45", () => {
   });
 });
 
+/** The item a fixture holds at an index it always fills. */
+function present<T>(item: T | undefined): T {
+  if (item === undefined) throw new Error("Expected the fixture to hold this item.");
+  return item;
+}
+
+describe("waterfall, bullet, and slope charts at version 48", () => {
+  const waterfall = {
+    blockId: "bridge",
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "waterfall" as const,
+    unit: "k",
+    series: [
+      {
+        seriesId: "profit",
+        label: "Profit",
+        points: [
+          { x: "Opening", y: 100, total: true as const },
+          { x: "Sales", y: 40 },
+          { x: "Costs", y: -15 },
+          { x: "Closing", y: 125, total: true as const },
+        ],
+      },
+    ],
+  };
+  const bullet = {
+    blockId: "targets",
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "bullet" as const,
+    series: [
+      {
+        seriesId: "sales",
+        label: "Sales",
+        points: [
+          { x: "North", y: 84, target: 90, bands: [60, 80, 100] },
+          { x: "South", y: 112, target: 100 },
+        ],
+      },
+    ],
+  };
+  const slope = {
+    blockId: "shift",
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "slope" as const,
+    series: ["team", "free"].map((seriesId, index) => ({
+      seriesId,
+      label: seriesId,
+      points: [
+        { x: "Spring", y: 7 + index },
+        { x: "Autumn", y: 8 - index },
+      ],
+    })),
+  };
+  const document = {
+    schemaVersion: CANVAS_CHANGE_CHARTS_SCHEMA_VERSION,
+    title: "Quarter in review",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes each at version 48 and refuses it in a document that declares 47", () => {
+    const decoded = decodeCanvasDefinition({ ...document, blocks: [waterfall, bullet, slope] });
+    expect(decoded.blocks).toEqual([waterfall, bullet, slope]);
+    for (const block of [waterfall, bullet, slope]) {
+      expect(() =>
+        decodeCanvasDefinition({
+          ...document,
+          schemaVersion: 47,
+          blocks: [{ ...block, schemaVersion: 47 }],
+        }),
+      ).toThrow("Waterfall, bullet, and slope charts require Canvas schema version 48.");
+    }
+  });
+
+  it("asks a waterfall for one series of labeled steps within the step budget", () => {
+    expect(() =>
+      decodeCanvasBlock({ ...waterfall, series: [...waterfall.series, ...slope.series] }),
+    ).toThrow(/one series of labeled steps/);
+    const steps = Array.from({ length: CANVAS_MAX_WATERFALL_STEPS + 1 }, (_value, index) => ({
+      x: `Step ${String(index)}`,
+      y: 1,
+    }));
+    expect(() =>
+      decodeCanvasBlock({ ...waterfall, series: [{ ...waterfall.series[0], points: steps }] }),
+    ).toThrow(/at most 32 steps/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...waterfall,
+        series: [
+          {
+            ...waterfall.series[0],
+            points: [
+              { x: "Sales", y: 1 },
+              { x: "Sales", y: 2 },
+            ],
+          },
+        ],
+      }),
+    ).toThrow(/each step once/);
+  });
+
+  it("asks every bullet row for its target and holds its bands to three", () => {
+    const [north, south] = present(bullet.series[0]).points;
+    if (north === undefined || south === undefined) throw new Error("Expected two rows.");
+    expect(() =>
+      decodeCanvasBlock({
+        ...bullet,
+        series: [{ ...bullet.series[0], points: [north, { x: south.x, y: south.y }] }],
+      }),
+    ).toThrow(/Every bullet row names its target/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...bullet,
+        series: [
+          {
+            ...bullet.series[0],
+            points: [
+              {
+                ...north,
+                bands: Array.from({ length: CANVAS_MAX_BULLET_BANDS + 1 }, (_v, i) => i + 1),
+              },
+            ],
+          },
+        ],
+      }),
+    ).toThrow();
+  });
+
+  it("asks every slope series for two readings at the same two categories", () => {
+    const [team, free] = slope.series;
+    if (team === undefined || free === undefined) throw new Error("Expected two series.");
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [team, { ...free, points: [...free.points, { x: "Winter", y: 6 }] }],
+      }),
+    ).toThrow(/same two categories/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [team, { ...free, points: [free.points[1], free.points[0]] }],
+      }),
+    ).toThrow(/same two categories/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [{ ...team, points: [team.points[0], { x: "Spring", y: 9 }] }],
+      }),
+    ).toThrow(/two different categories/);
+    const many = Array.from({ length: CANVAS_MAX_SLOPE_SERIES + 1 }, (_value, index) => ({
+      ...team,
+      seriesId: `s${String(index)}`,
+    }));
+    expect(() => decodeCanvasBlock({ ...slope, series: many })).toThrow(/at most 24 series/);
+  });
+
+  it("keeps a total to a waterfall, a target and bands to a bullet, and all three off a sheet", () => {
+    expect(() =>
+      decodeCanvasBlock({
+        ...slope,
+        series: [
+          {
+            ...slope.series[0],
+            points: [{ x: "Spring", y: 7, total: true }, present(slope.series[0]).points[1]],
+          },
+        ],
+      }),
+    ).toThrow(/Only a waterfall chart marks a step as a total/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...waterfall,
+        series: [{ ...waterfall.series[0], points: [{ x: "Opening", y: 100, target: 120 }] }],
+      }),
+    ).toThrow(/Only a bullet chart names a target or bands/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...waterfall,
+        series: [],
+        sourceSheet: {
+          blockId: "sheet",
+          sheetId: "main",
+          categoryRange: "A2:A5",
+          series: [{ label: "Profit", valueRange: "B2:B5" }],
+        },
+      }),
+    ).toThrow(/holds its own readings rather than reading a sheet/);
+    // Nor does a point of any other chart that reads a sheet carry them.
+    const sheetBound = {
+      blockId: "sheet-bars",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "chart",
+      chartType: "bar",
+      sourceSheet: {
+        blockId: "sheet",
+        sheetId: "main",
+        categoryRange: "A2:A5",
+        series: [{ label: "Profit", valueRange: "B2:B5" }],
+      },
+    };
+    for (const field of [{ total: true }, { target: 120 }, { bands: [80, 100] }]) {
+      expect(() =>
+        decodeCanvasBlock({
+          ...sheetBound,
+          series: [
+            { seriesId: "profit", label: "Profit", points: [{ x: "Q1", y: 100, ...field }] },
+          ],
+        }),
+      ).toThrow(/A chart that reads a sheet marks no point with total, target, or bands/);
+    }
+    expect(decodeCanvasBlock({ ...sheetBound, series: [] })).toMatchObject({ chartType: "bar" });
+    // A unit follows every reading on these charts, as on a bar chart.
+    expect(decodeCanvasBlock({ ...bullet, unit: "k" })).toMatchObject({ unit: "k" });
+  });
+});
+
+describe("a chart's data story at version 49", () => {
+  const chart = {
+    blockId: "plans",
+    schemaVersion: CANVAS_CHART_STORY_SCHEMA_VERSION,
+    kind: "chart" as const,
+    chartType: "line" as const,
+    series: [
+      {
+        seriesId: "team",
+        label: "Team",
+        points: [
+          { x: "Q1", y: 410 },
+          { x: "Q2", y: 520 },
+          { x: "Q3", y: 760 },
+          { x: "Q4", y: 980 },
+        ],
+      },
+      {
+        seriesId: "pro",
+        label: "Pro",
+        points: [
+          { x: "Q1", y: 690 },
+          { x: "Q2", y: 720 },
+          { x: "Q3", y: 740 },
+          { x: "Q4", y: 760 },
+        ],
+      },
+    ],
+    story: [
+      { stepId: "start", label: "Pro led", text: "Pro began ahead.", highlight: ["pro"] },
+      {
+        stepId: "turn",
+        label: "Team caught up",
+        text: "Team grew through the summer.",
+        range: { from: "Q2", to: "Q4" },
+        note: { seriesId: "team", x: "Q3", text: "Launch" },
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_CHART_STORY_SCHEMA_VERSION,
+    title: "Plans",
+    provenance,
+    sourceManifest: [],
+  } as const;
+  const withStep = (step: Record<string, unknown>) => ({
+    ...chart,
+    story: [chart.story[0], { stepId: "next", label: "Next", text: "Then.", ...step }],
+  });
+
+  it("decodes a story at version 49 and refuses it in a document that declares 48", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [chart] }).blocks).toEqual([chart]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 48,
+        blocks: [{ ...chart, schemaVersion: 48 }],
+      }),
+    ).toThrow("A chart's data story requires Canvas schema version 49.");
+  });
+
+  it("tells a story only on a line, area, scatter, bar, or grouped bar chart of its own readings", () => {
+    expect(() =>
+      decodeCanvasBlock({
+        ...chart,
+        chartType: "pie",
+        series: [chart.series[0]],
+        story: [
+          { stepId: "a", label: "A", text: "A." },
+          { stepId: "b", label: "B", text: "B." },
+        ],
+      }),
+    ).toThrow(/Only a line, area, scatter, bar, or grouped bar chart tells a data story/);
+    expect(() => decodeCanvasBlock({ ...chart, smallMultiples: true })).toThrow(
+      /rather than as small multiples/,
+    );
+    expect(() =>
+      decodeCanvasBlock({
+        ...chart,
+        series: [],
+        sourceSheet: {
+          blockId: "sheet",
+          sheetId: "main",
+          categoryRange: "A2:A5",
+          series: [{ label: "Team", valueRange: "B2:B5" }],
+        },
+      }),
+    ).toThrow(/tells a data story holds its own readings/);
+  });
+
+  it("holds a story to two to twelve steps, each listed once", () => {
+    expect(() => decodeCanvasBlock({ ...chart, story: [chart.story[0]] })).toThrow();
+    const many = Array.from({ length: CANVAS_MAX_CHART_STORY_STEPS + 1 }, (_value, index) => ({
+      stepId: `s${String(index)}`,
+      label: "Step",
+      text: "Text.",
+    }));
+    expect(() => decodeCanvasBlock({ ...chart, story: many })).toThrow();
+    expect(() =>
+      decodeCanvasBlock({
+        ...chart,
+        story: [chart.story[0], { ...chart.story[1], stepId: "start" }],
+      }),
+    ).toThrow(/lists each step once/);
+  });
+
+  it("names only series, categories, and readings the chart holds", () => {
+    expect(() => decodeCanvasBlock(withStep({ highlight: ["free"] }))).toThrow(
+      /highlights only series the chart holds/,
+    );
+    expect(() => decodeCanvasBlock(withStep({ highlight: ["team", "team"] }))).toThrow(
+      /highlights each series once/,
+    );
+    for (const range of [
+      { from: "Q4", to: "Q2" },
+      { from: "Q2", to: "Q2" },
+      { from: "Q0", to: "Q2" },
+      { from: 1, to: 2 },
+    ]) {
+      expect(() => decodeCanvasBlock(withStep({ range }))).toThrow(/story step's range/);
+    }
+    expect(() =>
+      decodeCanvasBlock(withStep({ note: { seriesId: "team", x: "Q9", text: "Gone" } })),
+    ).toThrow(/note sits on a reading the chart holds/);
+    expect(() =>
+      decodeCanvasBlock(
+        withStep({
+          range: { from: "Q3", to: "Q4" },
+          note: { seriesId: "pro", x: "Q1", text: "Before" },
+        }),
+      ),
+    ).toThrow(/note sits on a reading inside its range/);
+  });
+
+  it("reads a range over numbers as an interval that keeps a reading of every series", () => {
+    const numeric = {
+      ...chart,
+      chartType: "scatter" as const,
+      series: [
+        {
+          seriesId: "a",
+          label: "A",
+          points: [
+            { x: 1, y: 2 },
+            { x: 4, y: 3 },
+          ],
+        },
+        {
+          seriesId: "b",
+          label: "B",
+          points: [
+            { x: 2, y: 5 },
+            { x: 9, y: 1 },
+          ],
+        },
+      ],
+      story: [
+        { stepId: "all", label: "All", text: "Every reading." },
+        { stepId: "early", label: "Early", text: "The first readings.", range: { from: 0, to: 3 } },
+      ],
+    };
+    expect(decodeCanvasBlock(numeric)).toMatchObject({ story: numeric.story });
+    expect(() =>
+      decodeCanvasBlock({
+        ...numeric,
+        story: [numeric.story[0], { ...numeric.story[1], range: { from: 0, to: 1.5 } }],
+      }),
+    ).toThrow(/keeps a reading of every series/);
+    expect(() =>
+      decodeCanvasBlock({
+        ...numeric,
+        story: [numeric.story[0], { ...numeric.story[1], range: { from: "Q1", to: "Q2" } }],
+      }),
+    ).toThrow(/story step's range/);
+  });
+});
+
 describe("looks at version 35", () => {
   const document = {
     schemaVersion: CANVAS_LOOKS_SCHEMA_VERSION,
@@ -3954,5 +4363,188 @@ describe("the deck kit at version 37", () => {
       ),
     ).toBe(true);
     expect(canvasBlockUsesDeckKit(arr(37) as never, blocks)).toBe(false);
+  });
+});
+
+describe("a sheet's named ranges and summaries at version 50", () => {
+  const sheet = {
+    sheetId: "seats",
+    name: "Seats",
+    columns: [
+      { id: "team", label: "Team", type: "text" as const },
+      { id: "cost", label: "Cost", type: "number" as const },
+    ],
+    rows: [
+      { id: "r1", cells: ["North", 120] },
+      { id: "r2", cells: ["South", 80] },
+    ],
+  };
+  const summary = {
+    summaryId: "by-team",
+    groupBy: ["team"],
+    values: [{ columnId: "cost", total: "sum" as const }],
+  };
+  const book = {
+    blockId: "seats-book",
+    schemaVersion: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+    kind: "spreadsheet" as const,
+    title: "Seats",
+    sheets: [{ ...sheet, summaries: [summary] }],
+    names: [{ name: "Costs", sheetId: "seats", range: "B1:B2" }],
+  };
+  const document = {
+    schemaVersion: CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
+    title: "Seats",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes names and summaries at version 50 and refuses either in a document that declares 49", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [book] }).blocks).toEqual([book]);
+    const { names: _names, ...summariesOnly } = book;
+    const namesOnly = { ...book, sheets: [sheet] };
+    for (const older of [summariesOnly, namesOnly]) {
+      expect(() =>
+        decodeCanvasDefinition({
+          ...document,
+          schemaVersion: 49,
+          blocks: [{ ...older, schemaVersion: 49 }],
+        }),
+      ).toThrow("Named ranges and sheet summaries require Canvas schema version 50.");
+    }
+  });
+
+  it("names a range with a word no formula reads as anything else", () => {
+    for (const name of ["Costs", "_total", "Q4_sales", "Rate2", "Year2026Q4", "FY20261231"]) {
+      expect(canvasSpreadsheetNameIsValid(name)).toBe(true);
+    }
+    for (const name of ["Q4", "FY2026", "true", "R2C3", "R", "c", "Q4.Sales", "2026", "Net cost"]) {
+      expect(canvasSpreadsheetNameIsValid(name)).toBe(false);
+    }
+    // A workbook reads these as cells, past the five digits a formula here reads.
+    for (const name of ["FY202612", "Q100000", "AB123456", "XFD1048576", "rc", "R1", "C12"]) {
+      expect(canvasSpreadsheetNameIsValid(name)).toBe(false);
+    }
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [{ name: "Q4", sheetId: "seats", range: "B1" }],
+      }),
+    ).toThrow("does not read as a cell");
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [{ name: "Costs", sheetId: "seats", range: "$B$1:$B$2" }],
+      }),
+    ).toThrow("A named range is written as one cell or two corners");
+  });
+
+  it("refuses a name used twice or on a sheet the block does not hold", () => {
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [...book.names, { name: "COSTS", sheetId: "seats", range: "B1" }],
+      }),
+    ).toThrow("A spreadsheet names each range once, ignoring case.");
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        names: [{ name: "Costs", sheetId: "gone", range: "B1" }],
+      }),
+    ).toThrow("A named range sits on a sheet the spreadsheet holds.");
+  });
+
+  it("holds a summary to the sheet's columns", () => {
+    const withSummary = (next: Record<string, unknown>) => ({
+      ...book,
+      sheets: [{ ...sheet, summaries: [{ ...summary, ...next }] }],
+    });
+    expect(() => decodeCanvasSpreadsheetBlock(withSummary({ groupBy: ["region"] }))).toThrow(
+      "A summary reads only columns its sheet holds.",
+    );
+    expect(() => decodeCanvasSpreadsheetBlock(withSummary({ groupBy: ["team", "team"] }))).toThrow(
+      "A summary groups by each column once.",
+    );
+    expect(() =>
+      decodeCanvasSpreadsheetBlock(
+        withSummary({
+          values: [
+            { columnId: "cost", total: "sum" },
+            { columnId: "cost", total: "sum" },
+          ],
+        }),
+      ),
+    ).toThrow("A summary reads each total of a column once.");
+    expect(() => decodeCanvasSpreadsheetBlock(withSummary({ groupBy: [] }))).toThrow();
+    expect(() =>
+      decodeCanvasSpreadsheetBlock({
+        ...book,
+        sheets: [{ ...sheet, summaries: [summary, summary] }],
+      }),
+    ).toThrow("A sheet lists each summary once.");
+  });
+});
+
+describe("a picture on a whiteboard at version 51", () => {
+  const picture = {
+    blockId: "sketch",
+    schemaVersion: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    kind: "image" as const,
+    alt: "A sketch of the new onboarding screen",
+    generatedImageId: "11111111-1111-4111-8111-111111111111",
+  };
+  const board = {
+    blockId: "workshop",
+    schemaVersion: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    kind: "whiteboard" as const,
+    items: [
+      { itemId: "idea", type: "note" as const, text: "Start from the sketch", x: 0, y: 0 },
+      {
+        itemId: "sketch-on-board",
+        type: "image" as const,
+        imageBlockId: "sketch",
+        x: 200,
+        y: 0,
+        width: 320,
+        height: 200,
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+    title: "Workshop",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a picture item at version 51 and refuses it in a document that declares 50", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [picture, board] }).blocks).toEqual([
+      picture,
+      board,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 50,
+        blocks: [
+          { ...picture, schemaVersion: 50 },
+          { ...board, schemaVersion: 50 },
+        ],
+      }),
+    ).toThrow("A picture on a whiteboard requires Canvas schema version 51.");
+  });
+
+  it("holds a picture to a box and a block name, with no source of its own", () => {
+    const withPicture = (next: Record<string, unknown>) => ({
+      ...document,
+      blocks: [picture, { ...board, items: [{ ...board.items[1], ...next }] }],
+    });
+    expect(() => decodeCanvasDefinition(withPicture({ width: undefined }))).toThrow();
+    expect(() => decodeCanvasDefinition(withPicture({ height: 10 }))).toThrow();
+    expect(() =>
+      decodeCanvasDefinition(
+        withPicture({ generatedImageId: "11111111-1111-4111-8111-111111111111" }),
+      ),
+    ).toThrow();
   });
 });

@@ -224,7 +224,32 @@ uses:
 - the names and block ids of the tables and sheets a running design reads, at
   share version 28. The service writes no values into a page, so it draws such
   a design as its title and a note that the link cannot run it. A design's
-  motion never leaves.
+  motion never leaves;
+- a waterfall, bullet, or slope chart at share version 29, with each step's
+  total mark, each row's target and bands, and a slope's two readings
+  ([Charts and dashboards](canvas.md#charts-and-dashboards)). The service
+  writes each one as its readings table: a waterfall's steps with the change
+  and the running total, a bullet's rows with the goal, the share of it,
+  and the band, and a slope's series with both readings and the change;
+- a chart's data story at share version 30. The service writes the steps in
+  order under the chart's readings table, each with its label, its text, and
+  a line that says what the step shows (the series it highlights, the range
+  it zooms to, and its note), since the link draws the chart as data;
+- a sheet's summaries at share version 31, as the tables the host computed
+  from the sheet's rows when the share was made: a title, the headings, one
+  row a group, and the row over every group, each value a plain scalar
+  ([Working a sheet](canvas.md#working-a-sheet)). The service writes each
+  table under its sheet and computes nothing. A spreadsheet's named ranges
+  stay on the host, because the service evaluates no formula and a formula
+  cell leaves as its computed value;
+- a picture on a whiteboard at share version 32, as an item that names one
+  of the share's image blocks and gives it a box
+  ([Whiteboard block](canvas.md#whiteboard-block)). The picture leaves as
+  that block's image, as any image block's does, and nothing else: the
+  service draws it in the board's SVG from the share's own address for that
+  image, fitted whole in its box, and lists it under the board as its alt
+  text. A picture the share does not carry draws as its frame with its alt
+  text.
 
 The document is self-contained: the service draws it from its typed blocks
 without calling back to the host. It is a frozen copy. Nothing syncs; a

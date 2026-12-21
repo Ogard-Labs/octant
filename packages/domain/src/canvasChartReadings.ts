@@ -6,7 +6,7 @@ import type {
   CanvasChartScale,
   CanvasNumberFormat,
 } from "@octant/contracts/canvas";
-import { formatCanvasNumber } from "./canvasNumberFormat";
+import { formatCanvasNumber, formatCanvasNumberFixed } from "./canvasNumberFormat";
 
 /**
  * How a chart or a metric reads its values against a scale, a budget, and a
@@ -30,14 +30,68 @@ export function canvasMetricTargetStanding(
   return undefined;
 }
 
-/** A reading as the chart writes it: the shared number reading, then the unit. */
+/**
+ * A reading as the chart writes it: the shared number reading, then the unit.
+ * With `decimals`, a plain number is written to that many places, so a chart
+ * whose readings sit side by side writes them alike; a compact, percent,
+ * byte, or duration format keeps its own places.
+ */
 export function formatCanvasChartReading(
   value: number,
-  block: { readonly format?: CanvasNumberFormat | undefined; readonly unit?: string | undefined },
+  block: {
+    readonly format?: CanvasNumberFormat | undefined;
+    readonly unit?: string | undefined;
+    readonly decimals?: number | undefined;
+  },
   locale?: string,
 ): string {
-  const reading = formatCanvasNumber(value, block.format, locale);
+  const reading =
+    block.decimals !== undefined && (block.format === undefined || block.format === "number")
+      ? formatCanvasNumberFixed(value, block.decimals, locale)
+      : formatCanvasNumber(value, block.format, locale);
   return block.unit === undefined ? reading : `${reading} ${block.unit}`;
+}
+
+/**
+ * The places a chart's readings share: the most any of them needs, up to the
+ * three a plain number is written to, so "8" and "7.5" read "8.0" and "7.5".
+ */
+export function canvasChartReadingDecimals(values: ReadonlyArray<number>): number {
+  let most = 0;
+  for (const value of values) {
+    if (!Number.isFinite(value)) continue;
+    const text = String(Math.round(Math.abs(value) * 1000) / 1000);
+    const dot = text.indexOf(".");
+    if (dot !== -1 && !text.includes("e")) most = Math.max(most, text.length - dot - 1);
+  }
+  return Math.min(3, most);
+}
+
+/**
+ * A change as the chart writes it: signed, with a true minus sign, then the
+ * unit, so a fall reads as one in words and never by colour alone.
+ */
+export function formatCanvasChartChange(
+  value: number,
+  block: {
+    readonly format?: CanvasNumberFormat | undefined;
+    readonly unit?: string | undefined;
+    readonly decimals?: number | undefined;
+  },
+  locale?: string,
+): string {
+  const reading = formatCanvasChartReading(Math.abs(value), block, locale);
+  if (value < 0) return `\u2212${reading}`;
+  return value > 0 ? `+${reading}` : reading;
+}
+
+/** A ratio as a percentage to a tenth at most, such as "92.5%", signed when asked. */
+export function formatCanvasChartPercent(ratio: number, signed = false): string {
+  const value = Math.round(ratio * 1000) / 10;
+  const magnitude = Math.abs(value);
+  const text = `${Number.isInteger(magnitude) ? String(magnitude) : magnitude.toFixed(1)}%`;
+  if (value < 0) return `\u2212${text}`;
+  return signed && value > 0 ? `+${text}` : text;
 }
 
 export interface CanvasChartValueAxis {

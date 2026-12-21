@@ -1,4 +1,9 @@
 import {
+  canvasBulletBandReading,
+  canvasBulletRows,
+  canvasChartStoryStateReading,
+  canvasSlopeReadings,
+  canvasWaterfallSteps,
   CANVAS_DESIGN_VIEWPORT,
   CANVAS_LIBRARY_KIT,
   CANVAS_MOCKUP_DEVICE_NAME,
@@ -13,6 +18,8 @@ import {
   canvasReadingOrder,
   type CanvasStaticExportBlock,
   COMPARISON_MATRIX_GLYPH_LABEL,
+  formatCanvasChartChange,
+  formatCanvasChartPercent,
   formatCanvasNumber,
   formatComparisonMatrixTotal,
   formatMapCoordinate,
@@ -28,6 +35,7 @@ import {
   WHITEBOARD_PADDING,
   WHITEBOARD_SECTION_LABEL_BAND,
   WHITEBOARD_TYPE,
+  wrapWhiteboardText,
 } from "./shareKit.ts";
 import type { FrameMode } from "./tokens.ts";
 
@@ -52,6 +60,8 @@ export interface RenderContext {
   readonly imageAddress: (imageRef: string) => string | undefined;
   /** The document's numbered figures and tables, by block id, captioned under each. */
   readonly figures?: ReadonlyMap<string, { readonly label: string; readonly caption: string }>;
+  /** The document's image blocks, by id, which a whiteboard's pictures name. */
+  readonly images?: ReadonlyMap<string, Extract<Block, { readonly kind: "image" }>>;
 }
 
 export function escapeHtml(value: string): string {
@@ -92,6 +102,81 @@ function table(
   return `<div class="table-scroll"><table>${
     caption === undefined ? "" : `<caption>${e(caption)}</caption>`
   }<thead><tr>${head}</tr></thead><tbody>${body.join("")}</tbody></table></div>`;
+}
+
+/**
+ * A waterfall, bullet, or slope chart as the readings table the window keeps
+ * beside it, or undefined for any other chart type.
+ */
+function changeChartTable(
+  block: Extract<Block, { readonly kind: "chart" }>,
+  caption: string,
+): string | undefined {
+  const number = (value: number) => scalar(value, block.format);
+  const change = (value: number) => e(formatCanvasChartChange(value, block));
+  const points = block.series[0]?.points ?? [];
+  switch (block.chartType) {
+    case "waterfall":
+      return table(
+        ["Step", "Change", "Running total"],
+        canvasWaterfallSteps(points).map((step) => [
+          scalar(step.x),
+          step.kind === "total" ? "Total" : change(step.change),
+          number(step.after),
+        ]),
+        caption,
+      );
+    case "bullet":
+      return table(
+        ["Row", "Reading", "Goal", "Of goal", "Band"],
+        canvasBulletRows(points).map((row) => [
+          scalar(row.x),
+          number(row.reading),
+          number(row.target),
+          row.ofTarget === undefined ? "—" : e(formatCanvasChartPercent(row.ofTarget)),
+          e(canvasBulletBandReading(row)),
+        ]),
+        caption,
+      );
+    case "slope":
+      return table(
+        [
+          "Series",
+          String(points[0]?.x ?? "Start"),
+          String(points[1]?.x ?? "End"),
+          "Change",
+          "Change %",
+        ],
+        canvasSlopeReadings(block.series).map((reading) => [
+          e(reading.label),
+          number(reading.start),
+          number(reading.end),
+          change(reading.change),
+          reading.ratio === undefined ? "—" : e(formatCanvasChartPercent(reading.ratio, true)),
+        ]),
+        caption,
+      );
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * A chart's data story as the link writes it: every step in order, its label,
+ * its text, and what it does to the chart in words, under the readings table
+ * the steps refer to. The link draws no picture, so the words carry each
+ * state, as a printed story carries them under each picture.
+ */
+function chartStory(block: Extract<Block, { readonly kind: "chart" }>): string {
+  const story = block.story;
+  if (story === undefined || story.length === 0) return "";
+  const steps = story.map(
+    (step) =>
+      `<li><p><strong>${e(step.label)}</strong></p><p>${e(step.text)}</p><p class="note">${e(
+        canvasChartStoryStateReading(block, step),
+      )}</p></li>`,
+  );
+  return `<ol class="story">${steps.join("")}</ol>`;
 }
 
 function list(items: ReadonlyArray<string>, ordered = false): string {
@@ -192,10 +277,15 @@ function comparisonMatrix(block: Extract<Block, { readonly kind: "comparison-mat
 /**
  * A whiteboard drawn without script from the shared layout: sections behind,
  * connectors with their arrowheads drawn as paths (no marker ids), then notes,
- * text, and shapes with the same line breaks the app draws, and the board as
- * a list under it.
+ * text, shapes, and pictures with the same line breaks the app draws, and the
+ * board as a list under it. A picture is the image block it names, drawn from
+ * the share's own address for its image and fitted whole in its box; one the
+ * share does not carry draws as its frame with its alt text.
  */
-function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): string {
+function whiteboard(
+  block: Extract<Block, { readonly kind: "whiteboard" }>,
+  ctx: RenderContext,
+): string {
   const layout = layoutCanvasWhiteboard(block);
   const { bounds } = layout;
   const r = (n: number) => String(Math.round(n * 10) / 10);
@@ -207,6 +297,75 @@ function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): str
       `<text class="wb-section-label ${tone(section.tone)}" x="${r(box.x + WHITEBOARD_PADDING)}" y="${r(box.y + WHITEBOARD_SECTION_LABEL_BAND - 9)}">${e(section.label)}</text>`,
     );
   }
+  // Pictures draw first, below connectors, notes, and words, so a picture
+  // never covers a note or a connector's label.
+  const drawItem = ({ item, box, lines, role }: (typeof layout.items)[number]): void => {
+    const type = WHITEBOARD_TYPE[role];
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    if (item.type === "image") {
+      const image = ctx.images?.get(String(item.imageBlockId));
+      const address =
+        image?.imageRef === undefined ? undefined : ctx.imageAddress(String(image.imageRef));
+      const alt = image?.alt ?? "Image";
+      parts.push(
+        `<rect class="wb-picture-frame" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+      if (address !== undefined) {
+        parts.push(
+          `<image href="${e(address)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" preserveAspectRatio="xMidYMid meet"><title>${e(alt)}</title></image>`,
+        );
+        return;
+      }
+      const label = WHITEBOARD_TYPE.label;
+      const words = wrapWhiteboardText(
+        alt,
+        box.width - WHITEBOARD_PADDING * 2,
+        "label",
+        Math.max(1, Math.floor((box.height - WHITEBOARD_PADDING * 2) / label.lineHeight)),
+      );
+      const first = cy - (words.length * label.lineHeight) / 2 - 2;
+      parts.push(
+        `<text class="wb-picture-alt" font-size="${String(label.fontSize)}" text-anchor="middle">${words
+          .map(
+            (line, index) =>
+              `<tspan x="${r(cx)}" y="${r(first + label.lineHeight * index + label.fontSize)}">${e(line)}</tspan>`,
+          )
+          .join("")}</text>`,
+      );
+      return;
+    }
+    if (item.type === "note") {
+      parts.push(
+        `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
+      );
+    } else if (item.type === "shape") {
+      const shape =
+        item.shape === "ellipse"
+          ? `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(box.width / 2)}" ry="${r(box.height / 2)}"`
+          : item.shape === "diamond"
+            ? `<path d="M${r(cx)} ${r(box.y)} L${r(box.x + box.width)} ${r(cy)} L${r(cx)} ${r(box.y + box.height)} L${r(box.x)} ${r(cy)} Z"`
+            : `<rect x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="6"`;
+      parts.push(`${shape} class="wb-shape ${tone(item.tone)}"/>`);
+    }
+    if (lines.length === 0) return;
+    const centred = item.type === "shape";
+    const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
+    const top = centred
+      ? cy - (lines.length * type.lineHeight) / 2 - 2
+      : item.type === "note"
+        ? box.y + WHITEBOARD_PADDING
+        : box.y;
+    parts.push(
+      `<text class="wb-words${role === "title" ? " wb-title" : ""}" font-size="${String(type.fontSize)}"${centred ? ' text-anchor="middle"' : ""}>${lines
+        .map(
+          (line, index) =>
+            `<tspan x="${r(centred ? cx : left)}" y="${r(top + type.lineHeight * index + type.fontSize)}">${e(line)}</tspan>`,
+        )
+        .join("")}</text>`,
+    );
+  };
+  for (const placed of layout.items) if (placed.item.type === "image") drawItem(placed);
   for (const { connector, from, to, mid } of layout.connectors) {
     parts.push(
       `<line class="wb-connector${connector.style === "dashed" ? " wb-dashed" : ""}" x1="${r(from.x)}" y1="${r(from.y)}" x2="${r(to.x)}" y2="${r(to.y)}"/>`,
@@ -225,41 +384,8 @@ function whiteboard(block: Extract<Block, { readonly kind: "whiteboard" }>): str
       );
     }
   }
-  for (const { item, box, lines, role } of layout.items) {
-    const type = WHITEBOARD_TYPE[role];
-    const cx = box.x + box.width / 2;
-    const cy = box.y + box.height / 2;
-    if (item.type === "note") {
-      parts.push(
-        `<rect class="wb-note ${tone(item.tone)}" x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="4"/>`,
-      );
-    } else if (item.type === "shape") {
-      const shape =
-        item.shape === "ellipse"
-          ? `<ellipse cx="${r(cx)}" cy="${r(cy)}" rx="${r(box.width / 2)}" ry="${r(box.height / 2)}"`
-          : item.shape === "diamond"
-            ? `<path d="M${r(cx)} ${r(box.y)} L${r(box.x + box.width)} ${r(cy)} L${r(cx)} ${r(box.y + box.height)} L${r(box.x)} ${r(cy)} Z"`
-            : `<rect x="${r(box.x)}" y="${r(box.y)}" width="${r(box.width)}" height="${r(box.height)}" rx="6"`;
-      parts.push(`${shape} class="wb-shape ${tone(item.tone)}"/>`);
-    }
-    if (lines.length === 0) continue;
-    const centred = item.type === "shape";
-    const left = item.type === "note" ? box.x + WHITEBOARD_PADDING : box.x;
-    const top = centred
-      ? cy - (lines.length * type.lineHeight) / 2 - 2
-      : item.type === "note"
-        ? box.y + WHITEBOARD_PADDING
-        : box.y;
-    parts.push(
-      `<text class="wb-words${role === "title" ? " wb-title" : ""}" font-size="${String(type.fontSize)}"${centred ? ' text-anchor="middle"' : ""}>${lines
-        .map(
-          (line, index) =>
-            `<tspan x="${r(centred ? cx : left)}" y="${r(top + type.lineHeight * index + type.fontSize)}">${e(line)}</tspan>`,
-        )
-        .join("")}</text>`,
-    );
-  }
-  const outline = whiteboardOutline(block);
+  for (const placed of layout.items) if (placed.item.type !== "image") drawItem(placed);
+  const outline = whiteboardOutline(block, (imageBlockId) => ctx.images?.get(imageBlockId)?.alt);
   const reading = [
     ...outline.groups.map(
       (group) =>
@@ -694,7 +820,9 @@ function blockBody(block: Block, ctx: RenderContext): string {
           caption,
         );
       }
-      return table(
+      const change = changeChartTable(block, caption);
+      if (change !== undefined) return change;
+      return `${table(
         ["Series", "X", "Y"],
         block.series.flatMap((series) =>
           series.points.map((point) => [
@@ -704,7 +832,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
           ]),
         ),
         caption,
-      );
+      )}${chartStory(block)}`;
     }
     case "timeline":
       return list(
@@ -1049,7 +1177,7 @@ function blockBody(block: Block, ctx: RenderContext): string {
       }<figure class="map-figure"><svg class="map-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${String(width)} ${String(height)}" role="img" aria-label="${e(`${mapTitle} (${String(block.markers.length)} stops)`)}">${svgParts.join("")}</svg></figure>${stopsTable}${routesTable}`;
     }
     case "whiteboard":
-      return whiteboard(block);
+      return whiteboard(block, ctx);
     case "code-excerpt":
       return `<pre><code class="language-${e(block.language)}">${e(block.code)}</code></pre>`;
     case "pseudocode":
@@ -1122,7 +1250,23 @@ function blockBody(block: Block, ctx: RenderContext): string {
                   .join("")}</tr>`,
             )
             .join("");
-          return `${heading(3, sheet.name)}<div class="table-scroll"><table>${head}<tbody>${rows}</tbody></table></div>`;
+          // A summary is the table the host computed when the link was made:
+          // its groups, then the row over every group.
+          const summaries = (sheet.summaries ?? [])
+            .map(
+              (summary) =>
+                `${heading(4, summary.title)}<div class="table-scroll"><table class="summary"><thead><tr>${summary.columns
+                  .map((column) => `<th scope="col">${e(column)}</th>`)
+                  .join("")}</tr></thead><tbody>${summary.rows
+                  .map(
+                    (row) => `<tr>${row.map((cell) => `<td>${scalar(cell)}</td>`).join("")}</tr>`,
+                  )
+                  .join("")}</tbody><tfoot><tr>${summary.total
+                  .map((cell) => `<td>${scalar(cell)}</td>`)
+                  .join("")}</tr></tfoot></table></div>`,
+            )
+            .join("");
+          return `${heading(3, sheet.name)}<div class="table-scroll"><table>${head}<tbody>${rows}</tbody></table></div>${summaries}`;
         })
         .join("");
       return `${block.title === undefined ? "" : heading(2, block.title)}${sheets}`;
@@ -1210,7 +1354,16 @@ function placed(item: CanvasPlacedReadingItem<Block>, ctx: RenderContext): strin
 }
 
 /** The document's blocks as escaped HTML, in the order the Canvas reads. */
-export function renderBlocks(blocks: ReadonlyArray<Block>, ctx: RenderContext): string {
+export function renderBlocks(blocks: ReadonlyArray<Block>, given: RenderContext): string {
+  // A whiteboard draws the image blocks it places, which read nowhere else.
+  const ctx: RenderContext = {
+    ...given,
+    images: new Map(
+      blocks
+        .filter((block) => block.kind === "image")
+        .map((block) => [String(block.blockId), block] as const),
+    ),
+  };
   return canvasReadingOrder(blocks)
     .map((item) => {
       if (item.kind !== "group") return placed(item, ctx);

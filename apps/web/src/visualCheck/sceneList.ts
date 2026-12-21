@@ -4,6 +4,7 @@
  * a stylesheet.
  */
 import { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { CANVAS_CHART_SCENES } from "./canvasChartSceneList";
 import { CANVAS_DECK_SCENES } from "./canvasDeckSceneList";
 import { CANVAS_LOOK_SCENES } from "./canvasLookSceneList";
 import { CANVAS_MAKING_SCENES } from "./canvasMakingSceneList";
@@ -171,6 +172,8 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...DESIGN_STUDIO_SCENES,
   // A whiteboard being worked on: a note's words, and a section to turn.
   ...CANVAS_WHITEBOARD_SCENES,
+  // The chart types that show change: a waterfall, a bullet, and a slope.
+  ...CANVAS_CHART_SCENES,
   ...WORKFLOW_QUESTION_SCENES,
   ...WORKFLOW_PAGE_SCENES,
   { id: "routine-webhook-conditions" },

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   canvasMetricTargetStanding,
   canvasChartAxisShare,
+  canvasChartReadingDecimals,
   canvasChartFlaggingLine,
   canvasChartValueAxis,
   formatCanvasChartReading,
@@ -179,6 +180,18 @@ describe("chart readings", () => {
   it("writes the unit after the shared number reading", () => {
     expect(formatCanvasChartReading(1.17, { unit: "ms" }, "en-US")).toBe("1.17 ms");
     expect(formatCanvasChartReading(1_360_000, { format: "compact" }, "en-US")).toBe("1.36M");
+  });
+
+  it("writes readings side by side to the places the most precise one needs", () => {
+    expect(canvasChartReadingDecimals([8, 7.5, 6.25])).toBe(2);
+    expect(canvasChartReadingDecimals([8, 12])).toBe(0);
+    // A float's noise never adds places, and a plain number stops at three.
+    expect(canvasChartReadingDecimals([8.1 - 7.2, 1.23456])).toBe(3);
+    expect(canvasChartReadingDecimals([Number.NaN, 1e21, 2.5])).toBe(1);
+    expect(formatCanvasChartReading(8, { decimals: 1 }, "en-US")).toBe("8.0");
+    expect(formatCanvasChartReading(8, { decimals: 1, unit: "pts" }, "en-US")).toBe("8.0 pts");
+    // A format that sets its own places keeps them.
+    expect(formatCanvasChartReading(0.5, { decimals: 2, format: "percent" }, "en-US")).toBe("50%");
   });
 });
 

@@ -1,4 +1,8 @@
-import { canvasImageBlockDrawsPicture, type CanvasBlock } from "@octant/contracts/canvas";
+import {
+  canvasImageBlockDrawsPicture,
+  type CanvasBlock,
+  type CanvasImageBlock,
+} from "@octant/contracts/canvas";
 import { CodeBlocks } from "./CodeBlocks";
 import { DataBlocks } from "./DataBlocks";
 import { PlanBlock, type PlanTaskRuntime } from "./PlanBlock";
@@ -220,6 +224,14 @@ export function CanvasBlockRenderer({
           block={block}
           {...(documentEditRuntime === undefined ? {} : { editRuntime: documentEditRuntime })}
           {...(whiteboardRuntime === undefined ? {} : { agentRuntime: whiteboardRuntime })}
+          {...(allBlocks === undefined
+            ? {}
+            : {
+                images: allBlocks.filter(
+                  (candidate): candidate is CanvasImageBlock => candidate.kind === "image",
+                ),
+              })}
+          {...(designAssetRuntime === undefined ? {} : { assetRuntime: designAssetRuntime })}
         />
       );
     case "code-excerpt":

@@ -9,9 +9,11 @@ import {
   deleteSpreadsheetRowInBlock,
   evaluateCanvasSpreadsheet,
   evaluateSpreadsheetConditionalFormat,
+  isValidSpreadsheetFormulaSyntax,
   renameSpreadsheetSheetInBlock,
   resolveCanvasChartFromSpreadsheet,
   spreadsheetCellDisplayValue,
+  spreadsheetNamedRanges,
 } from "./canvasSpreadsheetFormula";
 
 function sampleWorkbook() {
@@ -434,5 +436,113 @@ describe("canvasSpreadsheetFormula", () => {
       spreadsheetCellDisplayValue(row.cells[0]),
     );
     expect(values).toEqual([1e17, 0.0025, 100, 6e9, 1e5, 1]);
+  });
+});
+
+describe("named ranges", () => {
+  function namedBook() {
+    return decodeCanvasSpreadsheetBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "named",
+      kind: "spreadsheet",
+      title: "Named",
+      sheets: [
+        {
+          sheetId: "sales",
+          name: "Sales",
+          columns: [
+            { id: "region", label: "Region", type: "text" },
+            { id: "revenue", label: "Revenue", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 100] },
+            { id: "r2", cells: ["South", 250] },
+            { id: "r3", cells: ["West", 50] },
+          ],
+        },
+        {
+          sheetId: "plan",
+          name: "Plan",
+          columns: [
+            { id: "item", label: "Item", type: "text" },
+            { id: "value", label: "Value", type: "number" },
+          ],
+          rows: [
+            { id: "p1", cells: ["Rate", 0.1] },
+            { id: "p2", cells: ["Revenue", { formula: "=SUM(revenue)" }] },
+            { id: "p3", cells: ["Tax", { formula: "=SUM(Revenue)*Rate" }] },
+            { id: "p4", cells: ["Unknown", { formula: "=SUM(Missing)" }] },
+          ],
+        },
+      ],
+      names: [
+        { name: "Revenue", sheetId: "sales", range: "B1:B3" },
+        { name: "Regions", sheetId: "sales", range: "A1:A3" },
+        { name: "Rate", sheetId: "plan", range: "B1" },
+      ],
+    });
+  }
+  const values = (block: ReturnType<typeof namedBook>, sheet: number) =>
+    (block.sheets[sheet]?.rows ?? []).map((row) => spreadsheetCellDisplayValue(row.cells[1]));
+  const errors = (block: ReturnType<typeof namedBook>, sheet: number) =>
+    (block.sheets[sheet]?.rows ?? []).map((row) => {
+      const cell = row.cells[1];
+      return typeof cell === "object" && cell !== null && "error" in cell ? cell.error : undefined;
+    });
+
+  it("reads a name as its range on its own sheet, from any sheet, ignoring case", () => {
+    const book = evaluateCanvasSpreadsheet(namedBook());
+    expect(values(book, 1).slice(0, 3)).toEqual([0.1, 400, 40]);
+    expect(errors(book, 1)[3]).toBe("#NAME?");
+    const names = spreadsheetNamedRanges(namedBook());
+    expect(isValidSpreadsheetFormulaSyntax("=SUM(Revenue)", names)).toBe(true);
+    expect(isValidSpreadsheetFormulaSyntax("=SUM(Revenue)")).toBe(false);
+  });
+
+  it("moves a name with a deleted row and drops one whose whole range was that row", () => {
+    const shrunk = deleteSpreadsheetRowInBlock(namedBook(), "sales", 0);
+    expect(shrunk.names?.find((entry) => entry.name === "Revenue")?.range).toBe("B1:B2");
+    expect(values(shrunk, 1).slice(1, 3)).toEqual([300, 30]);
+    const withoutRate = deleteSpreadsheetRowInBlock(namedBook(), "plan", 0);
+    expect(withoutRate.names?.map((entry) => entry.name)).toEqual(["Revenue", "Regions"]);
+  });
+
+  it("drops the names on a deleted sheet, so a formula that read one reads #NAME?", () => {
+    const edited = applyCanvasSpreadsheetEdits(namedBook(), [
+      { op: "delete-sheet", sheetId: "sales" },
+    ]);
+    if (!edited.ok) throw new Error(edited.message);
+    expect(edited.block.names?.map((entry) => entry.name)).toEqual(["Rate"]);
+    expect(errors(edited.block, 0)[1]).toBe("#NAME?");
+  });
+
+  it("lets a sheet-bound chart read a name on its sheet in place of an address", () => {
+    const book = namedBook();
+    const chart = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "by-region",
+      kind: "chart",
+      chartType: "bar",
+      series: [],
+      sourceSheet: {
+        blockId: "named",
+        sheetId: "sales",
+        categoryRange: "regions",
+        series: [{ label: "Revenue", valueRange: "Revenue" }],
+      },
+    });
+    if (chart.kind !== "chart") throw new Error("expected a chart");
+    expect(resolveCanvasChartFromSpreadsheet(chart, [book, chart]).series[0]?.points).toEqual([
+      { x: "North", y: 100 },
+      { x: "South", y: 250 },
+      { x: "West", y: 50 },
+    ]);
+    // A name on another sheet is not this sheet's range.
+    const elsewhere = decodeCanvasBlock({
+      ...chart,
+      sourceSheet: { ...chart.sourceSheet, sheetId: "plan" },
+    });
+    if (elsewhere.kind !== "chart") throw new Error("expected a chart");
+    expect(resolveCanvasChartFromSpreadsheet(elsewhere, [book, elsewhere]).series).toEqual([]);
   });
 });

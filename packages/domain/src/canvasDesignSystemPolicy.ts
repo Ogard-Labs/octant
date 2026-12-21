@@ -35,11 +35,27 @@ export const CANVAS_SERIES_COUNT = 6;
  * (`chart-1:` under `colors:` in DESIGN.md); without one, its primary colour
  * leads and its secondary follows. Status tones (success, warning, danger)
  * and text stay the theme's, because they are tuned for contrast on the
- * reader's light or dark scheme and a brand's are usually tuned for one.
+ * reader's light or dark scheme and a brand's are usually tuned for one. A
+ * look is drawn whole on its own scheme, so it gives every series a colour.
  */
 export function canvasDesignSystemSeries(
   brand: Readonly<Record<string, string>>,
 ): ReadonlyArray<string | undefined> {
+  // A look draws all six: the chart colours it names, and its scheme's own
+  // for any it leaves out, exactly as `canvasLookProperties` writes them for
+  // the window, so an export draws the series the window does.
+  if (canvasBrandScheme(brand) !== undefined) {
+    const roles = designBrandRoleValues(brand);
+    // A base series may name another role (`var(--oct-accent)`), which a page
+    // resolves; a picture drawn apart from the page gets the role's value.
+    const resolved = (value: string | undefined): string | undefined => {
+      const named = value === undefined ? undefined : /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
+      return named === undefined ? value : roles.get(named);
+    };
+    return Array.from({ length: CANVAS_SERIES_COUNT }, (_, index) =>
+      resolved(roles.get(`--oct-series-${String(index + 1)}`)),
+    );
+  }
   const safe = (name: string): string | undefined => {
     const value = brand[name];
     return value === undefined || designBrandTokenRefusal(name, value) !== undefined

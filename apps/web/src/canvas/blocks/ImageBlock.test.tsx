@@ -58,6 +58,52 @@ describe("an image block that draws a generated image", () => {
   });
 });
 
+describe("an image block a whiteboard places", () => {
+  afterEach(cleanup);
+
+  it("draws once, in the board, and not again where the block sits", async () => {
+    // A board places a bare picture: an image with a caption stays in the document.
+    const placed = decodeCanvasBlock({
+      blockId: "cover",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "11111111-1111-4111-8111-111111111111",
+      alt: "A lighthouse at dusk",
+    });
+    const board = decodeCanvasBlock({
+      blockId: "board",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [
+        {
+          itemId: "cover-on-board",
+          type: "image",
+          imageBlockId: "cover",
+          x: 0,
+          y: 0,
+          width: 320,
+          height: 200,
+        },
+      ],
+    });
+    const resolve = vi.fn<DesignAssetRuntime["resolve"]>(async () => [
+      { assetId: "image" as never, status: "resolved", mediaType: "image/png", data: PIXEL },
+    ]);
+    const { container } = render(
+      <CanvasDocument
+        definition={{ ...canvasFixture, blocks: [placed, board] }}
+        designAssetRuntime={{ resolve }}
+      />,
+    );
+    await waitFor(() =>
+      expect(container.querySelector("image.canvas-whiteboard__picture")).not.toBeNull(),
+    );
+    expect(screen.getByRole("button", { name: "Image: A lighthouse at dusk" })).toBeTruthy();
+    expect(container.querySelector("img")).toBeNull();
+    expect(resolve).toHaveBeenCalledWith("cover");
+  });
+});
+
 describe("an image block that draws a review screenshot", () => {
   afterEach(cleanup);
 

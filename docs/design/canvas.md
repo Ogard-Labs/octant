@@ -365,7 +365,14 @@ the `whiteboard` block (see [Whiteboard block](#whiteboard-block)), and at
 version 46 a running design's `motion` (a share drops it and needs no new
 share version), and at version 47 (share version 28) the tables and sheets a
 running design reads, its `data` (see
-[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)), so a
+[Motion, recording, and the Canvas's own data](#motion-recording-and-the-canvass-own-data)),
+and at version 48 (share version 29) the waterfall, bullet, and slope chart
+types, and at version 49 (share version 30) a chart's data `story` (see
+[Charts and dashboards](#charts-and-dashboards)), and at version 50 (share
+version 31) a spreadsheet's named ranges, its `names`, and a sheet's
+`summaries` (see [Working a sheet](#working-a-sheet)), and at version 51
+(share version 32) a picture on a whiteboard (see
+[Whiteboard block](#whiteboard-block)), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -565,6 +572,21 @@ exactly as brands did before looks.
   look's faces from the app's own files. A deck's Present view and pinned
   blocks follow, and typed text takes the article's heading ladder
   ([Canvas visuals](canvas-visuals.md#design-frame-kit)).
+- **Charts.** Every chart type draws its series in the look's chart colours,
+  in the order [Canvas visuals](canvas-visuals.md#data-visualisation) sets:
+  `color-chart-1` to `color-chart-6`, its primary and secondary colours for
+  the first two where it names no chart colour, and its scheme's own series
+  for any it leaves out. The window, Present, a pinned block, the share
+  viewer, Copy as PNG, and the HTML and PDF exports all take these six
+  values (`canvasDesignSystemSeries`), so a series keeps its colour from the
+  screen to the file. The axis, the gridlines, and the labels keep the roles
+  Canvas visuals gives them, restated in the look's own lines and inks, and
+  hue stays on the marks. A thumbnail keeps the gallery's neutral inks and a
+  public link reads a chart as its readings, so neither draws a series
+  colour. _Why the export reads the look's roles:_ a look is drawn whole on
+  its scheme, so a dark look's unnamed series are its dark scheme's own;
+  filling them from the light theme, as a design system without a scheme
+  does, would draw one series in two colours, one on screen and one on paper.
 - **Designs.** A design in the workspace theme draws in the look
   (`canvasLookFrameTheme`), not in the theme of the window that asked: in the
   window, Present, a running prototype on any device, and the PNG and PDF
@@ -1064,12 +1086,73 @@ and the envelope, refused every sheet with a cell.
   every one of these included, and an Excel file's date, percent, currency,
   and number formats become column types. A styled cell with no value no
   longer extends an imported sheet.
+- **Named ranges.** From Canvas schema version 50 a spreadsheet's `names`
+  (up to 32) each name one cell or two corners on one of its sheets, such as
+  `Costs` for `B2:B13`. A name runs to 40 characters, starts with a letter or
+  an underscore, and holds only letters, digits, and underscores; it must not
+  read as a cell, such as `Q4` or `R2C3`, or as `TRUE` or `FALSE`, and the
+  spreadsheet holds each once, ignoring case. A cell here is one to three
+  letters then one to seven digits, which holds every address a workbook
+  reads, so `FY202612` is refused too and an XLSX file never names a range
+  with a word its formulas read as a cell. A formula on any sheet reads a
+  name as its range, ignoring case, and a name no longer defined reads
+  `#NAME?`. A chart's `categoryRange` and `valueRange` read a name on the
+  chart's own sheet. Deleting a row moves each range below it up and shrinks
+  one that spans it; a name whose range was only that row is removed, as is
+  every name on a deleted sheet. The box beside the formula bar shows the
+  selection's name when one names exactly those cells, and its address
+  otherwise: typing a name or an address there goes to it, and a new name
+  names the selection. An XLSX file writes each name as a defined name of the
+  workbook and reads one back when it names a range on one sheet the import
+  keeps, below that sheet's header row, as the first of its spelling ignoring
+  case, and within the limit. The names are settled before any formula is
+  read, so a formula that reads a name the import leaves out keeps its cached
+  value with a warning, as any formula Octant cannot read does. A share
+  drops names, because nothing in a share evaluates a formula. Why no dots:
+  a name such as `Q4.Sales` holds a cell's address, which moving a formula's
+  references would rewrite.
+- **Sort and filter.** A column's header sorts the sheet by that column, first
+  ascending and then descending, and **Filter rows**, a compact field at the
+  right of the formula bar's row, keeps the rows any of whose cells holds the
+  words typed, ignoring case. Both are a view: nothing
+  is stored, every person sees the stored order, and switching sheets clears
+  it. Blanks sort last both ways, numbers before text, text in natural order
+  (`Q2` before `Q10`), and equal rows keep their order; frozen rows stay on
+  top. While a view is on the grid reads and copies but does not edit, and a
+  line over it says how many rows a filter shows, or for a sort alone only
+  the order, and that clearing the view edits the sheet again; with no view
+  on the line is gone. Each row keeps its own number, colours, and
+  bars, and the totals row totals the rows shown. Why read-only: an edit, a
+  fill, or a paste in a sorted or filtered grid lands on rows the person does
+  not see next to each other, and storing the order would rewrite every
+  formula that reads the rows.
+- **Summaries.** From Canvas schema version 50 a sheet's `summaries` (up to 4) group its rows by one or two columns and total up to 8 columns for each
+  group with the totals row's `sum`, `average`, `count`, `min`, and `max`.
+  **Summarize** groups by the selection's first column and sums each column
+  after it that holds numbers, or counts it otherwise; a selection of one
+  column counts its rows. A summary is drawn after its sheet's tabs as a
+  table: the first column's groups in the order they first appear, each with
+  its second column's groups in the order they first appear within it, a
+  blank as `(blank)` and last at each level, each value headed as its total
+  ("Total of Cost", "Average of Hours") in its column's format, and an
+  **All rows** row that totals every row. A summary with no title is named
+  for what it measures ("Cost by Team"). A computed title or heading longer
+  than a label's 512 characters ends in an ellipsis, so the grid, the
+  exports, and a share read the same words. It is computed from
+  the stored rows, so a view does not change it. A share, a PDF, a Word
+  file, HTML, and Markdown write each summary as its table; an XLSX file
+  leaves summaries out, as it would need a pivot table, and reopening the
+  file gives the sheet back without them. Why first appearance, not sorted:
+  the person's own order of the rows is usually the order that matters, such
+  as months or a pipeline's stages. Nesting the second column under the first
+  keeps each first-column group together, where the order of whole pairs
+  would scatter them.
 - **Checks.** `preview` reports a sheet's formula errors, by count and cell,
   and a column whose name is only its letter or a placeholder such as
   "Column 3" or "Untitled". They are warnings.
 - **The agent.** `describe` with `blockKinds: ["spreadsheet"]` teaches the
-  functions, the totals row, validation, banding, data bars, and the checks;
-  the first prompt does not grow. The agent sets these fields with
+  functions, the totals row, validation, banding, data bars, named ranges,
+  summaries, and the checks; the first prompt does not grow. The agent sets these fields with
   `blockEdits`.
 
 ## Preview and placement in the thread
@@ -1261,7 +1344,11 @@ computes the value axis (linear, or log by decades with the 2 and 5 between
 them when it spans two decades or fewer), the flag a bar takes, a reading with
 its unit, and a horizontal chart's rows, so the screen and the static export
 draw the same picture. A vertical grouped bar draws at the figure's measured
-width on the same value axis as a bar chart, with labelled gridlines.
+width on the same value axis as a bar chart, with labelled gridlines, and so
+do stacked bars and bars with a line: a stack's axis runs from zero to its
+tallest total, and bars with a line share one axis with the line, with the
+categories along the bottom in the label face at the interface size, in a
+look as in the app.
 A `dashboard` block is a KPI layout: a title that names its region, an
 optional `columns` of 1 to 4 (four when absent), and 1 to 24 `cells`, each
 naming the `blockId` of a metric, progress, status, chart, or table block in the
@@ -1321,6 +1408,89 @@ keep each chart at least 180 pixels wide, at most four and never more than
 there are series, with a 16-pixel gap. The screen runs it at the width it
 measured and the static export at its 560, so both draw the grid from the same
 arithmetic. A horizontal chart and the other types draw as one chart.
+
+From Canvas schema version 48 (share version 29) three chart types show
+change against a reference:
+
+- A `waterfall` is one series of at most 32 labeled steps that builds a
+  total. Each step is a change that rises or falls from the running total
+  before it. A step marked `total: true` stands on zero: as the first step it
+  is the opening figure, and later it is the running total itself, a subtotal
+  or the closing figure. The policy holds a later total to the sum of the
+  steps before it (`waterfall-total-mismatch`), so the picture never draws a
+  total its steps do not reach.
+- A `bullet` is one series of at most 16 labeled rows. Each row is a reading
+  against its own `target`, with up to three `bands` that rise left to right
+  (`bullet-bands-not-ascending`), such as poor, fair, and good. The bar is
+  the reading, a short line across it is the target, and the bands sit
+  behind both in steps of grey. The interface calls the target the goal,
+  the word a metric's target reads as where higher is better. A reading,
+  target, or band below zero is refused (`bullet-negative-value`).
+- A `slope` compares at most 24 series, each with two readings at the same
+  two categories in the same order, such as before and after. Each series is
+  a line from its first reading to its second, labeled at both ends.
+
+`total` is refused on any type but a waterfall, and `target` and `bands` on
+any type but a bullet. All three take a `unit`, and none takes notes,
+emphasis, a reference line, a log scale, or small multiples. The domain
+policy names each refusal (`waterfall-steps-budget-exceeded`,
+`bullet-rows-budget-exceeded`, `slope-series-budget-exceeded`, and the two
+above). The three hold their own readings and refuse a `sourceSheet`. A
+running total and a target are the chart's meaning, and a sheet range has
+no column for either. A slope's shape could only be checked once the sheet
+computes. The tradeoff is that a sheet's figures are copied into the chart
+rather than read live. The pure layouts in `packages/domain`
+(`canvasWaterfallLayout`, `canvasBulletLayout`, `canvasSlopeLayout`) place the
+bars, connectors, bands, targets, line ends, and labels. A slope spreads end
+labels that would collide and draws a short leader to each moved label. The
+screen, the artifact preview SVG, and the HTML and PDF export draw the same
+picture from them. Each chart's readings table lists every figure: a
+waterfall's steps with the change and the running total, a bullet's rows with
+the reading, the goal, the share of the goal, and the band the reading
+reaches, and a slope's series with both readings, the change, and the change
+in percent. A waterfall's rises and falls take the first two series colours.
+Its totals take neutral ink, and every change is written with its sign, so
+colour never carries the meaning alone. An older reader refuses these types
+as a declared future version, and a share before version 29 refuses them.
+
+From Canvas schema version 49 (share version 30) a chart may tell a data
+story. Its `story` lists 2 to 12 steps. Each step has a `stepId`, a `label`
+of at most 80 characters, and a `text` of at most 600, and may set the state
+the chart takes while the reader is on it:
+
+- `highlight` names series the step keeps in their hue. The rest draw in the
+  neutral ink, as an emphasized bar draws its neighbours.
+- `range` zooms to the readings from one category or x value to another,
+  both ends included. On a numeric axis it is an interval of numbers. On a
+  category axis it runs from one category's place to a later one's, in the
+  order the series first list them. It keeps at least one reading of every
+  series.
+- `note` writes a callout of at most 40 characters on one reading of one
+  series, inside the step's range. It takes the place of that reading's own
+  note for the step.
+
+A step that sets none of them shows the whole chart. Only a line, area,
+scatter, bar, or grouped bar chart tells a story, since a story steps one
+axis and writes callouts. The chart holds its own readings, so a step's
+series, range, and note are checked when the chart is written. A chart that
+reads a sheet or draws small multiples refuses a story. The tradeoff is that
+a story over live sheet figures copies them into the chart. The decode names
+each refusal.
+
+The document pins the chart beside the steps. The step crossing the middle
+of the view is the one being read, and the chart takes its state. Moving to a
+step's label with the keyboard or the pointer does the same. A line under the
+chart says which step it shows and what that step does, such as "Step 2 of 3
+Shows Q2 through Q4. Notes Team at Q3: Shared workspaces". It is announced
+politely, so the state never rests on colour or position alone. The whole
+chart's readings follow the story once. On a slide or in a thumbnail the
+chart draws as written, because a still block has no reader scrolling.
+Printing the window, the HTML and PDF export, and the Markdown export draw
+every step in order. Each step has its label, its text, the chart in its
+state, and the line that says what the state shows. A public link writes the
+steps in order under the chart's readings table, each with that line. The
+host draws every state from these typed fields through
+`canvasChartStoryStates` in `packages/domain`. Nothing runs in the document.
 
 `preview` reports what a reader of a chart would trip over
 (`canvasChartChecks`): a chart with no title stating its finding, more than six
@@ -1947,7 +2117,12 @@ and the images a document displays with share version 18 (Canvas version 30),
 and the `map` block with share version 21 (Canvas version 34),
 and a [look](#looks) and a brand's look fields with share version 22
 (Canvas version 35), and a finished document's header, figure numbers, and
-notes with share version 25 (Canvas version 39), so a share
+notes with share version 25 (Canvas version 39), and the waterfall, bullet,
+and slope charts with share version 29 (Canvas version 48), and a chart's
+data story with share version 30 (Canvas version 49), and a sheet's
+summaries, as the tables the host computed, with share version 31 (Canvas
+version 50), and a picture on a whiteboard with share version 32 (Canvas
+version 51), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -2018,6 +2193,7 @@ and named sections at whole-point positions. It holds 1 to 200 `items`, up to
 | Shape     | `itemId`, `type: "shape"`, `shape` of `rectangle`, `ellipse`, or `diamond`, `x`, `y`, `width`, `height`, optional `label` (at most 80 characters), `tone` |
 | Connector | `connectorId`, `from`, `to`, optional `label` and `style` of `arrow` (the default), `line`, or `dashed`                                                   |
 | Section   | `sectionId`, `label`, `x`, `y`, `width`, `height`, optional `tone`                                                                                        |
+| Picture   | `itemId`, `type: "image"`, `imageBlockId`, `x`, `y`, `width`, `height` (from Canvas schema version 51, share version 32)                                  |
 
 Positions are the top-left corner in board points, from -20,000 to 20,000. A
 tone is `neutral`, `accent`, `success`, or `danger`. A tint groups notes and is
@@ -2026,6 +2202,33 @@ policy (`validateWhiteboard`) refuses a repeated item, connector, or section
 id, a connector to an item the board lacks, and a connector from an item to
 itself. Items count toward the Canvas's diagram node budget and connectors
 toward its edge budget.
+
+**Pictures on a board** (Canvas schema version 51). A picture item names an
+`image` block of the same Canvas and gives it a box; the board draws that
+block's picture whole inside the box, centred over a faint frame, and the
+block reads in the board instead of again where it sits in the document.
+Pictures draw first on every surface, below connectors, notes, shapes, and
+words, so a picture never covers a note or a connector's label. A selected
+picture shows its name with a small Remove from board button beside it.
+The picture's source and alt text stay on the image block, so it resolves
+under the version's provenance, is kept, captured, or generated, and is
+checked exactly as an [Image block](#image-block) is; the board item holds
+only the name and the box. The board draws only the picture, so it places a
+bare one: the policy refuses an image block that carries a figure, caption,
+or badge, which the board would drop without a word, and one that draws no
+picture (a source's description), which would leave an empty frame. The
+refusal tells the agent to remove the figure, caption, or badge from the
+image block, or to keep the image in the document. It also refuses a name
+that holds no image block and a board that places one image twice
+(`whiteboard-image-refused`); an image placed by two boards, or by a board
+and a dashboard, group, flow, or deck, is a block placed twice
+(`block-placed-twice`). A picture has no words of its own: the board's list
+reads it as "Image:" and its alt text, its frame reads "Loading image" or
+"Image unavailable" until the host answers, and removing it from the board
+leaves the image block where it sits, read in the list again. Why name a
+block rather than hold a source: a source on the board would need its own
+resolution, kept-copy sweep, share carrying, and export path beside the
+image block's, and two paths to one picture drift apart.
 
 **Sections file notes.** An item belongs to the section its centre falls in,
 and to the smallest one when sections nest, so moving a note into a section
@@ -2054,8 +2257,9 @@ adds the new block right after the board, and keeps the board and every
 other block as they are. The board sends nothing itself and is offered only
 on head with a queue to the thread. The agent works through the existing
 Canvas tool and its policies; `describe` for `whiteboard` returns the schema,
-guidance to cluster notes in sections 180 points apart and to keep a
-person's positions and words, and a worked workshop board, and the
+guidance to cluster notes in sections 180 points apart, to place a picture
+by naming its image block, and to keep a person's positions and words, and
+a worked workshop board, and the
 `workshop-board` recipe opens as a board with one note to write over.
 
 **Everywhere it is drawn.** The phone draws the board from the same layout
@@ -2064,7 +2268,12 @@ carries it from share version 27 and the public link draws it as SVG without
 script, with the list under it. The HTML and PDF exports draw it, scaled down
 to the export's width when wider, with the list as its reading; Markdown
 writes the list. Thumbnails draw the clusters without words. Word, Excel, and
-PowerPoint do not carry a board. Images are not placed on a board yet.
+PowerPoint do not carry a board. A picture draws everywhere the board does:
+the app and a PNG or PDF from the image block's own picture, the HTML export
+from its inline copy under the file's image budget, and a public link from
+the share's own address for that image (share version 32); the phone draws
+its frame and lists its alt text. Where the picture is not to be had, its
+frame carries its alt text.
 
 ## Plan block
 

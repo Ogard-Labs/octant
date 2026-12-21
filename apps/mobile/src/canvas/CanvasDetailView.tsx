@@ -558,6 +558,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
               <CanvasBlockSummary
                 block={block}
                 {...(prose === undefined ? {} : { prose })}
+                blocks={version.definition.blocks}
                 boardBusy={boardBusy}
                 canvasId={canvasId}
                 choiceAnswers={choiceState.answers}
@@ -988,6 +989,8 @@ function CanvasDocumentNotes(props: { readonly prose: CanvasDocumentProse | unde
 
 interface CanvasBlockSummaryProps {
   readonly block: CanvasBlock;
+  /** The document's blocks, which a whiteboard's pictures name. */
+  readonly blocks?: ReadonlyArray<CanvasBlock>;
   /** The document's figure numbers and footnotes, for prose and captions. */
   readonly prose?: CanvasDocumentProse;
   readonly canvasId: string;
@@ -1267,7 +1270,16 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     );
   }
   if (block.kind === "whiteboard") {
-    return <CanvasWhiteboardView block={block} />;
+    return (
+      <CanvasWhiteboardView
+        block={block}
+        pictures={(imageBlockId) =>
+          props.blocks
+            ?.filter((candidate) => candidate.kind === "image")
+            .find((candidate) => String(candidate.blockId) === imageBlockId)?.alt
+        }
+      />
+    );
   }
   if (block.kind === "image") {
     return (

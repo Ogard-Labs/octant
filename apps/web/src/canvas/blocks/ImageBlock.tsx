@@ -6,10 +6,20 @@ import {
 } from "@octant/contracts/canvas";
 import type { DesignAssetRuntime } from "./designDocument";
 
-type Drawn =
+/** Where an image block's picture stands: asked for, drawn, or not to be had. */
+export type ImageBlockPicture =
   | { readonly kind: "loading" }
   | { readonly kind: "drawn"; readonly url: string }
   | { readonly kind: "unavailable" };
+
+type Drawn = ImageBlockPicture;
+
+/** An image block's picture from the host's answer for its block. */
+export function imageBlockPictureFrom(
+  assets: ReadonlyArray<CanvasDesignAssetResolution> | undefined,
+): ImageBlockPicture {
+  return drawnFrom(assets);
+}
 
 function drawnFrom(assets: ReadonlyArray<CanvasDesignAssetResolution> | undefined): Drawn {
   const outcome = assets?.find(

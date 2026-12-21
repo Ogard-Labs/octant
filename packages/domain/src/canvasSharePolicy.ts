@@ -26,6 +26,10 @@ import {
 } from "@octant/contracts/canvas-share";
 import { spreadsheetTotalsRowValues } from "./canvasSpreadsheetSheetTools";
 import {
+  spreadsheetSummaryTables,
+  type SpreadsheetComputedSummary,
+} from "./canvasSpreadsheetSummary";
+import {
   CANVAS_MAX_SPREADSHEET_ROWS,
   canvasBrandScheme,
   canvasImageBlockAssets,
@@ -37,7 +41,6 @@ import {
   type CanvasDefinition,
   type CanvasRichTextBlock,
   type CanvasDesignAsset,
-  type CanvasSpreadsheetBlock,
   type CanvasSpreadsheetColumn,
   type CanvasSpreadsheetRow,
   type CanvasSpreadsheetSheet,
@@ -360,8 +363,8 @@ function sharedBlockVersion(block: CanvasStaticExportBlock): CanvasStaticExportB
  * reads only the sheet's own rows in Octant and must read the same rows from
  * the share, not a sum it would count again.
  */
-function sharedSheet(sheet: CanvasSpreadsheetSheet, withTotals: boolean): CanvasSpreadsheetSheet {
-  const { banded: _banded, dataBars: _dataBars, ...rest } = sheet;
+function sharedSheet(sheet: CanvasSpreadsheetSheet, withTotals: boolean): SharedSheet {
+  const { banded: _banded, dataBars: _dataBars, summaries: _summaries, ...rest } = sheet;
   const plain = ({ validation: _validation, total: _total, ...column }: CanvasSpreadsheetColumn) =>
     column;
   const [firstColumn, ...otherColumns] = rest.columns;
@@ -370,8 +373,27 @@ function sharedSheet(sheet: CanvasSpreadsheetSheet, withTotals: boolean): Canvas
     totals === undefined || sheet.rows.length >= CANVAS_MAX_SPREADSHEET_ROWS
       ? rest.rows
       : [...rest.rows, { id: totalsRowId(rest.rows), cells: totals }];
-  return { ...rest, columns: [plain(firstColumn), ...otherColumns.map(plain)], rows };
+  // A summary leaves as the table the host computed from the sheet's own
+  // rows, before the totals row joins them, so a share never computes.
+  const summaries = spreadsheetSummaryTables(sheet).map((table) => ({
+    summaryId: table.summaryId,
+    title: table.title,
+    columns: table.columns,
+    rows: table.rows,
+    total: table.total,
+  }));
+  return {
+    ...rest,
+    columns: [plain(firstColumn), ...otherColumns.map(plain)],
+    rows,
+    ...(summaries.length === 0 ? {} : { summaries }),
+  };
 }
+
+/** A sheet as a share carries it, with its summaries as computed tables. */
+type SharedSheet = Omit<CanvasSpreadsheetSheet, "summaries"> & {
+  readonly summaries?: ReadonlyArray<SpreadsheetComputedSummary>;
+};
 
 /**
  * The blocks a design in the share names in its `data`, which it reads with
@@ -521,12 +543,15 @@ function sanitizeBlock(
     }
     case "spreadsheet": {
       const withTotals = !readByDesigns.has(String(block.blockId));
-      const [first, ...rest] = block.sheets;
-      const sheets: CanvasSpreadsheetBlock["sheets"] = [
+      // Named ranges stay behind: a share carries the values the host
+      // worked out, and nothing in a share evaluates a formula again.
+      const { names: _names, ...book } = block;
+      const [first, ...rest] = book.sheets;
+      const sheets: readonly [SharedSheet, ...SharedSheet[]] = [
         sharedSheet(first, withTotals),
         ...rest.map((sheet) => sharedSheet(sheet, withTotals)),
       ];
-      const shared = { ...block, sheets };
+      const shared = { ...book, sheets };
       assertNoSecretShape(shared, `block.${block.blockId}`);
       return shared as CanvasStaticExportBlock;
     }
@@ -585,7 +610,11 @@ function sanitizeBlock(
       // An orientation, scale, unit, reference lines, value labels, and small
       // multiples arrived after the share service last changed, so they stay
       // behind too and the shared chart draws its readings upright on a
-      // linear axis, its series together in one chart.
+      // linear axis, its series together in one chart. A waterfall step's
+      // total and a bullet row's target and bands are readings rather than
+      // callouts, so they leave with the share (share version 29). A data
+      // story leaves whole, its steps' text and the state each sets, which a
+      // public link writes in order under the readings (share version 30).
       const withoutCallout = ({ note: _note, emphasis: _emphasis, ...point }: CanvasChartPoint) =>
         point;
       const {

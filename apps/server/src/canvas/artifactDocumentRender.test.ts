@@ -14,11 +14,16 @@ import {
   opsDashboardExampleBlocks,
   settingsScreenExampleBlock,
 } from "@octant/domain";
-import { CANVAS_EXPORT_BODY_MAX_BYTES } from "@octant/contracts/canvas-export";
+import {
+  CANVAS_EXPORT_BODY_MAX_BYTES,
+  CANVAS_HTML_FILE_IMAGES_MAX_BYTES,
+} from "@octant/contracts/canvas-export";
 import { contrastRatio } from "@octant/theme/color";
 import { DEFAULT_LIGHT_TOKENS } from "@octant/theme/tokens";
 import { describe, expect, it } from "vitest";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { canvasDesignSystemSeries } from "@octant/domain/canvas-design-system-policy";
+import { EXPORT_SERIES_COLORS } from "./canvasExportChart";
 import { drawCanvasExportMindmap, drawCanvasExportWhiteboard } from "./canvasExportDiagrams";
 import {
   renderArtifactDocument,
@@ -354,6 +359,114 @@ describe("rendering a canvas as a document", () => {
     const html = renderArtifactHtml(definition(blocks));
     if (html.kind !== "rendered") throw new Error("expected a rendered document");
     expect(html.body).toContain("Search → Docs = 5.2K");
+  });
+
+  it("draws a waterfall, a bullet, and a slope chart, and lists every reading under each", () => {
+    const blocks = ["waterfall", "bullet", "slope"].map((chartType) => {
+      const block = chartExampleBlocks().find((candidate) => candidate.chartType === chartType);
+      if (block === undefined) throw new Error(`${chartType} example is missing.`);
+      return block;
+    });
+    const markdown = renderArtifactMarkdown(definition(blocks));
+    if (markdown.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(markdown.body).toContain("- Last year: total 420");
+    expect(markdown.body).toContain("- Support costs: \u2212140, running total 555");
+    expect(markdown.body).toContain("- This year: total 510");
+    expect(markdown.body).toContain("- North: 84, goal 90, 93.3% of goal, band 3 of 3");
+    expect(markdown.body).toContain("- Free: 6.9 at Spring, 6.4 at Autumn, \u22120.5 (\u22127.2%)");
+    expect(markdown.body).toContain("- Pro: 7.8 at Spring, 8.0 at Autumn, +0.2 (+2.6%)");
+    const html = renderArtifactHtml(definition(blocks));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    // A bullet's reading follows its own row's marks rather than the axis's
+    // far end, and a slope writes Pro's 8 as 8.0 beside its 7.8.
+    const north = /<text x="([\d.]+)"([^>]*)>84<\/text>/.exec(html.body);
+    expect(north?.[2]).not.toContain("text-anchor");
+    expect(Number(north?.[1])).toBeLessThan(500);
+    expect(html.body).toContain(">Pro 7.8</text>");
+    expect(html.body).toContain(">8.0 Pro</text>");
+    expect(html.body).toContain('aria-label="waterfall chart of 6 steps"');
+    expect(html.body).toContain('aria-label="bullet chart of 3 rows against their goals"');
+    expect(html.body).toContain("Price rise: +180, running total 600");
+    // A rise takes the first series colour and a fall the second, each keyed in words.
+    expect(html.body).toContain(`fill="${EXPORT_SERIES_COLORS[0] ?? ""}"`);
+    expect(html.body).toContain(`fill="${EXPORT_SERIES_COLORS[1] ?? ""}"`);
+    expect(html.body).toContain("Fall");
+  });
+
+  it("writes a sheet's summaries under it, each a table of its groups and the row over them", () => {
+    const book = decodeCanvasBlock({
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      blockId: "seats",
+      kind: "spreadsheet",
+      title: "Seats",
+      sheets: [
+        {
+          sheetId: "seats",
+          name: "Seats",
+          columns: [
+            { id: "team", label: "Team", type: "text" },
+            { id: "hours", label: "Hours", type: "number" },
+          ],
+          rows: [
+            { id: "r1", cells: ["North", 4] },
+            { id: "r2", cells: ["South", 2] },
+            { id: "r3", cells: ["North", 3] },
+          ],
+          summaries: [
+            {
+              summaryId: "by-team",
+              groupBy: ["team"],
+              values: [{ columnId: "hours", total: "average" }],
+            },
+          ],
+        },
+      ],
+    });
+    const markdown = renderArtifactMarkdown(definition([book]));
+    if (markdown.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(markdown.body).toContain("#### Hours by Team");
+    expect(markdown.body).toContain("| Team | Average of Hours |");
+    expect(markdown.body).toContain(`| North | ${formatCanvasNumber(3.5)} |`);
+    expect(markdown.body).toContain("| All rows | 3 |");
+    expect(markdown.body.indexOf("| North | 4 |")).toBeLessThan(
+      markdown.body.indexOf("#### Hours by Team"),
+    );
+  });
+
+  it("draws a data story step by step, each with the chart in its state, and the readings once", () => {
+    const story = chartExampleBlocks().find((block) => String(block.blockId) === "plan-mix-story");
+    if (story === undefined) throw new Error("Story example is missing.");
+    const markdown = renderArtifactMarkdown(definition([story]));
+    if (markdown.kind !== "rendered") throw new Error("expected a rendered document");
+    expect(markdown.body).toContain("##### 1. Pro led as the year began");
+    expect(markdown.body).toContain("Highlights Pro.");
+    expect(markdown.body).toContain("##### 2. Team caught up in the summer");
+    expect(markdown.body).toContain("Shows Q2 through Q4. Notes Team at Q3: Shared workspaces");
+    expect(markdown.body).toContain("##### 3. Team now leads");
+    // The steps come in order, and the whole chart's readings follow once.
+    expect(markdown.body.indexOf("##### 1.")).toBeLessThan(markdown.body.indexOf("##### 2."));
+    expect(markdown.body.indexOf("##### 2.")).toBeLessThan(markdown.body.indexOf("##### 3."));
+    expect(markdown.body.split("- Team: Q1 = 410")).toHaveLength(2);
+    const html = renderArtifactHtml(definition([story]));
+    if (html.kind !== "rendered") throw new Error("expected a rendered document");
+    const steps = html.body.split("<h5>").slice(1);
+    expect(steps).toHaveLength(3);
+    const team = `stroke="${EXPORT_SERIES_COLORS[0] ?? ""}"`;
+    const pro = `stroke="${EXPORT_SERIES_COLORS[1] ?? ""}"`;
+    // The first step keeps the hue on Pro, the last on Team, and the middle
+    // step, which highlights nothing, on both, with its note on the picture.
+    expect(steps[0]).toContain(pro);
+    expect(steps[0]).not.toContain(team);
+    expect(steps[1]).toContain(team);
+    expect(steps[1]).toContain(pro);
+    expect(steps[1]).toMatch(/<text[^>]*>Shared workspaces<\/text>/);
+    // The note is haloed in the chart's ground, so the line under it never
+    // shows through its words.
+    expect(steps[1]).toMatch(
+      /<text[^>]* stroke="[^"]+" stroke-width="5" stroke-linejoin="round" paint-order="stroke">Shared workspaces<\/text>/,
+    );
+    expect(steps[2]).toContain(team);
+    expect(steps[2]).not.toContain(pro);
   });
 
   it("writes a chart's title, subtitle, and callouts into the file and onto its picture", () => {
@@ -1622,6 +1735,125 @@ describe("a Canvas as one HTML file", () => {
     expect(destination.body).not.toContain("<img");
   });
 
+  it("draws a picture on a whiteboard from the file's own image once, and reads it as its alt text elsewhere", () => {
+    const sketch = decodeCanvasBlock({
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "66666666-6666-4666-8666-666666666666",
+      alt: "A sketch of the sign-up screen",
+    });
+    const board = decodeCanvasBlock({
+      blockId: "flow",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      title: "Sign-up flow",
+      items: [
+        { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+        {
+          itemId: "screen",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 300,
+          y: 20,
+          width: 320,
+          height: 200,
+        },
+      ],
+      connectors: [{ connectorId: "to-screen", from: "start", to: "screen" }],
+    });
+    const document = { title: "Sign-up", blocks: [sketch, board] };
+    const drawn = renderCanvasHtmlFile(document, {
+      designAssets: new Map([
+        [
+          "sketch",
+          [
+            {
+              assetId: "image" as never,
+              status: "resolved" as const,
+              mediaType: "image/png" as const,
+              data: pixel,
+            },
+          ],
+        ],
+      ]),
+    });
+    if (drawn.kind !== "rendered") throw new Error("expected a file");
+    expect(drawn.body).toContain(
+      `<image href="data:image/png;base64,${pixel}" x="300" y="20" width="320" height="200" preserveAspectRatio="xMidYMid meet"/>`,
+    );
+    // A picture draws below the connectors and notes, so it never covers one.
+    expect(drawn.body.indexOf("<image href")).toBeLessThan(drawn.body.indexOf("<polyline"));
+    // The board draws the image block it places; the file does not draw it again.
+    expect(drawn.body).not.toContain("<img");
+    expect(drawn.body).toContain("<li>Image: A sketch of the sign-up screen</li>");
+
+    const markdown = renderArtifactMarkdown(document);
+    if (markdown.kind !== "rendered") throw new Error("expected a document");
+    expect(markdown.body).toContain("- Image: A sketch of the sign-up screen");
+    expect(markdown.body).toContain("- Open the app \u2192 Image: A sketch of the sign-up screen");
+    expect(markdown.body).not.toContain("66666666-6666-4666-8666-666666666666");
+
+    // A form without the picture draws its frame with the alt text inside it.
+    const destination = renderArtifactHtml(document);
+    if (destination.kind !== "rendered") throw new Error("expected a document");
+    expect(destination.body).not.toContain("<image");
+    expect(destination.body).toMatch(
+      /<text[^>]*text-anchor="middle">A sketch of the sign-up screen<\/text>/,
+    );
+  });
+
+  it("charges a board's picture to the file's image budget once, so a large one is drawn", () => {
+    // Larger than a third of the budget: three charges would leave it out.
+    const large = "A".repeat(Math.ceil((CANVAS_HTML_FILE_IMAGES_MAX_BYTES / 3) * 0.45) * 4);
+    const sketch = decodeCanvasBlock({
+      blockId: "sketch",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "image",
+      generatedImageId: "66666666-6666-4666-8666-666666666666",
+      alt: "A sketch of the sign-up screen",
+    });
+    const board = decodeCanvasBlock({
+      blockId: "flow",
+      schemaVersion: CANVAS_SCHEMA_VERSION,
+      kind: "whiteboard",
+      items: [
+        { itemId: "start", type: "note", text: "Open the app", x: 20, y: 20 },
+        {
+          itemId: "screen",
+          type: "image",
+          imageBlockId: "sketch",
+          x: 300,
+          y: 20,
+          width: 320,
+          height: 200,
+        },
+      ],
+    });
+    const drawn = renderCanvasHtmlFile(
+      { title: "Sign-up", blocks: [sketch, board] },
+      {
+        designAssets: new Map([
+          [
+            "sketch",
+            [
+              {
+                assetId: "image" as never,
+                status: "resolved" as const,
+                mediaType: "image/png" as const,
+                data: large,
+              },
+            ],
+          ],
+        ]),
+      },
+    );
+    if (drawn.kind !== "rendered") throw new Error("expected a file");
+    expect(drawn.imagesLeftOut).toBe(0);
+    expect(drawn.body.split('<image href="data:image/png;base64,').length - 1).toBe(1);
+    expect(drawn.body).toContain("<li>Image: A sketch of the sign-up screen</li>");
+  });
+
   it("carries no host path, file path, or image identity", () => {
     const file = renderCanvasHtmlFile(source, { frames: "as-written", designAssets: resolved });
     if (file.kind !== "rendered") throw new Error("expected a file");
@@ -1919,6 +2151,26 @@ describe("a Canvas that follows a design system", () => {
     expect(worn.body.lastIndexOf("@media print")).toBeGreaterThan(
       worn.body.indexOf("body{background:#fff"),
     );
+  });
+
+  it("draws a look's charts in the series the window draws, the look's own where it names none", () => {
+    const blocks = chartExampleBlocks()
+      .filter((block) => block.series.length > 1)
+      .slice(0, 1);
+    const brand = { "color-scheme": "dark", "color-primary": "#7dd3fc" };
+    const worn = renderArtifactHtml({
+      ...definition(blocks),
+      designSystem: { name: "Night", source: "look", brand },
+    });
+    if (worn.kind !== "rendered") throw new Error("not rendered");
+    const series = canvasDesignSystemSeries(brand);
+    expect(worn.body).toContain(`fill="${series[0] ?? ""}"`);
+    // The second series is the dark scheme's own, never the light theme's.
+    expect(series[1]).toBeDefined();
+    expect(worn.body).toContain(`"${series[1] ?? ""}"`);
+    expect(worn.body).not.toContain(`fill="${EXPORT_SERIES_COLORS[1] ?? ""}"`);
+    expect(worn.body).not.toContain(`stroke="${EXPORT_SERIES_COLORS[1] ?? ""}"`);
+    expect(worn.body).not.toContain("var(--oct-");
   });
 
   it("exports a map block as an offline SVG projection and disclosed stop/route tables without secrets or remote tile URLs", () => {

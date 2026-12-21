@@ -31,7 +31,11 @@ green, blue (`--oct-series-1..6`, each pinned per mode). A Canvas that follows
 a design system replaces these with the design system's chart palette (or its
 primary and secondary colours), and its accent with its primary colour, for
 every typed block it holds; the tones, text, and the second channel stay as
-here ([Project design systems](design-systems.md#where-it-is-used)). A seventh series
+here ([Project design systems](design-systems.md#where-it-is-used)). A Canvas
+wearing a [look](canvas.md#looks) draws all six in the look's chart colours,
+filling any it leaves out from its scheme, on every surface that draws a
+chart, exports included; the axis, grid, and label inks keep the roles below,
+restated in the look's lines and inks. A seventh series
 restarts the order, and the legend, the dash pattern, and the data table keep
 them apart. A series label is drawn in `--oct-fg-2`, never in the series hue: a
 12px label needs text contrast the mark's hue does not carry.
@@ -83,8 +87,10 @@ entrance motion.
 weight, `--oct-text-base`) over a subtitle in `--oct-meta` that says what was
 measured, both above the plot. A point's note is a callout set just above the
 point in the text ink, never the series hue, at `--oct-text-xs` and the strong
-weight, with a halo in the surface colour so it stays legible over a gridline;
-near either edge of the plot it reads inward. The point keeps a visible dot to
+weight, with a 5px halo in the surface colour (the export's ground in a
+saved file or PDF, a look's own ground in a look) that closes the gaps
+between its letters, so a gridline, a line, or a story step's series never
+shows through its words; near either edge of the plot it reads inward. The point keeps a visible dot to
 anchor it. Emphasis leaves the chosen bar in its series hue and draws the rest
 of that series in the neutral ink, and on a line it keeps the point's dot. A
 note and emphasis are always read aloud with the mark and listed in a Note
@@ -401,6 +407,42 @@ chain with more columns than the figure holds at 56px apart draws wider and
 scrolls sideways. The legend toggles nodes.
 Under forced colours the washes fall away: radar areas and funnel necks become
 outlines, and sankey bands become system-ink outlines told apart by their dash.
+
+**Waterfall, bullet, and slope.** These draw in the same system as the others.
+A waterfall's rises take the first series hue and its falls the second, and
+its totals stand on zero in the text ink at 46%. Every bar writes its change
+with its sign, so a fall reads as one without its hue. A dashed connector in
+the axis ink carries each bar's end level across to the next bar. A bullet
+row draws its bands behind the reading as greys that lighten as they rise:
+the text ink at 16%, 10%, and 6%. The reading is a bar a third of the row
+high in the first series hue. The target is a 2px tick in the text ink,
+keyed as Goal by its shape. The row's reading is written 8px after the
+furthest of its bands, bar, and target, so it stays beside its own row on a
+wide window rather than at the axis's far end. A slope draws each series as
+a line in its hue and dash with a dot at both ends, at most 520px between its
+two axes, because a wider span flattens the slopes it exists to show. The
+series name and first reading sit at the left end, and the last reading at
+the right. Every reading and change is written to the places the chart's
+readings share, so 8 reads 8.0 beside 7.5. End labels that would collide are
+spread apart, and a moved label keeps a short leader in the axis ink. The legend of
+a waterfall and a bullet is a fixed key, because they hold one series. A
+slope's legend toggles its series. Under forced colours a waterfall's totals
+and a bullet's bands fall to `GrayText` and the target to `CanvasText`, so
+the shapes stay apart without their fills.
+
+**Data stories.** A story's steps stand in one track with a 2px edge in the
+grid ink at their left. Each is 40% of the view tall, so one crosses the
+middle at a time; the last is only as tall as its text. A step's label is the
+small size at the strong weight, and its text the small size at the reading
+line height. A step waits in the meta ink, and the step being read takes the
+text ink and an edge in it. Each label is a bare button with the shared focus
+edge. The chart is pinned to the top of the view on the card's surface. In a
+Canvas at least 44rem wide the steps take the left two fifths and the chart
+the right three. Under the chart a line in the meta ink and the extra-small
+size says which step it shows, the count in the secondary ink. A step that
+highlights series draws the other series' marks and keys in the text ink at
+24%. Under forced colours the current step's edge is `Highlight` and the other
+series are `GrayText`. On paper each step is kept whole on a page.
 
 **Review screenshots.** An image block that carries a finding leads its
 caption with a badge (the design system's badge in the status tone, label in

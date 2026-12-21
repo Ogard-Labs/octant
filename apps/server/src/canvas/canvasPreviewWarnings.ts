@@ -566,9 +566,15 @@ function chartWarnings(
       fits: legendLimit,
     });
   }
-  // A funnel's stages and a radar's axes are labelled beside their marks, not
-  // in a slot per category, so the slot measure does not apply to them.
-  if (block.chartType !== "funnel" && block.chartType !== "radar") {
+  // A funnel's stages, a radar's axes, a bullet's rows, and a slope's ends are
+  // labelled beside their marks, not in a slot per category, so the slot
+  // measure does not apply to them.
+  if (
+    block.chartType !== "funnel" &&
+    block.chartType !== "radar" &&
+    block.chartType !== "bullet" &&
+    block.chartType !== "slope"
+  ) {
     warnings.push(...clippedChartLabels(block, input.width));
   }
   warnings.push(...contrastWarnings(block.blockId, input.palette));
@@ -588,8 +594,15 @@ function legendCapacity(
   if (block.chartType === "pie" || block.chartType === "donut") {
     return PART_TO_WHOLE_LEGEND_LIMIT;
   }
-  // A funnel is one series and draws no legend.
-  if (block.chartType === "funnel") return Number.POSITIVE_INFINITY;
+  // A funnel is one series and draws no legend; a waterfall and a bullet chart
+  // are one series and key their marks in a fixed few entries.
+  if (
+    block.chartType === "funnel" ||
+    block.chartType === "waterfall" ||
+    block.chartType === "bullet"
+  ) {
+    return Number.POSITIVE_INFINITY;
+  }
   return Math.max(1, Math.floor((width - PLOT_CHROME_PX) / LEGEND_ENTRY_PX));
 }
 

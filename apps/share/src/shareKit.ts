@@ -60,6 +60,14 @@ export {
   type CanvasMockupBranch,
 } from "@octant/domain/canvas-mockup-outline";
 export { formatCanvasNumber } from "@octant/domain/canvas-number-format";
+export {
+  formatCanvasChartChange,
+  formatCanvasChartPercent,
+} from "@octant/domain/canvas-chart-readings";
+export { canvasBulletBandReading, canvasBulletRows } from "@octant/domain/canvas-bullet-layout";
+export { canvasSlopeReadings } from "@octant/domain/canvas-slope-layout";
+export { canvasWaterfallSteps } from "@octant/domain/canvas-waterfall-layout";
+export { canvasChartStoryStateReading } from "@octant/domain/canvas-chart-story";
 export { formatMapCoordinate, layoutCanvasMap } from "@octant/domain/canvas-map-layout";
 export {
   layoutCanvasWhiteboard,
@@ -67,6 +75,7 @@ export {
   WHITEBOARD_PADDING,
   WHITEBOARD_SECTION_LABEL_BAND,
   WHITEBOARD_TYPE,
+  wrapWhiteboardText,
 } from "@octant/domain/canvas-whiteboard-layout";
 export {
   treemapChildren,
