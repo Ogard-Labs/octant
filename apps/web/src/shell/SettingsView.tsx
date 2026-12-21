@@ -2198,7 +2198,7 @@ function ActiveSectionContent({
               <SettingRow
                 atDefault={props.settings.fullAccessToolStepsPerTurn === 0}
                 defaultValue="0, no limit"
-                description="How many tool calls Octant shows and records per turn at Full access. Set 0 for no limit."
+                description="At Full access, 0 means no limit on the tool calls Octant shows and records per turn."
                 more="With no limit every call is kept, no event count stops the turn, and the spend ceiling is what bounds it."
                 focused={focusedSetting === settingId("tool-steps-per-turn-full-access")}
                 label="Tool steps kept per turn at Full access"
