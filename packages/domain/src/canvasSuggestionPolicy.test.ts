@@ -352,12 +352,13 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     const from = readers(100, "Spend by team", "Spend");
     const sheetOnly = readers(200, "Spend by team", "Spend", agent);
     const readings = (blocks: ReadonlyArray<CanvasDefinition["blocks"][number]>) =>
-      blocks.flatMap((block) =>
-        block.kind === "chart"
-          ? [{ title: block.title, series: block.series }]
-          : block.kind === "table"
-            ? [{ caption: block.figure?.caption, rows: block.rows }]
-            : [],
+      blocks.flatMap(
+        (block): ReadonlyArray<Readonly<Record<string, unknown>>> =>
+          block.kind === "chart"
+            ? [{ title: block.title, series: block.series }]
+            : block.kind === "table"
+              ? [{ caption: block.figure?.caption, rows: block.rows }]
+              : [],
       );
     const [chartAt100, tableAt100] = readings(from.blocks);
     const [chartAt200, tableAt200] = readings(sheetOnly.blocks);
@@ -389,8 +390,8 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
         ]),
       ),
     ).toEqual([
-      { ...chartAt100, title: "Design leads on spend" },
-      { ...tableAt100, caption: "Spend by team" },
+      { ...(chartAt100 ?? {}), title: "Design leads on spend" },
+      { ...(tableAt100 ?? {}), caption: "Spend by team" },
     ]);
     // The other way round: the old names read the new sheet.
     expect(
@@ -543,8 +544,8 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
   });
 
   // A head with no look, and a revision that brings one with a face of its own.
-  const lora = { family: "Lora", source: { kind: "google-font" } };
-  const inter = { family: "Inter", source: { kind: "google-font" } };
+  const lora = { family: "Lora", source: { kind: "google-font" as const } };
+  const inter = { family: "Inter", source: { kind: "google-font" as const } };
   const siteWithFace = { ...site, fonts: [inter] };
   const plain = definition([{ ...cover("<h1>Launch</h1>"), fonts: [lora] }]);
   const poster = { ...cover("<h1>Poster</h1>"), blockId: "poster", title: "Poster" };
