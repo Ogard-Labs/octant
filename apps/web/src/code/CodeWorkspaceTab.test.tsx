@@ -1,6 +1,7 @@
 import { decodeUtcTimestamp, type CodeFileChangeNotice } from "@octant/contracts";
 import type { WorkspaceTab } from "@octant/contracts/shell";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { CodeClientFailure } from "@octant/client-runtime/code-client";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { decodeProjectId } from "@octant/contracts/projects";
@@ -147,6 +148,30 @@ describe("CodeWorkspaceTab repository tests", () => {
     render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
 
     expect(await screen.findByText("Repository tests unavailable")).toBeVisible();
+  });
+
+  it("says a checkout it cannot reach as every checkout tool does, and lists again on Try again", async () => {
+    const client = codeClient();
+    const listTests = client.listTests as ReturnType<typeof vi.fn>;
+    const listing = await listTests(ids.thread, ids.checkout);
+    listTests.mockReset();
+    listTests.mockRejectedValueOnce(
+      new CodeClientFailure({ category: "waiting", message: "Code checkout is unavailable." }),
+    );
+    listTests.mockResolvedValue(listing);
+    render(<CodeWorkspaceTab controller={controller(client)} tab={testTab()} />);
+
+    const state = await screen.findByRole("alert");
+    expect(
+      within(state).getByRole("heading", { name: "This checkout can't be read" }),
+    ).toBeVisible();
+    expect(state).toHaveTextContent("Octant can't reach the thread's checkout right now.");
+    expect(screen.queryByText("Repository tests unavailable")).toBeNull();
+    await userEvent.click(within(state).getByRole("button", { name: "Try again" }));
+    expect(
+      await screen.findByRole("button", { name: "Run Web tests" }, { timeout: 5000 }),
+    ).toBeVisible();
+    expect(listTests).toHaveBeenCalledTimes(2);
   });
 
   it("restores the host's newest result when the Tests tab opens", async () => {

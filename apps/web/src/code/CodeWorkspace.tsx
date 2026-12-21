@@ -133,6 +133,8 @@ export interface CodeWorkspaceProjections {
     readonly definitions: ReadonlyArray<CodeRepositoryTestDefinition>;
     readonly result?: TestResult;
   };
+  /** Why the tests could not be listed, when the checkout itself could not be read. */
+  readonly testsUnreadable?: { readonly reason: string; readonly onRetry: () => void };
 }
 
 export interface CodeWorkspaceApprovals {
@@ -630,6 +632,10 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
             threadId={view.thread.id}
           />
         );
+      }
+      const unreadable = props.projections?.testsUnreadable;
+      if (tests === undefined && unreadable !== undefined) {
+        return <CheckoutUnreadable onRetry={unreadable.onRetry} reason={unreadable.reason} />;
       }
       if (tests === undefined) {
         return (

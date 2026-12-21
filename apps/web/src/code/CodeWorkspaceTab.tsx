@@ -2,12 +2,12 @@ import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-clie
 import type { ServiceOfferClient } from "@octant/client-runtime/service-offer-client";
 import type { ProjectMemoryProposalClient } from "../projects/ProjectMemoryProposalPrompt";
 import type { CodeReviewFileRequest } from "./codeReviewNavigation";
-import type { CodeClient } from "@octant/client-runtime/code-client";
+import { CodeClientFailure, type CodeClient } from "@octant/client-runtime/code-client";
 import type { AutoReview } from "./autoReview";
 import type { WorkspaceTab } from "@octant/contracts/shell";
 import type { CodeOperationResult } from "@octant/contracts/code-operations";
 import type { CodeRepositoryTestDefinition } from "@octant/contracts/code-test-definitions";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { deferredCodeAdapterFor } from "./codeLeafAdapters";
 import { useCodeEditorFile } from "./useCodeEditorFile";
 import type { CodeWorkspaceProps } from "./CodeWorkspace";
@@ -145,7 +145,7 @@ export default function CodeWorkspaceTab(props: {
     autoWake: false,
   });
   const serverTabReady = serverProject === undefined || serverTabWakeStatus === undefined;
-  const definitions = useCodeTestDefinitions({
+  const testListing = useCodeTestDefinitions({
     client: props.controller.client,
     enabled:
       props.tab.kind === "code-test" && view?.thread.id === props.tab.threadId && serverTabReady,
@@ -193,14 +193,17 @@ export default function CodeWorkspaceTab(props: {
   const projections = {
     ...(editorFile.file === undefined ? {} : { file: editorFile.file }),
     ...(editorFile.openError === undefined ? {} : { fileOpenError: editorFile.openError }),
-    ...(definitions === undefined
+    ...(testListing.definitions === undefined
       ? {}
       : {
           tests: {
-            definitions,
+            definitions: testListing.definitions,
             ...(testResult === undefined ? {} : { result: testResult }),
           },
         }),
+    ...(testListing.unreadable === undefined
+      ? {}
+      : { testsUnreadable: { reason: testListing.unreadable, onRetry: testListing.retry } }),
   };
   return (
     <div
@@ -321,33 +324,62 @@ export default function CodeWorkspaceTab(props: {
  * that looks like a repository without tests. Loading is scoped to the Tests
  * tab because discovery reads the checkout, and no other surface needs it.
  */
+/**
+ * The Tests tab's listing, and why the checkout could not be read when that is
+ * why there is none. The host refuses a listing of a checkout it cannot reach
+ * as waiting or unavailable; the tab then says so as every checkout tool does,
+ * with Try again, instead of calling itself a restored tab with no tests.
+ */
+interface CodeTestListingRead {
+  readonly definitions?: ReadonlyArray<CodeRepositoryTestDefinition>;
+  readonly unreadable?: string;
+  readonly retry: () => void;
+}
+
 function useCodeTestDefinitions(options: {
   readonly client: CodeClient;
   readonly enabled: boolean;
   readonly threadId?: NonNullable<CodeController["activeView"]>["thread"]["id"];
   readonly checkoutId?: NonNullable<CodeController["activeView"]>["checkout"]["id"];
-}): ReadonlyArray<CodeRepositoryTestDefinition> | undefined {
+}): CodeTestListingRead {
   const [definitions, setDefinitions] = useState<ReadonlyArray<CodeRepositoryTestDefinition>>();
+  const [unreadable, setUnreadable] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
   const { client, enabled, threadId, checkoutId } = options;
 
   useEffect(() => {
     const listTests = client.listTests?.bind(client);
     if (!enabled || listTests === undefined || threadId === undefined || checkoutId === undefined) {
       setDefinitions(undefined);
+      setUnreadable(undefined);
       return;
     }
     let active = true;
     void listTests(threadId, checkoutId)
       .then((listing) => {
-        if (active) setDefinitions(listing.definitions);
+        if (!active) return;
+        setDefinitions(listing.definitions);
+        setUnreadable(undefined);
       })
-      .catch(() => {
-        if (active) setDefinitions(undefined);
+      .catch((error: unknown) => {
+        if (!active) return;
+        setDefinitions(undefined);
+        setUnreadable(
+          error instanceof CodeClientFailure &&
+            (error.category === "waiting" || error.category === "unavailable")
+            ? error.message
+            : undefined,
+        );
       });
     return () => void (active = false);
-  }, [checkoutId, client, enabled, threadId]);
+  }, [attempt, checkoutId, client, enabled, threadId]);
 
-  return definitions;
+  return {
+    ...(definitions === undefined ? {} : { definitions }),
+    ...(unreadable === undefined ? {} : { unreadable }),
+    retry,
+  };
 }
 
 type RepositoryTestResult = Extract<
