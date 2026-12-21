@@ -60,6 +60,8 @@ export const SHIELD_SERVERS_INTRO =
   "Agents reach these servers with your own SSH agent, or with a key Octant makes and keeps for one server. Octant never reads your key files.";
 export const SHIELD_SSH_AGENT_MISSING_NOTE =
   "No SSH agent is running for Octant, so SSH commands cannot sign in.";
+/** The profile fold's closed line: what every profile shares. */
+export const SHIELD_SERVERS_ALWAYS_ASK_STATE = "Destructive actions always ask";
 export const SHIELD_SERVERS_ALWAYS_ASK_NOTE =
   "Lock-out and destructive actions (firewall changes, removing users or keys, disk changes, deleting data, reboots) always ask you.";
 
@@ -868,7 +870,6 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
                 ) : view.sshAgent === "missing" ? (
                   <OctantAlert layout="row">{SHIELD_SSH_AGENT_MISSING_NOTE}</OctantAlert>
                 ) : null}
-                <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
               </>
             }
             busy={busy}
@@ -920,7 +921,14 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
               }
             />
           </SettingRow>
-          <SettingsFold title="What each profile allows">
+          {/* That some actions always ask is what every profile shares, so
+              it is the fold's closed line and its first sentence, not a
+              loose note between the SSH notice and the list. */}
+          <SettingsFold
+            state={SHIELD_SERVERS_ALWAYS_ASK_STATE}
+            title="What each profile allows"
+          >
+            <p className="shield-servers__note">{SHIELD_SERVERS_ALWAYS_ASK_NOTE}</p>
             <ul className="shield-servers__profiles">
               {PROFILE_ORDER.map((id) => (
                 <li key={id}>
@@ -941,15 +949,23 @@ export function ShieldServersSettings(props: ShieldServersSettingsProps) {
             title="Project"
           >
             <p className="shield-servers__note">{SHIELD_PROJECT_SERVERS_NOTE}</p>
-            <div className="host-settings__field">
-              <label htmlFor={pickerId}>Project</label>
-              <OctantSelectField
-                id={pickerId}
-                aria-label="Project"
-                onValueChange={chooseProject}
-                options={projectOptions}
-                value={projectId}
-              />
+            {/* The picker is a row like every Settings control: its label at
+                the start, the 180px select at the row's end. */}
+            <div className="shield-servers__picker">
+              <SettingRow
+                htmlFor={pickerId}
+                label="Project"
+                scope="host"
+                settingId="shield-servers-project"
+              >
+                <OctantSelectField
+                  id={pickerId}
+                  aria-label="Project"
+                  onValueChange={chooseProject}
+                  options={projectOptions}
+                  value={projectId}
+                />
+              </SettingRow>
             </div>
             {readingProject ? (
               <SettingsState kind="loading">Reading this Project's servers…</SettingsState>

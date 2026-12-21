@@ -11,6 +11,7 @@ import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-su
 import {
   SHIELD_PROJECT_SERVERS_NOTE,
   SHIELD_SERVERS_ALWAYS_ASK_NOTE,
+  SHIELD_SERVERS_ALWAYS_ASK_STATE,
   SHIELD_SSH_AGENT_MISSING_NOTE,
   ShieldServersSettings,
 } from "./ShieldServersSettings";
@@ -100,7 +101,13 @@ describe("ShieldServersSettings", () => {
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(within(list).getByText("deploy@web-1")).toBeVisible();
     expect(within(list).getByText("/Users/me/notes/web-1.md")).toBeVisible();
-    expect(screen.getByText(SHIELD_SERVERS_ALWAYS_ASK_NOTE)).toBeVisible();
+    // What every profile shares is the profile fold's closed line, whole inside it.
+    const profiles = screen
+      .getByText("What each profile allows", { selector: ".setfold__title" })
+      .closest("details");
+    if (profiles === null) throw new Error("The profile fold is missing.");
+    expect(within(profiles).getByText(SHIELD_SERVERS_ALWAYS_ASK_STATE)).toBeVisible();
+    expect(within(profiles).getByText(SHIELD_SERVERS_ALWAYS_ASK_NOTE)).toBeInTheDocument();
     expect(screen.queryByText(SHIELD_SSH_AGENT_MISSING_NOTE)).toBeNull();
   });
 

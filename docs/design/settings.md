@@ -1343,8 +1343,9 @@ Personal files and credentials in the next, whose selects are 240px wide so
 180px; a refused folder is said under its field), ending on the Advanced
 protections and limitations fold row (its own lines in plain words: what a
 turn "can also read" and "can also write"), a **Recently blocked actions** row that
-says "None" or how many wait (each then follows with its Allow, Remember and
-Keep blocked answers), and a **Save these protections** row with Reload, Use
+says how many wait (each then follows with its Allow, Remember and Keep blocked
+answers) or, when none does, is followed by the one grey line "Nothing has been
+blocked lately." (a "None" at the row's end was one more empty look), and a **Save these protections** row with Reload, Use
 inherited policy and Save sandbox restrictions at its end. The panel shows effective Strict state and source, full folder paths, supported
 read/write grants and recorded Safe networks settings. Private caches, scratch,
 toolchain reads, provider authentication and host-owned control channels appear
@@ -1496,13 +1497,17 @@ switch that is off by default (maintainer decision, 2026-11-14), a sentence sayi
 (and, when on, that they hold sandboxed runtimes only),
 and a note that a change applies to the next runtime started; then an intro
 sentence, the **Every
-Project** list, a **Project** picker that says whether the chosen Project
-follows the every-Project list or has its own (with **Use its own list** and
-**Follow every-Project list**), and **Recently refused**. A place row shows its
+Project** list, a **Project** fold whose picker is a row (its label at the
+start, the 180px select at the row's end, never a label above it) and that says
+whether the chosen Project follows the every-Project list or has its own (with
+**Use its own list** and **Follow every-Project list**), and **Recently
+refused**. A place row shows its
 kind in the meta role, its value in the code font, an optional port, and a
 quiet Remove. Each list is rows like every Settings list: it opens with a row
 naming it and its count, with Save at that row's end (Save sends the whole
-list), and ends with an **Add a place** row whose Kind, value, optional Port
+list); an empty list is the one grey line "No places trusted." where its places
+would be, since a count of none in the hint under the name was a third empty
+look on the page; and it ends with an **Add a place** row whose Kind, value, optional Port
 and Add place end the row (Kind and value 180px, as every select and add field
 in Settings, the port 88px), their names spoken rather than printed above them,
 because labels over full-width fields were a second form style on a page of
@@ -1517,10 +1522,13 @@ runtimes through these rules, a plain note says the lists are saved but not appl
 ([Provider runtime network](network-egress.md#provider-runtime-network)).
 **Servers** opens with a sentence saying agents reach these servers with the
 person's SSH agent or a key Octant makes and keeps for one server, and Octant
-never reads key files, the group's notice row (info glyph, 13px) when no SSH
-agent is running, the notes under it running the card's width, one line per
-profile (Read-only, Operate, Admin) and one saying lock-out and destructive
-actions always ask. A server row shows `user@alias` in the code font, its
+never reads key files, then the group's notice row (info glyph, 13px) when no SSH
+agent is running and the servers or the one line "No servers registered.";
+**What each profile allows** is a fold row whose closed line says destructive
+actions always ask, opening to the whole sentence (lock-out and destructive
+actions always ask) and one line per profile (Read-only, Operate, Admin), since
+that sentence standing loose between the notice and the empty line read as a
+third block. Its **Project** picker is a row, as Safe networks' is. A server row shows `user@alias` in the code font, its
 profile, its runbook path, how many deploys it has, and "Key Octant keeps"
 when it signs in with one, with quiet Change and Remove, and **Show key** for
 such a server. Show key opens a line under the row: "Add this line to

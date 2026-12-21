@@ -172,3 +172,19 @@
 #settings-permissions .sandbox-policy .setadd {
   --oct-settings-control: 180px;
 }
+
+/* Safe networks' empty list is the page's one grey line where the places
+   would be, under a hairline like them; the list already pads to the
+   content edge, so the line adds no inset of its own. */
+#settings-permissions .safe-networks__list > .setempty {
+  min-height: 0;
+  padding: var(--oct-space-3) 0 0;
+  border-top: 1px solid var(--oct-hairline);
+}
+
+/* A Project picker is a row in a fold that also holds that Project's list:
+   the fold pads both once, so the select ends on the list's edge. */
+#settings-permissions .safe-networks__picker > .setrow,
+#settings-permissions .shield-servers__picker > .setrow {
+  padding: 0;
+}

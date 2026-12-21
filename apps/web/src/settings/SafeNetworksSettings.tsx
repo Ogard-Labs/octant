@@ -16,6 +16,7 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
   SettingRow,
+  SettingsEmptyRow,
   SettingsFold,
   SettingsPanel,
   SettingsSection,
@@ -144,6 +145,17 @@ function PlaceList(props: PlaceListProps) {
   const problemId = `${fieldId}-problem`;
 
   const dirty = !samePlaces(props.places, props.saved);
+  // The count under the list's name; an empty list says so where its rows would be.
+  const hint = [
+    props.places.length === 0
+      ? undefined
+      : props.places.length === 1
+        ? "1 place trusted."
+        : `${String(props.places.length)} places trusted.`,
+    dirty ? "Not saved yet." : undefined,
+  ]
+    .filter((part) => part !== undefined)
+    .join(" ");
 
   function add() {
     const trimmedPort = port.trim();
@@ -185,14 +197,7 @@ function PlaceList(props: PlaceListProps) {
           end the row, so no field has a label above it. */}
       <div className="setrow">
         <span className="setrow-label">{props.label}</span>
-        <p className="setrow-hint">
-          {props.places.length === 0
-            ? "No places trusted."
-            : props.places.length === 1
-              ? "1 place trusted."
-              : `${String(props.places.length)} places trusted.`}
-          {dirty ? " Not saved yet." : ""}
-        </p>
+        <p className="setrow-hint">{hint}</p>
         <div className="setrow-control">
           <OctantButton
             disabled={props.busy || !dirty}
@@ -205,7 +210,11 @@ function PlaceList(props: PlaceListProps) {
           </OctantButton>
         </div>
       </div>
-      {props.places.length === 0 ? null : (
+      {/* An empty list is the page's one grey line where its rows would be,
+          not a count in the hint under the list's name. */}
+      {props.places.length === 0 ? (
+        <SettingsEmptyRow>No places trusted.</SettingsEmptyRow>
+      ) : (
         <ul className="safe-networks__places">
           {props.places.map((place, index) => {
             const refused = props.problem?.placeIndex === index;
@@ -633,15 +642,24 @@ export function SafeNetworksSettings(props: SafeNetworksSettingsProps) {
             <p className="oct-meta">
               A Project follows the every-Project list unless you give it a list of its own.
             </p>
-            <div className="host-settings__field">
-              <label htmlFor={pickerId}>Project</label>
-              <OctantSelectField
-                id={pickerId}
-                aria-label="Project"
-                onValueChange={chooseProject}
-                options={projectOptions}
-                value={projectId}
-              />
+            {/* The picker is a row like every Settings control: its label at
+                the start, the 180px select at the row's end, never a label
+                above a field. */}
+            <div className="safe-networks__picker">
+              <SettingRow
+                htmlFor={pickerId}
+                label="Project"
+                scope="host"
+                settingId="safe-networks-project"
+              >
+                <OctantSelectField
+                  id={pickerId}
+                  aria-label="Project"
+                  onValueChange={chooseProject}
+                  options={projectOptions}
+                  value={projectId}
+                />
+              </SettingRow>
             </div>
             {projectId !== "" && readingProject ? (
               <SettingsState kind="loading">Reading this Project's list…</SettingsState>
