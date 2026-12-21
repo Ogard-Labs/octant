@@ -2369,11 +2369,14 @@ export class CodeService {
         continue;
       const reports = this.#projectReportActivity?.(thread.projectId);
       if (reports && reports.projectReportSequence !== null) {
+        // The reports are added to the row the thread already has, so what the
+        // projection keeps for it, its last turn among it, is still listed.
         activity.set(
           thread.id,
           decodeCodeThreadActivity({
+            lastSequence: 0,
+            ...activity.get(thread.id),
             threadId: thread.id,
-            lastSequence: activity.get(thread.id)?.lastSequence ?? 0,
             projectReportCount: reports.projectReportCount,
             projectReportSequence: reports.projectReportSequence,
           }),
