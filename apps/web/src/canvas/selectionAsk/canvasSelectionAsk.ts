@@ -157,3 +157,13 @@ export type CanvasSelectionAsk = (
 ) => Promise<CanvasCommentAgentSendResult>;
 
 export const CanvasSelectionAskContext = createContext<CanvasSelectionAsk | undefined>(undefined);
+
+/**
+ * How many versions made elsewhere, by the agent or another window, the
+ * Canvas tab has followed. A selection held before the latest of them may no
+ * longer say what the Canvas shows, so it is not sent.
+ */
+export const CanvasSelectionShownContext = createContext(0);
+
+export const CANVAS_SELECTION_STALE_MESSAGE =
+  "The Canvas changed since you selected this. Select it again to ask.";

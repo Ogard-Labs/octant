@@ -162,6 +162,7 @@ import type { RichTextBlockInsert } from "./editor/RichTextEditor";
 import { CanvasInlineReferencesContext } from "./references/canvasInlineReferences";
 import {
   CanvasSelectionAskContext,
+  CanvasSelectionShownContext,
   canvasSelectionAskPrompt,
   canvasSelectionLabel,
   type CanvasSelectionAsk,
@@ -788,6 +789,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Pulses a brief live presence indicator only for external/agent revisions,
   // never for the person's own manual edits, saves, or version restores.
   const localCommittedVersionIdsRef = useRef(new Set<string>());
+  // How many versions made elsewhere the tab has followed; a selection held
+  // before the latest no longer matches what the Canvas shows.
+  const [followedHeads, setFollowedHeads] = useState(0);
   const noteLocalVersionId = useCallback((versionId: string) => {
     const ids = localCommittedVersionIdsRef.current;
     ids.add(versionId);
@@ -906,6 +910,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       void loadCanvas().then((loaded) => {
         if (!alive || loaded.kind !== "ready") return;
         if (localCommittedVersionIdsRef.current.has(String(loaded.version.versionId))) return;
+        setFollowedHeads((count) => count + 1);
         const checkpointKind = loaded.version.checkpoint?.kind;
         if (checkpointKind === "manual-edit" || checkpointKind === "restore-point") return;
         triggerAgentPulse();
@@ -3777,72 +3782,74 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <DesignStudioHostContext.Provider value={studioHost}>
             <CanvasInlineReferencesContext.Provider value={inlineReferences}>
               <CanvasSelectionAskContext.Provider value={askAboutSelection}>
-                <CanvasView
-                  input={canvasViewInput}
-                  {...(actionRuntime === undefined ? {} : { actionRuntime })}
-                  {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-                  {...(planRuntime === undefined ? {} : { planRuntime })}
-                  {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-                  {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-                  {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-                  {...(videoRuntime === undefined ? {} : { videoRuntime })}
-                  {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-                  {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-                  agentEditing={isAgentEditing}
-                  {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
-                  {...(htmlFile === undefined
-                    ? {}
-                    : {
-                        onQuickExport: (format) => {
-                          void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
-                        },
-                      })}
-                  previewStress={previewStress}
-                  {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
-                    ? {
-                        onAttachElement: ((target) => {
-                          props.onAttachContext?.(
-                            decodeCanvasContextSelection({
-                              id: globalThis.crypto.randomUUID(),
-                              canvasId: props.tab.canvasId,
-                              versionId: selectedVersionId,
-                              sequence: expectedSequence,
-                              displayName: definition.title,
-                              scope: "element",
-                              target:
-                                target.kind === "node"
-                                  ? {
-                                      kind: "node",
-                                      blockId: target.blockId,
-                                      nodeId: target.nodeId,
-                                      label: target.label,
-                                    }
-                                  : {
-                                      kind: "frame",
-                                      blockId: target.blockId,
-                                      frameId: target.frameId,
-                                      label: target.label,
-                                    },
-                            }),
-                          );
-                        }) satisfies CanvasAttachElementCallback,
-                      }
-                    : {})}
-                  choiceRuntime={choiceRuntime}
-                  {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
-                  {...(pinToHome === undefined ? {} : { pinToHome })}
-                  {...(commentsAvailable
-                    ? {
-                        comments: {
-                          openCounts,
-                          openRowCounts,
-                          openNodeCounts,
-                          marks,
-                          onOpen: openCommentsOn,
-                        },
-                      }
-                    : {})}
-                />
+                <CanvasSelectionShownContext.Provider value={followedHeads}>
+                  <CanvasView
+                    input={canvasViewInput}
+                    {...(actionRuntime === undefined ? {} : { actionRuntime })}
+                    {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+                    {...(planRuntime === undefined ? {} : { planRuntime })}
+                    {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+                    {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+                    {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+                    {...(videoRuntime === undefined ? {} : { videoRuntime })}
+                    {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+                    {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+                    agentEditing={isAgentEditing}
+                    {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+                    {...(htmlFile === undefined
+                      ? {}
+                      : {
+                          onQuickExport: (format) => {
+                            void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
+                          },
+                        })}
+                    previewStress={previewStress}
+                    {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+                      ? {
+                          onAttachElement: ((target) => {
+                            props.onAttachContext?.(
+                              decodeCanvasContextSelection({
+                                id: globalThis.crypto.randomUUID(),
+                                canvasId: props.tab.canvasId,
+                                versionId: selectedVersionId,
+                                sequence: expectedSequence,
+                                displayName: definition.title,
+                                scope: "element",
+                                target:
+                                  target.kind === "node"
+                                    ? {
+                                        kind: "node",
+                                        blockId: target.blockId,
+                                        nodeId: target.nodeId,
+                                        label: target.label,
+                                      }
+                                    : {
+                                        kind: "frame",
+                                        blockId: target.blockId,
+                                        frameId: target.frameId,
+                                        label: target.label,
+                                      },
+                              }),
+                            );
+                          }) satisfies CanvasAttachElementCallback,
+                        }
+                      : {})}
+                    choiceRuntime={choiceRuntime}
+                    {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+                    {...(pinToHome === undefined ? {} : { pinToHome })}
+                    {...(commentsAvailable
+                      ? {
+                          comments: {
+                            openCounts,
+                            openRowCounts,
+                            openNodeCounts,
+                            marks,
+                            onOpen: openCommentsOn,
+                          },
+                        }
+                      : {})}
+                  />
+                </CanvasSelectionShownContext.Provider>
               </CanvasSelectionAskContext.Provider>
             </CanvasInlineReferencesContext.Provider>
           </DesignStudioHostContext.Provider>

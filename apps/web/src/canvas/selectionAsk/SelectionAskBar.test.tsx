@@ -4,7 +4,12 @@ import { decodeCanvasBlock, type CanvasDeckBlock } from "@octant/contracts/canva
 import { describe, expect, it, vi } from "vitest";
 import { DeckBlock } from "../blocks/DeckBlock";
 import { canvasFixture } from "../test-fixtures";
-import { CanvasSelectionAskContext, type CanvasSelectionAsk } from "./canvasSelectionAsk";
+import {
+  CANVAS_SELECTION_STALE_MESSAGE,
+  CanvasSelectionAskContext,
+  CanvasSelectionShownContext,
+  type CanvasSelectionAsk,
+} from "./canvasSelectionAsk";
 import { SelectionAskBar } from "./SelectionAskBar";
 
 const passage = { kind: "text" as const, blockId: "intro", quote: "We grew fast." };
@@ -100,6 +105,34 @@ describe("the bar on a selection", () => {
     // Another request about the same selection is a send of its own.
     await press("Rewrite");
     expect(ask.mock.calls[3]?.[2]).not.toBe(keys[2]);
+  });
+
+  it("does not send a selection held before the Canvas followed a newer version, and asks for a new one", async () => {
+    const user = userEvent.setup();
+    const ask = vi.fn<CanvasSelectionAsk>(async () => ({ status: "sent" }));
+    const bar = (shown: number, part = passage) => (
+      <CanvasSelectionAskContext.Provider value={ask}>
+        <CanvasSelectionShownContext.Provider value={shown}>
+          <SelectionAskBar part={part} />
+        </CanvasSelectionShownContext.Provider>
+      </CanvasSelectionAskContext.Provider>
+    );
+    const view = render(bar(0));
+    await user.click(screen.getByRole("button", { name: "Ask…" }));
+    await user.keyboard("Make it warmer");
+    // The agent's revision arrives while the prompt is open.
+    const now = { ...passage, quote: "We grew fast this year." };
+    view.rerender(bar(1, now));
+    await user.keyboard("{Enter}");
+    expect(ask).not.toHaveBeenCalled();
+    expect(await screen.findByRole("status")).toHaveTextContent(CANVAS_SELECTION_STALE_MESSAGE);
+    const input = screen.getByRole("textbox", { name: "Ask the agent about the selected text" });
+    expect(input).toHaveValue("Make it warmer");
+
+    // The words stay, and the next send asks about what is selected now.
+    await user.click(input);
+    await user.keyboard("{Enter}");
+    expect(ask).toHaveBeenCalledExactlyOnceWith(now, "Make it warmer", expect.any(String));
   });
 
   it("asks about one of a deck's slides from its row", async () => {

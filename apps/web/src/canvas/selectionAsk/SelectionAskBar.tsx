@@ -4,7 +4,9 @@ import { OctantInput } from "../../ui/base/OctantInput";
 import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
 import {
   CANVAS_SELECTION_REQUEST_MAX,
+  CANVAS_SELECTION_STALE_MESSAGE,
   CanvasSelectionAskContext,
+  CanvasSelectionShownContext,
   canvasSelectionActions,
   canvasSelectionLabel,
   type CanvasSelectionPart,
@@ -19,12 +21,16 @@ import "./selectionAsk.css";
  */
 export function SelectionAskBar(props: { readonly part: CanvasSelectionPart }) {
   const ask = useContext(CanvasSelectionAskContext);
+  const shown = useContext(CanvasSelectionShownContext);
   const inputId = useId();
   const statusId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | undefined>(undefined);
-  // The free prompt asks about the selection as it was when it opened.
-  const [held, setHeld] = useState<CanvasSelectionPart | undefined>(undefined);
+  // The free prompt asks about the selection as it was when it opened, and
+  // only while the Canvas still shows what it did then.
+  const [held, setHeld] = useState<
+    { readonly part: CanvasSelectionPart; readonly shown: number } | undefined
+  >(undefined);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | undefined>(undefined);
   // One key for a selection and a request until it is sent, so a retry after
@@ -33,10 +39,17 @@ export function SelectionAskBar(props: { readonly part: CanvasSelectionPart }) {
     { readonly part: string; readonly request: string; readonly key: string } | undefined
   >(undefined);
   if (ask === undefined) return null;
-  const part = held ?? props.part;
+  const part = held?.part ?? props.part;
   const label = canvasSelectionLabel(part);
   const send = async (about: CanvasSelectionPart, request: string) => {
     if (busy || request.trim() === "") return;
+    if (held !== undefined && held.shown !== shown) {
+      // The agent or another window changed the Canvas since: the words
+      // stay, and the next send asks about what is selected now.
+      setHeld(undefined);
+      setStatus(CANVAS_SELECTION_STALE_MESSAGE);
+      return;
+    }
     setBusy(true);
     setStatus(undefined);
     const asked = JSON.stringify(about);
@@ -63,7 +76,7 @@ export function SelectionAskBar(props: { readonly part: CanvasSelectionPart }) {
     }
   };
   const openDraft = (text: string) => {
-    setHeld(props.part);
+    setHeld({ part: props.part, shown });
     setDraft(text);
     setStatus(undefined);
     queueMicrotask(() => {
