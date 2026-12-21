@@ -1,4 +1,5 @@
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
+import { OctantSwitch } from "../../ui/base/OctantSwitch";
 import { Plus, Trash2 } from "../../ui/icons";
 import { useContext, useState, type ReactNode } from "react";
 import { BenchmarkAdviceContext } from "./BenchmarkAdviceContext";
@@ -171,16 +172,14 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
           <>
             <OctantButton
               onClick={() => setDraft({ ...draft, cases: [...draft.cases, blankCase("prompt")] })}
-              size="sm"
               type="button"
               variant="ghost"
             >
               <Plus aria-hidden="true" size={16} />
-              Add prompt case
+              Add Prompt case
             </OctantButton>
             <OctantButton
               onClick={() => setDraft({ ...draft, cases: [...draft.cases, blankCase("code")] })}
-              size="sm"
               type="button"
               variant="ghost"
             >
@@ -197,7 +196,22 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
               Case {index + 1}
               {candidate.kind === "code" ? ", Code" : ""}
             </legend>
-            <div className="benchmark-case__row">
+            <OctantButton
+              aria-label={`Remove case ${index + 1}`}
+              disabled={draft.cases.length === 1}
+              onClick={() =>
+                setDraft({
+                  ...draft,
+                  cases: draft.cases.filter((other) => other.key !== candidate.key),
+                })
+              }
+              size="icon"
+              type="button"
+              variant="ghost"
+            >
+              <Trash2 aria-hidden="true" size={16} />
+            </OctantButton>
+            <div className="benchmark-editor__fields">
               <Field label="Kind">
                 <OctantSelectField
                   aria-label={`Kind of case ${index + 1}`}
@@ -221,148 +235,135 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
                   value={candidate.title}
                 />
               </Field>
-              <OctantButton
-                aria-label={`Remove case ${index + 1}`}
-                disabled={draft.cases.length === 1}
-                onClick={() =>
-                  setDraft({
-                    ...draft,
-                    cases: draft.cases.filter((other) => other.key !== candidate.key),
-                  })
-                }
-                size="icon"
-                type="button"
-                variant="ghost"
-              >
-                <Trash2 aria-hidden="true" size={16} />
-              </OctantButton>
+              {candidate.kind === "code" ? (
+                <>
+                  <Field label="Code Project">
+                    <OctantSelectField
+                      aria-label={`Code Project of case ${index + 1}`}
+                      onValueChange={(value) => updateCase(candidate.key, { codeProjectId: value })}
+                      options={[
+                        { id: "", label: "Choose a Code Project" },
+                        ...props.codeProjects.map((project) => ({
+                          id: project.id,
+                          label: project.name,
+                        })),
+                        ...(candidate.codeProjectId !== "" &&
+                        !props.codeProjects.some(
+                          (project) => project.id === candidate.codeProjectId,
+                        )
+                          ? [
+                              {
+                                id: candidate.codeProjectId,
+                                label: "A Project this Mac does not list",
+                              },
+                            ]
+                          : []),
+                      ]}
+                      value={candidate.codeProjectId}
+                    />
+                  </Field>
+                  <Field label="Branch or tag">
+                    <OctantInput
+                      aria-label={`Branch or tag of case ${index + 1}`}
+                      maxLength={200}
+                      onChange={(event) =>
+                        updateCase(candidate.key, { ref: event.currentTarget.value })
+                      }
+                      value={candidate.ref}
+                    />
+                  </Field>
+                </>
+              ) : null}
+              <Field label="Prompt">
+                <OctantTextarea
+                  aria-label={`Prompt of case ${index + 1}`}
+                  onChange={(event) =>
+                    updateCase(candidate.key, { prompt: event.currentTarget.value })
+                  }
+                  rows={4}
+                  value={candidate.prompt}
+                />
+              </Field>
+              <Field label="Reference answer">
+                <OctantTextarea
+                  aria-label={`Reference answer of case ${index + 1}`}
+                  onChange={(event) =>
+                    updateCase(candidate.key, { referenceAnswer: event.currentTarget.value })
+                  }
+                  rows={2}
+                  value={candidate.referenceAnswer}
+                />
+              </Field>
+              <Field label="Rubric line">
+                <OctantInput
+                  aria-label={`Rubric line of case ${index + 1}`}
+                  maxLength={1_000}
+                  onChange={(event) =>
+                    updateCase(candidate.key, { rubric: event.currentTarget.value })
+                  }
+                  value={candidate.rubric}
+                />
+              </Field>
+              <ChecksEditor
+                caseNumber={index + 1}
+                checks={candidate.checks}
+                onChange={(checks) => updateCase(candidate.key, { checks })}
+              />
             </div>
-            {candidate.kind === "code" ? (
-              <div className="benchmark-case__row">
-                <Field label="Code Project">
-                  <OctantSelectField
-                    aria-label={`Code Project of case ${index + 1}`}
-                    onValueChange={(value) => updateCase(candidate.key, { codeProjectId: value })}
-                    options={[
-                      { id: "", label: "Choose a Code Project" },
-                      ...props.codeProjects.map((project) => ({
-                        id: project.id,
-                        label: project.name,
-                      })),
-                      ...(candidate.codeProjectId !== "" &&
-                      !props.codeProjects.some((project) => project.id === candidate.codeProjectId)
-                        ? [
-                            {
-                              id: candidate.codeProjectId,
-                              label: "A Project this Mac does not list",
-                            },
-                          ]
-                        : []),
-                    ]}
-                    value={candidate.codeProjectId}
-                  />
-                </Field>
-                <Field label="Branch or tag">
-                  <OctantInput
-                    aria-label={`Branch or tag of case ${index + 1}`}
-                    maxLength={200}
-                    onChange={(event) =>
-                      updateCase(candidate.key, { ref: event.currentTarget.value })
-                    }
-                    value={candidate.ref}
-                  />
-                </Field>
-              </div>
-            ) : null}
-            <Field label="Prompt">
-              <OctantTextarea
-                aria-label={`Prompt of case ${index + 1}`}
-                onChange={(event) =>
-                  updateCase(candidate.key, { prompt: event.currentTarget.value })
-                }
-                rows={4}
-                value={candidate.prompt}
-              />
-            </Field>
-            <Field label="Reference answer">
-              <OctantTextarea
-                aria-label={`Reference answer of case ${index + 1}`}
-                onChange={(event) =>
-                  updateCase(candidate.key, { referenceAnswer: event.currentTarget.value })
-                }
-                rows={2}
-                value={candidate.referenceAnswer}
-              />
-            </Field>
-            <Field label="Rubric line">
-              <OctantInput
-                aria-label={`Rubric line of case ${index + 1}`}
-                maxLength={1_000}
-                onChange={(event) =>
-                  updateCase(candidate.key, { rubric: event.currentTarget.value })
-                }
-                value={candidate.rubric}
-              />
-            </Field>
-            <ChecksEditor
-              caseNumber={index + 1}
-              checks={candidate.checks}
-              onChange={(checks) => updateCase(candidate.key, { checks })}
-            />
           </fieldset>
         ))}
       </SurfaceSection>
 
       <SurfaceSection label="Judge">
-        <label className="benchmark-editor__toggle">
-          <OctantCheckbox
-            checked={draft.judge.enabled}
-            onChange={(event) =>
-              setDraft({
-                ...draft,
-                judge: { ...draft.judge, enabled: event.currentTarget.checked },
-              })
-            }
-          />
-          <span>Score each answer with a judge model</span>
-        </label>
-        {draft.judge.enabled ? (
-          <>
-            <Field label="Judge model">
-              <OctantSelectField
-                aria-label="Judge model"
-                onValueChange={(value) => {
-                  const model = props.models.find((candidate) => candidate.key === value);
-                  if (model === undefined) return;
-                  setDraft({
-                    ...draft,
-                    judge: {
-                      ...draft.judge,
-                      providerInstanceId: model.providerInstanceId,
-                      modelId: model.modelId,
-                    },
-                  });
-                }}
-                options={[{ id: "", label: "Choose a model" }, ...judgeOptions]}
-                value={draft.judge.modelId === "" ? "" : judgeKey}
-              />
-            </Field>
-            <Field label="Judge rubric">
-              <OctantTextarea
-                aria-label="Judge rubric"
-                maxLength={2_000}
-                onChange={(event) =>
-                  setDraft({
-                    ...draft,
-                    judge: { ...draft.judge, rubric: event.currentTarget.value },
-                  })
-                }
-                rows={3}
-                value={draft.judge.rubric}
-              />
-            </Field>
-          </>
-        ) : null}
+        <div className="benchmark-editor__fields">
+          <div className="usage-workspace__field benchmark-editor__switch">
+            <span aria-hidden="true">Score each answer with a judge model</span>
+            <OctantSwitch
+              checked={draft.judge.enabled}
+              label="Score each answer with a judge model"
+              onCheckedChange={(enabled) =>
+                setDraft({ ...draft, judge: { ...draft.judge, enabled } })
+              }
+            />
+          </div>
+          {draft.judge.enabled ? (
+            <>
+              <Field label="Judge model">
+                <OctantSelectField
+                  aria-label="Judge model"
+                  onValueChange={(value) => {
+                    const model = props.models.find((candidate) => candidate.key === value);
+                    if (model === undefined) return;
+                    setDraft({
+                      ...draft,
+                      judge: {
+                        ...draft.judge,
+                        providerInstanceId: model.providerInstanceId,
+                        modelId: model.modelId,
+                      },
+                    });
+                  }}
+                  options={[{ id: "", label: "Choose a model" }, ...judgeOptions]}
+                  value={draft.judge.modelId === "" ? "" : judgeKey}
+                />
+              </Field>
+              <Field label="Judge rubric">
+                <OctantTextarea
+                  aria-label="Judge rubric"
+                  maxLength={2_000}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      judge: { ...draft.judge, rubric: event.currentTarget.value },
+                    })
+                  }
+                  rows={3}
+                  value={draft.judge.rubric}
+                />
+              </Field>
+            </>
+          ) : null}
+        </div>
       </SurfaceSection>
 
       {message === undefined ? null : (
@@ -371,11 +372,11 @@ export function BenchmarkSuiteEditor(props: BenchmarkSuiteEditorProps) {
         </OctantAlert>
       )}
       <div className="benchmark-editor__actions">
+        <OctantButton disabled={pending} onClick={props.onCancel} type="button" variant="secondary">
+          Cancel
+        </OctantButton>
         <OctantButton disabled={pending} type="submit">
           Save suite
-        </OctantButton>
-        <OctantButton disabled={pending} onClick={props.onCancel} type="button" variant="outline">
-          Cancel
         </OctantButton>
       </div>
     </form>
@@ -397,7 +398,6 @@ function ChecksEditor(props: {
         <span className="usage-workspace__note">Checks on the answer</span>
         <OctantButton
           onClick={() => props.onChange([...props.checks, blankCheck()])}
-          size="sm"
           type="button"
           variant="ghost"
         >

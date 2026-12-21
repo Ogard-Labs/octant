@@ -196,6 +196,25 @@ describe("the suite editor", () => {
     await actor.click(await screen.findByRole("option", { name: option }));
   }
 
+  it("turns the judge on with a switch and ends the form with Cancel, then Save suite", async () => {
+    const actor = user();
+    mount(makeClient());
+
+    await actor.click(await screen.findByRole("button", { name: "New suite" }));
+    const judge = screen.getByRole("switch", { name: "Score each answer with a judge model" });
+    expect(judge).not.toBeChecked();
+    expect(screen.queryByRole("combobox", { name: "Judge model" })).toBeNull();
+    await actor.click(judge);
+    expect(judge).toBeChecked();
+    expect(screen.getByRole("combobox", { name: "Judge model" })).toBeInTheDocument();
+
+    const editor = screen.getByRole("form", { name: "Suite editor" });
+    const buttons = within(editor).getAllByRole("button");
+    expect(buttons.slice(-2).map((button) => button.textContent)).toEqual(["Cancel", "Save suite"]);
+    expect(within(editor).getByRole("button", { name: "Add Prompt case" })).toBeInTheDocument();
+    expect(within(editor).getByRole("button", { name: "Add Code case" })).toBeInTheDocument();
+  });
+
   it("saves a valid suite as a new suite", async () => {
     const actor = user();
     const client = makeClient();
