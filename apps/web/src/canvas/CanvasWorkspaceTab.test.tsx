@@ -1199,8 +1199,8 @@ describe("CanvasWorkspaceTab", () => {
     });
     expect(changes).toHaveTextContent("Title changed from “Draft Q3 report”.");
     expect(changes).toHaveTextContent("ChangedQ3 Overview");
-    expect(changes).toHaveTextContent("Addedrich text");
-    expect(changes).toHaveTextContent("Removeddivider");
+    expect(changes).toHaveTextContent("AddedRich text");
+    expect(changes).toHaveTextContent("RemovedDivider");
   });
 
   it("refetches export offers after a revision advances the canvas", async () => {
