@@ -85,24 +85,26 @@
   line-height: 1.45;
 }
 
+/* Spacing on the 4px scale: rem steps drew a 7px gap and 10px padding at
+   the default interface size. */
 .automation-center__suggestion-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   /* Every card in a row is as tall as the tallest, so the grid reads even. */
   grid-auto-rows: 1fr;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-3);
 }
 
 .automation-center__suggestion {
   display: grid;
   min-width: 0;
-  gap: 0.25rem;
+  gap: var(--oct-space-1);
   height: auto;
   min-height: 4.5rem;
   align-content: start;
   justify-content: stretch;
-  padding: 0.7rem;
+  padding: var(--oct-space-3);
   border: 0;
   border-radius: var(--oct-radius-md);
   /* The in-page card's fill, a step lighter than the page in dark: the page's
@@ -120,18 +122,13 @@
   background-image: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover));
 }
 
-/* The blank card is open: a dashed edge and no fill, with a plus before its
-   name, so it does not read as one more ready-made suggestion. */
+/* The blank card is open: a dashed edge and no fill, so it does not read as
+   one more ready-made suggestion. Its name starts where the others' do; a plus
+   before it stood the name 20px in from theirs. */
 .automation-center__suggestion--new {
   background-color: transparent;
   box-shadow: none;
   border: 1px dashed var(--oct-hairline-strong);
-}
-
-.automation-center__suggestion--new strong {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--oct-space-1);
 }
 
 .automation-center__search {
