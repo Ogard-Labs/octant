@@ -2805,14 +2805,15 @@ the shared button at its default 28px (the small step drew Next as a tight
 pill); a Close button stands in the card's corner. The picture is drawn from rows, chips and lines over a faint dotted
 grid, in ink and the accent, so it follows the theme in both schemes. The card
 never covers the control it points at (with its ring), the account row, the
-start screen's question or the composer (at 900 the Projects card lay over the
-composer's top row): on its
-side of the control it slides along until it clears, and a side where nothing
-clears is passed over. It stands 16px clear of the ring (the composer's card
+start screen's question, the composer (at 900 the Projects card lay over the
+composer's top row) or the suggestions under it: on its
+side of the control it slides along until it clears, above or below the
+control it may also step out past a row that spans its side, and a side where
+nothing clears is passed over. It stands 16px clear of the ring (the composer's card
 sat 10px above it), and the first card stands beside the sidebar, its top level
 with New thread, because below that button it covered the thread rows. The
-composer's card stands under the start screen's composer, where the window is
-empty (above it the card covered the composer's notice, and slid aside it
+composer's card stands under the start screen's composer and its suggestions
+(it covered their row), where the window is empty (above it the card covered the composer's notice, and slid aside it
 covered the sidebar at 900), and above a thread's composer, which ends the pane. It takes the desktop's dense float fill, so no text shows
 through it.
 

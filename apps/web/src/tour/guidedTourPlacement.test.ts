@@ -45,6 +45,17 @@ describe("placeTourCard", () => {
     expect(spot.top + 278).toBeLessThanOrEqual(startScreen.height - 12);
   });
 
+  it("steps the composer's card past the start screen's suggestions under the composer", () => {
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
+    const startScreen = { width: 1440, height: 860 };
+    const composer = { left: 481, top: 312, width: 800, height: 141 };
+    const suggestions = { left: 481, top: 469, width: 800, height: 28 };
+    const tall = { width: 336, height: 280 };
+    const spot = placeTourCard(composer, tall, startScreen, sides, "center", [suggestions]);
+    expect(spot.top).toBeGreaterThanOrEqual(suggestions.top + suggestions.height + 16);
+    expect(spot.top + tall.height).toBeLessThanOrEqual(startScreen.height - 12);
+  });
+
   it("puts the composer's card above a thread's composer at the foot of the pane", () => {
     const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
     const composer = { left: 482, top: 758, width: 800, height: 82 };

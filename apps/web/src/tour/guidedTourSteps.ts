@@ -241,6 +241,10 @@ export function placeTourCard(
     keepClear.every((other) => !overlaps({ ...spot, ...card }, other));
   // Slides a spot along its side's free axis to the nearest place that clears
   // everything: tucked just above or just below each rectangle in the way.
+  // Above or below the control it may also step further out, past a row that
+  // spans its side (the start screen's suggestions under the composer).
+  const inside = (spot: TourCardPlacement) =>
+    spot.top >= MARGIN && spot.top + card.height <= viewport.height - MARGIN;
   const slide = (side: keyof typeof options, spot: TourCardPlacement) => {
     if (cleared(spot)) return spot;
     const vertical = side === "right" || side === "left";
@@ -253,7 +257,12 @@ export function placeTourCard(
         : [
             { left: clampX(other.left - GAP - card.width), top: spot.top },
             { left: clampX(other.left + other.width + GAP), top: spot.top },
-          ],
+            {
+              left: spot.left,
+              top:
+                side === "below" ? other.top + other.height + GAP : other.top - GAP - card.height,
+            },
+          ].filter(inside),
     );
     const distance = (candidate: TourCardPlacement) =>
       Math.abs(candidate.left - spot.left) + Math.abs(candidate.top - spot.top);
