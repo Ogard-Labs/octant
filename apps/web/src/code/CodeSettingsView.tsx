@@ -225,7 +225,7 @@ interface CodeSettingsFeedback {
 
 const MODE_OPTIONS = PERMISSION_MODE_OPTIONS.map((option) => ({
   id: option.id,
-  label: option.id === "auto" ? "Auto · Recommended" : option.label,
+  label: option.label,
 }));
 
 function permissionModeOfSettings(settings: CodeSettings): PermissionMode {
@@ -539,7 +539,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Auto lets a reviewer approve actions: the provider's own or Octant Shield."
+            description="Auto (recommended) lets a reviewer approve actions: the provider's own or Octant Shield."
             more="If none can run, threads ask you."
             label="Default mode"
             scope="mode"
@@ -610,12 +610,12 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       </SettingsSection>
       {fullAccessWarning.dialog}
       <SettingsSection
-        description="Default diff layout, until a thread picks its own."
+        description="What a new Code thread starts with, until it picks its own."
         title="Thread defaults"
       >
         <div className="setgroup">
           <SettingRow
-            description="The provider and model new Code threads start on, in the app and terminal."
+            description="The model new Code threads start on, in the app and the terminal."
             focused={props.focusedSetting === "code-default-model"}
             label="Default model"
             scope="host"

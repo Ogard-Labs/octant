@@ -180,7 +180,7 @@ describe("CodeSettingsView", () => {
     await chooseSelectFieldOption(
       user,
       screen.getByRole("combobox", { name: "Default mode" }),
-      "Auto · Recommended",
+      "Auto",
     );
 
     expect(update).toHaveBeenCalledWith({
