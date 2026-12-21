@@ -164,7 +164,9 @@ import type { RichTextBlockInsert } from "./editor/RichTextEditor";
 import { CanvasInlineReferencesContext } from "./references/canvasInlineReferences";
 import {
   CanvasSelectionAskContext,
+  CanvasSelectionAttemptsContext,
   CanvasSelectionShownContext,
+  createCanvasSelectionAttempts,
   canvasSelectionAskPrompt,
   canvasSelectionLabel,
   type CanvasSelectionAsk,
@@ -1044,6 +1046,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       if (result.kind === "accepted") {
         if (result.applied !== undefined) {
           noteLocalVersionId(String(result.applied.versionId));
+          // What the person accepted is the agent's change, so a selection
+          // held before it may no longer say what the Canvas shows.
+          setFollowedHeads((count) => count + 1);
           const loaded = await loadCanvas();
           if (loaded.kind !== "unavailable") {
             await loadHistory();
@@ -2568,6 +2573,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // A passage, a range of cells, or a slide the person selected, asked about
   // as the Canvas's own thread's next turn, the way a comment is sent. What
   // the person changed is saved first, so the agent reads what they see.
+  // The key each ask about a selection keeps until it is sent, held for the
+  // Canvas so a retry outlasts the bar being drawn again.
+  const selectionAttempts = useMemo(
+    () => createCanvasSelectionAttempts(),
+    // A new key store for each Canvas the tab shows.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [props.tab.canvasId],
+  );
   const askAboutSelection: CanvasSelectionAsk | undefined =
     queueClient === undefined ||
     reviseBase === null ||
@@ -3821,74 +3834,76 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           <DesignStudioHostContext.Provider value={studioHost}>
             <CanvasInlineReferencesContext.Provider value={inlineReferences}>
               <CanvasSelectionAskContext.Provider value={askAboutSelection}>
-                <CanvasSelectionShownContext.Provider value={followedHeads}>
-                  <CanvasView
-                    input={canvasViewInput}
-                    {...(actionRuntime === undefined ? {} : { actionRuntime })}
-                    {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
-                    {...(planRuntime === undefined ? {} : { planRuntime })}
-                    {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
-                    {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
-                    {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
-                    {...(videoRuntime === undefined ? {} : { videoRuntime })}
-                    {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
-                    {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
-                    agentEditing={isAgentEditing}
-                    {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
-                    {...(htmlFile === undefined
-                      ? {}
-                      : {
-                          onQuickExport: (format) => {
-                            void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
-                          },
-                        })}
-                    previewStress={previewStress}
-                    {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
-                      ? {
-                          onAttachElement: ((target) => {
-                            props.onAttachContext?.(
-                              decodeCanvasContextSelection({
-                                id: globalThis.crypto.randomUUID(),
-                                canvasId: props.tab.canvasId,
-                                versionId: selectedVersionId,
-                                sequence: expectedSequence,
-                                displayName: definition.title,
-                                scope: "element",
-                                target:
-                                  target.kind === "node"
-                                    ? {
-                                        kind: "node",
-                                        blockId: target.blockId,
-                                        nodeId: target.nodeId,
-                                        label: target.label,
-                                      }
-                                    : {
-                                        kind: "frame",
-                                        blockId: target.blockId,
-                                        frameId: target.frameId,
-                                        label: target.label,
-                                      },
-                              }),
-                            );
-                          }) satisfies CanvasAttachElementCallback,
-                        }
-                      : {})}
-                    choiceRuntime={choiceRuntime}
-                    {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
-                    {...(pinToHome === undefined ? {} : { pinToHome })}
-                    {...(commentsAvailable
-                      ? {
-                          comments: {
-                            openCounts,
-                            openRowCounts,
-                            openNodeCounts,
-                            marks,
-                            onOpen: openCommentsOn,
-                          },
-                        }
-                      : {})}
-                  />
-                </CanvasSelectionShownContext.Provider>
+                <CanvasSelectionAttemptsContext.Provider value={selectionAttempts}>
+                  <CanvasSelectionShownContext.Provider value={followedHeads}>
+                    <CanvasView
+                      input={canvasViewInput}
+                      {...(actionRuntime === undefined ? {} : { actionRuntime })}
+                      {...(layoutRuntime === undefined ? {} : { layoutRuntime })}
+                      {...(planRuntime === undefined ? {} : { planRuntime })}
+                      {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+                      {...(designFontRuntime === undefined ? {} : { designFontRuntime })}
+                      {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
+                      {...(videoRuntime === undefined ? {} : { videoRuntime })}
+                      {...(mapTileRuntime === undefined ? {} : { mapTileRuntime })}
+                      {...(documentEditRuntime === undefined ? {} : { documentEditRuntime })}
+                      agentEditing={isAgentEditing}
+                      {...(isStudioDocument ? { inlineStudio: true, compactStudio: hosted } : {})}
+                      {...(htmlFile === undefined
+                        ? {}
+                        : {
+                            onQuickExport: (format) => {
+                              void takeHtmlFile(format === "print-pdf" ? "print-pdf" : "save-html");
+                            },
+                          })}
+                      previewStress={previewStress}
+                      {...(props.onAttachContext !== undefined && selectedVersionId !== undefined
+                        ? {
+                            onAttachElement: ((target) => {
+                              props.onAttachContext?.(
+                                decodeCanvasContextSelection({
+                                  id: globalThis.crypto.randomUUID(),
+                                  canvasId: props.tab.canvasId,
+                                  versionId: selectedVersionId,
+                                  sequence: expectedSequence,
+                                  displayName: definition.title,
+                                  scope: "element",
+                                  target:
+                                    target.kind === "node"
+                                      ? {
+                                          kind: "node",
+                                          blockId: target.blockId,
+                                          nodeId: target.nodeId,
+                                          label: target.label,
+                                        }
+                                      : {
+                                          kind: "frame",
+                                          blockId: target.blockId,
+                                          frameId: target.frameId,
+                                          label: target.label,
+                                        },
+                                }),
+                              );
+                            }) satisfies CanvasAttachElementCallback,
+                          }
+                        : {})}
+                      choiceRuntime={choiceRuntime}
+                      {...(whiteboardRuntime === undefined ? {} : { whiteboardRuntime })}
+                      {...(pinToHome === undefined ? {} : { pinToHome })}
+                      {...(commentsAvailable
+                        ? {
+                            comments: {
+                              openCounts,
+                              openRowCounts,
+                              openNodeCounts,
+                              marks,
+                              onOpen: openCommentsOn,
+                            },
+                          }
+                        : {})}
+                    />
+                  </CanvasSelectionShownContext.Provider>
+                </CanvasSelectionAttemptsContext.Provider>
               </CanvasSelectionAskContext.Provider>
             </CanvasInlineReferencesContext.Provider>
           </DesignStudioHostContext.Provider>

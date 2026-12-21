@@ -3390,15 +3390,16 @@ kept identical, or answer in the thread and change nothing when the request
 is a question. The turn is queued in the Canvas's own thread, the way a
 comment reaches the agent, with the selected block as its context selection,
 and the bar says that it was sent or why the thread refused it. A press the
-thread did not confirm can be pressed again: the bar keeps one attempt for a
-selection and a request until it is sent, so the retry finds the turn the
-first press queued instead of queueing a second. It is offered
-only while the newest version is on screen, and the person's pending edits are
-saved before it sends, against the version they produce; when the save fails,
-nothing is sent. When the tab has followed a version made elsewhere, by the
-agent or another window, since the prompt opened, the held selection is not
-sent: the bar says the Canvas changed and asks the person to select again,
-and keeps their words. The bar adds no command, route, or field, so it needs no
+thread did not confirm can be pressed again: the Canvas tab keeps one attempt
+for each selection and request until it is sent, so the retry finds the turn
+the first press queued instead of queueing a second, even after the bar was
+drawn again. It is offered only while the newest version is on screen, and the
+person's pending edits are saved before it sends, against the version they
+produce; when the save fails, nothing is sent. When the tab has followed a
+version made elsewhere, by the agent or another window, or the person
+accepted the agent's suggestion, since the prompt opened, the held selection
+is not sent: the bar says the Canvas changed and asks the person to select
+again, and keeps their words. The bar adds no command, route, or field, so it needs no
 Canvas schema version (threat model row T21).
 
 ### Suggestions from the agent

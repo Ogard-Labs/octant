@@ -25,6 +25,7 @@ import { HomePinningContext, useHomePinningPort } from "../home/homePinningConte
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
 import { DesignStudio } from "./studio/DesignStudio";
 import { canvasFixture } from "./test-fixtures";
+import { CANVAS_SELECTION_STALE_MESSAGE } from "./selectionAsk/canvasSelectionAsk";
 import { DockBarTestHost } from "../shell/dockBarHost.test-support";
 import { installProseMirrorDom } from "./editor/proseMirrorDom.test-support";
 
@@ -4344,6 +4345,73 @@ describe("CanvasWorkspaceTab suggestions", () => {
     );
     // A stale head asks the host again for the suggestion as it now stands.
     await waitFor(() => expect(suggestions.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it("outdates a selection held before the person accepted the agent's suggestion", async () => {
+    const user = userEvent.setup();
+    const deck = {
+      schemaVersion: canvasFixture.schemaVersion,
+      blockId: "deck-1",
+      kind: "deck",
+      title: "Launch deck",
+      slides: [
+        { slideId: "a", blockId: "metric-1" },
+        { slideId: "b", blockId: "chart-1" },
+      ],
+    };
+    const withDeck = {
+      ...readyVersion,
+      version: {
+        ...readyVersion.version,
+        definition: { ...canvasFixture, blocks: [...canvasFixture.blocks, deck] },
+      },
+    } as Awaited<ReturnType<CanvasClient["get"]>>;
+    const scope = { mode: "chat" as const, threadId: canvasFixture.provenance.threadId as never };
+    const snapshot = { scope, version: 0 as never, paused: false, items: [] };
+    const queue = {
+      read: vi.fn(async () => snapshot),
+      execute: vi.fn(async (command: { readonly requestId: string }) => ({
+        status: "applied" as const,
+        requestId: command.requestId as never,
+        snapshot,
+      })),
+    };
+    let waiting = true;
+    const suggestions = vi.fn(async () => ({
+      kind: "ready" as const,
+      canvasId: quarterlyCanvasId,
+      sequence: waiting ? 1 : 2,
+      ...(waiting ? { suggestion: pending } : {}),
+    }));
+    const decideSuggestion = vi.fn(async () => {
+      waiting = false;
+      return {
+        kind: "accepted" as const,
+        canvasId: quarterlyCanvasId,
+        suggestionId: pending.suggestionId,
+        closed: true,
+        applied: { versionId: "a6000000-0000-4000-8000-000000000006", sequence: 2 },
+      };
+    });
+    const client = createCanvasClient(withDeck, undefined, {
+      suggestions,
+      decideSuggestion,
+    } as unknown as Partial<CanvasClient>);
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} queueClient={queue as never} />);
+
+    await user.click(await screen.findByRole("button", { name: "Ask the agent about slide 1" }));
+    await user.click(screen.getByRole("button", { name: "Ask…" }));
+    await user.keyboard("Make it warmer");
+    await user.click(screen.getByRole("button", { name: "Review" }));
+    const review = await screen.findByTestId("canvas-suggestion-review");
+    await within(review).findByText("Changes the title.");
+    await user.click(within(review).getByRole("button", { name: "Accept all" }));
+    await waitFor(() => expect(screen.queryByTestId("canvas-suggestion-review")).toBeNull());
+
+    await user.click(screen.getByRole("textbox", { name: "Ask the agent about slide 1" }));
+    await user.keyboard("{Enter}");
+    expect(await screen.findByText(CANVAS_SELECTION_STALE_MESSAGE)).toBeInTheDocument();
+    expect(queue.execute).not.toHaveBeenCalled();
   });
 
   it("reads the suggestion again when the agent replaced it before the decision", async () => {
