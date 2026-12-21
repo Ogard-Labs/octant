@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Schema } from "effect";
 import {
+  decodeCanvasBlockId,
   decodeCanvasId,
   decodeCanvasVersionId,
   type CanvasBlock,
@@ -25,6 +26,7 @@ import {
   CanvasExportApprovalId,
   decodeCanvasExportContribution,
   decodeCanvasExportPrepareRequest,
+  type CanvasExportFrameTheme,
   type CanvasExportRenderedOutput,
 } from "@octant/contracts/canvas-export";
 import {
@@ -33,7 +35,11 @@ import {
   decodeUtcTimestamp,
   type EventEnvelope,
 } from "@octant/contracts";
-import { canvasDeckSlideBlocks, canvasLookDesignSystem } from "@octant/domain";
+import {
+  canvasDeckSlideBlocks,
+  canvasLookDesignSystem,
+  defaultWorkspaceFrameTheme,
+} from "@octant/domain";
 import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
 import type { ExtensionEffectiveState } from "@octant/contracts/extensions";
@@ -1088,6 +1094,478 @@ describe("canvas export service", () => {
     expect(subject).not.toHaveProperty("designPages");
     expect(prepared.card.files).toHaveLength(2);
     expect(prepared.card.drawsDesignFrames).toBe(true);
+    connection.close();
+  });
+
+  it("draws a deck's slide as a PNG for a reader, the whole deck once for every slide", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "signups",
+        schemaVersion: 1,
+        kind: "metric",
+        label: "Weekly signups",
+        value: 1284,
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const doc: CanvasExportDocument = {
+      ...document(),
+      blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+      definition: deckDefinition(blocks),
+    };
+    const { service, eventStore, connection } = harness(undefined, {
+      doc,
+      renderer: fakeRenderer(requests),
+    });
+    const ask = (slideId: string, deckBlockId = "deck") =>
+      service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId(deckBlockId),
+        slideId,
+        frameTheme: undefined,
+      });
+    expect(await ask("b")).toEqual({
+      kind: "drawn",
+      png: Uint8Array.of(137, 80, 78, 71, 1),
+      position: 2,
+    });
+    expect(await ask("a")).toEqual({
+      kind: "drawn",
+      png: Uint8Array.of(137, 80, 78, 71, 0),
+      position: 1,
+    });
+    // One drawing of the version serves every slide a reader steps to.
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      format: "png",
+      theme: "light",
+      subject: { kind: "slides", deckBlockId: "deck" },
+    });
+    // A slide or deck the version does not hold is answered, not drawn.
+    expect(await ask("missing")).toMatchObject({ kind: "unavailable" });
+    expect(await ask("a", "signups")).toMatchObject({ kind: "unavailable" });
+    expect(requests).toHaveLength(1);
+    // Drawing a slide is a read: nothing is held for approval or journaled.
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
+  it("draws a slide that runs script from its running page, and its still for a share", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "orbit",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Orbit",
+        size: "slide",
+        runsScript: true,
+        frames: [
+          { frameId: "intro", title: "Intro", html: "<p>Intro</p>" },
+          {
+            frameId: "scene",
+            title: "Scene",
+            html: '<p id="count">0</p><script>document.getElementById("count").textContent = "1";</script>',
+          },
+        ],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "orbit", frameId: "scene" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, eventStore, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: fakeRenderer(requests),
+    });
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "drawn", position: 1 });
+    // The slide's page is the design's running page, started at the frame
+    // the slide shows, so the picture is its still.
+    const subject = requests[0]?.subject;
+    const pages = subject?.kind === "slides" ? (subject.designPages ?? []) : [];
+    expect(pages.map(({ blockId, frameId }) => ({ blockId, frameId }))).toEqual([
+      { blockId: "orbit", frameId: "scene" },
+    ]);
+    expect(pages[0]?.html).toContain('id="scene" data-start');
+    expect(pages[0]?.html).toContain('document.getElementById("count")');
+    // A share's still is the same drawing, named by its slide.
+    const stills = await service.shareStills({ canvasId, versionId }, [
+      { kind: "slide-still", deckBlockId: decodeCanvasBlockId("deck"), slideId: "a" as never },
+    ]);
+    expect([...stills.keys()]).toEqual(["slide-still:deck:a"]);
+    expect(stills.get("slide-still:deck:a")).toEqual(Uint8Array.of(137, 80, 78, 71, 0));
+    expect(requests).toHaveLength(1);
+    expect(eventStore.replay()).toEqual([]);
+    connection.close();
+  });
+
+  it("draws a share's stills from the blocks it carries, leaving a discarded direction behind", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "orbit",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Orbit",
+        size: "slide",
+        runsScript: true,
+        data: [{ name: "sales", blockId: "sales" }],
+        frames: [
+          {
+            frameId: "scene",
+            title: "Scene",
+            html: '<p id="total"></p><script>document.getElementById("total").textContent = "1";</script>',
+          },
+        ],
+      },
+      {
+        blockId: "sales",
+        schemaVersion: 1,
+        kind: "table",
+        columns: [
+          { id: "month", label: "Month", type: "text" },
+          { id: "revenue", label: "Revenue", type: "number" },
+        ],
+        rows: [["May", 987654]],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "orbit", frameId: "scene" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const definition = {
+      ...deckDefinition(blocks),
+      directions: [
+        {
+          directionId: "old-numbers",
+          name: "Old numbers",
+          status: "discarded",
+          origin: { versionId, sequence: 1, blockId: "sales" },
+          blockIds: ["sales"],
+        },
+      ],
+    } as unknown as CanvasDefinition;
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition,
+      },
+      renderer: fakeRenderer(requests),
+    });
+    const pageOf = (index: number) => {
+      const subject = requests[index]?.subject;
+      return subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
+    };
+    // A reader of the version draws the slide's page with the table it reads.
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "drawn", position: 1 });
+    expect(pageOf(0)).toContain("987654");
+    // A share leaves the discarded direction's table behind, and so does its still.
+    const stills = await service.shareStills({ canvasId, versionId }, [
+      { kind: "slide-still", deckBlockId: decodeCanvasBlockId("deck"), slideId: "a" as never },
+    ]);
+    expect([...stills.keys()]).toEqual(["slide-still:deck:a"]);
+    expect(requests).toHaveLength(2);
+    expect(pageOf(1)).not.toContain("987654");
+    const shared = requests[1]?.subject;
+    expect(
+      shared?.kind === "slides" ? shared.definition.blocks.map((block) => block.blockId) : [],
+    ).toEqual(["orbit", "churn", "deck"]);
+    connection.close();
+  });
+
+  it("draws a document design's slide from the frame it names alone", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "report",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Report",
+        size: "document",
+        runsScript: true,
+        frames: [
+          { frameId: "summary", title: "Summary", html: "<h1>Summary</h1>" },
+          {
+            frameId: "detail",
+            title: "Detail",
+            html: '<p id="detail">Detail</p><script>document.body.dataset.ready = "yes";</script>',
+          },
+        ],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "report", frameId: "detail" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: fakeRenderer(requests),
+    });
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toMatchObject({ kind: "drawn", position: 1 });
+    // The still is the frame the slide shows, as Present runs it, not the
+    // top of the document above it.
+    const subject = requests[0]?.subject;
+    const html = subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
+    expect(html).toContain('<div class="octant-frame" id="detail" data-start>');
+    expect(html).toContain(".octant-frame:not([data-start]) { display: none; }");
+    connection.close();
+  });
+
+  it("draws a workspace-themed running slide in the theme its picture is drawn in", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const blocks = [
+      {
+        blockId: "report",
+        schemaVersion: 52,
+        kind: "design",
+        title: "Report",
+        size: "document",
+        theme: "workspace",
+        runsScript: true,
+        frames: [
+          {
+            frameId: "summary",
+            title: "Summary",
+            html: '<h1>Summary</h1><script>document.body.dataset.ready = "yes";</script>',
+          },
+        ],
+      },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 52,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "report", frameId: "summary" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: fakeRenderer(requests),
+    });
+    const ask = (frameTheme: CanvasExportFrameTheme | undefined) =>
+      service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme,
+      });
+    const pageOf = (index: number) => {
+      const subject = requests[index]?.subject;
+      return subject?.kind === "slides" ? (subject.designPages?.[0]?.html ?? "") : "";
+    };
+    // A dark window's copy draws the page dark, as Present runs it there.
+    expect(await ask({ scheme: "dark", tokens: [["--oct-bg", "#101010"]] })).toMatchObject({
+      kind: "drawn",
+    });
+    expect(requests[0]?.theme).toBe("dark");
+    expect(pageOf(0)).toContain(":root { color-scheme: dark;");
+    expect(pageOf(0)).toContain("--oct-bg: #101010;");
+    // A light window's, or one that named no theme, draws it light, as the
+    // picture around it is drawn, never the dark a page with no theme takes.
+    await ask({ scheme: "light", tokens: [] });
+    expect(pageOf(1)).toContain(":root { color-scheme: light;");
+    await ask(undefined);
+    expect(requests[2]?.theme).toBe("light");
+    expect(pageOf(2)).toContain(":root { color-scheme: light;");
+    connection.close();
+  });
+
+  it("answers that a host with no browser cannot draw a slide", async () => {
+    const blocks = [
+      { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: {
+        available: async () => false,
+        renderPictures: async () => {
+          throw new Error("A host with no browser draws nothing.");
+        },
+      },
+    });
+    expect(
+      await service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId: "a",
+        frameTheme: undefined,
+      }),
+    ).toEqual({
+      kind: "unavailable",
+      message: "This computer has no browser to draw slides with.",
+    });
+    connection.close();
+  });
+
+  it("draws a deck once for every reader who asks while it is drawn, in the theme it resolves to", async () => {
+    const requests: CanvasExportPictureRequest[] = [];
+    const drawn = fakeRenderer(requests);
+    const held: Array<() => void> = [];
+    let refusing: "busy" | "timed-out" | undefined;
+    const blocks = [
+      { blockId: "signups", schemaVersion: 1, kind: "metric", label: "Weekly signups", value: 1 },
+      { blockId: "churn", schemaVersion: 1, kind: "metric", label: "Churn", value: 2 },
+      {
+        blockId: "deck",
+        schemaVersion: 26,
+        kind: "deck",
+        title: "Launch review",
+        slides: [
+          { slideId: "a", blockId: "signups" },
+          { slideId: "b", blockId: "churn" },
+        ],
+      },
+    ];
+    const { service, connection } = harness(undefined, {
+      doc: {
+        ...document(),
+        blocks: blocks as unknown as ReadonlyArray<CanvasBlock>,
+        definition: deckDefinition(blocks),
+      },
+      renderer: {
+        available: async () => true,
+        // Each drawing waits until the test lets it go, or is refused.
+        renderPictures: async (request) => {
+          if (refusing !== undefined) return { kind: "unavailable", reason: refusing };
+          await new Promise<void>((resolve) => held.push(resolve));
+          return drawn.renderPictures(request);
+        },
+      },
+    });
+    const ask = (slideId: string, frameTheme: CanvasExportFrameTheme | undefined) =>
+      service.slidePicture({
+        canvasId,
+        versionId,
+        deckBlockId: decodeCanvasBlockId("deck"),
+        slideId,
+        frameTheme,
+      });
+    // Two readers ask while the deck is drawn: they meet one drawing.
+    const first = ask("a", undefined);
+    const second = ask("b", undefined);
+    await vi.waitFor(() => expect(held).toHaveLength(1));
+    held[0]?.();
+    expect(await first).toMatchObject({ kind: "drawn", position: 1 });
+    expect(await second).toMatchObject({ kind: "drawn", position: 2 });
+    expect(requests).toHaveLength(1);
+    // No theme draws light, so light named with its tokens in another order is the same drawing.
+    const light = defaultWorkspaceFrameTheme("light");
+    expect(await ask("a", { scheme: "light", tokens: [...light.tokens].reverse() })).toMatchObject({
+      kind: "drawn",
+    });
+    expect(requests).toHaveLength(1);
+    expect(held).toHaveLength(1);
+    // A computer already drawing as many as may wait says so, and keeps nothing.
+    refusing = "busy";
+    const dark = { scheme: "dark" as const, tokens: [["--oct-bg", "#101010"] as const] };
+    expect(await ask("a", dark)).toEqual({
+      kind: "unavailable",
+      message: "This computer is drawing other pictures. Try again in a moment.",
+    });
+    // So does a drawing closed at its deadline, and that is not kept either.
+    refusing = "timed-out";
+    expect(await ask("a", dark)).toEqual({
+      kind: "unavailable",
+      message: "The browser took too long to draw this deck.",
+    });
+    refusing = undefined;
+    const again = ask("a", dark);
+    await vi.waitFor(() => expect(held).toHaveLength(2));
+    held[1]?.();
+    expect(await again).toMatchObject({ kind: "drawn" });
+    expect(requests).toHaveLength(2);
+    expect(requests[1]?.theme).toBe("dark");
     connection.close();
   });
 

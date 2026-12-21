@@ -2,9 +2,18 @@ import { cn } from "../shadcn/utils";
 
 /**
  * What a dot says. `neutral` is resting or unknown, `active` is running or
- * connected with nothing to report, and the rest are the status roles.
+ * connected with nothing to report, `progress` is work under way in the status
+ * table's in-progress blue (a running prototype), and the rest are the status
+ * roles.
  */
-export type OctantStatusTone = "neutral" | "active" | "success" | "warning" | "danger" | "accent";
+export type OctantStatusTone =
+  | "neutral"
+  | "active"
+  | "progress"
+  | "success"
+  | "warning"
+  | "danger"
+  | "accent";
 
 export interface OctantStatusDotProps {
   readonly tone?: OctantStatusTone;

@@ -472,6 +472,35 @@ describe("public links", () => {
     expect(withAction.service.calls).toEqual([]);
   });
 
+  it("carries a running frame's JSX beside it as the plain script the host's transform makes", async () => {
+    const counter = {
+      blockId: "counter",
+      schemaVersion: 53,
+      kind: "design",
+      title: "Counter",
+      size: "phone",
+      runsScript: true,
+      libraries: ["react"],
+      frames: [
+        {
+          frameId: "start",
+          title: "Start",
+          html: '<div id="root"></div><script type="text/jsx">ReactDOM.createRoot(root).render(<b>1</b>);</script>',
+        },
+      ],
+    };
+    const h = harness({ doc: canvas([counter]) });
+    h.turnOn();
+    const document = (await approvedInput(h)).document;
+    const shared = document.blocks[0];
+    if (shared?.kind !== "design") throw new Error("Expected the design.");
+    // The author's JSX stays as written; the card shows the script beside it.
+    expect(shared.frames[0]?.html).toContain('type="text/jsx"');
+    expect(shared.frames[0]?.runningHtml).toContain("React.createElement");
+    expect(shared.frames[0]?.runningHtml).not.toContain("text/jsx");
+    expect(document.shareSchemaVersion).toBe(36);
+  });
+
   it("refuses to publish from a paired device, at prepare and at approval", async () => {
     const h = harness();
     h.turnOn();

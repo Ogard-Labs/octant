@@ -338,7 +338,25 @@ describe("a Canvas HTML file", () => {
     expect(() => decodeCanvasHtmlFileRequest({ ...request, form: "frame-png" })).toThrow();
     expect(() => decodeCanvasHtmlFileRequest({ ...request, frame })).toThrow();
     expect(() =>
+      decodeCanvasHtmlFileRequest({
+        ...picture,
+        slide: { deckBlockId: "review", slideId: "revenue" },
+      }),
+    ).toThrow();
+    expect(() =>
       decodeCanvasHtmlFileRequest({ ...picture, frame: { ...frame, frameId: "../x" } }),
+    ).toThrow();
+  });
+
+  it("asks for one deck slide as a picture only by naming it with the slide form", () => {
+    const slide = { deckBlockId: "review", slideId: "revenue" };
+    const asked = { ...request, form: "slide-png", slide };
+    expect(decodeCanvasHtmlFileRequest(asked)).toEqual(asked);
+    expect(() => decodeCanvasHtmlFileRequest({ ...request, form: "slide-png" })).toThrow();
+    expect(() => decodeCanvasHtmlFileRequest({ ...request, slide })).toThrow();
+    expect(() => decodeCanvasHtmlFileRequest({ ...request, form: "docx", slide })).toThrow();
+    expect(() =>
+      decodeCanvasHtmlFileRequest({ ...asked, slide: { ...slide, notes: "Pause here." } }),
     ).toThrow();
   });
 

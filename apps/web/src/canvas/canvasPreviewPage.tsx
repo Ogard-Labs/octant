@@ -73,6 +73,9 @@ const decodeDesignPages = Schema.decodeUnknownSync(
   Schema.Array(
     Schema.Struct({
       blockId: CanvasBlockId,
+      // A deck's slide that runs script has a page of its own, started at
+      // the frame the slide shows.
+      frameId: Schema.optional(Schema.String),
       path: Schema.String.pipe(Schema.check(Schema.isPattern(/^\/design-page\/\d{1,3}$/))),
     }),
   ),
@@ -139,8 +142,12 @@ function readInput(): CanvasPreviewReading {
     };
     const pages = decodeDesignPages(record.designPages ?? []);
     const designRun: DesignRunRuntime = {
-      start: async (blockId) => {
-        const page = pages.find((entry) => String(entry.blockId) === blockId);
+      start: async (blockId, frameId) => {
+        const page = pages.find(
+          (entry) =>
+            String(entry.blockId) === blockId &&
+            (entry.frameId === undefined || frameId === undefined || entry.frameId === frameId),
+        );
         return page === undefined
           ? { kind: "refused", reason: "This preview holds no page for that prototype." }
           : { kind: "ready", url: page.path };
@@ -209,6 +216,7 @@ function CanvasPreviewPage({ input }: { readonly input: CanvasPreviewInput }) {
               deckBlockId={input.deckBlockId}
               definition={input.definition}
               designAssetRuntime={input.designAssets}
+              designRunRuntime={input.designRun}
             />
           )}
         </main>

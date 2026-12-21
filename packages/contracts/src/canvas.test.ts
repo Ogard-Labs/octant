@@ -70,6 +70,8 @@ import {
   CANVAS_MAX_CHART_STORY_STEPS,
   CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION,
   CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION,
+  CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+  CANVAS_REVEAL_KIT_SCHEMA_VERSION,
   CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
   canvasSpreadsheetNameIsValid,
   CANVAS_MAX_BULLET_BANDS,
@@ -2434,9 +2436,9 @@ describe("tabs and columns layout groups", () => {
     expect(CANVAS_CHART_STORY_SCHEMA_VERSION).toBe(CANVAS_CHANGE_CHARTS_SCHEMA_VERSION + 1);
     expect(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION).toBe(CANVAS_CHART_STORY_SCHEMA_VERSION + 1);
     expect(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION).toBe(CANVAS_SHEET_SUMMARIES_SCHEMA_VERSION + 1);
-    expect(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION).toBe(
-      CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1,
-    );
+    expect(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION).toBe(CANVAS_WHITEBOARD_IMAGES_SCHEMA_VERSION + 1);
+    expect(CANVAS_REVEAL_KIT_SCHEMA_VERSION).toBe(CANVAS_RUNNING_SLIDES_SCHEMA_VERSION + 1);
+    expect(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION).toBe(CANVAS_REVEAL_KIT_SCHEMA_VERSION + 1);
     expect(CANVAS_SCHEMA_VERSION).toBe(CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION);
   });
 
@@ -4489,7 +4491,140 @@ describe("a sheet's named ranges and summaries at version 50", () => {
   });
 });
 
-describe("a flow transition's motion at version 52", () => {
+describe("an interactive slide at version 52", () => {
+  const runner = {
+    blockId: "orbit",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Orbit",
+    size: "slide" as const,
+    runsScript: true,
+    frames: [
+      {
+        frameId: "scene",
+        title: "Scene",
+        html: '<p id="count">0</p><script>document.body.dataset.ready = "yes";</script>',
+      },
+    ],
+  };
+  // A deck holds at least two slides: the running one and a static one.
+  const still = {
+    blockId: "still",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Still",
+    size: "slide" as const,
+    frames: [{ frameId: "scene", title: "Scene", html: "<p>Still</p>" }],
+  };
+  const deck = {
+    blockId: "talk",
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    kind: "deck" as const,
+    title: "Talk",
+    slides: [
+      { slideId: "one", blockId: "orbit", frameId: "scene" },
+      { slideId: "two", blockId: "still", frameId: "scene" },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_RUNNING_SLIDES_SCHEMA_VERSION,
+    title: "Talk",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a slide that shows a running design at version 52 and refuses it in a document that declares 51", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [runner, still, deck] }).blocks).toEqual([
+      runner,
+      still,
+      deck,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 51,
+        blocks: [
+          { ...runner, schemaVersion: 51 },
+          { ...still, schemaVersion: 51 },
+          { ...deck, schemaVersion: 51 },
+        ],
+      }),
+    ).toThrow(
+      "A deck slide that shows a design that runs script requires Canvas schema version 52.",
+    );
+  });
+
+  it("leaves a running design that no slide shows, and a deck of static designs, at their own floors", () => {
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 51,
+        blocks: [
+          { ...runner, schemaVersion: 51 },
+          { ...still, schemaVersion: 51 },
+          {
+            ...deck,
+            schemaVersion: 51,
+            slides: [
+              { slideId: "one", blockId: "still", frameId: "scene" },
+              { slideId: "two", blockId: "still", frameId: "scene" },
+            ],
+          },
+        ],
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("reveal.js from the kit at version 53", () => {
+  const slideshow = {
+    blockId: "talk",
+    schemaVersion: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    kind: "design" as const,
+    title: "Talk",
+    size: "slide" as const,
+    runsScript: true,
+    libraries: ["reveal" as const],
+    frames: [
+      {
+        frameId: "show",
+        title: "Show",
+        html: '<div class="reveal"><div class="slides"><section>One</section><section>Two</section></div></div><script>Reveal.initialize({ hash: false });</script>',
+      },
+    ],
+  };
+  const document = {
+    schemaVersion: CANVAS_REVEAL_KIT_SCHEMA_VERSION,
+    title: "Talk",
+    provenance,
+    sourceManifest: [],
+  } as const;
+
+  it("decodes a design that names reveal.js at version 53 and refuses it in a document that declares 52", () => {
+    expect(decodeCanvasDefinition({ ...document, blocks: [slideshow] }).blocks).toEqual([
+      slideshow,
+    ]);
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 52,
+        blocks: [{ ...slideshow, schemaVersion: 52 }],
+      }),
+    ).toThrow("reveal.js in the kit requires Canvas schema version 53.");
+  });
+
+  it("leaves the kit's other libraries at their own floor", () => {
+    expect(() =>
+      decodeCanvasDefinition({
+        ...document,
+        schemaVersion: 52,
+        blocks: [{ ...slideshow, schemaVersion: 52, libraries: ["d3" as const] }],
+      }),
+    ).not.toThrow();
+  });
+});
+
+describe("a flow transition's motion at version 54", () => {
   const screen = (blockId: string, title: string) => ({
     blockId,
     schemaVersion: CANVAS_FLOW_TRANSITIONS_SCHEMA_VERSION,
@@ -4526,24 +4661,24 @@ describe("a flow transition's motion at version 52", () => {
   });
   const screens = [screen("welcome-screen", "Welcome"), screen("done-screen", "Done")];
 
-  it("decodes a fade or a push at version 52 and refuses either in a document that declares 51", () => {
+  it("decodes a fade or a push at version 54 and refuses either in a document that declares 53", () => {
     for (const transition of ["fade", "push"]) {
       expect(
-        decodeCanvasDefinition(document([...screens, flow(transition)], 52)).blocks[2],
+        decodeCanvasDefinition(document([...screens, flow(transition)], 54)).blocks[2],
       ).toMatchObject({ edges: [{ transition }] });
-      expect(() => decodeCanvasDefinition(document([...screens, flow(transition)], 51))).toThrow(
-        "A flow transition's motion requires Canvas schema version 52.",
+      expect(() => decodeCanvasDefinition(document([...screens, flow(transition)], 53))).toThrow(
+        "A flow transition's motion requires Canvas schema version 54.",
       );
     }
-    // A flow without one, the cut every older flow makes, decodes at 51.
-    expect(decodeCanvasDefinition(document([...screens, flow(undefined)], 51)).blocks).toHaveLength(
+    // A flow without one, the cut every older flow makes, decodes at 53.
+    expect(decodeCanvasDefinition(document([...screens, flow(undefined)], 53)).blocks).toHaveLength(
       3,
     );
   });
 
   it("refuses a transition it does not draw", () => {
-    expect(() => decodeCanvasDefinition(document([...screens, flow("spin")], 52))).toThrow();
-    expect(() => decodeCanvasDefinition(document([...screens, flow("none")], 52))).toThrow();
+    expect(() => decodeCanvasDefinition(document([...screens, flow("spin")], 54))).toThrow();
+    expect(() => decodeCanvasDefinition(document([...screens, flow("none")], 54))).toThrow();
   });
 });
 

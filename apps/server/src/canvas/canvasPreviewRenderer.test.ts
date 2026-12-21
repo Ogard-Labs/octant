@@ -1,13 +1,15 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   CANVAS_SCHEMA_VERSION,
   decodeCanvasBlockId,
   decodeCanvasDefinition,
 } from "@octant/contracts/canvas";
 import {
+  CANVAS_PICTURE_DRAWING_DEADLINE_MS,
+  CANVAS_PICTURE_DRAWINGS_WAITING,
   CANVAS_PREVIEW_BROWSER_ARGS,
   CANVAS_PREVIEW_ORIGIN,
   canvasExportPrintSheetsPage,
@@ -168,6 +170,275 @@ describe("canvas preview page input", () => {
       ).resolves.toEqual({ kind: "unavailable", reason: "failed" });
     } finally {
       await rm(assets, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("a preview's watch on running designs under Reduce motion", () => {
+  /**
+   * A preview page that says it is ready and drew three running designs,
+   * and a page of each design's own that moves as its name says: `orbit`
+   * keeps a CSS animation, `clock` repaints by script, `calm` holds still.
+   * The page at `silent`, if named, never answers what still runs.
+   */
+  function watchedBrowser(log: string[], silent?: number) {
+    const hosts = ["orbit", "clock", "calm"].map((blockId) => ({
+      getAttribute: async () => blockId,
+      locator: () => ({ elementHandles: async () => [] }),
+    }));
+    const preview = {
+      goto: async () => undefined,
+      waitForSelector: async () => undefined,
+      getAttribute: async (_selector: string, name: string) =>
+        name === "data-canvas-preview" ? "ready" : null,
+      waitForTimeout: async () => undefined,
+      // The designs' frames are drawn and loaded already.
+      frames: () => [],
+      locator: (selector: string) =>
+        selector === ".canvas-preview-page"
+          ? { boundingBox: async () => ({ x: 0, y: 0, width: 400, height: 300 }) }
+          : { all: async () => hosts, count: async () => 0 },
+      screenshot: async () => new Uint8Array([9]),
+    };
+    let opened = 0;
+    const probe = () => {
+      let position = -1;
+      let pictures = 0;
+      return {
+        emulateMedia: async (options: { readonly reducedMotion?: string }) => {
+          log.push(`emulate ${String(options.reducedMotion)}`);
+        },
+        goto: async (url: string) => {
+          position = canvasPreviewDesignPageIndex(url) ?? -1;
+          log.push(`open page ${String(position)}`);
+        },
+        waitForTimeout: async () => undefined,
+        screenshot: async () => {
+          pictures += 1;
+          return Buffer.from([position === 2 ? pictures : 1]);
+        },
+        evaluate: () => {
+          log.push(`ask page ${String(position)}`);
+          return position === silent
+            ? new Promise<never>(() => undefined)
+            : Promise.resolve(position === 0 ? ["spin", 42, "", "  "] : []);
+        },
+        close: async () => {
+          log.push(`close page ${String(position)}`);
+        },
+      };
+    };
+    return {
+      newContext: async () => ({
+        route: async () => undefined,
+        newPage: async () => {
+          opened += 1;
+          return opened === 1 ? preview : probe();
+        },
+        close: async () => {
+          log.push("close context");
+        },
+      }),
+      close: async () => {
+        log.push("close browser");
+      },
+    };
+  }
+
+  it("names what still moves in each design, watching each design's first page once", async () => {
+    const assets = await mkdtemp(join(tmpdir(), "octant-canvas-preview-"));
+    const log: string[] = [];
+    try {
+      await mkdir(join(assets, "canvas-preview"));
+      await writeFile(
+        join(assets, "canvas-preview", "canvas-preview.html"),
+        "<html><head></head><body></body></html>",
+      );
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: assets,
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        launch: async () => watchedBrowser(log) as never,
+      });
+      const outcome = await renderer.render({
+        definition,
+        width: 400,
+        theme: "light",
+        placement: "document",
+        designPages: [
+          { blockId: "orbit", html: "<p>orbit</p>" },
+          { blockId: "orbit", frameId: "second", html: "<p>orbit again</p>" },
+          { blockId: "clock", html: "<p>clock</p>" },
+          { blockId: "calm", html: "<p>calm</p>" },
+        ],
+      });
+      if (outcome.kind !== "rendered") throw new Error("expected a picture");
+      const motion = Object.fromEntries(
+        outcome.designs.map((design) => [design.blockId, design.reducedMotion]),
+      );
+      expect(motion).toEqual({
+        orbit: { animations: ["spin"], repaints: false },
+        clock: { animations: [], repaints: true },
+        calm: undefined,
+      });
+      // Each design's first page is opened once, with Reduce motion on.
+      expect(log.filter((line) => line.startsWith("open page")).toSorted()).toEqual([
+        "open page 0",
+        "open page 2",
+        "open page 3",
+      ]);
+      expect(log.filter((line) => line.startsWith("emulate"))).toEqual([
+        "emulate reduce",
+        "emulate reduce",
+        "emulate reduce",
+      ]);
+    } finally {
+      await rm(assets, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves out a design whose page never answers, and still closes the browser", async () => {
+    const assets = await mkdtemp(join(tmpdir(), "octant-canvas-preview-"));
+    const log: string[] = [];
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await mkdir(join(assets, "canvas-preview"));
+      await writeFile(
+        join(assets, "canvas-preview", "canvas-preview.html"),
+        "<html><head></head><body></body></html>",
+      );
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: assets,
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        // `orbit`'s page is busy in its own script and never answers.
+        launch: async () => watchedBrowser(log, 0) as never,
+      });
+      const rendering = renderer.render({
+        definition,
+        width: 400,
+        theme: "light",
+        placement: "document",
+        designPages: [
+          { blockId: "orbit", html: "<p>orbit</p>" },
+          { blockId: "orbit", frameId: "second", html: "<p>orbit again</p>" },
+          { blockId: "clock", html: "<p>clock</p>" },
+          { blockId: "calm", html: "<p>calm</p>" },
+        ],
+      });
+      await vi.waitFor(() => expect(log).toContain("ask page 0"));
+      await vi.advanceTimersByTimeAsync(2_000);
+      const outcome = await rendering;
+      if (outcome.kind !== "rendered") throw new Error("expected a picture");
+      const motion = Object.fromEntries(
+        outcome.designs.map((design) => [design.blockId, design.reducedMotion]),
+      );
+      expect(motion).toEqual({
+        orbit: undefined,
+        clock: { animations: [], repaints: true },
+        calm: undefined,
+      });
+      expect(log).toContain("close page 0");
+      expect(log.slice(-2)).toEqual(["close context", "close browser"]);
+    } finally {
+      vi.useRealTimers();
+      await rm(assets, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("picture drawings", () => {
+  it("draws one request at a time, lets a few wait in turn, and refuses one past them as busy", async () => {
+    const waiting: Array<() => void> = [];
+    let drawing = 0;
+    let mostAtOnce = 0;
+    const renderer = createPlaywrightCanvasPreviewRenderer({
+      webAssetsPath: "/nonexistent/web/dist",
+      executableCandidates: ["/nonexistent/chromium"],
+      executable: async () => true,
+      // Each drawing holds its browser until the test lets it go, then fails.
+      launch: async () => {
+        drawing += 1;
+        mostAtOnce = Math.max(mostAtOnce, drawing);
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        drawing -= 1;
+        throw new Error("Let go by the test.");
+      },
+    });
+    const ask = () =>
+      renderer.renderPictures({
+        format: "png",
+        theme: "light",
+        subject: {
+          kind: "frames",
+          frames: [{ page: "<p>a</p>", sandbox: "", width: 10, height: 10 }],
+        },
+      });
+    const asked = Array.from({ length: CANVAS_PICTURE_DRAWINGS_WAITING + 1 }, ask);
+    await vi.waitFor(() => expect(waiting).toHaveLength(1));
+    // One drawing runs and the rest wait for it, so one more is refused at once.
+    await expect(ask()).resolves.toEqual({ kind: "unavailable", reason: "busy" });
+    for (let turn = 1; turn <= asked.length; turn += 1) {
+      await vi.waitFor(() => expect(waiting).toHaveLength(turn));
+      waiting[turn - 1]?.();
+    }
+    for (const outcome of await Promise.all(asked)) {
+      expect(outcome).toEqual({ kind: "unavailable", reason: "failed" });
+    }
+    expect(mostAtOnce).toBe(1);
+    // With none waiting, the next is drawn rather than refused.
+    const next = ask();
+    await vi.waitFor(() => expect(waiting).toHaveLength(asked.length + 1));
+    waiting.at(-1)?.();
+    await expect(next).resolves.toEqual({ kind: "unavailable", reason: "failed" });
+  });
+
+  it("closes a drawing's browser at its deadline, answers timed out, and gives the next its turn", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      let launches = 0;
+      let contextsAsked = 0;
+      const closed: number[] = [];
+      const renderer = createPlaywrightCanvasPreviewRenderer({
+        webAssetsPath: "/nonexistent/web/dist",
+        executableCandidates: ["/nonexistent/chromium"],
+        executable: async () => true,
+        // The first browser never gets its page open; the next fails at once.
+        launch: async () => {
+          launches += 1;
+          const id = launches;
+          if (id > 1) throw new Error("Refused by the test.");
+          return {
+            newContext: () => {
+              contextsAsked += 1;
+              return new Promise<never>(() => undefined);
+            },
+            close: async () => {
+              closed.push(id);
+            },
+          } as never;
+        },
+      });
+      const ask = () =>
+        renderer.renderPictures({
+          format: "png",
+          theme: "light",
+          subject: {
+            kind: "frames",
+            frames: [{ page: "<p>a</p>", sandbox: "", width: 10, height: 10 }],
+          },
+        });
+      const stuck = ask();
+      const next = ask();
+      await vi.waitFor(() => expect(contextsAsked).toBe(1));
+      await vi.advanceTimersByTimeAsync(CANVAS_PICTURE_DRAWING_DEADLINE_MS);
+      await expect(stuck).resolves.toEqual({ kind: "unavailable", reason: "timed-out" });
+      // Its browser was closed before the turn passed on.
+      expect(closed).toEqual([1]);
+      await expect(next).resolves.toEqual({ kind: "unavailable", reason: "failed" });
+      expect(launches).toBe(2);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
@@ -357,6 +628,89 @@ describe("picture export of a design", () => {
         await rm(assets, { recursive: true, force: true });
       }
     }
+
+    it("counts a running slide's settle from when its page has loaded, not from when the deck is ready", async () => {
+      const log: string[] = [];
+      let load: () => void = () => undefined;
+      const runningPage = {
+        url: () => `${CANVAS_PREVIEW_ORIGIN}/design-page/0`,
+        // The page loads late, after the deck around it said it was ready.
+        waitForLoadState: async () => {
+          log.push("wait for the running page");
+          await new Promise<void>((resolve) => {
+            load = resolve;
+          });
+          log.push("running page loaded");
+        },
+      };
+      const tab = {
+        goto: async () => undefined,
+        waitForSelector: async () => undefined,
+        getAttribute: async () => "ready",
+        frames: () => [{ url: () => `${CANVAS_PREVIEW_ORIGIN}/canvas-preview.html` }, runningPage],
+        waitForTimeout: async (ms: number) => {
+          log.push(`settle ${String(ms)}`);
+        },
+        waitForFunction: async () => {
+          log.push("frames settled");
+        },
+        locator: (selector: string) => ({
+          count: async () => 1,
+          nth: () => ({
+            screenshot: async () => {
+              log.push(`screenshot ${selector}`);
+              return new Uint8Array([1]);
+            },
+          }),
+        }),
+      };
+      const assets = await mkdtemp(join(tmpdir(), "octant-canvas-export-"));
+      try {
+        await mkdir(join(assets, "canvas-preview"));
+        await writeFile(
+          join(assets, "canvas-preview", "canvas-preview.html"),
+          "<html><head></head><body></body></html>",
+        );
+        const renderer = createPlaywrightCanvasPreviewRenderer({
+          webAssetsPath: assets,
+          executableCandidates: ["/nonexistent/chromium"],
+          executable: async () => true,
+          launch: async () =>
+            ({
+              newContext: async () => ({
+                route: async () => undefined,
+                newPage: async () => tab,
+                close: async () => undefined,
+              }),
+              close: async () => undefined,
+            }) as never,
+        });
+        const drawing = renderer.renderPictures({
+          format: "png",
+          theme: "light",
+          subject: {
+            kind: "slides",
+            definition,
+            deckBlockId: decodeCanvasBlockId("review"),
+            designPages: [{ blockId: "orbit", html: "<p>orbit</p>" }],
+          },
+        });
+        await vi.waitFor(() => expect(log).toContain("wait for the running page"));
+        // Until the page has loaded its settle has not begun, and nothing is cut.
+        expect(log).toEqual(["wait for the running page"]);
+        load();
+        await expect(drawing).resolves.toMatchObject({ kind: "rendered" });
+        expect(log).toEqual([
+          "wait for the running page",
+          "running page loaded",
+          "settle 800",
+          "frames settled",
+          "screenshot .canvas-deck-print__slide",
+        ]);
+      } finally {
+        await rm(assets, { recursive: true, force: true });
+      }
+    });
 
     it("cuts a 1920 by 1080 picture of each slide once the frames have settled", async () => {
       const log: string[] = [];

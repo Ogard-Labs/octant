@@ -63,6 +63,7 @@ import {
   canvasHasRunningDesign,
 } from "./canvasBoardEdits";
 import { CanvasBoardEditor } from "./CanvasBoardEditor";
+import { CanvasDeckView } from "./CanvasDeckView";
 import { CanvasWhiteboardView } from "./CanvasWhiteboardView";
 import { copyCanvasSnapshot } from "./canvasSnapshot";
 import { reconcileChoiceAnswersState, type ChoiceAnswersSnapshot } from "./canvasChoiceState";
@@ -1423,6 +1424,20 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
       <ListSection title={block.title ?? "Chart"}>
         <ListNote last text={`Chart (${block.chartType})`} tone={colors.textSecondary} />
       </ListSection>
+    );
+  }
+  if (block.kind === "deck") {
+    return (
+      <CanvasDeckView
+        blocks={props.blocks ?? []}
+        canvasId={props.canvasId}
+        deck={block}
+        renderBlock={(slideBlock) => (
+          <CanvasBlockBody {...props} block={slideBlock} editable={false} />
+        )}
+        transport={props.transport}
+        versionId={props.versionId}
+      />
     );
   }
   return (

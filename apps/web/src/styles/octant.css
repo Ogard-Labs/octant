@@ -2251,6 +2251,10 @@ html[data-octant-window-inactive="true"] .octant-switch[data-checked],
   background: color-mix(in oklab, var(--oct-fg) 45%, transparent);
 }
 
+.octant-status-dot[data-tone="progress"] {
+  background: var(--oct-in-progress);
+}
+
 .octant-status-dot[data-tone="success"] {
   background: var(--oct-success);
 }

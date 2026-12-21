@@ -97,6 +97,12 @@ These rules hold for every phase and are not reopened by any slice:
   Code scratch command at decode time can take the legacy Work path. A
   refusal leaves the draft in place. Never switch computers or retry a
   policy refusal under a different thread kind.
+  If the first Code send loses its reply, the open app keeps the operation
+  with that draft, including when Back hides it or a prompt link displaces
+  it. On the same pairing, sending the unchanged draft checks the original
+  operation first. Keep its private folder, checkout choice, model settings
+  and files. Check current device access before each attempt. Editing the
+  request starts a new operation. The retry state stays in memory.
   Older folderless drafts, explicit links and the share sheet keep their
   original routes. A session without a private folder option can still use
   **No working folder** where the host allows a Chat. This does not turn

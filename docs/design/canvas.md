@@ -372,9 +372,11 @@ types, and at version 49 (share version 30) a chart's data `story` (see
 version 31) a spreadsheet's named ranges, its `names`, and a sheet's
 `summaries` (see [Working a sheet](#working-a-sheet)), and at version 51
 (share version 32) a picture on a whiteboard (see
-[Whiteboard block](#whiteboard-block)), and at version 52 a flow edge's
-`transition` (see [Flow blocks](#flow-blocks); a share drops it, as it drops a
-deck's, and needs no new share version), so a
+[Whiteboard block](#whiteboard-block)), and at version 52 (share version 34)
+a deck slide that shows a design that runs script (see
+[Interactive slides](#interactive-slides)), and at version 53 (share version 35) reveal.js in the [library kit](#the-library-kit) (share version 36, with no Canvas version of its own, carries a running frame's JSX as plain script for a public link), and at
+version 54 a flow edge's `transition` (see [Flow blocks](#flow-blocks); a
+share drops it, as it drops a deck's, and needs no new share version), so a
 document that declares an earlier version and
 carries one is refused as a declared future version. Version 39 (share
 version 25) adds a document's `document` setup and a block's `figure` (see
@@ -571,8 +573,12 @@ exactly as brands did before looks.
   and the faces. Text, callouts, metrics, progress, status, charts, tables,
   diagrams, maps, plans, and math therefore draw in the look whatever the
   window's theme, and a formula keeps its math face. The window loads the
-  look's faces from the app's own files. A deck's Present view and pinned
-  blocks follow, and typed text takes the article's heading ladder
+  look's faces from the app's own files. A deck's slides in Present, in the
+  presenter's next-slide view and in the audience's window, and pinned
+  blocks, follow; Present's bar, the stage around its slide, the presenter's
+  panel and the notes are the app's own and follow its theme, so a light look
+  in the dark theme no longer paints the bar light under the theme's light
+  inks. Typed text takes the article's heading ladder
   ([Canvas visuals](canvas-visuals.md#design-frame-kit)).
 - **Charts.** Every chart type draws its series in the look's chart colours,
   in the order [Canvas visuals](canvas-visuals.md#data-visualisation) sets:
@@ -1200,7 +1206,16 @@ in a frame (4.5:1, or 3:1 for large text; text over an image or gradient is
 left unmeasured), and a `design-script-error` warning for each of the first
 uncaught errors a running design threw as it loaded (the preview page records
 them from the bridge itself, because the app's list under a prototype keeps
-only the latest few). Every design the page drew is read; if reading them
+only the latest few). Each running design's first page, up to four, is also
+opened alone with Reduce motion emulated, in the preview's own contained
+browser; after the same settle it is pictured twice 600 ms apart and asked
+which animations and transitions still run, and a page that keeps one (a
+CSS animation by name, a transition by property, at most eight, each cut
+to 80 characters) or whose picture changed gets a
+`design-moves-under-reduced-motion` warning, so the agent honours
+`prefers-reduced-motion`. A page that did not load, or did not answer within
+2 seconds (a page busy in its own script never does), is left out.
+The warning is in `preview`'s result alone. Every design the page drew is read; if reading them
 passes its time budget, each remaining design gets a `design-not-measured`
 warning rather than being left out as if it were clean. A design with a frame
 that did not answer gets the same warning, beside the warnings of its frames
@@ -1808,7 +1823,7 @@ blocks authored up to Canvas version 23; the flow holds references and typed
 values, so no new markup acknowledgement exists. The `app-flow` recipe starts
 from typed screens: a mockup slot and a flow slot that names them.
 
-**Transitions** (Canvas schema version 52). An edge may set `transition` to
+**Transitions** (Canvas schema version 54). An edge may set `transition` to
 `fade` or `push`, the motion its target screen enters with; absent is a cut,
 and any other value is refused by the decoder, as a document declaring an
 earlier version that carries one is. The board writes the motion after the
@@ -1827,8 +1842,8 @@ cuts. The entrances keep the same two reduced-motion guards, and the site
 clips its own section while a screen pushes in, so nothing beside it scrolls;
 the Markdown export names the motion at the end of the transition's line. The motion is presentation alone: it grants nothing,
 journals nothing beyond the edge, and a share drops it with the deck's
-transition, so a shared or public flow moves as cuts and the share keeps
-share version 32, naming a version 52 block as version 51.
+transition, so a shared or public flow moves as cuts, the flow needs no
+share version of its own, and a share names a version 54 block as version 53.
 
 **Linking on the board.** Where the surface can edit the Canvas (the board
 can be dragged and the person's document revision is offered), each screen
@@ -1874,9 +1889,9 @@ Studio's Prototype tab sets it and draws the link from the layer's handle
 ## Deck blocks
 
 A `deck` block (Canvas schema version 25) presents the document's own blocks
-as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`; a
-design that runs script is refused, exactly as a flow's screen refuses one —
-a deck presents finished screens, and a running frame keeps its own Run), a
+as one ordered set of 2 to 24 slides: a design's frame (named by `frameId`;
+from version 52 also a design that runs script, as an
+[interactive slide](#interactive-slides)), a
 mockup's screen (named by `variantId` when the mockup declares variants),
 or a chart, table, metric, progress, or status block (from version 37 also
 the blocks [below](#slides-in-a-layout-builds-and-the-presenter-view)), each
@@ -1901,7 +1916,7 @@ block id the document has not taken and refuses a Canvas with too little to
 present as `nothing-to-present`. The domain policy names each refusal
 (`dangling-deck-slide`, `deck-slide-kind-refused`, `duplicate-deck-slide`,
 `deck-slide-frame-missing`, `deck-slide-variant-missing`,
-`deck-slide-design-refused`, and the slides budget). The reading order places
+`deck-build-running-slide`, and the slides budget). The reading order places
 a deck's slides inside it, so a placed block never reads twice; the Markdown
 and HTML export read the deck's title and then each shown block, and the
 artifact thumbnail and SVG sidecar draw each shown block as it would draw it
@@ -1984,11 +1999,46 @@ export record it cannot read, as it skips any. A share carries the
 deck whole at share version 14 except its
 notes, which a shared deck walks without; from share version 23 it carries
 each slide's title, takeaway, and layout and the deck's header and footer, and
-never its builds or transition, so a share draws each slide finished; the `data-deck` recipe starts from
+never its transition; from share version 33 it carries each slide's builds,
+except a build on a table row, whose rows a share carries without their ids,
+so the share viewer's Present steps through them and the public link steps
+through them by its links
+([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
+A share before version 33 draws each slide finished; the `data-deck` recipe starts from
 the document's own numbers. Share versions 12 (flow), 13 (mockup library), and
 14 (deck) each need the share kit synced and the public share service deployed
 before a desktop release publishes them, as
 [Canvas public links](canvas-public-links.md#the-service) requires.
+
+**On the phone and as one picture.** The phone shows a deck as its slides,
+one at a time, with Previous and Next and the slide's place ("Slide 2 of
+5"). Each slide is the picture the computer draws of it: the reader file
+route (`POST /api/canvas/html-file`) answers its `slide-png` form, which
+names a deck of the version and one of its slides, with that slide as a
+1920 by 1080 PNG (`ready-binary`, `image/png`), drawn finished by the
+preview page as the PNG export draws it, in the Canvas's look or else in the
+reader's `frameTheme`. The form is a read under the same window
+authorization as the HTML file (a paired device's read grant included): it
+names no destination, holds no approval card, journals nothing, and goes
+back only to the reader. The host draws the deck whole once per version and
+the frame theme it resolves to (light when none is named) and keeps the
+three decks drawn most recently, so stepping through a deck draws it once,
+and a reader who asks while it is drawn waits for that drawing. The host
+draws pictures one at a time, exports and shares' stills included, since
+each starts a browser of its own; four more may wait their turn, and one
+past those answers `unavailable`, "This computer is drawing other pictures.
+Try again in a moment." A drawing holds its turn for two minutes at most
+(`CANVAS_PICTURE_DRAWING_DEADLINE_MS`): one still running then has its
+browser closed, gives its turn to the next, and answers `unavailable`, "The
+browser took too long to draw this deck." (an export says so of the Canvas),
+and a drawing that ended so, or was refused, is not kept, so the next reader
+draws again. A host with no browser, or one that cannot
+draw the deck, answers `unavailable` with the reason, and the phone then
+shows the slide's title, its block as the phone draws blocks, its takeaway,
+the deck's header and footer, and the reason. The phone reads the deck as
+the window does, notes included, but does not show the presenter's notes,
+and its Copy snapshot lists the deck's slides by name and takeaway, without
+them.
 
 ### Slides in a layout, builds, and the presenter view
 
@@ -2052,8 +2102,10 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   starting step on the page's root (`data-octant-step`) in the page itself, so
   its first paint is never the finished slide, then sets each later step on
   the live page, so the frame still runs nothing; a design slide with builds is drawn `allow-same-origin` for that,
-  never with `allow-scripts`. The thumbnails, exports, and shares draw every
-  slide finished.
+  never with `allow-scripts`. The thumbnails and exports draw every slide
+  finished. A share carries the builds from share version 33 (a table row's
+  builds stay behind), and the share viewer's Present steps through them as
+  this one does.
 - **Transitions.** A deck may cross its slides with `transition` `none` (the
   default), `fade`, or `push` (in the direction Present moved). A build step
   never transitions.
@@ -2096,6 +2148,81 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   or section slide sets its own). Any diagram with more than 30 nodes or 6
   crossing lines is named `diagram-dense`.
 - **Propose a deck** gives each typed slide the layout its kind suits.
+
+### Interactive slides
+
+From Canvas schema version 52 (`CANVAS_RUNNING_SLIDES_SCHEMA_VERSION`) a
+slide may show a frame of a design that runs script, so a slide can hold a
+3D scene, a simulation, or a scripted animation built with the
+[library kit](#the-library-kit). An older runtime refuses such a deck as a
+declared future version. Nothing about the running tier changes: the page is
+the design's own, run exactly as its Run runs it, under the same ticket,
+page route, sandbox, policy, bridge, watchdogs, desktop prototype host, and
+Allow network switch
+([threat model F6 and F8](../security/canvas-html-frames-threat-model.md)).
+
+- **A still everywhere but Present.** A running slide is its still in the
+  deck's list, in Present before Run, in the next-slide view and the slide a
+  transition leaves, in every picture of the deck (PNG, PDF, PowerPoint, and
+  the phone's `slide-png`), and in a share until its viewer runs it. The
+  still is the host's picture of the slide's running page: the preview page
+  starts it from the frame the slide names and takes it once it has run for
+  800 ms, counted from when its frame has loaded rather than from when the
+  page around it was ready, as every picture of a running design is taken. A design in the
+  workspace theme is drawn in the picture's theme, as its page runs: the
+  Canvas's look, else the theme of the window or phone that asked, else
+  light. Until that arrives, or where the host has no browser, the slide
+  draws its page's markup without script.
+- **The frame the slide names.** A running slide's page starts at the frame
+  the slide names, and a document design's page then shows that frame alone,
+  since the slide clips to one viewport; a design run from its own block names
+  no frame and reads whole. The still, Present, the share viewer, and a public
+  link draw the same frame.
+- **Run in Present.** Present on a deck that holds a running slide offers
+  **Run** in its bar, once each time it opens, and nothing runs before it.
+  After Run, the slide on screen runs while it is shown and stops when
+  Present leaves it, so at most one page runs; its neighbours stay stills.
+  The bar shows **Running** and **Stop**, outside the page and in full screen
+  too; Stop returns the slide to its still until Run is chosen again, and
+  hands the keyboard to Run. A page that stops on its own, or cannot start,
+  says why under the bar and the slide returns to its still. In a browser,
+  where a running page is not network-contained, the line under the bar says
+  so before Run; with Allow network on it says the slide can fetch public
+  addresses. With the presenter view open the page runs in the audience's
+  window and the presenter's bar holds Running and Stop.
+- **Present's steps.** A running page the presenter clicked into keeps every
+  key while focus is inside it, the arrow and Page keys and Space included,
+  in a browser's frame and on the desktop's surface alike: a browser's frame
+  never passes its keys to Present, and the desktop's surface is an
+  application in the app's page, which Present leaves any key pressed in, as
+  it does a field's. The desktop's reserved shortcut leaves it for Stop. Elsewhere in
+  Present, the arrow and Page keys, Space, and Next and Previous offer the
+  step to the page first: the bridge raises a cancelable `octant-step` event
+  in the page whose `detail.step` is `next` or `previous`, and answers whether
+  the page cancelled it; a page that names reveal.js has the kit answer for
+  it unless it listens itself ([the library kit](#the-library-kit)). The
+  deck moves when the page did not use the step,
+  when no answer comes within half a second, before the page's first
+  heartbeat, and in a browser when the page runs in the audience's window,
+  where the presenter's window is not the page's parent and cannot ask it.
+  Steps pressed while one waits are offered in turn. While a slide runs,
+  Next and Previous stay enabled at the deck's ends, since the page may hold
+  a step of its own. The question carries the step and an id, the answer
+  that id and whether the page used it, and neither grants anything else. A
+  page that claims every step keeps Present on itself until the presenter
+  chooses Stop or leaves Present, both outside the page.
+- **No builds.** A running slide steps through itself, so a build on one is
+  refused `deck-build-running-slide`.
+- **Shares.** From share version 34 (`CANVAS_SHARE_RUNNING_SLIDES_SCHEMA_VERSION`)
+  a share carries a running slide and its `still`, an image the host draws
+  when the share is made, in the Canvas's look or in light, and counts it
+  against the share's image budget; a still past that budget, or one the host
+  cannot draw, leaves the slide without one, and it reads as its title. The
+  share viewer's Present runs the slide after Run as Present does here. A
+  public link shows the still and **Run slide**, and runs only the slide the
+  viewer ran ([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
+- **HTML.** A Canvas's HTML file draws the design a slide shows as it draws
+  that design anywhere: the running page, sandboxed (F11).
 
 ## Shares
 
@@ -2190,7 +2317,8 @@ and slope charts with share version 29 (Canvas version 48), and a chart's
 data story with share version 30 (Canvas version 49), and a sheet's
 summaries, as the tables the host computed, with share version 31 (Canvas
 version 50), and a picture on a whiteboard with share version 32 (Canvas
-version 51), so a share
+version 51), and a slide that runs script, with its still, with share
+version 34 (Canvas version 52), so a share
 that declares an older version
 and carries one is refused as a future version.
 A `tabs` block has 2 to 12 panes, each a short label and the block ids it
@@ -2795,7 +2923,15 @@ A table's toolbar and a chart's **View chart data** offer **Copy data**,
 which puts the readings on the clipboard as a Markdown table. A chart drawn as
 one picture also offers **Copy as PNG**, which draws it at twice its size on
 the Canvas's ground and puts the picture on the clipboard; small multiples
-copy as data only.
+copy as data only. Each slide in a deck's list offers **Copy as PNG** where
+the host draws slides (the Canvas tab and a thread's Canvas): it asks the
+reader file route's `slide-png` form for that slide's 1920 by 1080 picture,
+in the reader's frame theme, the same picture the phone and every export of
+the deck draw ([Deck blocks](#deck-blocks)), and hands it to the clipboard as
+it arrives, within the click. A running slide copies as its still. Its name
+says which slide it copies. A share, which has no host to draw slides,
+offers none; a host with no browser draws none, and the button reads "Not
+copied".
 Each reads "Copied" for a moment, or "Not copied" where the window offers no
 clipboard, as the app's other copy buttons do; neither keeps a live region,
 which would stay exposed beside an open dialog. Design Studio's **Hand off**
@@ -3803,7 +3939,10 @@ layout mutations as tabs and toggles switch), uncaught errors cut to 280
 characters, and a heartbeat every second on the `octant-design-frame@1`
 channel, listens for host-to-frame `theme` updates so browser iframes adapt to
 dark/light switches without reloading or dropping interactive state, and grants
-nothing. The renderer reads only typed, bounded messages (below), clamps height
+nothing. Because it runs first, it also stops any message to the page that
+did not come from the frame that holds it, the page itself, or a frame of the
+page's own, before the page or a library hears it, so another running page
+beside it in the same window cannot message it through its parent's frames. The renderer reads only typed, bounded messages (below), clamps height
 to 48–12,000px, and shows errors as text. A page with no heartbeat for 5 seconds
 (10 for the first) while the window is visible is removed and shown as stopped
 with **Run again**, as is a page that posts more than 250 messages in a second,
@@ -4007,11 +4146,13 @@ Canvas, Play, Present, the preview's stills, an HTML export's running frames,
 and a public link's running frame draw the same tokens; the public link's
 policy loads no font, so there a face falls back to its generic family.
 
-**Libraries.** `libraries` names one to four of `three` (three.js 0.187.0,
+**Libraries.** `libraries` names one to five of `three` (three.js 0.187.0,
 MIT, global `THREE`), `d3` (D3 7.9.2, ISC, global `d3`), `anime` (anime.js
-5.1.0, MIT, global `anime`), and, from version 44, `react` (React 19.3.1, MIT,
-globals `React` and `ReactDOM`), each once, on a design with `runsScript: true`
-only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
+5.1.0, MIT, global `anime`), from version 44 `react` (React 19.3.1, MIT,
+globals `React` and `ReactDOM`), and from version 53 (share version 35, in
+`CANVAS_REVEAL_KIT_SCHEMA_VERSION` and `CANVAS_SHARE_REVEAL_KIT_SCHEMA_VERSION`)
+`reveal` (reveal.js 6.0.2, MIT, global `Reveal`), each once, on a design with
+`runsScript: true` only (`design-library-refused`). `CANVAS_LIBRARY_KIT` in `@octant/domain` pins
 each by package, version, licence, global, files, byte length, and SHA-256. The
 host reads the files from its own install, never the network: the packaged
 server's `canvas-kit` folder beside its build, or its `node_modules` in
@@ -4028,13 +4169,37 @@ ships only as CommonJS, so the kit joins the production files of `react`,
 `scheduler` (MIT), `react-dom`, and `react-dom/client` in that order, each
 given a `require` that answers only the modules before it; `React` is the
 `react` module and `ReactDOM` a frozen merge of `react-dom` and
-`react-dom/client`, so `ReactDOM.createRoot` is there. A library
-file that could end its element (`</script` or `<!--`) is refused. Each library
+`react-dom/client`, so `ReactDOM.createRoot` is there. reveal.js is its
+classic build, `dist/reveal.js`, and needs its stylesheet, `dist/reveal.css`,
+which the kit pins as it pins a file and writes as one `<style>` right after
+the libraries' scripts, ahead of the theme and the author's stylesheet, so a
+design's own rules win. After it the host adds one rule of its own: a
+`.reveal` root that is the frame's child, or the child of the element an
+import wraps the page in, is `100vh` tall, because reveal.js sizes a
+slideshow from its root and a frame has no height of its own; a design that
+sizes the root itself keeps its size. Its themes and plugins are not in the
+kit. The stylesheet loads only the `data:` images it holds. After reveal.js's
+script, in the same element, the kit writes a few lines that answer
+Present's steps for the slideshow (`frameScript`): on the `octant-step`
+event they call `Reveal.next()` or `Reveal.prev()` while a fragment or a
+slide remains that way, and cancel the event, so a slideshow the person
+imported steps through itself before Present moves the deck past its first
+or last slide. A page that listens for the step on its own window decides
+instead: each listener it adds there is counted, and while one listens the
+kit's lines stand aside. They run as the library does, in the page under its
+own policy, and call only reveal.js's API; where no bridge asks (a public
+link, an HTML export) they are idle. A library
+file that could end its element (`</script` or `<!--`), or a stylesheet that
+could end its own (`</style`), is refused. Each library
 is written in after a comment holding its licence notices, its own and those
 of the packages its file bundles (D3 bundles `delaunator`, ISC, and
 `robust-predicates`, the Unlicense; React's carries `react`, `react-dom`, and
-`scheduler`), which the kit pins and copies beside the
-packaged server as it does the library; a notice that is missing or differs
+`scheduler`; reveal.js bundles `fitty`, MIT), and a library's stylesheet after
+the same notices, which the kit pins and copies beside the
+packaged server as it does the library. A bundled package that is only a
+build-time dependency of its library, as `fitty` is of reveal.js, is not
+installed with it, so the kit keeps that licence's text, taken from the
+version the library's build bundled and pinned all the same; a notice that is missing or differs
 refuses the page as the library would, so an HTML export that holds a library
 holds its notices. A library loads nothing and adds no API the page lacked,
 and every surface the host draws writes the same bytes. The page stays within
@@ -4042,9 +4207,17 @@ its 8 MiB: the host counts its markup and libraries first and gives its images
 only what they leave, drawing an image that does not fit as a placeholder, and
 a page whose markup and libraries alone pass the cap is refused whole, with a
 note that says so, rather than served cut short. The public
-share service holds no kit, so a public link draws a design that names a
-library as its title and a note that the link cannot run it, and serves no
-running frame for it.
+share service holds the kit too: it installs the same pinned packages, reads
+each library from its own install, matches it to the same pins, and writes
+it into a running frame's page ahead of the author's markup, so a public link
+runs a design that names libraries after **Run**. A library the service lacks
+or whose bytes differ refuses the page with the reason, and the link says so
+instead of offering Run
+([Canvas public links: Viewer safety](canvas-public-links.md#viewer-safety)).
+A script written as JSX runs there too from share version 36
+(`CANVAS_SHARE_JSX_SCRIPT_SCHEMA_VERSION`): the host turns it into plain
+script with its pinned transform as it builds the share, and the share
+carries that script beside the JSX; the service transforms nothing.
 
 **JSX.** From version 44 a running design that names `react` may write a
 script as `<script type="text/jsx">`; any other design that does is refused
@@ -4060,14 +4233,24 @@ containment. JSX that does not parse, or a page drawn before the transform has
 loaded, becomes a script that throws a `SyntaxError` saying why, which the
 bridge reports as the page's error; the design's own script never runs
 half-written. The written script is escaped so that no text in it ends its
-element or opens a comment. A public link holds no kit, so it draws such a
-design as it draws one with any other kit library, from share version 26.
+element or opens a comment. A share carries such a design from share version 26. From share version 36 a public link's share also carries, beside each
+frame written in JSX, the plain script the host's transform makes of it, as
+the frame's `runningHtml`: read by the design policy again with the design's
+declared assets, never itself reading as JSX, and no longer than a frame's
+markup may be. The link runs that, and draws a still frame from the JSX as
+written. A frame whose JSX does not transform, and a share whose body would
+pass its budget with the script beside it, leave without it, and the link
+says the design needs Octant to run, as a share before version 36 does. An
+authenticated snapshot carries the JSX alone, because the reader's host
+turns it into script.
 
 The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F23, F24) holds these rules. The `describe` guide for prototypes names the
 libraries and their globals, tells the agent never to load them itself, and
 says a running page reaches the screen at about 16 frames a second at
-1920×1080, so what moves should stay small.
+1920×1080, so what moves should stay small. It offers reveal.js for a page
+that is a slideshow of its own, at size `slide`, with its slides styled by
+the design, and a deck for a presentation Octant keeps.
 
 ### Motion, recording, and the Canvas's own data
 
@@ -4156,7 +4339,8 @@ is gone, is left out and the page's console says which. The preview, picture
 exports, and an HTML export write the values of the version they draw. The
 public share service writes no host values into a page, so a public link draws
 such a design as its title and a note that the link cannot run it, as it does
-one that names a kit library.
+one that names a kit library the service cannot write as pinned; a design
+that names libraries the service holds runs there with them.
 
 The [Canvas HTML frames threat model](../security/canvas-html-frames-threat-model.md)
 (F25, F26) holds these rules. The `describe` guide for designs tells the agent
@@ -4480,7 +4664,9 @@ artifact format and copies no other product's identifiers.
   the window may not make is the create's own `denied` result.
 - **Shape.** The pure `importCanvasHtmlPage` (domain) makes one
   `document`-size design with `theme: "none"`, so the page keeps its own look
-  and is as wide as the Canvas and as tall as its content. Head and body
+  and is as wide as the Canvas and as tall as its content. A page that uses
+  reveal.js from the kit is a slideshow, which fills a fixed screen rather
+  than growing with its content, so it becomes a `slide`-size design. Head and body
   `style` elements become the design's stylesheet (a `media` other than
   `all` or `screen` is kept as an `@media` block); the body's markup is the
   frame; inline script from the head goes first; the body's own attributes
@@ -4507,6 +4693,28 @@ allow-scripts`, page policy, bridge, prototype host, and Run rules above;
   (`meta` other than charset and viewport, which the host writes itself,
   `base`, and `link` elements other than stylesheets), and SVG `set` and
   `animate`. Nothing is fetched on the page's behalf.
+- **Kit libraries.** A classic `<script src>` that loads a library of the
+  [library kit](#the-library-kit) at the very version the kit pins, from a
+  registry mirror that serves a package's files by name and version
+  (`https://cdn.jsdelivr.net/npm/<package>@<version>/…` or
+  `https://unpkg.com/<package>@<version>/…`), is not taken out as missing:
+  the design names that library in `libraries`, and the host writes its own
+  pinned copy into the page, as it does for an agent's design. `react-dom` at
+  React's version is React. Only the library's own build counts: the kit's
+  own files of the package (three.js's `build/three.module.js`, reveal.js's
+  `dist/reveal.js`), the same build published unminified (D3's
+  `dist/d3.js`, anime.js's `dist/bundles/anime.umd.js`), or the package
+  named alone. Any other file of the package, an add-on (three.js's
+  `examples/jsm/…`), a plugin, or another build, is not the library and is
+  taken out. Any other version, address, file, or script type (a module defines no
+  global the page's own script reads) is taken out and listed as any script
+  file is, and so is a library on a page left with no script of its own,
+  which is static. A stylesheet `link` to the kit's own stylesheet for a
+  library the page gets, at the pinned version on the same mirrors
+  (reveal.js's `dist/reveal.css`), is not missing either, because the host
+  writes it with the library; one for a library the page does not get, and a
+  library's themes, are taken out as any stylesheet is. The window says
+  which libraries the page now uses from the kit (`kitLibraries`).
 - **Outside content.** The page came from outside Octant. The Canvas's first
   version commits together with a `canvas.outside-content-carried@1` record
   naming the writer `imported-page:<versionId>`, which is never a thread, so
@@ -5293,7 +5501,9 @@ on this computer, and a paired device that may read the Canvas is refused it
 as `unauthorized` before anything is read or drawn (its client carries no
 call for the form, so it never offers what the host refuses); the host draws
 one picture at a time, keeps at most three more waiting, and refuses any
-beyond them as `unavailable`.
+beyond them as `unavailable`. Its `slide-png` form draws one deck slide as a PNG under the same authorization, in the host's browser with the
+network off as the PNG export draws it, and returns it the same way
+([Deck blocks](#deck-blocks)).
 
 The folder destination ships in-tree on that same port, so it is offered,
 approved, and journaled exactly as a plugin's contribution is. Its folder comes

@@ -588,8 +588,57 @@ describe("CodeComposerAdapter", () => {
     expect(second?.deliveryTarget.branchIntent).toBe(
       `${String(first?.deliveryTarget.branchIntent)}-model-two`,
     );
+    expect(first).not.toHaveProperty("worktreeFromDefault");
+    expect(second).not.toHaveProperty("worktreeFromDefault");
     // Options chosen for the first model are not guessed onto the second.
     expect(second).not.toHaveProperty("modelOptionValues");
+  });
+
+  it("offers worktrees with empty remotes until the host confirms a plain folder", async () => {
+    const user = userEvent.setup();
+    const group = twoModelGroup();
+    const onCreateThread = vi.fn((_input: CodeComposerSubmitInput) => true);
+    const props = {
+      ...defaultProps,
+      newThreadWorkspace: "managed-worktree" as const,
+      defaultPermissionPersistence: "project-default" as const,
+      providerGroups: [group],
+      selectedProviderInstanceId: group.instance.id,
+      selectedModelId: decodeProviderModelId("model-one"),
+      poolControl: <span>Model pool</span>,
+      startsInBackground: true,
+      onCreateThread,
+    };
+    const view = render(<CodeComposerAdapter {...props} worktreeRemoteFacts={{ remotes: [] }} />);
+    expect(whereChip()).toHaveTextContent("New worktree");
+    expect(screen.getByText("Model pool")).toBeVisible();
+
+    const execute = vi.fn();
+    view.rerender(
+      <CodeComposerAdapter
+        {...props}
+        execute={execute}
+        worktreeRemoteFacts={{ remotes: [], plainFolder: true }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: /^Where this thread works/ })).toBeNull();
+    expect(screen.queryByText("Model pool")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Provider and model" }));
+    expect(screen.getByRole("listbox", { name: "Models" })).not.toHaveAttribute(
+      "aria-multiselectable",
+      "true",
+    );
+    await user.keyboard("{Escape}");
+    await user.type(screen.getByLabelText("First message"), "Write notes");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() => expect(onCreateThread).toHaveBeenCalledOnce());
+    expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({
+      workspace: "current-checkout",
+      observedPlainFolder: true,
+      permissionPersistence: "project-default",
+      worktreeSource: { startFromOrigin: false },
+    });
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it("keeps a scratch start on the primary model even with extra models in the draft", async () => {
@@ -1094,6 +1143,30 @@ describe("CodeComposerAdapter", () => {
     await user.click(screen.getByRole("button", { name: "Create thread" }));
     await waitFor(() => expect(onCreateThread).toHaveBeenCalledTimes(1));
     expect(onCreateThread.mock.calls[0]?.[0]).toMatchObject({ workspace: "managed-worktree" });
+    expect(onCreateThread.mock.calls[0]?.[0]).not.toHaveProperty("worktreeFromDefault");
+  });
+
+  it("requires a new choice before moving a branch draft into a plain folder", async () => {
+    const user = userEvent.setup();
+    const onCreateThread = vi.fn();
+    render(
+      <CodeComposerAdapter
+        {...defaultProps}
+        branchName="fix/search"
+        worktreeRemoteFacts={{ remotes: [], plainFolder: true }}
+        onCreateThread={onCreateThread}
+      />,
+    );
+    await user.type(screen.getByLabelText("First message"), "Fix search{Enter}");
+    expect(onCreateThread).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Create thread" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Use Project folder" }));
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    await waitFor(() =>
+      expect(onCreateThread).toHaveBeenCalledWith(
+        expect.objectContaining({ prompt: "Fix search", workspace: "current-checkout" }),
+      ),
+    );
   });
 
   it("shows the branch a prompt-named worktree gets before Send, numbers a taken name, and sends exactly that", async () => {

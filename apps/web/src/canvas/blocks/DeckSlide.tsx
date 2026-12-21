@@ -17,10 +17,19 @@ import {
   canvasMockupFrames,
   formatCanvasNumber,
 } from "@octant/domain";
-import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import type { DesignAssetRuntime } from "./designDocument";
 import { useReducedMotion } from "./reducedMotion";
-import { DesignFrameView, useSize } from "./DesignBlock";
+import type { DesignRunRuntime, DesignStepAsk } from "./designRunningFrame";
+import { DesignFrameView, RunningSlidePage, useSize } from "./DesignBlock";
 import { MockupFrame } from "./MockupBlock";
 import { CanvasBlockRenderer } from "./CanvasBlock";
 import { CanvasStillContext } from "./canvasStill";
@@ -45,6 +54,13 @@ import { CanvasStillContext } from "./canvasStill";
  * `print` draws a design slide for the host's PDF: same-origin, with its
  * colours exact, because print drops an opaque frame's page ground. The
  * frame still runs nothing.
+ *
+ * A slide that shows a design that runs script (an interactive slide) is
+ * its still everywhere: the picture the host took of its running page, or,
+ * until that arrives or where there is none, its page's markup drawn without
+ * script. It runs only where it is `live` (the slide Present shows, once the
+ * presenter chose Run) or drawn for the host's pictures (`print`), and only
+ * with a run runtime.
  */
 export interface DeckSlideEntry {
   readonly slide: CanvasDeckSlide;
@@ -76,16 +92,62 @@ export function DeckSlideView(props: {
   readonly width: number;
   readonly designAssetRuntime?: DesignAssetRuntime;
   readonly print?: boolean;
+  /** How a slide that runs script is run, where it may run. */
+  readonly designRunRuntime?: DesignRunRuntime;
+  /** This slide runs: it is the one Present shows, after Run. */
+  readonly live?: boolean;
+  /** A running slide stopped on its own or could not start; says why. */
+  readonly onRunStopped?: (message: string) => void;
+  /** The desktop's reserved shortcut was pressed in a running slide. */
+  readonly onRunLeave?: () => void;
+  /**
+   * Takes the way to ask a running slide's page for Present's next or
+   * previous, once the page beats; returns its release.
+   */
+  readonly onRunStepper?: (ask: DesignStepAsk) => () => void;
 }) {
   const { slide, block } = props.entry;
   const height = (props.width * SLIDE.height) / SLIDE.width;
+  const runtime = props.designRunRuntime;
+  const still = (
+    <RunningSlideStill
+      count={props.count}
+      deck={props.deck}
+      entry={props.entry}
+      height={height}
+      position={props.position}
+      width={props.width}
+      {...(props.designAssetRuntime === undefined
+        ? {}
+        : { designAssetRuntime: props.designAssetRuntime })}
+    />
+  );
   return (
     <div
       className="canvas-deck-slide"
       data-kind={block.kind}
+      data-runs={block.kind === "design" && block.runsScript === true ? "true" : undefined}
       style={{ width: props.width, height }}
     >
-      {block.kind === "design" ? (
+      {block.kind === "design" && block.runsScript === true ? (
+        <div className="canvas-deck-slide__design">
+          {runtime !== undefined && (props.live === true || props.print === true) ? (
+            <RunningSlidePage
+              block={block}
+              frameId={String(slide.frameId ?? block.frames[0]?.frameId ?? "")}
+              height={height}
+              runtime={runtime}
+              still={still}
+              width={props.width}
+              {...(props.onRunStopped === undefined ? {} : { onStopped: props.onRunStopped })}
+              {...(props.onRunLeave === undefined ? {} : { onLeave: props.onRunLeave })}
+              {...(props.onRunStepper === undefined ? {} : { onStepper: props.onRunStepper })}
+            />
+          ) : (
+            still
+          )}
+        </div>
+      ) : block.kind === "design" ? (
         <DesignSlide
           block={block}
           slide={slide}
@@ -177,6 +239,70 @@ function DesignSlide(props: {
           : {})}
       />
     </div>
+  );
+}
+
+/**
+ * A running slide's still: the picture the host took of its running page,
+ * or its markup drawn without script while that is on its way or where the
+ * host cannot take one.
+ */
+function RunningSlideStill(props: {
+  readonly deck: CanvasDeckBlock;
+  readonly entry: DeckSlideEntry;
+  readonly position: number;
+  readonly count: number;
+  readonly width: number;
+  readonly height: number;
+  readonly designAssetRuntime?: DesignAssetRuntime;
+}) {
+  const { slide, block } = props.entry;
+  const load = props.designAssetRuntime?.slideStill;
+  const deckBlockId = props.deck.blockId;
+  const [picture, setPicture] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    setPicture(undefined);
+    if (load === undefined) return undefined;
+    let current = true;
+    void load(deckBlockId, slide.slideId).then(
+      (address) => {
+        if (current) setPicture(address);
+      },
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [deckBlockId, load, slide.slideId]);
+  if (block.kind !== "design") return null;
+  if (picture !== undefined) {
+    // Named as the slide is: its own title, else its design and the frame it shows.
+    const frame =
+      block.frames.find((entry) => String(entry.frameId) === String(slide.frameId)) ??
+      block.frames[0];
+    const name =
+      slide.title ?? (frame === undefined ? block.title : `${block.title} — ${frame.title}`);
+    return (
+      <img
+        alt={`${name}, before it runs`}
+        className="canvas-deck-slide__still"
+        draggable={false}
+        src={picture}
+      />
+    );
+  }
+  return (
+    <DesignSlide
+      block={block}
+      count={props.count}
+      height={props.height}
+      position={props.position}
+      slide={slide}
+      width={props.width}
+      {...(props.designAssetRuntime === undefined
+        ? {}
+        : { designAssetRuntime: props.designAssetRuntime })}
+    />
   );
 }
 

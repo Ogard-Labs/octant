@@ -2060,7 +2060,7 @@ describe("a destination export near the approval card's limit", () => {
     const mockup = (blockId: string) =>
       ({
         blockId,
-        schemaVersion: 52,
+        schemaVersion: 54,
         kind: "mockup",
         device: "phone",
         title: blockId,
@@ -2071,7 +2071,7 @@ describe("a destination export near the approval card's limit", () => {
       }) as unknown as CanvasBlock;
     const flow = {
       blockId: "app-flow",
-      schemaVersion: 52,
+      schemaVersion: 54,
       kind: "flow",
       title: "Search flow",
       screens: [

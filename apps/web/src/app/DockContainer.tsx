@@ -165,6 +165,7 @@ export interface DockContainerProps {
   >["bottomPanelPresentation"];
   readonly bottomPanelPresentedOpen: boolean;
   readonly bottomPanelSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
+  readonly launchableBottomPanelSurfaces: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly bottomPanelTabs: ReadonlyArray<RightUtilityDockSurfaceDescriptor>;
   readonly canvasRevisionsByThread: ReadonlyMap<ThreadUtilityDockKey, string>;
   readonly chatProviderGroups: ReturnType<typeof buildModelPickerGroups>;
@@ -338,6 +339,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     bottomPanelPresentation,
     bottomPanelPresentedOpen,
     bottomPanelSurfaces,
+    launchableBottomPanelSurfaces,
     bottomPanelTabs,
     canvasRevisionsByThread,
     chatProviderGroups,
@@ -1001,7 +1003,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           activeSurface={activeBottomSurface}
           content={bottomToolContent(activeBottomSurface.id)}
           height={bottomPanelHeight}
-          launchableSurfaces={bottomPanelSurfaces}
+          launchableSurfaces={launchableBottomPanelSurfaces}
           onClose={(surface) => {
             if (surface === undefined) {
               actions.closeBottomPanel();

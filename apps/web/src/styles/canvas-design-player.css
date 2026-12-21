@@ -173,11 +173,13 @@
   gap: var(--oct-space-2);
 }
 
+/* Running is work under way: its dot takes the in-progress blue and its word
+   stays in the text ink, as every word chip that says Running does. */
 .canvas-design__running {
   display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  color: var(--oct-success-fg);
+  color: var(--oct-fg);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
 }
@@ -244,6 +246,18 @@
 
 .canvas-design__stage {
   min-width: 0;
+}
+
+/* A deck's running slide: the page fitted whole into the slide and centred,
+   as the slide draws a design's frame. */
+.canvas-design__slide-stage {
+  display: grid;
+  place-items: center;
+}
+
+.canvas-design__slide-page {
+  position: relative;
+  overflow: hidden;
 }
 
 /* A running window played full screen: the header stays so Stop is reachable,

@@ -190,12 +190,22 @@ uses:
   A design system without a scheme is not carried, as before;
 - a deck's slides as the Canvas draws them at share version 23: each slide's
   title, takeaway, and layout and the deck's header and footer, and an
-  image's focus and aspect. A slide's builds, the deck's transition, a
-  video's poster moment, and the presenter's notes never leave;
+  image's focus and aspect. A slide's builds leave at share version 33,
+  except a build on a table row, since a shared table's rows leave without
+  their ids. The deck's transition, a video's poster moment, and the
+  presenter's notes never leave;
 - a running design's brand and the names of the kit libraries it uses, at
-  share version 24, and `react` among those names at share version 26. The
-  libraries themselves never leave; the names only tell the viewer what it
-  cannot run;
+  share version 24, `react` among those names at share version 26, and
+  `reveal` at share version 35. The libraries themselves never leave; the
+  names tell the service which of its own pinned copies to write into the
+  page;
+- beside a running design's frame written in JSX, the plain script the
+  host's pinned transform makes of it, at share version 36, as the frame's
+  `runningHtml`. It is read by the design policy again with the design's
+  declared assets and never itself reads as JSX; the service admits it
+  only beside JSX in a design that runs script. A frame whose JSX does not
+  transform, and a share whose body would pass its budget with it, leave
+  without it. The approval card shows it with the rest of the body;
 - a finished document's header (its subtitle, byline, date, and status),
   whether it begins with contents, each numbered block's label and caption,
   and its notes, at share version 25 ([Finished documents](canvas.md#finished-documents)).
@@ -250,9 +260,18 @@ uses:
   image, fitted whole in its box, and lists it under the board as its alt
   text. A picture the share does not carry draws as its frame with its alt
   text;
+- a deck slide that shows a design that runs script at share version 34,
+  with its `still`: a picture the host draws of the slide's running page
+  when the share is made, in the Canvas's look or in light, from the blocks
+  the share carries, so it shows no table, sheet, or slide of a discarded
+  direction the share leaves behind, carried as one
+  of the share's images and within their budget
+  ([Interactive slides](canvas.md#interactive-slides)). A still past the
+  budget, or one the host cannot draw, stays behind, and the slide reads as
+  its title. The design leaves as any running design does;
 - a flow without its edges' transitions ([Flow blocks](canvas.md#flow-blocks)).
   The motion stays behind as a deck's transition does, so a block of Canvas
-  version 52 leaves named as version 51 and needs no share version of its own.
+  version 54 leaves named as version 53 and needs no share version of its own.
   A design frame's link leaves with its `data-octant-transition` attribute,
   which the service's frame pages ignore, so a link there is a cut.
 
@@ -462,9 +481,57 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   and fitted whole and centred on the slide, as Present draws it; the sizes
   come from a stylesheet the share serves at `/s/<id>/slides.css` under the
   page's own rules, since the viewer admits no style attribute. A running
-  design slide shows a note in its place until interactive slides arrive. A typed slide is its
+  design slide (share version 34) is its still, fitted whole into the
+  slide, or its title where the share carries none, with **Run slide**
+  under it and a line that says it runs script and to run it only if the
+  reader trusts whoever shared the link. Run slide is a plain link that
+  draws the page again with that slide named (`?run=<design>&slide=<slide>`),
+  and the service then draws that one slide as its design's running frame,
+  under the same rules as a design's **Run** below, fitted as a static
+  slide is, with **Running** and **Stop** under it; Stop draws the page
+  again without it. While a slide runs, every other link within the page
+  draws the page again without the run too: in its deck Previous, Next, All
+  slides, the slide list, and **Present**, and around it the contents list
+  and every link of another deck. So leaving the slide stops its frame
+  rather than hiding it while it runs on; a link to the running slide itself
+  stays on the page. The page runs no script of its own, so it cannot see a
+  fragment typed into the address bar, which keeps the run and only hides
+  the slide: that is the one way left to leave a slide running. Back leaves
+  the running page for the one before it, which runs nothing (after first
+  stepping back through any page the slide's own frame opened, on the
+  slide). Nothing else on the page runs: the design's own block
+  keeps its Run link, and an address whose slide does not show that design
+  runs nothing at all. A slide whose design names kit libraries runs with
+  them, written in as a design's below are. A slide whose design reads the
+  Canvas's tables and sheets, names a library this service cannot write as
+  pinned, or is written in JSX that came without the plain script the host
+  made of it says why it cannot run here instead, as its design's block
+  does. A typed slide is its
   block in its layout with the deck's header and footer and its position.
-  Every slide is drawn finished and there is no motion between slides. An
+  A slide with builds steps through them by links as well. Each build is a
+  mark of its own ahead of the slide (`#<deck>--<slide>~<n>`), and the
+  slide's own address is its start, with nothing built. The stylesheet hides
+  what is still to come and shows that step's Previous and Next, which read
+  "Build 2 of 3"; Next takes the next build, then the next slide at its
+  start, and Previous takes a build back, then shows the slide before
+  finished, as Present does. On a typed slide each element a build shows
+  carries its build (`data-build`) and entrance, read from the slide's block
+  by the same rule Present reveals it with; it enters with its step over
+  300 ms, and at once for a reader who reduces motion. A design slide with
+  builds is one static frame for each step, which the service draws with the
+  build rules after the author's stylesheet and the step on the page's root,
+  as the app draws a slide, so the frame still runs nothing. Every step's
+  frame loads with the page, as every frame of a public link does, at most
+  one for each of a slide's builds, which are 12 at most: a frame's address
+  carries a token that lasts ten minutes (`FRAME_TOKEN_TTL_MS`), and stepping
+  changes only the page's fragment, so a frame left to load when the reader
+  stepped to it could meet an expired token and draw a refusal in the slide.
+  The slide and
+  step in such a frame's address are not signed and need not be: they only
+  choose among the builds the share carries for a frame its token already
+  opens, and any other value draws the frame finished. A running design
+  slide's builds are not drawn. Wherever no step is named every slide is
+  drawn finished, and there is no motion between slides. An
   image crops about its focus at its aspect, written as the viewer's own
   classes rather than a style attribute, so `style-src 'self'` holds. When
   printed, every slide prints on its own page.
@@ -486,9 +553,19 @@ frame-ancestors 'none'`. The page loads its first-party stylesheets and
   version 24 a running design carries its brand too, and its running frame
   writes the same tokens under the running policy, which loads no font, so
   its faces fall back to their generic families. A design that names
-  [kit libraries](canvas.md#the-library-kit) cannot run here, because the
-  service holds no kit: the viewer shows its title and a note to open it in
-  Octant, offers no **Run**, and serves no running frame for it. A
+  [kit libraries](canvas.md#the-library-kit) runs here too: the service
+  installs the kit's pinned packages, reads each library from its own
+  install, matches its files and licence notices to the same pins the app
+  does, and writes each into the running frame's page as one inline classic
+  script ahead of the author's markup, and reveal.js's pinned stylesheet as
+  one inline style ahead of the page's own, under the running frame policy
+  unchanged, so a library reaches nothing. A library the service lacks, or
+  whose bytes differ, is never written: the viewer shows the design's title
+  and a note that says why, offers no **Run**, and serves no running frame
+  for it. A script written as JSX runs from the plain script the host sent
+  beside it (share version 36); the service transforms nothing. A frame
+  that came without one, as in an earlier share, is not run, and the
+  viewer says only Octant turns JSX into script. A
   design drawn in the workspace theme is drawn in the share's look when it
   carries one, as it is in the app; a running one keeps its policy, which
   loads no font, so its text falls back to the look's generic families.
@@ -600,7 +677,14 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   and frames are drawn from the user-content origin. A look is drawn from the
   share's own stylesheet and its faces from the service, a protected link's
   look answers only with its grant, and themed and brand frames draw in their
-  look or brand. An image request reads
+  look or brand. A running slide is its still until Run slide, and then only
+  that slide runs, in a frame sandboxed to scripts; an address naming another
+  slide runs nothing. A running page that names kit libraries carries the
+  service's pinned copies ahead of its markup, reveal.js with its
+  stylesheet, and a library the service
+  lacks or that differs, or a script written as JSX that came without the
+  host's plain script, keeps it from running; one that came with it runs
+  that. An image request reads
   only its image and the share's head, measured in bytes, and shares the
   earlier version stored keep opening.
 - The service's local end-to-end smoke (`bun apps/share/src/shareService.smoke.ts`)

@@ -28,7 +28,13 @@ import {
   readSlidesPrintAsDrawn,
 } from "./canvasDeckPrint";
 import { canvasDesignPageHeaders } from "./canvasDesignPage";
-import { readPreviewDesignFrames, type CanvasPreviewDesignReading } from "./canvasPreviewFrames";
+import {
+  boundedAnimationNames,
+  readPreviewDesignFrames,
+  readRunningAnimations,
+  type CanvasPreviewDesignReading,
+  type CanvasPreviewMotion,
+} from "./canvasPreviewFrames";
 
 /**
  * Screenshotting a Canvas the way a person sees it.
@@ -85,6 +91,8 @@ export interface CanvasPreviewRenderRequest {
 
 export interface CanvasPreviewDesignPage {
   readonly blockId: string;
+  /** The frame the page starts at, where a deck shows one frame of a running design. */
+  readonly frameId?: string;
   readonly html: string;
 }
 
@@ -176,6 +184,11 @@ export interface CanvasExportPictureRequest {
         readonly kind: "slides";
         readonly definition: CanvasDefinition;
         readonly deckBlockId: CanvasBlockId;
+        /**
+         * The running page of each slide that shows a design that runs
+         * script, so its picture is the running page's still.
+         */
+        readonly designPages?: ReadonlyArray<CanvasPreviewDesignPage>;
         /** The images and faces its slides show, resolved for the version being drawn. */
         readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
         /**
@@ -197,7 +210,13 @@ export type CanvasExportPictureOutcome =
     }
   | {
       readonly kind: "unavailable";
-      readonly reason: "no-browser" | "no-renderer" | "failed";
+      /**
+       * As a preview's, and `busy`: as many drawings as may wait for the one
+       * running already wait (`CANVAS_PICTURE_DRAWINGS_WAITING`); and
+       * `timed-out`: the drawing passed its deadline
+       * (`CANVAS_PICTURE_DRAWING_DEADLINE_MS`) and its browser was closed.
+       */
+      readonly reason: "no-browser" | "no-renderer" | "failed" | "busy" | "timed-out";
     };
 
 /** The seam a picture export reaches the browser through; a test fakes it here. */
@@ -247,6 +266,35 @@ const SETTLE_TIMEOUT_MS = 15_000;
  * is not seen by a preview.
  */
 const RUNNING_DESIGN_SETTLE_MS = 800;
+/** How often a tab is asked whether its running pages' frames have begun to load. */
+const RUNNING_PAGE_POLL_MS = 50;
+/**
+ * How long a running design's page is watched under Reduce motion, after its
+ * settle, for a picture that keeps changing.
+ */
+const REDUCED_MOTION_WATCH_MS = 600;
+/** The running designs a preview watches under Reduce motion, at most, side by side. */
+const REDUCED_MOTION_MAX_DESIGNS = 4;
+/**
+ * How long a watched page has to say which animations still run. A page
+ * busy in its own script never answers, and is left out of the warning.
+ */
+const REDUCED_MOTION_ANSWER_MS = 2_000;
+/**
+ * Picture drawings (exports, a deck's slide pictures, a share's stills) run
+ * one at a time, since each starts a browser of its own; this many more may
+ * wait for it, in the order they came, and one past them is refused as busy.
+ */
+export const CANVAS_PICTURE_DRAWINGS_WAITING = 4;
+/**
+ * How long one picture drawing may hold its turn. A drawing still running
+ * then has what it opened closed, gives its turn to the next, and answers
+ * `timed-out`; a page that never lets its browser finish cannot hold every
+ * picture on this computer behind it.
+ */
+export const CANVAS_PICTURE_DRAWING_DEADLINE_MS = 120_000;
+/** How long a drawing past its deadline waits for what it opened to close. */
+const CANVAS_PICTURE_CLOSE_WAIT_MS = 5_000;
 /**
  * No route out of the preview browser. Interception already aborts every
  * request it sees; these close what it does not see. Port 1 is never a proxy,
@@ -335,6 +383,55 @@ export function createPlaywrightCanvasPreviewRenderer(
       });
     });
 
+  // Every picture this renderer draws passes through here, whoever asked,
+  // and each holds its turn until it ends or its deadline passes.
+  let drawingPicture = false;
+  const waitingPictures: Array<() => void> = [];
+  async function oneDrawingAtATime(
+    draw: (drawing: PictureDrawing) => Promise<CanvasExportPictureOutcome>,
+  ): Promise<CanvasExportPictureOutcome> {
+    if (drawingPicture) {
+      if (waitingPictures.length >= CANVAS_PICTURE_DRAWINGS_WAITING) {
+        return { kind: "unavailable", reason: "busy" };
+      }
+      // The drawing that ends hands its turn straight to this one.
+      await new Promise<void>((resolve) => waitingPictures.push(resolve));
+    }
+    drawingPicture = true;
+    const held: Closable[] = [];
+    let overdue = false;
+    const closeQuietly = (open: Closable) => open.close().catch(() => undefined);
+    const drawing: PictureDrawing = {
+      holds: (open) => {
+        held.push(open);
+        // Opened after the deadline, by a step that was already under way.
+        if (overdue) void closeQuietly(open);
+      },
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        draw(drawing),
+        new Promise<CanvasExportPictureOutcome>((resolvePromise) => {
+          timer = setTimeout(() => {
+            overdue = true;
+            // What it opened is closed before the next drawing starts, so
+            // two drawings' browsers do not run at once.
+            void answerWithin(
+              Promise.all(held.map(closeQuietly)),
+              CANVAS_PICTURE_CLOSE_WAIT_MS,
+            ).then(() => resolvePromise({ kind: "unavailable", reason: "timed-out" }));
+          }, CANVAS_PICTURE_DRAWING_DEADLINE_MS);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+      const next = waitingPictures.shift();
+      if (next === undefined) drawingPicture = false;
+      else next();
+    }
+  }
+
   async function resolveExecutable(): Promise<string | undefined> {
     for (const candidate of candidates) {
       if (await isExecutable(candidate)) return candidate;
@@ -371,6 +468,7 @@ export function createPlaywrightCanvasPreviewRenderer(
       designAssets: input.designAssets,
       designPages: input.designPages.map((entry, index) => ({
         blockId: entry.blockId,
+        ...(entry.frameId === undefined ? {} : { frameId: entry.frameId }),
         path: `${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}`,
       })),
       ...(input.lookFonts === undefined || input.lookFonts.length === 0
@@ -497,12 +595,16 @@ export function createPlaywrightCanvasPreviewRenderer(
     request: CanvasExportPictureRequest,
     subject: Extract<CanvasExportPictureRequest["subject"], { readonly kind: "slides" }>,
   ): Promise<CanvasExportPictureOutcome> {
+    // A slide that runs script is drawn from its running page, which runs
+    // here under the same interception as a running design's picture, so
+    // its picture is the page's still.
+    const designPages = subject.designPages ?? [];
     const html = await previewPage({
       definition: subject.definition,
       theme: request.theme,
       placement: "document",
       designAssets: subject.designAssets ?? [],
-      designPages: [],
+      designPages,
       lookFonts: subject.lookFonts,
       deckBlockId: subject.deckBlockId,
     });
@@ -511,9 +613,9 @@ export function createPlaywrightCanvasPreviewRenderer(
       viewport: CANVAS_DECK_SLIDE_SIZE,
       theme: request.theme,
       page: { name: CANVAS_PREVIEW_PAGE, html },
-      designPages: [],
+      designPages,
     });
-    const tab = await openPreviewPage(context, false);
+    const tab = await openPreviewPage(context, designPages.length > 0);
     if (tab === undefined) return { kind: "unavailable", reason: "failed" };
     await tab.waitForFunction(deckPrintFramesSettled, CANVAS_DECK_PRINT_SLIDE_SELECTOR, {
       timeout: SETTLE_TIMEOUT_MS,
@@ -615,6 +717,61 @@ export function createPlaywrightCanvasPreviewRenderer(
     return context;
   }
 
+  /**
+   * What still moves in each running design's page with Reduce motion on,
+   * by design. Each design's first page is opened alone in the preview's own
+   * context, so it is served and contained as the preview's frames are, with
+   * the preference emulated; after the same settle it is pictured twice, a
+   * short wait apart, and asked which animations still run. A design that
+   * keeps neither is left out, and so is one that did not load or answer in time.
+   */
+  async function watchReducedMotion(
+    context: BrowserContext,
+    designPages: ReadonlyArray<CanvasPreviewDesignPage>,
+  ): Promise<ReadonlyMap<string, CanvasPreviewMotion>> {
+    const watched = new Map<string, number>();
+    designPages.forEach((page, index) => {
+      if (!watched.has(page.blockId) && watched.size < REDUCED_MOTION_MAX_DESIGNS) {
+        watched.set(page.blockId, index);
+      }
+    });
+    const readings = await Promise.all(
+      [...watched].map(async ([blockId, index]) => {
+        const probe = await context.newPage();
+        try {
+          await probe.emulateMedia({ reducedMotion: "reduce" });
+          await probe.goto(
+            `${CANVAS_PREVIEW_ORIGIN}${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}${String(index)}`,
+            { waitUntil: "load", timeout: SETTLE_TIMEOUT_MS },
+          );
+          await probe.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+          const before = await probe.screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS });
+          await probe.waitForTimeout(REDUCED_MOTION_WATCH_MS);
+          const after = await probe.screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS });
+          const running = await answerWithin(
+            probe.evaluate(readRunningAnimations),
+            REDUCED_MOTION_ANSWER_MS,
+          );
+          if (running === NO_ANSWER) return undefined;
+          const animations = boundedAnimationNames(running);
+          const repaints = !Buffer.from(before).equals(Buffer.from(after));
+          return animations.length > 0 || repaints
+            ? ([blockId, { animations, repaints }] as const)
+            : undefined;
+        } catch {
+          return undefined;
+        } finally {
+          await probe.close().catch(() => undefined);
+        }
+      }),
+    );
+    return new Map(
+      readings.filter(
+        (reading): reading is readonly [string, CanvasPreviewMotion] => reading !== undefined,
+      ),
+    );
+  }
+
   /** The preview page opened and settled, or `undefined` when it never said ready. */
   async function openPreviewPage(
     context: BrowserContext,
@@ -630,8 +787,220 @@ export function createPlaywrightCanvasPreviewRenderer(
       timeout: SETTLE_TIMEOUT_MS,
     });
     if ((await tab.getAttribute("html", "data-canvas-preview")) !== "ready") return undefined;
-    if (runningDesigns) await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+    if (runningDesigns) await settleRunningPages(tab);
     return tab;
+  }
+
+  /**
+   * Gives the running pages a tab drew their settle from when they start,
+   * not from when the page around them said it was ready, which comes before
+   * its frames load: each running page's frame is waited for until it has
+   * loaded and run its first script, within the page's own settle time, and
+   * only then is the settle counted, so a page that loads late is not cut
+   * before it drew.
+   */
+  async function settleRunningPages(tab: Page): Promise<void> {
+    const deadline = Date.now() + SETTLE_TIMEOUT_MS;
+    const drawn = await tab.locator(`iframe[src*="${CANVAS_PREVIEW_DESIGN_PAGE_PREFIX}"]`).count();
+    const pages = () =>
+      tab.frames().filter((frame) => canvasPreviewDesignPageIndex(frame.url()) !== undefined);
+    // A frame is named by its page's address once its navigation begins.
+    while (pages().length < drawn && Date.now() < deadline) {
+      await tab.waitForTimeout(RUNNING_PAGE_POLL_MS);
+    }
+    await Promise.all(
+      pages().map((frame) =>
+        frame
+          .waitForLoadState("load", { timeout: Math.max(1, deadline - Date.now()) })
+          .catch(() => undefined),
+      ),
+    );
+    await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+  }
+
+  /**
+   * Every picture of one request, drawn in a browser of its own, which the
+   * drawing's deadline closes if it is still open then.
+   */
+  async function drawPictures(
+    request: CanvasExportPictureRequest,
+    drawing: PictureDrawing,
+  ): Promise<CanvasExportPictureOutcome> {
+    const executable = await resolveExecutable();
+    if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
+    const subject = request.subject;
+    // What is opened: a design's frames on sheets of their own size, or the
+    // preview page at the width the picture is drawn at.
+    let opened:
+      | { readonly kind: "sheets"; readonly frames: ReadonlyArray<CanvasExportPictureFrame> }
+      | { readonly kind: "preview"; readonly html: string };
+    let viewport: { readonly width: number; readonly height: number };
+    let designPages: ReadonlyArray<{ readonly html: string }>;
+    // How a Canvas without a page setup lies on paper; undefined for
+    // anything but such a Canvas's PDF.
+    let pdfLayout: CanvasPdfLayout | undefined = undefined;
+    if (subject.kind === "frames") {
+      if (subject.frames.length === 0) return { kind: "unavailable", reason: "failed" };
+      // A PDF of frames is printed from its own page (`printSheets`); the
+      // sheets page is built only for pictures.
+      opened = { kind: "sheets", frames: subject.frames };
+      viewport = {
+        width: Math.max(...subject.frames.map((frame) => frame.width)),
+        height: Math.max(...subject.frames.map((frame) => frame.height)),
+      };
+      designPages = subject.frames.map((frame) => ({ html: frame.page }));
+    } else if (subject.kind === "document") {
+      const pages = subject.designPages ?? [];
+      const html = await previewPage({
+        definition: subject.definition,
+        theme: request.theme,
+        placement: "document",
+        designAssets: subject.designAssets ?? [],
+        designPages: pages,
+        lookFonts: subject.lookFonts,
+        // On paper a sheet prints every row of every sheet, not the rows
+        // its grid would show in view.
+        paper: request.format === "pdf",
+      });
+      if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };
+      opened = { kind: "preview", html };
+      const pageSetup = subject.definition.document?.page;
+      pdfLayout =
+        request.format === "pdf" && pageSetup === undefined
+          ? canvasPdfLayout(subject.definition.blocks)
+          : undefined;
+      viewport = {
+        width:
+          request.format !== "pdf"
+            ? CANVAS_EXPORT_DOCUMENT_PICTURE_WIDTH
+            : pageSetup !== undefined
+              ? canvasPageContentWidthPx(pageSetup)
+              : pdfLayout?.kind === "flow" && !pdfLayout.landscape
+                ? CANVAS_EXPORT_DOCUMENT_PDF_WIDTH
+                : canvasPdfContentWidth(true),
+        height: 600,
+      };
+      designPages = pages;
+    } else {
+      // A deck's slides open their own page inside the try, below; the
+      // shared single-page opening never runs for them.
+      opened = { kind: "preview", html: "" };
+      viewport = CANVAS_DECK_SLIDE_SIZE;
+      designPages = [];
+    }
+    let browser: Browser | undefined;
+    try {
+      browser = await launch(executable);
+      drawing.holds(browser);
+      if (subject.kind === "slides") return await drawSlides(browser, request, subject);
+      if (subject.kind === "frames" && request.format === "pdf") {
+        return await printSheets(browser, subject.frames, request.theme);
+      }
+      const context = await openContext(browser, {
+        viewport,
+        theme: request.theme,
+        page:
+          opened.kind === "sheets"
+            ? { name: CANVAS_EXPORT_SHEETS_PAGE, html: canvasExportSheetsPage(opened.frames) }
+            : { name: CANVAS_PREVIEW_PAGE, html: opened.html },
+        designPages,
+      });
+      let tab: Page | undefined;
+      if (opened.kind === "sheets") {
+        tab = await context.newPage();
+        // The page's own load waits for every sheet's frame; a frame that
+        // runs script gets the same settle a preview gives it.
+        await tab.goto(`${CANVAS_PREVIEW_ORIGIN}/${CANVAS_EXPORT_SHEETS_PAGE}`, {
+          waitUntil: "load",
+          timeout: SETTLE_TIMEOUT_MS,
+        });
+        await tab.evaluate(() => document.fonts.ready.then(() => undefined));
+        if (opened.frames.some((frame) => frame.sandbox === "allow-scripts")) {
+          await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
+        }
+      } else {
+        tab = await openPreviewPage(context, designPages.length > 0);
+        if (tab === undefined) return { kind: "unavailable", reason: "failed" };
+      }
+      let files: Uint8Array[];
+      if (
+        request.format === "pdf" &&
+        subject.kind === "document" &&
+        subject.definition.document?.page !== undefined
+      ) {
+        // A document with a page setup prints on the paper its page rules
+        // name, with their margins, running header and footer, and page
+        // numbers drawn in the page's own margin boxes.
+        files = [await tab.pdf({ printBackground: true, preferCSSPageSize: true })];
+      } else if (request.format === "pdf") {
+        // A dashboard or a diagram prints on one page: laid out at the
+        // width inside a landscape page's margins, as the viewport already
+        // is, then shrunk to fit if it is taller than the page.
+        const layout: CanvasPdfLayout = pdfLayout ?? { kind: "flow", landscape: false };
+        let landscape = layout.kind === "flow" && layout.landscape;
+        if (layout.kind === "one-page") {
+          const box = await tab.locator(".canvas-preview-page").boundingBox();
+          const fit = canvasPdfOnePageFit(layout.shape, {
+            width: viewport.width,
+            height: Math.ceil((box?.y ?? 0) + (box?.height ?? 1)),
+          });
+          landscape = fit.landscape;
+          await tab.evaluate(
+            ({ width, zoom }) => {
+              const page = document.querySelector<HTMLElement>(".canvas-preview-page");
+              if (page === null) return;
+              page.style.width = `${String(width)}px`;
+              page.style.zoom = String(zoom);
+            },
+            { width: viewport.width, zoom: fit.zoom },
+          );
+        }
+        files = [
+          await tab.pdf({
+            printBackground: true,
+            format: "A4",
+            landscape,
+            ...(layout.kind === "one-page" ? { pageRanges: "1" } : {}),
+            margin: {
+              top: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
+              right: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
+              bottom: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
+              left: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
+            },
+          }),
+        ];
+      } else if (opened.kind === "sheets") {
+        files = [];
+        for (let index = 0; index < opened.frames.length; index += 1) {
+          files.push(
+            await tab
+              .locator(CANVAS_EXPORT_SHEET_SELECTOR)
+              .nth(index)
+              .screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS }),
+          );
+        }
+      } else {
+        const box = await tab.locator(".canvas-preview-page").boundingBox();
+        const height = Math.min(
+          CANVAS_EXPORT_DOCUMENT_PICTURE_MAX_HEIGHT,
+          Math.max(1, Math.ceil(box?.height ?? 1)),
+        );
+        files = [
+          await tab.screenshot({
+            type: "png",
+            fullPage: true,
+            clip: { x: 0, y: 0, width: viewport.width, height },
+            timeout: SETTLE_TIMEOUT_MS,
+          }),
+        ];
+      }
+      await context.close();
+      return { kind: "rendered", files };
+    } catch {
+      return { kind: "unavailable", reason: "failed" };
+    } finally {
+      await browser?.close().catch(() => undefined);
+    }
   }
 
   return {
@@ -679,8 +1048,17 @@ export function createPlaywrightCanvasPreviewRenderer(
           clip: { x: 0, y: 0, width, height },
           timeout: SETTLE_TIMEOUT_MS,
         });
+        const moving = await watchReducedMotion(context, designPages);
         await context.close();
-        return { kind: "rendered", png, height, designs };
+        return {
+          kind: "rendered",
+          png,
+          height,
+          designs: designs.map((design) => {
+            const reducedMotion = moving.get(design.blockId);
+            return reducedMotion === undefined ? design : { ...design, reducedMotion };
+          }),
+        };
       } catch {
         return { kind: "unavailable", reason: "failed" };
       } finally {
@@ -796,186 +1174,46 @@ export function createPlaywrightCanvasPreviewRenderer(
         await browser?.close().catch(() => undefined);
       }
     },
-    renderPictures: async (request) => {
-      const executable = await resolveExecutable();
-      if (executable === undefined) return { kind: "unavailable", reason: "no-browser" };
-      const subject = request.subject;
-      // What is opened: a design's frames on sheets of their own size, or the
-      // preview page at the width the picture is drawn at.
-      let opened:
-        | { readonly kind: "sheets"; readonly frames: ReadonlyArray<CanvasExportPictureFrame> }
-        | { readonly kind: "preview"; readonly html: string };
-      let viewport: { readonly width: number; readonly height: number };
-      let designPages: ReadonlyArray<{ readonly html: string }>;
-      // How a Canvas without a page setup lies on paper; undefined for
-      // anything but such a Canvas's PDF.
-      let pdfLayout: CanvasPdfLayout | undefined = undefined;
-      if (subject.kind === "frames") {
-        if (subject.frames.length === 0) return { kind: "unavailable", reason: "failed" };
-        // A PDF of frames is printed from its own page (`printSheets`); the
-        // sheets page is built only for pictures.
-        opened = { kind: "sheets", frames: subject.frames };
-        viewport = {
-          width: Math.max(...subject.frames.map((frame) => frame.width)),
-          height: Math.max(...subject.frames.map((frame) => frame.height)),
-        };
-        designPages = subject.frames.map((frame) => ({ html: frame.page }));
-      } else if (subject.kind === "document") {
-        const pages = subject.designPages ?? [];
-        const html = await previewPage({
-          definition: subject.definition,
-          theme: request.theme,
-          placement: "document",
-          designAssets: subject.designAssets ?? [],
-          designPages: pages,
-          lookFonts: subject.lookFonts,
-          // On paper a sheet prints every row of every sheet, not the rows
-          // its grid would show in view.
-          paper: request.format === "pdf",
-        });
-        if (html === undefined) return { kind: "unavailable", reason: "no-renderer" };
-        opened = { kind: "preview", html };
-        const pageSetup = subject.definition.document?.page;
-        pdfLayout =
-          request.format === "pdf" && pageSetup === undefined
-            ? canvasPdfLayout(subject.definition.blocks)
-            : undefined;
-        viewport = {
-          width:
-            request.format !== "pdf"
-              ? CANVAS_EXPORT_DOCUMENT_PICTURE_WIDTH
-              : pageSetup !== undefined
-                ? canvasPageContentWidthPx(pageSetup)
-                : pdfLayout?.kind === "flow" && !pdfLayout.landscape
-                  ? CANVAS_EXPORT_DOCUMENT_PDF_WIDTH
-                  : canvasPdfContentWidth(true),
-          height: 600,
-        };
-        designPages = pages;
-      } else {
-        // A deck's slides open their own page inside the try, below; the
-        // shared single-page opening never runs for them.
-        opened = { kind: "preview", html: "" };
-        viewport = CANVAS_DECK_SLIDE_SIZE;
-        designPages = [];
-      }
-      let browser: Browser | undefined;
-      try {
-        browser = await launch(executable);
-        if (subject.kind === "slides") return await drawSlides(browser, request, subject);
-        if (subject.kind === "frames" && request.format === "pdf") {
-          return await printSheets(browser, subject.frames, request.theme);
-        }
-        const context = await openContext(browser, {
-          viewport,
-          theme: request.theme,
-          page:
-            opened.kind === "sheets"
-              ? { name: CANVAS_EXPORT_SHEETS_PAGE, html: canvasExportSheetsPage(opened.frames) }
-              : { name: CANVAS_PREVIEW_PAGE, html: opened.html },
-          designPages,
-        });
-        let tab: Page | undefined;
-        if (opened.kind === "sheets") {
-          tab = await context.newPage();
-          // The page's own load waits for every sheet's frame; a frame that
-          // runs script gets the same settle a preview gives it.
-          await tab.goto(`${CANVAS_PREVIEW_ORIGIN}/${CANVAS_EXPORT_SHEETS_PAGE}`, {
-            waitUntil: "load",
-            timeout: SETTLE_TIMEOUT_MS,
-          });
-          await tab.evaluate(() => document.fonts.ready.then(() => undefined));
-          if (opened.frames.some((frame) => frame.sandbox === "allow-scripts")) {
-            await tab.waitForTimeout(RUNNING_DESIGN_SETTLE_MS);
-          }
-        } else {
-          tab = await openPreviewPage(context, designPages.length > 0);
-          if (tab === undefined) return { kind: "unavailable", reason: "failed" };
-        }
-        let files: Uint8Array[];
-        if (
-          request.format === "pdf" &&
-          subject.kind === "document" &&
-          subject.definition.document?.page !== undefined
-        ) {
-          // A document with a page setup prints on the paper its page rules
-          // name, with their margins, running header and footer, and page
-          // numbers drawn in the page's own margin boxes.
-          files = [await tab.pdf({ printBackground: true, preferCSSPageSize: true })];
-        } else if (request.format === "pdf") {
-          // A dashboard or a diagram prints on one page: laid out at the
-          // width inside a landscape page's margins, as the viewport already
-          // is, then shrunk to fit if it is taller than the page.
-          const layout: CanvasPdfLayout = pdfLayout ?? { kind: "flow", landscape: false };
-          let landscape = layout.kind === "flow" && layout.landscape;
-          if (layout.kind === "one-page") {
-            const box = await tab.locator(".canvas-preview-page").boundingBox();
-            const fit = canvasPdfOnePageFit(layout.shape, {
-              width: viewport.width,
-              height: Math.ceil((box?.y ?? 0) + (box?.height ?? 1)),
-            });
-            landscape = fit.landscape;
-            await tab.evaluate(
-              ({ width, zoom }) => {
-                const page = document.querySelector<HTMLElement>(".canvas-preview-page");
-                if (page === null) return;
-                page.style.width = `${String(width)}px`;
-                page.style.zoom = String(zoom);
-              },
-              { width: viewport.width, zoom: fit.zoom },
-            );
-          }
-          files = [
-            await tab.pdf({
-              printBackground: true,
-              format: "A4",
-              landscape,
-              ...(layout.kind === "one-page" ? { pageRanges: "1" } : {}),
-              margin: {
-                top: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
-                right: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
-                bottom: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
-                left: CANVAS_EXPORT_DOCUMENT_PDF_MARGIN,
-              },
-            }),
-          ];
-        } else if (opened.kind === "sheets") {
-          files = [];
-          for (let index = 0; index < opened.frames.length; index += 1) {
-            files.push(
-              await tab
-                .locator(CANVAS_EXPORT_SHEET_SELECTOR)
-                .nth(index)
-                .screenshot({ type: "png", timeout: SETTLE_TIMEOUT_MS }),
-            );
-          }
-        } else {
-          const box = await tab.locator(".canvas-preview-page").boundingBox();
-          const height = Math.min(
-            CANVAS_EXPORT_DOCUMENT_PICTURE_MAX_HEIGHT,
-            Math.max(1, Math.ceil(box?.height ?? 1)),
-          );
-          files = [
-            await tab.screenshot({
-              type: "png",
-              fullPage: true,
-              clip: { x: 0, y: 0, width: viewport.width, height },
-              timeout: SETTLE_TIMEOUT_MS,
-            }),
-          ];
-        }
-        await context.close();
-        return { kind: "rendered", files };
-      } catch {
-        return { kind: "unavailable", reason: "failed" };
-      } finally {
-        await browser?.close().catch(() => undefined);
-      }
-    },
+    renderPictures: (request) => oneDrawingAtATime((drawing) => drawPictures(request, drawing)),
   };
 }
 
 const NO_MARGIN = { top: "0", right: "0", bottom: "0", left: "0" } as const;
+
+/** A browser or a page a drawing opened. */
+interface Closable {
+  close(): Promise<unknown>;
+}
+
+/**
+ * One picture drawing's hold on what it opens, so its deadline can close
+ * that from outside: the browser it started, or the page it opened in a
+ * browser it shares.
+ */
+interface PictureDrawing {
+  /** Hands over what the drawing opened; closed at once if its deadline passed. */
+  holds(open: Closable): void;
+}
+
+/** What a page gave no answer to in time, or threw on. */
+const NO_ANSWER: unique symbol = Symbol("no answer");
+
+/** What `asking` settles to within `waitMs`, or `NO_ANSWER`. */
+async function answerWithin<T>(asking: Promise<T>, waitMs: number): Promise<T | typeof NO_ANSWER> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      asking,
+      new Promise<typeof NO_ANSWER>((resolvePromise) => {
+        timer = setTimeout(() => resolvePromise(NO_ANSWER), waitMs);
+      }),
+    ]);
+  } catch {
+    return NO_ANSWER;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 /**
  * The page that holds a design's frames one to a sheet, each a frame of the
@@ -1104,7 +1342,11 @@ export function canvasPreviewPageWithInput(
     readonly theme: "light" | "dark";
     readonly placement: "document" | "thread";
     readonly designAssets?: ReadonlyArray<CanvasPreviewDesignAssets>;
-    readonly designPages?: ReadonlyArray<{ readonly blockId: string; readonly path: string }>;
+    readonly designPages?: ReadonlyArray<{
+      readonly blockId: string;
+      readonly frameId?: string;
+      readonly path: string;
+    }>;
     readonly lookFonts?: ReadonlyArray<CanvasDesignFontFaceResolution>;
     readonly paper?: boolean;
     /** The page draws this deck's slides instead of the document. */

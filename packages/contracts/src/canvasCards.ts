@@ -323,6 +323,13 @@ export const CanvasHtmlImportResult = Schema.Union([
     card: CanvasThreadReferenceCard,
     frame: CanvasHtmlImportFrame,
     dropped: Schema.Array(CanvasHtmlImportDrop),
+    /**
+     * The libraries of Octant's kit the page now uses in place of the files
+     * it loaded, by name ("D3"). An older window leaves the line out.
+     */
+    kitLibraries: Schema.optional(
+      Schema.Array(boundedNonEmptyText(40)).check(Schema.isMaxLength(8)),
+    ),
   }),
   Schema.Struct({
     kind: Schema.Literal("refused"),

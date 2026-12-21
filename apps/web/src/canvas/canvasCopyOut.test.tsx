@@ -87,11 +87,14 @@ describe("copying readings out of the Canvas", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { write } });
     try {
       const png = new Blob(["png"], { type: "image/png" });
-      expect(await copyPngToClipboard(Promise.resolve(png))).toBe(true);
+      expect(await copyPngToClipboard(() => Promise.resolve(png))).toBe(true);
       expect(write).toHaveBeenCalledTimes(1);
-      expect(await copyPngToClipboard(Promise.reject(new Error("No picture.")))).toBe(false);
+      expect(await copyPngToClipboard(() => Promise.reject(new Error("No picture.")))).toBe(false);
+      // With no image clipboard the picture is never asked for.
       Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
-      expect(await copyPngToClipboard(Promise.resolve(png))).toBe(false);
+      const draw = vi.fn(() => Promise.resolve(png));
+      expect(await copyPngToClipboard(draw)).toBe(false);
+      expect(draw).not.toHaveBeenCalled();
     } finally {
       if (original === undefined) Reflect.deleteProperty(navigator, "clipboard");
       else Object.defineProperty(navigator, "clipboard", original);

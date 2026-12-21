@@ -22,8 +22,8 @@ export {
 } from "./canvasExportContribution";
 import { personDecides } from "./hostAnswer";
 import { Schema } from "effect";
-import { CanvasFrameTheme, CanvasId, CanvasVersionId } from "./canvas";
-import { CanvasBlockId, CanvasDesignFrameId } from "./canvasIdentity";
+import { CanvasBlockId, CanvasFrameTheme, CanvasId, CanvasNodeId, CanvasVersionId } from "./canvas";
+import { CanvasDesignFrameId } from "./canvasIdentity";
 import { isCanvasShareSafeText, isExportCredentialFreeText } from "./canvasExportText";
 import { CANVAS_SHARE_MAX_IMAGES, CanvasShareImage } from "./canvasShare";
 import { UtcTimestamp } from "./events";
@@ -694,7 +694,8 @@ export const CANVAS_HTML_FILE_IMAGES_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * What one HTML-file request takes: HTML document, mockup TSX handoff, Word
- * `.docx`, CSV, Excel `.xlsx`, or `frame-png`, one design frame as a PNG.
+ * `.docx`, CSV, Excel `.xlsx`, one design frame as a PNG (`frame-png`), or one
+ * deck slide as a PNG (`slide-png`).
  */
 export const CanvasHtmlFileForm = Schema.Literals([
   "document",
@@ -703,8 +704,16 @@ export const CanvasHtmlFileForm = Schema.Literals([
   "csv",
   "xlsx",
   "frame-png",
+  "slide-png",
 ]);
 export type CanvasHtmlFileForm = typeof CanvasHtmlFileForm.Type;
+
+/** The slide a `slide-png` request draws: a deck of the version, and one of its slides. */
+export const CanvasHtmlFileSlide = Schema.Struct({
+  deckBlockId: CanvasBlockId,
+  slideId: CanvasNodeId,
+});
+export type CanvasHtmlFileSlide = typeof CanvasHtmlFileSlide.Type;
 
 /**
  * One frame of one design. A `frame-png` request names it, and the host draws
@@ -728,9 +737,14 @@ export const CanvasHtmlFileRequest = Schema.Struct({
   form: Schema.optional(CanvasHtmlFileForm),
   /** The frame a `frame-png` request draws; no other form names one. */
   frame: Schema.optional(CanvasHtmlFileFrame),
+  /** The slide `slide-png` draws; named with that form and no other. */
+  slide: Schema.optional(CanvasHtmlFileSlide),
 }).check(
   Schema.makeFilter((request) => (request.form === "frame-png") === (request.frame !== undefined), {
     message: "Only a frame picture names a frame, and it always names one.",
+  }),
+  Schema.makeFilter((request) => (request.form === "slide-png") === (request.slide !== undefined), {
+    message: "A slide is named with the slide-png form, and only with it.",
   }),
 );
 export type CanvasHtmlFileRequest = typeof CanvasHtmlFileRequest.Type;

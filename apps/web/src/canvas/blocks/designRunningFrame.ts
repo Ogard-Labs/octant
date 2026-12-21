@@ -3,6 +3,7 @@ import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH,
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
+  type CanvasDesignStep,
   type CanvasFrameTheme,
   type CanvasId,
 } from "@octant/contracts/canvas";
@@ -25,7 +26,8 @@ import {
  * WebRTC or name lookups. The page
  * talks back only through a bridge the host wrote first in it; every message is
  * a claim the page could forge, so each is checked and bounded here and none of
- * them can do anything but resize the frame, report an error, or keep it alive.
+ * them can do anything but resize the frame, report an error, keep it alive,
+ * or answer a step Present asked it, which can only keep the deck where it is.
  */
 export const RUNNING_DESIGN_SANDBOX = "allow-scripts";
 
@@ -45,6 +47,20 @@ export const RUNNING_DESIGN_MAX_ERRORS = 3;
  * frame stays well under it.
  */
 export const RUNNING_DESIGN_MAX_MESSAGES_PER_SECOND = 250;
+/**
+ * How long Present waits for a running slide's page to say whether it took
+ * the next or previous step before it moves the deck itself. The bridge
+ * answers at once, so only a page that is busy, or has no bridge yet, runs
+ * it out, and the arrows then move the deck as they always did.
+ */
+export const RUNNING_DESIGN_STEP_ANSWER_MS = 500;
+
+/**
+ * Offers the page on screen Present's next or previous step and answers
+ * whether the page took it. It never fails: a page that does not answer in
+ * time, or cannot be asked, did not take it.
+ */
+export type DesignStepAsk = (step: CanvasDesignStep) => Promise<boolean>;
 
 /**
  * How a surface reaches the host to run a design, and two separate facts about
@@ -212,7 +228,9 @@ export function runsInDesktopApp(): boolean {
 export type DesignBridgeMessage =
   | { readonly type: "heartbeat" }
   | { readonly type: "size"; readonly height: number }
-  | { readonly type: "error"; readonly message: string };
+  | { readonly type: "error"; readonly message: string }
+  /** The page's answer to a step Present asked under `id`: whether it took it. */
+  | { readonly type: "step-result"; readonly id: number; readonly used: boolean };
 
 /**
  * The bridge message a frame's page sent, or `undefined` for anything else.
@@ -252,6 +270,11 @@ export function readDesignBridgePayload(data: unknown): DesignBridgeMessage | un
           Math.max(RUNNING_DESIGN_MIN_HEIGHT, Math.ceil(height)),
         ),
       };
+    }
+    case "step-result": {
+      const { id, used } = record;
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0) return undefined;
+      return typeof used === "boolean" ? { type: "step-result", id, used } : undefined;
     }
     case "error": {
       const message = record.message;

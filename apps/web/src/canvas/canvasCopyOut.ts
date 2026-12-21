@@ -121,61 +121,59 @@ export function standaloneSvgMarkup(svg: SVGSVGElement): {
   return { markup: new XMLSerializer().serializeToString(copy), width, height };
 }
 
+/** Whether this window can put a picture on the clipboard. */
+function hasImageClipboard(): boolean {
+  return (
+    typeof globalThis.navigator?.clipboard?.write === "function" &&
+    typeof ClipboardItem !== "undefined"
+  );
+}
+
+/**
+ * Puts a PNG on the clipboard, handing the clipboard the picture while it is
+ * still being drawn, so the copy stays within the click that asked for it.
+ * `draw` is asked only where the window has an image clipboard. False when it
+ * has none, refuses, or the picture never arrives.
+ */
+export async function copyPngToClipboard(draw: () => Promise<Blob>): Promise<boolean> {
+  if (!hasImageClipboard()) return false;
+  try {
+    await globalThis.navigator.clipboard.write([new ClipboardItem({ "image/png": draw() })]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Copies an SVG picture to the clipboard as a PNG at twice its drawn size, on
  * the surface colour it was drawn on, so a dark chart stays legible. False
  * when the host offers no image clipboard or refuses.
  */
 export async function copySvgAsPng(svg: SVGSVGElement, ground: string): Promise<boolean> {
-  if (pngClipboard() === undefined) return false;
+  if (!hasImageClipboard()) return false;
   const { markup, width, height } = standaloneSvgMarkup(svg);
   if (markup === "") return false;
   const scale = 2;
-  const png = new Promise<Blob>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = width * scale;
-      canvas.height = height * scale;
-      const context = canvas.getContext("2d");
-      if (context === null) {
-        reject(new Error("No drawing context."));
-        return;
-      }
-      context.fillStyle = ground;
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      canvas.toBlob((blob) => (blob === null ? reject(new Error("No picture.")) : resolve(blob)));
-    };
-    image.onerror = () => reject(new Error("The picture did not draw."));
-    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
-  });
+  const png = () =>
+    new Promise<Blob>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = width * scale;
+        canvas.height = height * scale;
+        const context = canvas.getContext("2d");
+        if (context === null) {
+          reject(new Error("No drawing context."));
+          return;
+        }
+        context.fillStyle = ground;
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        canvas.toBlob((blob) => (blob === null ? reject(new Error("No picture.")) : resolve(blob)));
+      };
+      image.onerror = () => reject(new Error("The picture did not draw."));
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(markup)}`;
+    });
   return copyPngToClipboard(png);
-}
-
-function pngClipboard(): Clipboard | undefined {
-  const clipboard = globalThis.navigator?.clipboard;
-  return typeof clipboard?.write === "function" && typeof ClipboardItem !== "undefined"
-    ? clipboard
-    : undefined;
-}
-
-/**
- * Puts a PNG on the clipboard. The picture may still be on its way: the
- * clipboard item waits for it, so the copy stays inside the click that asked
- * for it. False when the host offers no image clipboard, refuses, or the
- * picture never comes.
- */
-export async function copyPngToClipboard(png: Promise<Blob>): Promise<boolean> {
-  const clipboard = pngClipboard();
-  if (clipboard === undefined) {
-    png.catch(() => undefined);
-    return false;
-  }
-  try {
-    await clipboard.write([new ClipboardItem({ "image/png": png })]);
-    return true;
-  } catch {
-    return false;
-  }
 }

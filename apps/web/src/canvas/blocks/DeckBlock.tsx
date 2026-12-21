@@ -1,6 +1,8 @@
 import type { CanvasBlock, CanvasDeckBlock } from "@octant/contracts/canvas";
 import type { CSSProperties } from "react";
+import { CopyDrawnPictureButton } from "./CanvasCopyButtons";
 import type { DesignAssetRuntime } from "./designDocument";
+import type { DesignRunRuntime } from "./designRunningFrame";
 import { DeckPresent, deckSlides } from "./DeckPresent";
 import { DeckSlideView, type DeckSlideEntry } from "./DeckSlide";
 
@@ -25,10 +27,17 @@ export function DeckBlock(props: {
    */
   readonly presentTitle?: string;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /**
+   * Runs a slide that runs script in Present, after the presenter chooses
+   * Run. The list's thumbnails are always stills.
+   */
+  readonly designRunRuntime?: DesignRunRuntime;
   /** The document's design system colours; the player opens outside the document. */
   readonly designSystemStyle?: CSSProperties;
 }) {
   const slides = deckSlides(props.block, props.blocks);
+  // Where the host draws slides, each copies as the picture it draws.
+  const slidePicture = props.designAssetRuntime?.slidePicture;
   return (
     <section
       aria-label={`${props.block.title}, deck`}
@@ -46,6 +55,9 @@ export function DeckBlock(props: {
           {...(props.designAssetRuntime === undefined
             ? {}
             : { designAssetRuntime: props.designAssetRuntime })}
+          {...(props.designRunRuntime === undefined
+            ? {}
+            : { designRunRuntime: props.designRunRuntime })}
           {...(props.designSystemStyle === undefined
             ? {}
             : { designSystemStyle: props.designSystemStyle })}
@@ -81,6 +93,14 @@ export function DeckBlock(props: {
                 <span className="canvas-deck__notes">{entry.slide.notes}</span>
               )}
             </span>
+            {slidePicture === undefined ? null : (
+              <span className="canvas-deck__copy">
+                <CopyDrawnPictureButton
+                  context={`slide ${String(index + 1)}, ${slideLabel(entry)}`}
+                  picture={() => slidePicture(props.block.blockId, entry.slide.slideId)}
+                />
+              </span>
+            )}
           </li>
         ))}
       </ol>

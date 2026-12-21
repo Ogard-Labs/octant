@@ -1308,11 +1308,17 @@ describe("canvas routes", () => {
       },
     ]);
     let active = projectId;
+    const slidePicture = vi.fn(async () => ({
+      kind: "drawn" as const,
+      png: Uint8Array.of(137, 80, 78, 71),
+      position: 2,
+    }));
     const route = createCanvasRouteHandler({
       canvasProjection: projection,
       canvasService,
       windowAuthorityStore: store,
       resolveDesignAssets,
+      canvasExportService: { slidePicture } as never,
       projects: {
         bootstrap: async () => ({
           active: [
@@ -1391,6 +1397,33 @@ describe("canvas routes", () => {
       { canvasId, versionId, marks: "labelled" },
     );
 
+    // One slide as a picture goes through the same read check, drawn by the
+    // host's browser and sent back to the window that asked.
+    const slide = { deckBlockId: "deck", slideId: "b" };
+    expect((await ask({ ...request, form: "slide-png", slide })).body).toMatchObject({
+      kind: "ready-binary",
+      versionId,
+      fileName: "Quarterly summary-slide-2.png",
+      mimeType: "image/png",
+      base64: "iVBORw==",
+    });
+    expect(slidePicture).toHaveBeenCalledWith({
+      canvasId,
+      versionId,
+      deckBlockId: "deck",
+      slideId: "b",
+      frameTheme: undefined,
+    });
+    // A slide is named with that form, and the form names a slide.
+    expect((await ask({ ...request, slide })).body).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+    expect((await ask({ ...request, form: "slide-png" })).body).toMatchObject({
+      kind: "refused",
+      code: "malformed",
+    });
+
     // A request the contract does not admit is refused as a value.
     expect((await ask({ ...request, path: "/etc/hosts" })).body).toMatchObject({
       kind: "refused",
@@ -1399,9 +1432,15 @@ describe("canvas routes", () => {
 
     // A window looking at another Project is told nothing and resolves nothing.
     resolveDesignAssets.mockClear();
+    slidePicture.mockClear();
     active = otherProjectId;
     expect((await ask(request)).body).toMatchObject({ kind: "refused", code: "unauthorized" });
     expect(resolveDesignAssets).not.toHaveBeenCalled();
+    expect((await ask({ ...request, form: "slide-png", slide })).body).toMatchObject({
+      kind: "refused",
+      code: "unauthorized",
+    });
+    expect(slidePicture).not.toHaveBeenCalled();
 
     // A request without the window credential is refused before anything is read.
     const anonymous = await route(
@@ -4332,6 +4371,66 @@ describe("canvas routes", () => {
       kind: "heading",
       text: "What happened",
     });
+  });
+
+  it("draws a running slide's still when the share panel opens, and lists it with what the snapshot copies", async () => {
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7, 7]);
+    const still = {
+      mediaType: "image/png" as const,
+      data: bytes.toString("base64"),
+      byteLength: bytes.byteLength,
+      sha256: createHash("sha256").update(bytes).digest("hex"),
+    };
+    // The wiring draws a slide's still only when it is told the version.
+    const resolveShareImages = vi.fn<NonNullable<CanvasRouteDependencies["resolveShareImages"]>>(
+      async (_definition, version) =>
+        version === undefined ? new Map() : new Map([["slide-still:talk:a", still]]),
+    );
+    const route = createRevisionRoute(new CanvasProjection(), {
+      extraBlocks: [
+        {
+          blockId: "orbit",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "design",
+          title: "Orbit",
+          size: "slide",
+          runsScript: true,
+          frames: [
+            {
+              frameId: "scene",
+              title: "Scene",
+              html: '<p id="count">0</p><script>document.getElementById("count").textContent = "1";</script>',
+            },
+          ],
+        },
+        {
+          blockId: "talk",
+          schemaVersion: CANVAS_SCHEMA_VERSION,
+          kind: "deck",
+          title: "Talk",
+          slides: [
+            { slideId: "a", blockId: "orbit", frameId: "scene" },
+            { slideId: "b", blockId: "board-1" },
+          ],
+        },
+      ],
+      resolveShareImages,
+    });
+    const listed = await route(
+      new Request(`http://127.0.0.1/api/canvas/share?canvasId=${String(canvasId)}`, {
+        method: "GET",
+        headers: { "x-octant-window-capability": windowCapability },
+      }),
+    );
+    expect(listed?.status).toBe(200);
+    expect(resolveShareImages).toHaveBeenCalledTimes(1);
+    expect(resolveShareImages.mock.calls[0]?.[1]).toEqual({
+      canvasId,
+      versionId: "22222222-2222-4222-8222-222222222222",
+    });
+    expect(decodeCanvasShareOverview(JSON.parse(await listed!.text())).images).toEqual([
+      { imageRef: "image-1", ...still },
+    ]);
   });
 
   it("keeps a snapshot's image bytes out of the journal, serves exactly those bytes to its readers, and drops them when it is revoked", async () => {

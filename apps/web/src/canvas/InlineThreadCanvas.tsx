@@ -2,6 +2,7 @@ import "../styles/canvas-inline.css";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { decodeCanvasActor, decodeCanvasVersionId } from "@octant/contracts/canvas";
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
+import type { CanvasHtmlFileRequest, CanvasHtmlFileSlide } from "@octant/contracts/canvas-export";
 import type { CanvasRestoreScope } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
@@ -22,8 +23,9 @@ import { CanvasThreadReferenceCard as CanvasReferenceRow } from "./CanvasThreadR
 import { CanvasView } from "./CanvasView";
 import { canvasDigest } from "./canvasDigest";
 import { useCanvasDefinition } from "./useCanvasDefinition";
-import type { DesignAssetRuntime } from "./blocks/designDocument";
+import { readWorkspaceFrameTheme, type DesignAssetRuntime } from "./blocks/designDocument";
 import { designRunRuntimeFor } from "./blocks/designRunningFrame";
+import { deckSlidePictures, deckSlideStills } from "./canvasHtmlFile";
 import type { CanvasChoiceRuntime } from "./blocks/ChoiceBlock";
 import type { CanvasMapTileRuntime } from "./blocks/MapBlock";
 import type { ThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
@@ -375,6 +377,17 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
   const designAssetRuntime = useMemo<DesignAssetRuntime | undefined>(() => {
     const designAssets = client.designAssets;
     if (designAssets === undefined || loadedVersionId === undefined) return undefined;
+    const htmlFile = client.htmlFile;
+    const versionId = decodeCanvasVersionId(loadedVersionId);
+    const slideRequest = (slide: CanvasHtmlFileSlide): CanvasHtmlFileRequest => ({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
+      canvasId: card.canvasId,
+      versionId,
+      form: "slide-png",
+      slide,
+      frameTheme: readWorkspaceFrameTheme(document.documentElement),
+    });
     return {
       resolve: async (blockId) => {
         const outcome = await designAssets({
@@ -385,8 +398,17 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
         });
         return outcome.kind === "ready" ? outcome.assets : undefined;
       },
+      // A slide that runs script is its still, the picture the host takes of
+      // its running page.
+      ...(htmlFile === undefined
+        ? {}
+        : {
+            slideStill: deckSlideStills(htmlFile, slideRequest),
+            // The deck's list copies any slide as the same picture.
+            slidePicture: deckSlidePictures(htmlFile, slideRequest),
+          }),
     };
-  }, [card.canvasId, client.designAssets, loadedVersionId]);
+  }, [card.canvasId, client.designAssets, client.htmlFile, loadedVersionId]);
   const designRunRuntime = useMemo(
     () =>
       loadedVersionId === undefined

@@ -1,14 +1,25 @@
 import {
   CANVAS_SCHEMA_VERSION,
+  decodeCanvasBlock,
   decodeCanvasDefinition,
   type CanvasBrandScheme,
   type CanvasDefinition,
   type CanvasLookId,
 } from "@octant/contracts/canvas";
 import { canvasLookDesignSystem } from "@octant/domain/canvas-looks";
+import { designDocument, type DesignAssetRuntime } from "../canvas/blocks/designDocument";
+import type { DesignRunRuntime } from "../canvas/blocks/designRunningFrame";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { chatProvenance } from "../canvas/test-fixtures";
-import { CANVAS_DECK_PRESENT_SCENE, CANVAS_DECK_SLIDES_SCENE } from "./canvasDeckSceneList";
+import {
+  CANVAS_DECK_COPY_SCENE,
+  CANVAS_DECK_PRESENT_BUTTON,
+  CANVAS_DECK_PRESENT_SCENE,
+  CANVAS_DECK_RUN_BUTTON,
+  CANVAS_DECK_RUNNING_SCENE,
+  CANVAS_DECK_SLIDES_SCENE,
+} from "./canvasDeckSceneList";
+import { RUNNING_PAGE_HEARTBEAT } from "./runningPageStub";
 import { drawn } from "./surfaceScenes";
 
 /**
@@ -111,6 +122,19 @@ const SLIDES = {
   },
 } as const;
 
+function deckBlock(order: ReadonlyArray<keyof typeof SLIDES>) {
+  return {
+    ...base,
+    blockId: "deck",
+    kind: "deck",
+    title: "Quarterly freight review",
+    transition: "fade",
+    header: "Freight review",
+    footer: "Octant",
+    slides: order.map((key) => SLIDES[key]),
+  };
+}
+
 function deckDocument(
   look: CanvasLookId,
   scheme: CanvasBrandScheme,
@@ -123,23 +147,110 @@ function deckDocument(
     provenance: chatProvenance,
     sourceManifest: [],
     ...(designSystem === undefined ? {} : { designSystem }),
+    blocks: [...PLACED_BLOCKS, deckBlock(order)],
+  });
+}
+
+/**
+ * The deck alone, in the workspace theme: the document holds only the blocks
+ * its slides show, which it draws in the deck rather than again beside it,
+ * so the picture is the deck's list, and a dark window draws it dark.
+ */
+function deckOnlyDocument(order: ReadonlyArray<keyof typeof SLIDES>): CanvasDefinition {
+  const shown = new Set<string>(order.map((key) => SLIDES[key].blockId));
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Freight review",
+    provenance: chatProvenance,
+    sourceManifest: [],
     blocks: [
-      ...PLACED_BLOCKS,
-      {
-        ...base,
-        blockId: "deck",
-        kind: "deck",
-        title: "Quarterly freight review",
-        transition: "fade",
-        header: "Freight review",
-        footer: "Octant",
-        slides: order.map((key) => SLIDES[key]),
-      },
+      ...PLACED_BLOCKS.filter((block) =>
+        shown.has((block as { readonly blockId: string }).blockId),
+      ),
+      deckBlock(order),
     ],
   });
 }
 
 const ALL_SLIDES = ["cover", "trend", "arr", "regions", "flow"] as const;
+
+/**
+ * An interactive slide: a route map whose script lights the busiest lane. The
+ * stand-in page is the design's own, its script allowed, beating every second
+ * as a running page must, so the picture shows it running. Nothing in it
+ * moves, so two pictures agree.
+ */
+const ROUTES_PAGE = `<section class="oct-slide"><header class="oct-slide__header"><span>Freight review</span><span>Live</span></header><div class="oct-slide__body"><h2 class="oct-slide__title">Where the volume moves</h2><ul class="oct-slide__list routes"><li data-lane="north">North to South</li><li data-lane="south">South to West</li><li data-lane="west">West to North</li></ul></div><footer class="oct-slide__footer"><span>Octant</span><span class="oct-slide__count"></span></footer></section><script>document.querySelector('[data-lane="south"]').dataset.busiest = "true";</script>`;
+
+const ROUTES = decodeCanvasBlock({
+  ...base,
+  blockId: "routes",
+  kind: "design",
+  title: "Routes",
+  size: "slide",
+  theme: "workspace",
+  runsScript: true,
+  styles: ".routes [data-busiest] { color: var(--oct-accent); font-weight: 700; }",
+  frames: [{ frameId: "map", title: "Map", html: ROUTES_PAGE }],
+});
+
+const routesRun: DesignRunRuntime = {
+  start: async (_blockId, _frameId, frameTheme) => {
+    if (ROUTES.kind !== "design") return { kind: "refused", reason: "No page." };
+    const page = designDocument(ROUTES, frameTheme === undefined ? {} : { theme: frameTheme })
+      .replace("default-src 'none';", "default-src 'none'; script-src 'unsafe-inline';")
+      .replace("</body>", `<script>${RUNNING_PAGE_HEARTBEAT}</script></body>`);
+    return { kind: "ready", url: `data:text/html;charset=utf-8,${encodeURIComponent(page)}` };
+  },
+  contained: true,
+  drawnIn: "frame",
+  runsOnOpen: false,
+};
+
+function runningDeckDocument(): CanvasDefinition {
+  const designSystem = canvasLookDesignSystem("technical", "light");
+  return decodeCanvasDefinition({
+    schemaVersion: CANVAS_SCHEMA_VERSION,
+    title: "Freight review",
+    provenance: chatProvenance,
+    sourceManifest: [],
+    ...(designSystem === undefined ? {} : { designSystem }),
+    blocks: [
+      ...PLACED_BLOCKS,
+      ROUTES,
+      {
+        ...base,
+        blockId: "deck",
+        kind: "deck",
+        title: "Quarterly freight review",
+        header: "Freight review",
+        footer: "Octant",
+        slides: [{ slideId: "routes", blockId: "routes", frameId: "map" }, SLIDES.arr],
+      },
+    ],
+  });
+}
+
+/** A host that draws slides: the scene shows the copy it offers, and copies nothing. */
+const slidesDrawnByTheHost: DesignAssetRuntime = {
+  resolve: async () => undefined,
+  slidePicture: async () => new Blob([], { type: "image/png" }),
+};
+
+/**
+ * Opens Present on the deck, once: StrictMode runs a scene's `settled` twice,
+ * and a second press of Present while the player loads asks for the same
+ * player again. Run is pressed by the scene's `open`, which only the live run
+ * clicks, so the first run's press cannot turn it into Stop before the second
+ * run looks for it.
+ */
+async function presentOpened(): Promise<void> {
+  await drawn(CANVAS_DECK_PRESENT_BUTTON)();
+  if (document.querySelector(".canvas-deck-player") === null) {
+    document.querySelector<HTMLElement>(CANVAS_DECK_PRESENT_BUTTON)?.click();
+  }
+  await drawn(CANVAS_DECK_RUN_BUTTON)();
+}
 
 /** The look's faces load on first use; a picture waits for them. */
 async function facesLoaded() {
@@ -184,5 +295,36 @@ export const CANVAS_DECK_RENDERERS = [
       </div>
     ),
     settled: facesLoaded,
+  },
+  {
+    id: CANVAS_DECK_RUNNING_SCENE,
+    // Present opens on the interactive slide, and the presenter chose Run.
+    render: () => (
+      <div className="visual-check__look">
+        <CanvasDocument definition={runningDeckDocument()} designRunRuntime={routesRun} />
+      </div>
+    ),
+    settled: async () => {
+      await presentOpened();
+      await facesLoaded();
+    },
+  },
+  {
+    id: CANVAS_DECK_COPY_SCENE,
+    // Where the host draws slides, each row ends in its Copy as PNG; the
+    // picture rests the pointer on the first slide's.
+    render: () => (
+      <div className="visual-check__look">
+        <CanvasDocument
+          definition={deckOnlyDocument(["trend", "arr", "regions"])}
+          designAssetRuntime={slidesDrawnByTheHost}
+        />
+      </div>
+    ),
+    settled: async () => {
+      await drawn(".canvas-deck__copy button")();
+      await drawn('.canvas-deck__thumb [data-layout="split"] table')();
+      await drawn('.canvas-deck__thumb [data-layout="headline"] svg')();
+    },
   },
 ];

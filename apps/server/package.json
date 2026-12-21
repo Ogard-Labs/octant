@@ -68,6 +68,7 @@
     "pngjs": "7.0.0",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "reveal.js": "6.0.2",
     "scheduler": "0.28.0",
     "sucrase": "3.35.1",
     "three": "0.187.0",

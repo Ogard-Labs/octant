@@ -9,10 +9,12 @@ import { carriedImageResponse } from "./images.ts";
 import { VIEWER_FACE_PREFIX, faceResponse, shareLookStylesheet } from "./look.ts";
 import {
   escapeHtml as e,
+  inPageHref,
   renderBlocks,
   renderContents,
   renderDocumentHead,
   renderNotes,
+  runningSlideAnchors,
   shareSlideFitStylesheet,
 } from "./render.ts";
 import { isShareId, type StoredShare } from "./store.ts";
@@ -166,23 +168,46 @@ function renderShare(
   share: StoredShare,
   runParameter: string | null,
   runFrameParameter: string | null,
+  runSlideParameter: string | null,
 ): Response {
   const { document } = share;
   const key = ctx.store.frameKey();
   const now = ctx.store.now();
-  const runnable = document.blocks.find(
+  const named = document.blocks.find(
     (block) =>
       block.kind === "design" &&
       block.runsScript === true &&
       String(block.blockId) === runParameter,
   );
+  // A slide runs only where a deck of this share shows the prototype on it,
+  // and an address that names any other slide runs nothing at all.
+  const runnable =
+    named === undefined ||
+    runSlideParameter === null ||
+    document.blocks.some(
+      (block) =>
+        block.kind === "deck" &&
+        block.slides.some(
+          (slide) =>
+            String(slide.slideId) === runSlideParameter &&
+            String(slide.blockId) === String(named.blockId),
+        ),
+    )
+      ? named
+      : undefined;
+  const run = {
+    runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
+    runSlideId: runnable === undefined ? undefined : (runSlideParameter ?? undefined),
+  };
+  // While a slide runs, the contents list leaves it as the deck's own links do.
+  const runningSlides = runningSlideAnchors(document.blocks, run);
   const body = renderBlocks(document.blocks, {
     shareId: id,
     imageAddress: (imageRef) => {
       const image = (document.images ?? []).find((each) => String(each.imageRef) === imageRef);
       return image === undefined ? undefined : `/s/${id}/images/${image.sha256}`;
     },
-    runBlockId: runnable === undefined ? undefined : String(runnable.blockId),
+    ...run,
     runFrameId: runFrameParameter ?? undefined,
     figures: new Map(
       (document.document?.figures ?? []).map((figure) => [
@@ -190,7 +215,7 @@ function renderShare(
         { label: figure.label, caption: figure.caption },
       ]),
     ),
-    frameAddress: (blockId, mode, frameId) =>
+    frameAddress: (blockId, mode, frameId, step) =>
       `${ctx.usercontentOrigin}/f/${id}/${encodeURIComponent(blockId)}?t=${mintFrameToken(
         key,
         id,
@@ -198,7 +223,11 @@ function renderShare(
         blockId,
         mode,
         now,
-      )}${frameId === undefined ? "" : `&f=${encodeURIComponent(frameId)}`}`,
+      )}${frameId === undefined ? "" : `&f=${encodeURIComponent(frameId)}`}${
+        step === undefined
+          ? ""
+          : `&slide=${encodeURIComponent(step.slideId)}&step=${String(step.step)}`
+      }`,
   });
   return page(
     ctx,
@@ -211,6 +240,7 @@ function renderShare(
       )}<p class="meta">Published ${e(document.publishedAt.slice(0, 10))}</p>${renderContents(
         document.document,
         document.blocks,
+        (anchor) => inPageHref(id, runningSlides, anchor),
       )}${body}${renderNotes(document.document)}</article>`,
       footer: reportForm(id),
       stylesheets: [
@@ -274,7 +304,14 @@ async function viewShare(
     return lockedPage(ctx, id, false, 401);
   }
   ctx.store.recordView(id, share.viewCount);
-  return renderShare(ctx, id, share, url.searchParams.get("run"), url.searchParams.get("frame"));
+  return renderShare(
+    ctx,
+    id,
+    share,
+    url.searchParams.get("run"),
+    url.searchParams.get("frame"),
+    url.searchParams.get("slide"),
+  );
 }
 
 /**

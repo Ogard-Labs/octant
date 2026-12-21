@@ -23,7 +23,12 @@ import {
  */
 
 export type CanvasLibraryKitLoad =
-  | { readonly status: "ready"; readonly scripts: ReadonlyArray<string> }
+  | {
+      readonly status: "ready";
+      readonly scripts: ReadonlyArray<string>;
+      /** The style elements' text of the libraries with stylesheets, in the kit's order. */
+      readonly styles: ReadonlyArray<string>;
+    }
   | { readonly status: "refused"; readonly library: string; readonly reason: string };
 
 /**
@@ -57,7 +62,9 @@ function readInstalledKitFile(
   return undefined;
 }
 
-const read = new Map<CanvasDesignKitLibrary, string>();
+type CanvasLibraryKitWritten = Extract<CanvasLibraryKitScript, { readonly kind: "script" }>;
+
+const read = new Map<CanvasDesignKitLibrary, CanvasLibraryKitWritten>();
 
 type PinnedRead =
   | { readonly kind: "read"; readonly text: string }
@@ -86,7 +93,7 @@ function loadLibrary(
   reader: CanvasLibraryKitReader,
 ): CanvasLibraryKitScript {
   const texts: string[] = [];
-  for (const file of entry.files) {
+  for (const file of [...entry.files, ...(entry.stylesheets ?? [])]) {
     const got = readPinned(reader, file.packageName ?? entry.packageName, file);
     if (got.kind !== "read") {
       return {
@@ -101,7 +108,13 @@ function loadLibrary(
   }
   const notices: string[] = [];
   for (const notice of entry.notices) {
-    const got = readPinned(reader, notice.packageName, notice.file);
+    // A licence the kit keeps is pinned as one read from a package is.
+    const kept = notice.text;
+    const got = readPinned(
+      kept === undefined ? reader : () => new TextEncoder().encode(kept),
+      notice.packageName,
+      notice.file,
+    );
     if (got.kind !== "read") {
       return {
         kind: "refused",
@@ -113,33 +126,37 @@ function loadLibrary(
     }
     notices.push(got.text);
   }
-  return canvasLibraryKitScript(entry, texts, notices);
+  return canvasLibraryKitScript(
+    entry,
+    texts.slice(0, entry.files.length),
+    notices,
+    texts.slice(entry.files.length),
+  );
 }
 
 /**
- * The scripts for the libraries a design names, in the kit's order, or why
- * one cannot be written. A design that names none gets none. Pass `reader`
- * only to stand in for the install; it bypasses what this process kept.
+ * The scripts for the libraries a design names, in the kit's order, and the
+ * styles of those with stylesheets, or why one cannot be written. A design
+ * that names none gets none. Pass `reader` only to stand in for the install;
+ * it bypasses what this process kept.
  */
 export function loadCanvasLibraryKit(
   libraries: ReadonlyArray<CanvasDesignKitLibrary> | undefined,
   reader?: CanvasLibraryKitReader,
 ): CanvasLibraryKitLoad {
   const scripts: string[] = [];
+  const styles: string[] = [];
   for (const library of canvasLibraryKitOrder(libraries)) {
     const entry = CANVAS_LIBRARY_KIT[library];
     const kept = reader === undefined ? read.get(library) : undefined;
     const script: CanvasLibraryKitScript =
-      kept === undefined
-        ? loadLibrary(entry, reader ?? readInstalledKitFile)
-        : { kind: "script", text: kept };
-    if (reader === undefined && kept === undefined && script.kind === "script") {
-      read.set(library, script.text);
-    }
+      kept ?? loadLibrary(entry, reader ?? readInstalledKitFile);
     if (script.kind === "refused") {
       return { status: "refused", library: entry.name, reason: script.reason };
     }
+    if (reader === undefined && kept === undefined) read.set(library, script);
     scripts.push(script.text);
+    if (script.style !== undefined) styles.push(script.style);
   }
-  return { status: "ready", scripts };
+  return { status: "ready", scripts, styles };
 }

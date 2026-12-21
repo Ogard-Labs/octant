@@ -107,6 +107,9 @@ export default defineConfig([
       { from: "../../node_modules/react/LICENSE", to: "dist/canvas-kit/licenses/react" },
       { from: "../../node_modules/react-dom/LICENSE", to: "dist/canvas-kit/licenses/react-dom" },
       { from: "../../node_modules/scheduler/LICENSE", to: "dist/canvas-kit/licenses/scheduler" },
+      { from: "../../node_modules/reveal.js/dist/reveal.js", to: "dist/canvas-kit" },
+      { from: "../../node_modules/reveal.js/dist/reveal.css", to: "dist/canvas-kit" },
+      { from: "../../node_modules/reveal.js/LICENSE", to: "dist/canvas-kit/licenses/reveal.js" },
     ],
   },
   // These entry points are copied by content hash into private host storage.

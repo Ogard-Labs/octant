@@ -337,6 +337,7 @@ export function CanvasDocument({
         {...(blockTitleRepeats(item.deck, definition) ? { presentTitle: definition.title } : {})}
         {...(designSystemStyle === undefined ? {} : { designSystemStyle })}
         {...(designAssetRuntime === undefined ? {} : { designAssetRuntime })}
+        {...(designRunRuntime === undefined ? {} : { designRunRuntime })}
       />
       {commentMarks(item.deck)}
     </section>

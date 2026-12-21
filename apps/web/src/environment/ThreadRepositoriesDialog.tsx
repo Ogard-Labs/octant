@@ -59,7 +59,8 @@ const agentChoices = [
   { id: "edit", label: "Edit" },
 ] as const;
 
-function headLabel({ head }: Repository) {
+function selectionLabel({ head, plainFolder }: Repository) {
+  if (plainFolder) return head === undefined ? "Plain folder unavailable" : "Plain folder";
   if (head === undefined) return "Checkout unavailable";
   if (head.kind === "none") return "No commits";
   return (head.kind === "branch" ? head.name : "Detached") + " · " + head.oid.slice(0, 8);
@@ -106,7 +107,7 @@ export default function ThreadRepositoriesDialog(
           setProblem(
             error instanceof CodeClientFailure
               ? error.message
-              : "Could not verify this repository. Refresh and try again.",
+              : "Could not verify the folder or repository. Refresh and try again.",
           );
         }
       } finally {
@@ -192,8 +193,25 @@ export default function ThreadRepositoriesDialog(
   }
 
   const scope = { threadId, expectedVersion: version };
-  const selectionVersion = selection?.selectionVersion;
   const locked = dirty || busy || props.unavailable === true;
+  const attachVersion = locked || selection?.stopping ? undefined : selection?.selectionVersion;
+
+  function attach(kind: "select-code-thread-folder" | "select-code-thread-repository") {
+    if (attachVersion === undefined) return;
+    void run(async (signal) => {
+      const picked = await props.bridge.selectProjectRoot("code");
+      if (signal.aborted || picked.kind === "cancelled") return;
+      await change(
+        {
+          ...scope,
+          kind,
+          expectedSelectionVersion: attachVersion,
+          receiptId: decodeBindingReceiptId(picked.receiptId),
+        },
+        signal,
+      );
+    });
+  }
 
   async function saveFile(): Promise<boolean> {
     if (!dirty || props.plan || !editing || !selection || props.unavailable || selection.stopping)
@@ -268,31 +286,33 @@ export default function ThreadRepositoriesDialog(
     <OctantDialog
       className="project-dialog thread-repositories"
       open
-      label="Thread repositories"
+      label="Thread folders and repositories"
       labelledBy={title}
       describedBy={description}
       onClose={close}
     >
       <div className="project-dialog__header">
-        <h1 id={title}>Thread repositories</h1>
+        <h1 id={title}>Thread folders and repositories</h1>
       </div>
       <p id={description}>
-        You can give the agent access to files and diffs in this thread. Access lasts until you
-        revoke it and never includes shell access. Attach a main repository before its linked
-        worktrees.
+        Attachments start at Inspect with agent access off. You can give the agent access to files
+        and repository diffs in this thread. Access lasts until you revoke it and never includes
+        shell access. Attach a main repository before its linked worktrees.
         {props.plan ? " Plan allows reading only." : ""}
       </p>
       {problem === undefined ? null : <OctantAlert tone="warning">{problem}</OctantAlert>}
       {props.unavailable ? (
         <OctantAlert tone="warning">
-          Repository access is unavailable. Copy any unsaved edits before closing.
+          Folder and repository access is unavailable. Copy any unsaved edits before closing.
         </OctantAlert>
       ) : null}
       {selection?.stopping === true ? (
         <p role="status">Previous access is stopping. Refresh to check again.</p>
       ) : null}
       <div className="thread-repositories__list">
-        {selection?.repositories.length === 0 ? <p>No repositories attached yet.</p> : null}
+        {selection?.repositories.length === 0 ? (
+          <p>No folders or repositories attached yet.</p>
+        ) : null}
         {selection?.repositories.map((repository) => {
           const { checkoutId } = repository;
           const target = {
@@ -372,7 +392,11 @@ export default function ThreadRepositoriesDialog(
                   try {
                     relativePath = decodeCodeRelativePath(path);
                   } catch {
-                    setProblem("Enter a file path relative to this repository.");
+                    setProblem(
+                      repository.plainFolder
+                        ? "Enter a file path relative to this folder."
+                        : "Enter a file path relative to this repository.",
+                    );
                     return;
                   }
                   const result = await client.execute(
@@ -448,24 +472,17 @@ export default function ThreadRepositoriesDialog(
         </OctantButton>
         <OctantButton
           type="button"
+          variant="outline"
+          disabled={attachVersion === undefined}
+          onClick={() => attach("select-code-thread-folder")}
+        >
+          Attach folder
+        </OctantButton>
+        <OctantButton
+          type="button"
           variant="solid"
-          disabled={locked || selectionVersion === undefined || selection?.stopping === true}
-          onClick={() =>
-            void run(async (signal) => {
-              if (selectionVersion === undefined) return;
-              const picked = await props.bridge.selectProjectRoot("code");
-              if (signal.aborted || picked.kind === "cancelled") return;
-              await change(
-                {
-                  ...scope,
-                  kind: "select-code-thread-repository",
-                  expectedSelectionVersion: selectionVersion,
-                  receiptId: decodeBindingReceiptId(picked.receiptId),
-                },
-                signal,
-              );
-            })
-          }
+          disabled={attachVersion === undefined}
+          onClick={() => attach("select-code-thread-repository")}
         >
           Attach repository
         </OctantButton>
@@ -505,6 +522,7 @@ function RepositorySection(props: {
   const access = repository.fileAccess ?? "inspect";
   const agentAccess = repository.agentAccess ?? "off";
   const available = !props.stopping && repository.head !== undefined;
+  const supportsDiffs = !repository.plainFolder && !repository.worktreeOf;
   const agentOptions = agentChoices.map((option) => {
     let reason: string | undefined;
     if (option.id === "edit" && props.plan) reason = "Plan allows reading only.";
@@ -515,7 +533,7 @@ function RepositorySection(props: {
       !available &&
       (option.id === "edit" || (option.id === "read" && agentAccess === "off"))
     )
-      reason = "Checkout unavailable.";
+      reason = repository.plainFolder ? "Folder unavailable." : "Checkout unavailable.";
     return {
       ...option,
       disabled: reason !== undefined,
@@ -530,7 +548,7 @@ function RepositorySection(props: {
         {props.hasWorktrees ? (
           <p>Removing this repository also detaches its linked worktrees.</p>
         ) : null}
-        <div title={repository.checkoutId}>{headLabel(repository)}</div>
+        <div title={repository.checkoutId}>{selectionLabel(repository)}</div>
       </div>
       <div className="thread-repositories__access">
         <div>
@@ -580,7 +598,7 @@ function RepositorySection(props: {
       )}
       {!available || access === "inspect" ? null : (
         <>
-          {repository.worktreeOf ? null : (
+          {!supportsDiffs ? null : (
             <div className="thread-repositories__actions">
               {(["unstaged", "staged"] as const).map((which) => (
                 <OctantButton
@@ -595,7 +613,7 @@ function RepositorySection(props: {
               ))}
             </div>
           )}
-          {repository.worktreeOf || changes === undefined ? null : (
+          {!supportsDiffs || changes === undefined ? null : (
             <div className="thread-repositories__diff">
               <p>
                 {changes.paths.length} {changes.scope}{" "}

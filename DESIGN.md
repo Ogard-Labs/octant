@@ -2232,12 +2232,14 @@ is costly to render mounts only while open.
   host's connection, a listening server, an active filter.
 - **Anatomy.** A filled circle, 8px beside a row's text or 6px (`small`) in a
   chip or a dense list. `tone` is `neutral` (resting or unknown, the
-  default), `active` (running or connected with nothing to report), or a
-  status role: `success`, `warning`, `danger`, `accent`. `live` breathes
-  while the thing it marks is going on.
+  default), `active` (running or connected with nothing to report),
+  `progress` (work under way, the in-progress tone, as beside a running
+  prototype's neutral Running word), or a status role: `success`, `warning`,
+  `danger`, `accent`. `live` breathes while the thing it marks is going on.
 - **Tokens.** Neutral is the ink at 22% and active at 45%, so the dot lands at
-  the same weight on any fill and on glass; a status takes `--oct-success`,
-  `--octant-warning-text`, `--oct-danger` or `--oct-accent`. The pulse is
+  the same weight on any fill and on glass; progress takes `--oct-in-progress`,
+  and a status takes `--oct-success`, `--octant-warning-text`, `--oct-danger`
+  or `--oct-accent`. The pulse is
   `--oct-motion-pulse`, and holds still under reduced motion.
 - **Accessibility.** Always hidden from a screen reader: colour never carries a
   state alone, so the word beside the dot is what is read.

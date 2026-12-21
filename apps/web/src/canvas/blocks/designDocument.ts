@@ -1,6 +1,7 @@
 import {
   CANVAS_DESIGN_ASSET_SCHEME,
   CANVAS_DESIGN_VIEWPORT,
+  type CanvasBlockId,
   type CanvasDesignAssetResolution,
   type CanvasDesignAssetUnavailableReason,
   type CanvasDesignBlock,
@@ -10,6 +11,7 @@ import {
   type CanvasDesignFontFaceResolution,
   type CanvasDesignFrame,
   type CanvasDesignTheme,
+  type CanvasNodeId,
 } from "@octant/contracts/canvas";
 import type { CanvasExportPrepareRequest } from "@octant/contracts/canvas-export";
 import { getDefaultToken } from "@octant/theme";
@@ -183,6 +185,23 @@ export interface DesignAssetRuntime {
   readonly resolveFonts?: (
     blockId: string,
   ) => Promise<ReadonlyArray<CanvasDesignFontFaceResolution> | undefined>;
+  /**
+   * The still of a deck slide that shows a design that runs script: the
+   * picture the host takes of its running page, as an address this window
+   * draws, or undefined where there is none. A slide without one draws its
+   * page's markup, which runs nothing.
+   */
+  readonly slideStill?: (
+    deckBlockId: CanvasBlockId,
+    slideId: CanvasNodeId,
+  ) => Promise<string | undefined>;
+  /**
+   * The host's picture of any deck slide, 1920 by 1080, as a PNG the deck's
+   * list copies; it fails with the host's reason where the host cannot draw
+   * it. Absent where no host draws slides, as in a share, which then offers
+   * no Copy as PNG for a slide.
+   */
+  readonly slidePicture?: (deckBlockId: CanvasBlockId, slideId: CanvasNodeId) => Promise<Blob>;
 }
 
 /**

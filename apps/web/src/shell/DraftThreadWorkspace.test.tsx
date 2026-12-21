@@ -1544,7 +1544,54 @@ describe("DraftThreadWorkspace", () => {
     await submitCodeDraft(user);
 
     expect(onCreateCodeThread).toHaveBeenCalledWith(
-      expect.objectContaining({ workspace: "managed-worktree" }),
+      expect.objectContaining({ workspace: "managed-worktree", worktreeFromDefault: true }),
+      codeProjectId,
+    );
+  });
+
+  it("keeps a confirmed plain Project in its folder despite a remembered worktree", async () => {
+    const user = userEvent.setup();
+    const onCreateCodeThread = vi.fn();
+    const id = decodeProjectWorkingFolderId(`folder_${"a".repeat(64)}`);
+    render(
+      <DraftThreadWorkspace
+        {...baseProps}
+        mode="code"
+        projectId={codeProjectId}
+        projects={habitProjects("managed-worktree").map((project) =>
+          project.type === "code"
+            ? { ...project, workingFolders: [{ id, kind: "main" as const, label: "Main folder" }] }
+            : project,
+        )}
+        codeExecute={async (command) =>
+          command.kind === "get-worktree-remote-facts"
+            ? {
+                kind: "worktree-remote-facts-retrieved",
+                projectId: command.projectId,
+                facts: { remotes: [] },
+                plainFolder: true,
+              }
+            : undefined
+        }
+        onCreateCodeThread={onCreateCodeThread}
+      />,
+    );
+
+    expect(await screen.findByRole("button", { name: /^Working folder:/ })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Where this thread works/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    const card = screen.getByRole("region", { name: "Environment details" });
+    expect(within(card).getByText("Octant")).toBeVisible();
+    expect(within(card).queryByText(/Current branch|New worktree/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Environment" }));
+    await user.type(screen.getByRole("textbox", { name: "First message" }), "Edit notes");
+    await user.click(screen.getByRole("button", { name: "Create thread" }));
+    expect(onCreateCodeThread).toHaveBeenCalledWith(
+      expect.objectContaining({
+        workspace: "current-checkout",
+        workingFolder: { workingFolderId: id, workingDirectory: "." },
+        worktreeSource: expect.objectContaining({ startFromOrigin: false }),
+      }),
       codeProjectId,
     );
   });

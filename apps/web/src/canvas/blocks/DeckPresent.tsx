@@ -4,6 +4,7 @@ import { Play } from "../../ui/icons";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialogPresence } from "../../ui/base/OctantDialogPresence";
 import type { DesignAssetRuntime } from "./designDocument";
+import type { DesignRunRuntime } from "./designRunningFrame";
 import type { DeckSlideEntry } from "./DeckSlide";
 
 // The player, its slides, and the audience window load when Present is
@@ -36,6 +37,8 @@ export function DeckPresent(props: {
   readonly blocks: ReadonlyArray<CanvasBlock>;
   readonly presentTitle?: string;
   readonly designAssetRuntime?: DesignAssetRuntime;
+  /** Runs a slide that runs script, after the presenter chooses Run. */
+  readonly designRunRuntime?: DesignRunRuntime;
   readonly designSystemStyle?: CSSProperties;
   readonly className?: string;
 }) {
@@ -66,6 +69,9 @@ export function DeckPresent(props: {
               {...(props.designAssetRuntime === undefined
                 ? {}
                 : { designAssetRuntime: props.designAssetRuntime })}
+              {...(props.designRunRuntime === undefined
+                ? {}
+                : { designRunRuntime: props.designRunRuntime })}
               hasNotes={notes}
               {...(props.designSystemStyle === undefined
                 ? {}

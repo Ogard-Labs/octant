@@ -1,5 +1,7 @@
 import {
   CANVAS_DESIGN_VIEWPORT,
+  CANVAS_MAX_DECK_BUILDS,
+  canvasDeckBuildStyles,
   type CanvasStaticExportBlock,
   DESIGN_FRAME_KIT,
   type CanvasShareImage,
@@ -11,6 +13,7 @@ import { FRAME_FACE_PREFIX, faceResponse } from "./look.ts";
 import type { ServiceContext } from "./context.ts";
 import { escapeHtml } from "./render.ts";
 import { carriedImageResponse } from "./images.ts";
+import { loadShareKit, shareRunBlocker } from "./kit.ts";
 import {
   frameImageTokenIsValid,
   isFrameTokenStructurallyLive,
@@ -60,6 +63,13 @@ const DOCUMENT_FRAME_RULES = [
   "body { display: flow-root; }",
   ".octant-frame { display: block; }",
 ].join("\n");
+/**
+ * A document drawn from a frame the address names, as a deck slide names
+ * one: that frame alone, as the app's host draws it, rather than the
+ * document's first frame with the named one somewhere below what the slide
+ * shows.
+ */
+const SOLE_DOCUMENT_FRAME_RULE = ".octant-frame:not([data-start]) { display: none; }";
 const UNTHEMED_PAGE = "html { color-scheme: light; background: white; color: black; }";
 
 // The workspace tokens the frame kit reads, with the values of the default
@@ -171,12 +181,33 @@ function themeStyles(): string {
 }
 
 export interface RenderDesignFramePageOptions {
-  /** Frame to display initially (`data-start`) and use for the viewport meta tag. */
+  /**
+   * Frame to display initially (`data-start`) and use for the viewport meta
+   * tag. A document design named a frame shows that frame alone.
+   */
   readonly frameId?: string;
   /** The share's look. A design that follows the workspace theme draws in it, as in the app. */
   readonly look?: Readonly<Record<string, string>>;
   /** Where a bundled face's file is served, for the faces a brand names. */
   readonly faceAddress?: (file: string) => string;
+  /**
+   * A deck slide's builds and the step to draw them at: the build rules go
+   * after the author's stylesheet and the step on the page's root, as the
+   * app writes them into a slide, so the page still runs nothing.
+   */
+  readonly builds?: { readonly styles: string; readonly step: number };
+  /**
+   * A running page's kit libraries, each one classic script as the app's
+   * host writes it, ahead of the author's markup. Never on a static page.
+   */
+  readonly kitScripts?: ReadonlyArray<string>;
+  /** The style elements' text of those libraries with stylesheets, before the page's own styles. */
+  readonly kitStyles?: ReadonlyArray<string>;
+  /**
+   * The page runs: a frame written in JSX is drawn from the plain script the
+   * host made of it (share version 36), never from its JSX.
+   */
+  readonly running?: true;
 }
 
 /**
@@ -244,16 +275,29 @@ export function renderDesignFramePage(
   const frames = block.frames
     .map((frame) => {
       const id = String(frame.frameId);
-      return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(frame.html, "html")}</div>`;
+      const markup = options?.running === true ? (frame.runningHtml ?? frame.html) : frame.html;
+      return `<div class="octant-frame" id="${escapeHtml(id)}"${id === startId ? " data-start" : ""}>${draw(markup, "html")}</div>`;
     })
     .join("");
+  const builds = options?.builds;
   return [
     "<!doctype html>",
-    '<html><head><meta charset="utf-8">',
+    builds === undefined
+      ? '<html><head><meta charset="utf-8">'
+      : `<html data-octant-step="${String(builds.step)}"><head><meta charset="utf-8">`,
     `<meta name="viewport" content="width=${viewport === undefined ? "device-width" : String(viewport.width)}">`,
     '<meta name="robots" content="noindex, nofollow">',
+    // The kit checked each library's text could not end its element.
+    ...(options?.kitScripts ?? []).map((script) => `<script>${script}</script>`),
+    ...(options?.kitStyles ?? []).map((style) => `<style>${style}</style>`),
     `<title>${escapeHtml(block.title)}</title>`,
-    `<style>${isDocument ? DOCUMENT_FRAME_RULES : DEVICE_FRAME_RULES}</style>`,
+    `<style>${
+      isDocument
+        ? options?.frameId === undefined
+          ? DOCUMENT_FRAME_RULES
+          : `${DOCUMENT_FRAME_RULES}\n${SOLE_DOCUMENT_FRAME_RULE}`
+        : DEVICE_FRAME_RULES
+    }</style>`,
     faces === "" ? "" : `<style>${faces}</style>`,
     brand !== undefined
       ? designBrandStyleTags(brand)
@@ -262,6 +306,7 @@ export function renderDesignFramePage(
         : `<style>${UNTHEMED_PAGE}</style>`,
     // A stylesheet that closes its element would let author text become markup.
     `<style>${styles.replace(/<\/style/gi, "<\\/style")}</style>`,
+    builds === undefined ? "" : `<style>${builds.styles}</style>`,
     `</head><body>${frames}</body></html>`,
   ].join("");
 }
@@ -366,12 +411,16 @@ export function handleFrame(
   // A token minted for a static frame never opens the script policy, and a
   // running token only opens a design that declared it runs script.
   if (mode === "running" && block.runsScript !== true) return plain(404, "Not found", refused);
-  // Nor one that names a kit library, which this service does not hold, or
-  // one that reads the Canvas's tables and sheets, whose values only the host
+  // Nor one this service cannot run as Octant would: a kit library it cannot
+  // write as pinned, a script written as JSX that came without its plain
+  // script, or the Canvas's tables and sheets, whose values only the host
   // writes into a page.
-  if (mode === "running" && ((block.libraries?.length ?? 0) > 0 || (block.data?.length ?? 0) > 0)) {
+  if (mode === "running" && shareRunBlocker(block) !== undefined) {
     return plain(404, "Not found", refused);
   }
+  // The kit's libraries, written into the page as the app's host writes them.
+  const kit = mode === "running" ? loadShareKit(block.libraries) : undefined;
+  if (kit?.status === "refused") return plain(404, "Not found", refused);
   const requestedFrameId = url.searchParams.get("f") ?? undefined;
   if (
     requestedFrameId !== undefined &&
@@ -379,6 +428,7 @@ export function handleFrame(
   ) {
     return plain(404, "Not found", refused);
   }
+  const builds = mode === "static" ? slideBuilds(share.document.blocks, blockId, url) : undefined;
   const base = `/f/${id}/${encodeURIComponent(blockId)}/images/`;
   const imageToken = encodeURIComponent(mintFrameImageToken(key, id, share.revision, blockId, now));
   const imagePrefix = images.length === 0 ? "" : `${new URL(ctx.usercontentOrigin).origin}${base}`;
@@ -396,6 +446,10 @@ export function handleFrame(
       ...(requestedFrameId === undefined ? {} : { frameId: requestedFrameId }),
       ...(look === undefined ? {} : { look }),
       ...(facePrefix === "" ? {} : { faceAddress: (file: string) => `${facePrefix}${file}` }),
+      ...(builds === undefined ? {} : { builds }),
+      ...(kit === undefined || kit.scripts.length === 0 ? {} : { kitScripts: kit.scripts }),
+      ...(kit === undefined || kit.styles.length === 0 ? {} : { kitStyles: kit.styles }),
+      ...(mode === "running" ? { running: true as const } : {}),
     }),
     {
       status: 200,
@@ -409,6 +463,34 @@ export function handleFrame(
       },
     },
   );
+}
+
+/**
+ * The builds a static frame is drawn at, from its address: the deck slide
+ * that shows this design (`slide`) and how many of its builds are shown
+ * (`step`). Neither is signed, and neither needs to be: they only choose
+ * among the builds the share carries for a frame the token already opens.
+ * Anything else draws the frame finished.
+ */
+function slideBuilds(
+  blocks: ReadonlyArray<CanvasStaticExportBlock>,
+  blockId: string,
+  url: URL,
+): { readonly styles: string; readonly step: number } | undefined {
+  const slideId = url.searchParams.get("slide");
+  const stepText = url.searchParams.get("step");
+  if (slideId === null || stepText === null || !/^\d{1,2}$/.test(stepText)) return undefined;
+  const step = Number(stepText);
+  for (const block of blocks) {
+    if (block.kind !== "deck") continue;
+    const slide = block.slides.find(
+      (candidate) => String(candidate.slideId) === slideId && String(candidate.blockId) === blockId,
+    );
+    const builds = slide?.builds ?? [];
+    if (builds.length === 0 || step > Math.min(builds.length, CANVAS_MAX_DECK_BUILDS)) continue;
+    return { styles: canvasDeckBuildStyles(builds), step };
+  }
+  return undefined;
 }
 
 /**

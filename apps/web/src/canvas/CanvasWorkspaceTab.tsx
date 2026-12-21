@@ -116,6 +116,8 @@ import type {
   CanvasExportOfferList,
   CanvasExportPrepareRequest,
   CanvasExportPrepareResult,
+  CanvasHtmlFileRequest,
+  CanvasHtmlFileSlide,
 } from "@octant/contracts/canvas-export";
 import { CanvasExportPanel, type CanvasExportPanelFrames } from "./CanvasExportPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
@@ -172,6 +174,8 @@ import {
 import {
   canvasFramePicture,
   copyCanvasHtml,
+  deckSlidePictures,
+  deckSlideStills,
   drawCanvasFrame,
   printCanvasHtml,
   saveCanvasHtmlFile,
@@ -1111,6 +1115,18 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       inFlightByBlock.set(blockId, promise);
       return promise;
     };
+    // A slide that runs script is drawn as the still the host takes of its
+    // running page, asked for as that slide's picture.
+    const htmlFile = props.client?.htmlFile;
+    const slideRequest = (slide: CanvasHtmlFileSlide): CanvasHtmlFileRequest => ({
+      schemaVersion: 1,
+      kind: "canvas-html-file",
+      canvasId,
+      versionId: selectedVersionId,
+      form: "slide-png",
+      slide,
+      frameTheme: readWorkspaceFrameTheme(document.documentElement),
+    });
     return {
       resolve: async (blockId) => {
         const outcome = await loadBlockAssets(blockId);
@@ -1120,6 +1136,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
         const outcome = await loadBlockAssets(blockId);
         return outcome?.kind === "ready" ? outcome.resolvedFonts : undefined;
       },
+      ...(htmlFile === undefined
+        ? {}
+        : {
+            slideStill: deckSlideStills(htmlFile, slideRequest),
+            // The deck's list copies any slide as the same picture.
+            slidePicture: deckSlidePictures(htmlFile, slideRequest),
+          }),
     };
   }, [isCurrentVersion, props.client, props.tab.canvasId, selectedVersionId]);
 
@@ -2060,7 +2083,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               // The clipboard is handed the picture while the host still
               // draws it, so the copy stays inside the click that asked.
               let refusal: string | undefined;
-              const png = (async () => {
+              const png = async () => {
                 if (isHeadSelected && !(await flushStudio())) throw new Error("Not saved.");
                 const drawn = await drawCanvasFrame(framePicture, {
                   schemaVersion: 1,
@@ -2075,7 +2098,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                   throw new Error(drawn.message);
                 }
                 return drawn.picture;
-              })();
+              };
               // A refusal the host gave is said as the host said it.
               return copyPngToClipboard(png).then((copied) =>
                 copied
