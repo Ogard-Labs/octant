@@ -44,6 +44,85 @@ function setup(overrides?: Parameters<typeof decisionsFixture>[0]) {
 }
 
 describe("Decisions", () => {
+  it("offers four real choices alongside a separate free-text answer and keeps both drafts", async () => {
+    const request = decodeThreadPendingRequest({
+      ...decision,
+      options: [
+        { label: "Open a PR", recommended: true },
+        { label: "Open a draft", recommended: false },
+        { label: "Push only", recommended: false },
+        { label: "Keep it local", recommended: false },
+      ],
+    });
+    const { props, user, execute, putEvidence, client } = setup({ requests: [request] });
+    render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
+    const field = screen.getByRole("textbox", { name: "Your own answer" });
+    const reply = screen.getByRole("button", { name: "Reply" });
+    await user.type(field, "  ");
+    expect(reply).toBeDisabled();
+    await user.type(field, "Run 4 checks{Enter}and show me the results.");
+    expect(execute).not.toHaveBeenCalled();
+    await user.keyboard("{Escape}4");
+    const last = screen.getByRole("button", { name: "Keep it local", pressed: true });
+    expect(reply).toHaveFocus();
+    const note = screen.getByRole("textbox", { name: "Note sent with your choice" });
+    expect(note).toHaveValue("");
+    await user.type(note, "Do not push");
+    await user.click(last);
+    expect(field).toHaveValue("  Run 4 checks\nand show me the results.");
+    await user.click(last);
+    expect(note).toHaveValue("Do not push");
+    await user.click(last);
+    await user.click(field);
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
+    expect(putEvidence).toHaveBeenCalledWith(
+      pendingIds.codeThread,
+      "Run 4 checks\nand show me the results.",
+    );
+    expect(client.resolveDecision).toHaveBeenCalledWith({
+      key: decision.deferralKey,
+      threadId: decision.threadId,
+      outcome: "answered",
+    });
+  });
+
+  it("keeps the sent state when saving the resolution fails and allows closing without resending", async () => {
+    const { props, user, execute, client } = setup({ requests: [decision], suggestions: [] });
+    client.resolveDecision.mockResolvedValueOnce(false);
+    render(<DecisionsView {...props} />);
+    await user.type(screen.getByRole("textbox"), "Ask me tomorrow.");
+    await user.click(screen.getByRole("button", { name: "Reply" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("Reply sent.");
+    expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Mark answered" }));
+    expect(client.resolveDecision).toHaveBeenCalledTimes(2);
+    expect(execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("protects unsent text and discards only the chosen decision after confirmation", async () => {
+    const { props, user, client, execute } = setup({ requests: [decision], suggestions: [] });
+    render(<DecisionsView {...props} />);
+    const field = screen.getByRole("textbox");
+    await user.type(field, "Use a different branch");
+    await user.click(screen.getByRole("button", { name: "Snooze decision" }));
+    await user.click(await screen.findByRole("menuitem", { name: "In 1 hour" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(client.defer).not.toHaveBeenCalled();
+    expect(field).toHaveValue("Use a different branch");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+    const confirm = await screen.findByRole("dialog", { name: "Discard this decision?" });
+    expect(client.resolveDecision).not.toHaveBeenCalled();
+    await user.click(within(confirm).getByRole("button", { name: "Discard" }));
+    expect(client.resolveDecision).toHaveBeenCalledWith({
+      key: decision.deferralKey,
+      threadId: decision.threadId,
+      outcome: "dismissed",
+    });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("keeps explanations optional and the draft intact when comparing choices", async () => {
     const { props, user, execute } = setup({ requests: [decision] });
     render(<DecisionsView {...props} threadId={pendingIds.codeThread} />);
@@ -72,7 +151,7 @@ describe("Decisions", () => {
     await user.keyboard("12");
     expect(choice).toHaveAttribute("aria-pressed", "true");
     expect(reply).toHaveFocus();
-    await user.click(screen.getByRole("button", { name: "Add note" }));
+    await user.click(screen.getByRole("textbox", { name: "Note sent with your choice" }));
     await user.keyboard("1{Enter}more test");
     expect(screen.getByRole("textbox")).toHaveValue("1\nmore test");
     expect(choice).toHaveAttribute("aria-pressed", "true");
@@ -84,7 +163,7 @@ describe("Decisions", () => {
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
     expect(putEvidence).toHaveBeenCalledWith(
       pendingIds.codeThread,
-      expect.stringContaining("Wait for review"),
+      "Wait for review\n\n1\nmore test",
     );
   });
 
@@ -92,7 +171,7 @@ describe("Decisions", () => {
     const { props, user, client, execute } = setup({ requests: [decision] });
     render(<DecisionsView {...props} />);
     await user.click(screen.getByRole("button", { name: /Open it.*Recommended/ }));
-    await user.click(screen.getByRole("button", { name: "Remind me about this decision" }));
+    await user.click(screen.getByRole("button", { name: "Snooze decision" }));
     await user.click(await screen.findByRole("menuitem", { name: "In 1 hour" }));
     expect(client.defer).toHaveBeenCalledWith({
       key: decision.deferralKey,
@@ -230,8 +309,10 @@ describe("Decisions", () => {
     expect(suggested.queryByRole("button", { name: /Reply|Approve|Deny/ })).not.toBeInTheDocument();
     await user.click(suggested.getByRole("button", { name: "View original" }));
     expect(props.onOpenSource).toHaveBeenCalledWith(suggestion);
-    await user.click(suggested.getByRole("button", { name: "More actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Dismiss" }));
+    expect(suggested.queryByRole("textbox")).not.toBeInTheDocument();
+    await user.click(suggested.getByRole("button", { name: "Discard" }));
+    const confirm = await screen.findByRole("dialog", { name: "Discard this suggestion?" });
+    await user.click(within(confirm).getByRole("button", { name: "Discard" }));
     expect(client.resolveDecision).toHaveBeenCalledWith({
       key: suggestion.deferralKey,
       threadId: suggestion.threadId,
@@ -244,7 +325,7 @@ describe("Decisions", () => {
   it("can defer a suggestion and bring it back without changing the thread", async () => {
     const { props, user, client, execute } = setup({ requests: [] });
     const { rerender } = render(<DecisionsView {...props} />);
-    await user.click(screen.getByRole("button", { name: "Remind me about this suggestion" }));
+    await user.click(screen.getByRole("button", { name: "Snooze suggestion" }));
     await user.click(await screen.findByRole("menuitem", { name: "In 1 hour" }));
     const target = { key: suggestion.deferralKey, threadId: suggestion.threadId };
     expect(client.defer).toHaveBeenCalledWith({ ...target, until: expect.any(String) });

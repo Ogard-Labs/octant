@@ -15,13 +15,13 @@ export function DecisionReminder(props: {
       trigger={
         <>
           <AlarmClock aria-hidden="true" size={16} />
-          <span>Remind me…</span>
+          <span>Snooze</span>
         </>
       }
       triggerLabel={props.label}
-      triggerTitle="Remind me…"
+      triggerTitle="Snooze"
       triggerDisabled={props.disabled}
-      triggerClassName={`${octantButtonClassName({ size: "sm", variant: "ghost" })} decision-tool`}
+      triggerClassName={`${octantButtonClassName({ size: "sm", variant: "ghost" })} decision-snooze`}
       selectionMode="action"
       value=""
       items={resolveSnoozePresets(new Date(props.now)).map(({ id, label }) => ({

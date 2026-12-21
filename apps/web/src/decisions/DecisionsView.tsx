@@ -18,6 +18,7 @@ import { OFFER_RESTART_NOTICE, WaitingAskRow } from "../pendingRequests/WaitingA
 import { WorkflowQuestionRow } from "../pendingRequests/WorkflowQuestionRow";
 import {
   canAnswerWaitingAsk,
+  canSendCustomDecision,
   pendingRequestKey,
   waitingAskKey,
 } from "../pendingRequests/pendingRequests";
@@ -30,9 +31,10 @@ import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { ArrowUpRight, Clock, Ellipsis, RefreshCw } from "../ui/icons";
+import { ArrowUpRight, Clock, Ellipsis, RefreshCw, X } from "../ui/icons";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -319,6 +321,10 @@ function RequestCard(props: ItemProps & { readonly entry: PendingRequestRowEntry
         onOpenThread={decisions.onOpenThread}
         {...(decisions.pendingRequestClient?.defer === undefined ? {} : { onDefer: rows.defer })}
         resolvingDecision={busy}
+        allowCustomAnswer={canSendCustomDecision(
+          request,
+          decisions.pendingRequestClient ?? decisions.answerClients.pendingRequestClient,
+        )}
         {...(request.kind === "decision"
           ? {
               decisionActions: (sending: boolean) => (
@@ -352,7 +358,10 @@ function SourceActions(
 ) {
   const { source, busy } = props;
   const key = source.deferralKey;
-  const client = props.decisions.pendingRequestClient;
+  const client =
+    props.decisions.pendingRequestClient ?? props.decisions.answerClients.pendingRequestClient;
+  const [discarding, setDiscarding] = useState(false);
+  const suggestion = "sourceTurnId" in source;
   const resolve = (outcome: DecisionResolved["outcome"]) => {
     if (key === undefined || client?.resolveDecision === undefined) return;
     void props.change(
@@ -366,7 +375,7 @@ function SourceActions(
       <OctantButton
         aria-label="View original"
         title="View original"
-        className={"sourceTurnId" in source ? undefined : "decision-tool"}
+        className={suggestion ? undefined : "decision-tool decision-source"}
         disabled={busy}
         size="sm"
         variant="ghost"
@@ -377,22 +386,47 @@ function SourceActions(
       </OctantButton>
       {props.children}
       {key === undefined || client?.resolveDecision === undefined ? null : (
-        <OctantMenu
-          align="end"
-          items={[]}
-          value=""
-          onValueChange={() => undefined}
-          actions={[
-            { label: "Mark answered", onSelect: () => resolve("answered") },
-            { label: "Mark superseded", onSelect: () => resolve("superseded") },
-            { label: "Dismiss", onSelect: () => resolve("dismissed") },
-          ]}
-          triggerDisabled={busy}
-          trigger={<Ellipsis aria-hidden="true" size={16} />}
-          triggerClassName={octantButtonClassName({ size: "icon", variant: "ghost" })}
-          triggerLabel="More actions"
-          triggerTitle="More actions"
-        />
+        <>
+          <OctantButton
+            size="sm"
+            variant="ghost"
+            className="decision-discard"
+            disabled={busy}
+            onClick={() => setDiscarding(true)}
+          >
+            <X aria-hidden="true" size={16} />
+            Discard
+          </OctantButton>
+          {discarding ? (
+            <OctantConfirmDialog
+              title={suggestion ? "Discard this suggestion?" : "Discard this decision?"}
+              confirmLabel="Discard"
+              onCancel={() => setDiscarding(false)}
+              onConfirm={() => {
+                setDiscarding(false);
+                resolve("dismissed");
+              }}
+              confirmDisabled={busy}
+            >
+              This removes the card without sending a reply or changing the thread.
+            </OctantConfirmDialog>
+          ) : null}
+          <OctantMenu
+            align="end"
+            items={[]}
+            value=""
+            onValueChange={() => undefined}
+            actions={[
+              { label: "Mark answered", onSelect: () => resolve("answered") },
+              { label: "Mark superseded", onSelect: () => resolve("superseded") },
+            ]}
+            triggerDisabled={busy}
+            trigger={<Ellipsis aria-hidden="true" size={16} />}
+            triggerClassName={octantButtonClassName({ size: "icon", variant: "ghost" })}
+            triggerLabel="More actions"
+            triggerTitle="More actions"
+          />
+        </>
       )}
     </>
   );
@@ -453,7 +487,7 @@ function SuggestionCard(props: ItemProps & { readonly suggestion: DecisionSugges
             </OctantButton>
           ) : (
             <DecisionReminder
-              label="Remind me about this suggestion"
+              label="Snooze suggestion"
               disabled={busy}
               now={decisions.now}
               onDefer={defer}

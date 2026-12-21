@@ -2085,7 +2085,8 @@ approval-gated` command that undoes it. The terminal shows no one-time
 - **Turn decisions.** A Work or Code turn that cannot continue without the
   person's choice ends its reply with one closing `octant-decision` block: an
   ask (one line, at most 110 characters) and one to four options (at most 60
-  characters each), exactly one recommended. Three optional fields let a card
+  characters each), exactly one recommended. Prefer four distinct options
+  when useful and fewer when the choice is narrower. Three optional fields let a card
   be answered without opening the thread: `why` (one line, at most 240
   characters, the context needed to choose), a per-option `detail` (one line,
   at most 80 characters, its consequence or tradeoff), and `urgent` (a
@@ -2126,14 +2127,21 @@ approval-gated` command that undoes it. The terminal shows no one-time
   local parser reads assistant prose, excluding tool output and reasoning.
   Suggestions have no answer handle, model review, urgency or authority.
   They never put a thread into Waiting.
-  Choosing a Work or Code option sends a normal `start-provider-turn` or
+  Answering a Work or Code decision sends a normal `start-provider-turn` or
   `start-work-thread-turn` with current composer authority. The prompt is
   the option label, optionally followed by a blank line and a note of up to
-  2,000 characters. For earlier choices, the client prefixes the prompt with
+  2,000 characters. In Decisions the person can instead write a standalone
+  answer of up to 2,000 characters. It requires a live check and a host that
+  records resolution by the card's key. A custom answer cannot satisfy a
+  pending approval or live question. For earlier choices, or a custom answer
+  starting with a pasted `Regarding “` reference, the client prefixes the prompt with
   `Regarding “<ask>”` and a blank line. An exact option in the immediately
   following message or an unambiguous contextual reply also settles the
   corresponding choice on replay. This covers older clients and a lost
-  confirmation. The option never runs a host command itself.
+  confirmation for those options. Arbitrary prose never implies resolution.
+  If the host accepted a custom reply but could not confirm resolution, keep
+  the reply disabled and offer **Mark answered** without sending twice.
+  The option never runs a host command itself.
   A person can defer a choice or suggestion using
   `POST /api/pending-requests/defer`. The same endpoint accepts the thread
   and key with an outcome of `answered`, `dismissed` or `superseded`. The

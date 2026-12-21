@@ -29,6 +29,7 @@ import { modeIcons } from "../shell/ModeSwitcher";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
 import { AskAnswer } from "../ui/base/AskAnswer";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { ProjectMark } from "../projects/ProjectMark";
 import { WorkerMark } from "../projects/coordinatorMarks";
 import { OctantKbd } from "../ui/base/OctantKbd";
@@ -91,6 +92,8 @@ export interface PendingRequestRowProps {
   /** The Decisions view can go to the original turn and close just its decision. */
   readonly decisionActions?: (busy: boolean) => ReactNode;
   readonly resolvingDecision?: boolean;
+  /** The host can check this decision again and resolve a reply by its exact key. */
+  readonly allowCustomAnswer?: boolean;
   /** Deliver the answer through the mode's own command; the row never knows how. */
   readonly onAnswer: (
     request: ThreadPendingRequest,
@@ -169,6 +172,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     }
   }, [props.onShowChoices]);
   const [selected, setSelected] = useState<string>();
+  const [customText, setCustomText] = useState("");
+  const [snoozeUntil, setSnoozeUntil] = useState<string>();
+  const [resolutionPending, setResolutionPending] = useState(false);
   const replyButton = useRef<HTMLButtonElement>(null);
   const focusReply = useRef(false);
   useLayoutEffect(() => {
@@ -212,7 +218,9 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const collapsed = compact && !expanded;
   const confirmChoice = inbox && choices.length > 0;
   const selection = choices.find((choice) => choice.label === selected);
-  const open = props.settled !== true && props.outcome === undefined;
+  const open = props.settled !== true && props.outcome === undefined && !resolutionPending;
+  const customAnswer = decisions && request.kind === "decision" && props.allowCustomAnswer === true;
+  const hasOwnAnswer = customAnswer && customText.trim().length > 0;
 
   async function answer(response: PendingRequestResponse) {
     if (busy || !open || deferred) return;
@@ -225,6 +233,10 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       // second click cannot answer it twice.
       if (result.status === "answered") {
         setAnswered(response);
+        if (result.resolutionPending) {
+          setResolutionPending(true);
+          setSending(false);
+        }
         return;
       }
       setSending(false);
@@ -265,10 +277,15 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
     // A closed note is kept for when it reopens, but only text the person can
     // see goes with their choice.
     void answer(
-      !noteOpen || note.trim().length === 0
+      (!noteOpen && !customAnswer) || note.trim().length === 0
         ? { kind: "choice", label }
         : { kind: "choice", label, note },
     );
+  }
+
+  function reply() {
+    if (selection !== undefined) sendChoice(selection.label);
+    else if (hasOwnAnswer) void answer({ kind: "custom", text: customText });
   }
 
   async function defer(until: string | null) {
@@ -405,10 +422,13 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           </OctantButton>
         ) : decisions ? (
           <DecisionReminder
-            label={`Remind me about this ${noun}`}
+            label={`Snooze ${noun}`}
             now={props.now}
             disabled={busy}
-            onDefer={(until) => void defer(until)}
+            onDefer={(until) => {
+              if (hasOwnAnswer || note.trim()) setSnoozeUntil(until);
+              else void defer(until);
+            }}
           />
         ) : (
           <>
@@ -445,6 +465,25 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         {deferred ? props.decisionActions?.(busy) : null}
       </div>
     ) : null;
+  const replyAction = confirmChoice ? (
+    <OctantButton
+      className="pending-request__reply"
+      ref={replyButton}
+      disabled={busy || (selection === undefined && !hasOwnAnswer)}
+      title={customAnswer ? "Reply (⌘ Enter or Ctrl Enter while typing)" : undefined}
+      onClick={reply}
+      type="button"
+    >
+      Reply{" "}
+      {decisions && (!customAnswer || selection !== undefined) ? (
+        <OctantKbd decorative form="bare">
+          ↵
+        </OctantKbd>
+      ) : (
+        <ArrowUp aria-hidden="true" size={16} />
+      )}
+    </OctantButton>
+  ) : null;
   return (
     <div
       aria-label={groupLabel}
@@ -553,6 +592,27 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         </p>
       ) : null}
       {confirmChoice && !deferred ? null : deferral}
+      {snoozeUntil && open && !deferred ? (
+        <OctantConfirmDialog
+          title="Snooze and discard your draft?"
+          confirmLabel="Snooze"
+          onCancel={() => setSnoozeUntil(undefined)}
+          onConfirm={() => {
+            setSnoozeUntil(undefined);
+            void defer(snoozeUntil);
+          }}
+        >
+          The card will return at the selected time. Your unsent text will be lost.
+        </OctantConfirmDialog>
+      ) : null}
+      {resolutionPending ? (
+        <>
+          <p className="oct-meta" role="status">
+            Reply sent. To clear this card, choose More actions → Mark answered.
+          </p>
+          <div className="pending-request__actions">{props.decisionActions?.(busy)}</div>
+        </>
+      ) : null}
       {open && compact ? (
         <OctantButton
           className="board-card-request__answer"
@@ -567,7 +627,12 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
         </OctantButton>
       ) : null}
       {open && !deferred && !collapsed ? (
-        <div className="pending-request__actions">
+        <div
+          className="pending-request__actions"
+          data-four-choices={
+            (decisions && decision !== undefined && choices.length === 4) || undefined
+          }
+        >
           {(isFindOnlyPendingRequest(request) && questionnaire === undefined) ||
           approvedOnlyInThread(request) ? (
             <OctantButton
@@ -628,9 +693,16 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                     className="pending-request__choice"
                     disabled={busy}
                     key={choice.label}
-                    onClick={() => pick(choice.label)}
+                    onClick={() => {
+                      if (customAnswer && selectedChoice) setSelected(undefined);
+                      else pick(choice.label);
+                    }}
                     size="sm"
-                    title={choice.description ?? choice.label}
+                    title={
+                      customAnswer && selectedChoice
+                        ? "Clear choice to write your own answer"
+                        : (choice.description ?? choice.label)
+                    }
                     type="button"
                     variant={confirmChoice ? (selectedChoice ? "secondary" : "ghost") : "outline"}
                   >
@@ -659,6 +731,11 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                               <Check aria-hidden="true" size={16} />
                             ) : null}
                             Recommended
+                          </span>
+                        ) : null}
+                        {customAnswer && selectedChoice ? (
+                          <span className="oct-meta decision-clear" aria-hidden="true">
+                            Clear
                           </span>
                         ) : null}
                       </span>
@@ -699,7 +776,37 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                   </OctantButton>
                 );
               })}
-              {confirmChoice ? <span aria-hidden="true" className="pending-request__rule" /> : null}
+              {customAnswer ? (
+                <div className="decision-reply">
+                  <OctantTextarea
+                    aria-label={selection ? "Note sent with your choice" : "Your own answer"}
+                    placeholder={selection ? "Add an optional note…" : "Or write your own answer…"}
+                    maxLength={MAX_DECISION_NOTE_LENGTH}
+                    rows={1}
+                    value={selection ? note : customText}
+                    disabled={busy}
+                    onChange={(event) => {
+                      if (selection) setNote(event.target.value);
+                      else setCustomText(event.target.value);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.nativeEvent.isComposing) return;
+                      if (event.key === "Escape") {
+                        event.stopPropagation();
+                        event.preventDefault();
+                        titleButton.current?.focus();
+                      } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (!event.repeat) reply();
+                      }
+                    }}
+                  />
+                  {replyAction}
+                </div>
+              ) : confirmChoice ? (
+                <span aria-hidden="true" className="pending-request__rule" />
+              ) : null}
               {hasDetails ? (
                 <OctantButton
                   aria-expanded={expanded}
@@ -711,7 +818,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                 </OctantButton>
               ) : null}
               {confirmChoice ? deferral : null}
-              {decision === undefined || embedded ? null : (
+              {decision === undefined || embedded || customAnswer ? null : (
                 <OctantButton
                   aria-expanded={noteOpen}
                   aria-label={noteLabel}
@@ -741,26 +848,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
                   {confirmChoice ? "Open thread" : "Reply…"}
                 </OctantButton>
               )}
-              {confirmChoice ? (
-                <OctantButton
-                  className="pending-request__reply"
-                  ref={replyButton}
-                  disabled={busy || selection === undefined}
-                  onClick={() => {
-                    if (selection !== undefined) sendChoice(selection.label);
-                  }}
-                  type="button"
-                >
-                  Reply{" "}
-                  {decisions ? (
-                    <OctantKbd decorative form="bare">
-                      ↵
-                    </OctantKbd>
-                  ) : (
-                    <ArrowUp aria-hidden="true" size={16} />
-                  )}
-                </OctantButton>
-              ) : null}
+              {customAnswer ? null : replyAction}
             </>
           )}
         </div>
@@ -773,7 +861,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           {review.status === "pending" ? "Getting a second opinion…" : "No second opinion"}
         </p>
       ) : null}
-      {open && !deferred && !embedded && decision !== undefined && noteOpen ? (
+      {open && !deferred && !embedded && decision !== undefined && noteOpen && !customAnswer ? (
         <OctantTextarea
           aria-label="Note sent with your choice"
           className="pending-request__note"
