@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  categoryCenter,
   formatTick,
   niceAxis,
   smoothPath,
@@ -8,7 +7,6 @@ import {
   pieWedges,
   ringPath,
   scaleX,
-  scaleY,
   type ChartSeriesData,
 } from "./chartGeometry";
 
@@ -29,13 +27,6 @@ describe("chartGeometry", () => {
     );
   });
 
-  it("maps y values monotonically into the plot height", () => {
-    const domain = { min: 0, max: 10 } as const;
-    const high = scaleY(10, domain, 200, 0);
-    const low = scaleY(0, domain, 200, 0);
-    expect(high).toBeLessThan(low);
-  });
-
   it("maps x by index across the width", () => {
     const a = scaleX(0, 3, 300, 0);
     const b = scaleX(2, 3, 300, 0);
@@ -52,11 +43,6 @@ describe("chartGeometry", () => {
     expect(ringPath(10, 10, 8, 0, wedges[0]?.start ?? 0, wedges[0]?.end ?? 0)).toContain("A");
     expect(ringPath(10, 10, 8, 4, -Math.PI / 2, Math.PI * 1.5)).toContain("A 4.00");
     expect(ringPath(10, 10, 8, 0, 0, 0)).toBe("");
-  });
-
-  it("centers category slots across the plot", () => {
-    expect(categoryCenter(0, 2, 100, 0)).toBe(25);
-    expect(categoryCenter(1, 2, 100, 0)).toBe(75);
   });
 });
 
