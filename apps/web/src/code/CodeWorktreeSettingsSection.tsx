@@ -790,10 +790,10 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="On a Mac, new worktrees start with copy-on-write clones of this Project's installed dependency folders. They use almost no extra disk."
+            description="On a Mac, new worktrees can reuse installed dependencies with almost no extra disk space."
             focused={props.focusedSetting === "code-worktree-clone-dependencies"}
             label="Clone dependencies into new worktrees"
-            more="Only Git-ignored node_modules, Pods, .turbo and .next/cache on the same APFS volume as the Project folder. Your setup command still runs afterwards."
+            more="Octant uses copy-on-write for Git-ignored node_modules, Pods, .turbo and .next/cache on the same APFS volume as the Project folder. Your setup command still runs afterwards."
             scope="app"
             settingId="code-worktree-clone-dependencies"
           >
@@ -816,7 +816,7 @@ function WorktreeSettingsControls(
           </SettingRow>
           {props.offerEnvFileCloning === true && projectKey !== undefined ? (
             <SettingRow
-              description="Copies this Project's Git-ignored .env and .env.* files into each new worktree. The agent can read them there, as it can in the Project folder."
+              description="Copies this Project's Git-ignored .env and .env.* files into each new worktree, where the agent can read them."
               focused={props.focusedSetting === "code-worktree-clone-env-files"}
               label="Also clone .env files"
               more="Keys, certificates and credential files are never copied."
