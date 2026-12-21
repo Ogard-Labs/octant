@@ -157,7 +157,7 @@ export function StudioExploreDialog({
     );
   return (
     <OctantDialog
-      className="design-studio-agent-dialog"
+      className="design-studio-agent-dialog design-studio-agent-dialog--explore"
       describedBy={descriptionId}
       label="Explore directions"
       labelledBy={titleId}
