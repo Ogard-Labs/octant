@@ -2467,7 +2467,9 @@ the keyboard is on takes `--oct-fill-4` with no border; the Enter hint says
 what it will do. A group label stands 12px under the group before it and 6px
 over its first row; a row's end holds keys only, and what a command does (a
 sentence, a snooze target) is its second line in the meta ink, 44px as a
-described menu row. A search with no match draws "No commands match." (in the
+described menu row. The commands for the thread in front (Pin, Settle, the
+snooze times, Archive) name no thread: each acts on the one in front, and its
+title under ten rows read every thread twice. A search with no match draws "No commands match." (in the
 New thread list "No Projects match.") with a link **Clear search** where the
 rows were, and the footer drops the keys that would act on a row. The palette's
 footer shows the keys that move (↑ ↓) and close
