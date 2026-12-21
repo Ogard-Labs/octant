@@ -500,6 +500,16 @@
   cursor: grabbing;
 }
 
+/* Inbox's "Always shown" stands in a select's place, its words where the
+   selects' values start, in the row sentence's ink. */
+.settings-view .sidebar-destinations__fixed {
+  flex: none;
+  width: var(--oct-settings-control);
+  padding-inline: var(--oct-space-2);
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-text-detail);
+}
+
 .settings-view .sidebar-destinations li[data-dragging="true"] {
   opacity: 0.5;
 }

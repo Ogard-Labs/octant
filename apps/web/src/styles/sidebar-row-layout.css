@@ -44,10 +44,14 @@
   align-self: flex-start;
 }
 
+/* On the page Copy from and Reset end on the content edge, as the page's
+   other reset (Reset sidebar destinations) does; at the leading edge they
+   read as the start of another setting. */
 .sidebar-row-layout-page__foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
 }
 
@@ -70,9 +74,11 @@
   border-bottom: 1px solid var(--oct-hairline);
 }
 
+/* Preview, Layout and Row height are the editor's three captions, in one
+   style: at 12px Preview read as a smaller kind of label than the other two. */
 .sidebar-row-layout-preview__caption {
   color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  font-size: var(--oct-text-detail);
 }
 
 .sidebar-row-layout-preview__viewport {
@@ -84,8 +90,19 @@
   overflow-y: auto;
 }
 
+/* On the page the sample sidebar stands in the band as a small sidebar of
+   its own, framed, with room above and below it, and three default rows fit
+   whole. Run from the band's top to its bottom edge, it read as a white strip
+   and its last row touched the band's edge. The dialog keeps the strip, so
+   two whole rows fit a 900px window with Row height in view. */
 .sidebar-row-layout-page .sidebar-row-layout-preview__viewport {
-  max-height: 248px;
+  max-height: 296px;
+  padding-block: var(--oct-space-3);
+}
+
+.sidebar-row-layout-page .sidebar-row-layout-preview__column.project-nav {
+  border-block: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-md);
 }
 
 .sidebar-row-layout-preview__column.project-nav {
@@ -94,7 +111,7 @@
   margin: 0;
   display: flex;
   flex-direction: column;
-  width: min(100%, 288px);
+  width: min(100%, var(--octant-sidebar-width, 280px));
   gap: var(--oct-space-1);
   padding-block: var(--oct-space-2);
   padding-inline: var(--oct-space-2);
