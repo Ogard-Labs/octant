@@ -30,6 +30,7 @@ import {
   type ManagedWorktreeGitPort,
   type ManagedWorktreeRefusalReason,
   type ManagedWorktreeRepositoryPort,
+  type ManagedWorktreeServiceOptions,
   touchedSinceCreation,
   type ManagedWorktreeRollbackOptions,
   type ManagedWorktreeRollbackResult,
@@ -112,6 +113,7 @@ export type ManagedWorktreeSetCleanupResult =
   | Readonly<{ status: "waiting" | "interrupted"; set?: ManagedWorktreeSetReceipt }>;
 
 export interface ManagedWorktreeSetServiceOptions {
+  readonly cloneDependencies?: ManagedWorktreeServiceOptions["cloneDependencies"];
   readonly setupRecipe?: (projectId: ProjectId) => ProjectAction | undefined;
   readonly grants: ManagedRootGrantStore;
   readonly setReceipts: ManagedWorktreeSetReceiptStore;
@@ -177,6 +179,7 @@ export class ManagedWorktreeSetService {
   readonly #worktreeBaseDirectory: ((projectId: ProjectId) => string | undefined) | undefined;
   readonly #homeDirectory: () => string;
   readonly #now: () => number;
+  readonly #cloneDependencies: ManagedWorktreeSetServiceOptions["cloneDependencies"];
   readonly #setupRecipe: ManagedWorktreeSetServiceOptions["setupRecipe"];
   readonly #makeLayoutRoot: (layoutRoot: string) => Promise<void>;
   readonly #removeEmptyLayoutRoot: (layoutRoot: string) => Promise<void>;
@@ -192,6 +195,7 @@ export class ManagedWorktreeSetService {
     this.#worktreeBaseDirectory = options.worktreeBaseDirectory;
     this.#homeDirectory = options.homeDirectory ?? homedir;
     this.#now = options.now ?? Date.now;
+    this.#cloneDependencies = options.cloneDependencies;
     this.#setupRecipe = options.setupRecipe;
     this.#makeLayoutRoot =
       options.makeLayoutRoot ??
@@ -376,6 +380,17 @@ export class ManagedWorktreeSetService {
         return { status: confirmed, setId };
       }
 
+      try {
+        await this.#cloneDependencies?.({
+          receiptId,
+          projectId: input.projectId,
+          projectFolder: entry.member.repositoryRoot,
+          worktreeRoot: entry.targetPath,
+          signal,
+        });
+      } catch {
+        // A failed dependency clone leaves this member and the set usable.
+      }
       try {
         memberReceipt = await this.#setReceipts.transitionMember(receiptId, "ready");
       } catch {

@@ -2142,6 +2142,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       now: Date.now,
     });
     const managedWorktreeSetService = new ManagedWorktreeSetService({
+      cloneDependencies: (input) => clones.cloneInto(input),
       setupRecipe: setupRecipeForProject,
       grants: managedRootGrants,
       setReceipts: managedWorktreeSetReceipts,
