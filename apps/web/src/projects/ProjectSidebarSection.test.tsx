@@ -1229,7 +1229,7 @@ describe("ProjectSidebarSection activity view", () => {
 
       // Without status headings Pinned is a group of its own all the same, so
       // the row under it leaves Pinned just as it does with them, and a row
-      // under Threads starts any row's drag.
+      // after the pins starts any row's drag.
       const { container, rerender } = renderCodeStatus(drag, pinnedAndLoose);
       fireEvent.pointerDown(screen.getByRole("button", { name: /Pinned plan/ }), {
         button: 0,
@@ -1695,7 +1695,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("draws no heading over the list while nothing is pinned, and heads it Pinned and Threads, each with its count, once a thread is", () => {
+  it("draws no heading over the list while nothing is pinned, and once a thread is heads only the pins, with their count, and leaves the rest unheaded", () => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     const section = (pinned: boolean) => (
@@ -1754,7 +1754,7 @@ describe("ProjectSidebarSection activity view", () => {
         within(pins).getByRole("button", { name: /Estimate app rebrand effort/ }),
       ).toBeVisible();
       expect(within(pins).queryByRole("button", { name: /Draft release notes/ })).toBeNull();
-      // What waits on the person leads the rows under Threads.
+      // What waits on the person leads the rows after the pins.
       const rest = screen.getByRole("region", { name: "Threads" });
       const order = [...rest.querySelectorAll("[data-thread-id]")].map((row) =>
         row.getAttribute("data-thread-id"),
